@@ -425,7 +425,7 @@ class LedByAnotherPlayer(DuranceCase):
     def test_the_path_she_declared_beforehand_is_the_one_she_takes(self) -> None:
         self.buy(self.wren)
         self.assertIn(
-            "You intend to walk the path of Path of the Ford.",
+            "You intend to walk the Path of the Ford.",
             self.telnet(self.wren, "durance intent Path of the Ford"),
         )
         self.assertIn("Declared intent: Path of the Ford.", self.telnet(self.wren, "durance"))

@@ -214,7 +214,17 @@ to its own writer, a dramatic-moment tag on one's own sheet.
 
 **The short description's noun is the gender the face presents (#5403).** `compose_sdesc`
 reads it through `forms.services.appearance.face_kinds`, so a mask or kit that claims no
-gender reads "a person wearing ...", whatever the character's own gender is.
+gender reads "a person wearing ...", whatever the character's own gender is. A mask's name gets
+"a" or "an", and a name that begins with "the" keeps it and gets no other article.
+
+**`page` answers from what the sender can see.** The sender always reads their own line back.
+When the person does not seem to be online, a second line says so: "X does not seem to be online,
+so this may not reach them." That is so while no session plays the character
+(`roster.services.presence.session_count`), while they are concealed from the sender
+(`is_concealed` and not `can_perceive`), while they wear a face that the sender has not traced to
+them, and in quiet mode. The page still reaches somebody who is concealed or masked. The answer
+never depends on whether a block, a mute or quiet mode held the page back, so a page tells nobody
+of any of the three, nor that somebody hidden is here.
 
 ### Watching a transformation (#5403, ADR-5403-D)
 

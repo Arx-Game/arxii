@@ -322,6 +322,47 @@ class AwardingADistinction(JourneyCase):
             self.telnet(self.hobb, "gm grant distinction/remove Ysmay=cursed"),
         )
 
+    @tag("regression")
+    def test_a_player_types_both_requests_as_the_help_writes_them(self) -> None:
+        """Regression for ``sheet/request remove`` always asking for an id, and ``add``
+        reading "slug justification" as the slug."""
+        told = self.telnet(
+            self.ysmay,
+            "sheet/request add silver-tongue justification=She talked the siege down",
+        )
+        added = SheetUpdateRequest.objects.latest("pk")
+        self.assertIn(f"Request #{added.pk} submitted", told)
+        self.assertEqual(
+            (added.target_distinction, added.justification),
+            (self.silver_tongue, "She talked the siege down"),
+        )
+
+        self.assertIn(
+            "You have no distinction with the slug 'cursed'.",
+            self.telnet(self.ysmay, "sheet/request remove cursed justification=It lifted"),
+        )
+        self.telnet(self.marrow, "gm grant distinction Ysmay=cursed")
+        told = self.telnet(self.ysmay, "sheet/request remove cursed justification=It lifted")
+        removal = SheetUpdateRequest.objects.latest("pk")
+        self.assertIn(f"Request #{removal.pk} submitted", told)
+        self.assertEqual(
+            (removal.target_character_distinction, removal.justification),
+            (self.held(self.ysmay, self.cursed), "It lifted"),
+        )
+
+        self.assertEqual(
+            self.telnet(self.ysmay, "sheet/request add silver-tongue").strip(),
+            "Usage: sheet/request add <slug> justification=<text>",
+        )
+        self.assertEqual(
+            self.telnet(self.ysmay, "sheet/request add silver-tongue,3 justification=More").strip(),
+            "No active distinction found with slug 'silver-tongue,3'.",
+        )
+        self.assertEqual(
+            self.telnet(self.ysmay, "sheet/request remove cursed").strip(),
+            "Usage: sheet/request remove <slug> justification=<text>",
+        )
+
     def test_a_player_asks_for_a_change_and_staff_answer_it(self) -> None:
         """A request costs nothing until it is approved, and is answered once (#2628)."""
 

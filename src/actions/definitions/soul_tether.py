@@ -168,7 +168,7 @@ class _InviteToTetherAction(Action):
         return ActionResult(
             success=True,
             message=(
-                f"Ritual session #{session.pk} drafted: {ritual.name}. Invited: {invited}. "
+                f"Ritual session #{session.pk} drafted: {ritual.player_name}. Invited: {invited}. "
                 f"Use 'ritual fire {session.pk}' once all have joined."
             ),
         )

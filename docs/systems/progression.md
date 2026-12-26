@@ -926,7 +926,8 @@ clear_path_intent(sheet)
 ```
 
 These are the single mutation seam shared by the web `PathIntentViewSet` (`PUT` / `DELETE`) and
-the telnet `CmdPathIntent` via `SetPathIntentAction` / `ClearPathIntentAction`.
+the telnet `CmdPathIntent` via `SetPathIntentAction` / `ClearPathIntentAction`. The answer says
+"Path" once when the path's name already begins with "Path of".
 
 ---
 

@@ -430,7 +430,9 @@ class SetPathIntentAction(Action):
             return ActionResult(success=False, message=_NO_ACTIVE_CHARACTER)
         path = kwargs["path"]
         set_path_intent(sheet, path)
-        return ActionResult(success=True, message=f"You intend to walk the path of {path.name}.")
+        # Many Paths are named "Path of ...": the word is said once.
+        named = path.name if path.name.startswith("Path of ") else f"path of {path.name}"
+        return ActionResult(success=True, message=f"You intend to walk the {named}.")
 
 
 @dataclass

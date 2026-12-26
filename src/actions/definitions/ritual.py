@@ -144,7 +144,7 @@ class PerformRitualAction(Action):
                 if sustained is not None:
                     return ActionResult(
                         success=True,
-                        message=f"You begin {ritual.name}, holding it together.",
+                        message=f"You begin {ritual.player_name}, holding it together.",
                         data={
                             "execution_kind": ritual.execution_kind,
                             "sustained_rounds": (
@@ -170,9 +170,9 @@ class PerformRitualAction(Action):
             return ActionResult(success=False, message=exc.user_message)
 
         msg = (
-            f"You begin {ritual.name}."
+            f"You begin {ritual.player_name}."
             if ritual.execution_kind == RitualExecutionKind.CEREMONY
-            else f"You perform {ritual.name}."
+            else f"You perform {ritual.player_name}."
         )
         result_line = _service_result_line(result)
         if result_line:

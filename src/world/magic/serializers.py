@@ -1617,6 +1617,7 @@ class RitualSerializer(serializers.ModelSerializer):
         source="author_account", read_only=True, allow_null=True
     )
     check_config = serializers.SerializerMethodField()
+    name = serializers.CharField(source="player_name", read_only=True)
     is_imbuing = serializers.SerializerMethodField()
     begun_on_covenant_page = serializers.SerializerMethodField()
     viewer_can_edit = serializers.SerializerMethodField()
@@ -3597,7 +3598,7 @@ class RitualSessionListSerializer(serializers.ModelSerializer):
     participant count summary, and the requesting user's role in this session.
     """
 
-    ritual_name = serializers.CharField(source="ritual.name", read_only=True)
+    ritual_name = serializers.CharField(source="ritual.player_name", read_only=True)
     participation_rule = serializers.CharField(source="ritual.participation_rule", read_only=True)
     initiator_name = serializers.SerializerMethodField()
     participant_count = serializers.SerializerMethodField()
@@ -3669,7 +3670,7 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
     plus session_kwargs and a summary of session_references.
     """
 
-    ritual_name = serializers.CharField(source="ritual.name", read_only=True)
+    ritual_name = serializers.CharField(source="ritual.player_name", read_only=True)
     participation_rule = serializers.CharField(source="ritual.participation_rule", read_only=True)
     initiator_id = serializers.SerializerMethodField()
     initiator_name = serializers.SerializerMethodField()

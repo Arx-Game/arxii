@@ -6,27 +6,33 @@ asserts what the player, the room and the feed were told."""
 from __future__ import annotations
 
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
 
 from actions.constants import ActionTargetType
 from actions.factories import ActionTemplateFactory
-from evennia_extensions.factories import CharacterFactory
+from evennia_extensions.factories import AccountFactory, CharacterFactory
 from evennia_extensions.models import PlayerAllowList
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionTemplateFactory,
+)
 from world.consent.factories import SocialConsentCategoryFactory
 from world.consent.models import SocialConsentBlacklist
 from world.gm.factories import GMProfileFactory
 from world.roster.factories import RosterEntryFactory
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
+from world.scenes.factories import PersonaDiscoveryFactory
 from world.scenes.models import BlockContactFlag, Friendship, Mute, Persona, Scene
 from world.scenes.tasks import block_finalize_task
+from world.stealth.services import start_sneaking
 from world.traits.factories import CheckSystemSetupFactory
 
 
@@ -109,6 +115,17 @@ class WearingAnotherFace(JourneyCase):
         self.telnet(self.ysmay, "pose hoots.")
         self.assertTold(self.hobb, "a person wearing an owl mask hoots.")
 
+    @tag("regression")
+    def test_a_mask_named_with_the_keeps_it_and_gets_no_other_article(self) -> None:
+        """Regression for a mask called "the Stag" reading as "a person wearing a the Stag"."""
+        self.telnet(self.ysmay, "persona mask the Stag")
+        self.telnet(self.ysmay, "pose waits.")
+        self.assertTold(self.hobb, "a person wearing the Stag waits.")
+
+        self.telnet(self.ysmay, "persona mask theatre mask")
+        self.telnet(self.ysmay, "pose bows.")
+        self.assertTold(self.hobb, "a person wearing a theatre mask bows.")
+
     @override_settings(MAX_ESTABLISHED_PERSONAS_PER_SHEET=2)
     def test_established_identities_are_capped(self) -> None:
         self.telnet(self.ysmay, "persona create The Grey Lady")
@@ -168,6 +185,20 @@ class KeepingSomeoneOut(JourneyCase):
         self.bram = self.make_player("Bram", room=self.lantern)
         self.watch(self.ysmay, self.hobb, self.bram)
 
+    def bring_online(self, *characters) -> None:
+        """Put these characters in the game, one session puppeting each: ``who`` lists
+        Evennia's ``SESSION_HANDLER`` and ``page`` counts the character's own sessions. What
+        each is told still lands in ``said``. Call it once a test.
+        """
+        from evennia import SESSION_HANDLER
+
+        sessions = [MagicMock(puppet=each, cmd_last_visible=None) for each in characters]
+        patches = [patch.object(SESSION_HANDLER, "get_sessions", return_value=sessions)]
+        patches += [patch.object(each.sessions, "count", return_value=1) for each in characters]
+        for each_patch in patches:
+            each_patch.start()
+            self.addCleanup(each_patch.stop)
+
     def feed_personas_for(self, viewer, scene) -> list[str]:
         response = self.api(self.account_of(viewer)).get(f"/api/interactions/?scene={scene.pk}")
         self.assertEqual(response.status_code, 200, response.content)
@@ -176,6 +207,7 @@ class KeepingSomeoneOut(JourneyCase):
         return sorted(row["persona"]["name"] for row in rows)
 
     def test_a_block_stops_his_pages_and_hides_his_poses(self) -> None:
+        self.bring_online(self.ysmay, self.hobb, self.bram)
         self.assertIn(
             "block[/persona] <target>=<reason>",
             self.telnet(self.ysmay, "block Hobb"),
@@ -229,7 +261,82 @@ class KeepingSomeoneOut(JourneyCase):
         self.assertTold(self.ysmay, "Hobb pages: Now?")
         self.assertIn("Blocked:\n  (none)", strip_ansi(self.telnet(self.ysmay, "block list")))
 
+    def page(self, sender, text: str) -> tuple[bool, bool]:
+        """Page Ysmay. Gives whether she seems online to the sender, and whether she read it."""
+        self.mailbox(self.ysmay).lines.clear()
+        told = strip_ansi(self.telnet(sender, f"page Ysmay={text}")).strip()
+        sent = f"You page Ysmay: {text}"
+        seems_away = "Ysmay does not seem to be online, so this may not reach them."
+        self.assertIn(told, {sent, f"{sent}\n{seems_away}"})
+        return seems_away not in told, text in self.said(self.ysmay)
+
+    @tag("regression")
+    def test_a_page_to_somebody_who_is_away_says_so(self) -> None:
+        """Regression for a page to an offline player reading as sent while the text was lost."""
+        self.bring_online(self.hobb)
+        seems_online, _ = self.page(self.hobb, "Are you there?")
+        self.assertFalse(seems_online)
+
+    @tag("regression")
+    def test_staff_page_somebody_from_a_character_with_no_sheet(self) -> None:
+        """Regression for a page that arrived and then raised for a sender with no sheet."""
+        warden = CharacterFactory(db_key="Warden", location=self.lantern)
+        warden.db_account = AccountFactory()
+        warden.save()
+        self.bring_online(self.ysmay, warden)
+        self.assertEqual(self.page(warden, "Is the scene still on?"), (True, True))
+
+    def test_a_blocked_page_to_somebody_who_is_away_reaches_staff(self) -> None:
+        self.bring_online(self.hobb)
+        self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
+
+        self.assertEqual(self.page(self.hobb, "Are you there?"), (False, False))
+        self.assertTrue(
+            BlockContactFlag.objects.filter(
+                blocked_account=self.hobb.db_account, blocker_account=self.ysmay.db_account
+            ).exists()
+        )
+
+    @tag("regression")
+    def test_a_page_says_what_the_sender_can_see_and_nothing_of_a_block(self) -> None:
+        """Regression for a page whose answer told whether a masked or hidden Ysmay was online,
+        and for one that told a blocked or muted sender of the block or the mute."""
+        cole = self.make_player("Cole", room=self.lantern)
+        self.bring_online(self.ysmay, self.hobb, self.bram, cole)
+        self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
+        self.telnet(self.ysmay, "mute Bram=ooc")
+        everyone = (self.hobb, self.bram, cole)
+
+        def assert_seems_online(seems: bool) -> None:
+            for sender in everyone:
+                with self.subTest(sender=sender.db_key):
+                    self.assertEqual(self.page(sender, "Now?"), (seems, sender == cole))
+
+        assert_seems_online(True)
+
+        self.telnet(self.ysmay, "persona mask the Stag")
+        assert_seems_online(False)
+        for sender in everyone:
+            PersonaDiscoveryFactory(
+                persona=self.ysmay.sheet_data.active_persona,
+                linked_to=self.ysmay.sheet_data.primary_persona,
+                discovered_by=sender.sheet_data,
+            )
+        assert_seems_online(True)
+
+        self.telnet(self.ysmay, "persona Ysmay")
+        ConditionTemplateFactory(
+            name="Concealed",
+            category=ConditionCategoryFactory(name="Concealed", conceals_from_perception=True),
+        )
+        self.assertTrue(start_sneaking(self.ysmay))
+        assert_seems_online(False)
+        for sender in everyone:
+            self.telnet(self.ysmay, f"sneak/reveal {sender.db_key}")
+        assert_seems_online(True)
+
     def test_a_page_needs_a_played_character_and_respects_quiet_mode(self) -> None:
+        self.bring_online(self.ysmay, self.hobb, self.bram)
         self.assertIn("Usage: page <character>=<message>", self.telnet(self.hobb, "page Ysmay"))
         unplayed = CharacterFactory(db_key="Marrow", location=self.lantern)
         CharacterSheetFactory(character=unplayed)
@@ -252,10 +359,7 @@ class KeepingSomeoneOut(JourneyCase):
         self.assertIn(
             "You are now hidden, appearing offline.", strip_ansi(self.telnet(self.ysmay, "offline"))
         )
-        self.assertIn(
-            "Character 'Ysmay' is not online.", self.telnet(self.hobb, "page Ysmay=Are you there?")
-        )
-        self.assertNotTold(self.ysmay, "Hobb pages: Are you there?")
+        self.assertEqual(self.page(self.hobb, "Are you there?"), (False, False))
         PlayerAllowList.objects.create(
             owner=self.ysmay.db_account.player_data, allowed_player=self.bram.db_account.player_data
         )

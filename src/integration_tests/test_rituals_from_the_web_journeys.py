@@ -188,7 +188,10 @@ class ThePage:
         return response.json()["results"]
 
     def ritual(self, name: str) -> dict[str, Any]:
-        return next(row for row in self.rituals() if row["name"] == name)
+        """The page's row for the ritual ``name``, found by number: a rite whose row has a
+        code name is shown in words."""
+        pk = Ritual.objects.get(name=name).pk
+        return next(row for row in self.rituals() if row["id"] == pk)
 
     def _offered_role(self, field: dict[str, Any], known: dict[str, Any], role_id: int) -> None:
         """The role picker lists the roles of the covenant type its ``depends_on`` names."""
@@ -1128,7 +1131,11 @@ class EveryRitualOnThePageIsFinishedByAJourney(_PageCase):
         CharacterAuraFactory(character=ysmay.sheet_data)
 
         # The page leaves out a ritual with a screen of its own (RitualsListPage.tsx).
-        listed = {row["name"] for row in ThePage(self, ysmay).rituals() if not row["client_hosted"]}
+        rows = [row for row in ThePage(self, ysmay).rituals() if not row["client_hosted"]]
+        # ``FINISHED_BY`` is keyed by the row's name, which is not always the name shown.
+        listed = set(
+            Ritual.objects.filter(pk__in=[row["id"] for row in rows]).values_list("name", flat=True)
+        )
         self.assertGreaterEqual(len(listed), 13)
         for name in sorted(listed):
             with self.subTest(ritual=name):
