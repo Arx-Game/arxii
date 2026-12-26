@@ -70,7 +70,7 @@ export function SanctumCard({ sanctum }: Readonly<SanctumCardProps>) {
         </div>
         {Number(sanctum.pending_sacrifice_overflow) > 0 ? (
           <div className="flex justify-between">
-            <span className="text-muted-foreground">Pending escrow</span>
+            <span className="text-muted-foreground">Held past cap</span>
             <span className="font-medium">{sanctum.pending_sacrifice_overflow}</span>
           </div>
         ) : null}

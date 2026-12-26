@@ -328,7 +328,7 @@ export function XpKudosPage() {
         <Card>
           <CardContent className="py-8">
             <div className="text-center text-destructive">
-              Failed to load progression data. Please try again later.
+              Failed to load XP and kudos. Try again later.
             </div>
           </CardContent>
         </Card>

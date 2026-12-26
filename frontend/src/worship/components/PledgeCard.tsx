@@ -71,7 +71,6 @@ export function PledgeCard({ card, characterId }: PledgeCardProps) {
         name={card.pledge.name}
         tags={
           <>
-            <Tag>Pledge text · staff-authored</Tag>
             <Tag accent={card.state === PLEDGE_STATE.ready}>{STATE_LABEL[card.state]}</Tag>
           </>
         }
@@ -79,7 +78,7 @@ export function PledgeCard({ card, characterId }: PledgeCardProps) {
       >
         <div className="mt-2 space-y-2 font-sans text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Tag>Favor target · staff-authored</Tag>
+            <Tag>Favor target</Tag>
             {live && (
               <span className="text-xs text-muted-foreground">{timeLeft(card.time_limit)}</span>
             )}
@@ -97,7 +96,7 @@ export function PledgeCard({ card, characterId }: PledgeCardProps) {
             aria-label={`${card.progress} of ${card.target} favor`}
           />
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Tag>What earns favor with {being} · system-generated</Tag>
+            <Tag>What earns favor with {being}</Tag>
             <span className="rounded-full border px-2 text-xs font-semibold">
               {card.terms.rate.total}%{card.terms.rate.chosen_bonus ? ' · Chosen' : ''}
             </span>
@@ -123,7 +122,7 @@ export function PledgeCard({ card, characterId }: PledgeCardProps) {
           )}
           {card.requests.length > 0 && (
             <div className="space-y-1" data-testid="pledge-requests">
-              <Tag>{being} asks for · staff-authored</Tag>
+              <Tag>{being} asks for</Tag>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
@@ -160,15 +159,15 @@ export function PledgeCard({ card, characterId }: PledgeCardProps) {
                 </table>
               </div>
               <p className="text-xs text-muted-foreground">
-                Give a requested item up at the shrine and its points ease that item&apos;s own
-                sacrifice roll, which then cannot come out as a Critical Failure. Given up during
-                the pledge&apos;s rite, the points ease the rite&apos;s roll instead.
+                If you give up a requested item at the shrine, its points make that item&apos;s
+                sacrifice roll easier, and the roll cannot be a Critical Failure. If you give it up
+                during the pledge&apos;s rite, its points make the rite&apos;s roll easier instead.
               </p>
             </div>
           )}
           {card.retry_available && (
             <p className="text-xs text-muted-foreground">
-              Your first closing rite failed; one more try is left within the span.
+              The first closing rite failed. You can try once more before the time runs out.
             </p>
           )}
           {live && offer && <PactOffer offer={offer} />}
@@ -199,15 +198,15 @@ export function PledgeCard({ card, characterId }: PledgeCardProps) {
                   </Button>
                 )}
                 <span className="text-xs text-muted-foreground">
-                  <b>Rule:</b> closing needs a live scene; no shrine is required. One is started if
-                  none is running.
+                  <b>Rule:</b> closing needs a live scene but no shrine. A scene is started if none
+                  is running.
                 </span>
               </div>
               {offer && (
                 <p className="text-xs text-muted-foreground" data-testid="pact-accept-note">
-                  The pact is signed only if you chose to accept and the rite resolves the pledge at
-                  Success or better. Closing without accepting leaves no pact and nothing waiting;
-                  the pledge pays its reward and answer either way.
+                  The pact is signed only if you accept it and the rite ends in Success or better.
+                  If you close without accepting, there is no pact, and you can take the pledge
+                  again. The pledge gives its reward and answer either way.
                 </p>
               )}
               <details
@@ -219,7 +218,7 @@ export function PledgeCard({ card, characterId }: PledgeCardProps) {
                 </summary>
                 <p className="mt-1 text-xs text-muted-foreground">
                   What an item means to you eases the rite&apos;s roll, and an item the pledge asked
-                  for eases it too. Items given up leave play; their design is kept.
+                  for eases it too. Items given up are gone, but their design is kept.
                 </p>
                 <ul className="mt-1 max-h-48 space-y-1 overflow-y-auto">
                   {(carried ?? []).map((item) => (
@@ -259,9 +258,6 @@ function PactOffer({ offer }: { offer: PactOfferSummary }) {
         <b>Offered at the close:</b> a pact with {being}.
       </p>
       <p className="italic">{offer.offer_text}</p>
-      <p className="text-xs text-muted-foreground">
-        System summary, built from the offer&apos;s rows:
-      </p>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
           <tbody>

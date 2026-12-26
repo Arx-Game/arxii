@@ -86,8 +86,8 @@ function WithdrawStep({ story, onSuccess, onCancel }: WithdrawStepProps) {
       <DialogHeader>
         <DialogTitle>Withdraw from current GM?</DialogTitle>
         <DialogDescription>
-          Withdraw &quot;{story.title}&quot; from {currentGMName}? Your story will enter
-          &quot;seeking GM&quot; state. Story history and progress are preserved.
+          Withdraw &quot;{story.title}&quot; from {currentGMName}? Your story will wait for a new
+          GM. Its history and progress are kept.
         </DialogDescription>
       </DialogHeader>
 

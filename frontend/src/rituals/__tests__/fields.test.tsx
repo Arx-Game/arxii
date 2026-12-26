@@ -389,7 +389,7 @@ describe('Field Components', () => {
 
       render(<UnknownFieldFallback field={field} value="" onChange={onChange} />);
 
-      expect(screen.getByText(/This custom_type field cannot be shown/)).toBeInTheDocument();
+      expect(screen.getByText(/This field cannot be shown/)).toBeInTheDocument();
     });
 
     it('renders help text if provided', () => {

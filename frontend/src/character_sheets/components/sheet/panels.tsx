@@ -34,6 +34,7 @@ import { XpLedgerCard } from '@/progression/components/advancement/XpLedgerCard'
 import { useCharacterPurse } from '@/status/queries';
 import { useInventory } from '@/inventory/hooks/useInventory';
 import { useOutfits } from '@/inventory/hooks/useOutfits';
+import { TARGET_KIND_LABELS } from '@/magic/targetKinds';
 import { useThreads } from '@/magic/queries';
 import { formatCoppers } from '@/lib/currency';
 import type {
@@ -233,7 +234,7 @@ function ThreadsBlock({ sheetId }: { sheetId: number }) {
             name={thread.display_name}
             tags={
               <>
-                <Tag>{thread.target_kind}</Tag>
+                <Tag>{TARGET_KIND_LABELS[thread.target_kind]}</Tag>
                 <Tag>Level {thread.level}</Tag>
                 {thread.resonance_name && <Tag>{thread.resonance_name}</Tag>}
               </>

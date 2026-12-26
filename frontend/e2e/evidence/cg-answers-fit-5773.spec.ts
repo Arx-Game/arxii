@@ -24,7 +24,7 @@ const LINEAGE = 3;
 const GIFT = 6;
 const APPEARANCE = 8;
 const REVIEW = 11;
-const TOO_LATE_TO_UNSUBMIT = 'Can only un-submit applications that are in Submitted status.';
+const TOO_LATE_TO_UNSUBMIT = 'You can only un-submit an application while it is submitted.';
 const TOO_LATE_TO_APPROVE = 'Can only approve applications that are in In Review status.';
 
 const application = (status: string) => ({

@@ -93,7 +93,7 @@ export function DuranceCard({ characterId }: DuranceCardProps) {
     if (gate.xp_cost === 0) {
       return (
         <Badge variant="outline" data-testid="durance-cost-unset">
-          Cost unset (staff)
+          Cost unset
         </Badge>
       );
     }

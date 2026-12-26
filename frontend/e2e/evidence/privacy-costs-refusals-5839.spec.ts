@@ -119,11 +119,14 @@ test('a player with no saved settings sees the defaults and the barred person', 
   });
 
   await page.goto('/profile/privacy');
-  await page.getByRole('combobox').first().click();
+  const picker = page.getByRole('combobox').first();
+  await expect(picker).toHaveText('Select character');
+  await picker.click();
   await page.getByRole('option', { name: 'Ysmay' }).click();
 
   await expect(page.getByTestId('category-row')).toHaveCount(3);
   await expect(page.getByRole('button', { name: 'Remove Hobb from blacklist' })).toBeVisible();
+  await expect(page.getByPlaceholder('Search character to blacklist...').first()).toBeVisible();
   expect(writes).toEqual([]);
   await page.screenshot({ path: info.outputPath('privacy-no-settings.png'), fullPage: true });
 });

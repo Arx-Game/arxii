@@ -178,7 +178,7 @@ function TablesListInner() {
       <TableSection
         title="Tables with Stories"
         tables={guestTables}
-        emptyMessage="You don't have stories at any external tables."
+        emptyMessage="No stories at other tables."
       />
       {showAll && otherTables.length > 0 && (
         <TableSection
@@ -186,11 +186,6 @@ function TablesListInner() {
           tables={otherTables}
           emptyMessage="No other tables."
         />
-      )}
-
-      {/* Total empty state */}
-      {allTables.length === 0 && (
-        <p className="py-8 text-center text-muted-foreground">No tables found.</p>
       )}
     </div>
   );

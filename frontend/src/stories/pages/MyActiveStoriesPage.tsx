@@ -34,9 +34,8 @@ const FILTER_CHIPS: { value: OwnerFilter; label: string }[] = [
 
 const EMPTY_MESSAGES: Record<OwnerFilter, string> = {
   all: "You don't have any active stories yet.",
-  character:
-    'No personal stories yet. Apply for a roster character or wait for staff to create one.',
-  group: "You're not in any group stories yet. Join a covenant or table to participate.",
+  character: 'No personal stories yet.',
+  group: 'No group stories yet.',
   global: 'No metaplot stories active right now.',
 };
 

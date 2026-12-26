@@ -43,7 +43,7 @@ function DossierInner({ orgId }: { orgId: number }) {
     return (
       <Card>
         <CardContent className="py-8 text-center text-muted-foreground">
-          No dossier could be assembled for this house.
+          This dossier could not be loaded.
         </CardContent>
       </Card>
     );
@@ -91,7 +91,7 @@ function DossierInner({ orgId }: { orgId: number }) {
         </CardHeader>
         <CardContent className="text-sm">
           {data.pacts.length === 0 && data.betrothals.length === 0 ? (
-            <p className="text-muted-foreground">No pacts stand. They face the dark alone.</p>
+            <p className="text-muted-foreground">No pacts.</p>
           ) : (
             <ul className="space-y-1">
               {data.pacts.map((pact) => (
@@ -127,7 +127,7 @@ function DossierInner({ orgId }: { orgId: number }) {
         </CardHeader>
         <CardContent className="text-sm">
           {data.open_crises.length === 0 ? (
-            <p className="text-muted-foreground">No troubles known. Spies might know better.</p>
+            <p className="text-muted-foreground">No known troubles.</p>
           ) : (
             <ul className="space-y-1">
               {data.open_crises.map((crisis) => (
@@ -181,7 +181,7 @@ function DossierInner({ orgId }: { orgId: number }) {
         </CardHeader>
         <CardContent className="text-sm">
           {data.recent_shifts.length === 0 ? (
-            <p className="text-muted-foreground">Their fortunes hold steady.</p>
+            <p className="text-muted-foreground">No recent changes.</p>
           ) : (
             <ul className="space-y-1">
               {data.recent_shifts.map((shift) => (

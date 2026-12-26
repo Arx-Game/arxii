@@ -9,7 +9,7 @@ import { CHARACTER, mockRestRoutes } from '../support/gameHarness';
  */
 
 const KEEP_A_MANAGER = 'The covenant must keep at least one member who can manage ranks.';
-const SECONDARY_ONLY = "A minor member's vow only ever burns in the secondary lane.";
+const SECONDARY_ONLY = 'A minor member can engage a vow only as a secondary vow.';
 
 /** The membership ids of the two rows. */
 const OWN = 100;
@@ -139,8 +139,8 @@ for (const [name, size] of [
 
     const founder = page.getByTestId('rank-row').first();
     await founder.getByRole('button', { name: 'Edit' }).click();
-    await expect(founder.getByRole('checkbox', { name: 'can_request_gm' })).toBeChecked();
-    await founder.getByRole('checkbox', { name: 'can_manage_ranks' }).uncheck();
+    await expect(founder.getByRole('checkbox', { name: 'Request a GM' })).toBeChecked();
+    await founder.getByRole('checkbox', { name: 'Manage ranks' }).uncheck();
     await founder.getByRole('button', { name: 'Save' }).click();
     await expect(founder.getByRole('alert')).toHaveText(KEEP_A_MANAGER);
     await picture(page, info, `refused-to-leave-and-to-change-a-rank-${name}`);
@@ -268,7 +268,7 @@ const REFUSED: RefusedRequest[] = [
     sends: 'POST /api/covenants/ranks/',
     // covenants/serializers.py:175; `test_a_rank_name_that_is_taken_is_refused_in_words`.
     answer: { status: 400, json: { name: [NAME_TAKEN] } },
-    reads: `name: ${NAME_TAKEN}`,
+    reads: NAME_TAKEN,
     where: (page) => page.getByTestId('rank-management-panel'),
     press: async (_page, where) => {
       await where.getByPlaceholder('New rank name').fill('Member');

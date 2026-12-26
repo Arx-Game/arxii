@@ -946,7 +946,7 @@ function UseItemSection({
             <SelectValue placeholder="Target" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={USE_ITEM_TARGET_SELF}>Self / no target</SelectItem>
+            <SelectItem value={USE_ITEM_TARGET_SELF}>Self or no target</SelectItem>
             {coverableAllies.map((ally) => (
               <SelectItem
                 key={`use-item-ally-${ally.id}`}
@@ -1171,8 +1171,8 @@ function GuardUnaffordableHint({
       className="rounded-md border border-amber-500/60 bg-amber-950/40 px-2 py-1.5 text-xs text-amber-200"
       data-testid="guard-unaffordable-hint"
     >
-      You cannot pay this technique's next fire (anima {animaCurrent}, fee {fee}). It will fizzle
-      unless you hold the line into Soulfray.
+      You cannot pay for this technique the next time it fires (anima {animaCurrent}, fee {fee}). It
+      will fizzle unless you hold the line into Soulfray.
     </p>
   );
 }
@@ -1235,7 +1235,7 @@ function DeclaredManeuverBadge({
         className="rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
         data-testid="flee-declared-badge"
       >
-        Fleeing: resolves at end of round
+        Fleeing at the end of the round
       </div>
     );
   }

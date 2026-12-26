@@ -32,12 +32,12 @@ const STYLE_OPTIONS: { value: ReportStyle; label: string; description: string }[
   {
     value: 'mostly_accurate',
     label: 'Mostly accurate',
-    description: 'Talk around the risky parts. A check to dodge any fallout.',
+    description: 'Talk around the risky parts. Roll a check to avoid fallout.',
   },
   {
     value: 'embellished',
     label: 'Embellished',
-    description: 'Talk it up. A Persuasion check; success doubles the pay.',
+    description: 'Talk it up with a Persuasion check. Success doubles the pay.',
   },
 ];
 

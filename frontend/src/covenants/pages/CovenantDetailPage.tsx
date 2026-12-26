@@ -616,7 +616,7 @@ export function CovenantDetailPage() {
   if (isNaN(covenantId) || covenantId <= 0) {
     return (
       <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <p className="text-muted-foreground">Invalid covenant ID.</p>
+        <p className="text-muted-foreground">Covenant not found.</p>
       </div>
     );
   }

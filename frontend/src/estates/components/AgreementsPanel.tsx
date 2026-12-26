@@ -89,8 +89,8 @@ export function AgreementsPanel({ characterSheetId }: AgreementsPanelProps) {
         <section className="space-y-2">
           <h3 className="text-xl font-semibold">Inherited Claims</h3>
           <p className="text-sm text-muted-foreground">
-            Possessions stolen from the departed, never recovered. The record of what is owed passed
-            to you.
+            These items were stolen from the dead and never recovered. You inherited the claim to
+            them.
           </p>
           <ul className="space-y-1">
             {claims.map((c) => (

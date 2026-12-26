@@ -24,10 +24,9 @@ export function CommitmentPanel({ encounter }: CommitmentPanelProps) {
           className="text-xs text-foreground"
           data-testid="sustained-commitment"
         >
-          {commitment.participant_name} holds {commitment.subject};{' '}
-          {commitment.rounds_until_resolution} round
-          {commitment.rounds_until_resolution === 1 ? '' : 's'} remaining
-          {commitment.downgrades > 0 ? ` (${commitment.downgrades} erosion)` : ''}.
+          {commitment.participant_name} holds {commitment.subject}. Rounds left:{' '}
+          {commitment.rounds_until_resolution}
+          {commitment.downgrades > 0 ? ` (weakened by ${commitment.downgrades} damage)` : ''}.
         </p>
       ))}
       {protection.map((item, index) => (

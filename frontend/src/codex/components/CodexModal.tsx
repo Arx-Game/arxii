@@ -66,8 +66,8 @@ export function CodexModal({ entryId, open, onOpenChange }: CodexModalProps) {
     if (isError) {
       return (
         <div role="alert" className="py-4 text-center text-muted-foreground">
-          Codex entry {currentEntryId} is not available. It may not exist, or none of your
-          characters have learned it yet.
+          This Codex entry is not available. It may not exist, or none of your characters have
+          learned it yet.
         </div>
       );
     }

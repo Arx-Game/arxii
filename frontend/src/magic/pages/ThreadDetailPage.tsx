@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { useCharacterResonances, useThread, useThreadHubSummary } from '../queries';
 import { useAccountProgressionQuery, useCharacterXpLedgerQuery } from '@/progression/queries';
 import { threadMixInWords } from '../burn';
+import { TARGET_KIND_LABELS } from '../targetKinds';
 import { ImbuePanel } from '../components/threads/ImbuePanel';
 import { XPLockBoundaryPanel } from '../components/threads/XPLockBoundaryPanel';
 import { PullEffectPreview } from '../components/threads/PullEffectPreview';
@@ -199,7 +200,7 @@ export function ThreadDetailPage() {
           <div>
             <dt className="text-muted-foreground">Anchor</dt>
             <dd className="font-medium" data-testid="thread-stat-anchor">
-              {thread.target_kind}
+              {TARGET_KIND_LABELS[thread.target_kind]}
             </dd>
           </div>
           {thread.level_cap !== undefined && thread.level_cap !== null && (
