@@ -32,6 +32,7 @@ import {
   setSessionRoom,
   startSession,
 } from '@/store/gameSlice';
+import { makeRosterEntry, makeSwitchablePersona } from '@/test/utils/accountFixtures';
 
 const { state, setActiveMutate, selectMutate, disconnectMock, everywhereMock } = vi.hoisted(() => ({
   state: { personas: [] as SwitchablePersona[] },
@@ -67,51 +68,7 @@ vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({ disconnect: disconnectMock }),
 }));
 
-function persona(
-  id: number,
-  name: string,
-  type: SwitchablePersona['persona_type']
-): SwitchablePersona {
-  return {
-    id,
-    name,
-    persona_type: type,
-    is_fake_name: type === 'temporary',
-    thumbnail_url: null,
-    thumbnail_media_url: null,
-    guise_concept: '',
-    guise_quote: '',
-    guise_background: '',
-    description: '',
-    has_portrait: false,
-  };
-}
-
-const aria: MyRosterEntry = {
-  id: 1,
-  name: 'Aria',
-  character_id: 42,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+const aria: MyRosterEntry = makeRosterEntry();
 
 function makeStore() {
   return configureStore({ reducer: { game: gameSlice.reducer } });
@@ -170,7 +127,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
   });
 
   it('renders the portrait, name, and an Enter-the-world link to /game when there is no session', () => {
-    state.personas = [persona(7, 'Aria', 'primary')];
+    state.personas = [makeSwitchablePersona()];
 
     render(
       <Wrapper>
@@ -190,7 +147,10 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
   it('lets the player switch which face the character presents as, from this mount point', async () => {
     // Two faces — PersonaSwitcher renders the actual switching dropdown
     // (single-face collapses to a bare name, per PersonaSwitcher.test.tsx).
-    state.personas = [persona(7, 'Aria', 'primary'), persona(8, 'The Veiled Lady', 'established')];
+    state.personas = [
+      makeSwitchablePersona(),
+      makeSwitchablePersona({ id: 8, name: 'The Veiled Lady', persona_type: 'established' }),
+    ];
     const user = userEvent.setup();
 
     render(
@@ -206,7 +166,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
   });
 
   it('says "Not in the world" for an ALIVE character with no session, and drops the fragment on /game', () => {
-    state.personas = [persona(7, 'Aria', 'primary')];
+    state.personas = [makeSwitchablePersona()];
 
     const { unmount } = render(
       <Wrapper path="/tidings">
@@ -232,7 +192,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
   // Hall keeps the character's socket open (ADR-0295), and the chip claimed
   // "Enter the world" / "Currently Offscreen" over a live session.
   it('reads the live session: "In the world" with the room, a Return link, and a Disconnect button', () => {
-    state.personas = [persona(7, 'Aria', 'primary')];
+    state.personas = [makeSwitchablePersona()];
 
     render(
       <Wrapper store={storeWithAriaLive()} path="/">
@@ -251,7 +211,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
   });
 
   it('says "In the world" without a room while the session is still entering', () => {
-    state.personas = [persona(7, 'Aria', 'primary')];
+    state.personas = [makeSwitchablePersona()];
 
     render(
       <Wrapper store={storeWithAriaLive(null)} path="/">
@@ -263,7 +223,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
   });
 
   it('"Disconnect Character" with one session closes that character\'s socket and nothing else', async () => {
-    state.personas = [persona(7, 'Aria', 'primary')];
+    state.personas = [makeSwitchablePersona()];
     const user = userEvent.setup();
 
     render(
@@ -287,7 +247,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
   // roster payload's session_count/room_name, so a second tab or device never
   // says "Not in the world" about a character standing in a room elsewhere.
   it('states presence from the server when this tab holds no socket, and disconnects everywhere', async () => {
-    state.personas = [persona(7, 'Aria', 'primary')];
+    state.personas = [makeSwitchablePersona()];
     const user = userEvent.setup();
     const elsewhere: MyRosterEntry = { ...aria, session_count: 1, room_name: 'Quiet courtyard' };
 
@@ -313,7 +273,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
   });
 
   it('offers This connection or Every connection only with a local socket and another session', async () => {
-    state.personas = [persona(7, 'Aria', 'primary')];
+    state.personas = [makeSwitchablePersona()];
     const user = userEvent.setup();
 
     render(
@@ -331,7 +291,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
   });
 
   it('shows the degraded state label instead of a presence claim for a CAPTURED character (#3412 review IMPORTANT-1)', () => {
-    state.personas = [persona(7, 'Aria', 'primary')];
+    state.personas = [makeSwitchablePersona()];
     const captured: MyRosterEntry = { ...aria, lifecycle_state: 'CAPTURED' };
 
     render(
@@ -345,7 +305,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
   });
 
   it('keeps "Enter the world" rendered for a DEAD docked character (spectator/ghost entry stays allowed)', () => {
-    state.personas = [persona(7, 'Aria', 'primary')];
+    state.personas = [makeSwitchablePersona()];
     const dead: MyRosterEntry = { ...aria, lifecycle_state: 'DEAD' };
 
     render(
@@ -359,7 +319,7 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
   });
 
   it('carries no clear-selection control (ruled: clearing lives with the character list)', () => {
-    state.personas = [persona(7, 'Aria', 'primary')];
+    state.personas = [makeSwitchablePersona()];
 
     render(
       <Wrapper>

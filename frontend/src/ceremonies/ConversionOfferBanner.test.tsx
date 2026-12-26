@@ -22,6 +22,8 @@ vi.mock('./api', () => ({
 }));
 
 import * as api from './api';
+import type { AccountData } from '@/evennia_replacements/types';
+import { makeAccount } from '@/test/utils/accountFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -53,12 +55,13 @@ function createAuthStore(authenticated: boolean, availableCharacters: unknown[] 
 
   if (authenticated) {
     store.dispatch(
-      authSlice.actions.setAccount({
-        id: 1,
-        username: 'testuser',
-        email: 'test@example.com',
-        available_characters: availableCharacters,
-      } as Parameters<typeof authSlice.actions.setAccount>[0])
+      authSlice.actions.setAccount(
+        makeAccount({
+          username: 'testuser',
+          email: 'test@example.com',
+          available_characters: availableCharacters as AccountData['available_characters'],
+        })
+      )
     );
   }
 

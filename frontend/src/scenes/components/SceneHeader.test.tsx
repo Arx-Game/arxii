@@ -6,6 +6,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { SceneHeader } from './SceneHeader';
 import type { SceneDetail } from '../types';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
 
 const mockUseEncounterForScene = vi.fn();
 const mockUseDispatchPlayerAction = vi.fn();
@@ -42,16 +43,7 @@ vi.mock('../actionQueries', () => ({
 
 // Only the fields SceneHeader actually reads are filled in — cast covers the
 // rest of SceneDetail's shape, which this test doesn't exercise.
-const SCENE = {
-  id: 9,
-  name: 'Test Scene',
-  description: '',
-  is_active: true,
-  is_owner: false,
-  participants: [],
-  active_round: null,
-  clock: null,
-} as unknown as SceneDetail;
+const SCENE = makeSceneDetail({ id: 9 });
 
 function renderWrapped(scene: SceneDetail = SCENE) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -89,22 +81,7 @@ describe('SceneHeader combat badge', () => {
   });
 });
 
-const BASE_SCENE: SceneDetail = {
-  id: 1,
-  name: 'S',
-  description: '',
-  date_started: '',
-  participants: [],
-  is_active: true,
-  is_owner: false,
-  viewer_can_gm: false,
-  positions: [],
-  position_adjacency: [],
-  persona_positions: [],
-  active_round: null,
-  declared_risk: null,
-  clock: null,
-} as unknown as SceneDetail;
+const BASE_SCENE: SceneDetail = makeSceneDetail({ name: 'S', date_started: '' });
 
 describe('SceneHeader round-state badge (#2158)', () => {
   it('shows round number and status to every viewer, not just the GM', () => {

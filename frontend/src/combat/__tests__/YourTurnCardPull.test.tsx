@@ -18,8 +18,8 @@ import { apiFetch } from '@/evennia_replacements/api';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { ResonanceBudget } from '../sections/ResonanceBudget';
 import { YourTurn } from '../sections/YourTurn';
-import type { EncounterDetail } from '../types';
-import type { PlayerAction } from '@/scenes/actionTypes';
+import { makeEncounter } from '@/test/utils/encounterFixtures';
+import { makeActionRef, makePlayerAction } from '@/test/utils/playerActionFixtures';
 import { makePayerOption, makePullPreview } from '@/test/utils/threadFixtures';
 
 const THREAD = {
@@ -40,44 +40,17 @@ const THREAD = {
   retired_at: null,
 };
 
-const TECHNIQUE = {
+const TECHNIQUE = makePlayerAction({
   backend: 'combat',
   display_name: 'Tidal Fury',
-  description: '',
-  difficulty: null,
-  prerequisite_met: true,
-  prerequisite_reasons: [],
   check_type: { id: 1, name: 'Attack' },
-  action_template: null,
-  ref: {
-    backend: 'combat',
-    challenge_instance_id: null,
-    approach_id: null,
-    technique_id: 101,
-    registry_key: null,
-    clash_id: null,
-    clash_action_slot: null,
-  },
-  target_spec: null,
-  enhancements: [],
+  ref: makeActionRef({ backend: 'combat', technique_id: 101 }),
   soulfray_warning: null,
   available_fury_tiers: [],
   eligible_fury_resonances: [],
-} as unknown as PlayerAction;
+});
 
-const ENCOUNTER = {
-  id: 1,
-  status: 'declaring',
-  round_number: 1,
-  is_participant: true,
-  is_gm: false,
-  participants: [],
-  opponents: [],
-  current_round_actions: [],
-  clashes: [],
-  engagement_locks: [],
-  pending_attacks: [],
-} as unknown as EncounterDetail;
+const ENCOUNTER = makeEncounter();
 
 /** The server's answer for each URL the turn panel reads. */
 function answerFor(url: string, veilBalance = 20): unknown {

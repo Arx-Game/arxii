@@ -7,6 +7,7 @@ import { authSlice } from '@/store/authSlice';
 import { enqueueRoulette, rouletteSlice } from '@/store/rouletteSlice';
 import { CheckWheel } from './CheckWheel';
 import type { CheckWheelPayload } from './types';
+import { makeCheckWheel } from '@/test/utils/checkFixtures';
 
 const mockViewerPersonaIds = vi.fn<() => ReadonlySet<number>>();
 vi.mock('./useViewerPersonaIds', async (importOriginal) => ({
@@ -18,8 +19,7 @@ const LEVEL_SPIN_MS = 6000;
 const OUTCOME_SPIN_MS = 4000;
 
 function wheel(overrides: Partial<CheckWheelPayload> = {}): CheckWheelPayload {
-  return {
-    title: '<A cast gone wrong>',
+  return makeCheckWheel({
     roller_name: '<Mara>',
     roller_persona_id: 7,
     check_name: '<Control>',
@@ -49,12 +49,9 @@ function wheel(overrides: Partial<CheckWheelPayload> = {}): CheckWheelPayload {
         ],
       },
     ],
-    landed_level: 1,
     landed_outcome_index: 0,
-    revealed_label: null,
-    discovery: null,
     ...overrides,
-  };
+  });
 }
 
 function renderWheels(...payloads: CheckWheelPayload[]) {

@@ -1,5 +1,6 @@
 import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
 import path from 'node:path';
+import { NYX } from './support/gameHarness';
 
 /**
  * #3859 — the header chip and the Hall's character card state presence from
@@ -33,8 +34,6 @@ const CHARACTER = {
   session_count: 0,
   room_name: null as string | null,
 };
-
-const NYX = { persona_id: 99, name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
 
 /** Repo-relative `docs/reviews/3859/`, from `frontend/` where Playwright runs. */
 const SHOTS = path.join('..', 'docs', 'reviews', '3859');

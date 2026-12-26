@@ -3,34 +3,33 @@ import { describe, expect, it } from 'vitest';
 import type { Interaction } from '@/scenes/types';
 
 import { pendingNpcResponse } from '../pendingNpcResponse';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 const NPC = 70;
 
 // The shapes seen in real play: the resolved action row has mode `action`, targets the NPC
 // and has no action_links; the player's pose carries the links and targets nobody.
 function actionRow(id: number, personaId: number, targets: number[]): Interaction {
-  return {
+  return makeInteraction({
     id,
     persona: { id: personaId, name: `P${personaId}` },
     content: 'Ysmay attempts to persuade Sergeant Mira',
     mode: 'action',
     target_persona_ids: targets,
-    action_links: [],
-  } as unknown as Interaction;
+  });
 }
 function pose(id: number, personaId: number, targets: number[], linkedActions: number[] = []) {
-  return {
+  return makeInteraction({
     id,
     persona: { id: personaId, name: `P${personaId}` },
     content: 'pose',
-    mode: 'pose',
     target_persona_ids: targets,
     action_links: linkedActions.map((a, ordering) => ({
       id: a,
       ordering,
       action_interaction: { id: a, content: 'x', mode: 'action', timestamp: '' },
     })),
-  } as unknown as Interaction;
+  });
 }
 
 describe('pendingNpcResponse', () => {

@@ -9,7 +9,8 @@ import { store } from '@/store/store';
 import { SceneInteractionPanel } from './SceneInteractionPanel';
 import type { ThreadPersona } from '../hooks/useThreading';
 import type { Interaction } from '../types';
-import type { CheckLineData } from '@/checks/types';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
+import { makeCheckLine } from '@/test/utils/checkFixtures';
 
 const mockInteractions = vi.fn<() => Interaction[]>();
 vi.mock('../hooks/useSceneInteractions', () => ({
@@ -29,49 +30,6 @@ vi.mock('@/checks/useViewerPersonaIds', async (importOriginal) => ({
 vi.mock('./PoseUnitDetailPanel', () => ({
   PoseUnitDetailPanel: () => <div data-testid="mock-detail-panel" />,
 }));
-
-function line(rollerPersonaId: number): CheckLineData {
-  return {
-    outcome_id: rollerPersonaId,
-    roller_persona_id: rollerPersonaId,
-    roller_name: `<Roller ${rollerPersonaId}>`,
-    check_name: '<Check>',
-    difficulty_word: 'Hard',
-    rank_gap: 0,
-    success_level: 1,
-    success_level_name: 'Success',
-    outcome_label: '<Fine>',
-    can_kill: false,
-    is_critical: false,
-  };
-}
-
-function row(id: number, content: string, checkLines: CheckLineData[]): Interaction {
-  return {
-    id,
-    persona: { id: 10, name: 'Alice' },
-    content,
-    check_lines: checkLines,
-    mode: 'pose',
-    visibility: 'default',
-    timestamp: `2026-01-01T00:00:0${id}Z`,
-    scene: 1,
-    reactions: [],
-    is_favorited: false,
-    place: null,
-    place_name: null,
-    receiver_persona_ids: [],
-    target_persona_ids: [],
-    action_links: [],
-    pose_kind: 'standard',
-    endorsee_sheet_id: null,
-    endorsable_resonances: [],
-    pose_endorsers: [],
-    my_pose_endorsement: null,
-    entry_endorsers: [],
-    entry_endorsed_by_me: false,
-  };
-}
 
 function renderPanel(onComposerModeChange?: (mode: ComposerMode) => void) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -93,7 +51,11 @@ vi.mock('../hooks/useRoomPeople', () => ({ useRoomPeople: () => mockRoomPeople()
 
 /** A line Alice, the player, sent to Ben (20), who has written nothing. */
 function sentToBen(overrides: Partial<Interaction>): Interaction {
-  return { ...row(1, '<A line to Ben>', []), ...overrides };
+  return makeInteraction({
+    content: '<A line to Ben>',
+    timestamp: '2026-01-01T00:00:01Z',
+    ...overrides,
+  });
 }
 
 describe('SceneInteractionPanel', () => {
@@ -101,9 +63,33 @@ describe('SceneInteractionPanel', () => {
     localStorage.clear();
     mockViewerPersonaIds.mockReturnValue(new Set([7]));
     mockInteractions.mockReturnValue([
-      row(1, '<Her own roll>', [line(7)]),
-      row(2, '<Somebody else rolled>', [line(8)]),
-      row(3, '<A plain pose>', []),
+      makeInteraction({
+        content: '<Her own roll>',
+        check_lines: [
+          makeCheckLine({
+            roller_persona_id: 7,
+            roller_name: '<Roller 7>',
+            difficulty_word: 'Hard',
+            rank_gap: 0,
+          }),
+        ],
+        timestamp: '2026-01-01T00:00:01Z',
+      }),
+      makeInteraction({
+        id: 2,
+        content: '<Somebody else rolled>',
+        check_lines: [
+          makeCheckLine({
+            outcome_id: 8,
+            roller_persona_id: 8,
+            roller_name: '<Roller 8>',
+            difficulty_word: 'Hard',
+            rank_gap: 0,
+          }),
+        ],
+        timestamp: '2026-01-01T00:00:02Z',
+      }),
+      makeInteraction({ id: 3, content: '<A plain pose>', timestamp: '2026-01-01T00:00:03Z' }),
     ]);
   });
 

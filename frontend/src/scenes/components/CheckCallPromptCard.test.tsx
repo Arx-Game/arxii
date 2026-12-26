@@ -50,17 +50,15 @@ const call: CheckCallTargetEntry = {
   id: 1,
   call_id: 9,
   check_type_name: '<Perception>',
-  check_card: {
+  check_card: makeCheckCard({
     check_name: '<Perception>',
     difficulty_word: '<Even>',
     rank_gap: 1,
-    can_kill: false,
-    modifiers: [],
     results: [
       { success_level: 1, name: '<Good>', chance_percent: 60, can_kill: false, outcomes: [] },
       { success_level: -1, name: '<Bad>', chance_percent: 40, can_kill: false, outcomes: [] },
     ],
-  },
+  }),
   caller_display_name: '<The GM>',
   scene_id: 3,
   created_at: '2026-01-01T00:00:00Z',
@@ -72,6 +70,7 @@ vi.mock('@/checks/queries', () => ({
 }));
 
 import { CheckCallPromptCard } from './CheckCallPromptCard';
+import { makeCheckCard } from '@/test/utils/checkFixtures';
 
 test('the prompt draws the caller, the card word with its gap, and Roll and Decline', () => {
   render(<CheckCallPromptCard />);

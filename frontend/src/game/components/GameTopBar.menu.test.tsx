@@ -17,6 +17,7 @@ import {
   startSession,
 } from '@/store/gameSlice';
 import type { MyRosterEntry } from '@/roster/types';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const logoutMutate = vi.fn();
 vi.mock('@/evennia_replacements/queries', async (importOriginal) => ({
@@ -42,31 +43,7 @@ vi.mock('@/hooks/useGameSocket', async (importOriginal) => ({
   }),
 }));
 
-const aria: MyRosterEntry = {
-  id: 1,
-  name: 'Aria',
-  character_id: 42,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+const aria: MyRosterEntry = makeRosterEntry();
 
 vi.mock('@/home/hall/queries', () => ({
   useClockQuery: () => ({ data: undefined }),

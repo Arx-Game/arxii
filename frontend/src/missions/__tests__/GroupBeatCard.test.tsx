@@ -92,6 +92,7 @@ vi.mock('../queries', async () => {
 });
 
 import { GroupBeatCard } from '../components/GroupBeatCard';
+import { makeCheckCard } from '@/test/utils/checkFixtures';
 
 function withProviders(children: ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -200,11 +201,8 @@ const ROPE: SupportMove = {
   label: 'PLACEHOLDER hold the rope',
   casts: 'PLACEHOLDER Iron Grip',
   flavor: 'PLACEHOLDER a wet rope and a firm grip',
-  check_card: {
+  check_card: makeCheckCard({
     check_name: 'Athletics',
-    difficulty_word: 'Hard',
-    rank_gap: -1,
-    can_kill: false,
     results: [
       { success_level: 1, name: 'Success', chance_percent: 60, can_kill: false, outcomes: [] },
       {
@@ -215,8 +213,7 @@ const ROPE: SupportMove = {
         outcomes: [{ label: 'Soaked', hidden: false, can_kill: false, weight_percent: 100 }],
       },
     ],
-    modifiers: [],
-  },
+  }),
 };
 
 function showCard(changes: Partial<GroupBeatView>) {
