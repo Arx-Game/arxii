@@ -178,16 +178,16 @@ class ShowcaseAction(Action):
             set_showcase_piece(sheet, item)
             return ActionResult(
                 success=True,
-                message=f"You begin showcasing {item.display_name} — your entrances "
-                "now stake cachet on it.",
+                message=f"You begin showcasing {item.display_name}. Each entrance "
+                "you make now stakes cachet on it.",
             )
         outfit = kwargs.get("outfit")
         if outfit is not None:
             set_showcase_ensemble(sheet, outfit)
             return ActionResult(
                 success=True,
-                message=f"You begin showcasing the {outfit.name} ensemble — your "
-                "entrances now stake cachet on it.",
+                message=f"You begin showcasing the {outfit.name} ensemble. Each "
+                "entrance you make now stakes cachet on it.",
             )
         return ActionResult(success=True, message=_showcase_status(sheet))
 
@@ -318,7 +318,7 @@ class RevealAction(Action):
         )
         return ActionResult(
             success=True,
-            message=f"You show {piece.display_name} — it counts for all to see now.",
+            message=f"You show {piece.display_name}. Everyone can see it now and it counts.",
         )
 
 
@@ -386,7 +386,7 @@ class CoverUpAction(Action):
         if not covered:
             return ActionResult(
                 success=False,
-                message=f"Nothing you wear covers {target} — it shows regardless.",
+                message=f"Nothing you wear covers {target}. It still shows.",
             )
         if not opened:
             return ActionResult(success=False, message="That is already covered.")
@@ -418,7 +418,7 @@ class CoverUpAction(Action):
         if compute_worn_visibility(rows).is_visible(item_id):
             return ActionResult(
                 success=False,
-                message=(f"Nothing you wear covers {piece.display_name} — it shows regardless."),
+                message=(f"Nothing you wear covers {piece.display_name}. It still shows."),
             )
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)

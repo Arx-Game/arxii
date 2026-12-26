@@ -46,8 +46,8 @@ INTO_SOULFRAY_KWARG = "into_soulfray"
 AUTO_PULL_KWARG = "auto_pull"
 PULL_TIER_KWARG = "pull_tier"
 
-_NO_SUCH_TECHNIQUE = "None of your techniques that dodge is that one."
-_NOT_IN_FIGHT = "You are not in a fight; only a saved default can be set."
+_NO_SUCH_TECHNIQUE = "That is not one of your techniques that can dodge."
+_NOT_IN_FIGHT = "You are not in a fight, so you can only change your saved default."
 _NOTHING_SET = "Say which dodge setting to change."
 _BAD_PULL = "Pick a tier from 1 to 3 for the defensive pull."
 _TIERS = (1, 2, 3)

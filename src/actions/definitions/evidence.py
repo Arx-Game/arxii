@@ -154,7 +154,7 @@ class ListEvidenceAction(Action):
         lines: list[str] = []
         here = list(_own_evidence_here_of(actor))
         if here:
-            lines.append("|wYour crime's leavings, here:|n")
+            lines.append("|wTraces of your crimes here:|n")
             lines += [f"  {evidence.pk}. traces of: {evidence.deed.title}" for evidence in here]
         held = list(_held_any_evidence_of(actor))
         if held:
@@ -388,7 +388,7 @@ class ListFrameEvidenceAction(Action):
         held = held_evidence(actor)
         if not held:
             return ActionResult(success=True, message=NO_HELD_EVIDENCE_MSG)
-        lines = ["|wEvidence you could pervert:|n"]
+        lines = ["|wEvidence you could doctor:|n"]
         lines += [f"  {evidence.pk}. {evidence.deed.title}" for evidence in held]
         lines.append("Use |wframe <character> = <crime-kind> : <the claim>|n at a workshop.")
         return ActionResult(success=True, message="\n".join(lines))

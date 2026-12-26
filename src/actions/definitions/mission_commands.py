@@ -95,7 +95,7 @@ def _require_group_beat(instance: MissionInstance) -> None:
 
     if not is_group_beat(instance):
         msg = (
-            f"Mission #{instance.pk} isn't a group decision — use "
+            f"Mission #{instance.pk} isn't a group decision. Use "
             f"'mission resolve {instance.pk} option=<n>'."
         )
         raise CommandError(msg)
@@ -106,7 +106,7 @@ def _beat_lines(instance: MissionInstance, beat: Any) -> list[str]:
     if beat.flavor_text:
         lines.append(beat.flavor_text)
     if not beat.options:
-        lines.append("(No options here; follow where the compass points.)")
+        lines.append("(There are no options here. Follow where the compass points.)")
     for i, opt in enumerate(beat.options, 1):
         lines.append(_option_line(i, opt))
         lines.extend(_feeds_lines(opt))
@@ -685,5 +685,5 @@ class MissionOpportunitiesAction(MissionCommandAction):
                 lines.append(f"|w{heading}:|n")
                 lines.extend(f"  {row.name} - {row.pointer}" for row in rows)
         if not (result.here or result.nearby or result.your_organizations):
-            lines.append("  Nothing pulls at you right now.")
+            lines.append("  There is nothing for you to follow up right now.")
         return lines

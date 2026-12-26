@@ -113,7 +113,7 @@ class PurchaseGiftUnlockAction(Action):
             try:
                 teacher = RosterTenure.objects.get(pk=teacher_tenure_id)
             except RosterTenure.DoesNotExist:
-                return ActionResult(success=False, message="Unknown teacher_tenure_id.")
+                return ActionResult(success=False, message="That teacher was not found.")
 
         try:
             lesson = spend_xp_on_gift_unlock(sheet, unlock, teacher=teacher)
@@ -250,7 +250,7 @@ def _gift_unlock_lines(sheet: Any) -> list[str]:
 
     unlocks = list(GiftUnlock.objects.select_related("gift").order_by("gift__name"))
     if not unlocks:
-        return ["", "No gift unlocks are authored."]
+        return ["", "There are no gift unlocks yet."]
 
     purchased_ids: set[int] = set()
     if sheet is not None:

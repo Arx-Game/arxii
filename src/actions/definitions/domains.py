@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 _MSG_NO_ACTIVE_CHARACTER = "No active character."
 _MSG_NO_DOMAIN = "No such domain."
-_MSG_NOT_AUTHORIZED = "You don't have standing to run this domain."
+_MSG_NOT_AUTHORIZED = "Only the house leader or the domain steward can run this domain."
 _MSG_NOT_LEADER = "Only a house leader may appoint or vacate an office."
 _MSG_NO_UNIT = "No such military unit."
 _MSG_NO_ORG = "No such organization."
@@ -363,7 +363,7 @@ class VacateDomainOfficeAction(Action):
             return ActionResult(success=False, message=_MSG_NOT_LEADER)
 
         vacate_office(organization=org, slug=DOMAIN_STEWARD_OFFICE)
-        return ActionResult(success=True, message="The domain-steward office is vacated.")
+        return ActionResult(success=True, message="The office of domain steward is now empty.")
 
 
 @dataclass
@@ -504,7 +504,7 @@ class TransferFoodAction(Action):
         if result.cancelled:
             return ActionResult(
                 success=False,
-                message="The transfer was thwarted; the food remains in the granary.",
+                message="The transfer was stopped. The food is still in the granary.",
                 data={"cancelled": True},
             )
 
@@ -724,7 +724,7 @@ class ShowDomainStatureAction(Action):
         try:
             stature = org.stature
         except ObjectDoesNotExist:
-            return ActionResult(success=True, message=f"{org.name} has no reckoned stature yet.")
+            return ActionResult(success=True, message=f"{org.name} has no stature yet.")
         band = stature.band
         lines = [f"Stature of {org.name}:"]
         if band is not None and band.headline_template:
