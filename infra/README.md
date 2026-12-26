@@ -481,10 +481,20 @@ Installed once by the converge, then running unattended on the box:
   with it — the alert has to stay above Evennia's own flush point or routine cache flushes
   page us. Arx I ran on the 8 GB plan and `SharedMemoryModel` consumed all of it regularly;
   this box has 4 GB, so the ceiling is a deliberate number, not a default.
-- **Backup-failure alerting.** `arxii-backup.service` and `arxii-offsite.service` both carry
-  `OnFailure=` units that fire an immediate off-box alert on failure; the daily heartbeat
-  independently re-flags any backup/offsite unit still in a failed state, in case the
-  `OnFailure=` alert itself didn't land.
+- **Backup-failure alerting.** `arxii-backup.service`, `arxii-offsite.service` and
+  `arxii-media-mirror.service` carry `OnFailure=` units that fire an immediate off-box alert
+  on failure; the heartbeat (every 15 minutes) independently re-flags any of them, or
+  `arxii-telnet-cert.service`, still in a failed state. It also alerts on a stale success
+  stamp ("Backup retention" below).
+- **Disk alerting** (#2236, in the heartbeat). Every mounted ext4/xfs filesystem is checked
+  for used space and used inodes, and the alert names the mount point, how full it is and how
+  much is free. The limit is `offbox_disk_warn_percent` (75%). Note that nothing in `infra/`
+  formats or mounts the Terraform data volume: unless it is mounted on the box, Postgres
+  lives on the root disk and there is no second disk to check.
+- **One alert for everything found.** The heartbeat posts all its problems in one message.
+  All alerts share one off-box check, so while it stays down (a disk warning can last days)
+  the outside service may send no new notification for a second problem. Read the newest
+  ping body on the check.
 - **SSL-telnet needs pyOpenSSL installed.** `django_hardening` sets `SSL_ENABLED = True`
   with `SSL_PORTS = [4003]` (and `TELNET_ENABLED = False`, so TLS is the only telnet
   offered). Evennia's Portal imports `OpenSSL` to bind that listener, and it is NOT a
