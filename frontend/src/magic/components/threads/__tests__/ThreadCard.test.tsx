@@ -6,7 +6,6 @@ import { makeThread, makeThreadHubSummary } from '@/test/utils/threadFixtures';
 
 const cappedThread = (overrides: Partial<Thread> = {}): Thread =>
   makeThread({
-    display_name: overrides.name ?? 'Test Thread',
     level: 30,
     developed_points: 50,
     level_cap: 10,

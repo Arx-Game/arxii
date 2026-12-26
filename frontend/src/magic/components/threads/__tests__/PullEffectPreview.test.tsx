@@ -34,7 +34,6 @@ function createWrapper() {
 const relationshipThread = (overrides: Partial<Thread> = {}): Thread =>
   makeThread({
     target_kind: 'RELATIONSHIP_TRACK',
-    display_name: overrides.name ?? 'Test Thread',
     ...overrides,
   });
 

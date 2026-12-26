@@ -118,22 +118,7 @@ function makeDetail(room: WorldBuilderRoom): WorldBuilderRoomDetail {
   return {
     id: room.id,
     room,
-    catalogs: {
-      species: [],
-      resonances: [],
-      distinctions: [],
-      fame_tiers: [],
-      realms: [],
-      climates: [],
-      societies: [],
-      permit_options: [],
-      feature_kinds: [],
-      npc_roles: [],
-      blueprints: [],
-      size_tiers: [],
-      starting_areas: [],
-      beginnings: [],
-    },
+    catalogs: makeWorldBuilderAreaManager().catalogs,
     breadcrumb: [
       {
         id: 5,

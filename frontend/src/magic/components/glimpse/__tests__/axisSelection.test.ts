@@ -4,20 +4,17 @@ import { makeGlimpseTag } from '@/test/utils/characterCreationFixtures';
 const MAJESTIC = makeGlimpseTag({
   axis: 'REFLECTION',
   name: 'Majestic',
-  slug: 'Majestic'.toLowerCase(),
 });
 const TERRIFYING = makeGlimpseTag({
   id: 2,
   axis: 'REFLECTION',
   name: 'Terrifying',
-  slug: 'Terrifying'.toLowerCase(),
   sort_order: 2,
 });
 const FUGUE = makeGlimpseTag({
   id: 3,
   axis: 'REFLECTION',
   name: 'Fugue',
-  slug: 'Fugue'.toLowerCase(),
   sort_order: 3,
   stands_alone: true,
 });
