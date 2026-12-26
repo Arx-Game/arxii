@@ -40,7 +40,13 @@ from world.scenes.interaction_filters import InteractionFilter
 from world.scenes.interaction_permissions import get_account_personas
 from world.scenes.interaction_serializers import InteractionListSerializer
 from world.scenes.interaction_views import InteractionViewSet
-from world.scenes.models import Interaction, PoseSubmission
+from world.scenes.models import (
+    Interaction,
+    InteractionTargetPersona,
+    PoseSubmission,
+    SceneParticipation,
+)
+from world.scenes.place_models import InteractionReceiver
 from world.scenes.play_titles import ConversationNames, excerpt_of, participants_of
 from world.scenes.thread_services import thread_roots
 
@@ -295,12 +301,17 @@ def _queryset(
         # every line of a scene she is part of, so a scene reads whole and its unread
         # count is not cut down to the lines aimed at her.
         relevant_ids = get_account_personas(request)
+        # Each table is looked up by id. Joined to the line instead, they made Postgres spend
+        # far longer planning this query than running it.
+        named_in = InteractionTargetPersona.objects.filter(persona_id__in=relevant_ids)
+        told = InteractionReceiver.objects.filter(persona_id__in=relevant_ids)
+        her_scenes = SceneParticipation.objects.filter(account_id=request.user.pk)
         queryset = queryset.filter(
             Q(persona_id__in=relevant_ids)
-            | Q(target_personas__id__in=relevant_ids)
-            | Q(receivers__persona_id__in=relevant_ids)
-            | Q(scene__participations__account_id=request.user.pk)
-        ).distinct()
+            | Q(pk__in=named_in.values("interaction_id"))
+            | Q(pk__in=told.values("interaction_id"))
+            | Q(scene_id__in=her_scenes.values("scene_id"))
+        )
     search_text = query_params.get("q")
     if search_text:
         # Candidate narrowing is DB bounded; the final match still uses the
