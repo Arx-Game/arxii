@@ -16,6 +16,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { LabelParts } from '@/components/LabelParts';
 import { QuietDoor, Subheading } from '@/character_sheets/components/sheet/primitives';
 import { urls } from '@/utils/urls';
 import { ENTRY_LABELS } from '../../labels';
@@ -74,13 +75,12 @@ function UseRow({
         {shortDate(use.created_at)}
       </time>
       <span className="refsheet-uses-what">
-        {use.scene_name && use.scene_id !== null && (
-          <>
+        <LabelParts>
+          {use.scene_name && use.scene_id !== null && (
             <Link to={urls.scene(use.scene_id)}>{use.scene_name}</Link>
-            {' · '}
-          </>
-        )}
-        {tail.join(' · ')}
+          )}
+          {tail}
+        </LabelParts>
       </span>
       {draft === null ? (
         <>
@@ -136,13 +136,11 @@ function JournalRow({ row }: { row: SheetJournalEntry }) {
         {shortDate(row.created_at)}
       </time>
       <span className="refsheet-uses-what">
-        {[
-          row.title,
-          row.is_public ? 'Public' : null,
-          row.xp_awarded > 0 ? `${row.xp_awarded} XP` : null,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
+        <LabelParts>
+          {row.title}
+          {row.is_public ? 'Public' : null}
+          {row.xp_awarded > 0 ? `${row.xp_awarded} XP` : null}
+        </LabelParts>
       </span>
       <p className="refsheet-uses-note whitespace-pre-wrap">{row.content}</p>
     </li>

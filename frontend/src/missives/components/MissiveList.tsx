@@ -87,9 +87,7 @@ export function MissiveList({ missives, characterId, onReply }: MissiveListProps
     <Accordion type="single" collapsible onValueChange={handleOpen} className="space-y-4">
       {groupMissives(missives).map((group) => (
         <section key={group.key}>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {group.heading}
-          </h3>
+          <h3 className="section-label">{group.heading}</h3>
           {group.rows.map((missive) => {
             const unread = missive.direction === 'received' && !missive.is_read;
             const hasPending =

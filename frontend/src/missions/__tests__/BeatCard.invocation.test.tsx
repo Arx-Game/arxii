@@ -198,7 +198,8 @@ describe('BeatCard Call on favor', () => {
   it('shows an option with its check and risk, and its check card under it', () => {
     render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
     const option = screen.getAllByTestId('beat-option')[0];
-    expect(within(option).getByText('Investigation · risk 3')).toBeInTheDocument();
+    expect(within(option).getByText('Investigation')).toBeInTheDocument();
+    expect(within(option).getByText('risk 3')).toBeInTheDocument();
     expect(within(option).getByTestId('difficulty-word')).toHaveTextContent('Hard');
   });
 
@@ -224,7 +225,7 @@ describe('BeatCard Call on favor', () => {
     expect(eases[1]).toHaveTextContent(/^Favor 44$/);
     expect(within(dialog).getByText('3 of 3 left this week')).toBeInTheDocument();
     expect(within(dialog).getByTestId('invocation-bonuses')).toHaveTextContent(
-      'Critical Success: Large bonus · Success: Moderate bonus · Partial Success: a bonus · Failure and Critical Failure: none'
+      'Critical Success: Large bonus, Success: Moderate bonus, Partial Success: a bonus, Failure and Critical Failure: none'
     );
     expect(within(dialog).getByTestId('invocation-being-refused')).toHaveTextContent(
       'River Spirit: You have no favor with River Spirit to call on.'

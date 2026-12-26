@@ -148,7 +148,7 @@ function CompassLine({ entry }: { entry: JournalEntry }) {
   }
   return (
     <p className="px-2 pb-1.5 text-xs text-muted-foreground" data-testid="story-compass">
-      {entry.compass_rooms.join(' · ')}
+      {entry.compass_rooms.join(', ')}
     </p>
   );
 }
