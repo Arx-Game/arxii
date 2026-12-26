@@ -143,15 +143,15 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Fixed error messages for API responses (never expose raw exception strings).
-_ERR_NOT_PARTICIPANT = "Not a participant in this encounter."
-_ERR_NO_ACTION = "No action declared for this round."
+_ERR_NOT_PARTICIPANT = "You are not in this fight."
+_ERR_NO_ACTION = "You have not declared an action this round."
 _ERR_ALREADY_JOINED = "Already in this encounter."
 _ERR_CHARACTER_NOT_YOURS = "You do not currently play that character."
 _ERR_ADD_PARTICIPANT = "Failed to add participant."
-_ERR_DECLARE_FAILED = "Failed to declare action."
-_ERR_INVALID_STATUS = "Encounter is not in a valid status for this action."
+_ERR_DECLARE_FAILED = "Your action was not declared."
+_ERR_INVALID_STATUS = "You cannot do that at this stage of the fight."
 _ERR_ALREADY_COMPLETED = "Encounter is already completed."
-_ERR_COMBO_UPGRADE = "Cannot upgrade to the requested combo."
+_ERR_COMBO_UPGRADE = "You cannot upgrade to that combo."
 _ERR_REMOVE_OPPONENT = "Opponent is not active in this encounter."
 
 
@@ -258,7 +258,7 @@ class DuelChallengeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
         room = scene.room or challenged_sheet.character.db_location
         if room is None:
             return Response(
-                {"detail": "No room resolvable for this duel."},
+                {"detail": "This duel has no room."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

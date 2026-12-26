@@ -13,7 +13,7 @@ class NotAWoundError(Exception):
     is a caller bug, not a recoverable game state.
     """
 
-    user_message = "That isn't a wound this character bears."
+    user_message = "This character does not have that wound."
 
 
 class DeathCheckNotAuthored(Exception):

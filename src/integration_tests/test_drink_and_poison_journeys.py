@@ -111,14 +111,14 @@ class DrinkingTooMuch(SeededLevelLadderMixin, JourneyCase):
         # The fourth passes Blackout, so her stomach is rolled, and holds.
         self.assertEqual(self.drink("Ale"), 1)
         self.assertEqual(self.feels(), {"Intoxicated": 8})
-        self.assertNotTold(self.ysmay, "The last drink wins.")
+        self.assertNotTold(self.ysmay, "The last drink is too much.")
 
     def test_the_drink_her_stomach_loses_drops_her_with_a_hangover_waiting(self) -> None:
         self.bottle("Brandy", potency=BLACKOUT)
 
         self.assertEqual(self.drink("Brandy", holds=False), 1)
 
-        self.assertTold(self.ysmay, "The last drink wins. The floor rises up to meet you.")
+        self.assertTold(self.ysmay, "The last drink is too much. You fall to the floor.")
         self.assertTold(self.hobb, "folds to the floor, dead drunk.")
         self.assertEqual(set(self.feels()), {"Intoxicated", "Hungover", UNCONSCIOUS_CONDITION_NAME})
 
@@ -137,7 +137,7 @@ class DrinkingTooMuch(SeededLevelLadderMixin, JourneyCase):
 
         self.assertEqual([self.drink("Haze", holds=False) for _ in range(2)], [0, 0])
 
-        self.assertNotTold(self.ysmay, "The last drink wins.")
+        self.assertNotTold(self.ysmay, "The last drink is too much.")
         self.assertEqual(self.feels(), {"Hazed": 4 * BLACKOUT})
 
 

@@ -91,10 +91,8 @@ _MSG_ONE_PLAYER_SINEATING = "You cannot perform Sineating between two characters
 _MSG_POSE_FIELDS_INCOMPLETE = "Sineating needs a role, a partner and a number of units."
 BOTH_REFLECTION_AND_SINEATING = "A pose can carry a reflection or a Sineating, not both."
 
-_NO_SINEATER_RESONANCE_LINE = (
-    "You hold no resonance for your side of the bond to channel, so you earn none."
-)
-_CUT_LINE = "You could take on only part of it; settle some of the Mire to carry more."
+_NO_SINEATER_RESONANCE_LINE = "You have no resonance for your side of the bond, so you earn none."
+_CUT_LINE = "You could take on only part of it. Settle some of the Mire to carry more."
 
 # The pose fields a Sineating rides in (the serializer mixin and the telnet parser use them).
 POSE_FIELDS = ("sineating_role", "sineating_partner_id", "sineating_units")
