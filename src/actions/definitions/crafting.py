@@ -16,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from evennia.utils.utils import iter_to_str
+
 from actions.base import Action
 from actions.definitions.item_helpers import (
     ANY_FACET,
@@ -138,29 +140,9 @@ def _worked_in_message(name: str, item_instance: ItemInstance, result: Any) -> s
     """What the crafter is told after a facet or style attempt (#3657 tranche 14: the
     actions had answered with data alone, so telnet said nothing either way)."""
     if not result.attached:
-        return f"The work fails; {name} does not take."
+        return f"The work fails and {name} does not take."
     tier = result.quality_tier.name if result.quality_tier is not None else "unrated"
     return f"You work {name} into {item_instance.display_name} ({tier} quality)."
-
-
-def _cost_line(costs: CraftingQuoteCost) -> str:
-    """What an attempt takes, each amount beside what the crafter has."""
-    parts = [
-        f"{amount} {name} (you have {have})"
-        for amount, name, have in (
-            (costs.action_points, "action points", costs.action_points_have),
-            (costs.anima, "anima", costs.anima_have),
-        )
-        if amount
-    ]
-    for material in costs.materials:
-        notes = [f"you have {material['have']}"]
-        if material["min_quality_name"]:
-            notes.append(f"{material['min_quality_name']} or better")
-        if material["is_optional"]:
-            notes.append("optional")
-        parts.append(f"{material['quantity_required']} {material['name']} ({', '.join(notes)})")
-    return ", ".join(parts) or "nothing"
 
 
 @dataclass
@@ -200,19 +182,40 @@ class CraftQuoteAction(Action):
             if facet is not None
             else CraftingRecipeKind.STYLE_ATTACH
         )
-        quote = build_crafting_quote(
-            kind=kind,
-            crafter_character=actor,
-            crafter_character_sheet=actor.sheet_data,
-            target=facet if facet is not None else style,
+        try:
+            quote = build_crafting_quote(
+                kind=kind,
+                crafter_character=actor,
+                crafter_character_sheet=actor.sheet_data,
+                target=facet if facet is not None else style,
+            )
+        except CraftingNotConfigured as exc:
+            return ActionResult(success=False, message=exc.user_message)
+        lines = [_cost_line(quote.costs)]
+        if not quote.affordable:
+            lines.append("You can't do this yet.")
+        if quote.max_quality_tier is not None:
+            lines.append(f"The best quality you can reach is {quote.max_quality_tier.name}.")
+        return ActionResult(success=True, message=" ".join(lines))
+
+
+def _cost_line(costs: CraftingQuoteCost) -> str:
+    """What a craft costs, and how much of each the crafter has."""
+    parts = [
+        f"{needed} {noun} (you have {have})"
+        for needed, noun, have in (
+            (costs.action_points, "action points", costs.action_points_have),
+            (costs.anima, "anima", costs.anima_have),
         )
-        return ActionResult(
-            success=True,
-            message=(
-                f"Cost: {_cost_line(quote.costs)}. Affordable: {quote.affordable}. "
-                f"Max quality tier: {quote.max_quality_tier}."
-            ),
+        if needed
+    ]
+    for row in costs.materials:
+        quality = f", {row['min_quality_name']} or better" if row["min_quality_name"] else ""
+        optional = ", optional" if row["is_optional"] else ""
+        parts.append(
+            f"{row['quantity_required']} {row['name']}{quality} (you have {row['have']}{optional})"
         )
+    return f"Cost: {iter_to_str(parts, endsep=', and')}." if parts else "This costs nothing."
 
 
 @dataclass
@@ -269,7 +272,9 @@ class CutGemAction(Action):
             message = f"The stone shatters! You lose {result.worth_lost} coppers of worth."
         else:
             grade_label = result.new_cut_grade.label if result.new_cut_grade else "cut"
-            message = f"The cut improves to {grade_label}, now worth {result.worth} coppers."
+            message = (
+                f"The cut improves to {grade_label}. The stone is now worth {result.worth} coppers."
+            )
         return ActionResult(success=True, message=message, data={"result": result})
 
 
@@ -448,7 +453,7 @@ class CreateItemAction(Action):
             tier = result.quality_tier.name if result.quality_tier is not None else "unrated"
             message = f"You craft {result.item_instance.display_name} ({tier} quality)."
         else:
-            message = "The work fails; nothing is made."
+            message = "The work fails and nothing is made."
         return ActionResult(success=True, message=message, data={"result": result})
 
 

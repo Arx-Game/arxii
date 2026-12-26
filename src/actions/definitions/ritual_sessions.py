@@ -228,7 +228,10 @@ class JoinRitualSessionAction(_SessionAction):
         except ThresholdNotMetError:
             return ActionResult(
                 success=True,
-                message=f"You have spoken; the rite awaits the others (session #{session_id}).",
+                message=(
+                    "You have joined. The rite cannot start until others join "
+                    f"(session #{session_id})."
+                ),
             )
         except ClassLevelAdvancementError as exc:
             return ActionResult(success=False, message=_advancement_error_message(exc))
@@ -275,7 +278,7 @@ class DeclineRitualSessionAction(_SessionAction):
                 success=True,
                 message=(
                     f"You declined session #{session_id}. The session is dissolved because "
-                    "the threshold can no longer be met."
+                    "too few people are left."
                 ),
             )
         return ActionResult(success=True, message=f"You declined ritual session #{session_id}.")

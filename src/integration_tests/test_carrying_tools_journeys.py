@@ -183,7 +183,7 @@ class SettingOffTheOilWithACarriedTorch(_ATorchInHerPack):
 
         self.assertEqual(self.offered(self.ysmay), [])
         self.assertIn(
-            "No available action applies Fire to Spilled lamp oil.",
+            "You cannot apply Fire to Spilled lamp oil.",
             self.telnet(self.ysmay, "apply Fire to Spilled lamp oil"),
         )
 

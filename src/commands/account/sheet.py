@@ -49,17 +49,18 @@ def sheet_help() -> str:
     return f"""
     Display character sheet information (OOC).
 
-    The sheet is the hub for a character; **sections** hang off it (mirroring the web tabs).
+    The sheet shows a character, and its sections match the tabs on the website.
 
-    Bare ``sheet`` shows the demographic overview, with your {entries}.
-    ``sheet/known <character>`` shows what another character is known for. ``sheet/secret``
-    shows your secrets (or, with a character, the secrets you know about them).
-    ``sheet/request`` submits, cancels, approves or denies sheet-update requests, as in
-    ``sheet/request add <slug> justification=<text>``. More sections (renown, relationships,
-    society standings, covenant, magic) join the same ``sheet/<section>`` pattern as they're built.
+    Bare ``sheet`` shows the demographic overview, with your {entries}. ``sheet/known
+    <character>`` shows what another character is known for. ``sheet/secret`` shows your secrets
+    (or, with a character, the secrets you know about them). ``sheet/request`` submits, cancels,
+    approves or denies sheet-update requests, as in ``sheet/request add <slug>
+    justification=<text>``. More sections (renown, relationships, society standings, covenant,
+    magic) are each a ``sheet/<section>``.
 
     Staff can view any character's overview. Players can only view overviews of characters they
-    control; sections enforce their own visibility (e.g. you only see secrets you've learned).
+    control. Each section has its own rules about who sees what. For example, you only see
+    secrets you have learned.
     """
 
 

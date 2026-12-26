@@ -31,7 +31,7 @@ class ProtagonismLockSceneInitiationTests(APITestCase):
         response = self.client.post(url, {"name": "Locked scene"}, format="json")
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertIn("locked", response.data.get("detail", "").lower())
+        self.assertIn("Corruption has overtaken this character", response.data["detail"])
 
     def test_normal_account_can_create_scene(self) -> None:
         """Sanity check: non-locked accounts can create scenes normally."""

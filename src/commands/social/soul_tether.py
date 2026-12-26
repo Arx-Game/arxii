@@ -36,14 +36,14 @@ _FORM_RESONANCES = "<partner> [resonance=<resonance>] [channel=<channel>]"
 class CmdTether(ArxCommand):
     """Soul Tether bond commands.
 
-    ``burden`` - you are the Sinner; your partner becomes the Sineater.
-    ``bear``    - you are the Sineater; your partner is the Sinner.
+    ``tether burden`` makes you the Sinner and your partner the Sineater.
+    ``tether bear`` makes you the Sineater and your partner the Sinner.
 
-    ``tether burden`` and ``tether bear`` each start the tether ritual and invite your partner.
+    Both start the tether ritual and invite your partner.
     Your partner finds the invitation with ``ritual sessions`` and accepts it with
     ``ritual join <id> role=sinner|sineater``. Then you type ``ritual fire <id>`` to form the bond.
 
-    ``dissolve``- sever the bond (specify partner if you have more than one).
+    ``tether dissolve`` ends the bond. Name your partner if you have more than one.
 
     To ask your Sineater to take on your sins, pose it: ``pose/entreat <sineater>:<units>=<text>``.
     """
@@ -61,10 +61,15 @@ class CmdTether(ArxCommand):
 class CmdSineater(ArxCommand):
     """Soul Tether Sineater commands.
 
-    ``pleas``   - list the pleas awaiting your answer, and what you carry for each Sinner.
-    ``decline`` - turn a Sinner's plea down.
-    ``brace``   - pledge against a Sinner's stage-advance darkening (sins=0 to decline).
-    ``rescue``  - perform the stage-3+ corruption rescue ritual.
+    ``sineater pleas`` lists the pleas awaiting your answer, and what you carry for each Sinner.
+
+    ``sineater decline`` turns a Sinner's plea down.
+
+    ``sineater brace`` pledges against the darkening when a Sinner's stage advances, and
+    ``sins=0`` declines.
+
+    ``sineater rescue`` performs the ritual that rescues a Sinner from corruption at stage 3
+    or higher.
 
     To answer a plea, pose it: ``pose/sineat <sinner>:<units>=<text>``.
     """

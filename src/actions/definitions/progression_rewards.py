@@ -172,7 +172,7 @@ class ClaimKudosAction(Action):
                 character=_resolve_sheet(actor),
             )
         except InsufficientKudosError:
-            return ActionResult(success=False, message="Insufficient kudos for this conversion.")
+            return ActionResult(success=False, message="You do not have enough kudos for that.")
         except (ValueError, TypeError):
             return ActionResult(success=False, message="Invalid amount for this conversion rate.")
         return ActionResult(
@@ -253,7 +253,10 @@ class NominateAction(Action):
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
             success=True,
-            message="Nominated. They will not know who; it settles at week's end.",
+            message=(
+                "You made the nomination. They will not learn who nominated them. "
+                "It settles at the end of the week."
+            ),
             data={"nomination_id": row.pk},
         )
 
@@ -520,7 +523,7 @@ class DuranceStatusAction(Action):
 
         level = sheet.current_level
         target = level + 1
-        lines = [f"|wDurance Readiness|n — level {level}, seeking {target}"]
+        lines = [f"|wDurance Readiness|n: level {level}, seeking {target}"]
 
         # Tier-boundary check: Audere Majora, not Durance.
         if AudereMajoraThreshold.objects.filter(boundary_level=level).exists():

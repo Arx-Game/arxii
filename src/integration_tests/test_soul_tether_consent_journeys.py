@@ -32,7 +32,7 @@ from world.scenes.services import create_mask
 
 SESSIONS_URL = "/api/magic/rituals/sessions/"
 OLD_ACCEPT_URL = "/api/magic/soul-tether/accept/"
-NO_UNLOCK = "Sinner has not unlocked Relationship Capstone thread weaving yet."
+NO_UNLOCK = "The Sinner has not learned to weave relationship threads yet."
 REFUSED = "Soul Tether formation failed."
 RITE = "Rite of the Soul Tether"
 

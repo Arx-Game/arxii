@@ -63,7 +63,7 @@ class AtTheCraftersBench(JourneyCase):
     @tag("regression")
     def test_a_quote_reads_as_a_price(self) -> None:
         """Regression for ``craft quote`` printing the program's own record of the cost."""
-        self.assertIn("Cost: nothing. Affordable: True.", self.quote())
+        self.assertIn("This costs nothing. The best quality you can reach is ", self.quote())
 
         recipe = CraftingRecipe.objects.get(kind="facet_attach")
         recipe.action_point_cost = 3
@@ -76,7 +76,13 @@ class AtTheCraftersBench(JourneyCase):
         told = self.quote()
         self.assertIn("Cost: 3 action points (you have ", told)
         self.assertIn(", 2 anima (you have ", told)
-        self.assertIn(", 2 Silver Thread (you have 1). Affordable: False.", told)
+        self.assertIn(", and 2 Silver Thread (you have 1). You can't do this yet.", told)
+
+    @tag("regression")
+    def test_a_quote_for_work_nobody_has_set_up_is_refused(self) -> None:
+        """Regression for an unhandled error on ``craft quote`` for work with no recipe."""
+        CraftingRecipe.objects.get(kind="facet_attach").delete()
+        self.assertEqual(self.quote(), "Crafting is not available yet.")
 
     @tag("regression")
     def test_only_work_that_can_be_ordered_is_offered(self) -> None:

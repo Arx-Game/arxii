@@ -672,7 +672,7 @@ class StageAdvancePromptFiresWhenSineaterInSceneTests(TestCase):
 
         mock_msg.assert_called_once()
         call_text = mock_msg.call_args[0][0]
-        self.assertIn("SOUL TETHER", call_text)
+        self.assertIn("Your Sinner needs you.", call_text)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)

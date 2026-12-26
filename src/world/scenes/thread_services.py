@@ -32,7 +32,7 @@ class InteractionThreadError(ValueError):
 
     def __init__(
         self,
-        message: str = "Cannot reply to that interaction.",
+        message: str = "You cannot reply to that.",
         *,
         venue_hint: str | None = None,
     ) -> None:
@@ -102,7 +102,7 @@ class HolderSignature:
 
 
 def _unavailable(
-    message: str = "Cannot reply to that interaction.",
+    message: str = "You cannot reply to that.",
     *,
     venue_hint: str | None = None,
 ) -> InteractionThreadError:

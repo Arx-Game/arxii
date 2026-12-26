@@ -222,11 +222,11 @@ class BuyingABreakthrough(_TrainedSkillCase):
         parked = SkillFactory()
         self.made_with(parked, 19)
         self.assertIn(
-            f"[skill] {parked.name} at threshold 20: not yet authored",
+            f"[skill] {parked.name} at threshold 20: no breakthrough exists yet",
             self.telnet(self.ysmay, "progression unlocks"),
         )
         self.assertIn(
-            f"No breakthrough authored for {parked.name} at this level",
+            f"There is no breakthrough for {parked.name} at this level",
             self.telnet(self.ysmay, f"progression unlock skill {parked.pk}"),
         )
         self.assertSheetAndRollAgree(parked, 19)

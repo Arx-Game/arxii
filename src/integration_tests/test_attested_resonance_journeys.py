@@ -896,7 +896,7 @@ class EndorsingByTelnet(_Attested):
     def test_poses_lists_each_pose_with_the_number_endorse_takes(self) -> None:
         told = self.telnet(self.ilsa, "endorse poses Brannoc")
 
-        self.assertIn("Endorseable poses from Brannoc in this scene:", told)
+        self.assertIn("Poses by Brannoc that you can endorse in this scene:", told)
         self.assertIn("#1: polishes the cracked bell.", told)
         self.assertIn("#2: walks in and shakes the rain from his coat.", told)
         self.assertIn("Use: endorse pose <char> pose=N resonance=<name>", told)
@@ -932,7 +932,8 @@ class EndorsingByTelnet(_Attested):
         told = self.telnet(self.ilsa, "endorse entry Brannoc resonance=fury")
 
         self.assertIn(
-            "You endorse Brannoc's scene entry for Fury. The grant fires immediately.", told
+            "You endorse Brannoc's scene entry for Fury. Brannoc gets the resonance right away.",
+            told,
         )
         endorsement = SceneEntryEndorsement.objects.get()
         self.assertEqual(
@@ -1754,7 +1755,7 @@ class TheFeelCommandDeclaresAFeeling(_Feeling):
 
     def test_feel_clear_drops_a_free_feeling_and_leaves_one_with_depth(self) -> None:
         isaure = self.isaure()
-        self.assertIn("No feeling declared.", self.telnet(isaure, "feel"))
+        self.assertIn("You have not added any feeling.", self.telnet(isaure, "feel"))
         self.telnet(isaure, f"feel Seething because {HE_STRUCK_HER}")
         self.telnet(isaure, "feel Content")
         self.assertIn("You feel seething and content.", self.telnet(isaure, "feel"))
@@ -1842,7 +1843,7 @@ class EveryFeelingEndsWithTheScene(_Feeling):
             finish_scene_full(self.scene())
 
         self.assertEqual(self.kindled(self.isaure()), {})
-        self.assertIn("No feeling declared.", self.telnet(self.isaure(), "feel"))
+        self.assertIn("You have not added any feeling.", self.telnet(self.isaure(), "feel"))
         self.assertEqual(self.declarations(), [("Seething", 2, HE_STRUCK_HER)])
 
     def test_a_plain_mood_ends_with_the_scene_too(self) -> None:
@@ -1852,7 +1853,7 @@ class EveryFeelingEndsWithTheScene(_Feeling):
         with self.captureOnCommitCallbacks(execute=True):
             finish_scene_full(self.scene())
 
-        self.assertIn("No feeling declared.", self.telnet(self.tamsin(), "feel"))
+        self.assertIn("You have not added any feeling.", self.telnet(self.tamsin(), "feel"))
 
     def test_staff_cannot_give_a_mood_a_condition_that_outlasts_the_scene(self) -> None:
         lasting = ConditionTemplateFactory(

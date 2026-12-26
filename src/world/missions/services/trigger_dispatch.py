@@ -153,7 +153,7 @@ def _announce(character: ObjectDB, template: MissionTemplate) -> None:
     try:
         send_narrative_message(
             recipients=[character.sheet_data],
-            body=f"Something here pulls you toward a task — {template.name}.",
+            body=f"Something here draws you toward a task: {template.name}.",
             category=NarrativeCategory.HAPPENSTANCE,
             ooc_note=f"Surfaced by a trigger giver (template #{template.pk}).",
         )

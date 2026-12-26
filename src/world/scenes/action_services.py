@@ -1509,7 +1509,7 @@ def request_refusal_text(
         return "; ".join(exc.messages)
     if isinstance(exc, (MagicError, ResistOnlyError, TreatmentError)):
         return exc.user_message
-    return "Unable to process this action request."
+    return "That action request could not be carried out."
 
 
 def npc_acts_on_pc(

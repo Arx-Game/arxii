@@ -646,7 +646,7 @@ class DraftDistinctionViewSet(viewsets.ViewSet):
                     lines.append(f"one answer on {conflict.name}")
                 else:
                     lines.append(f"{conflict.allowance} answers on {conflict.name}")
-            raise ValidationError({"detail": f"At most {', '.join(lines)}: fewer, not more."})
+            raise ValidationError({"detail": f"You can choose at most {', '.join(lines)}."})
 
     def _parse_sync_payload(self, raw_distinctions: object) -> list[dict]:
         """Validate the sync request shape and normalize each entry.

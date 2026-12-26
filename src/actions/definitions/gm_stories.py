@@ -68,9 +68,12 @@ _NO_DECLARE_PERMISSION = (
     "or this scene's GM may declare stakes."
 )
 _NO_PROGRESS = "No active progress record found for this story."
-_NO_REQUEST_GM_PERMISSION = "You lack the authority to request a GM for this covenant."
+_NO_REQUEST_GM_PERMISSION = "Your covenant rank does not let you request a GM."
 _NO_CLAIM_PERMISSION = "You must have a GM profile to claim a group story request."
-_NO_WITHDRAW_REQUEST_PERMISSION = "You lack the authority to withdraw this covenant's GM request."
+_NO_WITHDRAW_REQUEST_PERMISSION = (
+    "Only the person who posted this request or a member whose rank can request a GM "
+    "can withdraw it."
+)
 _REQUEST_ALREADY_OPEN = (
     "A covenant can have one open request for a GM. Withdraw it before you post another."
 )

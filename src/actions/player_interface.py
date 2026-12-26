@@ -1478,7 +1478,9 @@ def _clash_contribution_actions(
     for clash in active_clashes:
         opponent_name = clash.npc_opponent.name
         flavor_label = clash.get_flavor_display()
-        progress_summary = f"Progress: {clash.progress} / {clash.pc_win_threshold} (PC target)"
+        progress_summary = (
+            f"Progress: {clash.progress} of the {clash.pc_win_threshold} your side needs"
+        )
 
         display_name = f"Commit to {flavor_label}: {opponent_name}"
         description = (

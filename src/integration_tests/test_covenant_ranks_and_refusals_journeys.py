@@ -81,7 +81,7 @@ from world.vitals.seeds import ensure_foundational_capabilities, ensure_sleeping
 ROLES_URL = "/api/covenants/character-roles/"
 RANKS_URL = "/api/covenants/ranks/"
 # The sentences are the game's own, as the issue quotes them.
-SECONDARY_ONLY = "A minor member's vow only ever burns in the secondary lane."
+SECONDARY_ONLY = "A minor member can engage a vow only as a secondary vow."
 KEEP_A_MANAGER = "The covenant must keep at least one member who can manage ranks."
 ONE_CHAMPION = "Only one Champion can be engaged at a time. Ask the other one to disengage first."
 ONE_COMMANDER = (
@@ -93,7 +93,7 @@ MEMBERS_ONLY = (
 )
 DORMANT = "This battle covenant is dormant. It must be raised again before you can engage."
 LADDER_AFTER = [("Warden", 1), ("Founder", 2), ("Herald", 3)]
-NO_GM_AUTHORITY = "You lack the authority to request a GM for this covenant."
+NO_GM_AUTHORITY = "Your covenant rank does not let you request a GM."
 
 
 class LeadingTheLanternOath(JourneyCase):

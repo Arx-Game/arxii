@@ -247,7 +247,9 @@ class TradingAcrossTheTable(OnTheMarketSteps):
 
         result = self.web(self.ysmay, "confirm_trade", session_id=session_id)
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertIn("Confirmed. Waiting on the other side.", result.detail.message)
+        self.assertIn(
+            "You have confirmed. The other side has not confirmed yet.", result.detail.message
+        )
         self.assertFalse(result.detail.data["completed"])
         self.assertEqual(holder_of(self.brooch), sheet_of(self.ysmay).pk)
 
@@ -294,7 +296,7 @@ class TradingAcrossTheTable(OnTheMarketSteps):
         )
         result = self.web(self.hobb, "unstage_trade_item", stake_id=staged.detail.data["stake_id"])
         self.assertFalse(result.detail.success)
-        self.assertIn("That's not yours to unstage.", result.detail.message)
+        self.assertIn("You can only unstage your own items.", result.detail.message)
         result = self.web(self.hobb, "unstage_trade_item", stake_id=999999)
         self.assertFalse(result.detail.success)
         self.assertIn("That item is not on the table.", result.detail.message)
@@ -587,7 +589,9 @@ class BothPagesFollowTheTrade(OnTheMarketSteps):
         (row,) = self.shown_to(self.hobb)
         self.assertEqual((row["item_stakes"], row["counterparty_confirmed"]), ([], False))
         waiting = self.act(self.ysmay, "confirm_trade", session_id=session_id)
-        self.assertEqual(waiting.message, "Confirmed. Waiting on the other side.")
+        self.assertEqual(
+            waiting.message, "You have confirmed. The other side has not confirmed yet."
+        )
         self.assertEqual((purse_balance(self.ysmay), purse_balance(self.hobb)), (0, 100))
 
     def test_what_is_eaten_leaves_the_table(self) -> None:

@@ -1547,7 +1547,7 @@ def _emit_rise_message(covenant: Covenant) -> None:
         return
     send_narrative_message(
         recipients=sheets,
-        body=f"The banners are called — {covenant.name} rises to war once more.",
+        body=f"The banners are called. {covenant.name} rises to war once more.",
         category=NarrativeCategory.COVENANT,
     )
 
@@ -1940,8 +1940,8 @@ def _fold_arrival_into_covenant_rite(
     send_narrative_message(
         recipients=told,
         body=(
-            f"{sworn_name(covenant_obj, character_sheet)} arrives — "
-            "the covenant's oath blazes brighter."
+            f"{sworn_name(covenant_obj, character_sheet)} arrives. "
+            "The covenant's oath grows stronger."
         ),
         category=NarrativeCategory.COVENANT,
     )
@@ -2332,7 +2332,7 @@ def perform_covenant_rite(*, session: RitualSession) -> CovenantRiteInstance:
     # 8. Emit drama.
     send_narrative_message(
         recipients=beneficiaries,
-        body="The covenant reaffirms its oath — power surges through the gathered.",
+        body="The covenant reaffirms its oath. Power surges through everyone gathered.",
         category=NarrativeCategory.COVENANT,
     )
 

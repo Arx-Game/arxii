@@ -142,8 +142,8 @@ class HiringAnNPC(JourneyCase):
             self.telnet(self.ysmay, "hire Old Marta"),
         )
         told = strip_ansi(self.telnet(self.ysmay, "hire"))
-        self.assertIn("Speaking with Barkeep", told)
-        self.assertIn("rapport 0", told)
+        self.assertIn("You are speaking with Barkeep", told)
+        self.assertIn("Rapport is 0.", told)
         self.assertIn("Carry a letter", told)
         self.assertIn("'soon' not found.", self.telnet(self.ysmay, "hire offer soon"))
         self.assertIn("'99999' not found.", self.telnet(self.ysmay, "hire offer 99999"))
@@ -218,7 +218,7 @@ class HiringAnNPC(JourneyCase):
         )
         told = self.telnet(self.ysmay, f"hire accept {summons.pk}")
         run = MissionInstance.objects.get(source_offer=self.letter)
-        self.assertIn(f"Mission accepted (instance #{run.pk}).", told)
+        self.assertIn(f"You accept the mission (run #{run.pk}).", told)
         self.assertEqual(run.accepted_as_persona, self.ysmay.sheet_data.primary_persona)
         self.assertEqual(OfferSummons.objects.get(pk=summons.pk).status, SummonsStatus.ACCEPTED)
         self.assertIn(
@@ -491,7 +491,9 @@ class CraftingAtTheBench(JourneyCase):
                 {"item_instance": self.sword.pk, "facet": self.glow.pk},
             )
             self.assertEqual(page.status_code, 200, page.content)
-            return told.partition("Max quality tier: ")[2], page.json()["max_quality_tier"]["name"]
+            return told.partition("The best quality you can reach is ")[2], page.json()[
+                "max_quality_tier"
+            ]["name"]
 
         self.assertEqual(quoted(), ("Masterwork.", "Masterwork"))
         ThreadFactory(owner=self.sheet, target_trait=Trait.objects.get(name="Enchanting"))
@@ -514,13 +516,13 @@ class CraftingAtTheBench(JourneyCase):
         # A name that finds nothing is the one shared line, never Evennia's as well.
         self.assertNotTold(self.ysmay, "Could not find")
         self.assertIn(
-            "Affordable: True. Max quality tier: Fine.",
+            "This costs nothing. The best quality you can reach is Fine.",
             self.telnet(self.ysmay, f"craft quote facet=Glow item={sword}"),
         )
 
         with force_check_outcome(self.botch):
             self.assertIn(
-                "The work fails; Glow does not take.",
+                "The work fails and Glow does not take.",
                 self.telnet(self.ysmay, f"craft facet Glow on {sword}"),
             )
         self.assertFalse(ItemFacet.objects.filter(item_instance=self.sword).exists())
@@ -577,7 +579,7 @@ class CraftingAtTheBench(JourneyCase):
             self.telnet(self.ysmay, f"craft style Sharp on {sword}"),
         )
         self.assertIn(
-            "Affordable: True. Max quality tier: Fine.",
+            "This costs nothing. The best quality you can reach is Fine.",
             self.telnet(self.ysmay, f"craft quote style=Sharp item={sword}"),
         )
 
@@ -631,7 +633,7 @@ class CraftingAtTheBench(JourneyCase):
         GemInstanceDetailsFactory(item_instance=stone, cut_grade=rough)
         with force_check_outcome(self.ok):
             told = self.telnet(self.ysmay, "craft cut garnet")
-        self.assertIn("The cut improves to Brilliant, now worth", told)
+        self.assertIn("The cut improves to Brilliant. The stone is now worth", told)
         self.assertEqual(stone.gem_or_none.cut_grade.label, "Brilliant")
         with force_check_outcome(self.botch):
             self.assertIn(
@@ -809,7 +811,7 @@ class RunningASpyNetwork(JourneyCase):
             self.assertIn("They resist your charms.", self.telnet(self.hobb, "network flip"))
         with force_check_outcome(self.win):
             self.assertIn(
-                "Their loyalties quietly change hands. They are yours now.",
+                "They secretly work for you now.",
                 self.telnet(self.hobb, "network flip"),
             )
         self.assertEqual(
@@ -841,7 +843,7 @@ class RunningASpyNetwork(JourneyCase):
             ConsentMode.EVERYONE,
         )
         self.assertIn(
-            "The lie is seeded. Their next collection will carry it.",
+            "You plant the lie. The next report they collect will include it.",
             self.telnet(self.hobb, lie),
         )
         self.assertIsNotNone(ListenerPost.objects.get().pending_plant)

@@ -3259,7 +3259,7 @@ def unsubmit_draft(application: DraftApplication) -> None:
     from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
 
     if application.status != ApplicationStatus.SUBMITTED:
-        msg = "Can only un-submit applications that are in Submitted status."
+        msg = "You can only un-submit an application while it is submitted."
         raise CharacterCreationError(msg)
 
     application.status = ApplicationStatus.REVISIONS_REQUESTED
@@ -3290,7 +3290,7 @@ def resubmit_draft(application: DraftApplication, *, comment: str = "") -> None:
     from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
 
     if application.status != ApplicationStatus.REVISIONS_REQUESTED:
-        msg = "Can only resubmit applications that are in Revisions Requested status."
+        msg = "You can only resubmit an application after revisions are requested."
         raise CharacterCreationError(msg)
 
     # Same gate as submit_draft_for_review: a revision can leave a stage failing
@@ -3336,7 +3336,7 @@ def withdraw_draft(application: DraftApplication) -> None:
     )
 
     if application.is_terminal:
-        msg = "Cannot withdraw an application that is already in a terminal state."
+        msg = "This application is already closed, so you can't withdraw it."
         raise CharacterCreationError(msg)
 
     application.status = ApplicationStatus.WITHDRAWN

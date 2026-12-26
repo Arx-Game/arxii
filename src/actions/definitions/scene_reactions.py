@@ -53,7 +53,9 @@ class ToggleFavoriteAction(Action):
         sheet = actor.character_sheet
         roster_entry = sheet.roster_entry_or_none if sheet is not None else None
         if roster_entry is None:
-            return ActionResult(success=False, message="You have no roster entry to favorite with.")
+            return ActionResult(
+                success=False, message="Only a character on the roster can favorite a pose."
+            )
         created, _favorite = toggle_interaction_favorite(
             interaction=interaction, roster_entry=roster_entry
         )
@@ -178,7 +180,7 @@ class ReactToWindowAction(Action):
                     choice=choice,
                 )
         except DjangoValidationError as exc:
-            messages = exc.messages if hasattr(exc, "messages") else ["Unable to react."]
+            messages = exc.messages if hasattr(exc, "messages") else ["You cannot react to that."]
             return ActionResult(success=False, message=" ".join(messages))
         return ActionResult(
             success=True,
@@ -355,8 +357,8 @@ class ListReactionWindowsAction(Action):
             .order_by("-opened_at")
         )
         if not windows:
-            return ActionResult(success=True, message="No open reactable events in this scene.")
-        lines = ["Open reactable events in this scene:"]
+            return ActionResult(success=True, message="Nothing in this scene is open to react to.")
+        lines = ["You can react to these in this scene:"]
         for window in windows:
             try:
                 chips = ", ".join(

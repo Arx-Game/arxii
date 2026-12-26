@@ -292,7 +292,7 @@ class AwardingADistinction(JourneyCase):
 
         # XP is the character's to pay: a character with none is refused.
         self.assertIn(
-            "Need 10 XP, have 0.",
+            "You need 10 XP and have 0.",
             self.telnet(self.marrow, "gm grant distinction Hobb=silver-tongue"),
         )
         self.assertIsNone(self.held(self.hobb, self.silver_tongue))
@@ -338,7 +338,7 @@ class AwardingADistinction(JourneyCase):
         )
 
         self.assertIn(
-            "You have no distinction with the slug 'cursed'.",
+            "You have no distinction 'cursed'.",
             self.telnet(self.ysmay, "sheet/request remove cursed justification=It lifted"),
         )
         self.telnet(self.marrow, "gm grant distinction Ysmay=cursed")
@@ -356,7 +356,7 @@ class AwardingADistinction(JourneyCase):
         )
         self.assertEqual(
             self.telnet(self.ysmay, "sheet/request add silver-tongue,3 justification=More").strip(),
-            "No active distinction found with slug 'silver-tongue,3'.",
+            "No distinction 'silver-tongue,3' was found.",
         )
         self.assertEqual(
             self.telnet(self.ysmay, "sheet/request remove cursed").strip(),
@@ -401,7 +401,8 @@ class AwardingADistinction(JourneyCase):
         # Hobb has no XP: approval is refused and his request keeps waiting.
         waiting = SheetUpdateRequest.objects.get(pk=asked(self.hobb))
         self.assertIn(
-            "Need 10 XP, have 0.", self.telnet(self.marrow, f"sheet/request approve {waiting.pk}")
+            "You need 10 XP and have 0.",
+            self.telnet(self.marrow, f"sheet/request approve {waiting.pk}"),
         )
         waiting.refresh_from_db()
         self.assertEqual(waiting.status, SheetUpdateRequestStatus.PENDING)
@@ -756,7 +757,7 @@ class RunningADomain(JourneyCase):
         )
 
         self.assertIn(
-            "The domain-steward office is vacated.", self.telnet(self.ysmay, "domain vacate")
+            "The office of domain steward is now empty.", self.telnet(self.ysmay, "domain vacate")
         )
         self.assertIsNone(OrganizationOffice.objects.get(pk=office.pk).holder)
         self.assertIn(
@@ -814,7 +815,7 @@ class RunningADomain(JourneyCase):
 
         # The stature panel, before and after the house is reckoned.
         self.assertIn(
-            "House Westrock has no reckoned stature yet.", self.telnet(self.ysmay, "domain stature")
+            "House Westrock has no stature yet.", self.telnet(self.ysmay, "domain stature")
         )
         band = StatureBand.objects.create(
             name="Formidable",

@@ -57,7 +57,8 @@ class JoiningAndRisingInAnOrganization(JourneyCase):
         told = self.telnet(self.ysmay, "org invite Hobb in The Lantern Guild")
         self.assertIn("You invite Hobb to join The Lantern Guild.", told)
         invited = (
-            "Ysmay invites you to join The Lantern Guild. accept org to join, deny org to refuse."
+            "Ysmay invites you to join The Lantern Guild. "
+            "Type 'accept org' to join or 'deny org' to refuse."
         )
         self.assertTold(self.hobb, invited)
 
@@ -342,7 +343,7 @@ class KeepingHandsOffHerBody(JourneyCase):
             allow_social_actions="maybe",
         )
         self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, "allow_social_actions must be a boolean.")
+        self.assertEqual(result.detail.message, "Say whether social actions are on or off.")
         self.assertIn(
             "'Hobb' not found.",
             self.telnet(self.ysmay, "consent whitelist remove Hobb from body-handling"),

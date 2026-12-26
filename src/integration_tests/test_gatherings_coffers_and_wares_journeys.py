@@ -173,8 +173,9 @@ class HostingAGathering(JourneyCase):
         invitation = self.invitation_for(self.hobb)
         self.assertTold(
             self.hobb,
-            f"Ysmay invites you to 'The Grand Gala'. Accept with event rsvp {invitation.pk} "
-            f"answer=accept. Decline with event rsvp {invitation.pk} answer=decline.",
+            f"Ysmay invites you to 'The Grand Gala'. "
+            f"To accept, type 'event rsvp {invitation.pk} answer=accept'. "
+            f"To decline, type 'event rsvp {invitation.pk} answer=decline'.",
         )
 
         told = self.telnet(self.hobb, f"event show {self.gala.pk}")
@@ -239,7 +240,7 @@ class HostingAGathering(JourneyCase):
         )
 
         told = self.telnet(self.ysmay, "event create name=Nowhere room=The Feast Hall when=soon")
-        self.assertIn("Could not parse when='soon'.", told)
+        self.assertIn("Cannot read when='soon' as a time.", told)
 
     def _type_an_event(self, name: str, *, days: int) -> Event:
         when = timezone.localtime(timezone.now() + timedelta(days=days)).strftime("%Y-%m-%d %H:%M")
@@ -325,7 +326,7 @@ class HostingAGathering(JourneyCase):
         told = self.telnet(self.hobb, f"event rsvp {guild_invitation.pk} answer=accept")
         self.assertIn("Only persona invitations can be RSVP'd.", told)
         told = self.telnet(self.hobb, "event rsvp 999999 answer=accept")
-        self.assertIn("Which invitation? Provide an invitation id.", told)
+        self.assertIn("Which invitation? Give its number.", told)
 
     def test_staff_and_the_scene_s_gm_may_run_it_too(self) -> None:
         marrow = self.make_player("Marrow", room=self.hall)
@@ -351,7 +352,7 @@ class HostingAGathering(JourneyCase):
         told = self.telnet(self.ysmay, "event show 999999")
         self.assertIn("No event #999999 found.", told)
         told = self.telnet(self.ysmay, "event schedule 999999")
-        self.assertIn("Which event? Provide an event id.", told)
+        self.assertIn("Which event? Give its number.", told)
         told = self.telnet(self.ysmay, "event schedule")
         self.assertIn("event schedule <event>", told)
 
@@ -523,7 +524,7 @@ class RisingAndFallingInACovenant(JourneyCase):
 
     def test_the_covenant_asks_for_a_gm_and_one_answers(self) -> None:
         self.assertIn(
-            "You lack the authority to request a GM for this covenant.",
+            "Your covenant rank does not let you request a GM.",
             self.telnet(self.hobb, "covenant request-gm We need a GM"),
         )
         told = self.telnet(self.ysmay, "covenant request-gm We need a GM to run our story")
@@ -533,7 +534,8 @@ class RisingAndFallingInACovenant(JourneyCase):
         self.assertEqual(request.message, "We need a GM to run our story")
         self.assertEqual(request.requested_by_account_id, self.ysmay.db_account.pk)
         self.assertIn(
-            "You lack the authority to withdraw this covenant's GM request.",
+            "Only the person who posted this request or a member whose rank can request a GM "
+            "can withdraw it.",
             self.telnet(self.hobb, "covenant withdraw-gm-request"),
         )
 
@@ -1013,7 +1015,7 @@ class TradingInTheSquare(JourneyCase):
         told = self.telnet(self.hobb, f"market/buyware {listing.pk}")
         self.assertIn("You buy Plain Ring for 40 coppers.", told)
         finishing_pass = FinishingPass.objects.get(listing=listing)
-        self.assertIn(f"finish it with 'market/finish {finishing_pass.pk} name=<name>", told)
+        self.assertIn(f"Finish it with 'market/finish {finishing_pass.pk} name=<name>", told)
         self.assertEqual(purse_balance(self.hobb), 60)
         self.assertEqual(purse_balance(self.ysmay), 40)
 

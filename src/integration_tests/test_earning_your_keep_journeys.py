@@ -183,7 +183,7 @@ class KeepingAJournal(JourneyCase):
             ),
         )
         self.assertIn(
-            "Retorts and condemnation of your journals: anyone.",
+            "Who may retort or condemn your journals: anyone.",
             self.telnet(self.ysmay, "journal consent anyone"),
         )
         self.ysmay.sheet_data.refresh_from_db()
@@ -233,7 +233,7 @@ class KeepingAJournal(JourneyCase):
         self.assertFalse(JournalEntry.objects.filter(parent=entry).exists())
 
         self.assertIn(
-            "Your private journals will seal after death by default.",
+            "By default, your private journals are sealed after your death.",
             self.telnet(self.ysmay, "journal disposition seal"),
         )
         self.ysmay.sheet_data.refresh_from_db()
@@ -491,7 +491,7 @@ class ClaimingRewards(JourneyCase):
             KudosPointsData.objects.get(account=self.account_of(self.ysmay)).total_claimed, 50
         )
         self.assertIn(
-            "Insufficient kudos for this conversion.",
+            "You do not have enough kudos for that.",
             self.telnet(self.ysmay, f"kudos claim {category.pk} amount=500"),
         )
         self.assertIn("'99999' not found.", self.telnet(self.ysmay, "kudos claim 99999 amount=10"))
@@ -514,7 +514,8 @@ class ClaimingRewards(JourneyCase):
         self.assertIn("Your nominations this week (they cannot see these):", told)
         self.assertIn("(none)", told)
         self.assertIn(
-            "Nominated. They will not know who; it settles at week's end.",
+            "You made the nomination. They will not learn who nominated them. "
+            "It settles at the end of the week.",
             self.telnet(self.ysmay, f"nominate pose={pose.pk}"),
         )
         row = Nomination.objects.get(nominator=self.account_of(self.ysmay))
@@ -540,7 +541,7 @@ class ClaimingRewards(JourneyCase):
             self.telnet(self.hobb, f"nominate journal={private.pk}"),
         )
         self.assertIn(
-            "Could not determine the author of this content.",
+            "The game could not tell who wrote this.",
             self.telnet(self.hobb, "nominate journal=99999"),
         )
 
@@ -581,7 +582,7 @@ class ClaimingRewards(JourneyCase):
         )
         self.assertIn(f"[{target.pk}] slot 1: Hobb (open)", self.telnet(self.ysmay, "rscene"))
         self.assertIn(
-            "No shared RP evidence found for this claim.",
+            "You have no recorded roleplay with that character.",
             self.telnet(self.ysmay, f"rscene claim {target.pk}"),
         )
 
@@ -1206,7 +1207,7 @@ class LearningAGift(JourneyCase):
 
         # The meter is hers to look at and to train against.
         told = self.telnet(self.ysmay, "train technique")
-        self.assertIn("Your in-progress technique meters:", told)
+        self.assertIn("Techniques you are training:", told)
         self.assertIn(
             f"Soulsight: 0/{meter.total_required} (teacher: {tenure_of(self.hobb).display_name})",
             told,
@@ -1324,7 +1325,7 @@ class CatchingUpOnTidings(JourneyCase):
             room_profile=profile, feature_kind=ensure_notice_board_kind()
         )
         self.assertIn(
-            "The local tidings are quiet; nothing worth repeating today.",
+            "There is no local news worth repeating today.",
             self.telnet(self.ysmay, "tidings local"),
         )
         deed = LegendEntryFactory(title="crowned the tourney")

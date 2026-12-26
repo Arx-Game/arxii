@@ -81,7 +81,7 @@ CAST = "/api/action-requests/cast/"
 SEES_THE_CASTER = 3
 SEES_MAGIC = 1
 SEES_NOTHING = 0
-VAGUE = "Something is being worked here"
+VAGUE = "Someone is working magic here"
 TURNED_ASIDE = "The blow turns aside"
 POWER_LINE = "Nightfall Oath: Brenna's vow feeds the working."
 ROLL_LINE = "Steady Oath: Brenna's vow steadies her hand."
@@ -464,7 +464,7 @@ class AHiddenWardGoesOff(_TheHiddenCaster):
 
         for reader in (self.brenna, self.ilse):
             self.assertReads(reader, "The Thorn Ward over Cassian gutters out.")
-        self.assertReads(self.brenna, "You cannot sustain Thorn Ward on Cassian; it lapses.")
+        self.assertReads(self.brenna, "You cannot sustain Thorn Ward on Cassian. It lapses.")
         self.assertReads(self.cassian, "The Thorn Ward over you lapses.")
         self.assertNeverReads(self.cassian, "Brenna")
         self.assertNeverReads(self.dara, "Brenna", "Thorn Ward")
@@ -611,9 +611,7 @@ class AHiddenGuardAnswersABlow(_TheHiddenCaster):
         self.guard(redirect_opponent_target=self.brute)
 
         for reader in (self.brenna, self.ilse):
-            self.assertReads(
-                reader, f"Brenna hurls the blow back \N{EM DASH} it slams into {BRUTE}!"
-            )
+            self.assertReads(reader, f"Brenna hurls the blow back. It slams into {BRUTE}!")
         for reader in (self.cassian, self.dara):
             self.assertReads(reader, f"The blow turns back and slams into {BRUTE}")
             self.assertNeverReads(reader, "Brenna")

@@ -140,7 +140,7 @@ class BringingInTheHarvest(JourneyCase):
         self.grow(90)
         with force_check_outcome(self.clean):
             told = self.telnet(self.ysmay, "harvest")
-        self.assertIn("You collected 80 food (10 lost to overflow", told)
+        self.assertIn("You collected 80 food (10 lost because the granary is full", told)
         self.assertEqual((self.waiting(), self.stored()), (0, 100))
 
     def test_a_harvest_can_be_lost_on_the_road(self) -> None:
@@ -149,7 +149,7 @@ class BringingInTheHarvest(JourneyCase):
         with force_check_outcome(self.ruin):
             told = self.telnet(self.ysmay, "harvest")
 
-        self.assertIn("You gathered 50 food, but lost it all on the way back", told)
+        self.assertIn("You gathered 50 food, but you lost all of it on the way back", told)
         self.assertEqual((self.waiting(), self.stored()), (0, 0))
 
     def test_with_no_food_check_written_a_harvest_brings_home_most_of_it(self) -> None:
@@ -206,7 +206,7 @@ class BringingInTheHarvest(JourneyCase):
 
         told = self.telnet(self.ysmay, "harvest")
 
-        self.assertIn("Your collection attempt was thwarted; the food remains in the field.", told)
+        self.assertIn("Something stopped you from collecting. The food stays in the field.", told)
         self.assertEqual((self.waiting(), self.stored()), (50, 0))
 
     def test_a_big_pool_and_authored_content_make_the_harvest_harder(self) -> None:
@@ -289,7 +289,8 @@ class BringingInTheHarvest(JourneyCase):
         )
         # The vale's one granary level has room for 40 more.
         self.assertIn(
-            "Transferred 40 food from Eastmarch to Westrock Vale. (10 lost to overflow",
+            "Transferred 40 food from Eastmarch to Westrock Vale. (10 lost because the granary "
+            "is full",
             self.telnet(self.ysmay, "domain transfer Eastmarch to Westrock Vale amount=50"),
         )
         self.assertEqual(self.stored(), 100)

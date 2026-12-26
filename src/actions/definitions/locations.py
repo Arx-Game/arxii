@@ -838,7 +838,7 @@ class AssignRoomTenantAction(_RoomBuilderAction):
         kind = str(kwargs.get("kind") or LocationRole.TENANT).lower()
         if kind not in LocationRole.values:
             return ActionResult(
-                success=False, message="Grant a guest key, a tenancy or a trusteeship."
+                success=False, message="Grant a guest key, a tenancy, or a trusteeship."
             )
         try:
             assign_room_tenant(
@@ -1367,7 +1367,7 @@ def _building_condition_status(building) -> str:
     if building.ultra_upkeep:
         parts.append("Ultra upkeep: ON.")
     if building.mothballed_at is not None:
-        parts.append("Mothballed (hidden; upkeep frozen).")
+        parts.append("Mothballed (hidden, and upkeep is frozen).")
     return " ".join(parts)
 
 
@@ -1488,7 +1488,7 @@ class RefurbishBuildingAction(_OwnerOnlyBuilderAction):
             return ActionResult(success=False, message=exc.messages[0])
         return ActionResult(
             success=True,
-            message=f"Craftsmen sweep through for {cost} coppers — the building is "
+            message=f"Craftsmen sweep through for {cost} coppers. The building is "
             "restored to excellent condition.",
         )
 
@@ -1584,10 +1584,10 @@ class ToggleUltraUpkeepAction(_OwnerOnlyBuilderAction):
             premium = ULTRA_UPKEEP_MULTIPLIER * building_weekly_upkeep(building)
             return ActionResult(
                 success=True,
-                message=f"Ultra upkeep engaged — {premium} coppers per week on top of "
+                message=f"Ultra upkeep is on. It costs {premium} coppers a week on top of "
                 "normal upkeep while the building is Immaculate.",
             )
-        return ActionResult(success=True, message="Ultra upkeep discontinued.")
+        return ActionResult(success=True, message="Ultra upkeep is off.")
 
 
 @dataclass

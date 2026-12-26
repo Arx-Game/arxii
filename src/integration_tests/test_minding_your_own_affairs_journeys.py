@@ -97,8 +97,7 @@ class ManufacturingAScandal(JourneyCase):
 
         told = self.telnet(self.ysmay, "accuse Hobb = he waters the wine")
         self.assertIn(
-            "Hobb has not opened themselves to being antagonised. You can't manufacture a "
-            "scandal against them.",
+            "Hobb has not agreed to be antagonised. You cannot make up a scandal about them.",
             told,
         )
         self.assertFalse(Secret.objects.filter(subject_sheet=self.hobb.sheet_data).exists())
@@ -108,7 +107,7 @@ class ManufacturingAScandal(JourneyCase):
             self.telnet(self.hobb, "consent category antagonism=everyone"),
         )
         told = self.telnet(self.ysmay, "accuse Hobb = he waters the wine")
-        self.assertIn("You mint a scandal against Hobb. Now to make it stick.", told)
+        self.assertIn("You make up a scandal about Hobb.", told)
         scandal = Secret.objects.get(subject_sheet=self.hobb.sheet_data)
         self.assertEqual(scandal.provenance, SecretProvenance.ACCUSATION)
         self.assertEqual(scandal.content, "he waters the wine")
@@ -118,7 +117,7 @@ class ManufacturingAScandal(JourneyCase):
             "'he stole it' not found.", self.telnet(self.ysmay, "accuse/crime Hobb = he stole it")
         )
         self.assertIn(
-            "Accuse them of what? (say the claim)",
+            "Say what you accuse them of.",
             self.telnet(self.ysmay, "accuse/crime Hobb = theft :"),
         )
         self.assertIn(crime_usage, self.telnet(self.ysmay, "accuse/crime = theft : he stole it"))
@@ -128,8 +127,8 @@ class ManufacturingAScandal(JourneyCase):
         )
         told = self.telnet(self.ysmay, "accuse/crime Hobb = theft : he stole the chalice")
         self.assertIn(
-            "You accuse Hobb of Theft. Where that's a crime, the law will start to look their "
-            "way, until someone disproves it.",
+            "You accuse Hobb of Theft. Where that's a crime, the law will suspect them "
+            "until someone disproves it.",
             told,
         )
         claim = AccusationCrimeClaim.objects.get(secret__content="he stole the chalice")
@@ -138,13 +137,13 @@ class ManufacturingAScandal(JourneyCase):
 
     def test_the_scandal_is_his_to_dispute(self) -> None:
         self.assertIn(
-            "You hold no manufactured scandals worth disputing.",
+            "You know of no made-up scandals that you can refute.",
             self.telnet(self.hobb, "accuse/refute"),
         )
         self.assertIn("'first' not found.", self.telnet(self.hobb, "accuse/refute first"))
         self.assertIn("'3' not found.", self.telnet(self.hobb, "accuse/refute 3"))
         self.assertIn(
-            "You have no proven frame-ups.",
+            "You have no proof that anyone made up a scandal.",
             self.telnet(self.hobb, "accuse/denounce"),
         )
         self.assertIn("'x' not found.", self.telnet(self.hobb, "accuse/denounce x"))
@@ -379,11 +378,9 @@ class SettingHerTerms(JourneyCase):
             "That character cannot be whitelisted.",
             self.telnet(self.ysmay, "consent whitelist add Cleo to romantic"),
         )
-        self.assertIn("You have no active character tenure.", self.telnet(cleo, "consent on"))
+        self.assertIn("You are not playing a character right now.", self.telnet(cleo, "consent on"))
         shade = CharacterFactory(db_key="Shade", location=self.parlor)
-        self.assertIn(
-            "You have no character identity to manage consent for.", self.telnet(shade, "consent")
-        )
+        self.assertIn("You need a character to manage consent.", self.telnet(shade, "consent"))
         self.assertFalse(SocialConsentWhitelist.objects.exists())
 
     def test_a_rule_and_the_lists(self) -> None:
@@ -607,9 +604,7 @@ class SearchingTheRoom(JourneyCase):
         self.assertEqual(roll.target_difficulty, 18)  # level 1's baseline
         self.assertIn("You search but turn up nothing.", told)
         self.assertFalse(self.held())
-        self.assertIn(
-            "You hold no leads that want researching.", self.telnet(self.ysmay, "search start")
-        )
+        self.assertIn("You have no leads to research.", self.telnet(self.ysmay, "search start"))
 
         with force_check_outcome(CheckOutcomeFactory(name="Found", success_level=1)):
             told = self.telnet(self.ysmay, "investigate")
@@ -640,7 +635,7 @@ class SearchingTheRoom(JourneyCase):
         self.assertEqual(project.owner_persona_id, persona_of(self.ysmay).pk)
         self.assertIn(f"project/check {project.pk}", told)
         self.assertIn(
-            "That trail is already under investigation; lend your checks to it.",
+            "That trail is already being investigated. Help with that investigation instead.",
             self.telnet(self.ysmay, "search start 1"),
         )
 
@@ -755,7 +750,7 @@ class GatheringTheLeavings(JourneyCase):
         evidence = self.crime("The Alley Purse")
         self.assertEqual(evidence.state, EvidenceState.AT_SCENE)
         told = self.telnet(self.ysmay, "evidence")
-        self.assertIn("Your crime's leavings, here:", told)
+        self.assertIn("Traces of your crimes here:", told)
         self.assertIn(f"  {evidence.pk}. traces of: The Alley Purse", told)
         self.assertNotIn("Evidence you hold:", told)
         # Hobb's crime it was not: he sees nothing of it and cannot be handed it by name.

@@ -82,14 +82,14 @@ def get_soul_tether_config() -> SoulTetherConfig:
 # Internal helpers
 # =============================================================================
 
-_MSG_SINEATER_GATE = "Sineater must be Celestial- or Primal-affinity primary."
+_MSG_SINEATER_GATE = "The Sineater's strongest affinity must be Celestial or Primal."
 _MSG_SINNER_GATE = "A Sinner needs some Abyss in her aura or corruption on a resonance."
-_MSG_DUPLICATE_TETHER = "An active Soul Tether already exists between these characters."
-_MSG_NO_ACTIVE_TETHER = "No active Soul Tether exists between these characters."
+_MSG_DUPLICATE_TETHER = "These two characters already have a Soul Tether."
+_MSG_NO_ACTIVE_TETHER = "These two characters have no Soul Tether."
 _MSG_ONE_PLAYER_TETHER = "You cannot form a Soul Tether between two characters you play."
 _MSG_NOT_IN_SAME_SCENE = "Both characters must be in the same scene to perform Sineating."
-_MSG_RESONANCE_NOT_ACCRUED = "Resonance specified is not one the Sinner accrues."
-_MSG_PER_SCENE_CAP_REACHED = "Per-scene Sineating cap reached for this bond."
+_MSG_RESONANCE_NOT_ACCRUED = "That resonance is not in the Sinner's aura."
+_MSG_PER_SCENE_CAP_REACHED = "You cannot take on any more from this Sinner in this scene."
 _MSG_NOT_IN_SINNERS_AURA = (
     "The Sinner's half of the tether needs a resonance that is in the Sinner's aura. "
     "Cancel this ritual and begin again with one that is."
@@ -439,7 +439,7 @@ def bond_resonance(sinner_sheet: CharacterSheet, sineater_sheet: CharacterSheet)
     ).first()
     capstone = None if bond is None else bond.capstones.filter(is_ritual_capstone=True).first()
     if capstone is None:
-        msg = "Soul Tether bond is not fully formed."
+        msg = "This Soul Tether is not complete yet."
         raise RescueValidationError(msg)
     thread = Thread.objects.filter(
         owner=sinner_sheet,
@@ -448,7 +448,7 @@ def bond_resonance(sinner_sheet: CharacterSheet, sineater_sheet: CharacterSheet)
         retired_at__isnull=True,
     ).first()
     if thread is None:
-        msg = "Soul Tether bond is missing its resonance thread."
+        msg = "The Soul Tether is missing its resonance thread."
         raise RescueValidationError(msg)
     return thread.resonance
 
@@ -1054,13 +1054,13 @@ def perform_soul_tether_rescue(
             soul_tether_role=SoulTetherRole.SINEATER,
         ).first()
         if relationship is None:
-            msg = "No active Soul Tether exists between these characters."
+            msg = "These two characters have no Soul Tether."
             raise RescueValidationError(msg)
 
         # 2. Gate: Sinner must be at corruption stage 3+
         sinner_stage_at_start = sinner_sheet.get_corruption_stage(resonance)
         if sinner_stage_at_start < _RESCUE_MIN_STAGE:
-            msg = "Sinner must be at corruption stage 3 or higher to be rescued."
+            msg = "Only a Sinner at corruption stage 3 or higher can be rescued."
             raise RescueValidationError(msg)
 
         # 2b. Gate: a fallen Sineater carries no one's sins (#5177).
@@ -1072,7 +1072,7 @@ def perform_soul_tether_rescue(
 
         # 4. Gate: Sineater must not be in active engagement.
         if CharacterEngagement.objects.filter(character=sineater_sheet).exists():
-            msg = "Rescue ritual cannot be performed during combat."
+            msg = "You cannot perform a rescue ritual during combat."
             raise RescueValidationError(msg)
 
         # 5. Gate: One rescue per (sineater, sinner) pair per scene.
@@ -1081,7 +1081,7 @@ def perform_soul_tether_rescue(
             sinner_sheet=sinner_sheet,
             scene=scene,
         ).exists():
-            msg = "Rescue ritual already performed for this Sinner this scene."
+            msg = "A rescue ritual has already been performed for this Sinner in this scene."
             raise RescueValidationError(msg)
 
         # 6. Compute costs for this stage.
@@ -1094,7 +1094,7 @@ def perform_soul_tether_rescue(
             resonance=resonance,
         )
         if sineater_resonance.balance < resonance_cost:
-            msg = "Sineater has insufficient resonance for the ritual cost."
+            msg = "The Sineater does not have enough resonance to pay for the ritual."
             raise RescueValidationError(msg)
 
         # 8. Roll Magical Endurance check.
@@ -1470,10 +1470,10 @@ _STRAIN_SEVERITY_PER_UNIT: int = 1
 STAGE_ADVANCE_OFFER_TTL: timedelta = timedelta(seconds=60)
 
 #: Safe error message constants for StageAdvanceBonusError (Task 1.7).
-_MSG_NO_PENDING_STAGE_ADVANCE_OFFER = "No pending stage-advance offer found."
-_MSG_STAGE_ADVANCE_OFFER_EXPIRED = "This stage-advance prompt expired before you could respond."
+_MSG_NO_PENDING_STAGE_ADVANCE_OFFER = "There is no request for your help waiting."
+_MSG_STAGE_ADVANCE_OFFER_EXPIRED = "That request for help expired before you answered."
 _MSG_STAGE_ADVANCE_OFFER_STALE = (
-    "This stage-advance prompt expired; you are no longer in the same scene."
+    "That request for help expired because you are no longer in the same scene."
 )
 
 
@@ -1720,13 +1720,13 @@ def soul_tether_stage_advance_prompt(*, payload: Any) -> None:
     target_stage_name = target_stage.name if target_stage is not None else "next stage"
 
     sineater_objectdb = sineater_sheet.character
+    sinner_name = sinner_sheet.character.get_display_name(sineater_objectdb)
     sineater_objectdb.msg(
-        f"|ySOUL TETHER — Stage Advance Alert|n\n"
-        f"{sinner_sheet} is resisting a corruption advance "
+        f"|yYour Sinner needs you.|n {sinner_name}'s corruption is rising "
         f"from {current_stage_name} to {target_stage_name}. "
-        f"You may commit up to {max_hollow} Hollow units to support them. "
-        f"Use |w@soul-tether-bonus {offer.offer_id} <units>|n to commit. "
-        f"(Offer ID: {offer.offer_id})"
+        f"You can spend up to {max_hollow} Hollow to soften it. "
+        f"To help, type |wsineater brace {sinner_name} sins=<number>|n. "
+        f"To refuse, use sins=0."
     )
 
 

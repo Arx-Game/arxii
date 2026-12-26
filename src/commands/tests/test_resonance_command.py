@@ -88,7 +88,7 @@ class ResonanceHistoryTests(TestCase):
     def test_empty_state_when_no_grants(self) -> None:
         msgs = _run(ListResonancesAction, self.char, "history")
         combined = "\n".join(msgs)
-        self.assertIn("no resonance grants", combined.lower())
+        self.assertIn("You have not received any resonance yet.", combined)
 
     def test_shows_grant_with_source_label(self) -> None:
         ResonanceGrant.objects.create(

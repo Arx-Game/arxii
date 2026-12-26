@@ -541,7 +541,7 @@ class TechniqueGuardianBarrierResolutionTest(TestCase):
         private.assert_called_once()
         guardian_char, private_text = private.call_args.args
         self.assertEqual(guardian_char.pk, anima.character.character.pk)
-        self.assertIn("for want of anima", private_text)
+        self.assertIn("You do not have enough anima for", private_text)
         self.assertIn(str(ally_participant.character_sheet.character), private_text)
         room.assert_called_once()
         room_text = room.call_args.args[1]

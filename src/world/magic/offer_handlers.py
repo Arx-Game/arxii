@@ -24,7 +24,7 @@ class SoulfrayPendingHandler:
         return peek_pending(sheet.pk)
 
     def describe(self, offer) -> str:  # noqa: ARG002
-        return "A pending cast would accrue soulfray. Confirm to proceed."
+        return "Your cast would add to your Soulfray and is waiting for your answer."
 
     def accept(self, offer, caller, args: str) -> str:  # noqa: ARG002
         from actions.constants import ActionBackend  # noqa: PLC0415
@@ -34,7 +34,7 @@ class SoulfrayPendingHandler:
 
         pending = pop_pending(caller.sheet_data.pk)
         if pending is None:
-            return "No pending soulfray cast."
+            return "You have no cast waiting on Soulfray."
 
         # An entrance-originated halt (#2183) re-dispatches through the "entrance"
         # REGISTRY action, not "cast_technique" — the flourish/suggestion/intervention
@@ -81,7 +81,7 @@ class SoulfrayPendingHandler:
         from commands.pending_actions import pop_pending  # noqa: PLC0415
 
         pop_pending(caller.sheet_data.pk)
-        return "You hold back, the casting unspent."
+        return "You hold back and do not cast."
 
 
 _DECLARATION_KEY = "declaration="  # noqa: STRING_LITERAL

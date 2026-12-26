@@ -197,7 +197,9 @@ class PickingUpAndPuttingDown(JourneyCase):
         # Two of a name: Evennia's numbered list, and nothing is picked up.
         floor_item(self.room, "Brass Lantern")
         told = self.telnet(self.ysmay, "get Brass Lantern")
-        self.assertIn("More than one match for 'Brass Lantern' (please narrow target):", told)
+        self.assertIn(
+            ("More than one match for 'Brass Lantern' (name the target more exactly):"), told
+        )
         self.assertNotIn("not found", told)
         self.assertEqual(where(self.lantern), self.room)
         # A thing on the floor is not hers to drop, and a plain object is not an item.
@@ -712,7 +714,7 @@ class HandingThingsOver(JourneyCase):
         self.make_player("Twin", room=self.room)
         self.make_player("Twin", room=self.room)
         first_frame = len(box.calls)
-        narrow = "More than one match for 'Twin' (please narrow target):\n 1-Twin\n 2-Twin"
+        narrow = "More than one match for 'Twin' (name the target more exactly):\n 1-Twin\n 2-Twin"
         self.assertEqual(
             narrow, self.telnet(self.ravenna, "gm grant item Twin=Silver Locket").strip()
         )

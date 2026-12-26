@@ -821,7 +821,7 @@ class MaskedFuneralJourneyTests(_StagCase):
         vitals.save()
         dead = self.telnet(self.ash, "ceremony/funeral Stag")
 
-        self.assertIn("Stag still lives", living)
+        self.assertIn("Stag is still alive", living)
         self.assertEqual(dead, living)
         self.assertFalse(Ceremony.objects.exists())
 
@@ -990,6 +990,6 @@ class RecordsTypedAtTheMaskJourneyTests(_StagCase):
 
         told = self.told(f"network plant {post.pk} about Stag = The Stag sold the key.")
 
-        self.assertIn("The lie is seeded.", told)
+        self.assertIn("You plant the lie.", told)
         secret = ListenerPost.objects.get(pk=post.pk).pending_plant.target_secret
         self.assertEqual(secret.subject_persona_id, self.stag.pk)

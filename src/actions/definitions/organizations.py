@@ -46,7 +46,7 @@ from world.societies.membership_services import (
 )
 from world.societies.models import Organization, OrganizationMembership, OrganizationMembershipOffer
 
-_MSG_NO_CHARACTER_IDENTITY = "You have no character identity."
+_MSG_NO_CHARACTER_IDENTITY = "You have no character."
 _MSG_NOT_A_MEMBER = "You are not a member of that organization."
 _MSG_TARGET_NOT_A_MEMBER = "That person is not a member of the organization."
 
@@ -106,7 +106,7 @@ def _tell_invitee(
         return
     character.msg(
         f"{actor_persona.name} invites you to join {organization.name}. "
-        "accept org to join, deny org to refuse."
+        "Type 'accept org' to join or 'deny org' to refuse."
     )
 
 

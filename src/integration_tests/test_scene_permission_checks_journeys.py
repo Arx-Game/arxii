@@ -332,7 +332,7 @@ class LinesFromBeforeAScene(ScenePermissionJourneyCase):
         """The aside leaves the scene with the lines around it, and the count does not say so."""
         dropped = self.telnet(self.hobb, "scene capture 2")
 
-        self.assertIn("Dropped 1 pre-scene pose(s)", dropped)
+        self.assertIn("You dropped 1 pose(s) from before the scene.", dropped)
         assert [line.content for line in self.scene.interactions.all()] == ["stops humming."]
 
 
