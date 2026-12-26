@@ -237,7 +237,7 @@ describe('YourTurn: Set off rows', () => {
           position_name: 'Landing',
         },
       ],
-    } as unknown as PlayerAction;
+    };
     renderTurn([byHand, cast], encounter);
 
     expect(await screen.findByRole('button', { name: /Set off Owl Mask/ })).toBeInTheDocument();

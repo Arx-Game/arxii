@@ -697,7 +697,7 @@ describe('GMEncounterControls — remove opponent', () => {
   it('calls the remove mutation with the opponent id', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     const encounter = gmEncounter({
-      opponents: [makeOpponent({ id: 9, name: 'Goblin', status: 'active' })],
+      opponents: [makeOpponent({ id: 9, name: 'Goblin' })],
     });
     render(<GMEncounterControls sceneId={5} encounter={encounter} viewerCanGm={false} />, {
       wrapper: createWrapper(),

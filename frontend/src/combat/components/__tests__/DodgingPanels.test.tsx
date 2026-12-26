@@ -394,7 +394,7 @@ describe('CommitmentPanel reactions', () => {
   it('counts reactions made this round, with no cap', () => {
     const encounter = makeEncounter({
       participants: [
-        makeParticipant({ id: 1, character_name: 'Ondrelle', reactions_used: 3 }),
+        makeParticipant({ character_name: 'Ondrelle', reactions_used: 3 }),
         makeParticipant({ id: 2, character_name: 'Bram', reactions_used: 0 }),
       ],
     });

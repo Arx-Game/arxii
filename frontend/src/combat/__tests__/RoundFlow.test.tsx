@@ -205,7 +205,7 @@ describe('RoundFlow — GM end-encounter control (#876)', () => {
     const user = userEvent.setup();
     const mutate = vi.fn();
     mockedUseEndEncounter.mockReturnValue({ mutate, isPending: false });
-    const encounter = encounterWith([], [], 1, { is_gm: true, status: 'declaring' });
+    const encounter = encounterWith([], [], 1, { is_gm: true });
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -222,7 +222,7 @@ describe('RoundFlow — GM end-encounter control (#876)', () => {
     const user = userEvent.setup();
     const mutate = vi.fn();
     mockedUseEndEncounter.mockReturnValue({ mutate, isPending: false });
-    const encounter = encounterWith([], [], 1, { is_gm: true, status: 'declaring' });
+    const encounter = encounterWith([], [], 1, { is_gm: true });
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
@@ -234,7 +234,7 @@ describe('RoundFlow — GM end-encounter control (#876)', () => {
 
   it('disables the trigger while the mutation is pending', () => {
     mockedUseEndEncounter.mockReturnValue({ mutate: vi.fn(), isPending: true });
-    const encounter = encounterWith([], [], 1, { is_gm: true, status: 'declaring' });
+    const encounter = encounterWith([], [], 1, { is_gm: true });
 
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 

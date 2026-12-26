@@ -226,7 +226,6 @@ describe('VitalPools', () => {
       max_health: 10,
     });
     const own = makeTiredParticipant({
-      id: 1,
       character_sheet_id: 1001,
       character_name: 'Self',
       health: 9,

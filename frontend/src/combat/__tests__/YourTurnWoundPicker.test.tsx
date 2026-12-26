@@ -175,6 +175,7 @@ const WOUNDS: WoundSummary[] = [
 
 const mendAction = makePlayerAction({
   backend: 'combat',
+  display_name: 'Field Mend',
   check_type: { id: 1, name: 'Healing' },
   ref: makeActionRef({
     backend: 'combat',

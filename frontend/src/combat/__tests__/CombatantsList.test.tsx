@@ -118,7 +118,10 @@ beforeEach(() => {
 describe('CombatantsList', () => {
   it('renders PC rows from participants', () => {
     const encounter = makeEncounter({
-      participants: [makeParticipant(), makeParticipant({ id: 2, character_name: 'Lyris' })],
+      participants: [
+        makeParticipant(),
+        makeParticipant({ id: 2, character_sheet_id: 1001, character_name: 'Lyris' }),
+      ],
     });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });
@@ -185,7 +188,11 @@ describe('CombatantsList', () => {
   it('renders a PC portrait when the primary persona has a thumbnail media URL', () => {
     const encounter = makeEncounter({
       participants: [
-        makeParticipant({ id: 31, thumbnail_media_url: 'https://media.example/aerande.png' }),
+        makeParticipant({
+          id: 31,
+          character_sheet_id: 1001,
+          thumbnail_media_url: 'https://media.example/aerande.png',
+        }),
       ],
     });
 
@@ -198,7 +205,9 @@ describe('CombatantsList', () => {
 
   it('renders an initial-letter avatar for a PC without a thumbnail', () => {
     const encounter = makeEncounter({
-      participants: [makeParticipant({ id: 32, character_name: 'Lyris' })],
+      participants: [
+        makeParticipant({ id: 32, character_sheet_id: 1001, character_name: 'Lyris' }),
+      ],
     });
 
     render(<CombatantsList encounter={encounter} />, { wrapper: createWrapper() });

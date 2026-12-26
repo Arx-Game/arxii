@@ -117,8 +117,6 @@ describe('CombatTacticalMap', () => {
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
         ...BASE_ENCOUNTER,
-        participants: [],
-        opponents: [],
         position_nodes: [
           makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' }),
           makePositionNode({ id: 102, name: 'Center' }),
@@ -172,7 +170,6 @@ describe('CombatTacticalMap', () => {
           }),
         ],
         position_nodes: [makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' })],
-        position_edges: [],
       }),
       isLoading: false,
       isError: false,
@@ -341,8 +338,6 @@ describe('CombatTacticalMap', () => {
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
         ...BASE_ENCOUNTER,
-        participants: [],
-        opponents: [],
         position_nodes: [
           makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' }),
           makePositionNode({ id: 102, name: 'Center' }),
@@ -456,7 +451,6 @@ describe('CombatTacticalMap', () => {
       data: makeEncounter({
         ...BASE_ENCOUNTER,
         participants: [{ ...overlayParticipants[0], current_square: { x: 0, y: 0 } }],
-        opponents: [],
         position_nodes: overlayNodes.map((node) => ({
           ...node,
           area_x: node.id === 101 ? 0 : 4,
@@ -465,7 +459,6 @@ describe('CombatTacticalMap', () => {
           area_h: 3,
         })),
         position_edges: overlayEdges,
-        held_positions: [],
       }),
       isLoading: false,
       isError: false,
@@ -542,12 +535,10 @@ describe('CombatTacticalMap', () => {
             thumbnail_url: null,
           }),
         ],
-        opponents: [],
         position_nodes: [
           makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' }),
           makePositionNode({ id: 102, name: 'Center' }),
         ],
-        position_edges: [],
       }),
       isLoading: false,
       isError: false,
@@ -578,10 +569,6 @@ describe('CombatTacticalMap', () => {
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
         ...BASE_ENCOUNTER,
-        participants: [],
-        opponents: [],
-        position_nodes: [],
-        position_edges: [],
       }),
       isLoading: false,
       isError: false,
@@ -636,9 +623,7 @@ describe('CombatTacticalMap', () => {
             current_position: { id: 101, name: 'North Wall' },
           }),
         ],
-        opponents: [],
         position_nodes: [makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' })],
-        position_edges: [],
       }),
       isLoading: false,
       isError: false,
@@ -711,9 +696,7 @@ describe('CombatTacticalMap', () => {
             current_position: { id: 101, name: 'North Wall' },
           }),
         ],
-        opponents: [],
         position_nodes: [makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' })],
-        position_edges: [],
       }),
       isLoading: false,
       isError: false,
@@ -766,7 +749,6 @@ describe('CombatTacticalMap', () => {
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
         ...BASE_ENCOUNTER,
-        participants: [],
         opponents: [
           makeOpponent({
             id: 2,
@@ -779,7 +761,6 @@ describe('CombatTacticalMap', () => {
           }),
         ],
         position_nodes: [makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' })],
-        position_edges: [],
       }),
       isLoading: false,
       isError: false,
@@ -827,7 +808,6 @@ describe('CombatTacticalMap', () => {
     vi.mocked(useCombatEncounter).mockReturnValue({
       data: makeEncounter({
         ...BASE_ENCOUNTER,
-        participants: [],
         opponents: [
           makeOpponent({
             id: 2,
@@ -840,7 +820,6 @@ describe('CombatTacticalMap', () => {
           }),
         ],
         position_nodes: [makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' })],
-        position_edges: [],
       }),
       isLoading: false,
       isError: false,
