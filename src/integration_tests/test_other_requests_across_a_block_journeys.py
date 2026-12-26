@@ -79,7 +79,7 @@ from world.skills.models import TrainingAllocation
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.houses.models import OrgPact, PactKind
 from world.societies.houses.pact_services import propose_betrothal
-from world.societies.models import OrganizationMembershipOffer, OrgAppeal
+from world.societies.models import Organization, OrganizationMembershipOffer, OrgAppeal
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
 from world.worship.factories import WorshipDeclarationFactory, WorshippedBeingFactory
@@ -457,6 +457,20 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         self.block(row)
         self.assertFalse(row.shown())
         self.assertTrue(row.written())
+
+    def test_a_hidden_invitation_does_not_stop_another_members(self) -> None:
+        """Regression for #5846: Hobb was refused because of an invitation Corvin cannot see."""
+        row = self.organization_invitation()
+        guild = Organization.objects.get(name="The Lantern Guild")
+        OrganizationMembershipFactory(organization=guild, persona=face(self.hobb), rank=1)
+        invite = "org invite Corvin in The Lantern Guild"
+        row.ask()
+        self.assertIn("pending", self.telnet(self.hobb, invite))
+        self.block(row)
+        self.assertIn("You invite Corvin", self.telnet(self.hobb, invite))
+        self.assertTrue(row.shown())
+        waiting = OrganizationMembershipOffer.objects.get(status="pending")
+        self.assertEqual(waiting.from_persona, face(self.hobb))
 
     def test_a_pick_is_not_changed_across_a_block(self) -> None:
         """Regression for #5846: a changed pick waited for a poser who had blocked the witness."""
