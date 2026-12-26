@@ -3874,6 +3874,7 @@
 - `stamp_rally_attempt(instance: world.conditions.models.ConditionInstance) -> None - Record that ``instance`` has just had a Rally try.`
 - `stamp_resist_attempt(instance: world.conditions.models.ConditionInstance) -> None - Record that ``instance`` has just had a Break Free try.`
 - `standing_guard_instance(ward: 'ObjectDB', guardian: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The ward's oldest active source_guards_bearer instance whose source is ``guardian``.`
+- `start_over(owner) - Drop every meter of ``owner``, so that each opens again as it does on a new row.`
 - `struggle_situation(character: 'ObjectDB', *, target: 'ObjectDB | None' = None) -> 'SituationContext | None' - The situation a struggle roll is made in, so covenant perks reach it (#5353, #5354).`
 - `suppress_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, duration_rounds: int | None = None) -> bool - Temporarily suppress a condition's effects.`
 - `take_breath(target: 'ObjectDB') -> list[world.conditions.models.ConditionTemplate] - She breathes: every held-breath condition on her ends (#4741).`

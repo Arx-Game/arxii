@@ -140,7 +140,7 @@ from world.mechanics.constants import (
 )
 from world.mechanics.derived_amounts import DerivedInputs, derived_amount
 from world.mechanics.levers import scale_by_percent
-from world.mechanics.meters import keys as meter_keys
+from world.mechanics.meters import keys as meter_keys, start_over
 from world.mechanics.models import ModifierTarget
 
 if TYPE_CHECKING:
@@ -1486,8 +1486,9 @@ def _start_again(
     """A condition that had faded to nothing and is applied again starts like a new one.
 
     Its row is reused, since a bearer has one row for each condition. Every column goes back to
-    what a new row holds, so nothing from the last time stays on it.
+    what a new row holds and its meter opens again, so nothing from the last time stays on it.
     """
+    start_over(existing)
     for column in ConditionInstance._meta.concrete_fields:  # noqa: SLF001
         if not column.primary_key and column.name not in ("target", "condition"):
             setattr(existing, column.attname, column.get_default())
@@ -1495,6 +1496,8 @@ def _start_again(
     for name, value in _fresh_fields(template, params).items():
         setattr(existing, name, value)
     existing.source_persona = params.source_persona or existing.face_of_source()
+    if template.is_clash_lock:
+        existing.severity, existing.current_stage = severity_meters.move(existing, "apply")
     existing.save()
     existing.detected_by.clear()  # a concealment that starts again is pierced by nobody yet
     tell_condition_landed(existing)
@@ -1572,17 +1575,13 @@ def _apply_single(
 
     existing = ctx.get_existing_instance(target.pk, template.pk)
     if template.is_clash_lock:
+        # A target has one row for each grip, whoever holds it and also once it has faded.
         existing = (
             ConditionInstance.objects.select_for_update()
-            .filter(
-                target=target,
-                condition=template,
-                source_character=params.source_character,
-                resolved_at__isnull=True,
-            )
+            .filter(target=target, condition=template)
             .first()
         )
-        if existing:
+        if existing and existing.resolved_at is None:
             # Reapplication preserves the ongoing struggle and its attempt clocks.
             params = replace(params, severity=existing.severity)
 

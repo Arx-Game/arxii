@@ -358,8 +358,10 @@ condition still holds it (ADR-4098).
 (`remove_condition`, pacts, places).
 
 Applying a faded condition again starts it like a new application on the same row: every column
-goes back to what a new row holds, then the first stage, the new stacks and time, and its bearer
-is told. A concealment that starts again is pierced by nobody yet. An authored stage step
+goes back to what a new row holds, its meter opens again (`meters.start_over`), then the first
+stage, the new stacks and time, and its bearer is told. A concealment that starts again is
+pierced by nobody yet. A grip starts again for any captor. One that somebody still holds stays
+theirs, and another captor's cast leaves it where it stands. An authored stage step
 (`advance_condition_stage`) and a failed aging check apply a faded condition again in the same
 way. `advance_condition_severity` brings it back where it is: its stacks stay and its stage
 follows the new severity.
