@@ -362,7 +362,11 @@ def _shown_offers[OfferQS: QuerySet](offers: OfferQS) -> OfferQS:
             offer.ceremony_honoree.honoree_persona
             or offer.ceremony_honoree.honoree_sheet.primary_persona,
         )
-        for offer in offers
+        for offer in offers.select_related(
+            "ceremony_honoree__ceremony__officiant",
+            "ceremony_honoree__honoree_persona",
+            "ceremony_honoree__honoree_sheet",
+        )
     )
     return offers.exclude(pk__in=hidden)
 

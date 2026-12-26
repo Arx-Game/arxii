@@ -77,7 +77,10 @@ def _refuse_closed_leaders(proposer: Persona, org: Organization) -> None:
     ).exclude(persona__character_sheet=proposer.character_sheet)
     if closed_request_targets(
         sender_sheet=proposer.character_sheet,
-        target_sheets=[row.persona.character_sheet for row in leaders.select_related("persona")],
+        target_sheets=[
+            row.persona.character_sheet
+            for row in leaders.select_related("persona__character_sheet__active_persona")
+        ],
         flag=True,
     ):
         msg = f"a block or mute closes a pact proposal to org {org.pk}"
