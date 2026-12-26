@@ -5413,7 +5413,7 @@ without one stands at the threshold (marked in the Here panel, not addressable r
   - **Telnet** (`commands/speaker_queue.py`): `CmdLine` (`queue`) — subverb-routed: `queue open|close|join|leave|next|skip <name>`.
   - **Web** (`speaker_queue_views.py`): `SpeakerQueueViewSet` — read + `open`/`close`/`join`/`leave`/`advance`/`skip` action endpoints.
   - **Frontend** (`scenes/components/SpeakerQueueBar.tsx`): Inline scene panel component, mirrors `PlaceBar`.
-  - **Auto-cleanup:** Scene finish (`finish_scene_full`), departure (`Room.at_object_leave`), disconnect (`Character.at_post_unpuppet`).
+  - **Auto-cleanup:** Scene finish (`finish_scene_full`), departure (`Room.at_object_leave`), disconnect (`Character.at_post_unpuppet`; the scene itself waits two minutes first, `round_services.finish_empty_scene_after_wait`).
 ### Stories
 Player-driven narrative campaign system with hierarchical structure and task-gated progression.
 
@@ -6601,7 +6601,8 @@ state is node position + snapshots + already-applied consequences, never a scrat
   matching `MissionNodeSnapshot`'s per-visit semantics; play state, resettable),
   `MissionRiskAcknowledgement`, `MissionRunTale` (#2047 player-authored epilogue),
   `MissionGiver` (`GiverKind`: `ROOM_TRIGGER` / `ENVIRONMENTAL_DETAIL` / `BOARD` — a Notice
-  Board), `MissionAssistPattern` (support-move density catalog; retired with `is_active`,
+  Board; a room or detail giver gives nothing to a character who already holds the contract on
+  an active mission that such a giver can give), `MissionAssistPattern` (support-move density catalog; retired with `is_active`,
   and `MissionSupportDeclaration.pattern` / `.support_option` are `PROTECT` since #4464, so a
   used pattern or support gem is never deleted), `MissionInvite` (one per face; the participant
   who accepts keeps that face in `MissionParticipant.persona`/`face_name` and `run_face` names
@@ -6616,7 +6617,10 @@ state is node position + snapshots + already-applied consequences, never a scrat
   called directly (log-and-continue) from `weave_thread`, `create_covenant`/
   `induct_member_via_session`, `use_technique` and `define_anima_ritual` after each succeeds. Durable acts
   (`THREAD_WOVEN`/`COVENANT_SWORN`/`ANIMA_RITUAL_LEARNED`) also fast-forward at `enter_node`; `TECHNIQUE_CAST` never
-  does. Powers the seeded Tutorial Chain (`world.seeds.game_content.tutorial`, `"tutorial"`
+  does. The `THREAD_WOVEN` check at `enter_node` (`has_woven_a_thread`, `world.magic.services.threads`) does not count the threads that character
+  creation makes: the one to a Gift, and one for each perk picked there. A beat's payload says `waits_for_act` when the step has such an
+  option where the reader stands (`services/play.py`); the web beat cards and
+  `mission beat` read it when there is nothing to pick. Powers the seeded Tutorial Chain (`world.seeds.game_content.tutorial`, `"tutorial"`
   seed cluster) — seven templates walking a new character through the level-1 loops.
 - **Story beats run on the scenario graph, GM-owned scenarios (#3565):** `StoryScenario`
   (`world.stories`) links a `MissionTemplate` to a story with no reverse FK from missions

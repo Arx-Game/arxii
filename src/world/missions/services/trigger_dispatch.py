@@ -118,13 +118,23 @@ def _dispatch_from_giver(giver: MissionGiver, character: ObjectDB) -> MissionIns
 
 
 def _holds_active_trigger_mission(character: ObjectDB) -> bool:
-    """True if the character already holds a contract on an active trigger-sourced
-    mission (source_offer is null = not NPC-mediated)."""
+    """True if the character already holds a contract on an active mission that a place
+    can give: one in the pool of a room or detail giver, and not from an NPC.
+
+    ``source_offer`` alone is not enough: the mission the game hands out at the start has
+    none either.
+    """
     return MissionInstance.objects.filter(
         Q(participants__character_id=character.pk)
         & Q(participants__is_contract_holder=True)
         & Q(status=MissionStatus.ACTIVE)
         & Q(source_offer__isnull=True)
+        & Q(
+            template__givers__giver_kind__in=[
+                GiverKind.ROOM_TRIGGER,
+                GiverKind.ENVIRONMENTAL_DETAIL,
+            ]
+        )
     ).exists()
 
 

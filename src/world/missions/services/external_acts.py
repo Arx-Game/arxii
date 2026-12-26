@@ -52,7 +52,9 @@ logger = logging.getLogger(__name__)
 
 def _sheet_satisfies_durable_act(character_sheet: CharacterSheet, act: str) -> bool:
     if act == ExternalAct.THREAD_WOVEN:
-        return character_sheet.threads.filter(retired_at__isnull=True).exists()
+        from world.magic.services.threads import has_woven_a_thread  # noqa: PLC0415
+
+        return has_woven_a_thread(character_sheet)
     if act == ExternalAct.COVENANT_SWORN:
         return character_sheet.covenant_role_assignments.filter(left_at__isnull=True).exists()
     if act == ExternalAct.ANIMA_RITUAL_LEARNED:

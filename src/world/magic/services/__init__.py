@@ -72,6 +72,7 @@ from world.magic.services.threads import (
     get_pull_cost,
     get_thread_survivability_tuning,
     gift_thread_resistance,
+    has_woven_a_thread,
     imbue_ready_threads,
     near_xp_lock_threads,
     recompute_max_health_with_threads,
@@ -123,6 +124,7 @@ __all__ = [
     # resonance
     "grant_resonance",
     "has_pending_alterations",
+    "has_woven_a_thread",
     "imbue_ready_threads",
     "involved_trait_ids",
     "near_xp_lock_threads",

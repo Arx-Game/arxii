@@ -60,6 +60,10 @@ _MISSION = Record(RowByNumber(MissionInstance, _own_missions))
 _INVITE = Record(RowByNumber(MissionInvite, _own_invites))
 
 
+# The web beat cards say the same (``BeatCard``).
+_WAITS_FOR_ACT = "This step ends when your character does what it asks."
+
+
 def _option_line(ordinal: int, option: BeatOption) -> str:
     """One numbered option: the check's head and what can kill, as the other telnet lines
     carry a check ("[Climb · Hard (-1)] Climb the face. A Failure can kill."), else the label
@@ -106,7 +110,11 @@ def _beat_lines(instance: MissionInstance, beat: Any) -> list[str]:
     if beat.flavor_text:
         lines.append(beat.flavor_text)
     if not beat.options:
-        lines.append("(There are no options here. Follow where the compass points.)")
+        lines.append(
+            f"({_WAITS_FOR_ACT})"
+            if beat.waits_for_act
+            else "(There are no options here. Follow where the compass points.)"
+        )
     for i, opt in enumerate(beat.options, 1):
         lines.append(_option_line(i, opt))
         lines.extend(_feeds_lines(opt))
@@ -149,7 +157,9 @@ def _group_result_lines(instance: MissionInstance, result: Any) -> list[str]:
     lines = [f"|wGroup decision — {view.node_key}|n (phase: {view.phase})"]
     if view.flavor_text:
         lines.append(view.flavor_text)
-    if view.asks_reader:
+    if view.asks_reader and not view.options and view.waits_for_act:
+        lines.append(f"({_WAITS_FOR_ACT})")
+    elif view.asks_reader:
         for i, opt in enumerate(view.options, 1):
             lines.append(_option_line(i, opt))
             lines.extend(_feeds_lines(opt))

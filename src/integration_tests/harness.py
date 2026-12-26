@@ -424,7 +424,7 @@ class ComesAndGoes(JourneyCase):
         the Server takes it off the account afterwards."""
         session = self.windows[character.pk].pop(0)
         with self.captureOnCommitCallbacks(execute=True):
-            character.at_post_unpuppet(session=session)
+            character.at_post_unpuppet(character.db_account, session=session)
         self._account_sessions[character.db_account.pk].remove(session)
 
 

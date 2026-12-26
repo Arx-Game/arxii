@@ -31566,6 +31566,7 @@ export interface components {
       options: components['schemas']['BeatOption'][];
       is_paused: boolean;
       track: components['schemas']['TrackView'] | null;
+      waits_for_act?: boolean;
     };
     /**
      * @description * `hinted` - Hinted
@@ -38726,6 +38727,7 @@ export interface components {
       expires_at: string | null;
       is_paused: boolean;
       track: components['schemas']['TrackView'] | null;
+      waits_for_act?: boolean;
     };
     /**
      * @description * `perception` - perception

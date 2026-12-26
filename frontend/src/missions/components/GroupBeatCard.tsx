@@ -146,7 +146,9 @@ function GroupBeatView({
     if (beat.options.length === 0) {
       return (
         <p className="text-xs text-muted-foreground" data-testid="group-beat-not-here">
-          There is nothing to do here. This mission goes on in another place.
+          {beat.waits_for_act
+            ? 'This step ends when your character does what it asks.'
+            : 'There is nothing to do here. This mission goes on in another place.'}
         </p>
       );
     }

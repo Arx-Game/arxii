@@ -46,6 +46,7 @@ from world.magic.models import (
     CharacterThreadWeavingUnlock,
     Thread,
     ThreadLevelUnlock,
+    ThreadPerkHolding,
     ThreadPullCost,
     ThreadXPLockedLevel,
 )
@@ -695,6 +696,18 @@ def _weave_gift_thread(
         thread.description = description
         thread.save(update_fields=["name", "description"])
     return thread
+
+
+def has_woven_a_thread(character_sheet: CharacterSheet) -> bool:
+    """Whether the character holds a thread they wove in play.
+
+    Two kinds of thread come with a new character, who did not weave them: the one to their
+    Gift, and one for each perk picked in creation, which costs no perk points.
+    """
+    from_creation = ThreadPerkHolding.objects.held().filter(points_spent=0)
+    woven = character_sheet.threads.filter(retired_at__isnull=True)
+    woven = woven.exclude(target_kind=TargetKind.GIFT)
+    return woven.exclude(pk__in=from_creation.values("thread_id")).exists()
 
 
 def _satisfy_thread_woven(character_sheet: CharacterSheet) -> None:

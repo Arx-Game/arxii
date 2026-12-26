@@ -83,6 +83,7 @@ const RESOLVED: ResolvedBeat = {
 const resolveMutate = vi.fn();
 const useJournalMock = vi.fn();
 const useBeatMock = vi.fn();
+const useGroupBeatMock = vi.fn();
 
 vi.mock('../queries', async () => {
   const actual = await vi.importActual<typeof import('../queries')>('../queries');
@@ -90,11 +91,13 @@ vi.mock('../queries', async () => {
     ...actual,
     useJournal: () => useJournalMock(),
     useBeat: (...args: unknown[]) => useBeatMock(...args),
+    useGroupBeat: () => useGroupBeatMock(),
     useResolveBeat: () => ({ mutate: resolveMutate, isPending: false, error: null }),
   };
 });
 
 import { BeatCard } from '../components/BeatCard';
+import { GroupBeatCard } from '../components/GroupBeatCard';
 import { StoryTray } from '../components/StoryTray';
 import { JournalPage } from '../pages/JournalPage';
 
@@ -147,25 +150,53 @@ describe('StoryTray', () => {
   });
 });
 
-// Regression for "learn the anima ritual", which sent the player away from its teacher: a
-// step done by an act in the world has no option to pick and no place of its own.
-describe('a step that follows the character and offers no choice', () => {
+// Regression for a step done by an act in the world, which sent the player away also while
+// they stood where it is done: in its own room, or anywhere when it has none.
+describe('a step that waits for an act and offers no choice', () => {
   it('does not say that the mission goes on in another place', async () => {
     useJournalMock.mockReturnValue({
       data: {
         count: 1,
         next: null,
         previous: null,
-        results: [{ ...ACTIVE_ENTRY, compass_rooms: [], compass_anywhere: true }],
+        results: [{ ...ACTIVE_ENTRY, compass_rooms: ['Academy'], compass_anywhere: false }],
       },
       isLoading: false,
     });
-    useBeatMock.mockReturnValue({ data: { ...LIVE_BEAT, options: [] }, isLoading: false });
+    useBeatMock.mockReturnValue({
+      data: { ...LIVE_BEAT, options: [], waits_for_act: true },
+      isLoading: false,
+    });
     render(withProviders(<StoryTray roomKey="Academy" />));
     await userEvent.setup().click(screen.getByRole('button', { name: 'The Merchant Debt' }));
 
     expect(screen.queryByText(/another place/)).not.toBeInTheDocument();
     expect(screen.getByTestId('beat-not-here')).toHaveTextContent(
+      'This step ends when your character does what it asks.'
+    );
+  });
+
+  it('says the same on the card of a shared mission', () => {
+    const group_beat = {
+      instance_id: 7,
+      node_key: 'entry',
+      flavor_text: '',
+      conflict_mode: 'group_vote',
+      phase: 'pick',
+      options: [],
+      members: [],
+      asks_reader: true,
+      support_moves: [],
+      declared_supports: [],
+      expires_at: null,
+      is_paused: false,
+      track: null,
+      waits_for_act: true,
+    };
+    useGroupBeatMock.mockReturnValue({ data: { group_beat, resolved: null }, isLoading: false });
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Academy" />));
+
+    expect(screen.getByTestId('group-beat-not-here')).toHaveTextContent(
       'This step ends when your character does what it asks.'
     );
   });
