@@ -567,7 +567,6 @@ def _may_answer_proposal(endorsement: PoseEndorsement, by: AccountDB) -> bool:
     return Interaction.objects.readable_by(by).filter(pk=interaction.pk).exists()
 
 
-@transaction.atomic
 def change_pose_endorsement(
     endorsement: PoseEndorsement, resonance: Resonance, by: AccountDB
 ) -> PoseEndorsement:
@@ -575,22 +574,28 @@ def change_pose_endorsement(
 
     Allowed to the endorser until the weekly settlement pays the row, even after the poser
     accepted the old pick: the new pick waits for her again. A pick of the resonance already
-    on the row changes nothing. A pose that named its own resonance has nothing to pick.
+    on the row changes nothing. A pose that named its own resonance has nothing to pick. The
+    new pick asks the poser again, so a block or mute refuses it like a first one (#5846). That
+    is asked outside the transaction, because the staff flag of a refusal has to stay.
 
     Raises:
         EndorsementValidationError: ``by`` did not make the endorsement, the pose named its own
-            resonance, or the weekly settlement already took the row.
+            resonance, a block or mute closes it, or the weekly settlement already took the row.
     """
     if player_of_sheet(endorsement.endorser_sheet) != by:
         raise EndorsementValidationError(_ERR_NOT_YOUR_ENDORSEMENT)
-    row = _open_endorsement(endorsement)
-    if row.interaction.cached_resonance_reach is not None:
-        raise EndorsementValidationError(_ERR_OWN_RESONANCE)
-    if row.resonance_id == resonance.pk:
-        return row
-    row.resonance = resonance
-    row.awaiting_acceptance = True
-    row.save(update_fields=["resonance", "awaiting_acceptance"])
+    interaction = endorsement.interaction
+    waits = interaction.cached_resonance_reach is None and endorsement.resonance_id != resonance.pk
+    _refuse_closed_pick(endorsement.endorser_sheet, interaction.persona, interaction, waits=waits)
+    with transaction.atomic():
+        row = _open_endorsement(endorsement)
+        if row.interaction.cached_resonance_reach is not None:
+            raise EndorsementValidationError(_ERR_OWN_RESONANCE)
+        if row.resonance_id == resonance.pk:
+            return row
+        row.resonance = resonance
+        row.awaiting_acceptance = True
+        row.save(update_fields=["resonance", "awaiting_acceptance"])
     # The poser is told once, when the pick is made. A change tells her nothing more: she reads
     # the current pick on the pose, and a witness cannot flood her by changing it.
     notify_interaction_changed(row.interaction)

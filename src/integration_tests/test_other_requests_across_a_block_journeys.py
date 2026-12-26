@@ -57,6 +57,7 @@ from world.magic.constants import TargetKind
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
+    ResonanceFactory,
     TechniqueAppliedConditionFactory,
     TechniqueFactory,
 )
@@ -456,6 +457,26 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         self.block(row)
         self.assertFalse(row.shown())
         self.assertTrue(row.written())
+
+    def test_a_pick_is_not_changed_across_a_block(self) -> None:
+        """Regression for #5846: a changed pick waited for a poser who had blocked the witness."""
+        row = self.proposed_resonance()
+        row.ask()
+        pick = PoseEndorsement.objects.get()
+        other = ResonanceFactory(name="Gravitas")
+        self.block(row)
+        answer = self.web_of(self.ysmay).post(
+            f"/api/magic/pose-endorsements/{pick.pk}/change/",
+            {"resonance": other.pk},
+            format="json",
+        )
+        self.assertEqual(answer.status_code, 400, answer.content)
+        self.assertIn("Corvin is not receptive.", str(answer.json()))
+        typed = self.telnet(self.ysmay, "endorse pose Corvin pose=1 resonance=Gravitas")
+        self.assertIn("Corvin is not receptive.", typed)
+        pick.refresh_from_db()
+        self.assertEqual(pick.resonance_id, self.primal.pk)
+        self.assertTrue(BlockContactFlag.objects.exists())
 
     def test_a_page_of_poses_reads_the_blocks_once(self) -> None:
         """Regression for #5846: the feed read the blocks again for each pose with a pick."""
