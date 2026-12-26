@@ -23,9 +23,8 @@ type GrantKind = ManagerTenancy['kind'];
 /**
  * The three rungs a player can hand out here (#3902), in ladder order. The labels
  * are what the game calls them in play: a guest holds a "key", not a "guest grant".
- * Who may actually give each one is the service's call. The UI leaves out "Trustee"
- * where the payload says the viewer may not appoint one, and shows any other refusal
- * the action returns.
+ * Who may actually give each one is the service's call; the UI offers all three and
+ * shows the refusal the action returns.
  */
 const GRANT_KINDS: { kind: GrantKind; label: string; verb: string }[] = [
   { kind: 'guest', label: 'Key', verb: 'Give a key to' },
@@ -49,17 +48,10 @@ export function TenantSection({ room, runAction }: TenantSectionProps) {
   const [term, setTerm] = useState('');
   const [kind, setKind] = useState<GrantKind>('tenant');
   const search = usePersonaSearchQuery(term);
-  const offered = GRANT_KINDS.filter(
-    (entry) => entry.kind !== 'trustee' || room.may_appoint_trustee
-  );
-  const chosen = offered.find((entry) => entry.kind === kind) ?? offered[1];
+  const chosen = GRANT_KINDS.find((entry) => entry.kind === kind) ?? GRANT_KINDS[1];
 
   const grant = (personaId: number) => {
-    runAction('assign_room_tenant', {
-      room_id: room.id,
-      tenant_persona_id: personaId,
-      kind: chosen.kind,
-    });
+    runAction('assign_room_tenant', { room_id: room.id, tenant_persona_id: personaId, kind });
     setTerm('');
   };
 
@@ -107,14 +99,14 @@ export function TenantSection({ room, runAction }: TenantSectionProps) {
         </div>
       ))}
       <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="What to grant">
-        {offered.map((entry) => (
+        {GRANT_KINDS.map((entry) => (
           <Button
             key={entry.kind}
             type="button"
-            variant={entry.kind === chosen.kind ? 'secondary' : 'ghost'}
+            variant={entry.kind === kind ? 'secondary' : 'ghost'}
             size="sm"
             role="radio"
-            aria-checked={entry.kind === chosen.kind}
+            aria-checked={entry.kind === kind}
             onClick={() => setKind(entry.kind)}
           >
             {entry.label}

@@ -26,8 +26,6 @@ export type RoomNodeType = Node<RoomNodeData>;
 
 function RoomNodeComponent({ data }: NodeProps<RoomNodeType>) {
   const { room, selected } = data;
-  // A key or a trusteeship is not a tenancy.
-  const tenants = room.tenancies.filter((grant) => grant.kind === 'tenant').length;
   const interaction = useMapNodeInteraction({ onSelect: () => data.onSelect(room.id) });
   return (
     <div
@@ -43,9 +41,9 @@ function RoomNodeComponent({ data }: NodeProps<RoomNodeType>) {
       <div className="mt-1 flex flex-wrap gap-1">
         {room.is_entry && <Badge variant="secondary">Entry</Badge>}
         {room.size_name && <Badge variant="outline">{room.size_name}</Badge>}
-        {tenants > 0 && (
+        {room.tenancies.length > 0 && (
           <Badge variant="outline">
-            {tenants} {tenants === 1 ? 'tenant' : 'tenants'}
+            {room.tenancies.length} {room.tenancies.length === 1 ? 'tenant' : 'tenants'}
           </Badge>
         )}
       </div>

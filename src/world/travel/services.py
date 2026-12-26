@@ -276,8 +276,6 @@ def start_voyage(
 ) -> Voyage:
     """Create a DRAFT Voyage, enroll leader as participant.
 
-    Refused while the leader is aboard a voyage that has not ended.
-
     The voyage starts in DRAFT — route is not computed until ``depart_voyage``.
     The leader is auto-enrolled as a VoyageParticipant. Embarkation validation
     (leader at hub, hub active, mode compatibility) runs here; route computation
@@ -288,13 +286,6 @@ def start_voyage(
     leader_obj = _resolve_character_object(leader)
     if leader_obj is None or leader_obj.location is None:
         raise VoyageError(user_message="You must be in a room to start a voyage.")
-
-    if VoyageParticipant.objects.filter(
-        persona=leader,
-        left_at__isnull=True,
-        voyage__status__in=(VoyageStatus.DRAFT, VoyageStatus.IN_TRANSIT),
-    ).exists():
-        raise VoyageError(user_message="You are already on a voyage. Leave it first.")
 
     try:
         origin_hub = TravelHub.objects.get(room_profile__objectdb=leader_obj.location)
