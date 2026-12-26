@@ -475,8 +475,12 @@ def _check_rows_against_each_other(rows: list[RowSpec]) -> None:
 
 
 def table_digest(rows: list[RowSpec]) -> str:
-    """A digest of every row as it was read, so nothing the confirm writes went unchecked."""
-    return digest_of([asdict(row) for row in rows])
+    """A digest of every row as it was read, so nothing the confirm writes went unchecked.
+
+    Line numbers stay out: a browser drops a text box's leading blank line, which moves
+    every row up one without changing what would be written.
+    """
+    return digest_of([{**asdict(row), "line_no": None} for row in rows])
 
 
 def _create_effects(

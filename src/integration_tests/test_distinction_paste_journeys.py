@@ -53,3 +53,8 @@ class PastingDistinctions(JourneyCase):
 
                 self.assertContains(response, "changed since the preview; check it again.")
                 self.assertFalse(Distinction.objects.filter(name=changed).exists())
+
+        # A browser drops the text box's leading blank line; the table is still the same one.
+        digest = self.client.post(url, {"text": f"\n{beat}", "action": "check"}).context["digest"]
+        self.client.post(url, {"text": beat, "action": "create", "digest": digest})
+        self.assertTrue(Distinction.objects.filter(name="Lap").exists())
