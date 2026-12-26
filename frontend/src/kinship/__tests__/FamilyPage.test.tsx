@@ -317,8 +317,8 @@ describe('FamilyPage', () => {
     const { container, unmount } = renderPage();
     fireEvent.click(container.querySelector('[data-node-id="104"]')!);
     expect(screen.queryByText(/Related as/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/No determinable relationship/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Nobody on the roster/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No known relationship/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/not on the roster/)).not.toBeInTheDocument();
 
     // An unplayed person: no query at all, nothing printed.
     fireEvent.click(container.querySelector('[data-node-id="101"]')!);

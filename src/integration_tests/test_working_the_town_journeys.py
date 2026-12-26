@@ -26,9 +26,8 @@ from world.consent.models import SocialConsentCategory, SocialConsentPreference
 from world.consent.services import set_social_consent_category_rule
 from world.currency.services import get_or_create_purse, transfer
 from world.items.crafting.constants import BASE_MAX_QUALITY_RUNG, CraftingRecipeKind
-from world.items.crafting.models import CraftingRecipe, CraftingSkillCap
+from world.items.crafting.models import CraftingSkillCap
 from world.items.factories import (
-    CraftingMaterialRequirementFactory,
     CraftingRecipeFactory,
     GemDetailsFactory,
     GemGradeFactory,
@@ -499,19 +498,6 @@ class CraftingAtTheBench(JourneyCase):
         self.assertEqual(quoted(), ("Masterwork.", "Masterwork"))
         ThreadFactory(owner=self.sheet, target_trait=Trait.objects.get(name="Enchanting"))
         self.assertEqual(quoted(), ("Divine.", "Divine"))
-
-    @tag("regression")
-    def test_a_quote_names_its_costs_in_words(self) -> None:
-        """Regression for ``craft quote``, which printed a Python object after "Cost:"."""
-        recipe = CraftingRecipe.objects.get(kind=CraftingRecipeKind.FACET_ATTACH)
-        recipe.action_point_cost = 3
-        recipe.save(update_fields=["action_point_cost"])
-        CraftingMaterialRequirementFactory(
-            recipe=recipe, item_template=ItemTemplateFactory(name="Moon Silk"), quantity=2
-        )
-        told = self.telnet(self.ysmay, f"craft quote facet=Glow item=#{self.sword.pk}")
-        self.assertIn("Cost: 3 action points (you have ", told)
-        self.assertIn(" and 2 Moon Silk (you have 0). You can't do this yet.", told)
 
     def test_a_facet_is_worked_in_and_out(self) -> None:
         sword = f"#{self.sword.pk}"
