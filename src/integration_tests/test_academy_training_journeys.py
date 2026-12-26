@@ -489,7 +489,7 @@ class TheLastTechniqueAGiftAllows(JourneyCase):
         self._in_training(self.third)
         with force_check_outcome(self.success):
             told = strip_ansi(self.telnet(self.ysmay, "train technique Ash Step=1"))
-        self.assertIn("you've learned Ash Step!", told)
+        self.assertIn("You have learned Ash Step!", told)
         self.assertEqual(self._known(), {"Ember Lance", "Cinder Veil", "Ash Step"})
         self._assert_ap(STARTING_AP - 1)
 

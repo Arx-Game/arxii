@@ -205,7 +205,7 @@ class PerformingARiteInAScene(JourneyCase):
         self.assertEqual(self._favor(), 2)
 
         # Another of the being's rites earns its own favor in the same week.
-        self.assertNotIn("already marked", self._performs(self.ysmay, "The Short Watch").message)
+        self.assertNotIn("already rewarded", self._performs(self.ysmay, "The Short Watch").message)
         self.assertEqual(self._favor(), 4)
 
     def test_she_is_told_why_a_rite_cannot_be_performed(self) -> None:
