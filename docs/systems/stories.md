@@ -1460,6 +1460,10 @@ so the story enters "seeking GM" state — mirroring the player-side
 - **Web, the Remove button on a table:** `POST /api/stories/{id}/detach-from-table/` takes the same
   path when the caller is the Lead GM, so the player is told (#5837).
 - **Telnet:** `story surrender <story-id>`.
+- **A Group story's run follows its table.** Taking the story off a table (or moving it) stops
+  that table's `GroupStoryProgress` (`is_active` False, status unchanged). The next table takes
+  the run up on the same episode (`tables.assign_story_to_table`). A stopped run is not
+  finished, so `complete_story` still forecloses it.
 - **Activity stamping:** `touch_gm_activity(gm_profile)` is called from every
   GM-verb service (surrender, episode resolve, stake GM-pick) so
   `GMProfile.last_active_at` tracks recency for idle-table detection.
