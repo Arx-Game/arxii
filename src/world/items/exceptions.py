@@ -668,6 +668,17 @@ class CannotDedicateToSelf(ItemError):
     )
 
 
+#: The longest name an item can have: its game object's key (``ObjectDB.db_key``) holds no more.
+ITEM_NAME_MAX_LENGTH = 255
+
+
+class ItemNameTooLong(ItemError):
+    """The name is longer than the item's game object can keep."""
+
+    user_message = f"A name can be at most {ITEM_NAME_MAX_LENGTH} characters long."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
 class DesignAlreadyWritten(ItemError):
     """The item already carries someone else's name or description."""
 

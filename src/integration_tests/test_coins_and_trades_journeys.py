@@ -513,6 +513,48 @@ class BothPagesFollowTheTrade(OnTheMarketSteps):
         self.assertEqual(holder_of(self.brooch), sheet_of(self.hobb).pk)
         self.assertEqual((purse_balance(self.ysmay), purse_balance(self.hobb)), (170, 20))
 
+    def test_a_traded_bag_leaves_what_its_owner_keeps_in_it(self) -> None:
+        """Regression for a traded bag that took along what was in it. The ring in it was not
+        on the table, stayed Ysmay's on record, and neither of the two could get it out."""
+        bag = {"is_container": True, "container_capacity": 5, "container_max_item_size": 5}
+        satchel = held_item(self.ysmay, "Satchel", **bag)
+        ring = held_item(self.ysmay, "Ring")
+        self.telnet(self.ysmay, "put Ring in Satchel")
+        self.assertEqual(ring.contained_in, satchel)
+
+        session_id = self.opened()
+        self.act(
+            self.ysmay, "stage_trade_item", session_id=session_id, target=satchel.game_object.pk
+        )
+        for character in (self.ysmay, self.hobb):
+            detail = self.act(character, "confirm_trade", session_id=session_id)
+            self.assertTrue(detail.success, detail.message)
+        self.assertEqual(holder_of(satchel), sheet_of(self.hobb).pk)
+        self.assertEqual(satchel.game_object.location, self.hobb)
+        self.assertIn("You drop Ring.", self.telnet(self.ysmay, "drop Ring"))
+
+    def test_what_the_receiver_keeps_in_a_traded_bag_goes_along(self) -> None:
+        """Regression for a traded bag that emptied out the receiver's own things. Hobb put his
+        ring in Ysmay's bag, and trading him the bag put his ring in her pack."""
+        bag = {"is_container": True, "container_capacity": 5, "container_max_item_size": 5}
+        satchel = held_item(self.ysmay, "Satchel", **bag)
+        ring = held_item(self.hobb, "Ring")
+        self.telnet(self.ysmay, "drop Satchel")
+        self.telnet(self.hobb, "put Ring in Satchel")
+        self.assertEqual(ring.contained_in, satchel)
+        self.telnet(self.ysmay, "get Satchel")
+
+        session_id = self.opened()
+        self.act(
+            self.ysmay, "stage_trade_item", session_id=session_id, target=satchel.game_object.pk
+        )
+        for character in (self.ysmay, self.hobb):
+            detail = self.act(character, "confirm_trade", session_id=session_id)
+            self.assertTrue(detail.success, detail.message)
+        self.assertEqual(holder_of(satchel), sheet_of(self.hobb).pk)
+        self.assertEqual(ring.contained_in, satchel)
+        self.assertIn("You take Ring out.", self.telnet(self.hobb, "get Ring from Satchel"))
+
     def test_the_one_who_can_pay_is_told_who_cannot_and_no_sum(self) -> None:
         """Regression for #5758. Hobb spends most of what he offered. Ysmay confirms last, and
         reads that Hobb can't pay, without what is left in his purse."""

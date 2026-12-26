@@ -828,7 +828,7 @@ from a house's collection and an item out of an org vault or a letter use it (#5
 the receiver already carries stays where it is, and only the record changes. An estate leaves
 an item that will not move with the deceased and settles the rest.
 `holding.leave_contents(bag, place, *, stays)` then takes out what does not go along with a bag
-that was sold, inherited or reclaimed, and `holding.can_hand_over(item, giver, receiver)` says
+that was sold, traded, inherited or reclaimed, and `holding.can_hand_over(item, giver, receiver)` says
 whether the giver still holds an item and may give it. `usage.unequip_everywhere(item)` is the
 one way to take an item off whoever wears it.
 
