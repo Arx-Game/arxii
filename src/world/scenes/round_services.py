@@ -33,6 +33,7 @@ from world.scenes.types import EmptySceneWait
 from world.vitals.services import tick_round_for_targets
 
 if TYPE_CHECKING:
+    from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -760,14 +761,14 @@ def _wait_of(
 
 def finish_empty_scene_after_wait(
     room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room the hooks hold; its ndb is read
-    left: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a character of any typeclass
+    left: AccountDB | None,
 ) -> None:
     """Ask ``maybe_finish_empty_scene`` about ``room`` once the wait is over.
 
     A lost connection or a page loaded again must not end the scene at once. The wait is
     held in memory: the latest departure's mark is on the room, so an earlier departure's
     timer does nothing. The timer dies with the server, and the next start arms it again
-    (``wait_on_scenes_left_running``, with ``left`` None).
+    (``wait_on_scenes_left_running``). ``left`` is the player who left the game.
     """
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
 
@@ -779,14 +780,16 @@ def finish_empty_scene_after_wait(
 def _start_wait(
     room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room of the scene; its ndb is written
     scene: Scene,
-    left: ObjectDB | None,  # noqa: OBJECTDB_PARAM - a character of any typeclass
+    left: AccountDB | None = None,
+    *,
+    after_server_start: bool = False,
 ) -> None:
     before = _wait_of(room, scene)
     wait = EmptySceneWait(
         scene_id=scene.pk,
         left=(before.left if before is not None else frozenset())
         | ({left.pk} if left is not None else frozenset()),
-        after_server_start=left is None or (before is not None and before.after_server_start),
+        after_server_start=after_server_start or (before is not None and before.after_server_start),
     )
     room.ndb.empty_scene_wait = wait
     delay(EMPTY_SCENE_WAIT_SECONDS, _finish_scene_still_empty, room, wait)
@@ -872,7 +875,7 @@ def end_scene_left_to_a_stranger(
     if scene is None or scene.is_viewable_by(account):
         return
     wait = _wait_of(room, scene)
-    if wait is not None and arriving.pk in wait.left:
+    if wait is not None and account.pk in wait.left:
         return
     if scene.event_id is not None:
         persona = arriving.sheet_data.primary_persona
@@ -890,7 +893,19 @@ def wait_on_scenes_left_running() -> None:
     to would run for ever. Players who do come back are in the room when the wait ends.
     """
     for scene in Scene.objects.active_in_rooms():
-        _start_wait(scene.room, scene, None)
+        _start_wait(scene.room, scene, after_server_start=True)
+
+
+def end_scene_of_deleted_room(
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room being deleted; its ndb is written
+) -> None:
+    """End ``room``'s scene, for which nobody can come back.
+
+    Evennia moves whoever is still there out next. With no wait to ask, the last one of them
+    ends the scene by leaving.
+    """
+    room.ndb.empty_scene_wait = None
+    maybe_finish_empty_scene(room)
 
 
 def maybe_finish_empty_scene(

@@ -1684,12 +1684,12 @@ from world.scenes.round_services import (
 # not end the scene at once: maybe_finish_empty_scene is asked about the room after
 # EMPTY_SCENE_WAIT_SECONDS (120). The wait is kept in memory, as a mark on the room, so
 # only the latest departure's timer counts, and only for the scene it was started for. The
-# mark stays when the scene goes on, because it holds who left the game during that scene.
+# mark stays when the scene goes on, because it holds the players who left during that scene.
 # A server start forgets it. No table. The end of a wait leaves the scene of an ACTIVE event
 # alone, because the event cannot start again, unless a player walked out during the wait.
 # Otherwise complete_event finishes it. Deleting a room ends
-# its scene (Room.at_object_delete), because nobody can come back there.
-finish_empty_scene_after_wait(room, left) -> None
+# its scene (Room.at_object_delete, end_scene_of_deleted_room), because nobody can come back.
+finish_empty_scene_after_wait(room, left: AccountDB | None) -> None
 # Walking out ends an empty scene at once, but a character nobody plays never ends the scene
 # of an ACTIVE event by leaving. While a wait runs, the wait decides instead:
 # somebody whose page is loading may be back in a moment.
@@ -1698,13 +1698,15 @@ finish_scene_walked_out_of(room, leaving) -> None
 # gets the wait again, and only a character with a session holds it there (a killed server
 # leaves characters on the grid). A scene nobody comes back to then ends.
 wait_on_scenes_left_running() -> None
-# Called when somebody who plays a character walks in (Room.at_object_receive) or enters the
-# game (Character.at_post_puppet). A pose makes its writer a participant, who reads the whole
-# log, so a stranger who is alone in the room of a private scene ends it. No stranger is a
-# participant, whoever left the game there while the scene ran (EmptySceneWait, the mark on
-# the room, names the scene and holds them), a guest of the scene's event, or whoever may read
-# a line of it. A public scene and a scene with no line kept go on. A running event's scene
-# ends here too: its guests can begin another one, and the stranger reads nothing of theirs.
+# Called when somebody who plays a character walks in (Room.at_object_receive), enters the
+# game (Character.at_post_puppet) or is put there with no walk (Character.place_directly_in,
+# a deeper dream). A pose makes its writer a participant, who reads the whole log, so a
+# stranger who is alone in the room of a private scene ends it. No stranger is a participant,
+# a player who left the game there while the scene ran (EmptySceneWait, the mark on the room,
+# names the scene and holds their accounts), a guest of the scene's event, or whoever may
+# read a line of it. A public scene and a scene with no line kept go on. A running event's
+# scene ends here too: its guests can begin another one, and the stranger reads nothing of
+# theirs.
 end_scene_left_to_a_stranger(room, arriving) -> None
 ```
 

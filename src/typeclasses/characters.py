@@ -1253,10 +1253,31 @@ class Character(ObjectParent, DefaultCharacter):
         self.save(update_fields=["db_location"])
         self.settle_into_room()
         self._settle_vows(source_location, unseen_by=unseen_by)
+        self._settle_scenes_of(source_location)
         if source_location is not None:
             self._refresh_room_for_others(source_location)
         self._refresh_room_for_others()
         self.send_room_state()
+
+    def _settle_scenes_of(self, source_location) -> None:
+        """What a ``Room`` asks about scenes when somebody walks out of one and into another."""
+        from world.player_submissions.services import run_safely
+        from world.scenes.round_services import (
+            end_scene_left_to_a_stranger,
+            finish_scene_walked_out_of,
+        )
+
+        if source_location is not None:
+            run_safely(
+                "finish_empty_scene",
+                lambda: finish_scene_walked_out_of(source_location, self),
+                actor=self,
+            )
+        run_safely(
+            "end_scene_left",
+            lambda: end_scene_left_to_a_stranger(self.location, self),
+            actor=self,
+        )
 
     def _maybe_justice_room_arrival(self):
         """Max-tier guard pressure on public-room arrival (#2378)."""
@@ -1469,7 +1490,7 @@ class Character(ObjectParent, DefaultCharacter):
             # open, so its player leaving may have emptied it (#4418).
             from world.scenes.round_services import finish_empty_scene_after_wait
 
-            finish_empty_scene_after_wait(origin, self)
+            finish_empty_scene_after_wait(origin, account)
 
         if origin is not None:
             from world.player_submissions.services import run_safely
@@ -1490,7 +1511,7 @@ class Character(ObjectParent, DefaultCharacter):
         if origin is not None and self.location is None:
             from world.scenes.round_services import finish_empty_scene_after_wait
 
-            finish_empty_scene_after_wait(origin, self)
+            finish_empty_scene_after_wait(origin, account)
 
             # #2356: remove this character from the room's speaker queue.
             from world.scenes.models import Persona

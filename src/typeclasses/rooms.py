@@ -136,9 +136,9 @@ class Room(ObjectParent, DefaultRoom):
         """Nobody comes back to a room that is gone, so its scene waits for nobody."""
         if not super().at_object_delete():
             return False
-        from world.scenes.round_services import maybe_finish_empty_scene
+        from world.scenes.round_services import end_scene_of_deleted_room
 
-        maybe_finish_empty_scene(self)
+        end_scene_of_deleted_room(self)
         return True
 
     def at_object_receive(self, obj, source_location, **kwargs):

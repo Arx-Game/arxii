@@ -406,6 +406,20 @@ class NewcomerFirstMission(ComesAndGoes):
         self.assertEqual(removed.detail.message, "Room removed.")
         self.assertFalse(Scene.objects.get(pk=scene_id).is_active)
 
+    @tag("regression")
+    def test_a_room_destroyed_around_somebody_ends_its_scene(self) -> None:
+        """Regression for the scene of a room destroyed while one player stood in it and
+        another's connection was lost. It ran on for ever."""
+        self.arrive(self.tamsin)
+        self.arrive(self.wren)
+        self.walk(self.wren, "yard")
+        scene_id = self.a_scene_in_the_yard()
+        self.leave(self.tamsin)
+
+        self.yard.delete()
+
+        self.assertFalse(Scene.objects.get(pk=scene_id).is_active)
+
     def lines_read_by(self, character, scene_id: int) -> str:
         response = self.api_as(character).get(f"/api/interactions/?scene={scene_id}")
         self.assertEqual(response.status_code, 200, response.content)
@@ -487,6 +501,17 @@ class NewcomerFirstMission(ComesAndGoes):
             self.assertTrue(self.scene_runs(scene_id))
             self.arrive(self.tamsin)
 
+        with self.subTest("a listener who comes back as another of their characters"):
+            self.leave(self.wren)
+            self.leave(self.tamsin)
+            ash = self.make_player("Ash", room=self.yard)
+            self.hand_over(ash, self.account_of(self.wren))
+            self.arrive(ash)
+            self.assertTrue(self.scene_runs(scene_id))
+            self.arrive(self.tamsin)
+            self.leave(ash)
+            self.arrive(self.wren)
+
         with self.subTest("an owner who said nothing, back after a restart"):
             SceneParticipationFactory(
                 scene=Scene.objects.get(pk=scene_id), account=self.account_of(self.wren)
@@ -510,6 +535,54 @@ class NewcomerFirstMission(ComesAndGoes):
             self.leave(self.tamsin)
             self.walk(self.wren, "yard")
             self.assertTrue(Scene.objects.get(pk=quiet).is_active)
+
+    @tag("regression")
+    def test_another_player_of_a_story_character_is_no_part_of_the_scene(self) -> None:
+        """Regression for a private scene that took in the next player of a story character,
+        because somebody else had played it there."""
+        self.yard.room_profile.is_public = False
+        self.yard.room_profile.save()
+        self.arrive(self.tamsin)
+        maud = self.a_story_character()
+        maud.move_to(self.yard, quiet=True)
+        self.arrive(maud)
+        scene_id = self.a_private_scene_with_a_line("pose hides the key under the third stone.")
+        self.leave(maud)
+        self.leave(self.tamsin)
+
+        self.hand_over(maud, self.account_of(self.wren))
+        self.arrive(maud)
+        self.telnet(maud, "pose looks around.")
+
+        self.assertNotIn("third stone", self.lines_read_by(maud, scene_id))
+        self.assertFalse(Scene.objects.get(pk=scene_id).is_active)
+
+    @tag("regression")
+    def test_a_deeper_dream_is_left_and_entered_like_any_room(self) -> None:
+        """Regression for a scene that ran on after its last player rose from a dream or fell
+        into a deeper one, and then took in a stranger who came the same way."""
+        self.yard.room_profile.is_public = False
+        self.yard.room_profile.save()
+        self.arrive(self.tamsin)
+        self.arrive(self.wren)
+
+        left = self.a_scene_in_the_yard()
+        self.tamsin.place_directly_in(self.alley)
+        self.assertFalse(Scene.objects.get(pk=left).is_active)
+
+        self.tamsin.place_directly_in(self.yard)
+        scene_id = self.a_private_scene_with_a_line("pose hides the key under the third stone.")
+        self.leave(self.tamsin)
+        self.wren.place_directly_in(self.yard)
+        self.telnet(self.wren, "pose looks around.")
+        self.assertNotIn("third stone", self.lines_read_by(self.wren, scene_id))
+
+    def hand_over(self, character, account) -> None:
+        """From now on ``account``'s player plays ``character``."""
+        tenure = character.sheet_data.roster_entry.current_tenure
+        tenure.player_data = account.player_data
+        tenure.save()
+        character.db_account = account
 
     def a_story_character(self):
         """Old Maud, whom nobody plays, in a room of her own."""

@@ -37,7 +37,7 @@ class EmptySceneWait:
     """
 
     scene_id: int
-    # The characters who left the game in the room while this scene ran.
+    # The accounts of the players who left the game in the room while this scene ran.
     left: frozenset[int]
     # Then only somebody with a session holds the scene: a server that was killed took
     # nobody off the grid, so a character can stand there with nobody playing it.
