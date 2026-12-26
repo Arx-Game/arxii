@@ -37,6 +37,7 @@ vi.mock('sonner', () => ({
 
 import * as queries from '../queries';
 import { toast } from 'sonner';
+import { makeBeat } from '@/test/utils/storyFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -229,17 +230,11 @@ describe('TransitionFormDialog', () => {
       data: {
         count: 1,
         results: [
-          {
+          makeBeat({
             id: 7,
             internal_description: 'Defeat the boss',
-            episode: 10,
-            predicate_type: 'gm_marked',
-            outcome: 'unsatisfied',
-            agm_eligible: false,
-            can_mark: false,
-            created_at: '2026-01-01T00:00:00Z',
             updated_at: '2026-01-01T00:00:00Z',
-          },
+          }),
         ],
         next: null,
         previous: null,
@@ -274,22 +269,16 @@ describe('TransitionFormDialog', () => {
       data: {
         count: 1,
         results: [
-          {
+          makeBeat({
             id: 7,
             internal_description: 'Defeat the boss',
-            episode: 10,
-            predicate_type: 'gm_marked',
-            outcome: 'unsatisfied',
-            agm_eligible: false,
-            can_mark: false,
-            created_at: '2026-01-01T00:00:00Z',
             updated_at: '2026-01-01T00:00:00Z',
             scenario: {
               template_id: 99,
               name: 'The Boss Fight',
               option_keys: ['negotiate', 'fight'],
             },
-          },
+          }),
         ],
         next: null,
         previous: null,
@@ -351,18 +340,12 @@ describe('TransitionFormDialog', () => {
       data: {
         count: 1,
         results: [
-          {
+          makeBeat({
             id: 8,
             internal_description: 'Talk down the guard',
-            episode: 10,
-            predicate_type: 'gm_marked',
-            outcome: 'unsatisfied',
-            agm_eligible: false,
-            can_mark: false,
-            created_at: '2026-01-01T00:00:00Z',
             updated_at: '2026-01-01T00:00:00Z',
             scenario: null,
-          },
+          }),
         ],
         next: null,
         previous: null,
@@ -471,17 +454,11 @@ describe('TransitionFormDialog', () => {
       data: {
         count: 1,
         results: [
-          {
+          makeBeat({
             id: 9,
             internal_description: 'Duel the rival',
-            episode: 10,
-            predicate_type: 'gm_marked',
-            outcome: 'unsatisfied',
-            agm_eligible: false,
-            can_mark: false,
-            created_at: '2026-01-01T00:00:00Z',
             updated_at: '2026-01-01T00:00:00Z',
-          },
+          }),
         ],
         next: null,
         previous: null,
@@ -542,17 +519,11 @@ describe('TransitionFormDialog', () => {
       data: {
         count: 1,
         results: [
-          {
+          makeBeat({
             id: 9,
             internal_description: 'Duel the rival',
-            episode: 10,
-            predicate_type: 'gm_marked',
-            outcome: 'unsatisfied',
-            agm_eligible: false,
-            can_mark: false,
-            created_at: '2026-01-01T00:00:00Z',
             updated_at: '2026-01-01T00:00:00Z',
-          },
+          }),
         ],
         next: null,
         previous: null,
