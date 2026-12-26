@@ -35,6 +35,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { inventoryKeys, useInventory } from '@/inventory/hooks/useInventory';
 import { dispatchMarketAction } from '../api';
+import { makeItemInstance } from '@/test/utils/itemFixtures';
 
 const offer: ServiceOffer = {
   id: 5,
@@ -45,18 +46,12 @@ const offer: ServiceOffer = {
 };
 
 function coat(overrides: Partial<ItemInstance> = {}): ItemInstance {
-  return {
+  return makeItemInstance({
     id: 12,
     display_name: 'riding coat',
-    custom_name: '',
-    custom_description: '',
-    dedicated_to_name: null,
-    designer_is_holder: false,
     crafter_name: 'Corwen',
-    designer_name: null,
-    facet_workers: [],
     ...overrides,
-  } as ItemInstance;
+  });
 }
 
 function holding(...items: ItemInstance[]) {

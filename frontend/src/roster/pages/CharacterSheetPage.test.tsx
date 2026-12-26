@@ -124,6 +124,7 @@ vi.mock('@/character_sheets/components/StatPointPanel', () => ({
 
 import { useRosterEntryQuery, useMyRosterEntriesQuery } from '../queries';
 import { useCharacterSheetQuery } from '@/character_sheets/queries';
+import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
 const mockUseRosterEntryQuery = vi.mocked(useRosterEntryQuery);
 const mockUseMyRosterEntriesQuery = vi.mocked(useMyRosterEntriesQuery);
@@ -144,11 +145,9 @@ const ENTRY: RosterEntryData = {
 };
 
 /** A payload with every gated section empty — what a stranger actually receives. */
-function makeSheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterSheetPayload {
-  return {
+function ilsavetSheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterSheetPayload {
+  return makeCharacterSheet({
     id: 42,
-    can_edit: false,
-    staff_edit: null,
     identity: {
       name: 'Ilsavet du Verane',
       fullname: 'Ilsavet du Verane',
@@ -182,43 +181,9 @@ function makeSheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterShe
       striking_features: [],
       unknown_lines: [],
     },
-    stats: {},
-    buffed_stats: {},
-    bonuses: [],
-    skills: [],
-    path: null,
-    distinctions: [],
-    magic: null,
-    story: { background: '', origin_story_state: 'NOT_STARTED', origin_slots: [] },
-    actor_sheet: {
-      enemy_public_line: '',
-      enemy: null,
-      introductions: [],
-    },
-    goals: [],
-    quirks: [],
-    known_for: [],
-    beats: [],
-    personas: [],
-    theming: {},
-    profile_picture: null,
     viewer_is_friend: true,
-    current_residence: null,
-    looks: [],
-    plate_ink: 'ember',
-    worn: [],
-    natural_weapons: [],
-    combat_style: null,
-    mentors: [],
-    domains: [],
-    keyring: [],
-    standing: { memberships: [], reputations: [] },
-    covenants: [],
-    ties: [],
-    ties_ap_this_week: null,
-    secrets: [],
     ...overrides,
-  };
+  });
 }
 
 function mountSheet(address = '/1') {
@@ -257,7 +222,7 @@ describe('CharacterSheetPage', () => {
     myLanguagesRows = [{ language_id: 1, name: 'Arvani', is_current: true, fluency: 80 }];
     setOwnership(false);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet(),
+      data: ilsavetSheet(),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
   });
 
@@ -272,7 +237,7 @@ describe('CharacterSheetPage', () => {
       data: [{ id: 1 }],
     } as unknown as ReturnType<typeof useMyRosterEntriesQuery>);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet(),
+      data: ilsavetSheet(),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
     browsingEntryId = 2;
 
@@ -352,7 +317,7 @@ describe('CharacterSheetPage', () => {
   it('shows the guidelines band when the payload carries an enemy line', () => {
     setEntry(ENTRY);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({
+      data: ilsavetSheet({
         actor_sheet: {
           enemy_public_line: 'The Rouault want her ruined.',
           enemy: null,
@@ -377,7 +342,7 @@ describe('CharacterSheetPage', () => {
   it('gives another player the "Known for" list the server sent, and nothing to work on (#5381)', () => {
     setEntry(ENTRY);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({
+      data: ilsavetSheet({
         known_for: [
           {
             entry_kind: 'like',
@@ -437,9 +402,9 @@ describe('CharacterSheetPage', () => {
     // archetype. The two are different fields and must not be interchangeable.
     setEntry(ENTRY);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({
+      data: ilsavetSheet({
         identity: {
-          ...makeSheet().identity,
+          ...ilsavetSheet().identity,
           beginnings: [{ id: 5, name: 'A Caretaker of Arx' }],
           origin: { id: 9, name: 'Arx, the Lantern Ward' },
         },
@@ -454,7 +419,7 @@ describe('CharacterSheetPage', () => {
     setEntry(ENTRY);
     setOwnership(true);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({ looks: LOOKS }),
+      data: ilsavetSheet({ looks: LOOKS }),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
     mountSheet();
     await userEvent.click(screen.getByRole('button', { name: 'Guarded' }));
@@ -465,7 +430,7 @@ describe('CharacterSheetPage', () => {
     setEntry(ENTRY);
     setOwnership(false);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({ looks: LOOKS }),
+      data: ilsavetSheet({ looks: LOOKS }),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
     mountSheet();
     await userEvent.click(screen.getByRole('button', { name: 'Guarded' }));
@@ -480,7 +445,7 @@ describe('CharacterSheetPage', () => {
     // payload carried `plate_ink` from the first day and nothing read it.
     setEntry(ENTRY);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({ plate_ink: 'verdigris' }),
+      data: ilsavetSheet({ plate_ink: 'verdigris' }),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
     const { container } = mountSheet();
     expect(container.querySelector('.refsheet')).toHaveAttribute('data-ink', 'verdigris');
@@ -492,7 +457,7 @@ describe('CharacterSheetPage', () => {
     setEntry(ENTRY);
     setOwnership(true);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({
+      data: ilsavetSheet({
         beats: [
           {
             beat_id: 1,
@@ -569,7 +534,7 @@ describe('CharacterSheetPage', () => {
     setEntry(ENTRY);
     setOwnership(true);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({
+      data: ilsavetSheet({
         ties: [
           {
             relationship_id: 77,

@@ -20,6 +20,7 @@ vi.mock('@/evennia_replacements/api', () => ({
 }));
 
 import { OwnEntries } from './OwnEntries';
+import { makeQuirk } from '@/test/utils/quirkFixtures';
 
 const KATHRYN = 42;
 
@@ -31,17 +32,13 @@ const PRIVATE = {
 } as const;
 
 function quirk(over: Partial<Quirk>): Quirk {
-  return {
-    id: 1,
-    kind: 'like',
-    name: 'Risking herself',
+  return makeQuirk({
     description: 'An absolute daredevil who loves going all out.',
-    status: 'active',
     ...PRIVATE,
     created_at: '2026-11-01T00:00:00Z',
     updated_at: '2026-11-01T00:00:00Z',
     ...over,
-  } as Quirk;
+  });
 }
 
 function goal(over: Partial<CharacterGoal>): CharacterGoal {
