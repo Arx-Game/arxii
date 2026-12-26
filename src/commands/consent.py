@@ -42,6 +42,7 @@ from world.magic.exceptions import MagicError
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.action_services import request_refusal_text, respond_to_action_request
+from world.scenes.block_services import closed_waiting_ids
 
 # What every verb that opens a consent request takes after the name: what the act is for
 # (``aim=<words>``, the tail of the sentence the target reads on their prompt: ``seduce Aldric
@@ -234,7 +235,12 @@ class _RespondCommand(ArxCommand):
         args = self.args.strip() if self.args else ""
         if args.isdigit():
             return qs.filter(pk=int(args)).first()
-        return qs.order_by("-id").first()
+        # A request from a sender since blocked or muted is not offered (#5846).
+        waiting = list(qs.order_by("-id").select_related("initiator_persona", "target_persona"))
+        hidden = closed_waiting_ids(
+            (row.pk, row.initiator_persona, row.target_persona) for row in waiting
+        )
+        return next((row for row in waiting if row.pk not in hidden), None)
 
 
 class _PromptResponseCommand(_RespondCommand):

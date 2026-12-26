@@ -70,6 +70,7 @@ class ListRitualSessionsAction(_SessionAction):
         from django.db.models import Q  # noqa: PLC0415
 
         from world.magic.models.sessions import RitualSession  # noqa: PLC0415
+        from world.magic.services.sessions import sessions_closed_to  # noqa: PLC0415
 
         sheet = actor.sheet_data
         sessions = list(
@@ -77,6 +78,7 @@ class ListRitualSessionsAction(_SessionAction):
                 Q(initiator=sheet) | Q(participants__character_sheet=sheet),
                 expires_at__gt=timezone.now(),
             )
+            .exclude(pk__in=sessions_closed_to({sheet.pk}))
             .distinct()
             .select_related("ritual", "initiator__character")
             .prefetch_related("participants__persona")  # noqa: PREFETCH_STRING

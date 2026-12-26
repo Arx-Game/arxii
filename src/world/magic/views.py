@@ -3337,9 +3337,13 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             # so that accepting or firing it is refused in words.
             qs = qs.filter(expires_at__gt=timezone.now())
         user = self.request.user
+        my_sheet_ids = readable_sheet_ids(user)
+        if self.action == "list":
+            from world.magic.services.sessions import sessions_closed_to  # noqa: PLC0415
+
+            qs = qs.exclude(pk__in=sessions_closed_to(my_sheet_ids))
         if user.is_staff:
             return qs.order_by("-created_at")
-        my_sheet_ids = readable_sheet_ids(user)
         return (
             qs.filter(
                 Q(initiator_id__in=my_sheet_ids)

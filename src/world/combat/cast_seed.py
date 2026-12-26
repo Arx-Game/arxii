@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, TypedDict
 
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Q
 
 from world.combat.beat_wiring import activate_stakes_for_scene
 from world.combat.chosen_ground import compute_on_chosen_ground
@@ -126,6 +127,37 @@ def _feedable_encounter(scene: Scene) -> CombatEncounter | None:
         scene=scene,
         status__in=[RoundStatus.DECLARING, RoundStatus.BETWEEN_ROUNDS],
     ).first()
+
+
+def share_a_fight(scene: Scene, first: CharacterSheet, second: CharacterSheet) -> bool:
+    """True when both characters are in one unfinished fight of the scene (#5846).
+
+    In it as a combatant or, as the character a hostile cast was aimed at, as an opponent.
+    """
+
+    def fights(sheet: CharacterSheet) -> Q:
+        # A character's sheet and its game object have the same primary key.
+        return Q(
+            Exists(
+                CombatParticipant.objects.filter(
+                    encounter=OuterRef("pk"),
+                    character_sheet=sheet,
+                    status=ParticipantStatus.ACTIVE,
+                )
+            )
+        ) | Q(
+            Exists(
+                CombatOpponent.objects.filter(
+                    encounter=OuterRef("pk"), objectdb_id=sheet.pk, status=OpponentStatus.ACTIVE
+                )
+            )
+        )
+
+    return (
+        CombatEncounter.objects.filter(fights(first), fights(second), scene=scene)
+        .exclude(status=RoundStatus.COMPLETED)
+        .exists()
+    )
 
 
 def refuse_caster_removed_by_gm(scene: Scene, caster_sheet: CharacterSheet) -> None:

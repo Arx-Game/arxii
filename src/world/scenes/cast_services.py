@@ -37,6 +37,7 @@ from world.combat.cast_seed import (
     refuse_caster_removed_by_gm,
     seat_caster_for_benign_intervention,
     seed_or_feed_encounter_from_cast,
+    share_a_fight,
 )
 from world.combat.services import acknowledge_encounter_risk
 from world.conditions.sight import is_sight
@@ -72,6 +73,7 @@ from world.scenes.action_constants import (
     ActionRequestStatus,
 )
 from world.scenes.action_models import SceneActionRequest
+from world.scenes.block_services import closed_request_targets
 from world.scenes.constants import InteractionMode, InteractionVisibility
 from world.scenes.interaction_services import (
     create_interaction,
@@ -1261,6 +1263,35 @@ def _not_able_line(caster: CharacterSheet, technique: Technique) -> str:
     return InputRefused(NOT_ABLE_MESSAGE, reason, {"act": technique.name, **values}).user_message
 
 
+def _refuse_closed_cast_targets(
+    scene: Scene, caster: CharacterSheet, targets: list[Persona]
+) -> None:
+    """Refuse a cast naming a player's character across a block or mute (#5846).
+
+    A fight both are already in goes on as it is, healing included. A cast that names nobody,
+    an area cast among them, is not asked, and a character that does not answer for itself
+    takes the cast as before.
+    """
+    from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
+    from world.scenes.action_services import not_receptive_refusal  # noqa: PLC0415
+
+    asked = [
+        persona
+        for persona in targets
+        if persona.character_sheet_id != caster.pk and answers_for_itself(persona.character_sheet)
+    ]
+    closed = closed_request_targets(
+        sender_sheet=caster,
+        target_sheets=[persona.character_sheet for persona in asked],
+        flag=True,
+        scene=scene,
+        unless=lambda sheet: share_a_fight(scene, caster, sheet),
+    )
+    if closed:
+        persona = next(persona for persona in asked if persona.character_sheet == closed[0])
+        raise InvalidCastTarget(not_receptive_refusal(persona))
+
+
 def request_technique_cast(  # noqa: PLR0913
     *,
     scene: Scene,
@@ -1380,6 +1411,13 @@ def request_technique_cast(  # noqa: PLR0913
         initiator_persona=initiator_persona,
         target_personas=[target_persona] if target_persona is not None else [],
     )
+
+    # Whoever the cast names: the one it is aimed at, whatever the technique reaches, and
+    # for a group the people picked (#5846).
+    named = [target_persona] if target_persona is not None else []
+    if technique.target_type == ActionTargetType.FILTERED_GROUP:
+        named += supplied_personas or []
+    _refuse_closed_cast_targets(scene, initiator_persona.character_sheet, named)
 
     if supplied_personas is not None and technique.target_type == ActionTargetType.FILTERED_GROUP:
         return _route_filtered_group_cast(
