@@ -1792,8 +1792,9 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `once_per_scene_guard`'s pattern — partial `UniqueConstraint` on
   `(helper, target_condition_instance)` where true, #2644)
   - `SceneActionRequest.target_condition_instance` is SET_NULL with `target_condition_template`/
-    `target_condition_name` snapshot columns; `ConditionInstance.delete()` expires open treat requests
-    and fills missing snapshots via `settle_treatment_requests_for_condition` (#4475)
+    `target_condition_name` snapshot columns; `ConditionInstance.delete()` and `end_conditions()`
+    (a queryset delete) expire open treat requests and fill missing snapshots via
+    `settle_treatment_requests_for_condition` (#4475)
 - **Lookup Tables:** `CapabilityType`, `CheckType`, `DamageType`
 - **Handlers:** `obj.conditions` (`ConditionHandler` / `CharacterConditionHandler` in
   `world/conditions/handlers.py`, installed as `@cached_property` on `ObjectParent`).
@@ -1804,7 +1805,9 @@ Persistent states that modify capabilities, checks, and resistances with stage p
   `rally_attempt_spent` (`ConditionInstance.last_rally_attempt_at`); the condition APIs, `look` and the
   combat reads hide a condition from a bearer who does not know of it (`is_aware`). See
   [conditions.md](conditions.md) "Break Free and Rally".
-- **Key Functions:** `apply_condition()`, `remove_condition()`, `get_capability_status()`,
+- **Key Functions:** `apply_condition()`, `remove_condition()`, `end_conditions()` (the one way a
+  whole condition comes off, with everything that follows a removal), `in_force_q()` (the query
+  filter for rows that act on their bearer: not suppressed, not faded), `get_capability_status()`,
   `get_check_modifier()`, `get_resistance_modifier()`, `process_round_start()`,
   `process_round_end()`, `process_damage_interactions()` (wired into combat #2018), `get_treatment_candidates()`,
   `perform_treatment()` (routes `mend_on_*` through `world.vitals.services.mend_wound()`

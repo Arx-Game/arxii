@@ -366,6 +366,8 @@ follows the new severity.
 
 The hourly cleanup (`conditions.expiration_cleanup`) ends timed conditions one bearer at a time
 and logs a failure, so a broken flow keeps only that bearer's conditions for the next run.
+Each turn reads that bearer's rows again under `select_for_update` and ends only those still
+expired, so a condition applied again meanwhile is kept.
 
 ### Gear conditions (#5074) [BUILT & WIRED]
 

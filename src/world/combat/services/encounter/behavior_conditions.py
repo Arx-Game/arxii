@@ -11,11 +11,13 @@ if TYPE_CHECKING:
 
 
 def _new_behavior_altering_conditions(objectdb_id: int, since: datetime) -> list[ConditionInstance]:
-    """Behavior-altering ``ConditionInstance`` rows applied to *objectdb_id* since *since*."""
+    """Behavior-altering rows in force on *objectdb_id* that were applied since *since*."""
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
 
     return list(
         ConditionInstance.objects.filter(
+            in_force_q(),
             target_id=objectdb_id,
             condition__category__alters_behavior=True,
             applied_at__gte=since,

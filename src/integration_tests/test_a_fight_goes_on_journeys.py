@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager
 from datetime import timedelta
 from decimal import Decimal
+import logging
 import threading
 import time
 from types import SimpleNamespace
@@ -2693,6 +2694,33 @@ class AConditionThatEndsOfItsOwnInAFight(_ABrawl):
         self.assertEqual(self.left_of(rows), rows[:1])
 
     @tag("regression")
+    def test_a_condition_applied_again_during_the_cleanup_is_kept(self) -> None:
+        """Regression for the hourly cleanup deleting a condition that was applied again
+        after the run had read it as expired and before its bearer's turn."""
+        elsewhere = self.make_player("Ilse", room=self.make_room("The Loft"))
+        bearers = {self.lapsed(elsewhere): elsewhere, self.lapsed(self.wynn): self.wynn}
+        renewed: list[int] = []
+
+        def apply_the_other_again(record: logging.LogRecord) -> None:
+            # Runs as the first bearer's turn finishes, as another request might.
+            if renewed or not record.getMessage().endswith("complete"):
+                return
+            [row] = self.left_of(list(bearers))
+            template = ConditionInstance.objects.get(pk=row).condition
+            apply_condition(bearers[row], template)
+            renewed.append(row)
+
+        meanwhile = logging.Handler()
+        meanwhile.emit = apply_the_other_again
+        log = logging.getLogger("world.game_clock.tasks")
+        with self.assertLogs(log, level="INFO") as logged, self.commits():
+            log.addHandler(meanwhile)
+            batch_condition_expiration_cleanup()
+
+        self.assertEqual(self.left_of(list(bearers)), renewed)
+        self.assertIn("1 expired conditions deleted", logged.output[-1])
+
+    @tag("regression")
     def test_a_removed_condition_with_its_own_removal_flow_still_ends(self) -> None:
         """Regression for a condition that carries its own flow on removal: the flow's row
         went with the condition and running it raised, so the condition never ended."""
@@ -2939,6 +2967,62 @@ class AConditionThatFadesToNothing(_AFightWithAGm):
             )
 
         self.assertEqual((step, self.he_reads()), (1, {"Dazed": 1}))
+
+    @tag("regression")
+    def test_it_opens_no_combo(self) -> None:
+        """Regression for a condition worn down to nothing on a foe that still opened the
+        combo that needs it."""
+        combo = ComboDefinitionFactory(name="Pincer", required_clash_window_condition=self.dazed)
+        self.begin()
+        for number, character in enumerate((self.wynn, self.tobias), start=1):
+            technique = TechniqueFactory()
+            ComboSlotFactory(
+                combo=combo, slot_number=number, required_action_type=technique.effect_type
+            )
+            CombatRoundActionFactory(
+                participant=self.fight_now().participants.get(character_sheet=character.sheet_data),
+                round_number=1,
+                focused_action=technique,
+                focused_opponent_target=self.brute,
+            )
+        with self.commits():
+            held = apply_condition(self.brute.objectdb, self.dazed).instance
+
+        def offered() -> list[str]:
+            response = self.api(self.account_of(self.wynn)).get(
+                f"/api/combat/{self.fight_pk}/available_combos/"
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            return [row["combo_name"] for row in response.json()]
+
+        self.assertEqual(offered(), ["Pincer"])
+
+        decay_condition_severity(held, held.severity)
+
+        self.assertEqual(offered(), [])
+
+    @tag("regression")
+    def test_it_takes_nothing_from_a_boss_break_bar(self) -> None:
+        """Regression for a hold on a boss that had faded to nothing in the round it landed
+        and was still counted against the break bar."""
+        self.brute.tier = OpponentTier.BOSS
+        self.brute.break_bar_threshold = self.brute.break_bar_current = 10
+        self.brute.save()
+        charm = ConditionTemplateFactory(
+            name="Swayed", category=ConditionCategoryFactory(alters_behavior=True)
+        )
+        self.begin()
+        with self.commits():
+            held = apply_condition(self.brute.objectdb, charm).instance
+        decay_condition_severity(held, held.severity)
+
+        with (
+            force_every_check_outcome(ensure_canonical_check_outcome("Success")),
+            self.commits(),
+        ):
+            self.telnet(self.orla, "encounter resolve")
+
+        self.assertEqual(self.fight_now().opponents.get(pk=self.brute.pk).break_bar_current, 10)
 
     @tag("regression")
     def test_it_leaves_the_fight_panel(self) -> None:

@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from django.db import models
+from django.db import models, transaction
 
 from world.game_clock.task_registry import (
     CronDefinition,
@@ -20,6 +20,8 @@ from world.game_clock.task_registry import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from world.conditions.models import ConditionInstance
 
 logger = logging.getLogger("world.game_clock.tasks")
 
@@ -453,13 +455,35 @@ def batch_form_expiration_cleanup() -> None:
     logger.info("Form expiration cleanup: %d expired changes deleted", count)
 
 
+def _end_still_expired(held: list[ConditionInstance], ended: list[int]) -> None:
+    """End those of one bearer's ``held`` rows that are expired now, and count them.
+
+    Flows and other requests run between the cleanup's first read and this bearer's turn,
+    and may have applied a condition again. The rows are read again and locked, so one that
+    has time left is kept.
+    """
+    from django.utils import timezone
+
+    from world.conditions.models import ConditionInstance
+    from world.conditions.services import end_conditions
+
+    with transaction.atomic():
+        still = set(
+            ConditionInstance.objects.select_for_update()
+            .filter(pk__in=[instance.pk for instance in held], expires_at__lt=timezone.now())
+            .values_list("pk", flat=True)
+        )
+        rows = [instance for instance in held if instance.pk in still]
+        end_conditions(rows)
+    ended.append(len(rows))
+
+
 def batch_condition_expiration_cleanup() -> None:
     """Delete expired time-based conditions."""
     from django.utils import timezone
 
     from world.conditions.constants import DurationType
     from world.conditions.models import ConditionInstance
-    from world.conditions.services import end_conditions
 
     expired = list(
         ConditionInstance.objects.filter(
@@ -485,14 +509,14 @@ def batch_condition_expiration_cleanup() -> None:
     by_bearer: dict[str, list[ConditionInstance]] = defaultdict(list)
     for instance in expired:
         by_bearer[f"bearer {instance.target_id}"].append(instance)
-    # One bearer at a time, each in end_conditions' own transaction: an authored flow that
-    # fails on one removal keeps that bearer's conditions for the next run and nobody else's.
-    failed = _run_each(
+    # One bearer at a time, each in its own transaction: an authored flow that fails on one
+    # removal keeps that bearer's conditions for the next run and nobody else's.
+    ended: list[int] = []
+    _run_each(
         "Condition expiration cleanup",
-        [(name, partial(end_conditions, held)) for name, held in by_bearer.items()],
+        [(name, partial(_end_still_expired, held, ended)) for name, held in by_bearer.items()],
     )
-    ended = sum(len(held) for name, held in by_bearer.items() if name not in failed)
-    logger.info("Condition expiration cleanup: %d expired conditions deleted", ended)
+    logger.info("Condition expiration cleanup: %d expired conditions deleted", sum(ended))
 
 
 def batch_relationship_temp_condition_cleanup() -> None:
