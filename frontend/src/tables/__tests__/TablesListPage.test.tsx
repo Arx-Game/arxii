@@ -85,7 +85,7 @@ describe('TablesListPage', () => {
   });
 
   it('shows "Tables as GM" section for GM role tables', () => {
-    const gmTable = makeGMTable({ name: 'My Table' });
+    const gmTable = makeGMTable({ name: 'My Table', viewer_role: 'gm' });
     vi.mocked(queries.useTables).mockReturnValue({
       data: { count: 1, next: null, previous: null, results: [gmTable] },
       isLoading: false,
@@ -124,7 +124,7 @@ describe('TablesListPage', () => {
   });
 
   it('shows Create Table button for GM users (account.is_gm)', () => {
-    const gmTable = makeGMTable({ name: 'My Table', gm: 5 });
+    const gmTable = makeGMTable({ name: 'My Table', viewer_role: 'gm', gm: 5 });
     vi.mocked(queries.useTables).mockReturnValue({
       data: { count: 1, next: null, previous: null, results: [gmTable] },
       isLoading: false,
@@ -152,7 +152,7 @@ describe('TablesListPage', () => {
     // #3041 ruling: don't hide existing data. viewer_role === 'gm' tables
     // still render the "Tables as GM" section even if the account flag is
     // somehow out of sync; the CREATE affordance itself stays gated on is_gm.
-    const gmTable = makeGMTable({ name: 'My Table', gm: 5 });
+    const gmTable = makeGMTable({ name: 'My Table', viewer_role: 'gm', gm: 5 });
     vi.mocked(queries.useTables).mockReturnValue({
       data: { count: 1, next: null, previous: null, results: [gmTable] },
       isLoading: false,
@@ -190,7 +190,7 @@ describe('TablesListPage', () => {
 
   it('displays TableCard for each table in results', () => {
     const tables = [
-      makeGMTable({ name: 'Alpha Table' }),
+      makeGMTable({ name: 'Alpha Table', viewer_role: 'gm' }),
       makeGMTable({ id: 2, name: 'Beta Table', viewer_role: 'member' }),
     ];
     vi.mocked(queries.useTables).mockReturnValue({
