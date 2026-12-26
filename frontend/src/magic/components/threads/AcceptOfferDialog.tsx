@@ -17,7 +17,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAcceptTeachingOffer } from '../../queries';
-import type { ThreadWeavingTeachingOffer } from '../../types';
+import { TARGET_KIND_LABELS } from '../../targetKinds';
+import type { TargetKind, ThreadWeavingTeachingOffer } from '../../types';
 
 interface AcceptOfferDialogProps {
   offer: ThreadWeavingTeachingOffer;
@@ -50,7 +51,8 @@ export function AcceptOfferDialog({ offer, open, onOpenChange }: AcceptOfferDial
           <DialogDescription data-testid="accept-offer-description">
             Unlock{' '}
             <strong>
-              {offer.unlock_display_name} ({offer.unlock_target_kind})
+              {offer.unlock_display_name} (
+              {TARGET_KIND_LABELS[offer.unlock_target_kind as TargetKind]})
             </strong>
             .
           </DialogDescription>

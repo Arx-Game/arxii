@@ -222,9 +222,9 @@ describe('ThreadHubPage', () => {
     render(<ThreadHubPage />, { wrapper: createWrapper() });
     expect(screen.getByText('Trait Thread')).toBeInTheDocument();
     expect(screen.getByText('Tech Thread')).toBeInTheDocument();
-    // "TRAIT" appears as both the section heading and the badge in ThreadCard — use getAllByText
-    expect(screen.getAllByText('TRAIT').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('TECHNIQUE').length).toBeGreaterThanOrEqual(1);
+    // "Trait" appears as both the section heading and the badge in ThreadCard — use getAllByText
+    expect(screen.getAllByText('Trait').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Technique').length).toBeGreaterThanOrEqual(1);
   });
 
   it('shows ready badge for a thread in ready_thread_ids', () => {

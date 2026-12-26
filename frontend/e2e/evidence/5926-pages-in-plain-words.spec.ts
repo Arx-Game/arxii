@@ -562,6 +562,7 @@ test('12 the panel that imbues a thread', async ({ page }, info) => {
     });
   });
   await page.goto('/threads/5');
+  await expect(page.getByTestId('thread-stat-anchor')).toHaveText('Trait');
   const panel = page.getByTestId('imbue-panel');
   const imbue = panel.getByTestId('imbue-button');
   const blocked = panel.getByTestId('imbue-blocked-by');
