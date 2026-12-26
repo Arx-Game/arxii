@@ -42,3 +42,8 @@ offbox_backup_stamp_max_age_hours: 36
 # must move with it.
 offbox_slice_name: arxii.slice
 offbox_slice_anon_warn_percent: 60
+
+# #2236: alert when any disk (or its inodes) is this full. Nothing on the box
+# grows fast, so a quarter of the disk still free leaves weeks to act: 10 GB on
+# the 40 GB size of the data volume.
+offbox_disk_warn_percent: 75

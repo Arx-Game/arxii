@@ -1,15 +1,67 @@
 #!/usr/bin/env bash
 # Managed by Ansible (offbox_alerting). Dead-man's-switch heartbeat + cert
 # expiry early warning + failed-backup-unit detection. OFFBOX_ALERT_TOKEN
-# (the check URL) from the EnvironmentFile; never echoed. The three "found a
-# problem" paths below post via the shared arxii-alert helper (also
-# installed by this role, before this script — see tasks/main.yml); only
+# (the check URL) from the EnvironmentFile; never echoed. Every check below
+# adds what it found to `problems`, and they are posted as ONE alert via the
+# shared arxii-alert helper (also installed by this role, before this script —
+# see tasks/main.yml). No check ends the run, so a problem that lasts for days
+# (a filling disk) never hides another one. A disk warning lasts for days, and
+# while the outside check is down it cannot report a dead server, so disk
+# warnings alone are posted once a day and the other runs ping healthy. Only
 # the final healthy ping at the bottom (a different endpoint, no "/fail"
 # suffix) stays as its own direct curl.
 set -euo pipefail
 set +x
 
 base="${OFFBOX_ALERT_TOKEN}"   # full base ping URL incl. the check id
+
+# Sent from an EXIT trap: a later check that errors under `set -e` must not
+# lose what the earlier ones already found.
+problems=()
+disk_problems=()
+disk_due=""
+disk_stamp="/run/arxii-disk-warned"   # when the disk warning was last posted
+send_problems() {
+  local status=$?
+  if [ "${status}" -ne 0 ]; then
+    problems+=("a heartbeat check stopped with an error, so the checks after it did not run (journalctl -u arxii-heartbeat)")
+  fi
+  # Disk warnings go along with any other alert, and otherwise when due.
+  if [ -n "${disk_due}" ] || [ "${{ '{#' }}problems[@]}" -gt 0 ]; then
+    if [ "${{ '{#' }}disk_problems[@]}" -gt 0 ]; then
+      problems=("${disk_problems[@]}" "${problems[@]}")
+      touch "${disk_stamp}" || true
+    fi
+  fi
+  if [ "${{ '{#' }}problems[@]}" -gt 0 ]; then
+    local IFS=$'\n'
+    /usr/local/sbin/arxii-alert "${problems[*]}"
+  fi
+}
+trap send_problems EXIT
+
+# Disks (#2236). A full disk stops Postgres and the game. Every mounted ext4/xfs
+# filesystem is checked, so the root disk and a separately mounted data disk are
+# both covered wherever it is mounted; df lists each filesystem once. A volume
+# that is attached but not mounted has nothing to measure.
+if disk_space="$(df -P -k -t ext4 -t xfs)" && disk_inodes="$(df -P -i -t ext4 -t xfs)"; then
+  full_disks="$(
+    awk -v limit={{ offbox_disk_warn_percent }} 'NR > 1 && $5 + 0 >= limit {
+      printf "disk %s is %s full, %.1f GB free\n", $6, $5, $4 / 1048576 }' <<<"${disk_space}"
+    awk -v limit={{ offbox_disk_warn_percent }} 'NR > 1 && $5 + 0 >= limit {
+      printf "disk %s has used %s of its inodes, %s free\n", $6, $5, $4 }' <<<"${disk_inodes}"
+  )"
+  if [ -n "${full_disks}" ]; then
+    disk_problems+=("${full_disks}")
+  fi
+else
+  disk_problems+=("could not read how full the disks are")
+fi
+if [ "${{ '{#' }}disk_problems[@]}" -eq 0 ]; then
+  rm -f "${disk_stamp}"   # so the next warning is posted at once
+elif [ -z "$(find "${disk_stamp}" -mmin -1440 2>/dev/null)" ]; then
+  disk_due=1
+fi
 
 # Failed backup/offsite units: these also carry their own OnFailure=
 # alert-failure@ unit (fires immediately on failure), but a heartbeat check
@@ -41,8 +93,7 @@ done
 # role would fail to converge). The `{{ '{#' }}` below is Jinja's standard
 # escape for a literal dollar-brace-hash sequence.
 if [ "${{ '{#' }}failed_units[@]}" -gt 0 ]; then
-  /usr/local/sbin/arxii-alert "backup unit(s) in failed state: ${failed_units[*]}"
-  exit 0
+  problems+=("backup unit(s) in failed state: ${failed_units[*]}")
 fi
 
 # Stale backups (#3152). `is-failed` above cannot see a timer that silently
@@ -75,8 +126,7 @@ for pair in "arxii-backup.service:backup-ok" "arxii-backup.service:backup-retent
   fi
 done
 if [ "${{ '{#' }}stale_jobs[@]}" -gt 0 ]; then
-  /usr/local/sbin/arxii-alert "backups not succeeding: ${stale_jobs[*]}"
-  exit 0
+  problems+=("backups not succeeding: ${stale_jobs[*]}")
 fi
 
 # Memory (#3200). Checked BEFORE the cert window below: memory heading for an
@@ -97,9 +147,7 @@ if [ -d "${cg}" ] && [ -r "${cg}/memory.events" ]; then
   #    nothing else on this box would ever have told us.
   oom_kills="$(awk '$1 == "oom_kill" {print $2}' "${cg}/memory.events" 2>/dev/null || echo 0)"
   if [ -n "${oom_kills}" ] && [ "${oom_kills}" -gt 0 ]; then
-    /usr/local/sbin/arxii-alert \
-      "{{ offbox_slice_name }} has ${oom_kills} OOM kill(s) — a leak hit the memory cap and the watchdog restart hid it"
-    exit 0
+    problems+=("{{ offbox_slice_name }} has ${oom_kills} OOM kill(s) — a leak hit the memory cap and the watchdog restart hid it")
   fi
   # 2. Is it heading there. `anon` is the non-reclaimable footprint; page cache
   #    in memory.current is reclaimable and would false-positive (see this
@@ -111,9 +159,7 @@ if [ -d "${cg}" ] && [ -r "${cg}/memory.events" ]; then
     if [ "${cap}" != "max" ] && [ -n "${anon}" ] && [ "${cap}" -gt 0 ]; then
       pct=$(( anon * 100 / cap ))
       if [ "${pct}" -ge {{ offbox_slice_anon_warn_percent }} ]; then
-        /usr/local/sbin/arxii-alert \
-          "{{ offbox_slice_name }} anon memory $(( anon / 1048576 ))MB is ${pct}% of its $(( cap / 1048576 ))MB cap"
-        exit 0
+        problems+=("{{ offbox_slice_name }} anon memory $(( anon / 1048576 ))MB is ${pct}% of its $(( cap / 1048576 ))MB cap")
       fi
     fi
   fi
@@ -125,8 +171,7 @@ if [ -f "{{ offbox_cert_path }}" ]; then
   end_s="$(date -d "$end" +%s)"
   now_s="$(date +%s)"
   if [ $(( (end_s - now_s) / 86400 )) -lt {{ offbox_cert_warn_days }} ]; then
-    /usr/local/sbin/arxii-alert "cert expiring <{{ offbox_cert_warn_days }}d"
-    exit 0
+    problems+=("cert expiring <{{ offbox_cert_warn_days }}d")
   fi
 
   # Self-signed detection: Evennia auto-generates a self-signed cert (~20yr
@@ -140,10 +185,13 @@ if [ -f "{{ offbox_cert_path }}" ]; then
   issuer="$(openssl x509 -issuer -noout -in "{{ offbox_cert_path }}" 2>/dev/null || true)"
   subject="$(openssl x509 -subject -noout -in "{{ offbox_cert_path }}" 2>/dev/null || true)"
   if [ -n "${issuer}" ] && [ "${issuer#issuer=}" = "${subject#subject=}" ]; then
-    /usr/local/sbin/arxii-alert "telnet cert is self-signed (Caddy cert never synced)"
-    exit 0
+    problems+=("telnet cert is self-signed (Caddy cert never synced)")
   fi
 fi
 
 # Healthy: ping success (silence => the external service raises the alarm).
+# With something to post, stop here: the EXIT trap posts it to /fail instead.
+if [ -n "${disk_due}" ] || [ "${{ '{#' }}problems[@]}" -gt 0 ]; then
+  exit 0
+fi
 curl -fsS -m 10 "${base}" >/dev/null || true

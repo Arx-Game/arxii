@@ -27,7 +27,7 @@ variable "authorized_keys" {
 variable "data_volume_size_gb" {
   type        = number
   default     = 40
-  description = "Size of the attached data volume (Postgres data / app / backup staging) — persists independently of the instance."
+  description = "Size of the attached data volume — persists independently of the instance. Meant for Postgres data, app and backup staging, but no role formats or mounts it."
 }
 
 variable "tags" {
