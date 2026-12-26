@@ -6257,9 +6257,8 @@ effects consume, by walking its applied conditions' reactive-trigger flow steps 
 `create_obstacle_on_condition`-family (pair) or `move_position_on_condition`-family
 (single) handler; this is exposed on available combat actions
 (`actions/player_interface.py` → `RoundActionSerializer.position_target_shape`) so the
-frontend picker knows whether to collect one point or two. See `docs/systems/INDEX.md`'s
-Combat section ("Cast-position targeting") for the full declaration → resolver →
-condition-handler wiring, including the shared-conditions root-cause fix
+frontend picker knows whether to collect one point or two. See
+[combat.md](combat.md#choosing-a-destination) for the rules. The wiring includes the shared-conditions root-cause fix
 (`_stamp_cast_positions` stamps the FKs onto the `ConditionInstance` before
 `CONDITION_APPLIED` fires, replacing the old post-hoc `_apply_position_params_to_instances`
 helper and also fixing the non-combat live path). **Non-combat web casting still has no

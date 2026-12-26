@@ -1450,7 +1450,7 @@ The PC-side mirror of the wind-up flow above. No damage ramp (ADR-0190, D1): a h
 commitment resolves at full effect or not at all. Hits wear down a pool of damage that the
 Concentration roll below sizes, and the commitment breaks when the pool is spent. While a
 commitment of an earlier round is held, every declaration (a maneuver or a flight included)
-and a Rally are refused.
+is refused. A Rally is refused already from the declaring round.
 
 ```
 declare_action (PC declaration, still DECLARING)

@@ -1181,7 +1181,8 @@ Telnet uses the same query to prompt the helper.
 
 A treatment can also mend health (`mend_on_crit`, `mend_on_success`, `mend_on_partial`). The mend
 goes through `world.vitals.services.mend_wound`, which caps it (see [vitals.md](vitals.md)), so
-`TreatmentAttempt.health_mended` can be less than the template's value. A place condition mends
+`TreatmentAttempt.health_mended` can be less than the template's value. A cast heal reads its
+amount from the healing range instead of `mend_on_*`. A place condition mends
 nothing this way: any positive reduction moves it one level.
 
 `TreatmentTemplate.once_per_wound_per_helper` makes the one-try rule per healer and wound, for

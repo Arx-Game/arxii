@@ -66,13 +66,15 @@ resolver (`resolve_npc_attack`, ADR-0153 and ADR-0154).
 
 A fighter has one participant row per encounter. Leaving or fleeing and then coming back
 reactivates the same row, so what the fight recorded about them carries over. A participant a
-GM removed returns only when a GM adds them. Joining records the character as a scene
+GM removed returns only when a GM adds them. A beaten fighter is out for good: they can neither
+rejoin nor cast a hostile technique into that fight. Joining records the character as a scene
 participant.
 
 ### Round pace
 
 A duel between two players, and any fight in a scene with no GM, opens its own rounds and is put
-on the Ready pace when round one opens (`fight_goes_on_by_itself`). The GM opens the rounds of
+on the Ready pace when round one opens (`fight_goes_on_by_itself`), unless staff pressed Begin
+Round or had already set another pace. The GM opens the rounds of
 every other fight, and the default pace is Timed.
 
 Under the Ready pace a round resolves once every fighter who can act is ready or busy with a
@@ -108,7 +110,7 @@ Completing a fight does the same work whichever way it ends:
   opponent had not finished is left behind unresolved.
 - A companion that fell in an EXTREME or LETHAL fight draws from the defeat pool. See
   "Resolving the defeat" in `companions.md`.
-- Each participant who is active or fled gets a private digest of what the fight changed
+- Each participant who is active, fled or beaten gets a private digest of what the fight changed
   (`aftermath.py`). The participant payload carries the same digest to the owner, the scene's
   GM and staff, and hides a secret story beat from the owner. "Aftermath digest delivery" in
   `combat-resolution-loop.md` has the windows it reads.
@@ -269,9 +271,11 @@ Both sides can commit to something that lands in a later round. The flows are in
 **A player character's held action** is a technique with `windup_rounds`, or a ritual whose
 check config has `sustained_rounds`. It is a `SustainedAction`.
 
-- Holding it takes the character's action. From the next round until it lands, every new
-  declaration (a maneuver or a flight included) and a Rally are refused. A Concentration roll
-  made once, at declaration, sizes a pool of damage (`roll_sustained_absorption_budget`). Hits wear the pool down, and the commitment breaks when
+- Holding it takes the character's action. A Rally is refused from the declaring round until it
+  lands, and every other new declaration (a maneuver or a flight included) from the next round.
+  In the declaring round a technique wind-up can be replaced and a ritual cannot. A Concentration roll
+  made once, at declaration, sizes a pool of damage (`roll_sustained_absorption_budget`).
+  Hits wear the pool down, and the commitment breaks when
   the pool is spent. Components and anima are not refunded.
 - A ritual performed with arguments resolves at once, because a held commitment cannot store
   them (ADR-0007).
@@ -465,8 +469,8 @@ threat pool and soak and resets probing, and the room is told the phase's descri
 
 ### Holding the window
 
-A boss whose vulnerability window is open, and that a player character holds with a lock or
-that is charmed, turned or calmed, plans no attack that round. While the boss is held in any of
+A boss whose vulnerability window is open, and that the party holds with a sustained lock clash or a
+clash-lock condition (not an engagement lock) or that is charmed, turned or calmed, plans no attack that round. While the boss is held in any of
 these ways its window does not count down (`services/boss/window_hold.py`).
 
 ### Engagement locks
@@ -557,7 +561,7 @@ shows none.
 
 `SocialManeuverConfig` names the check type for Taunt, Demoralize and Parley and the conditions
 a successful Rally and Taunt leave. Nothing is found by name, and an unset entry means that part
-does nothing. All of these rolls are against the target's Composure. A mindless target adds a
+does nothing. Taunt, Demoralize and Parley are rolled against the target's Composure. A mindless target adds a
 large resistance and is not immune.
 
 - **Rally** takes only the social action, beside a physical or mental action, and resolves after
@@ -565,7 +569,8 @@ large resistance and is not immune.
   its place. "One Rally, in a scene or a fight" in `conditions.md` says what it rolls.
 - **Demoralize** drains morale.
 - **Parley** is allowed only against a faltering or broken opponent, or one whose persona thinks
-  well enough of the character. A success moves the NPC's disposition and calms it, and a
+  well enough of the character. A success moves the NPC's disposition, a decisive success also
+  calms it (a boss needs one level more), and a
   critical success against a broken opponent makes it give up.
 - **Taunt** draws the opponent's attention to the taunter.
 
@@ -581,7 +586,7 @@ registry key. Both reach the same actions.
 
 | Who | May do |
 |---|---|
-| Any signed-in account | List and read encounters, and list their own duel challenges |
+| Any signed-in account | List and read the encounters of scenes it may view (staff see all), and list its own duel challenges |
 | A character in the scene's room | Join |
 | A participant | Declare, ready and use the maneuver routes. Staff get no bypass and must be added first. |
 | Staff, or the scene's GM or owner | Create an encounter, or propose a lethal duel |

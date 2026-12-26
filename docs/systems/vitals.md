@@ -30,7 +30,8 @@ can kill.** Every source of damage calls it. No caller writes `vitals.health` fo
 `take_damage` does not run the survival checks. A caller runs `process_damage_consequences`
 afterwards.
 
-The other writes to health go through `move_health` and cannot kill:
+The other writes to health go through `move_health`. Only the terminal write, used by the death
+writers, ends a life:
 
 | Write | Used by | Floor |
 |---|---|---|
@@ -106,7 +107,7 @@ estate settlement, ends marriage pacts and prompts the GM of the scene where the
 
 A character who cannot act can be picked up by someone in the same room
 (`carry_services.py`, `CarriedBody`). The carrier's movement hook brings the body along. The carry
-ends on set-down, or when the carried character can act again.
+ends on set-down, or at the carrier's next move once the carried character can act.
 
 - A player character's body needs the `body-handling` consent category. NPC bodies are open.
 - A carrier holds one body at a time.
@@ -125,7 +126,8 @@ ends on set-down, or when the carried character can act again.
 3. **Death sweep.** When Frailty reaches its floor, a dying window opens with a deadline. A dying
    character has no anima. When the deadline passes, the character dies.
 
-Paused characters and ageless species (the species or a layered base species) are skipped. The
+The birthday and decline jobs skip paused characters and ageless species (the species or a
+layered base species). The death sweep resolves every open dying window, paused or not. The
 tuning values are on `VitalsConsequenceConfig`. A jump of the game clock moves open dying windows
 with it, so a jump never kills anyone
 ([game clock guide](../../src/world/game_clock/CLAUDE.md)).
