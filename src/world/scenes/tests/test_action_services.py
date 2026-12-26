@@ -58,7 +58,9 @@ from world.scenes.types import EnhancedSceneActionResult
 
 def _make_pending_resolution(success: bool = True) -> PendingActionResolution:
     """Build a minimal PendingActionResolution for mocking."""
-    check_result = make_check_result(1 if success else -1)
+    level = 1 if success else -1
+    outcome = CheckOutcomeFactory(name="Success" if success else "Failure", success_level=level)
+    check_result = make_check_result(level, outcome=outcome)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,
