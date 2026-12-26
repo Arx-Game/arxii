@@ -14,7 +14,7 @@ from evennia.utils.ansi import strip_ansi
 
 from actions.constants import ActionTargetType
 from actions.factories import ActionTemplateFactory
-from evennia_extensions.factories import CharacterFactory
+from evennia_extensions.factories import AccountFactory, CharacterFactory
 from evennia_extensions.models import PlayerAllowList
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory
@@ -276,6 +276,15 @@ class KeepingSomeoneOut(JourneyCase):
         self.bring_online(self.hobb)
         seems_online, _ = self.page(self.hobb, "Are you there?")
         self.assertFalse(seems_online)
+
+    @tag("regression")
+    def test_staff_page_somebody_from_a_character_with_no_sheet(self) -> None:
+        """Regression for a page that arrived and then raised for a sender with no sheet."""
+        warden = CharacterFactory(db_key="Warden", location=self.lantern)
+        warden.db_account = AccountFactory()
+        warden.save()
+        self.bring_online(self.ysmay, warden)
+        self.assertEqual(self.page(warden, "Is the scene still on?"), (True, True))
 
     def test_a_blocked_page_to_somebody_who_is_away_reaches_staff(self) -> None:
         self.bring_online(self.hobb)

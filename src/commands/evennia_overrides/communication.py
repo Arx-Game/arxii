@@ -302,7 +302,7 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
             return False
         return identity_revealed_to_viewer(
             active_persona_for_sheet(character.sheet_data),
-            viewer_sheet=sender_char.sheet_data if sender_char else None,
+            viewer_sheet=sender_char.character_sheet if sender_char else None,
         )
 
     def func(self) -> None:
