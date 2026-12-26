@@ -2347,13 +2347,13 @@ def _require_pull_effect(
     (#5123, ruling 13): the player chose it, so an empty effect list is not a refusal.
 
     Raises:
-        InvalidImbueAmount: No effect applies and every payer reads its thread.
+        PullValidationError: No effect applies and every payer reads its thread.
     """
     applicable = [e for e in resolved if not e.inactive]
     perkless = any(payer_level_read(t, pull_payer(t, payers)) is None for t in threads)
     if not applicable and not perkless:
         msg = "This pull would have no effect on that action."
-        raise InvalidImbueAmount(msg)
+        raise PullValidationError(msg)
 
 
 @transaction.atomic
