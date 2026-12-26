@@ -205,9 +205,7 @@ def advance_trace(claim: ReclamationClaim, *, check_level: int | None = None) ->
     now = timezone.now()
     if claim.trace_chilled_until and claim.trace_chilled_until > now:
         msg = f"claim {claim.pk} trace is chilled"
-        raise ReclamationError(
-            msg, user_message="The trail has gone cold for now. Try again later."
-        )
+        raise ReclamationError(msg, user_message="The trail has gone cold for now.")
     chain = _theft_chain(claim)
     if claim.trace_position >= len(chain):
         return {"complete": True, "holder_revealed": True}
