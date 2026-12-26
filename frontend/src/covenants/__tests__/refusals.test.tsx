@@ -275,14 +275,14 @@ describe('a refusal on the covenant page', () => {
     openPage();
     const row = await ladderRow('Founder');
     await press(row, 'Edit');
-    await userEvent.click(within(row).getByRole('checkbox', { name: 'can_manage_ranks' }));
+    await userEvent.click(within(row).getByRole('checkbox', { name: 'Manage ranks' }));
     await press(row, 'Save');
     await within(row).findByRole('alert');
 
     await userEvent.click(within(row).getAllByRole('button', { name: 'Cancel' })[0]);
     expect(within(row).queryByRole('alert')).not.toBeInTheDocument();
     await press(row, 'Edit');
-    expect(within(row).getByRole('checkbox', { name: 'can_manage_ranks' })).toBeChecked();
+    expect(within(row).getByRole('checkbox', { name: 'Manage ranks' })).toBeChecked();
   });
 
   it('goes away when the next request is accepted', async () => {
@@ -305,10 +305,10 @@ describe('the right to ask for a GM', () => {
     openPage();
     const founder = await ladderRow('Founder');
     await press(founder, 'Edit');
-    expect(within(founder).getByRole('checkbox', { name: 'can_request_gm' })).toBeChecked();
+    expect(within(founder).getByRole('checkbox', { name: 'Request a GM' })).toBeChecked();
     const row = await ladderRow('Member');
     await press(row, 'Edit');
-    const box = within(row).getByRole('checkbox', { name: 'can_request_gm' });
+    const box = within(row).getByRole('checkbox', { name: 'Request a GM' });
     expect(box).not.toBeChecked();
 
     await userEvent.click(box);

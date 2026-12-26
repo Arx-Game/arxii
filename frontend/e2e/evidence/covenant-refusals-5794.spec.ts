@@ -139,8 +139,8 @@ for (const [name, size] of [
 
     const founder = page.getByTestId('rank-row').first();
     await founder.getByRole('button', { name: 'Edit' }).click();
-    await expect(founder.getByRole('checkbox', { name: 'can_request_gm' })).toBeChecked();
-    await founder.getByRole('checkbox', { name: 'can_manage_ranks' }).uncheck();
+    await expect(founder.getByRole('checkbox', { name: 'Request a GM' })).toBeChecked();
+    await founder.getByRole('checkbox', { name: 'Manage ranks' }).uncheck();
     await founder.getByRole('button', { name: 'Save' }).click();
     await expect(founder.getByRole('alert')).toHaveText(KEEP_A_MANAGER);
     await picture(page, info, `refused-to-leave-and-to-change-a-rank-${name}`);

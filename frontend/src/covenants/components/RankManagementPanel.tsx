@@ -54,6 +54,14 @@ interface EditState {
   can_request_gm: boolean;
 }
 
+/** What a rank may do, in the words on its badges and boxes. */
+const RANK_RIGHTS: [Exclude<keyof EditState, 'name'>, string][] = [
+  ['can_invite', 'Invite members'],
+  ['can_kick', 'Remove members'],
+  ['can_manage_ranks', 'Manage ranks'],
+  ['can_request_gm', 'Request a GM'],
+];
+
 // ---------------------------------------------------------------------------
 // Delete confirmation popover (inline state machine)
 // ---------------------------------------------------------------------------
@@ -185,26 +193,11 @@ function RankRow({ rank, allRanks, index, covenantId }: RankRowProps) {
           <span className="text-sm font-medium">
             {rank.name} <span className="text-xs text-muted-foreground">(tier {rank.tier})</span>
           </span>
-          {rank.can_invite && (
-            <Badge variant="outline" className="text-xs">
-              can_invite
+          {RANK_RIGHTS.filter(([key]) => rank[key]).map(([key, label]) => (
+            <Badge key={key} variant="outline" className="text-xs">
+              {label}
             </Badge>
-          )}
-          {rank.can_kick && (
-            <Badge variant="outline" className="text-xs">
-              can_kick
-            </Badge>
-          )}
-          {rank.can_manage_ranks && (
-            <Badge variant="outline" className="text-xs">
-              can_manage_ranks
-            </Badge>
-          )}
-          {rank.can_request_gm && (
-            <Badge variant="outline" className="text-xs">
-              can_request_gm
-            </Badge>
-          )}
+          ))}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <Button
@@ -246,40 +239,16 @@ function RankRow({ rank, allRanks, index, covenantId }: RankRowProps) {
             className="h-8 text-sm"
           />
           <div className="flex flex-wrap gap-3 text-sm">
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={editState.can_invite}
-                onChange={(e) => setEditState((s) => ({ ...s, can_invite: e.target.checked }))}
-              />
-              can_invite
-            </label>
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={editState.can_kick}
-                onChange={(e) => setEditState((s) => ({ ...s, can_kick: e.target.checked }))}
-              />
-              can_kick
-            </label>
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={editState.can_manage_ranks}
-                onChange={(e) =>
-                  setEditState((s) => ({ ...s, can_manage_ranks: e.target.checked }))
-                }
-              />
-              can_manage_ranks
-            </label>
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={editState.can_request_gm}
-                onChange={(e) => setEditState((s) => ({ ...s, can_request_gm: e.target.checked }))}
-              />
-              can_request_gm
-            </label>
+            {RANK_RIGHTS.map(([key, label]) => (
+              <label key={key} className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={editState[key]}
+                  onChange={(e) => setEditState((s) => ({ ...s, [key]: e.target.checked }))}
+                />
+                {label}
+              </label>
+            ))}
           </div>
           <div className="flex gap-2">
             <Button
