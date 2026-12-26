@@ -18,10 +18,9 @@ from actions.definitions.fight_shapes import (
     declaring_participant,
     pk_of,
 )
-from actions.inputs.shapes import KnownTechnique, Shape, best_named
+from actions.inputs.shapes import KnownTechnique, Shape
 from actions.kwarg_parsing import id_kwarg
 from world.scenes.known_faces import known_persona, rows_with_face_named
-from world.scenes.name_search import names_reaching, people_here, worn_persona
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -271,21 +270,7 @@ class ScenePersona(Shape):
         return any(row.pk == pk_of(value) for row in self._faces(actor))
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
-        faces = self._faces(actor)
-        named = rows_with_face_named(faces, text, face=lambda row: row)
-        if named:
-            return named
-        # A part of a name reaches only somebody here, by the face worn now.
-        here = {
-            worn.pk: person
-            for person in people_here(actor, actor.location)
-            if (worn := worn_persona(person)) is not None
-        }
-        return best_named(
-            text,
-            [row for row in faces if row.pk in here],
-            lambda row: names_reaching(actor, here[row.pk]),
-        )
+        return rows_with_face_named(self._faces(actor), text, face=lambda row: row)
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
         return self._faces(actor)

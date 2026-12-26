@@ -5,9 +5,8 @@
  * so a player who never navigated there never saw an incoming challenge. This
  * component is mounted once at the app root (alongside `<Toaster/>` and
  * `<CheckWheel/>` in App.tsx) and fires a toast — with inline Accept/Decline
- * buttons — the first time a new challenge id appears in the poll. The toast stays open
- * until the challenge leaves the pending list. A `Map` of already-toasted ids prevents
- * the 15s poll from re-firing the same toast.
+ * buttons — the first time a new challenge id appears in the poll. A `Set` of
+ * already-toasted ids prevents the 15s poll from re-firing the same toast.
  *
  * Accept/Decline await the dispatch (mutateAsync + try/catch, plus an
  * `isDispatchFailure(result)` check since the endpoint resolves HTTP 200 with
@@ -169,35 +168,23 @@ export function DuelChallengeNotifier() {
     role: 'incoming',
   });
 
-  const toastedIds = useRef<Map<number, string | number>>(new Map());
+  const toastedIds = useRef<Set<number>>(new Set());
 
   useEffect(() => {
-    // The toast stays until the challenge does not: answered here or elsewhere, or withdrawn.
-    const pendingIds = new Set(incomingChallenges.map((c) => c.id));
-    for (const [id, toastId] of toastedIds.current.entries()) {
-      if (!pendingIds.has(id)) {
-        toast.dismiss(toastId);
-        toastedIds.current.delete(id);
-      }
-    }
-
     for (const challenge of incomingChallenges) {
       if (toastedIds.current.has(challenge.id)) continue;
+      toastedIds.current.add(challenge.id);
 
       const { characterId, characterName } = resolveChallenged(challenge, myRosterEntries);
 
-      const shownId = toast.custom(
-        (toastId) => (
-          <DuelChallengeToastBody
-            toastId={toastId}
-            challenge={challenge}
-            characterId={characterId}
-            characterName={characterName}
-          />
-        ),
-        { duration: Infinity }
-      );
-      toastedIds.current.set(challenge.id, shownId);
+      toast.custom((toastId) => (
+        <DuelChallengeToastBody
+          toastId={toastId}
+          challenge={challenge}
+          characterId={characterId}
+          characterName={characterName}
+        />
+      ));
     }
   }, [incomingChallenges, myRosterEntries]);
 

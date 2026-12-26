@@ -83,8 +83,6 @@ def _resolved_message(cast: CastResult) -> str:
     """
     from world.magic.services.resonance_checks import worth_clause  # noqa: PLC0415
 
-    if cast.encounter is not None:
-        return "You are in a fight now. Your cast happens when the round is played."
     message = "Your technique resolves."
     technique_result = cast.result.technique_result if cast.result is not None else None
     worth = worth_clause(technique_result.worth_by_affinity) if technique_result else ""

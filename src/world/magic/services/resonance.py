@@ -2331,10 +2331,8 @@ def _lock_pull_anima(character_sheet: CharacterSheet, anima_total: int) -> Chara
         character=character_sheet,
     )
     if anima.current < anima_total:
-        msg = f"Need {anima_total} anima for this pull, have {anima.current}."
-        refusal = ResonanceInsufficient(msg)
-        refusal.user_message = "You do not have enough anima for this pull."
-        raise refusal
+        msg = "Insufficient anima for this pull."
+        raise ResonanceInsufficient(msg)
     return anima
 
 
@@ -2349,13 +2347,13 @@ def _require_pull_effect(
     (#5123, ruling 13): the player chose it, so an empty effect list is not a refusal.
 
     Raises:
-        PullValidationError: No effect applies and every payer reads its thread.
+        InvalidImbueAmount: No effect applies and every payer reads its thread.
     """
     applicable = [e for e in resolved if not e.inactive]
     perkless = any(payer_level_read(t, pull_payer(t, payers)) is None for t in threads)
     if not applicable and not perkless:
         msg = "This pull would have no effect on that action."
-        raise PullValidationError(msg)
+        raise InvalidImbueAmount(msg)
 
 
 @transaction.atomic

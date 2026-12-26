@@ -96,13 +96,7 @@ def _broadcast_encounter_outcome(
 
     narration = render_encounter_outcome_narration(
         outcome=outcome,
-        active_labels=[
-            _label(p)
-            for p in participants
-            if p.status == ParticipantStatus.ACTIVE
-            # A duel between players has one winner, and the loser is still standing in it.
-            and encounter.duel_winner_id in (None, p.character_sheet_id)
-        ],
+        active_labels=[_label(p) for p in participants if p.status == ParticipantStatus.ACTIVE],
         fled_labels=[_label(p) for p in participants if p.status == ParticipantStatus.FLED],
         defeated_opponent_labels=[
             o.name
