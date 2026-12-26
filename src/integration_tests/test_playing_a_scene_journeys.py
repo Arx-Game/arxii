@@ -887,7 +887,7 @@ class PacingTheRoom(JourneyCase):
         self.assert_not_cut_short(rnd)
         self.assertEqual(
             self.web(self.ysmay, "leave_round").detail.message,
-            "You are in danger, so you can't leave the round.",
+            "You cannot leave the round while you are in danger.",
         )
         self.assert_not_cut_short(rnd)
 

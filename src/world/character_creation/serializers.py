@@ -1400,16 +1400,15 @@ class CGOriginTemplateSerializer(serializers.ModelSerializer):
             slot_id: [_group_payload(org) for org in orgs] for slot_id, orgs in orgs_by_slot.items()
         }
 
+        offers = self.context.get("offers_by_choice")
+        if offers is None:
+            offers = offers_by_choice([obj], draft=self.context.get("draft"))
         nested_context = {
             **self.context,
             "choices_by_slot": choices_by_slot,
             "branch_ids_by_slot": branch_ids_by_slot,
             "groups_by_slot": groups_by_slot,
-            "offers_by_choice": (
-                self.context["offers_by_choice"]
-                if "offers_by_choice" in self.context
-                else offers_by_choice([obj], draft=self.context.get("draft"))
-            ),
+            "offers_by_choice": offers,
         }
         return OriginTemplateSlotSerializer(slots, many=True, context=nested_context).data
 
