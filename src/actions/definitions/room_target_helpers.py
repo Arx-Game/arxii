@@ -16,7 +16,8 @@ from commands.exceptions import CommandError
 from world.mechanics.constants import ChallengeType
 from world.mechanics.models import ChallengeInstance
 from world.scenes.models import Persona
-from world.scenes.place_models import Place, PlacePresence
+from world.scenes.place_models import Place
+from world.scenes.place_services import current_place_for
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
@@ -81,11 +82,9 @@ def current_persona(actor: ObjectDB | None) -> Persona | None:
 
 
 def at_place(actor: ObjectDB | None, place: Place) -> bool:
-    """Check only the current active persona's membership."""
+    """Whether the actor's character sits at ``place``, under any face."""
     persona = current_persona(actor)
-    return (
-        persona is not None and PlacePresence.objects.filter(place=place, persona=persona).exists()
-    )
+    return persona is not None and current_place_for(persona) == place
 
 
 def apply_room_enhancements(

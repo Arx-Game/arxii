@@ -33,6 +33,7 @@ from world.character_sheets.factories import MoodOptionFactory
 from world.companions.factories import CompanionFactory
 from world.conditions.factories import ConditionCategoryFactory, ConditionTemplateFactory
 from world.conditions.services import apply_condition
+from world.currency.services import get_or_create_purse
 from world.dreams.models import DreamReflection
 from world.events.constants import EventStatus
 from world.events.factories import EventFactory
@@ -55,6 +56,8 @@ from world.scenes.models import (
 from world.scenes.place_models import InteractionReceiver, Place, PlacePresence
 from world.scenes.place_services import ensure_scene_for_location
 from world.scenes.services import active_persona_for_sheet, create_mask, set_active_persona
+from world.tavern_games.factories import TavernGameFactory
+from world.tavern_games.models import GameSession, TavernGame
 from world.vitals.constants import SLEEPING_CONDITION_NAME
 from world.vitals.factories import grant_dreamside_opening
 
@@ -63,6 +66,12 @@ if TYPE_CHECKING:
 
 #: Existing refusals, quoted from the services that already say them.
 NOT_AT_A_PLACE = "You are not at a place. Join one first."
+
+
+def grant_purse(character: ObjectDB, coppers: int) -> None:
+    purse = get_or_create_purse(character.character_sheet)
+    purse.balance = coppers
+    purse.save(update_fields=["balance"])
 
 
 def face_of(character: ObjectDB) -> Persona:
@@ -337,6 +346,234 @@ class TheTable(_TheTaproom):
         self.ysmay.location = self.yard  # as the bug left her: seated here, standing there
         self.telnet(self.ysmay, "lane")
         self.assertOffTheTable()
+
+    @tag("regression")
+    def test_a_seat_left_behind_hears_and_says_nothing_before_the_next_step(self) -> None:
+        """Regression for a seat kept in another room: what was said at a table in the Yard went
+        to the table in the Taproom, until the speaker walked somewhere. Ysmay's seat is one
+        that a summons left behind before moves gave seats up."""
+        PlacePresence.objects.create(place_id=self.table_pk, persona=face_of(self.ysmay))
+        self.telnet(self.hobb, "places join The Long Table")
+        ysmay, bram = self.ysmay, self.bram
+        ysmay.location = self.yard
+        bram.location = self.yard
+        bench = PlaceFactory(room=self.yard.room_profile, name="The Bench")
+        self.watch(self.hobb, bram)
+
+        self.assertIn(NOT_AT_A_PLACE, self.telnet(ysmay, "tt whispers of the heist."))
+        web = self.web(ysmay, "pose", text="counts the coins.", place=self.table_pk).detail
+        self.assertFalse(web.success)
+        self.assertEqual(web.message, "You are not at that place.")
+
+        for character in (ysmay, bram):
+            self.telnet(character, "places join The Bench")
+        self.telnet(ysmay, "tt names the hour.")
+        said = Interaction.objects.get(content="names the hour.")
+        self.assertEqual(said.place_id, bench.pk)
+        self.assertShownRow(bram, "names the hour.")
+        for words in ("whispers of the heist.", "counts the coins.", "names the hour."):
+            self.assertNotShownRow(self.hobb, words)
+        self.assertIn("You leave The Bench.", self.telnet(ysmay, "places leave"))
+
+    @tag("regression")
+    def test_a_seat_taken_before_the_mask_is_still_hers(self) -> None:
+        """Regression for a seat that kept the face it was taken under: the room showed Ysmay
+        seated, but she could not speak at the table or leave it. The seat is one from before
+        a change of face carried it, so the rows are written the way that version left them."""
+        self.telnet(self.hobb, "places join The Long Table")
+        ysmay = self.ysmay
+        sheet = ysmay.character_sheet
+        real_face = face_of(ysmay)
+        set_active_persona(sheet, create_mask(sheet, name="The Heron"))
+        PlacePresence.objects.filter(persona__character_sheet=sheet).delete()
+        PlacePresence.objects.create(place_id=self.table_pk, persona=real_face)
+        self.watch(self.hobb)
+
+        self.telnet(ysmay, "tt lays down a feather.")
+        self.assertShownRow(self.hobb, "lays down a feather.")
+        said = self.web(ysmay, "pose", text="bows.", place=self.table_pk).detail
+        self.assertTrue(said.success, said.message)
+
+        self.telnet(ysmay, "places join The Long Table")
+        self.telnet(ysmay, "places leave")
+        self.assertFalse(PlacePresence.objects.filter(persona__character_sheet=sheet).exists())
+        self.telnet(self.hobb, "tt sighs once.")
+        self.assertNotShownRow(ysmay, "sighs once.")
+
+    def seat_under_the_old_face(self) -> Persona:
+        """Ysmay wears a mask at a table she sat down at before, under her own face.
+
+        The rows are written by hand, the way they were left before a change of face carried
+        the seat.
+        """
+        ysmay = self.ysmay
+        sheet = ysmay.character_sheet
+        real_face = face_of(ysmay)
+        set_active_persona(sheet, create_mask(sheet, name="The Heron"))
+        PlacePresence.objects.create(place_id=self.table_pk, persona=real_face)
+        return real_face
+
+    @tag("regression")
+    def test_a_seat_from_before_the_mask_is_left_from_the_place_menu(self) -> None:
+        """Regression for a place menu that read the worn face only: it offered Ysmay a join
+        at the table she sat at, and refused her the leave."""
+        self.seat_under_the_old_face()
+
+        left = self.web(
+            self.ysmay, "leave_place", menu_target={"kind": "places", "target_id": self.table_pk}
+        ).detail
+
+        self.assertTrue(left.success, left.message)
+        self.assertEqual(self.seated(), [])
+
+    @tag("regression")
+    def test_a_tablemate_whose_seat_has_an_old_face_can_be_tagged(self) -> None:
+        """Regression for a line to a table that was refused because the person it named sat
+        there under a face they no longer wore."""
+        self.telnet(self.hobb, "places join The Long Table")
+        self.seat_under_the_old_face()
+        self.watch(self.ysmay)
+
+        said = self.web(
+            self.hobb, "pose", text="nods to the heron.", place=self.table_pk, targets=[self.ysmay]
+        ).detail
+
+        self.assertTrue(said.success, said.message)
+        self.assertShownRow(self.ysmay, "nods to the heron.")
+
+    @tag("regression")
+    def test_the_place_bar_shows_a_seat_from_before_the_mask_as_hers(self) -> None:
+        """Regression for a place bar that read the worn face only, so the page showed no
+        table and no game for a player the room showed seated."""
+        self.seat_under_the_old_face()
+
+        shown = self.api(self.account_of(self.ysmay)).get(
+            f"/api/places/?room={self.taproom_pk}", headers={"X-Character-ID": str(self.ysmay_pk)}
+        )
+
+        self.assertIs(shown.json()["results"][0]["viewer_is_present"], True)
+
+    @tag("regression")
+    def test_of_two_old_seats_the_one_she_sat_at_last_is_hers(self) -> None:
+        """Regression for two seats left in one room, one under each face: table talk went
+        to the first table, not to the one she sat down at after putting on the mask. The
+        first table still counted her, heard for her and let her be named there, and leaving
+        the second put her back at the first."""
+        corner = PlaceFactory(room=self.taproom.room_profile, name="The Corner")
+        self.seat_under_the_old_face()
+        PlacePresence.objects.create(place_id=corner.pk, persona=face_of(self.ysmay))
+        self.open_page(self.hobb)
+        self.open_page(self.ysmay)
+        self.telnet(self.hobb, "places join The Corner")
+        rows = self.frames(self.hobb, "room_state")[-1]["characters"]
+        self.assertEqual(
+            [row["place_id"] for row in rows if "Heron" in row["name"]], [corner.pk], rows
+        )
+        self.watch(self.hobb)
+
+        self.telnet(self.ysmay, "tt turns a card.")
+
+        self.assertEqual(Interaction.objects.get(content="turns a card.").place_id, corner.pk)
+        self.assertShownRow(self.hobb, "turns a card.")
+        posed = self.web(self.ysmay, "pose", text="waits.", place=corner.pk).detail
+        self.assertTrue(posed.success, posed.message)
+
+        self.telnet(self.bram, "places join The Long Table")
+        self.watch(self.ysmay)
+        self.telnet(self.bram, "tt hums a tune.")
+        self.assertNotShownRow(self.ysmay, "hums a tune.")
+        named = self.web(
+            self.bram, "pose", text="calls over.", place=self.table_pk, targets=[self.ysmay]
+        ).detail
+        self.assertFalse(named.success)
+        listed = self.api(self.account_of(self.bram)).get(
+            f"/api/places/?room={self.taproom_pk}", headers={"X-Character-ID": str(self.bram_pk)}
+        )
+        self.assertEqual(
+            {row["name"]: row["presence_count"] for row in listed.json()["results"]},
+            {"The Corner": 2, "The Long Table": 1},
+        )
+
+        self.assertIn("You leave The Corner.", self.telnet(self.ysmay, "places leave"))
+        self.assertIn(NOT_AT_A_PLACE, self.telnet(self.ysmay, "tt slips away."))
+        self.assertEqual(self.seated(), ["Bram"])
+
+    # -- a game at the table --------------------------------------------------
+
+    def set_out_dice(self) -> TavernGame:
+        profile = self.taproom.room_profile
+        profile.is_social_hub = True
+        profile.save()
+        for character in (self.ysmay, self.hobb):
+            grant_purse(character, 100)
+        return TavernGameFactory(name="Bones")
+
+    @tag("regression")
+    def test_a_game_opens_from_a_seat_taken_before_the_mask(self) -> None:
+        """Regression for a game that refused a seat taken under another face."""
+        self.set_out_dice()
+        self.seat_under_the_old_face()
+
+        opened = self.telnet(self.ysmay, "wager open Bones=10")
+
+        self.assertIn("You open a game of Bones at The Long Table", opened)
+        self.telnet(self.hobb, "places join The Long Table")
+        self.assertIn("join the game", self.telnet(self.hobb, "wager join"))
+
+    @tag("regression")
+    def test_a_game_is_not_opened_or_joined_from_the_older_of_two_seats(self) -> None:
+        """Regression for a game that took any seat in the room: with two old seats it opened
+        and joined at the table Ysmay had left for another, where her talk no longer went."""
+        game = self.set_out_dice()
+        corner = PlaceFactory(room=self.taproom.room_profile, name="The Corner")
+        self.seat_under_the_old_face()
+        PlacePresence.objects.create(place_id=corner.pk, persona=face_of(self.ysmay))
+        ysmay = self.ysmay
+        client = self.api(self.account_of(ysmay))
+        headers = {"X-Character-ID": str(ysmay.pk)}
+
+        opened = client.post(
+            "/api/tavern-games/sessions/open/",
+            {"place": self.table_pk, "game": game.pk, "ante": 10},
+            format="json",
+            headers=headers,
+        )
+        self.assertEqual(opened.status_code, 400, opened.content)
+        self.assertEqual(GameSession.objects.count(), 0)
+
+        self.telnet(self.hobb, "places join The Long Table")
+        self.telnet(self.hobb, "wager open Bones=10")
+        older = GameSession.objects.get()
+        joined = client.post(f"/api/tavern-games/sessions/{older.pk}/join/", headers=headers)
+
+        self.assertEqual(joined.status_code, 400, joined.content)
+        self.assertEqual(older.seats.count(), 1)
+
+    def test_a_game_reads_the_seat_in_the_room_she_stands_in(self) -> None:
+        """A seat left behind in another room opens no game there, and one here does."""
+        game = self.set_out_dice()
+        PlacePresence.objects.create(place_id=self.table_pk, persona=face_of(self.ysmay))
+        ysmay = self.ysmay
+        ysmay.location = self.yard
+        profile = self.yard.room_profile
+        profile.is_social_hub = True
+        profile.save()
+
+        self.assertNotIn("You open a game", self.telnet(ysmay, "wager open Bones=10"))
+        web = self.api(self.account_of(ysmay)).post(
+            "/api/tavern-games/sessions/open/",
+            {"place": self.table_pk, "game": game.pk, "ante": 10},
+            format="json",
+            headers={"X-Character-ID": str(ysmay.pk)},
+        )
+        self.assertEqual(web.status_code, 400, web.content)
+        self.assertEqual(GameSession.objects.count(), 0)
+
+        PlaceFactory(room=profile, name="The Bench")
+        self.telnet(ysmay, "places join The Bench")
+        self.assertIn(
+            "You open a game of Bones at The Bench", self.telnet(ysmay, "wager open Bones=10")
+        )
 
     @tag("regression")
     def test_the_seat_is_the_character_the_tab_plays(self) -> None:

@@ -38,7 +38,7 @@ from world.scenes.factories import (
     SceneFactory,
     SceneParticipationFactory,
 )
-from world.scenes.models import Interaction, Scene
+from world.scenes.models import Interaction, InteractionThread, Scene
 from world.scenes.narrator import narrate_room_outcome
 from world.scenes.place_models import PlacePresence
 from world.scenes.services import active_persona_for_sheet
@@ -246,6 +246,38 @@ class AnsweringALine(TheLanternEvening):
         self.assertEqual(refused.json()["detail"], CANNOT_REPLY)
         self.assert_no_row_for_bram("I will be there.", "nods about midnight.")
         self.assertNotTold(self.person("Bram"), "midnight tonight")
+
+    @tag("regression")
+    def test_a_mutter_answered_before_the_change_can_be_answered_again(self) -> None:
+        """Regression for a mutter that had an answer before #5778. Its thread was held by the
+        scene, so every later answer was refused. Hobb now whispers back twice, the poses that
+        answered it then still answer it, and Bram reads neither the mutter nor the whispers."""
+        self.mutter("Ysmay", "Hobb", "The ferry leaves without us.")
+        muttered = self.line("The ferry leaves without us.")
+        self.telnet(self.person("Hobb"), "pose shrugs at that.")
+        self.telnet(self.person("Corin"), "pose looks at the river.")
+        old_answers = ("shrugs at that.", "looks at the river.")
+        old = InteractionThread.objects.create(
+            holder_kind=InteractionThread.HolderKind.SCENE,
+            holder_id=self.scene_pk,
+            scene_id=self.scene_pk,
+        )
+        for row in (muttered, *(self.line(pose) for pose in old_answers)):
+            row.thread = old
+            row.save(update_fields=["thread"])
+
+        for answer in ("Then we walk.", "All night, if we must."):
+            told = self.whisper("Hobb", "Ysmay", answer, **self.answering(muttered))
+            self.assertTrue(told.success, told.message)
+        read = self.feed_read_by("Ysmay")
+        for answer in ("Then we walk.", "All night, if we must.", *old_answers):
+            self.assertEqual(read[answer]["reply_to"]["id"], str(muttered.pk), answer)
+        read = self.feed_read_by("Bram")
+        for pose in old_answers:
+            self.assertIsNone(read[pose]["reply_to"], pose)
+        self.assert_no_row_for_bram(
+            "The ferry leaves without us.", "Then we walk.", "All night, if we must."
+        )
 
     @tag("regression")
     def test_a_mutter_to_two_is_answered_to_the_one_who_spoke(self) -> None:

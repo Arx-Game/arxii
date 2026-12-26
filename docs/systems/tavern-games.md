@@ -65,8 +65,8 @@ rolls again" - the whole table re-rolls, not just the tied seats. Requires
 `MIN_SEATS_TO_ROLL` (2) seated players before anyone may roll, so a lone
 opener can't round-trip their own ante for no reason.
 
-Gates: `_require_present` (the persona must have a `PlacePresence` row for
-the session's `place`); `_require_social_hub` (the place's room must be
+Gates: `_require_present` (the session's `place` must be where the character sits,
+`place_services.current_place_for`); `_require_social_hub` (the place's room must be
 `RoomProfile.is_social_hub`) - both checked at `open_session`; `join_session`
 re-checks presence (a session outlives any one joiner's presence).
 

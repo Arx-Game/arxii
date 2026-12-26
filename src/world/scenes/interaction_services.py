@@ -443,19 +443,16 @@ def _effective_interaction_receivers(
     *, persona: Persona, place: Place | None, receivers: list[Persona] | None
 ) -> list[Persona] | None:
     """The explicit receivers, or the face that each other person at the place wears now."""
-    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+    from world.scenes.place_services import faces_seated_at  # noqa: PLC0415
 
     if receivers is not None or place is None:
         return receivers
     # A presence keeps the face its character sat down with (#5778).
-    seated = (
-        CharacterSheet.objects.filter(personas__place_presences__in=place.listeners)
-        .exclude(pk=persona.character_sheet_id)
-        .select_related("active_persona")
-        .distinct()
-    )
-    return [active_persona_for_sheet(sheet) for sheet in seated]
+    return [
+        face
+        for face in faces_seated_at(place)
+        if face.character_sheet_id != persona.character_sheet_id
+    ]
 
 
 def _validate_interaction_targets(  # noqa: PLR0913
@@ -469,13 +466,11 @@ def _validate_interaction_targets(  # noqa: PLR0913
     visibility: str,
 ) -> None:
     """Ensure every target can receive the interaction, then persist targets."""
+    from world.scenes.place_services import faces_seated_at  # noqa: PLC0415
+
     place_presence_ids = None
     if place is not None:
-        place_presence_ids = frozenset(
-            place.listeners.filter(
-                persona_id__in=[target.pk for target in target_personas]
-            ).values_list("persona_id", flat=True)
-        )
+        place_presence_ids = frozenset(face.pk for face in faces_seated_at(place))
     writer_location = persona.character_sheet.character.location
     unreachable = [
         target

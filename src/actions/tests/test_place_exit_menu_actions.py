@@ -363,10 +363,12 @@ class PlaceExitMenuActionTests(TestCase):
         assert self.leave.is_applicable(self.actor, kwargs=values)
         self.sheet.active_persona = PersonaFactory(character_sheet=self.sheet)
         self.sheet.save(update_fields=["active_persona"])
+        assert not self.join.is_applicable(self.actor, kwargs=values)
+        assert self.leave.is_applicable(self.actor, kwargs=values)
+        assert self.post(self.leave.key, values)["success"]
+        assert not PlacePresence.objects.filter(place=self.place, persona=old).exists()
         assert self.join.is_applicable(self.actor, kwargs=values)
         assert not self.leave.is_applicable(self.actor, kwargs=values)
-        assert not self.post(self.leave.key, values)["success"]
-        assert PlacePresence.objects.filter(place=self.place, persona=old).exists()
         for status in (PlaceStatus.HIDDEN, PlaceStatus.REMOVED):
             self.place.status = status
             self.place.save(update_fields=["status"])

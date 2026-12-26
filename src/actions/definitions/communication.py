@@ -252,7 +252,7 @@ def _resolve_pose_place(actor: ObjectDB, place: object) -> tuple[Place | None, A
     raw int pk (the WS dispatch shape) is resolved here.
 
     Unlike `_resolve_room()`, this ALSO requires the actor's active persona to
-    have a genuine `PlacePresence` at the resolved place -- a plain pk lookup
+    sit at the resolved place, in its room (`current_place_for`) -- a plain pk lookup
     alone would let a client assert presence at an arbitrary table by
     guessing its id, which the telnet path never allows (it only ever
     resolves wherever the caller actually is). Returns `(place, None)` on
@@ -263,15 +263,13 @@ def _resolve_pose_place(actor: ObjectDB, place: object) -> tuple[Place | None, A
     if place is None or hasattr(place, "pk"):
         return place, None  # type: ignore[return-value]
 
-    from world.scenes.place_models import Place, PlacePresence  # noqa: PLC0415
+    from world.scenes.place_models import Place  # noqa: PLC0415
+    from world.scenes.place_services import current_place_for  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     persona = active_persona_for_sheet(actor.character_sheet)
     resolved = Place.objects.filter(pk=place).first()
-    if (
-        resolved is None
-        or not PlacePresence.objects.filter(place=resolved, persona=persona).exists()
-    ):
+    if resolved is None or current_place_for(persona) != resolved:
         return None, ActionResult(success=False, message="You are not at that place.")
     return resolved, None
 
