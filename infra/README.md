@@ -438,7 +438,7 @@ Installed once by the converge, then running unattended on the box:
   restores; it is a short-horizon net (`app_premigrate_keep`, default 5 migrating
   deploys) against the mistake you just shipped, and it is deliberately the one guard
   in the chain that does not depend on anyone having anticipated the failure. Long-
-  horizon durability stays the nightly + offsite chain's job.
+  horizon durability stays the backup + offsite chain's job.
 
   **To restore from one** (`/var/backups/arxii-premigrate/premigrate-<UTC ts>.sql.gz`,
   root-only): these are plain-SQL dumps in the same format `restore.sh` consumes, but
@@ -633,7 +633,7 @@ whether it passed or failed. Equivalent local fallback:
   `FrontendAppView` "Frontend not built" fallback), static assets, a
   websocket upgrade, a TLS-telnet handshake, and the admin login page — see
   `scripts/smoke.sh`.
-- The nightly backup path (`arxii-backup.service`) actually produces an
+- The backup path (`arxii-backup.service`) actually produces an
   object in real object storage, and `scripts/restore.sh` actually restores
   it back — the SAME script, invoked the SAME way (over SSH, onto the box's
   own loopback Postgres) `restore-rehearsal.sh` already used, but this time
@@ -759,7 +759,7 @@ site.yml converge, not a bare Postgres install.
 
 ## Pull prod data down (dev/local)
 
-`just pull-prod yes` fetches the LATEST prod DB dump and restores it
+`just pull-prod yes` fetches the latest daily prod DB dump (the first of the day) and restores it
 into your LOCAL dev Postgres (drop/recreate + `arx manage migrate`) — one
 command instead of the previous manual multi-step (#2236 Phase 4). It runs
 `infra/scripts/pull_prod_db.sh`, which:
@@ -836,7 +836,7 @@ percent-encoded passwords.
 ## Media durability (Cloudinary → R2 mirror)
 
 User portraits/crests (`world.roster`'s `PlayerMedia`) live ONLY in
-Cloudinary — the nightly DB dump never covers binary media, so a
+Cloudinary — the DB dump never covers binary media, so a
 Cloudinary-account-level loss previously had **no backup at all**.
 
 **Built (#2236 Phase 4):** `arxii-media-mirror.service` (+ weekly
@@ -850,7 +850,7 @@ R2 copy; the mirror is a backup, not a live sync. Cloudinary stays the
 primary/serving copy (the app never reads media from R2); R2 is
 recovery-only, so:
 
-- **RPO ≈ 7 days on media** (weekly cadence) vs. ~24h on the DB — accepted:
+- **RPO ≈ 7 days on media** (weekly cadence) vs. ~6h on the DB — accepted:
   media is comparatively low-churn (portraits/crests, not gameplay state),
   and this closes a "zero backup" gap, not a tight-RPO requirement.
 - Skipped entirely in rehearsal (`offsite_enabled: false` — same gate as
@@ -895,39 +895,50 @@ The GM/OOC rpevent logs are backup-only and never served. Full runbook
 
 ## Backup retention
 
-Decision: ADR-3152. Each backup bucket keeps:
+Decision: ADR-3152. The database is dumped four times a day, at 03:30, 09:30,
+15:30 and 21:30 server time (`backups_window`), and `arxii-offsite` copies each
+dump to R2 twenty minutes later (`offsite_window`). A lost server costs at most
+about six hours of play (#2236). Each backup bucket keeps:
 
 | Prefix | What is in it | Kept for |
 |---|---|---|
-| `db/arxii-<ts>.sql.gz` | every nightly dump, as before | 14 days |
+| `db/arxii-<ts>.sql.gz` | the first dump of each UTC day | 14 days |
+| `recent/arxii-<ts>.sql.gz` | the later dumps of a day | 3 days |
 | `weekly/<GGGG-Www>/arxii-<ts>.sql.gz` | the first dump of each ISO week | 56 days |
 | `monthly/<YYYY-MM>/arxii-<ts>.sql.gz` | the first dump of each month | forever |
 | `arx1/`, `media/` | the Arx I archive, the media mirror | forever (no rule names them) |
 
-The nightly jobs make the weekly and monthly copies. `arxii-backup` copies
+Before each upload the job asks `arxii-backup-retention place` where the dump
+goes. If the bucket cannot be listed, the dump goes to `db/`, where it is kept
+longer. The weekly and monthly copies are only ever made from `db/`, so they are
+the same dumps that one dump a day gave.
+
+The same jobs make the weekly and monthly copies. `arxii-backup` copies
 inside Linode and `arxii-offsite` copies inside R2, each running
 `/usr/local/sbin/arxii-backup-retention sync` after its upload. The planner
 only adds objects, and it never writes to a key that exists. A run fails on a
 failed listing, a copy that does not land at its source's size, or a newest
-dump that is missing, older than 36 hours, or not yet kept for its week and
+dump that is missing, older than 9 hours, or not yet kept for its week and
 month.
 
 Each job records its upload in a stamp in `/var/lib/arxii-backup/`
 (`backup-ok`, `offsite-ok`) and a successful planner run in a second stamp
 (`backup-retention-ok`, `offsite-retention-ok`). A planner failure does not
 fail the unit, so it never reads as a lost dump. The heartbeat alerts, naming
-the stamp, when any of the four is older than 36 hours. That also catches a
+the stamp, when any of the four is older than 9 hours, so one missed dump is
+known about three hours after it was due. That also catches a
 timer that stopped firing, which `OnFailure=` cannot see. Every run also logs
 a verdict on whether expiry is safe. It reads one monthly copy back through
-`gzip -t` on any night it made copies, and a copy that fails is read again
-every night until it passes. A lifecycle rule that deletes outside `db/` and
-`weekly/` fails the run, so the stamp goes stale and the heartbeat alerts.
+`gzip -t` on any run that made copies, and a copy that fails is read again
+on every run until it passes. A lifecycle rule that deletes outside `db/`,
+`recent/` and `weekly/` fails the run, so the stamp goes stale and the heartbeat alerts.
 
 The bucket lifecycle rules are the only thing that deletes a dump:
 
 - **Linode:** Terraform (`modules/object_storage`) expires `db/` after 14
-  days and `weekly/` after 56. An expired or overwritten dump stays as an old
-  version for 30 more days. A rule may only name `db/` or `weekly/`, so it
+  days, `recent/` after 3 and `weekly/` after 56. An expired or overwritten
+  dump stays as an old version for 30 more days (1 day for `recent/`). A rule
+  may only name `db/`, `recent/` or `weekly/`, so it
   can never reach `monthly/`, `arx1/` or the rest of the bucket. Terraform
   owns this bucket's rules alone, so a rule added in Cloud Manager is removed
   by the next apply.
@@ -946,7 +957,7 @@ Both switches are off in `infra/terraform/prod/variables.tf`, so today nothing
 expires. Turn them on in this order, each with a one-line PR that changes the
 variable's `default`:
 
-1. Merge, deploy, and let the nightly jobs run for at least two nights. The
+1. Merge, deploy, and let the backup jobs run for at least two days. The
    first run copies one monthly dump for every month still in `db/` and a
    weekly dump for every recent week.
 2. Run `just backup-retention-check linode` (read-only, needs `just
@@ -955,10 +966,10 @@ variable's `default`:
    must exit 0 and end in `safe to switch on expiry`. A `NOT SAFE` lists each
    reason:
    - a copy still to be made, or a month with no complete copy;
-   - a file under `db/` or `weekly/` that is not a nightly dump (an expiry
+   - a file under `db/`, `recent/` or `weekly/` that is not a dump (an expiry
      rule would delete it with no kept copy: move it under `monthly/` or
      somewhere else first);
-   - a lifecycle rule that reaches past `db/` and `weekly/`;
+   - a lifecycle rule that reaches past `db/`, `recent/` and `weekly/`;
    - a monthly copy that fails `gzip -t`.
 
    A month with no dump at all (the box was down all month) cannot be fixed
@@ -969,9 +980,10 @@ variable's `default`:
    `backup_retention_expiry_enabled = true` and press the button. The button
    applies without a separate plan step, so read the apply in its log: it must
    change only `module.object_storage.linode_object_storage_bucket.backups`,
-   adding the two `lifecycle_rule` blocks. Then run `just
+   adding the three `lifecycle_rule` blocks. Then run `just
    backup-retention-check linode` again; it reads the bucket's rules back when
-   the key allows it, and refuses any rule outside `db/` and `weekly/`.
+   the key allows it, and refuses any rule outside `db/`, `recent/` and
+   `weekly/`.
 5. At least 30 days later, run the R2 check again, set
    `backup_retention_r2_enabled = true` and press the button. The deploy log
    prints the rules it set and confirms it read them back.
@@ -986,7 +998,7 @@ Set the switch back to `false` and press the button.
 - **R2:** the button sees delete rules on a bucket whose switch is off and
   replaces them with the file's rules minus every delete rule (only the
   multipart-abort rule stays), then reads that back. If the button itself
-  cannot run, deleting the two delete rules in the Cloudflare dashboard is the
+  cannot run, deleting the three delete rules in the Cloudflare dashboard is the
   one dashboard edit that is safe: it can only keep more.
 
 ### Rehearsing the Linode rules
@@ -1006,7 +1018,7 @@ with versioning on and a key scoped to it, and export that key as
    Keep a local copy of each and its `sha256sum`.
 2. Add two canaries the rules must never touch: `arx1/canary.txt` and
    `canary.txt` at the top of the bucket.
-3. Make the copies with the real planner, exactly as the nightly job does:
+3. Make the copies with the real planner, exactly as the backup job does:
    `python3 infra/ansible/roles/backups/files/arxii_backup_retention.py sync
    --endpoint "$ENDPOINT" --region "$REGION" --bucket "$SCRATCH"
    --access-key-env SCRATCH_KEY --secret-key-env SCRATCH_SECRET`.
@@ -1037,9 +1049,12 @@ Delete the scratch bucket afterwards.
 
 ### Recovering a dump
 
+- **The newest dump:** `restore.sh` with no `--key` looks under both `db/` and
+  `recent/` and takes the later one.
 - **A dump that is still current:** `restore.sh --key` restores any dump by
   name, for example `--key monthly/2026-11/arxii-20261101T033012Z.sql.gz`.
-- **A Linode dump expired or deleted in the last 30 days:** expiry left a
+- **A Linode dump expired or deleted in the last 30 days** (1 day for one from
+  `recent/`): expiry left a
   delete marker on top of the dump, and the dump is still there as an old
   version. Find its id with `aws s3api list-object-versions --bucket <bucket>
   --prefix <key>` (the `Versions` entry, not the `DeleteMarkers` one), then
@@ -1051,16 +1066,29 @@ Delete the scratch bucket afterwards.
 
 ### Size
 
-A year of retention holds about 34 dumps per bucket: 14 daily, up to 8 weekly
-and 12 monthly. On Linode, up to 30 old versions also count against the bill.
+With expiry on, a year of retention holds about 45 dumps per bucket: 14 daily,
+9 to 12 under `recent/`, up to 8 weekly and 12 monthly. On Linode, up to 30 old
+versions of daily dumps and about 3 from `recent/` also count against the bill.
+**Until expiry is switched on nothing is deleted**, so the three extra dumps a
+day add up: at the 13 MB of a December 2026 dump, about 40 MB a day or 1.2 GB a
+month in each bucket.
 Each later year adds 12 monthly dumps. At a 50 GB compressed dump that is about
-1.7 TB on R2 (about $25 a month) and 2.5 TB on Linode in the first year, and
+2.3 TB on R2 (about $35 a month) and 3.2 TB on Linode in the first year, and
 600 GB more each year. **Revisit this design when a compressed dump passes
-10 GB, or a nightly dump takes longer than an hour.** At that size the
+10 GB, or a dump takes longer than an hour.** At that size the
 answers are to thin old monthly dumps to one a year or move them to cheaper
-storage, and to replace nightly `pg_dump` with WAL archiving (pgBackRest or
+storage, and to replace `pg_dump` with WAL archiving (pgBackRest or
 WAL-G), which `docs/operations/observability-baseline.md` already names as the
 deferred lever.
+
+### What a dump costs the running game
+
+`pg_dump` reads one snapshot and blocks no reader or writer. What it uses is
+processor time: about a second or two of one core, of the box's two, at today's
+size. The game runs in its own slice (`arxii.slice`), and the backup unit has a
+CPU weight of 20 against the usual 100 (`backups_cpu_weight`), so the kernel
+serves the game and Postgres first when both cores are busy. A migration that
+starts during a dump waits for the dump to finish.
 
 ## Known gap: Object Lock
 

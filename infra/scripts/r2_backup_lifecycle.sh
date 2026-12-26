@@ -26,6 +26,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; readonly SCRIPT_DIR
 readonly RULES_FILE="${SCRIPT_DIR}/../r2/backup-lifecycle.json"
 readonly API="https://api.cloudflare.com/client/v4"
 readonly MIN_EXPIRY_SECONDS=$(( 14 * 86400 ))
+# recent/ holds the extra dumps of a day whose first dump is kept in db/ (#2236).
+readonly MIN_RECENT_EXPIRY_SECONDS=$(( 3 * 86400 ))
 
 log()  { printf '[r2-lifecycle] %s\n' "$*"; }
 fail() { printf '[r2-lifecycle] REFUSING: %s\n' "$*" >&2; exit 1; }
@@ -35,15 +37,16 @@ fail() { printf '[r2-lifecycle] REFUSING: %s\n' "$*" >&2; exit 1; }
 #    can never be handed a rule this check did not read);
 #  - each rule either deletes (deleteObjectsTransition) or aborts unfinished
 #    uploads (abortMultipartUploadsTransition), never both, never neither;
-#  - a delete rule names exactly db/ or weekly/ and its age is a NUMBER of at
-#    least 14 days (jq orders strings and arrays above numbers, so the type
+#  - a delete rule names exactly db/, weekly/ or recent/ and its age is a NUMBER
+#    of at least 14 days, or 3 days for recent/ (jq orders strings and arrays above numbers, so the type
 #    test matters);
 #  - monthly/ and the empty prefix are never expired.
 # The body sent is jq's re-encoding of the file, so a duplicate JSON key cannot
 # make R2 read a value other than the one validated here.
 validate_rules_file() {
   [[ -f "${RULES_FILE}" ]] || fail "missing ${RULES_FILE}"
-  jq -e --argjson min "${MIN_EXPIRY_SECONDS}" '
+  jq -e --argjson min "${MIN_EXPIRY_SECONDS}" \
+        --argjson min_recent "${MIN_RECENT_EXPIRY_SECONDS}" '
     def age_ok($floor): (keys == ["condition"])
       and (.condition | keys == ["maxAge", "type"])
       and (.condition.type == "Age")
@@ -60,8 +63,10 @@ validate_rules_file() {
       and ([has("deleteObjectsTransition"), has("abortMultipartUploadsTransition")]
            | map(select(.)) | length == 1)
       and (if has("deleteObjectsTransition") then
-             (.conditions.prefix == "db/" or .conditions.prefix == "weekly/")
-             and (.deleteObjectsTransition | age_ok($min))
+             ((.conditions.prefix == "db/" or .conditions.prefix == "weekly/")
+              and (.deleteObjectsTransition | age_ok($min)))
+             or (.conditions.prefix == "recent/"
+                 and (.deleteObjectsTransition | age_ok($min_recent)))
            else (.abortMultipartUploadsTransition | age_ok(86400)) end)
       and ((.conditions.prefix | startswith("monthly")) | not))
     and ([.rules[].id] | length == (unique | length))

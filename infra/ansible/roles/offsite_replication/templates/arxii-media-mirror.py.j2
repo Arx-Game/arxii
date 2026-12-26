@@ -3,7 +3,7 @@
 # R2 media mirror -- closes the "media is in NO backup" gap (#2236 Phase 4):
 # user portraits/crests live ONLY in Cloudinary today (settings.py's
 # cloudinary block; world.roster's PlayerMedia stores cloudinary_public_id/
-# url), so the nightly DB dump never covers them.
+# url), so the DB dump never covers them.
 #
 # INCREMENTAL, NEVER DELETES. Pages through every Cloudinary resource (all
 # resource_types: image/video/raw) and uploads any object not already

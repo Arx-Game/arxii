@@ -9,14 +9,24 @@ set +x
 src="{{ offsite_staging_latest }}"
 [ -e "$src" ] || { echo "no local dump to replicate yet"; exit 0; }
 real="$(readlink -f "$src")"
-key="db/$(basename "$real")"
+file="$(basename "$real")"
+
+# #2236: the first dump of a UTC day goes to db/, a later one to recent/, so db/
+# keeps one dump a day however often this runs. If the bucket cannot be listed
+# the dump goes to db/, where it is kept longer: one daily too many loses nothing.
+if ! prefix="$(timeout 5m /usr/local/sbin/arxii-backup-retention place --file "${file}" \
+    --endpoint "{{ offsite_r2_endpoint }}" --region auto --bucket "{{ offsite_r2_bucket }}" \
+    --access-key-env R2_ACCESS_KEY_ID --secret-key-env R2_SECRET_ACCESS_KEY)"; then
+  echo "arxii-offsite: could not list the bucket; keeping this dump under db/" >&2
+  prefix="db/"
+fi
 
 AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID}" \
 AWS_SECRET_ACCESS_KEY="${R2_SECRET_ACCESS_KEY}" \
 aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "{{ offsite_r2_endpoint }}" --region auto \
-    s3 cp "$real" "s3://{{ offsite_r2_bucket }}/${key}"
+    s3 cp "$real" "s3://{{ offsite_r2_bucket }}/${prefix}${file}"
 
-# #3152: tonight's offsite copy is uploaded; record that first.
+# #3152: this offsite copy is uploaded; record that first.
 touch "{{ backups_stamp_dir | default('/var/lib/arxii-backup') }}/offsite-ok"
 
 # #3152: keep the first dump of each week and month inside R2 (server-side

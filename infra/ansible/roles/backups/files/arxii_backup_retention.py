@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""Keep a weekly and a monthly copy of the nightly database dump (#3152).
+"""Sort the database dumps into daily, weekly and monthly copies (#3152).
 
 Managed by Ansible (backups). Installed as /usr/local/sbin/arxii-backup-retention
-and run at the end of the nightly Linode backup job and the R2 offsite job.
+and run by the Linode backup job and the R2 offsite job, four times a day.
 
-The nightly job writes every dump to ``db/arxii-<UTC timestamp>.sql.gz``. This
-script copies the earliest dump of each month to
+``place`` runs before an upload and says where the dump goes. The first dump of
+a UTC day goes to ``db/arxii-<UTC timestamp>.sql.gz``, so ``db/`` holds one dump
+a day. Every later dump of that day goes to ``recent/`` (#2236), which is there
+to lose hours of play instead of a day, and is kept for three days only.
+
+``sync`` runs after the upload. It copies the earliest ``db/`` dump of each month to
 ``monthly/<YYYY-MM>/<same file name>`` and the earliest dump of each recent ISO
 week to ``weekly/<GGGG>-W<VV>/<same file name>``. The bucket's lifecycle rules,
-not this script, expire ``db/`` after 14 days and ``weekly/`` after 56 days;
-``monthly/`` never expires.
+not this script, expire ``recent/`` after 3 days, ``db/`` after 14 days and
+``weekly/`` after 56 days; ``monthly/`` never expires.
 
 Safety rules this script keeps, which the acceptance checks also assert:
 
@@ -39,13 +43,16 @@ import subprocess
 import sys
 
 DAILY_PREFIX = "db/"
+RECENT_PREFIX = "recent/"
 WEEKLY_PREFIX = "weekly/"
 MONTHLY_PREFIX = "monthly/"
 # A weekly copy is made only for dumps this recent; the weekly lifecycle rule
 # expires a weekly copy after the same number of days.
 WEEKLY_WINDOW_DAYS = 56
-# The newest dump must be younger than this, or the job fails (and alerts).
-MAX_NEWEST_AGE_HOURS = 36
+# The newest dump must be younger than this, or the job fails (and alerts). The
+# dumps are six hours apart; the heartbeat uses the same limit
+# (offbox_backup_stamp_max_age_hours, pinned equal by acceptance.sh).
+MAX_NEWEST_AGE_HOURS = 9
 
 DUMP_NAME = re.compile(r"^arxii-(\d{8}T\d{6}Z)\.sql\.gz$")
 WEEK_FOLDER = re.compile(r"^\d{4}-W\d{2}$")
@@ -57,10 +64,11 @@ VERDICT_SAFE = "safe to switch on expiry"
 VERDICT_NOT_SAFE = "NOT SAFE to switch on expiry"
 RUN_START = "run start"
 # Prefixes an expiry rule may name; anything else on a delete rule is refused.
-EXPIRING_PREFIXES = (DAILY_PREFIX, WEEKLY_PREFIX)
+EXPIRING_PREFIXES = (DAILY_PREFIX, RECENT_PREFIX, WEEKLY_PREFIX)
 CA_BUNDLE = "/etc/ssl/certs/ca-certificates.crt"
 SYNC_COMMAND = "sync"
 CHECK_COMMAND = "check"
+PLACE_COMMAND = "place"
 
 
 @dataclass(frozen=True)
@@ -117,12 +125,12 @@ class _Dump:
     size: int
 
 
-def _daily_dumps(objects: Iterable[StoredObject]) -> list[_Dump]:
+def _dumps_under(objects: Iterable[StoredObject], prefix: str) -> list[_Dump]:
     dumps = []
     for obj in objects:
-        if not obj.key.startswith(DAILY_PREFIX):
+        if not obj.key.startswith(prefix):
             continue
-        file_name = obj.key[len(DAILY_PREFIX) :]
+        file_name = obj.key[len(prefix) :]
         if "/" in file_name:
             continue
         moment = dump_time(file_name)
@@ -130,6 +138,26 @@ def _daily_dumps(objects: Iterable[StoredObject]) -> list[_Dump]:
             continue
         dumps.append(_Dump(obj.key, file_name, moment, obj.size))
     return dumps
+
+
+def _daily_dumps(objects: Iterable[StoredObject]) -> list[_Dump]:
+    return _dumps_under(objects, DAILY_PREFIX)
+
+
+def dump_prefix(objects: Iterable[StoredObject], file_name: str) -> str:
+    """Where a new dump goes: ``db/`` for the first of its UTC day, else ``recent/``.
+
+    An empty dump does not count as the day's dump, so the next good one becomes
+    it. Placing the same file twice gives the same answer.
+    """
+    moment = dump_time(file_name)
+    if moment is None:
+        msg = f"{file_name!r} is not a dump's file name"
+        raise RuntimeError(msg)
+    for dump in _daily_dumps(objects):
+        if dump.size > 0 and dump.moment.date() == moment.date() and dump.moment < moment:
+            return RECENT_PREFIX
+    return DAILY_PREFIX
 
 
 def _tier_objects(objects: Iterable[StoredObject], prefix: str) -> dict[str, dict[str, int]]:
@@ -235,7 +263,7 @@ def freshness_problems(objects: Iterable[StoredObject], now: datetime) -> list[s
     dumps = _daily_dumps(objects)
     if not dumps:
         return [f"no dump under {DAILY_PREFIX}"]
-    newest = max(dumps, key=lambda d: d.moment)
+    newest = max(dumps + _dumps_under(objects, RECENT_PREFIX), key=lambda d: d.moment)
     problems = []
     if now - newest.moment > timedelta(hours=MAX_NEWEST_AGE_HOURS):
         problems.append(f"newest dump {newest.key} is older than {MAX_NEWEST_AGE_HOURS} hours")
@@ -279,13 +307,13 @@ def unrecognised_keys(objects: Iterable[StoredObject]) -> list[str]:
     """Keys an expiry rule would delete that are neither a dump nor a kept copy.
 
     The planner keeps copies only of ``db/arxii-<ts>.sql.gz``. Anything else
-    under ``db/`` or ``weekly/`` (a hand-made dump, a subfolder) has no kept
+    under ``db/``, ``recent/`` or ``weekly/`` (a hand-made dump, a subfolder) has no kept
     copy, and the lifecycle rule would delete it all the same.
     """
     found = []
     for obj in objects:
-        if obj.key.startswith(DAILY_PREFIX):
-            rest = obj.key[len(DAILY_PREFIX) :]
+        if obj.key.startswith((DAILY_PREFIX, RECENT_PREFIX)):
+            _, _, rest = obj.key.partition("/")
             if "/" in rest or dump_time(rest) is None:
                 found.append(obj.key)
         elif obj.key.startswith(WEEKLY_PREFIX):
@@ -347,7 +375,7 @@ def _rule_prefix(rule: dict) -> str:
 
 
 def lifecycle_problems(rules: list[dict]) -> list[str]:
-    """Rules that delete or move objects outside db/ and weekly/."""
+    """Rules that delete or move objects outside db/, recent/ and weekly/."""
     problems = []
     for rule in rules:
         deletes = any(
@@ -363,7 +391,7 @@ def lifecycle_problems(rules: list[dict]) -> list[str]:
         if deletes and prefix not in EXPIRING_PREFIXES:
             problems.append(
                 f"lifecycle rule {rule.get('ID', '?')!r} deletes or moves objects under "
-                f"{prefix!r}, which is not db/ or weekly/"
+                f"{prefix!r}, which is not db/, recent/ or weekly/"
             )
     return problems
 
@@ -424,7 +452,7 @@ class Bucket:
 
     def list_all(self) -> list[StoredObject]:
         objects: list[StoredObject] = []
-        for prefix in (DAILY_PREFIX, WEEKLY_PREFIX, MONTHLY_PREFIX):
+        for prefix in (DAILY_PREFIX, RECENT_PREFIX, WEEKLY_PREFIX, MONTHLY_PREFIX):
             objects += self.list_prefix(prefix)
         return objects
 
@@ -523,7 +551,7 @@ def _report_monthly_test(
     """Read monthly copies back through gzip -t.
 
     A failure is remembered in ``state_dir`` and that copy is read again on
-    every later run until it passes, so one bad night cannot be followed by a
+    every later run until it passes, so one bad run cannot be followed by a
     clean "ok" while the bad copy is still in the bucket.
     """
     marker = Path(state_dir) / f"readback-failed-{bucket.bucket}" if state_dir else None
@@ -558,8 +586,14 @@ def _say_verdict(bucket_name: str, problems: list[str]) -> None:
         _say(f"{bucket_name}: every month and week is kept; {VERDICT_SAFE}")
 
 
+def run_place(args: argparse.Namespace) -> int:
+    """Print the prefix for the dump named ``--file``. Changes nothing."""
+    print(dump_prefix(_bucket_from_args(args).list_prefix(DAILY_PREFIX), args.file))
+    return 0
+
+
 def run_sync(args: argparse.Namespace) -> int:
-    """Nightly: make the missing copies, then check tonight's dump is kept."""
+    """After each dump: make the missing copies, then check the newest dump is kept."""
     _say(RUN_START)
     bucket = _bucket_from_args(args)
     now = datetime.now(UTC)
@@ -581,12 +615,12 @@ def run_sync(args: argparse.Namespace) -> int:
     problems += _report_monthly_test(
         bucket, after, now, always=bool(the_plan.copies), state_dir=args.state_dir
     )
-    # A rule that deletes outside db/ and weekly/ fails the run, so the
+    # A rule that deletes outside db/, recent/ and weekly/ fails the run, so the
     # retention stamp goes stale and the heartbeat alerts.
     problems += _report_rules(bucket)
     for problem in problems:
         _say(f"PROBLEM: {problem}")
-    # The same verdict the check command gives, logged every night, so the R2
+    # The same verdict the check command gives, logged on every run, so the R2
     # bucket can be judged from this job's journal without an R2 read key.
     verdict = list(dict.fromkeys(problems + switch_on_problems(after, now)))
     _say_verdict(args.bucket, verdict)
@@ -604,7 +638,11 @@ def run_check(args: argparse.Namespace) -> int:
     monthly = sorted((o for o in objects if o.key.startswith(MONTHLY_PREFIX)), key=lambda o: o.key)
     weekly = [o for o in objects if o.key.startswith(WEEKLY_PREFIX)]
     daily = [o for o in objects if o.key.startswith(DAILY_PREFIX)]
-    _say(f"bucket {args.bucket}: {len(daily)} daily, {len(weekly)} weekly, {len(monthly)} monthly")
+    recent = [o for o in objects if o.key.startswith(RECENT_PREFIX)]
+    _say(
+        f"bucket {args.bucket}: {len(daily)} daily, {len(recent)} recent, "
+        f"{len(weekly)} weekly, {len(monthly)} monthly"
+    )
     for obj in monthly:
         _say(f"  {obj.key} {obj.size} bytes")
     problems = switch_on_problems(objects, now)
@@ -616,7 +654,7 @@ def run_check(args: argparse.Namespace) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=(SYNC_COMMAND, CHECK_COMMAND))
+    parser.add_argument("command", choices=(SYNC_COMMAND, CHECK_COMMAND, PLACE_COMMAND))
     parser.add_argument("--endpoint", required=True)
     parser.add_argument("--bucket", required=True)
     parser.add_argument("--region", default=None)
@@ -625,16 +663,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--state-dir",
         default=None,
-        help="where sync remembers a failed read-back between nights",
+        help="where sync remembers a failed read-back between runs",
     )
+    parser.add_argument("--file", default=None, help="place: the new dump's file name")
     args = parser.parse_args(argv)
+    if args.command == PLACE_COMMAND and not args.file:
+        parser.error("place needs --file")
     try:
+        if args.command == PLACE_COMMAND:
+            return run_place(args)
         if args.command == SYNC_COMMAND:
             return run_sync(args)
         return run_check(args)
     except RuntimeError as exc:
         # Printed with the prefix, so the journal reader sees the failure
-        # rather than an older night's verdict.
+        # rather than an older run's verdict.
         _say(f"FAILED: {exc}")
         _say(f"{args.bucket}: {VERDICT_NOT_SAFE}")
         return 1

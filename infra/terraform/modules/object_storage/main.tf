@@ -1,7 +1,8 @@
 # PRIMARY backups bucket (Linode). Versioning IS implemented — the backstop
 # against accidental overwrite/delete via the on-box writer key. For db/ and
 # weekly/ that backstop lasts 30 days once retention is on (#3152): an old
-# version is deleted 30 days after it stops being current. monthly/ has no
+# version is deleted 30 days after it stops being current (1 day for recent/,
+# whose day already has a dump in db/). monthly/ has no
 # rule, so its old versions are kept forever. prevent_destroy: this IS the
 # plan's stateful set.
 #
@@ -42,7 +43,7 @@ resource "linode_object_storage_bucket" "backups" {
       }
 
       noncurrent_version_expiration {
-        days = var.retention_noncurrent_days
+        days = coalesce(lifecycle_rule.value.noncurrent_days, var.retention_noncurrent_days)
       }
     }
   }

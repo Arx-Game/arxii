@@ -95,7 +95,7 @@ variable "resend_records" {
 variable "backup_retention_expiry_enabled" {
   type        = bool
   default     = false
-  description = "Apply the db/ and weekly/ expiry rules to the Linode backups bucket."
+  description = "Apply the db/, recent/ and weekly/ expiry rules to the Linode backups bucket."
 }
 
 variable "backup_retention_r2_enabled" {

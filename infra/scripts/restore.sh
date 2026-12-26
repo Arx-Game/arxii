@@ -41,9 +41,10 @@ usage() {
 Usage: restore.sh --i-understand-this-overwrites [--source linode|r2] [--key KEY]
   --i-understand-this-overwrites   REQUIRED — restoring OVERWRITES live data.
   --source linode|r2               Which 3-2-1 copy (default: linode primary).
-  --key KEY                        Restore this object instead of the newest db/
-                                   dump: db/, weekly/<GGGG-Www>/ or
-                                   monthly/<YYYY-MM>/ + arxii-<ts>.sql.gz (#3152).
+  --key KEY                        Restore this object instead of the newest dump
+                                   (db/ or recent/): db/, recent/,
+                                   weekly/<GGGG-Www>/ or monthly/<YYYY-MM>/ +
+                                   arxii-<ts>.sql.gz (#3152, #2236).
   --version-id ID                  With --key on the linode source: restore this
                                    old version of the key (a dump that expiry or
                                    a delete hid behind a delete marker). Read-only.
@@ -71,8 +72,8 @@ done
   || fail "--source must be 'linode' or 'r2' (got: ${SOURCE})"
 # A named key is checked here, before anything is stopped or dropped.
 if [[ -n "${KEY}" ]]; then
-  [[ "${KEY}" =~ ^(db/|weekly/[0-9]{4}-W[0-9]{2}/|monthly/[0-9]{4}-[0-9]{2}/)arxii-[0-9]{8}T[0-9]{6}Z\.sql\.gz$ ]] \
-    || fail "--key '${KEY}' is not a dump key (db/, weekly/<GGGG-Www>/ or monthly/<YYYY-MM>/ + arxii-<ts>.sql.gz)"
+  [[ "${KEY}" =~ ^(db/|recent/|weekly/[0-9]{4}-W[0-9]{2}/|monthly/[0-9]{4}-[0-9]{2}/)arxii-[0-9]{8}T[0-9]{6}Z\.sql\.gz$ ]] \
+    || fail "--key '${KEY}' is not a dump key (db/, recent/, weekly/<GGGG-Www>/ or monthly/<YYYY-MM>/ + arxii-<ts>.sql.gz)"
 fi
 if [[ -n "${VERSION_ID}" ]]; then
   [[ -n "${KEY}" ]] || fail "--version-id needs --key"
@@ -132,12 +133,23 @@ fi
 if [[ -n "${KEY}" ]]; then
   object_key="${KEY}"
 else
-  # Latest dump under db/ (lexicographic = chronological: arxii-<UTC ts>.sql.gz)
-  latest="$(AWS_ACCESS_KEY_ID="${ak}" AWS_SECRET_ACCESS_KEY="${sk}" \
-    aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "${ep}" --region "${region}" \
-    s3 ls "s3://${bucket}/db/" | awk '{print $4}' | sort | tail -1)"
-  [[ -n "${latest}" ]] || fail "no backup object found in s3://${bucket}/db/ (name an older copy with --key)"
-  object_key="db/${latest}"
+  # The newest dump is under db/ (the first of a day) or recent/ (a later one,
+  # #2236). Both are listed before anything is chosen, and a listing that fails
+  # stops here: it must not quietly restore an older dump. An empty prefix is
+  # not a failure. The newest is the highest file name, arxii-<UTC ts>.sql.gz.
+  keys=""
+  for prefix in db/ recent/; do
+    listed="$(AWS_ACCESS_KEY_ID="${ak}" AWS_SECRET_ACCESS_KEY="${sk}" \
+      aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "${ep}" --region "${region}" \
+      s3api list-objects-v2 --bucket "${bucket}" --prefix "${prefix}arxii-" \
+      --query 'Contents[].[Key]' --output text)" \
+      || fail "could not list s3://${bucket}/${prefix}; nothing was dropped"
+    keys+="${listed}"$'\n'
+  done
+  object_key="$(awk -F/ 'NF == 2 && $2 ~ /^arxii-[0-9]+T[0-9]+Z\.sql\.gz$/ {print $2, $0}' <<<"${keys}" \
+    | sort | tail -1 | cut -d' ' -f2)"
+  [[ -n "${object_key}" ]] \
+    || fail "no backup object found under db/ or recent/ in s3://${bucket}/ (name an older copy with --key)"
 fi
 if [[ -n "${VERSION_ID}" ]]; then
   log "restoring object: ${object_key} (version ${VERSION_ID})"
