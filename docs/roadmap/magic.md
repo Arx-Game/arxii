@@ -988,7 +988,7 @@ Audere into the moment a character's magic reaches powers otherwise out of reach
   ultimates - `UltimateRevealDialog`/`UltimateRevealGate`, the telnet `ultimate`
   reveal handler (snapshot-guarded against a stale listing), and `SpellbookTab`.
 - Full record: `docs/systems/magic.md`'s "Ultimates" section;
-  `docs/systems/INDEX.md`'s Magic and Vitals sections;
+  `docs/systems/INDEX.md`'s Magic section; `docs/systems/vitals.md`;
   `docs/architecture/runtime-modifiers-audere.md`'s "Ultimate Reveal During Audere"
   and "Certain Death Deferral" sections; ADR-4098.
 

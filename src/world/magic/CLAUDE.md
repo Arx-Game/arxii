@@ -464,7 +464,7 @@ matrix table; the summary:
 - **Deferral matrix** (why a success level isn't always known immediately): resolved
   inline → full hooks now; hostile → seeds/feeds combat, flourish only, suggestion
   deferred to combat round resolution (`from_entrance` marker, see
-  `docs/systems/INDEX.md`'s Combat section); PENDING consent/risk-gated →
+  `docs/systems/combat.md`, "How a fight starts"); PENDING consent/risk-gated →
   `SceneActionRequest.originated_as_entrance` defers all hooks to
   `resolve_accepted_cast`; soulfray gate unconfirmed → a `PendingCast` carrying an
   `"entrance"` marker re-dispatches through the `"entrance"` REGISTRY action (not
