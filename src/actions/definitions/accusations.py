@@ -124,11 +124,11 @@ class MintAccusationAction(Action):
 
         content = (kwargs.get("content") or "").strip()
         if not content:
-            return _ActionResult(success=False, message="Accuse them of what? (say the claim)")
+            return _ActionResult(success=False, message="Say what you accuse them of.")
 
         framer_sheet = actor.character_sheet  # type: ignore[attr-defined] — typeclass property
         if framer_sheet is None:
-            return _ActionResult(success=False, message="You have no character identity.")
+            return _ActionResult(success=False, message="You need a character to do that.")
 
         person = kwargs.get("target")
         if not isinstance(person, PersonInput):
@@ -142,8 +142,8 @@ class MintAccusationAction(Action):
             return _ActionResult(
                 success=False,
                 message=(
-                    f"{target_persona.name} has not opened themselves to being antagonised. "
-                    "You can't manufacture a scandal against them."
+                    f"{target_persona.name} has not agreed to be antagonised. "
+                    "You cannot make up a scandal about them."
                 ),
             )
 
@@ -161,7 +161,7 @@ class MintAccusationAction(Action):
 
         return _ActionResult(
             success=True,
-            message=f"You mint a scandal against {target_persona.name}. Now to make it stick.",
+            message=f"You make up a scandal about {target_persona.name}.",
             data={"secret_id": secret.pk},
         )
 
@@ -209,11 +209,11 @@ class FileCriminalAccusationAction(Action):
             return _ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
         content = (crime.second or "").strip()
         if not content:
-            return _ActionResult(success=False, message="Accuse them of what? (say the claim)")
+            return _ActionResult(success=False, message="Say what you accuse them of.")
 
         framer_sheet = actor.character_sheet  # type: ignore[attr-defined] — typeclass property
         if framer_sheet is None:
-            return _ActionResult(success=False, message="You have no character identity.")
+            return _ActionResult(success=False, message="You need a character to do that.")
         target_persona = person.persona
         if not accusation_permitted(
             framer_sheet=framer_sheet, target_sheet=target_persona.character_sheet
@@ -221,8 +221,8 @@ class FileCriminalAccusationAction(Action):
             return _ActionResult(
                 success=False,
                 message=(
-                    f"{target_persona.name} has not opened themselves to being antagonised. "
-                    "You can't manufacture a scandal against them."
+                    f"{target_persona.name} has not agreed to be antagonised. "
+                    "You cannot make up a scandal about them."
                 ),
             )
         return _file_accusation_crime(
@@ -275,7 +275,7 @@ def _file_accusation_crime(  # noqa: PLR0913
         success=True,
         message=(
             f"You accuse {target_persona.name} of {crime_kind}. Where that's a crime, "
-            "the law will start to look their way, until someone disproves it."
+            "the law will suspect them until someone disproves it."
         ),
         data={"secret_id": secret.pk},
     )
@@ -320,7 +320,9 @@ class SmearAction(Action):
 
         content = (kwargs.get("content") or "").strip()
         if not content:
-            return _ActionResult(success=False, message="Smear them with what? (say the claim)")
+            return _ActionResult(
+                success=False, message="Write the rumor you want to spread about them."
+            )
         person = kwargs.get("target")
         if not isinstance(person, PersonInput):
             return _ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
@@ -479,7 +481,7 @@ class ListRefutableAccusationsAction(Action):
         secrets = refutable_secrets(actor)
         if not secrets:
             return _ActionResult(
-                success=True, message="You hold no manufactured scandals worth disputing."
+                success=True, message="You know of no made-up scandals that you can refute."
             )
         lines = ["|wScandals you could refute:|n"]
         lines += [f"  {index}. {secret.content}" for index, secret in enumerate(secrets, 1)]
@@ -507,7 +509,9 @@ class ListDenounceableFramesAction(Action):
 
         secrets = denounceable_secrets(actor)
         if not secrets:
-            return _ActionResult(success=True, message="You have no proven frame-ups.")
+            return _ActionResult(
+                success=True, message="You have no proof that anyone made up a scandal."
+            )
         lines = ["|wFramers you could denounce:|n"]
         lines += [f"  {index}. {secret.content}" for index, secret in enumerate(secrets, 1)]
         lines.append("Use |waccuse/denounce <#>|n at a social hub to name them.")

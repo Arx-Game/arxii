@@ -54,7 +54,7 @@ def _parse_reply_target(kwargs: dict[str, Any]) -> tuple[ReplyTarget | None, Act
     except InteractionThreadError:
         return None, ActionResult(
             success=False,
-            message="Cannot reply to that interaction.",
+            message="You cannot reply to that.",
         )
 
 
@@ -554,7 +554,7 @@ def _record_say_submission(  # noqa: PLR0913
     )
     if result.conflict:
         return ActionResult(
-            success=False, message="This request id was already used for different text."
+            success=False, message="This request was already used for different text."
         )
     return None
 
@@ -665,7 +665,7 @@ def _record_pose_submission(  # noqa: PLR0913
     )
     if result.conflict:
         return ActionResult(
-            success=False, message="This request id was already used for different text."
+            success=False, message="This request was already used for different text."
         )
     if not result.replayed and after_first_acceptance is not None:
         after_first_acceptance(result.interaction)
@@ -1548,7 +1548,7 @@ class PemitAction(Action):
 
         receiver_personas = _characters_to_active_personas(receivers)
         if receiver_personas is None:
-            return ActionResult(success=False, message="No valid receivers found.")
+            return ActionResult(success=False, message="Name someone who can receive it.")
 
         sdm = context.scene_data if context else SceneDataManager()
 
@@ -1702,7 +1702,7 @@ class WhisperAction(Action):
             )
             if result.conflict:
                 return ActionResult(
-                    success=False, message="This request id was already used for different text."
+                    success=False, message="This request was already used for different text."
                 )
         else:
             # Recorded before anyone hears it: a refused whisper (a block, an IC mute) must not

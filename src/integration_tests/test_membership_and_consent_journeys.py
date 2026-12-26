@@ -342,7 +342,7 @@ class KeepingHandsOffHerBody(JourneyCase):
             allow_social_actions="maybe",
         )
         self.assertFalse(result.detail.success)
-        self.assertEqual(result.detail.message, "allow_social_actions must be a boolean.")
+        self.assertEqual(result.detail.message, "Say whether social actions are on or off.")
         self.assertIn(
             "'Hobb' not found.",
             self.telnet(self.ysmay, "consent whitelist remove Hobb from body-handling"),

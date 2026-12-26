@@ -414,7 +414,7 @@ class KeepingACompanion(JourneyCase):
                 text="Skree screams.",
                 client_request_id=request_id,
             ).message,
-            "This request id was already used for different text.",
+            "This request was already used for different text.",
         )
         self.thread.level = 20
         self.thread.save(update_fields=["level"])
@@ -425,7 +425,7 @@ class KeepingACompanion(JourneyCase):
             emote(
                 self.ysmay, companion_id=pell.pk, text=line, client_request_id=request_id
             ).message,
-            "This request id was already used for different text.",
+            "This request was already used for different text.",
         )
         self.assertEqual(Interaction.objects.filter(mode="pose").count(), 1)
         emote(self.ysmay, companion_id=skree.pk, text="Skree preens.")
@@ -570,7 +570,7 @@ class TakingAnotherShape(JourneyCase):
     def test_two_selves_of_one_name_are_told_apart(self) -> None:
         AlternateSelfFactory(character=self.sheet, display_name="The Beast")
         told = self.telnet(self.ysmay, "form shift the beast")
-        self.assertIn("More than one match for 'the beast' (please narrow target):", told)
+        self.assertIn("More than one match for 'the beast' (name the target more exactly):", told)
         # Numbered oldest first: the Beast she began with, then the one added here.
         self.assertIn("1-the Beast", told)
         self.assertIn("2-The Beast", told)

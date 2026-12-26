@@ -711,7 +711,7 @@ def _numbered_list(shape: Shape, typed: str, matches: list[Any]) -> str:
     typed name finds, so the numbers read 1 to N whatever the rows are called. Each row prints
     its own label, the name a player types for it.
     """
-    lines = [f"More than one match for '{typed}' (please narrow target):"]
+    lines = [f"More than one match for '{typed}' (name the target more exactly):"]
     lines.extend(f" {number}-{shape.label(match)}" for number, match in enumerate(matches, 1))
     return "\n".join(lines)
 

@@ -137,7 +137,7 @@ def _worked_in_message(name: str, item_instance: ItemInstance, result: Any) -> s
     """What the crafter is told after a facet or style attempt (#3657 tranche 14: the
     actions had answered with data alone, so telnet said nothing either way)."""
     if not result.attached:
-        return f"The work fails; {name} does not take."
+        return f"The work fails and {name} does not take."
     tier = result.quality_tier.name if result.quality_tier is not None else "unrated"
     return f"You work {name} into {item_instance.display_name} ({tier} quality)."
 
@@ -248,7 +248,9 @@ class CutGemAction(Action):
             message = f"The stone shatters! You lose {result.worth_lost} coppers of worth."
         else:
             grade_label = result.new_cut_grade.label if result.new_cut_grade else "cut"
-            message = f"The cut improves to {grade_label}, now worth {result.worth} coppers."
+            message = (
+                f"The cut improves to {grade_label}. The stone is now worth {result.worth} coppers."
+            )
         return ActionResult(success=True, message=message, data={"result": result})
 
 
@@ -427,7 +429,7 @@ class CreateItemAction(Action):
             tier = result.quality_tier.name if result.quality_tier is not None else "unrated"
             message = f"You craft {result.item_instance.display_name} ({tier} quality)."
         else:
-            message = "The work fails; nothing is made."
+            message = "The work fails and nothing is made."
         return ActionResult(success=True, message=message, data={"result": result})
 
 
