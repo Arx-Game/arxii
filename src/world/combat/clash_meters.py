@@ -43,16 +43,12 @@ def lock_round(clash: Clash, number: int) -> None:
     """Serialize on native owner first, then context. Reject stale inputs before spending."""
     from world.areas.positioning.models import Rampart  # noqa: PLC0415
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
 
     if clash.grip_id:
         grip = (
             ConditionInstance.objects.select_for_update()
-            .filter(
-                pk=clash.grip_id,
-                resolved_at__isnull=True,
-                is_suppressed=False,
-                awaiting_consent=False,
-            )
+            .filter(in_force_q(), pk=clash.grip_id, awaiting_consent=False)
             .first()
         )
         if grip is None:
@@ -144,18 +140,18 @@ def landed_grip(
     target: ObjectDB, source: ObjectDB, template: ConditionTemplate
 ) -> ConditionInstance | None:
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
 
     if not target or not source:
         return None
     return (
         ConditionInstance.objects.select_for_update()
         .filter(
+            in_force_q(),
             target=target,
             source_character=source,
             condition=template,
-            resolved_at__isnull=True,
             awaiting_consent=False,
-            is_suppressed=False,
         )
         .exclude(lock_contexts__status=ClashStatus.ACTIVE)
         .first()

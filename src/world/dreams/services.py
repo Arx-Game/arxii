@@ -12,10 +12,12 @@ if TYPE_CHECKING:
 
 
 def get_dream_space(*, room: ObjectDB) -> ObjectDB | None:  # noqa: OBJECTDB_PARAM
-    """Return the dream room for a physical waking room.
+    """Return the dream room perceived from ``room``.
 
-    Returns the DreamReflection's dream_room if one exists and is active;
-    falls back to the liminal dream room (#2287) if not.
+    A room of the dream itself (a reflection's dream room or deeper dream, where
+    ``descend`` and ``ascend`` put a dreamer) is perceived as it is. A waking room
+    gives its DreamReflection's dream_room if one exists and is active, and the
+    liminal dream room (#2287) if not.
 
     Returns an **ObjectDB** deliberately, even though `DreamReflection.dream_room`
     is a RoomProfile since #2608: three of the four callers (`look` perception,
@@ -25,17 +27,23 @@ def get_dream_space(*, room: ObjectDB) -> ObjectDB | None:  # noqa: OBJECTDB_PAR
     back the profile would push a `.objectdb` hop onto the majority.
 
     Args:
-        room: An ObjectDB room instance (the physical waking room) — the
-            caller almost always holds ``character.location``.
+        room: An ObjectDB room instance — the caller almost always holds
+            ``character.location``.
 
     Returns:
         The ObjectDB dream room to perceive, or None on an unseeded database.
     """
+    from django.db.models import Q  # noqa: PLC0415
+
     from world.dreams.models import DreamReflection  # noqa: PLC0415
 
     reflection = DreamReflection.objects.for_waking_room(room)
     if reflection is not None:
         return reflection.dream_room.objectdb
+    if DreamReflection.objects.filter(
+        Q(dream_room_id=room.pk) | Q(descent_target_id=room.pk), is_active=True
+    ).exists():
+        return room
     from world.vitals.services import get_dream_room  # noqa: PLC0415
 
     return get_dream_room()
@@ -108,7 +116,8 @@ def co_dreamers_for(sheet: CharacterSheet) -> list[CharacterSheet]:
     (#3003 finding 3) — two characters asleep in the same physical room share
     a dreamspace automatically, no dreamwalk needed (see ``DreamwalkAction``'s
     docstring and ``docs/systems/dreams.md``). That same-room membership is
-    only well-defined when the room has a real ``DreamReflection``: the
+    only well-defined when the room has a real ``DreamReflection`` or is itself
+    the dream room perceived: the
     liminal placeholder fallback (``ensure_dream_room``) is shared by every
     unreflected sleeper in the game, so "same dreamspace" there would be
     unbounded — this is the real constraint the anchor/presence-only query
@@ -127,7 +136,9 @@ def co_dreamers_for(sheet: CharacterSheet) -> list[CharacterSheet]:
     filters = Q(pk=anchor.pk) | Q(dreamwalk_presence__host=anchor)
 
     anchor_location = _character_location(anchor)
-    if anchor_location is not None and DreamReflection.objects.for_waking_room(anchor_location):
+    if anchor_location is not None and (
+        target.pk == anchor_location.pk or DreamReflection.objects.for_waking_room(anchor_location)
+    ):
         filters |= Q(character__db_location_id=anchor_location.pk)
 
     candidates = CharacterSheet.objects.filter(filters).exclude(pk=sheet.pk)

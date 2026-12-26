@@ -148,12 +148,12 @@ def _drain_participant_upkeep(
     than lapsing, while its payer can act (#5664). What lapses joins ``lapsed``.
     """
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
 
     char = part.character_sheet.character
     instances = ConditionInstance.objects.filter(
+        in_force_q(),
         target=char,
-        is_suppressed=False,
-        resolved_at__isnull=True,
         condition__upkeep_anima_per_round__gt=0,
     ).select_related("condition")
     remaining = anima.current
