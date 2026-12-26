@@ -189,7 +189,7 @@ cache mid-deserialization.
 - **Silent skips now have a gate (#2501):** `tools/build_content_fixtures.py --load
   --strict` exits 7 when a skip isn't covered by `fixtures/KNOWN_DRIFT.txt`, and a
   per-source health report always prints after the load summary — see
-  `docs/systems/INDEX.md`'s "Strict-mode health gate" entry.
+  `docs/systems/content-authoring.md`.
 
 **Grid bundles follow the same upsert discipline, sequenced after content
 fixtures (#2436/#2448):** `core_management.grid_import.load_grid_bundles()`
@@ -199,7 +199,7 @@ room by natural key before the grid bundle that creates it has loaded, the
 combined driver `core_management.content_fixtures.load_world_content()` loads
 content fixtures first with an unresolved-natural-key FK **deferred** (not
 fatal), then the grid bundles, then retries the deferred entries — see
-`docs/systems/INDEX.md`'s "Grid content export/import" entry and ADR-0140.
+`docs/systems/content-authoring.md` and ADR-0140.
 **M2M fields ride the same upsert discipline (#2486):** `load_entries` pops any
 many-to-many field values (e.g. a grant row's `starter_techniques`) off a fixture
 object and resolves each natural-key item to a real instance BEFORE the

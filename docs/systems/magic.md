@@ -1958,8 +1958,8 @@ magic checks at all is an open design question (#1363).
 
 The DE (damage-equivalent) pricing pipeline (`world/magic/services/technique_power_eval.py` and
 its standalone siblings `condition_power_eval.py`/`capability_power_eval.py`, sharing the
-row/technique-independent formula core in `de_valuation.py`, #3390, ADR-0239; see INDEX.md's
-"Game Tuning & Game Ops Dashboards" for the full evaluator writeup) prices a
+row/technique-independent formula core in `de_valuation.py`, #3390, ADR-0239; see
+[tuning.md](tuning.md) for the evaluator) prices a
 `ConditionModifierEffect` as a bonus on the 1-100 combat roll. A language-comprehension bonus
 (a `ModifierTarget` whose `target_trait.trait_type` is `LANGUAGE`) is not that, so it is excluded
 rather than mispriced:
@@ -7532,8 +7532,8 @@ The full magic catalog is lore-repo-authorable content, not admin-only data: `Af
 `PathGiftGrant`, `TraditionGiftGrant`, plus `species.SpeciesGiftGrant` — all listed in
 `CONTENT_MODELS`
 (`core_management/content_export.py`) and exported/imported by the shared
-`content_export.py`/`content_fixtures.py` pipeline (see `docs/systems/INDEX.md`'s
-"Content-repo load" entry for the driver). Every model's natural key is its
+`content_export.py`/`content_fixtures.py` pipeline (see
+[content-authoring.md](content-authoring.md) for the driver). Every model's natural key is its
 `NaturalKeyConfig.fields`: `Technique` is keyed `(gift, name)` (the `unique_technique_gift_name`
 `UniqueConstraint` backs it — authoring a second technique with the same name under the
 same gift raises `DuplicateTechniqueName`, a clean 400, not an `IntegrityError`); the grant

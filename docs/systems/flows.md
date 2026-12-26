@@ -162,6 +162,15 @@ The "Location" column is the room passed to `emit_event`. Dispatch walks that ro
 
 `character_incapacitated` and `character_killed` fire only when the combat service detects `knockout_eligible` / `death_eligible` on the participant (or when `force_death=True` is passed). They are not raw "HP <= 0" emissions.
 
+### Where events are emitted
+
+Services emit their own events: combat (damage, attack, incapacitation, death), conditions
+(apply, stage change, remove) and magic (cast and affected). Character typeclass hooks emit the
+attack and move events. The examine events are the exception: the action layer emits them
+(`actions.definitions.examine_extras`, used by `LookAction`), not a typeclass hook (ADR-0213).
+`GlanceAction` emits `examine_pre` alone, so a trigger that cancels examination stops a glance
+too.
+
 ---
 
 ## Flow Action Steps
@@ -195,7 +204,8 @@ These can be added later without breaking existing trigger content.
 | `FlowStepDefinition` | One step of a flow (set/eval/call/emit/cancel/modify/prompt) | `flow`, `parent`, `action`, `variable_name`, `parameters` (JSON) |
 | `FlowStack` | Per-execution recursion-capped stack | `owner`, `originating_event`, `depth`, `cap` |
 
-All three reactive-layer definition models (`FlowDefinition`, `FlowStepDefinition`, `TriggerDefinition`) carry `NaturalKeyMixin` and are in `CONTENT_MODELS` (#2663), so the lore repo can author the trigger→flow→step wiring as fixtures. Flow step parameters use name-based lookups (not raw PKs) for entity references, keeping fixtures identity-stable across environments.
+All three reactive-layer definition models (`FlowDefinition`, `FlowStepDefinition`, `TriggerDefinition`) carry `NaturalKeyMixin` and are in `CONTENT_MODELS` (#2663), so the lore repo can author the trigger→flow→step wiring as fixtures. Flow step parameters use name-based lookups (not raw PKs) for entity references, keeping fixtures identity-stable across environments. Real content ships as content-repo fixtures; the `ensure_*` seeds in
+`world/magic/effect_palette_content.py` are test and end-to-end fixtures only.
 
 ### Reactive
 
