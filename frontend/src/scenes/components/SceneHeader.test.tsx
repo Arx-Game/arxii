@@ -41,8 +41,6 @@ vi.mock('../actionQueries', () => ({
   useAvailableActionsQuery: () => mockUseAvailableActionsQuery(),
 }));
 
-// Only the fields SceneHeader actually reads are filled in — cast covers the
-// rest of SceneDetail's shape, which this test doesn't exercise.
 const SCENE = makeSceneDetail({ id: 9 });
 
 function renderWrapped(scene: SceneDetail = SCENE) {
