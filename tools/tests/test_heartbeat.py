@@ -1,7 +1,7 @@
 """The server's heartbeat reports every problem it finds in one alert (#2236).
 
 The real templates are rendered and run. ``df``, ``systemctl`` and ``curl`` are
-stand-ins on ``PATH``; the two absolute paths the script uses are pointed into the
+stand-ins on ``PATH``; the absolute paths the script uses are pointed into the
 test's own folder. Jinja is not installed here, so ``render`` does the three forms
 these templates use and fails on any other.
 """
@@ -67,6 +67,7 @@ class Box:
             text = render((ROLE / f"templates/{name}.sh.j2").read_text(), variables)
             text = text.replace("/usr/local/sbin/arxii-alert", str(root / "arxii-alert"))
             text = text.replace("/etc/systemd/system", str(self.units))
+            text = text.replace("/run/arxii-disk-warned", str(root / "disk-warned"))
             self._program(root / name, text)
 
     @staticmethod
@@ -86,6 +87,8 @@ class Box:
         header = "Filesystem 1024-blocks Used Available Capacity Mounted-on\n"
         (self.root / "space").write_text(header + "".join(f"{d}\n" for d in disks))
         (self.root / "inodes").write_text(header + f"/dev/sda 500 1 499 {inodes_percent}% /\n")
+        for sent in self.root.glob("curl.*"):
+            sent.unlink()
         subprocess.run(
             ["bash", str(self.root / "arxii-heartbeat")],
             env={
@@ -149,6 +152,31 @@ def test_a_check_that_errors_does_not_lose_what_was_already_found(box: Box):
     sent = message(box.beat(disk(ROOT_DISK, 80)))
 
     assert sent.startswith("disk / is 80% full")
+    assert "a heartbeat check stopped with an error" in sent
+
+
+def test_a_disk_warning_is_posted_once_a_day_and_the_check_recovers_between(box: Box):
+    """Regression for a lasting disk warning keeping the check down, hiding a dead server."""
+    full = disk(ROOT_DISK, 80)
+    healthy = [["-fsS", "-m", "10", URL]]
+
+    assert message(box.beat(full)).startswith("disk /")
+    assert box.beat(full) == healthy
+
+    yesterday = time.time() - 25 * 3600
+    os.utime(box.root / "disk-warned", (yesterday, yesterday))
+    assert message(box.beat(full)).startswith("disk /")
+
+
+def test_another_problem_takes_the_disk_warning_with_it_the_same_day(box: Box):
+    full = disk(ROOT_DISK, 80)
+    box.beat(full)
+    box.backup(age_hours=1000)
+
+    sent = message(box.beat(full))
+
+    assert "disk / is 80% full" in sent
+    assert "backups not succeeding" in sent
 
 
 def test_disks_that_cannot_be_read_are_an_alert(box: Box):

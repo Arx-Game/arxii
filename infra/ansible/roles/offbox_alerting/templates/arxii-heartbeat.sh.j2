@@ -5,7 +5,9 @@
 # adds what it found to `problems`, and they are posted as ONE alert via the
 # shared arxii-alert helper (also installed by this role, before this script —
 # see tasks/main.yml). No check ends the run, so a problem that lasts for days
-# (a filling disk) never hides another one. Only
+# (a filling disk) never hides another one. A disk warning lasts for days, and
+# while the outside check is down it cannot report a dead server, so disk
+# warnings alone are posted once a day and the other runs ping healthy. Only
 # the final healthy ping at the bottom (a different endpoint, no "/fail"
 # suffix) stays as its own direct curl.
 set -euo pipefail
@@ -16,7 +18,21 @@ base="${OFFBOX_ALERT_TOKEN}"   # full base ping URL incl. the check id
 # Sent from an EXIT trap: a later check that errors under `set -e` must not
 # lose what the earlier ones already found.
 problems=()
+disk_problems=()
+disk_due=""
+disk_stamp="/run/arxii-disk-warned"   # when the disk warning was last posted
 send_problems() {
+  local status=$?
+  if [ "${status}" -ne 0 ]; then
+    problems+=("a heartbeat check stopped with an error, so the checks after it did not run (journalctl -u arxii-heartbeat)")
+  fi
+  # Disk warnings go along with any other alert, and otherwise when due.
+  if [ -n "${disk_due}" ] || [ "${{ '{#' }}problems[@]}" -gt 0 ]; then
+    if [ "${{ '{#' }}disk_problems[@]}" -gt 0 ]; then
+      problems=("${disk_problems[@]}" "${problems[@]}")
+      touch "${disk_stamp}" || true
+    fi
+  fi
   if [ "${{ '{#' }}problems[@]}" -gt 0 ]; then
     local IFS=$'\n'
     /usr/local/sbin/arxii-alert "${problems[*]}"
@@ -36,10 +52,15 @@ if disk_space="$(df -P -k -t ext4 -t xfs)" && disk_inodes="$(df -P -i -t ext4 -t
       printf "disk %s has used %s of its inodes, %s free\n", $6, $5, $4 }' <<<"${disk_inodes}"
   )"
   if [ -n "${full_disks}" ]; then
-    problems+=("${full_disks}")
+    disk_problems+=("${full_disks}")
   fi
 else
-  problems+=("could not read how full the disks are")
+  disk_problems+=("could not read how full the disks are")
+fi
+if [ "${{ '{#' }}disk_problems[@]}" -eq 0 ]; then
+  rm -f "${disk_stamp}"   # so the next warning is posted at once
+elif [ -z "$(find "${disk_stamp}" -mmin -1440 2>/dev/null)" ]; then
+  disk_due=1
 fi
 
 # Failed backup/offsite units: these also carry their own OnFailure=
@@ -169,8 +190,8 @@ if [ -f "{{ offbox_cert_path }}" ]; then
 fi
 
 # Healthy: ping success (silence => the external service raises the alarm).
-# With a problem, stop here: the EXIT trap posts it to /fail instead.
-if [ "${{ '{#' }}problems[@]}" -gt 0 ]; then
+# With something to post, stop here: the EXIT trap posts it to /fail instead.
+if [ -n "${disk_due}" ] || [ "${{ '{#' }}problems[@]}" -gt 0 ]; then
   exit 0
 fi
 curl -fsS -m 10 "${base}" >/dev/null || true
