@@ -112,8 +112,8 @@ const openStores = new Set<(storageKey: string, draft: Draft) => void>();
 
 /**
  * Puts a draft in the store and in whatever composer is open on it. A letter that the server
- * answers after its form was reopened is put back or taken away this way: a plain
- * `writeStoredDraft` would be overwritten by the open form's next keystroke.
+ * takes after its form was reopened is put away like this: a plain `writeStoredDraft` would be
+ * overwritten by the open form's next keystroke.
  */
 export function replaceDraft(key: DraftKey, draft: Draft): void {
   writeStoredDraft(key, draft);

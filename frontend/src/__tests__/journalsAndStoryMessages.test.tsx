@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useBoardForOrgQuery } from '@/boards/queries';
+import { clearAccountPlayStorage } from '@/game/playStorage';
 import { AttentionBand } from '@/home/hall/AttentionBand';
 import { JournalRow } from '@/journals/components/JournalRow';
 import { JournalsPage } from '@/journals/pages/JournalsPage';
@@ -351,65 +352,67 @@ describe('an unsent letter', () => {
     expect(value(/^Message/)).toBe('');
   });
 
-  // Regression for a letter that was lost when its form closed.
-  // Regression for a sent letter that stood in the form again, ready to be sent a second time,
-  // when the page was opened before the server had answered.
-  it('is gone once it is sent, and comes back when the server refuses it', async () => {
+  /** Sends a letter to Bea, leaves the page and opens it again before the server answers. */
+  const sendLeaveAndOpenAgain = async () => {
     let answer: (response: unknown) => void = () => undefined;
-    serveLetters((_url, init) =>
-      init?.method === 'POST' ? new Promise((resolve) => (answer = resolve)) : undefined
+    serveLetters((url, init) =>
+      init?.method === 'POST' ? new Promise((resolve) => (answer = resolve)) : findPeople(url, init)
     );
-    const form = (
-      <ComposeMailForm
-        initialRecipientTenureId={5}
-        initialRecipientDisplay="Bea"
-        fixedSenderTenureId={6}
-      />
-    );
-    const sending = renderWithProviders(form);
+    const Page = () => {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          {open && <ComposeMailForm fixedSenderTenureId={6} />}
+          <button onClick={() => setOpen(!open)}>{open ? 'Leave' : 'Open'}</button>
+          <Toaster />
+        </>
+      );
+    };
+    renderWithProviders(<Page />);
+    await choose('Bea');
     await write('The quay', 'The cog is in.');
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-    sending.unmount();
+    await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    return (response: unknown) => answer(response);
+  };
+  const refusal = () => new Response('{"detail":"No."}', { status: 400 });
 
-    const reopened = renderWithProviders(form);
-    expect(value(/^Message/)).toBe('');
-    reopened.unmount();
+  // Regression for a letter that was lost when its form closed, for a sent letter that could be
+  // sent a second time when the page was opened before the server had answered, and for a refused
+  // letter that did not come back into a form opened meanwhile.
+  it('is locked while it is on its way, and is there to change once it is refused', async () => {
+    const answer = await sendLeaveAndOpenAgain();
+    expect(value(/^Search character/)).toBe('Bea');
+    expect(value(/^Message/)).toBe('The cog is in.');
+    expect(screen.getByPlaceholderText(/^Message/)).toHaveAttribute('readonly');
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
 
-    answer(new Response('{"detail":"No."}', { status: 400 }));
-    await waitFor(() => {
-      const again = renderWithProviders(form);
-      const text = value(/^Message/);
-      again.unmount();
-      expect(text).toBe('The cog is in.');
-    });
-  });
-
-  // Regression for a refused letter that the next key typed wrote over, because the form that
-  // had been opened again meanwhile did not show it.
-  it('comes back into a form that was opened again before the server refused it', async () => {
-    let answer: (response: unknown) => void = () => undefined;
-    serveLetters((_url, init) =>
-      init?.method === 'POST' ? new Promise((resolve) => (answer = resolve)) : undefined
-    );
-    const form = (
-      <ComposeMailForm
-        initialRecipientTenureId={5}
-        initialRecipientDisplay="Bea"
-        fixedSenderTenureId={6}
-      />
-    );
-    const sending = renderWithProviders(form);
-    await write('The quay', 'The cog is in.');
-    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-    sending.unmount();
-    renderWithProviders(form);
-    expect(value(/^Message/)).toBe('');
-
-    answer(new Response('{"detail":"No."}', { status: 400 }));
-    await waitFor(() => expect(value(/^Message/)).toBe('The cog is in.'));
+    answer(refusal());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
     await userEvent.type(screen.getByPlaceholderText(/^Message/), ' Today.');
     expect(value(/^Subject/)).toBe('The quay');
     expect(value(/^Message/)).toBe('The cog is in. Today.');
+  });
+
+  it('is gone from a form opened meanwhile once the server has taken it', async () => {
+    const answer = await sendLeaveAndOpenAgain();
+    answer({ id: 1 });
+    await waitFor(() => expect(value(/^Message/)).toBe(''));
+    await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(value(/^Search character/)).toBe('');
+    expect(value(/^Message/)).toBe('');
+  });
+
+  // Regression for a letter that was written back into the browser after its writer signed out.
+  it('stays out of the browser when it is refused after the player has signed out', async () => {
+    const answer = await sendLeaveAndOpenAgain();
+    await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    clearAccountPlayStorage();
+    answer(refusal());
+    await screen.findByText('No.');
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain('The cog is in.');
   });
 
   // Regression for a letter waiting for Cal that was blanked, and then written over, when the
