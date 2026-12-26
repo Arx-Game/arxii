@@ -309,7 +309,7 @@ class ARandomSceneFromTheWeb(_TheLanternAtSupper):
 
     def test_she_claims_a_name_once_she_has_met_them_and_only_once(self) -> None:
         self.refused(
-            self.ask(self.hobbs.pk, "claim"), "No shared RP evidence found for this claim."
+            self.ask(self.hobbs.pk, "claim"), "You have no recorded roleplay with that character."
         )
         self.refused(self.ask(99999, "claim"), "'99999' not found.")
         self.assertFalse(XPTransaction.objects.exists())

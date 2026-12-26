@@ -191,7 +191,7 @@ def _hop_text(event: OwnershipEvent) -> str:
     """PLACEHOLDER in-world prose for one revealed hop."""
     taker = event.to_persona_display.name if event.to_persona_display else "an unknown hand"
     kind = event.get_event_type_display().lower()
-    return f"The trail shows it was {kind} — it passed to {taker}."
+    return f"The trail shows it was {kind}. It passed to {taker}."
 
 
 def advance_trace(claim: ReclamationClaim, *, check_level: int | None = None) -> dict:
@@ -205,7 +205,9 @@ def advance_trace(claim: ReclamationClaim, *, check_level: int | None = None) ->
     now = timezone.now()
     if claim.trace_chilled_until and claim.trace_chilled_until > now:
         msg = f"claim {claim.pk} trace is chilled"
-        raise ReclamationError(msg, user_message="The trail has gone cold — give it time.")
+        raise ReclamationError(
+            msg, user_message="The trail has gone cold for now. Try again later."
+        )
     chain = _theft_chain(claim)
     if claim.trace_position >= len(chain):
         return {"complete": True, "holder_revealed": True}
@@ -325,7 +327,7 @@ def record_steal_back(claim: ReclamationClaim, taker_sheet: CharacterSheet) -> R
     if taker_sheet != claim.original_claimant_sheet:
         msg = f"sheet {taker_sheet.pk} lacks standing on claim {claim.pk}"
         raise ReclamationError(
-            msg, user_message="Taking that would be plain theft — it isn't yours to reclaim."
+            msg, user_message="It isn't yours to reclaim. Taking it would be theft."
         )
     _require_traced(claim)
     _return_item(claim, ClaimStatus.RECOVERED_TAKEN)

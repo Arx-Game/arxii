@@ -42,8 +42,8 @@ CHECK_IDEA = {
 }
 #: What a player reads when something breaks behind their action.
 SOMETHING_BROKE = (
-    "An unexpected error has occurred. Staff has been notified, but please feel free to "
-    "leave a bug report under the account menu."
+    "Something went wrong. Staff have been notified. You can also leave a bug report "
+    "from the account menu."
 )
 
 
@@ -356,7 +356,8 @@ class APlayersPetition(StaffContactCase):
         second = self._petition()
         self.assertEqual(second.status_code, 400)
         self.assertEqual(
-            second.json()["detail"], "You already have an open petition — one at a time."
+            second.json()["detail"],
+            "You already have an open petition. You can only have one at a time.",
         )
         self.assertEqual(Petition.objects.count(), 1)
 

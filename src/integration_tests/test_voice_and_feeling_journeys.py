@@ -983,7 +983,7 @@ class StudyingATongue(JourneyCase):
         self.assertEqual(result.detail.data["breakthrough_rating"], 20)
         self.assertEqual(result.detail.data["level_ups"], [])
         self.assertIn("breakthrough", result.detail.message)
-        self.assertIn("training maintains, does not advance", result.detail.message)
+        self.assertIn("Training keeps it there and can't raise it", result.detail.message)
         self.assertNotIn("development points", result.detail.message)
         self.assertEqual(self.earned(), cumulative_dp_for_level(19))
         self.assertEqual(

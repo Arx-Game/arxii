@@ -52,11 +52,11 @@ if TYPE_CHECKING:
 
 
 _NOT_HUB = "You can only work the rumor mill at a social hub."
-_NO_AREA = "This place isn't on the map of anywhere."
+_NO_AREA = "You can't spread rumors from this place."
 _NO_SKILL = "You don't have the ear for it (requires Gossip 1+)."
 _NOT_LEVEL_1 = "Only the lightest secrets travel as idle gossip."
 _NOT_HELD = "You can only spread gossip you've actually come into."
-_NO_SELF_SMEAR = "Smearing yourself would be a novel strategy — no."
+_NO_SELF_SMEAR = "You can't smear yourself."
 _SMEAR_CONSENT_BLOCKED = (
     "They have not opened themselves to being antagonised. "
     "You can't manufacture a scandal against them."

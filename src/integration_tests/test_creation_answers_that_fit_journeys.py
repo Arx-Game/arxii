@@ -844,7 +844,7 @@ class WhatIsToldAndSaved(CreationAnswersCase):
         self.assertEqual(late.status_code, 400, late.content)
         self.assertEqual(
             late.json()["detail"],
-            "Can only un-submit applications that are in Submitted status.",
+            "You can only un-submit an application while it is submitted.",
         )
         gone = self.wren.post(f"{self._url(draft)}withdraw/", {}, format="json")
         self.assertEqual(gone.status_code, 200, gone.content)

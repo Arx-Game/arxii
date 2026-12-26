@@ -1788,7 +1788,7 @@ def set_primary_home(*, persona: Persona, room: DefaultObject, notes: str = "") 
         # not a key someone handed them -- and granted_by stays None because the world
         # is minting it off existing standing rather than anyone handing it over.
         if not has_standing(persona, room, at_least=LocationRole.TENANT):
-            msg = "You'd need standing here first — this room isn't yours to live in."
+            msg = "You need standing here first. This room isn't yours to live in."
             raise RoomEditError(msg)
         tenancy = grant_tenancy(
             kind=LocationRole.TENANT,
@@ -2114,7 +2114,7 @@ def set_room_display_data(  # noqa: PLR0913 — staff bypass adds one flag to th
         msg = "You don't own this room."
         raise RoomEditError(msg)
     if is_public is True and _has_active_non_public_scene(room):
-        msg = "A non-public scene is happening here; it must end before the room can be public."
+        msg = "A non-public scene is happening here. It must end before the room can be public."
         raise RoomEditError(msg)
 
     if name is not None or description is not None:

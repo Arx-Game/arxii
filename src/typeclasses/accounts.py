@@ -413,7 +413,7 @@ class Account(DefaultAccount):
             ceremony_honoree__ceremony__status=CeremonyStatus.OPEN,
         ).exists()
         if not has_offer:
-            return False, "No open seance is calling you back."
+            return False, "There is no open seance for this character."
         return True, ""
 
     def _broadcast_puppet_changed(self, session, character) -> None:
@@ -541,7 +541,7 @@ class Account(DefaultAccount):
         # limit), so the session is the only trustworthy success signal.
         self.puppet_object(session, character)
         if session.puppet is not character:
-            return False, f"Unable to control {character.name}."
+            return False, f"You can't control {character.name}."
         return True, f"Now controlling {character.name}."
 
     def unpuppet_object(self, session) -> None:

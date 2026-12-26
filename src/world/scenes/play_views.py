@@ -111,7 +111,7 @@ class PlayCursorError(ValueError):
     code = "invalid_cursor"
 
     def __init__(
-        self, detail: str = "This history cursor is invalid. Reload and try again."
+        self, detail: str = "This page of history can't be loaded. Reload and try again."
     ) -> None:
         super().__init__(detail)
         self.detail = detail
@@ -225,9 +225,7 @@ def _decode_cursor(
         or payload.get("context") != _cursor_context(request, query_params)
         or payload.get("direction") not in {"before", "after"}
     ):
-        raise PlayCursorError(
-            "This history cursor no longer matches the current view. Reload and try again."
-        )
+        raise PlayCursorError("The history you are viewing has changed. Reload and try again.")
     try:
         key = [str(payload["key"][0]), int(payload["key"][1])]
         snapshot = [str(payload["snapshot"][0]), int(payload["snapshot"][1])]
@@ -316,9 +314,7 @@ def _snapshot_page(
     if decoded and not decoded.get("legacy"):
         expected_direction = "before" if request.query_params.get("before") else "after"
         if decoded.get("direction") != expected_direction:
-            raise PlayCursorError(
-                "This history cursor points in a different direction. Reload and try again."
-            )
+            raise PlayCursorError("This page of history can't be loaded. Reload and try again.")
         raw_snapshot = decoded["snapshot"]
         snapshot = (str(raw_snapshot[0]), int(raw_snapshot[1]))
         snap_dt = _datetime_param(snapshot[0], "snapshot")
@@ -356,7 +352,7 @@ def _apply_page_cursor(
         raise PlayCursorError
     boundary_id = int(key[1])
     if not queryset.filter(pk=boundary_id, timestamp=boundary_dt).exists():
-        raise PlayCursorError("This history cursor is stale. Reload and try again.")
+        raise PlayCursorError("This page of history is out of date. Reload and try again.")
     after = bool(request.query_params.get("after"))
     if after:
         queryset = queryset.filter(
@@ -699,7 +695,7 @@ def _context_from_cursor(
         raise PlayCursorError
     boundary_id = int(boundary[1])
     if not queryset.filter(pk=boundary_id, timestamp=boundary_dt).exists():
-        raise PlayCursorError("This context cursor is stale. Reload and try again.")
+        raise PlayCursorError("The lines around this pose are out of date. Reload and try again.")
     raw_snapshot = decoded.get("snapshot")
     snapshot = (
         (str(raw_snapshot[0]), int(raw_snapshot[1]))

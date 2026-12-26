@@ -173,7 +173,7 @@ class ConductingACeremony(JourneyCase):
         )
         self.assertIn("'chalice' not found.", self.telnet(self.ysmay, "ceremony/offering chalice"))
         self.assertIn(
-            "Hobb still lives; the rite of passing is not theirs.",
+            "Hobb is still alive, so you can't hold a rite of passing for them.",
             self.telnet(self.ysmay, "ceremony/funeral Hobb"),
         )
         self.assertIn(
@@ -310,7 +310,7 @@ class ConductingACeremony(JourneyCase):
         )
         self.assertIn("'Nothing' not found.", self.telnet(self.ysmay, "ceremony/rite Nothing"))
         self.assertIn(
-            "That rite is a scene act, not a ceremony; perform it where you stand.",
+            "That rite is not held as a ceremony. Perform it where you stand.",
             self.telnet(self.ysmay, "ceremony/rite The Morning Vigil"),
         )
         self.assertIn(
@@ -834,7 +834,8 @@ class CallingTheDead(_TheChapel):
     def test_only_the_dead_are_called(self) -> None:
         self.assertEqual(self.call().message, "A seance needs at least one dead soul to call.")
         self.assertEqual(
-            self.call(self.hobb).message, "Hobb still lives; the rite of passing is not theirs."
+            self.call(self.hobb).message,
+            "Hobb is still alive, so you can't hold a rite of passing for them.",
         )
         self.assertFalse(Ceremony.objects.exists())
 
