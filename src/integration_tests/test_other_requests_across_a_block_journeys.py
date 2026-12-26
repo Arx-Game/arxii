@@ -20,7 +20,7 @@ from actions.constants import ActionTargetType, TargetKind as ActionTargetKind
 from actions.factories import ActionTemplateFactory
 from commands import pending_actions
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
-from integration_tests.test_sineating_journeys import SineatingJourneyCase
+from integration_tests.test_sineating_journeys import ENTREAT, SineatingJourneyCase
 from world.action_points.models import ActionPointConfig
 from world.ceremonies.constants import CeremonyTypeKey
 from world.ceremonies.factories import CeremonyTypeFactory
@@ -435,6 +435,22 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         self.block(row)
         self.assertFalse(row.shown())
         self.assertTrue(row.written())
+
+    def test_a_refused_plea_posts_no_pose(self) -> None:
+        """Regression for #5846: the room read the pose, and then she was refused."""
+        row = self.sineating_plea()
+        self.block(row)
+        on_the_web = self.web_pose(
+            self.web_of(self.ysmay),
+            self.ysmay,
+            ENTREAT,
+            sineating_role="entreat",
+            sineating_partner_id=self.corvin.pk,
+            sineating_units=2,
+        )
+        for told in (row.ask(), str(on_the_web.json())):
+            self.assertIn("Corvin is not receptive.", told)
+        self.assertFalse(Interaction.objects.filter(content=ENTREAT).exists())
 
     def test_a_nudge_from_before_the_block_can_still_be_accepted_by_name(self) -> None:
         row = self.held_nudge()

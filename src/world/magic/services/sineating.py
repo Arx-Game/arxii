@@ -280,6 +280,24 @@ def _checked_plea(
     return CheckedPlea(relationship, thread, scene, max(1, min(units, cap)), resonance)
 
 
+def _checked_plea_to(
+    sinner_sheet: CharacterSheet, sineater_sheet: CharacterSheet, units: int
+) -> CheckedPlea:
+    """A plea being made, and not only listed: checked, and refused across a block or mute (#5846).
+
+    A pose that carries one asks here before it is posted, so a refused plea posts no pose.
+    """
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+
+    plea = _checked_plea(sinner_sheet, sineater_sheet, units)
+    if closed_request_targets(
+        sender_sheet=sinner_sheet, target_sheets=[sineater_sheet], flag=True, scene=plea.scene
+    ):
+        raise SineatingValidationError(NOT_RECEPTIVE_REFUSAL.format(target=_name(sineater_sheet)))
+    return plea
+
+
 def shown_tether_offers[OfferT: SineatingPendingOffer | PendingStageAdvanceOffer](
     offers: Iterable[OfferT],
 ) -> list[OfferT]:
@@ -311,14 +329,7 @@ def request_sineating(
         SineatingValidationError: no tether, a fallen Sineater, not in one active scene, the
             pair already performed Sineating in this scene, no thread, or no capacity.
     """
-    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
-    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
-
-    plea = _checked_plea(sinner_sheet, sineater_sheet, units)
-    if closed_request_targets(
-        sender_sheet=sinner_sheet, target_sheets=[sineater_sheet], flag=True, scene=plea.scene
-    ):
-        raise SineatingValidationError(NOT_RECEPTIVE_REFUSAL.format(target=_name(sineater_sheet)))
+    plea = _checked_plea_to(sinner_sheet, sineater_sheet, units)
     relationship, thread, offered, resonance = (
         plea.relationship,
         plea.thread,
@@ -724,7 +735,7 @@ def pending_sineating_from(sheet: CharacterSheet, params: Any) -> PendingSineati
     if partner is None:
         raise SineatingValidationError(_MSG_PARTNER_NOT_FOUND)
     if role == SineatingPoseRole.ENTREAT:
-        plea = _checked_plea(sheet, partner, int(units))
+        plea = _checked_plea_to(sheet, partner, int(units))
         return PendingSineating(role, sheet, partner, plea.units)
     _, chosen, _ = _checked_performance(partner, sheet, int(units))
     return PendingSineating(role, partner, sheet, chosen)
