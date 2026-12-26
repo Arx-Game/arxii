@@ -127,19 +127,89 @@ def _cut_without(exit_obj: ObjectDB, *, held_too: bool = False) -> set[int] | No
     )
 
 
-def _held_exit_ids(room_ids: set[int]) -> set[int]:
-    """Both exits of every locked or barred door between these rooms."""
+def _held_exits(room_ids: set[int]) -> QuerySet:
+    """The locked or barred exits between these rooms."""
     from world.areas.grid_services import exits_for_rooms  # noqa: PLC0415
-    from world.buildings.room_services import exit_pair  # noqa: PLC0415
 
-    held = exits_for_rooms(room_ids).filter(
+    return exits_for_rooms(room_ids).filter(
         Q(exit_profile__is_locked=True)
         | Q(
             exit_profile__bars_details__isnull=False,
             exit_profile__bars_details__dissolved_at__isnull=True,
         )
     )
-    return {half.pk for each in held for half in exit_pair(each)}
+
+
+def _held_exit_ids(room_ids: set[int]) -> set[int]:
+    """Both exits of every locked or barred door between these rooms."""
+    from world.buildings.room_services import exit_pair  # noqa: PLC0415
+
+    return {half.pk for each in _held_exits(room_ids) for half in exit_pair(each)}
+
+
+def guards_turned_by_a_new_way(
+    room_a: ObjectDB, room_b: ObjectDB
+) -> list[tuple[ObjectDB, ObjectDB | None]]:
+    """The locks and bars that would guard another room once a way joins these two rooms.
+
+    Each is the exit holding it, and the exit of the same door that would still guard the
+    same room, or None when neither would.
+    """
+    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+    from world.buildings.room_services import building_for_room, exit_pair  # noqa: PLC0415
+
+    building = building_for_room(room_a)
+    room_ids = set(
+        RoomProfile.objects.filter(area=building.area).values_list("objectdb_id", flat=True)
+    )
+    turned = []
+    for held in _held_exits(room_ids):
+        if apartment_behind(held) or apartment_left_by(held):
+            continue
+        cut = _cut_without(held)
+        inner = _room_cut_off(held)
+        # A way that does not go round this door changes nothing about it.
+        if inner is None or (room_a.pk in cut) == (room_b.pk in cut):
+            continue
+        # With a way round, the closer-held room is guarded, else the one the exit leads into.
+        here, there = held.location, held.destination
+        after = here if _claim(here) > _claim(there) else there
+        if after == inner:
+            continue
+        way_in = None
+        if _claim(here) == _claim(there):
+            way_in = next((each for each in exit_pair(held)[1:] if each.destination == inner), None)
+        turned.append((held, way_in))
+    return turned
+
+
+def move_guard(held: ObjectDB, way_in: ObjectDB) -> None:
+    """Move the lock and bars on ``held`` to ``way_in``, the other exit of its door."""
+    from evennia_extensions.models import ExitProfile  # noqa: PLC0415
+    from evennia_extensions.services.exits import is_locked, set_locked  # noqa: PLC0415
+    from world.room_features.models import ExitBarsDetails  # noqa: PLC0415
+
+    target = ExitProfile.get_or_create_for_exit(way_in)
+    if is_locked(held):
+        target.lock_level = profile_of(held).lock_level
+        target.save(update_fields=["lock_level"])
+        set_locked(way_in, True)
+        set_locked(held, False)
+    bars = ExitBarsDetails.objects.filter(exit_profile_id=held.pk).active().first()
+    if bars is None:
+        return
+    there = ExitBarsDetails.objects.filter(exit_profile_id=way_in.pk).active().first()
+    ExitBarsDetails.objects.update_or_create(
+        exit_profile=target,
+        defaults={
+            "level": max(bars.level, there.level if there else 0),
+            "installed_at": bars.installed_at,
+            "last_upgraded_at": bars.last_upgraded_at,
+            "dissolved_at": None,
+        },
+    )
+    bars.dissolved_at = timezone.now()
+    bars.save(update_fields=["dissolved_at"])
 
 
 def holding_halves(exit_obj: ObjectDB) -> list[ObjectDB]:

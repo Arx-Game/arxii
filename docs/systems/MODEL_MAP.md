@@ -4655,7 +4655,7 @@
 - `dreamwalk_candidates_for(sheet: 'CharacterSheet') -> 'list[CharacterSheet]' - Bonded characters ``sheet`` could dreamwalk to right now (#3003).`
 - `dreamwalk_host_of(sheet: 'CharacterSheet') -> 'CharacterSheet | None' - The host whose dream a dreaming ``sheet`` is in, or None while it is in its own.`
 - `end_dreamwalk(sheet: 'CharacterSheet') -> 'ObjectDB | None' - Clear any dreamwalk and return the host's location (the wake escape lever).`
-- `get_dream_space(*, room: 'ObjectDB') -> 'ObjectDB | None' - Return the dream room for a physical waking room.`
+- `get_dream_space(*, room: 'ObjectDB') -> 'ObjectDB | None' - Return the dream room perceived from ``room``.`
 - `has_dream_bond(source_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet') -> 'bool' - Check if the source has a thread or soul tether bond to the target.`
 - `start_dreamwalk(*, dreamer: 'CharacterSheet', host: 'CharacterSheet') -> 'DreamwalkPresence' - Anchor ``dreamer``'s perception to ``host``'s dreamspace (idempotent).`
 

@@ -1689,9 +1689,14 @@ from world.scenes.scene_admin_services import enroll_present_table_gms
 enroll_present_table_gms(scene, room) -> None
 ```
 
-Called from `StartSceneAction.execute()` right after `add_present_as_co_owners` (new scene) and
-again on the mid-scene join branch (existing scene), so a table-owning GM arriving after scene
-start still gets flagged.
+Called from `StartSceneAction.execute()` right after `add_present_as_co_owners` (new scene),
+on the mid-scene join branch (existing scene), and by `Room.at_object_receive` for every
+character who arrives while a scene runs. So the GM runs the scene whoever was in the room first:
+a GM who starts a session from the event's page and walks in, or who begins the scene alone and
+waits for the players.
+
+A check such a GM calls is answered from `CheckCallPromptCard`, on the scene's page and on the
+game page, where the players are.
 
 **`GrantSceneGMAction`** (`key="grant_scene_gm"`, `src/actions/definitions/scenes.py`) is the
 fallback for cases auto-detection can't reach (pickup games, guest players, an Assistant GM the
@@ -2151,7 +2156,9 @@ untyped text is gone. Above the column sit the player's filter chips (#3856 PR 2
 `frontend/src/game/feedChips.ts`, `FeedChipStrip.tsx`): each chip owns a set of
 kinds, a press shows or hides them, All is the master switch, a right-click edits
 the chip (name, kinds, wake, delete), up to three custom chips; a kind no chip owns
-still shows unless All is off. Showing and waking are separate: only kinds under a
+still shows unless All is off. Below 768px the chips are one row that scrolls sideways, with
+All always in sight, and the empty writing box is two lines and not five, so that the story
+keeps the height; the box still grows with what is written. Showing and waking are separate: only kinds under a
 chip set to wake badge the top bar and puppet tabs. Any block minimizes to a stub or
 leaves the viewer's own view (`FeedBlockFrame`); nothing is deleted for others. In the
 live column, `Show hidden` below the chips clears the active character's dismissed

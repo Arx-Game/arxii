@@ -156,7 +156,7 @@ def _globally_worn(searchdata: str) -> list[ObjectDB]:
     ]
 
 
-def _names_reaching(viewer: ObjectDB, character: ObjectDB) -> Iterator[str]:
+def names_reaching(viewer: ObjectDB, character: ObjectDB) -> Iterator[str]:
     """Every name that reaches ``character`` when ``viewer`` types it whole.
 
     The name of the face worn now, the real name where the viewer may know it, and, for an
@@ -189,7 +189,7 @@ def names_here(viewer: ObjectDB, location: ObjectDB) -> list[str]:
     return [
         name
         for character in people_here(viewer, location)
-        for name in _names_reaching(viewer, character)
+        for name in names_reaching(viewer, character)
     ]
 
 
@@ -206,7 +206,7 @@ def matches_typed_name(viewer: ObjectDB, character: ObjectDB, typed: str) -> boo
     wanted = typed.strip().lower()
     if not wanted:
         return False
-    return any(name.lower() == wanted for name in _names_reaching(viewer, character))
+    return any(name.lower() == wanted for name in names_reaching(viewer, character))
 
 
 def someone_called(viewer: ObjectDB, people: list[ObjectDB], typed: str) -> ObjectDB | None:
@@ -223,7 +223,7 @@ def someone_called(viewer: ObjectDB, people: list[ObjectDB], typed: str) -> Obje
     called = [
         each
         for each in people
-        if any(word in _NAME_WORD.findall(name.lower()) for name in _names_reaching(viewer, each))
+        if any(word in _NAME_WORD.findall(name.lower()) for name in names_reaching(viewer, each))
     ]
     return called[0] if len(called) == 1 else None
 

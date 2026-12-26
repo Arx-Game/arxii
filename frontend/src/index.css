@@ -37,9 +37,14 @@
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
     --radius: 0.5rem;
+    /* Lightness of the gradient behind a page with no background picture. */
+    --page-wash-1: 95%;
+    --page-wash-2: 91%;
   }
 
   .dark {
+    --page-wash-1: 25%;
+    --page-wash-2: 35%;
     --background: 240 10% 3.9%;
     --foreground: 0 0% 98%;
     --card: 240 10% 3.9%;

@@ -72779,6 +72779,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ManagerTenancy'
+        may_appoint_trustee:
+          type: boolean
       required:
       - description
       - floor
@@ -72787,6 +72789,7 @@ components:
       - id
       - is_entry
       - is_public
+      - may_appoint_trustee
       - name
       - size_name
       - size_units

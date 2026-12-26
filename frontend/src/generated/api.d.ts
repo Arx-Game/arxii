@@ -41036,6 +41036,7 @@ export interface components {
       floor: number;
       is_entry: boolean;
       tenancies: components['schemas']['ManagerTenancy'][];
+      may_appoint_trustee: boolean;
     };
     /** @description An active tenancy row, as the building owner sees it. */
     ManagerTenancy: {

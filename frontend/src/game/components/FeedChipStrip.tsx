@@ -34,7 +34,7 @@ interface FeedChipStripProps {
 // the on/off state was invisible (demo-fidelity review). Solid fill is the
 // same token language the app's other pressed controls use.
 const chipClass =
-  'inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors ' +
+  'inline-flex min-h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs transition-colors ' +
   'aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground ' +
   'text-muted-foreground hover:border-primary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
@@ -42,7 +42,8 @@ const chipClass =
  * The filter chips above the feed (#3856): one plain label per chip, `+` while
  * a custom chip can still be added, All at the right end. A press toggles the
  * chip (or, with All off, brings back only that chip); a right-click opens the
- * chip's editor. Nothing on the strip explains itself, by ruling.
+ * chip's editor. Nothing on the strip explains itself, by ruling. On a phone the chips are
+ * one row that scrolls sideways, so that the story keeps the height; All stays in sight.
  */
 export function FeedChipStrip({
   state,
@@ -70,7 +71,7 @@ export function FeedChipStrip({
     <div
       role="toolbar"
       aria-label="Feed filters"
-      className="flex min-h-10 flex-wrap items-center gap-1.5 border-b px-3 py-1.5"
+      className="flex min-h-10 shrink-0 flex-wrap items-center gap-1.5 border-b px-3 py-1.5 max-md:flex-nowrap max-md:overflow-x-auto"
     >
       {state.chips.map((chip) => (
         <PopoverPrimitive.Root
@@ -125,7 +126,10 @@ export function FeedChipStrip({
       <button
         ref={allButtonRef}
         type="button"
-        className={cn(chipClass, 'ml-auto font-semibold')}
+        className={cn(
+          chipClass,
+          'ml-auto bg-background font-semibold max-md:sticky max-md:right-0 max-md:shadow-[0_0_0_8px_hsl(var(--background))]'
+        )}
         aria-pressed={state.all}
         onClick={() => onChange(toggleAll(state))}
       >

@@ -199,6 +199,9 @@ export async function createDraft(): Promise<CharacterDraft> {
   return res.json();
 }
 
+/** Said when a save fails and the server gave no sentence of its own. */
+export const DRAFT_NOT_SAVED = 'That did not save. Try again.';
+
 export async function updateDraft(
   draftId: number,
   data: CharacterDraftUpdate
@@ -210,7 +213,7 @@ export async function updateDraft(
   });
   // The server's own sentence for a refused save rides the error (`ApiError`, #5381): a
   // refused `draft_data` arrives as `fieldErrors.draft_data`.
-  if (!res.ok) await throwApiError(res, 'Failed to update draft');
+  if (!res.ok) await throwApiError(res, DRAFT_NOT_SAVED);
   return res.json();
 }
 

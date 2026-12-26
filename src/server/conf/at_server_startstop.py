@@ -17,6 +17,7 @@ at_server_cold_stop()
 
 """
 
+import evennia
 from evennia.utils import logger
 
 
@@ -76,6 +77,8 @@ def at_server_cold_start():
     This is called only when the server starts "cold", i.e. after a
     shutdown or a reset.
     """
+    # The Portal's sessions come back next; see ``ServerSessionHandler.portal_sessions_sync``.
+    evennia.SESSION_HANDLER.started_cold = True
 
 
 def at_server_cold_stop():

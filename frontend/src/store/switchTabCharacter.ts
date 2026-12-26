@@ -14,7 +14,7 @@ import { writeTabIdentity } from './browsingIdentity';
 import { setActiveSession, setBrowsingIdentity, startSession } from './gameSlice';
 import type { AppDispatch, RootState } from './store';
 
-/** How long a socket that opens by itself waits for the save. */
+/** How long a socket waits for the save before it opens without it. */
 const SAVE_WAIT_MS = 3000;
 
 /** How old the account may be for a reload to trust the saved character it names. */
@@ -36,11 +36,24 @@ export function myRosterEntry(
   return queryClient.getQueryData<MyRosterEntry[]>(['my-roster-entries'])?.find(matches);
 }
 
+/** Waits for a save to end either way, and gives up on one that hangs. */
+async function waitForSave(save: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    // Whoever saves says a failure; here it only ends the wait.
+    save.catch(() => {}),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, SAVE_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
 /**
  * The one way a tab changes its character: the header menu, the character tabs and the
  * notices with a button. Writes the tab's identity, sets it in the store and brings up
  * or starts the session. Without an open connection it then saves the choice, waits for
- * that, and connects; a failed save still connects.
+ * that, and connects; a failed or hanging save still connects.
  *
  * Reads the sessions when it runs, so a notice pressed late starts an ended one again.
  * A component with `useSelectCharacterMutation` passes its `mutateAsync` as `save`.
@@ -61,11 +74,8 @@ export function switchTabCharacter(
     dispatch(setBrowsingIdentity(id));
     dispatch(session ? setActiveSession(name) : startSession(name));
     if (session?.isConnected) return;
-    try {
-      await save(id);
-    } catch {
-      // Said already by `save`; the socket still asks for this character by name.
-    }
+    // A failure is said by `save`; the socket still asks for this character by name.
+    await waitForSave(save(id));
     // The player may have left the world while the save was out.
     if (getState().game.sessions[name]) connect(name);
   };
@@ -92,14 +102,7 @@ export function switchToSession(
  * nothing when it fails, and gives up on a save that hangs.
  */
 export async function saveBeforeSocket(entryId: number): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    saveChoice(entryId).catch(() => {}),
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, SAVE_WAIT_MS);
-    }),
-  ]);
-  clearTimeout(timer);
+  await waitForSave(saveChoice(entryId));
 }
 
 /**

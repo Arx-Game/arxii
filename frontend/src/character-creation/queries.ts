@@ -3,8 +3,11 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { distinctionKeys } from '@/hooks/useDistinctions';
+import { ApiError } from '@/lib/errors';
 import {
+  DRAFT_NOT_SAVED,
   loadDefaultLife,
   clearLife,
   getDraftBeats,
@@ -345,9 +348,17 @@ export function useUpdateDraft() {
       }
       return { previous };
     },
-    onError: (_err, _vars, context) => {
+    onError: (error, _vars, context) => {
       if (context?.previous) {
         queryClient.setQueryData(characterCreationKeys.draft(), context.previous);
+      }
+      // The page goes back to what it showed before, so it says why. One line, however many
+      // saves fail together. A cut connection has no sentence of the server's to show.
+      const said = error instanceof ApiError ? error.message : DRAFT_NOT_SAVED;
+      toast.error(said, { id: 'cg-draft-save' });
+      // What it showed before may hold another change that failed too: read the draft again.
+      if (queryClient.isMutating({ mutationKey: DRAFT_UPDATE_MUTATION_KEY }) <= 1) {
+        void queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() });
       }
     },
     onSuccess: (data) => {
@@ -393,7 +404,9 @@ export function useSubmitDraft() {
   return useMutation({
     mutationFn: ({ draftId, submissionNotes }: { draftId: number; submissionNotes: string }) =>
       submitDraftForReview(draftId, submissionNotes),
-    onSuccess: (_data, { draftId }) => {
+    // Refused or not: the answer can be lost after the server took the character in, and only
+    // reading again shows that it is with staff.
+    onSettled: (_data, _error, { draftId }) => {
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() });
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.application(draftId) });
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.canCreate() });

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from actions.inputs.shapes import Present, Shape, best_named, label_of, perceives
 from actions.kwarg_parsing import id_kwarg
 from world.conditions.services import passes_concealment_check
-from world.scenes.name_search import rows_named, worn_name
+from world.scenes.name_search import names_reaching, worn_name
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -74,7 +74,8 @@ def _encounter(
 
 @dataclass(frozen=True)
 class ActiveOpponent(Shape):
-    """An opponent of the actor's DECLARING fight that is still standing, by name.
+    """An opponent of the actor's DECLARING fight that is still standing, by name or by a
+    word of it ("thug" for Wharf Thug).
 
     The value is the ``CombatOpponent`` row. The web names one by ``<name>_id``.
     """
@@ -97,8 +98,7 @@ class ActiveOpponent(Shape):
         return any(row.pk == pk_of(value) for row in self._rows(actor))
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
-        wanted = text.strip().lower()
-        return [row for row in self._rows(actor) if row.name.lower() == wanted]
+        return best_named(text, self._rows(actor), lambda row: [row.name])
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
         return self._rows(actor)
@@ -116,8 +116,9 @@ class ActiveOpponent(Shape):
 class ActiveAlly(Shape):
     """An active participant of the actor's DECLARING fight, by the name the actor may use.
 
-    Typed, a name is matched as ``rows_named`` matches a worn face, so a masked ally answers
-    only to the face worn. The value is the ``CombatParticipant`` row.
+    Typed, only a name that reaches the ally for the actor counts (``names_reaching``), so a
+    masked ally answers only to the face worn. The start of a name or of a word of it is
+    enough. The value is the ``CombatParticipant`` row.
     """
 
     def closed_to(self, actor: ObjectDB) -> str | None:
@@ -140,8 +141,10 @@ class ActiveAlly(Shape):
         return any(row.pk == pk_of(value) for row in self._rows(actor))
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
-        return rows_named(
-            actor, self._rows(actor), text, character=lambda row: row.character_sheet.character
+        return best_named(
+            text,
+            self._rows(actor),
+            lambda row: names_reaching(actor, row.character_sheet.character),
         )
 
     def offered(self, actor: ObjectDB, bound: dict[str, Any]) -> list[Any] | None:
