@@ -109,7 +109,8 @@ class BattleTechniqueResolverTests(TestCase):
             technique=self.technique,
         )
 
-        fake_result = make_check_result(1, check_type=self.technique.action_template.check_type)
+        check_type = self.technique.action_template.check_type
+        fake_result = make_check_result(0, check_type=check_type).with_outcome(None)
         with patch("world.battles.resolution.perform_check", return_value=fake_result):
             check_result = resolve_battle_technique(declaration=declaration)
 

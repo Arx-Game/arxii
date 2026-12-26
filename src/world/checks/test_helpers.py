@@ -70,8 +70,8 @@ def make_check_result(  # noqa: PLR0913 - one keyword per field a test varies
 ) -> CheckResult:
     """A real ``CheckResult`` landing at ``success_level``, for a patched or injected roll.
 
-    Every test that needs a check result gets it here, so a new field on ``CheckResult`` is
-    given its test value in this one place. A test names only what it depends on.
+    A test gets its check result here, so that a new field on ``CheckResult`` is given its
+    test value in this one place. A test names only what it depends on.
 
     It rolled on no chart, so a stored roll of it has no difficulty word or rank gap. Its
     outcome is ``outcome`` when given, else a saved ``CheckOutcome`` row, one per success
