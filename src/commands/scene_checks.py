@@ -21,15 +21,15 @@ from commands.syntax.forms import Form
 
 
 class CmdCheck(ArxCommand):
-    """Roll a catalog check on yourself, or manage the catalog and proposal pipeline.
+    """Roll a check from the catalog on yourself, or propose a new one.
 
     `check` or `check find <term>` lists the catalog. `check <name> [band=<band>]` rolls one on
-    yourself, and `invoke=<being>` with `line=<words>` calls on a being's favor with it. Bands are
-    trivial, easy, normal, hard, daunting and harrowing, and the band is normal when you leave it
-    out. `check answer <call>` answers a GM's call for a check and takes the same `invoke=` and
-    `line=`, `check decline <call>` declines one. Every check is an authored catalog entry, so
-    there is no freeform stat, skill or difficulty roll. If the catalog lacks one, `check propose
-    <name> intent=<what it is for>` sends it to staff.
+    yourself, and `invoke=<being>` with `line=<words>` calls on a being's favor with it. Bands
+    are trivial, easy, normal, hard, daunting and harrowing, and the band is normal when you
+    leave it out. `check answer <call>` answers a GM's call for a check and takes the same
+    `invoke=` and `line=`. `check decline <call>` declines one. Every check comes from the
+    catalog, so you cannot make up a roll from a stat, a skill or a difficulty. If the catalog
+    lacks one, `check propose <name> intent=<what it is for>` sends it to staff.
     """
 
     key = "check"
