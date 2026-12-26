@@ -600,8 +600,8 @@ never overwrite a staff-adjusted row.
   strong, only slower. Resonance earning and spending are untouched (see ADR-0137 for
   the rejected resonance-halving alternative).
 - Rationale + rejected alternatives: ADR-0137. Full model/service detail:
-  `docs/systems/magic.md`, `docs/systems/societies.md`, `docs/systems/INDEX.md`
-  ("NPC Services", "Currency", "Societies" entries).
+  `docs/systems/magic.md`, `docs/systems/societies.md`, `docs/systems/currency.md`,
+  `docs/systems/INDEX.md` ("NPC Services", "Societies" entries).
 
 ## CG starter catalog rides the content pipeline, not a seed function (#2474 — BUILT, 2026-07-18)
 

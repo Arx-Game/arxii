@@ -457,6 +457,10 @@ edited rule and `consent category <group>=ask` (#5709). What happens on ASK is t
 business: for makeovers it is the `MakeoverConsentRequest` ask in `docs/systems/items.md`. See
 ADR-4187.
 
+The gate runs when a stylist applies a cosmetic item to another character's real form
+(`items.services.usage.makeover_outcome`). A target with no active tenure (an NPC) always
+allows.
+
 ---
 
 ## Action-based write seam
@@ -512,6 +516,7 @@ Consent Enforcement" above for the full contract.
 | Endpoint | ViewSet | Auth | Notes |
 |----------|---------|------|-------|
 | `GET /api/consent/categories/` | `SocialConsentCategoryViewSet` | IsAuthenticated | Read-only; staff author via admin |
+| `GET /api/consent/categories/modes/` | `SocialConsentCategoryViewSet.modes` | IsAuthenticated | Label and guidance per mode, the rows the settings page and `consent modes` show |
 | `GET /api/consent/preferences/` | `SocialConsentPreferenceViewSet` | IsTenureOwner | Scoped to requesting player's tenures |
 | `GET /api/consent/preferences/for-tenure/<id>/` | `SocialConsentPreferenceViewSet.for_tenure` | IsTenureOwner | Returns preference or synthesized default |
 | `POST /api/consent/preferences/` | `SocialConsentPreferenceViewSet` | IsTenureOwner | Create preference for own tenure |
@@ -564,6 +569,12 @@ makeover ask's "Always let" / "Never from" write the row for the face the actor 
 included, and the Privacy page shows that name (`_blacklist_initiator_for_denier`,
 `makeover_requests._remember`). A list op names a person by a face the owner was shown
 (`persona_id`).
+
+---
+
+The tutorial has a side step, "Terms of Engagement" (offered by the tutor, gated on the first
+step), that walks a new player to the consent tree. It is a content-owned mission, so it exists
+only where that mission is authored.
 
 ---
 

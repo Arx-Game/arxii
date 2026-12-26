@@ -45,5 +45,5 @@ The Notice Board room feature's OTHER surface - a derived, read-only feed of
 deeds/scandals/menace/proclamations (`tidings local`). Boards and Tidings
 share a room feature (NOTICE_BOARD) but are entirely separate data: Tidings
 is computed and never player-written; a Board's Notices are player-authored
-and persistent. See the "Tidings / Public-reaction feed" entry in `docs/systems/INDEX.md` and
+and persistent. See `docs/systems/tidings.md` and
 `docs/systems/boards.md`.
