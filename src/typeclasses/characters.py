@@ -1261,6 +1261,8 @@ class Character(ObjectParent, DefaultCharacter):
 
     def _settle_scenes_of(self, source_location) -> None:
         """What a ``Room`` asks about scenes when somebody walks out of one and into another."""
+        if source_location == self.location:
+            return  # she woke in the room she slept in
         from world.player_submissions.services import run_safely
         from world.scenes.round_services import (
             end_scene_left_to_a_stranger,

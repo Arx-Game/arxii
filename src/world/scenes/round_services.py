@@ -897,15 +897,19 @@ def wait_on_scenes_left_running() -> None:
 
 
 def end_scene_of_deleted_room(
-    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room being deleted; its ndb is written
+    room: ObjectDB,  # noqa: OBJECTDB_PARAM - the room being deleted
 ) -> None:
-    """End ``room``'s scene, for which nobody can come back.
+    """End ``room``'s scene, whoever is still there: nobody can go on with it."""
+    from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
+    from world.scenes.scene_admin_services import finish_scene_full  # noqa: PLC0415
 
-    Evennia moves whoever is still there out next. With no wait to ask, the last one of them
-    ends the scene by leaving.
-    """
-    room.ndb.empty_scene_wait = None
-    maybe_finish_empty_scene(room)
+    scene = get_active_scene(room)
+    if scene is not None and not _fight_goes_on(scene):
+        finish_scene_full(scene)
+
+
+def _fight_goes_on(scene: Scene) -> bool:
+    return scene.combat_encounters.filter(completed_at__isnull=True).exists()
 
 
 def maybe_finish_empty_scene(
@@ -947,7 +951,7 @@ def maybe_finish_empty_scene(
     # combat/mission-disconnect-policy follow-up (#1899) decides what should
     # happen to a live encounter/battle on disconnect; this just leaves them
     # untouched for now.
-    if scene.combat_encounters.filter(completed_at__isnull=True).exists():
+    if _fight_goes_on(scene):
         return
 
     exclude_id = leaving.pk if leaving is not None else None

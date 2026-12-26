@@ -7,7 +7,7 @@ mission the game hands out at the start. Wren is a second player who can come in
 
 from __future__ import annotations
 
-from django.test import tag
+from django.test import override_settings, tag
 from evennia.objects.models import ObjectDB
 from evennia.scripts.taskhandler import TASK_HANDLER
 from evennia.utils.idmapper.models import flush_cache
@@ -416,7 +416,8 @@ class NewcomerFirstMission(ComesAndGoes):
         scene_id = self.a_scene_in_the_yard()
         self.leave(self.tamsin)
 
-        self.yard.delete()
+        with override_settings(DEFAULT_HOME="#0"):  # nowhere to move her to
+            self.yard.delete()
 
         self.assertFalse(Scene.objects.get(pk=scene_id).is_active)
 
@@ -572,6 +573,9 @@ class NewcomerFirstMission(ComesAndGoes):
 
         self.tamsin.place_directly_in(self.yard)
         scene_id = self.a_private_scene_with_a_line("pose hides the key under the third stone.")
+        # She wakes from a dreamwalk whose host has come to the room she sleeps in.
+        self.tamsin.place_directly_in(self.yard)
+        self.assertTrue(Scene.objects.get(pk=scene_id).is_active)
         self.leave(self.tamsin)
         self.wren.place_directly_in(self.yard)
         self.telnet(self.wren, "pose looks around.")
