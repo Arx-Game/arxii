@@ -705,7 +705,7 @@ class ReactingToAPose(JourneyCase):
             self.telnet(self.ysmay, "react favorite Hobb pose=4"),
         )
         self.assertIn(
-            "No endorseable poses from Ysmay visible to you in this scene.",
+            "You can see no pose by Ysmay here that you can endorse.",
             self.telnet(self.hobb, "react favorite Ysmay"),
         )
         self.assertIn("react favorite <face>", self.telnet(self.ysmay, "react applause Hobb"))

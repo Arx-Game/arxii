@@ -183,7 +183,7 @@ class KeepingAJournal(JourneyCase):
             ),
         )
         self.assertIn(
-            "Retorts and condemnation of your journals: anyone.",
+            "Who may retort or condemn your journals: anyone.",
             self.telnet(self.ysmay, "journal consent anyone"),
         )
         self.ysmay.sheet_data.refresh_from_db()
@@ -233,7 +233,7 @@ class KeepingAJournal(JourneyCase):
         self.assertFalse(JournalEntry.objects.filter(parent=entry).exists())
 
         self.assertIn(
-            "Your private journals will seal after death by default.",
+            "By default, your private journals are sealed after your death.",
             self.telnet(self.ysmay, "journal disposition seal"),
         )
         self.ysmay.sheet_data.refresh_from_db()

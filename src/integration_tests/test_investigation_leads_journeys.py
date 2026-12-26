@@ -127,7 +127,7 @@ class FollowingALead(JourneyCase):
         run.status = MissionStatus.COMPLETE
         run.save(update_fields=["status"])
 
-        self.assertIn("You hold no leads", self.telnet(self.ysmay, "search start"))
+        self.assertIn("You have no leads", self.telnet(self.ysmay, "search start"))
         told = self.telnet(self.ysmay, "search start A bell under the water")
         self.assertIn(
             "That is not a valid target. You have already been on The Drowned Bell.", told

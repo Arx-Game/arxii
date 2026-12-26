@@ -399,10 +399,7 @@ class SubmitSheetUpdateRequestAction(Action):
         if not request_type_str or not justification:
             return ActionResult(
                 success=False,
-                message=(
-                    "Usage: submit_sheet_update "
-                    "request_type=<distinction_add|distinction_remove>,justification=<text>"
-                ),
+                message="Choose to add or remove a distinction, and give your reason.",
             )
 
         type_map = {
@@ -413,7 +410,7 @@ class SubmitSheetUpdateRequestAction(Action):
         if request_type is None:
             return ActionResult(
                 success=False,
-                message="request_type must be 'distinction_add' or 'distinction_remove'.",
+                message="You can ask to add a distinction or to remove one.",
             )
 
         account = actor.account
@@ -487,14 +484,14 @@ class SubmitSheetUpdateRequestAction(Action):
 
         distinction_slug = (kwargs.get("distinction_slug") or "").strip()
         if not distinction_slug:
-            return ActionResult(success=False, message="distinction_slug required for add.")
+            return ActionResult(success=False, message="Name the distinction to add.")
         distinction = _distinction_cls.objects.filter(
             slug__iexact=distinction_slug, is_active=True
         ).first()
         if distinction is None:
             return ActionResult(
                 success=False,
-                message=f"No active distinction found with slug '{distinction_slug}'.",
+                message=f"No distinction '{distinction_slug}' was found.",
             )
         try:
             return _create_req(
@@ -550,17 +547,14 @@ class SubmitSheetUpdateRequestAction(Action):
             except (TypeError, ValueError):
                 return ActionResult(success=False, message="Pick the distinction to remove.")
             char_distinction = held.filter(pk=cd_id_int).first()
-            missing = f"CharacterDistinction #{cd_id_int} not found for your character."
+            missing = "That distinction was not found on your character."
         elif slug:
             char_distinction = held.filter(distinction__slug__iexact=slug).first()
-            missing = (
-                f"You have no distinction with the slug '{slug}'. "
-                "You can ask to remove one that you have."
-            )
+            missing = f"You have no distinction '{slug}'. You can ask to remove one that you have."
         else:
             return ActionResult(
                 success=False,
-                message="character_distinction_id required for remove.",
+                message="Pick the distinction to remove.",
             )
         if char_distinction is None:
             return ActionResult(success=False, message=missing)
