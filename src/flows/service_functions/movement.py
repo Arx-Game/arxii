@@ -31,13 +31,13 @@ def move_object(
         CommandError: If the move cannot be completed.
     """
     if not obj.can_move(obj, destination):
-        msg = "Move not permitted."
+        msg = "That move isn't allowed."
         raise CommandError(msg)
 
     success = obj.obj.move_to(destination.obj, quiet=quiet, **kwargs)
 
     if not success:
-        msg = "Could not move object."
+        msg = "The move failed."
         raise CommandError(msg)
 
 

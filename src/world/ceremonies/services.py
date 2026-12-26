@@ -156,7 +156,7 @@ def _validate_honorees_for_type(
             # so no rite for it opens, runs a will or calls the dead.
             if face.persona_type != PersonaType.PRIMARY or not is_dead(face.character_sheet):
                 # The face's name (#5403): ``str(sheet)`` reads "Sheet for Hobb" (#3657).
-                msg = f"{face.name} still lives; the rite of passing is not theirs."
+                msg = f"{face.name} is still alive, so you can't hold a rite of passing for them."
                 raise CeremonyError(msg)
     if ceremony_type.key == CeremonyTypeKey.CONVERSION and len(faces) != 1:
         msg = "A conversion rite has exactly one convert."
@@ -190,7 +190,7 @@ def _validate_rite_for_type(ceremony_type: CeremonyType, worship_rite, true_bein
         msg = "That rite is not one of this being's."
         raise CeremonyError(msg)
     if worship_rite.kind.tier != RiteTier.PERILOUS:
-        msg = "That rite is a scene act, not a ceremony; perform it where you stand."
+        msg = "That rite is not held as a ceremony. Perform it where you stand."
         raise CeremonyError(msg)
 
 
@@ -230,7 +230,7 @@ def _validate_coronation_open(
     honoree_name = faces[0].name
     known = identity_revealed_to_viewer(faces[0], viewer_sheet=officiant_sheet)
     if not known and not is_staff_fiat:
-        msg = f"{honoree_name} does not hold {title} — there is nothing to solemnize."
+        msg = f"{honoree_name} does not hold {title}. There is nothing to solemnize."
         raise CeremonyError(msg)
     if Coronation.objects.filter(honoree_sheet=honoree_sheet, title=title).exists():
         msg = f"{honoree_name} has already been crowned for {title}."
@@ -239,7 +239,7 @@ def _validate_coronation_open(
         return
     holder_kin = Kinsperson.objects.filter(sheet=honoree_sheet).first()
     if holder_kin is None or title.holder_id != holder_kin.pk:
-        msg = f"{honoree_name} does not hold {title} — there is nothing to solemnize."
+        msg = f"{honoree_name} does not hold {title}. There is nothing to solemnize."
         raise CeremonyError(msg)
 
 
@@ -681,7 +681,7 @@ def _require_wedding_consent(ceremony: Ceremony) -> None:
         status=SeanceOfferStatus.ACCEPTED
     )
     if outstanding.exists():
-        msg = "Not every spouse has consented — the rite cannot be completed."
+        msg = "Not every spouse has consented, so the rite cannot be completed."
         raise CeremonyError(msg)
 
 
@@ -1411,7 +1411,7 @@ def _sacrifice_site(
         )
         raise SacrificeRefused(msg)
     if len({site.being.pk for site in sites}) > 1:
-        msg = "This place is holy to more than one being; name the one you sacrifice to."
+        msg = "This place is holy to more than one being. Name the one you sacrifice to."
         raise SacrificeRefused(msg)
     return sites[0].being, sites[0].site
 

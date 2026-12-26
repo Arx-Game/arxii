@@ -158,7 +158,7 @@ class WearingAnotherFace(JourneyCase):
 
         told = self.telnet(self.ysmay, "persona profile Ysmay concept=Not a cover")
         self.assertIn(
-            "You can't give your true face a cover bio — edit your real sheet instead.", told
+            "You can't give your true face a cover bio. Edit your real sheet instead.", told
         )
 
     def test_the_web_switches_the_same_face(self) -> None:

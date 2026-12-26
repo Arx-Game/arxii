@@ -458,7 +458,7 @@ class ShapingTheHouse(HouseCase):
     def test_a_private_scene_keeps_its_room_off_the_public_list(self) -> None:
         """A publicly listed room hosts only public scenes (#1287): its owner cannot list it
         while a private one runs there, and staff "can never force a room public" over it."""
-        refusal = "A non-public scene is happening here; it must end before the room can be public."
+        refusal = "A non-public scene is happening here. It must end before the room can be public."
         self.assertIn("Room updated.", self.telnet(self.ysmay, "room/public private"))
         scene = SceneFactory(location=self.entry_profile, privacy_mode=ScenePrivacyMode.PRIVATE)
         marrow = self.make_player("Marrow", room=self.make_room("The Street"))

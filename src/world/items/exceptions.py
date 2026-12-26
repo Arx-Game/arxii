@@ -611,9 +611,9 @@ class RefinementNotPossible(ItemError):
 class RefinementAwaitsMaster(ItemError):
     """The crossing contribution needs a sufficiently capped crafter (#2878)."""
 
-    user_message = "This work awaits a master's hand to finish."
+    user_message = "Only a more skilled crafter can finish this work."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {"This work awaits a master's hand to finish."}
+        {"Only a more skilled crafter can finish this work."}
     )
 
 
@@ -634,22 +634,16 @@ class NotItemOwner(ItemError):
 class AccentNotPresent(ItemError):
     """The item carries no such accent (#2886)."""
 
-    user_message = "That piece bears no such accent."
-    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"That piece bears no such accent."})
+    user_message = "That piece has no such accent."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"That piece has no such accent."})
 
 
 class RecycleNeedsGMApproval(ItemError):
     """A story-significant item needs a GM sign-off to recycle (#2886)."""
 
-    user_message = (
-        "That piece carries a story the world remembers — a GM must sign off "
-        "before it can be unmade."
-    )
+    user_message = "That piece is part of a story. A GM must approve before it can be unmade."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {
-            "That piece carries a story the world remembers — a GM must sign off "
-            "before it can be unmade."
-        }
+        {"That piece is part of a story. A GM must approve before it can be unmade."}
     )
 
 

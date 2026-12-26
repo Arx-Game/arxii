@@ -38,8 +38,8 @@ logger = logging.getLogger(__name__)
 
 # Shown to a player whose action hit an unexpected error. Functional UI string.
 PLAYER_ERROR_MESSAGE = (
-    "An unexpected error has occurred. Staff has been notified, but please feel free to "
-    "leave a bug report under the account menu."
+    "Something went wrong. Staff have been notified. You can also leave a bug report "
+    "from the account menu."
 )
 
 
@@ -164,7 +164,7 @@ def submit_petition(
         msg = f"account {account.pk} already holds an open petition"
         raise StaffContactError(
             msg,
-            user_message="You already have an open petition — one at a time.",
+            user_message="You already have an open petition. You can only have one at a time.",
         )
     refs = {"scene": scene, "subject_character": subject_character}
     for required in _CATEGORY_REQUIRES.get(category, ()):
@@ -314,7 +314,7 @@ def report_hidden_presence(
     )
     if location_id is None:
         msg = "reporter has no location"
-        raise HiddenPresenceReportError(msg, user_message="You aren't anywhere reportable.")
+        raise HiddenPresenceReportError(msg, user_message="You can't make that report from here.")
 
     occupant_ids = list(
         ObjectDB.objects.filter(db_location_id=location_id).values_list("pk", flat=True)

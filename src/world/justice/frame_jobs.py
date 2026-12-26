@@ -37,8 +37,8 @@ FRAME_JOB_THRESHOLD = 15
 _NOT_HELD = "You are not holding that evidence."
 _NOT_GATHERED = "That evidence isn't in a state to doctor."
 _WRONG_CRIME = "The evidence doesn't speak to that crime."
-_NO_SELF_FRAME = "Pinning your own crime on yourself is just a confession."
-_NOT_A_FRAME = "They actually did it — that's not a frame, that's evidence."
+_NO_SELF_FRAME = "You can't frame yourself for your own crime."
+_NOT_A_FRAME = "They really did commit that crime, so you can't frame them for it."
 _NO_WORKSHOP = "Doctoring evidence takes a Workshop of Iniquity."
 _CONSENT_BLOCKED = (
     "They have not opened themselves to being antagonised. You can't pin a crime on them."

@@ -189,7 +189,7 @@ class PuppetCharacterInSessionTests(LoginEntryTestCase):
             ok, message = self.account.puppet_character_in_session(self.char_b, session)
 
         self.assertFalse(ok)
-        self.assertIn("Unable to control Bianca", message)
+        self.assertIn("You can't control Bianca", message)
 
     @tag("regression")
     def test_asking_again_for_the_character_a_session_holds_changes_nothing(self) -> None:

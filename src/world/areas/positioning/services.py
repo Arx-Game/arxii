@@ -1673,8 +1673,8 @@ _ERR_MOVE_BLOCKED = "The way is blocked."
 _ERR_MOVE_IMMOBILE = "You cannot move."
 _ERR_MOVE_CANNOT_FLY = "You cannot fly."
 _ERR_MOVE_ROOFED = "A roof is in the way."
-_ERR_TAKE_ALREADY_PLACED = "You are already placed somewhere — move instead."
-_ERR_TAKE_NOT_ENTRY = "You cannot enter the position graph there."
+_ERR_TAKE_ALREADY_PLACED = "You have already taken a position. Move from it instead."
+_ERR_TAKE_NOT_ENTRY = "You can't take up a position there."
 _ERR_SQUARE_OUTSIDE = "That square is outside {place}."
 _ERR_SQUARE_TAKEN = "Someone is standing there."
 _ERR_SQUARE_NO_AREA = "{place} has no squares to pick."
@@ -1878,7 +1878,7 @@ def check_move_to_position(
 
 _ERR_BLINK_HERE = "You are already there."
 _ERR_BLINK_OUT_OF_REACH = "Your blink can't reach {place}."
-_ERR_BLINK_LAND_FIRST = "You are in the air; land first."
+_ERR_BLINK_LAND_FIRST = "You are in the air. Land first."
 
 
 def blink_landings(objectdb: ObjectDB, reach: str) -> list[Position]:
@@ -2101,7 +2101,7 @@ def enter_aerial(objectdb: ObjectDB) -> ObjectPosition:
 
     ground = position_of(objectdb)
     if ground is None:
-        msg = "Cannot take flight: actor is not placed."
+        msg = "You can't take flight until you have taken a position."
         raise PositionError(msg)
     if ground.kind == PositionKind.AERIAL:
         return objectdb.object_position
@@ -2129,10 +2129,10 @@ def leave_aerial(objectdb: ObjectDB) -> ObjectPosition:
     room = objectdb.location
     current = position_of(objectdb)
     if current is None:
-        msg = "Cannot land: actor is not placed."
+        msg = "You can't land until you have taken a position."
         raise PositionError(msg)
     if current.kind != PositionKind.AERIAL:
-        msg = "Actor is not aerial."
+        msg = "You aren't in the air."
         raise PositionError(msg)
     landing: Position | None = current.elevation_anchor
     if landing is None:
