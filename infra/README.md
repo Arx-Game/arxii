@@ -304,7 +304,10 @@ after the box itself is provisioned, the app_deploy role runs (in order):
    `pnpm install --frozen-lockfile && pnpm build` for the release's frontend
    bundle. Node is upgraded when below the supported minimum; the frontend rebuild
    recurs every release. **The first deploy takes noticeably longer** than
-   subsequent ones as a result.
+   subsequent ones as a result. Every press of `main` builds in the one
+   directory the live game runs from, and the build empties its output folder
+   first. Until it writes the new page, the running game serves the page
+   `collectstatic` copied from the build before.
 4. **`python -m django migrate --noinput`** — apply Django/Evennia migrations.
    Idempotent: a no-op once everything is applied. The **first** run on a new
    database applies 143 `arxii` migrations at roughly 30-35 seconds each, so
