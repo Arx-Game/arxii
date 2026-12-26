@@ -9,7 +9,7 @@ export function makeQuirk(
     public_reach?: Quirk['public_reach'] | '';
   } = {}
 ): Quirk {
-  return {
+  const quirk: Omit<Quirk, 'public_reach'> & { public_reach: Quirk['public_reach'] | '' } = {
     id: 1,
     kind: 'like',
     name: 'Risking herself',
@@ -17,10 +17,11 @@ export function makeQuirk(
     status: 'active',
     visibility: 'private',
     is_shareable: false,
-    public_reach: '' as Quirk['public_reach'],
+    public_reach: '',
     secret_level: null,
     created_at: '2026-12-01T00:00:00Z',
     updated_at: '2026-12-01T00:00:00Z',
     ...overrides,
-  } as Omit<Quirk, 'public_reach'> & { public_reach: Quirk['public_reach'] };
+  };
+  return quirk as Quirk;
 }
