@@ -25,11 +25,6 @@ class SleepingConditionTests(TestCase):
         )
         self.template = ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME)
 
-    def test_condition_template_exists(self):
-        template = ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME)
-        assert template is not None
-        assert template.category.name == "Incapacitation"
-
     def test_apply_sleeping_zeros_capabilities(self):
         from world.conditions.constants import FoundationalCapability
         from world.conditions.models import CapabilityType

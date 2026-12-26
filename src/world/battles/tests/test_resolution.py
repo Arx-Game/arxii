@@ -2020,8 +2020,7 @@ class EscalationTickTests(TestCase):
         participant = enlist_participant(battle=battle, character_sheet=sheet, side=side)
         # Build the ConditionInstance directly rather than via apply_condition, which
         # routes through _build_bulk_context's PG-only DISTINCT ON query and errors on
-        # the SQLite fast tier (known trap — see world/vitals/tests/test_bleed_out.py's
-        # module docstring and Task 3's AdvanceStagedPerilTests, which hit this first).
+        # the SQLite fast tier.
         from world.conditions.factories import ConditionInstanceFactory
 
         ConditionInstanceFactory(
