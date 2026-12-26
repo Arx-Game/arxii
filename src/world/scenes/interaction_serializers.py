@@ -886,8 +886,6 @@ class InteractionListSerializer(serializers.ModelSerializer):
           author (the "target" of the reaction) — anyone else's read is unaffected.
         - **mute**: one-way, applies to every viewer's own read regardless of whose pose it is.
         """
-        if not rows:
-            return rows
         viewer_player = self._viewer_player()
         if viewer_player is None:
             return rows

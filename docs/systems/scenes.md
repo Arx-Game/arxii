@@ -1365,12 +1365,6 @@ player's private-scene poses, while an account that was in the scene (a `ScenePa
 pinned writer or receiver) keeps its history. The REST detail has no object permission of its own
 (`CanViewInteraction` was removed), so it opens exactly what the list shows.
 
-Every arm of `visible_to` reads up to one day ahead of the clock and no further. The interaction
-table has a partition for each month until the end of 2030, and a read with no upper bound makes
-Postgres plan all of them. A new arm, or a new sub-query on the table, takes the same bound. A
-filter on top of the gate matches lines by id (`pk__in`, as `relevant=1` does): joined to a table
-with many rows for one line, the statement needs a `DISTINCT` and takes longer to plan than to run.
-
 Deleting a line (`delete_interaction`) and marking it very private (`mark_very_private`) ask two
 things (#5741): the line is this player's own, and the player still plays that character. The next
 player of the character may do neither, and a player who has left may do neither. `InteractionQuerySet.written_by_player` finds
