@@ -111,7 +111,15 @@ surface, say that you did not, and that your review is therefore incomplete.
 
 ## The mechanical companion
 
-`BuilderPageCase.open` (`src/integration_tests/builder_pages.py`) is the mechanical half of
-finding 1 for the admin's builder pages: every builder journey opens its page there, and it
-fails for a page that does not link `admin/css/forms.css`. When a *new* builder page has no
-journey, say so. Do not ask for a test that reads class names out of the markup.
+When you report a finding of that shape on a surface, propose a test that collects
+every class the surface's templates emit and asserts each has a rule on the rendered
+page. The agent catches the shape; the test catches the instance forever after.
+
+The admin's builder pages are the exception. The maintainer has ruled that admin work
+needs no tests for prefill, links or panel markup
+([#5675](https://github.com/Arx-Game/arxii/issues/5675)). `BuilderPageCase.open`
+(`src/integration_tests/builder_pages.py`) is the mechanical half of finding 1 there:
+it fails for a page that does not link `admin/css/forms.css`. A journey gets the check
+only by extending `BuilderPageCase`. When a *new* builder page has no journey, or its
+journey neither extends that case nor checks the link itself, say so. Do not ask for a
+test that reads class names out of a builder page's markup.

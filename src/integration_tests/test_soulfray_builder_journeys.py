@@ -19,6 +19,7 @@ from evennia.utils.idmapper.models import flush_cache
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from actions.models import ConsequencePool, ConsequencePoolEntry
 from integration_tests.builder_pages import BuilderPageCase, ReviewedPageRules, StaffPage
+from integration_tests.harness import template_fields
 from web.admin.authoring.credit import stamp_reviewed
 from web.admin.soulfray_builder.forms import BaseEffectFormSet
 from web.admin.tests.soulfray_ladder import build_ladder, shared_pool, stock
@@ -150,16 +151,35 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         """Press "+ Add a consequence", and return the prefix of the new row's effects."""
         index = page.fields["rows-TOTAL_FORMS"][0]
         page.add_row("rows", outcome_tier=self.tier_pks[tier], label=label, **values)
-        page.fields.update({f"new{index}-TOTAL_FORMS": ["0"], f"new{index}-INITIAL_FORMS": ["0"]})
-        return f"new{index}"
+        return self.new_row_effects(page, index)
+
+    @staticmethod
+    def new_row_effects(page: StaffPage, index: str) -> str:
+        """Add the effects form the row "+ Add a consequence" clones carries for row ``index``."""
+        effects = f"new{index}"
+        cloned = template_fields(page.html, "empty-row-template", ("__prefix__", index))
+        own = {name: value for name, value in cloned.items() if name.startswith(f"{effects}-")}
+        page.fields.update(own)
+        return effects
 
     @staticmethod
     def add_effect(page: StaffPage, effects: str, kind: str, **values: Any) -> None:
         """Press "Add an effect" in the row whose effects post under ``effects``."""
         count = int(page.fields[f"{effects}-TOTAL_FORMS"][0])
-        blank = {"target": "self", "execution_order": count, "effect_type": kind, **values}
-        for name, value in blank.items():
-            page.fields[f"{effects}-{count}-{name}"] = [str(value)]
+        # Every new row clones one template, which spells the row's prefix as a placeholder.
+        if effects.startswith("new"):
+            template, swaps = "empty-effect-new", [("new__prefix__", effects)]
+        else:
+            template, swaps = f"empty-effect-{effects}", []
+        cloned = template_fields(page.html, template, *swaps, ("__prefix__", str(count)))
+        typed = {"target": "self", "execution_order": count, "effect_type": kind, **values}
+        for name, value in typed.items():
+            field = f"{effects}-{count}-{name}"
+            if field not in cloned:
+                msg = f"the page's blank effect draws no {name!r} field"
+                raise AssertionError(msg)
+            cloned[field] = [str(value)]
+        page.fields.update(cloned)
         page.fields[f"{effects}-TOTAL_FORMS"] = [str(count + 1)]
 
     @staticmethod
@@ -170,6 +190,12 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
 
     def test_one_save_writes_the_stage_its_penalty_and_its_whole_consequence_pool(self) -> None:
         page = self.open(self.stage_url("Tearing"))
+        # The new row's "Add an effect" button tells the page's script which template to clone.
+        row_template = page.html.split('<template id="empty-row-template">')[1]
+        self.assertIn(
+            'data-new-row="1" data-template="empty-effect-new"',
+            row_template.split("</template>")[0],
+        )
         page.fill("stage", description="Your hands shake.", properties=[self.shut_pk])
         page.fill("onentry-0", condition=self.shaken_pk, severity=2)
         page.fill("penalty", modifier_value=-5)
@@ -241,13 +267,16 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
                 f"e{pk}-INITIAL_FORMS": ["0"],
             }
         )
-        self.add_effect(
-            page,
-            f"e{pk}",
-            EffectType.APPLY_CONDITION,
-            condition_template=self.shaken_pk,
-            condition_severity=2,
-        )
+        # The page draws no effect editor for a shared row, so this effect is posted by hand.
+        forged = {
+            "target": "self",
+            "execution_order": "0",
+            "effect_type": EffectType.APPLY_CONDITION,
+            "condition_template": str(self.shaken_pk),
+            "condition_severity": "2",
+        }
+        page.fields.update({f"e{pk}-0-{name}": [value] for name, value in forged.items()})
+        page.fields[f"e{pk}-TOTAL_FORMS"] = ["1"]
 
         saved = self.save(page, save_continue="Save and continue editing")
 
@@ -281,8 +310,7 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         # box, whatever is in its effects.
         blank = page.fields["rows-TOTAL_FORMS"][0]
         page.add_row("rows")
-        page.fields.update({f"new{blank}-TOTAL_FORMS": ["0"], f"new{blank}-INITIAL_FORMS": ["0"]})
-        self.add_effect(page, f"new{blank}", EffectType.APPLY_CONDITION)
+        self.add_effect(page, self.new_row_effects(page, blank), EffectType.APPLY_CONDITION)
         unwanted = self.add_consequence(page, "Failure", "Never mind")
         self.add_effect(page, unwanted, EffectType.APPLY_CONDITION)
         page = self.refuse(page)
@@ -301,6 +329,18 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         )
         self.assertTrue(Consequence.objects.filter(label="Fraying Critical Failure").exists())
         self.assertFalse(Consequence.objects.filter(label="Never mind").exists())
+
+    def test_a_new_row_that_arrives_without_an_effects_form_is_saved_with_none(self) -> None:
+        """A row whose page drew no effect editor has no effects. That is no error."""
+        page = self.open(self.stage_url("Tearing"))
+        page.add_row("rows", outcome_tier=self.tier_pks["Failure"], label="The breath catches")
+        self.assertFalse([name for name in page.fields if name.startswith("new")])
+
+        self.save(page)
+
+        row = ConsequencePoolEntry.objects.get(pool__name="Soulfray - Tearing").consequence
+        self.assertEqual(row.label, "The breath catches")
+        self.assertFalse(ConsequenceEffect.objects.filter(consequence=row).exists())
 
     def test_copied_rows_are_this_stages_own_with_their_effects(self) -> None:
         page = self.open(f"{self.stage_url('Tearing')}?copy_from={self.stage('Fraying').pk}")
@@ -326,6 +366,23 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         """This page edits the pool it holds, so any other holder's draws would change too."""
         spare = self.pool("Unused pool").pk
         not_free = "Pick a Soulfray stage's pool or a pool nothing else uses"
+        # Offered: a stage's pool or its shared parent, and a pool nothing else holds, which
+        # Trap is although the pool it inherits from is held.
+        html = self.open(self.stage_url("Tearing")).html
+        select = re.search(r'<select name="pool-pool".*?</select>', html, re.DOTALL).group()
+        self.assertEqual(
+            re.findall(r"<option [^>]*>([^<]+)</option>", select),
+            [
+                "New pool",
+                "Soulfray - Fraying",
+                "Soulfray - Ripping",
+                "Soulfray - Sundering",
+                "Soulfray - Unravelling",
+                "Soulfray - common",
+                "Trap",
+                "Unused pool",
+            ],
+        )
         for stage, picked, told in (
             ("Tearing", {"pool": "Clash pool", "parent": "Unused pool"}, not_free),
             ("Tearing", {"pool": "Numb pool", "parent": "Unused pool"}, not_free),
@@ -463,6 +520,8 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
             "Chance a Critical Failure here kills: 1 in 4 by weight. Non-lethal casts never "
             "draw it.",
             "6 consequences reachable here; 1 can kill.",
+            "Spin the wheel: if any option for a roll result is ticked or can kill, a roll "
+            "with that result spins the outcome wheel instead of just showing the result.",
             "OK: every roll result draws something here.",
             "OK: a stage can kill (Unravelling).",
             "Warn: 1 stage has no consequences yet.",

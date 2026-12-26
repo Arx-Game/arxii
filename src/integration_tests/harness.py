@@ -31,14 +31,16 @@ A journey that drives the admin extends ``AdminJourneyCase``: staff are signed i
 and ``change_post(url)`` gives the page's form as a browser would post it untouched.
 ``untouched_post`` and ``untouched_fields`` build the same post for a page or a
 formset the test fetched itself; ``sign_in_staff`` signs staff in on any journey.
-``form_fields`` and ``new_row_fields`` read the same post out of a page's HTML, for a staff
-page that is not one of Django's own change forms (``integration_tests.builder_pages``).
+``form_fields``, ``new_row_fields`` and ``template_fields`` read the same post out of a page's
+HTML, for a staff page that is not one of Django's own change forms
+(``integration_tests.builder_pages``).
 ``shown_rows`` and ``assertNotShownRow`` read the interaction rows pushed to a browser.
 """
 
 from __future__ import annotations
 
 from html.parser import HTMLParser
+import re
 import sys
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, create_autospec, patch
@@ -134,7 +136,7 @@ def untouched_post(page: _MonkeyPatchedWSGIResponse) -> dict[str, str | list[str
 
 class _FormFields(HTMLParser):
     """Collects what a browser would post from one form, and what the page's "+ Add" buttons
-    would clone out of its ``<template>``s. Read through the two functions below."""
+    would clone out of its ``<template>``s. Read through the functions below."""
 
     def __init__(self, form_id: str | None) -> None:
         super().__init__()
@@ -246,6 +248,27 @@ def new_row_fields(html: str, prefix: str, index: int) -> dict[str, list[str]]:
         msg = f"the page has no blank row to add for {prefix!r}"
         raise AssertionError(msg)
     return row
+
+
+def template_fields(html: str, template_id: str, *swaps: tuple[str, str]) -> dict[str, list[str]]:
+    """What the fields a page's script clones from its ``<template id=template_id>`` would post.
+
+    ``swaps`` are the script's own placeholder replacements, applied in order. Raises for a
+    template the page does not draw, or one with no fields.
+    """
+    found = re.search(rf'<template id="{re.escape(template_id)}">(.*?)</template>', html, re.DOTALL)
+    if not found:
+        msg = f"the page has no template {template_id!r}"
+        raise AssertionError(msg)
+    body = found.group(1)
+    for placeholder, value in swaps:
+        body = body.replace(placeholder, value)
+    parser = _FormFields(None)
+    parser.feed(f"<template>{body}</template>")
+    if not parser.blank_rows:
+        msg = f"the template {template_id!r} has no fields"
+        raise AssertionError(msg)
+    return parser.blank_rows
 
 
 @tag("postgres")
