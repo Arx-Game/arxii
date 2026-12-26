@@ -982,8 +982,8 @@ in the builder.
   rail's stat rows. #3660 shipped `{{ form.as_div }}` and hand-written `<p><label>`
   rows instead, which admin's stylesheet does not target, so the page rendered with
   browser defaults on production (#3667). `BuilderPageCase.open`
-  (`src/integration_tests/builder_pages.py`) guards the stylesheet: every builder journey
-  opens its page there, and it fails for a page that does not link `forms.css`.
+  (`src/integration_tests/builder_pages.py`) guards the stylesheet for each journey that
+  extends `BuilderPageCase`: it fails when the page does not link `forms.css`.
 - **URLs** (all superuser-only): `_upbringing_builder/new/` ->
   `admin_upbringing_builder_new` (`?beginning=<id>`), `_upbringing_builder/pick/` ->
   `admin_upbringing_builder_pick` (`?pk=`, GET redirect, 400 on a missing/unknown
