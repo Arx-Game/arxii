@@ -3,7 +3,7 @@
 Buildings covers the structures players and organizations hold: getting one built, bought or
 granted, laying out its rooms, furnishing it, and keeping it in condition. A `Building`
 decorates an `Area` at level `BUILDING` ([areas.md](areas.md)), and who holds it is recorded as
-location ownership ([locations.md](locations.md)).
+location ownership (`src/world/locations/`).
 
 Code: `src/world/buildings/`. The terms (space budget, condition tier, fortification level,
 mothballed, listing and so on) are in the
@@ -178,7 +178,7 @@ with no primary home gets zero. `apply_project_completion` and `apply_room_polis
 An `ArchitecturalStyle` is either default (anyone may build it) or a throwback style, which
 `can_build_style` allows only to a character who knows a codex entry under the style's subject
 (ADR-0079). `set_building_style` turns the style's affinities into location modifiers on the
-building's area ([locations.md](locations.md)). The player action is `set_building_style`
+building's area (`src/world/locations/`). The player action is `set_building_style`
 (`room/style`). `cost_multiplier` is not charged yet.
 
 ## Decorations and furniture

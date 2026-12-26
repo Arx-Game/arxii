@@ -4,7 +4,7 @@ What a player can ask an NPC for, what the NPC thinks of them, and what a posted
 room. An NPC role carries offers (permits, missions, loans, training, styling, clues and more).
 The same package holds NPC standing and regard, and the household postings: guard, doorman,
 servant and the owner's expulsion valve. Related docs: [npc-lifecycle.md](npc-lifecycle.md)
-(death and replacement of an NPC), [missions.md](missions.md), [assets.md](assets.md),
+(death and replacement of an NPC), `src/world/missions/`, `src/world/assets/`,
 [tasking.md](tasking.md) (the listener post), [magic.md](magic.md) (training and the anima
 ritual).
 
@@ -66,11 +66,11 @@ conversation at a time, and `start` replaces the one that character left. `start
 
 One function, `_is_offer_eligible`, filters the menu and re-checks at grant time. In order: the
 role is active; rapport meets `rapport_requirement`; no role cooldown and no offer cooldown for
-this persona; the kind's own gate; then `eligibility_rule` (a [predicate](predicates.md)).
+this persona; the kind's own gate; then `eligibility_rule` (a predicate (`src/world/predicates/`)).
 
 The kind gates fail closed:
 
-- MISSION: the caps and template gates in [missions.md](missions.md).
+- MISSION: the caps and template gates in `src/world/missions/`.
 - CLUE_REVEAL: she does not hold the clue yet.
 - ASSET_TASK_INTEL: the pool has a clue she does not hold. ASSET_TASK_COLLECT: an asset has
   income to collect.
