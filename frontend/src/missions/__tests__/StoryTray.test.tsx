@@ -166,7 +166,7 @@ describe('a step that follows the character and offers no choice', () => {
 
     expect(screen.queryByText(/another place/)).not.toBeInTheDocument();
     expect(screen.getByTestId('beat-not-here')).toHaveTextContent(
-      'There is no choice to make here. This step ends when the character does what it asks.'
+      'This step ends when your character does what it asks.'
     );
   });
 });

@@ -153,7 +153,7 @@ export function BeatCard({ instanceId, roomKey, followsCharacter = false }: Beat
       {beat.options.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="beat-not-here">
           {followsCharacter
-            ? 'There is no choice to make here. This step ends when the character does what it asks.'
+            ? 'This step ends when your character does what it asks.'
             : 'There is nothing to do here. This mission goes on in another place.'}
         </p>
       ) : (
