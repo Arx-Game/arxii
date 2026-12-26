@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # standup.sh — "the button". Preflight, provision (tofu apply, APPLY-ONLY),
-# then converge (ansible-playbook site.yml). Same script the CI
+# converge (ansible-playbook site.yml), then check the live site (smoke.sh,
+# read-only). Same script the CI
 # workflow_dispatch button invokes (DRY — one source of truth).
 #
 # SAFETY CONTRACT (enforced here; see infra/README.md):
@@ -41,6 +42,10 @@ readonly GROUP_VARS_FILE="${INVENTORY_DIR}/group_vars/arxii_prod.yml" # generate
 
 readonly SSH_WAIT_TIMEOUT_S=300
 readonly SSH_WAIT_INTERVAL_S=5
+# The site can need a moment after the converge (on a first deploy Caddy is
+# still fetching its certificate), so a failed check is tried again.
+readonly SMOKE_ATTEMPTS=3
+readonly SMOKE_RETRY_S="${SMOKE_RETRY_S:-20}"
 
 DRY_RUN=0
 # Release ref to deploy; see preflight for the shape rule and standup.yml's
@@ -194,6 +199,50 @@ preflight() {
 # validate_generated_yaml: shared with rehearse.sh — see lib.sh (#2236 Phase
 # 3 P1 review; previously standup.sh-only copies).
 
+# check_live_site <ip> <web_fqdn> <tls_telnet_port>
+#
+# Runs smoke.sh on the box after a converge and shows the result in the log and,
+# in CI, on the run's own page. smoke.sh goes in on stdin, so nothing is left on
+# the server. It runs there, not here, because the firewall lets nobody but
+# Cloudflare reach the web ports (see smoke.sh). A failure turns the run red and
+# undoes nothing: the new version is already live.
+check_live_site() {
+  local ip="$1" web_fqdn="$2" port="$3" attempt report result status
+  local -a ssh_args=(-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=30
+                     -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR)
+  [[ -n "${ANSIBLE_PRIVATE_KEY_FILE:-}" ]] && ssh_args+=(-i "${ANSIBLE_PRIVATE_KEY_FILE}")
+  for (( attempt = 1; attempt <= SMOKE_ATTEMPTS; attempt++ )); do
+    log "Checking the live site (attempt ${attempt} of ${SMOKE_ATTEMPTS})…"
+    status=0
+    # arxadmin: the converge has disabled root login by now.
+    # shellcheck disable=SC2029  # client-side expansion is intentional
+    report="$(ssh "${ssh_args[@]}" "arxadmin@${ip}" \
+      "TLS_TELNET_PORT='${port}' bash -s -- 127.0.0.1 '${web_fqdn}'" \
+      < "${SCRIPT_DIR}/smoke.sh" 2>&1)" || status=$?
+    printf '%s\n' "${report}"
+    [[ "${status}" -eq 0 ]] && break
+    [[ "${attempt}" -lt "${SMOKE_ATTEMPTS}" ]] && sleep "${SMOKE_RETRY_S}"
+  done
+
+  if [[ "${status}" -eq 0 ]]; then
+    result="The deploy finished and the live site passed every check."
+  elif grep -q '^SMOKE: ' <<<"${report}"; then
+    result="The deploy finished, but the live site failed $(grep -c '  FAIL  ' <<<"${report}") of its checks. The new version is live and nothing was undone."
+  else
+    result="The deploy finished, but the live site could not be checked. The new version is live and nothing was undone."
+  fi
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    # shellcheck disable=SC2016  # the backticks are a Markdown fence
+    printf '## Live site check\n\n%s\n\n```text\n%s\n```\n' "${result}" "${report}" >> "${GITHUB_STEP_SUMMARY}"
+  fi
+  if [[ "${status}" -ne 0 ]]; then
+    [[ -n "${GITHUB_ACTIONS:-}" ]] && printf '::error title=Live site check::%s\n' "${result}"
+    printf '[standup] %s\n' "${result}" >&2
+    return 1
+  fi
+  log "${result}"
+}
+
 main() {
   preflight
 
@@ -214,6 +263,7 @@ main() {
     log "  7. generate ${GROUP_VARS_FILE} (0600) from tofu output + env (app_ref=${APP_REF}); validate it parses as YAML"
     log "  8. unset LINODE_TOKEN CLOUDFLARE_API_TOKEN TF_STATE_S3_ACCESS_KEY TF_STATE_S3_SECRET_KEY"
     log "  9. ansible-playbook -i '${INVENTORY}' '${ANSIBLE_DIR}/site.yml' (writer keys inline env)"
+    log " 10. smoke.sh on the box over SSH: read-only checks of the live site; a failure turns the run red and undoes nothing"
     log "No changes made."
     exit 0
   fi
@@ -425,6 +475,8 @@ EOF
   ansible-playbook -i "${INVENTORY}" "${ANSIBLE_DIR}/site.yml" "${ansible_extra_args[@]}"
 
   log "Stand-up complete. (Reminder: revoke the provisioning tokens at the provider — see README.)"
+
+  check_live_site "${ip}" "${web_fqdn}" "${tls_telnet_port}"
 }
 
 main "$@"

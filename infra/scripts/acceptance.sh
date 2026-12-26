@@ -208,6 +208,13 @@ chk   "forbidden-env guard uses REAL token names (not a dead ARXII_ guard)" \
 chkno "standup.sh never passes secrets via --extra-vars" "nc infra/scripts/standup.sh | grep -- '--extra-vars'"
 chk   "gitleaks secret-scan job exists"       "grep -q 'gitleaks' .github/workflows/validate.yml"
 
+# #2236: the end of a real deploy checks the live site. The behaviour is proven by
+# tools/tests/test_standup_live_check.py; these pin what must never creep in.
+assert_before "standup.sh checks the live site only after the converge" \
+  '^  ansible-playbook -i' '^  check_live_site ' infra/scripts/standup.sh
+chkno "smoke.sh only reads (no request body, no other method, no sudo, no mail)" \
+  "nc infra/scripts/smoke.sh | grep -nE '(^|[ \"])(-X|--request|--data[a-z-]*|--form[a-z-]*|--json|--upload-file|sudo|sendmail|psql)([ =\"]|\$)'"
+
 echo "== email / MTA =="
 chk   "django_hardening asserts NO on-box MTA" "grep -q 'forbidden MTA' infra/ansible/roles/django_hardening/tasks/main.yml"
 chkno "no role installs postfix/sendmail/exim" "grep -rn 'name: \\(postfix\\|sendmail\\|exim\\)' infra/ansible/roles/*/tasks/"

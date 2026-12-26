@@ -5,7 +5,9 @@ name: Stand up infra (the button)
 # reviewer approval before anything runs. It is a THIN wrapper: injects the
 # gated Environment secrets and invokes the SAME infra/scripts/standup.sh
 # (DRY). APPLY-ONLY — no destroy, no restore (restore is a separate gated
-# tool). Secrets are env-only, masked, never echoed, never --extra-vars.
+# tool). The script ends with read-only checks of the live site (smoke.sh) and
+# writes the result to this run's summary page; a failed check turns the run red
+# and undoes nothing. Secrets are env-only, masked, never echoed, never --extra-vars.
 #
 # SUPPLY CHAIN (critical here — this job sees the gated prod secrets): every
 # action is pinned to a full commit SHA, never a mutable tag. Trailing
