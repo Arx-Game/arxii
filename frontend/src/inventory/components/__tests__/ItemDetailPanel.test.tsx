@@ -466,6 +466,7 @@ describe('ItemDetailPanel', () => {
         wears_kit_disguise: false,
         check_line: makeCheckLine({
           outcome_id: 0,
+          roller_name: 'Kell',
           check_name: '<Nerve>',
           difficulty_word: 'Hard',
           rank_gap: -1,

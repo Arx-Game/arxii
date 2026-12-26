@@ -58,7 +58,7 @@ const KATHRYN_GOALS = goalsOf([
 ]);
 const KATHRYN_QUIRKS: MyQuirksResponse = {
   quirks: [
-    makeQuirk({ id: 11 }),
+    makeQuirk({ id: 11, name: 'Risking herself' }),
     makeQuirk({ id: 12, name: 'A crowd watching' }),
     makeQuirk({ id: 13, kind: 'struggle', name: 'Taking the bait' }),
     makeQuirk({ id: 14, kind: 'struggle', name: 'Being told to wait' }),

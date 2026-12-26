@@ -3,9 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import type { WorldBuilderAreaManager } from '../../types';
 import { CategoryDoorDialog } from '../CategoryDoorDialog';
-import { makeWorldBuilderRoom } from '@/test/utils/worldBuilderFixtures';
+import {
+  makeWorldBuilderAreaManager,
+  makeWorldBuilderRoom,
+} from '@/test/utils/worldBuilderFixtures';
 
 // The sections carry their own focused coverage (and their own detail
 // queries); thin mocks keep this file to the door-routing contract.
@@ -21,22 +23,7 @@ vi.mock('../../components/PlaceClueDialog', () => ({
     open ? <div data-testid="mock-place-clue-dialog" /> : null,
 }));
 
-const catalogs: WorldBuilderAreaManager['catalogs'] = {
-  species: [],
-  resonances: [],
-  distinctions: [],
-  fame_tiers: [],
-  realms: [],
-  climates: [],
-  societies: [],
-  permit_options: [],
-  feature_kinds: [],
-  npc_roles: [],
-  blueprints: [],
-  size_tiers: [],
-  starting_areas: [],
-  beginnings: [],
-};
+const { catalogs } = makeWorldBuilderAreaManager();
 
 describe('CategoryDoorDialog', () => {
   it.each([

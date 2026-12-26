@@ -92,7 +92,12 @@ describe('TargetPicker', () => {
     render(
       <TargetPicker
         spec={makeSpec({ cardinality: 'area' })}
-        card={makeCheckCard({ difficulty_word: 'Normal', rank_gap: 1, results: [] })}
+        card={makeCheckCard({
+          check_name: '<Check>',
+          difficulty_word: 'Normal',
+          rank_gap: 1,
+          results: [],
+        })}
         actionName="<Persuade>"
         candidates={CANDIDATES}
         onConfirm={onConfirm}

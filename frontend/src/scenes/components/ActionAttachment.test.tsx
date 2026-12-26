@@ -277,7 +277,6 @@ describe('ActionAttachment', () => {
         backend,
         display_name,
         target_spec: AT_ONE_PERSON,
-        ref: makeActionRef({ backend }),
       });
     const elsewhere = [
       other('Cinder Lash', 'combat'),

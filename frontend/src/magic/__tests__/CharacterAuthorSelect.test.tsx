@@ -4,6 +4,11 @@ import { describe, it, expect, vi } from 'vitest';
 import { CharacterAuthorSelect } from '../components/CharacterAuthorSelect';
 import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
+/** A roster entry whose id is also its character id. */
+function entry(id: number, name: string) {
+  return makeRosterEntry({ id, name, character_id: id });
+}
+
 describe('CharacterAuthorSelect', () => {
   it('renders nothing when the account plays no characters', () => {
     const { container } = render(
@@ -13,13 +18,7 @@ describe('CharacterAuthorSelect', () => {
   });
 
   it('renders nothing for a single-character account (zero-click)', () => {
-    const entries = [
-      makeRosterEntry({
-        id: 7,
-        character_id: 7,
-        name: 'Solo',
-      }),
-    ];
+    const entries = [entry(7, 'Solo')];
     const { container } = render(
       <CharacterAuthorSelect entries={entries} value={7} onChange={vi.fn()} />
     );
@@ -27,18 +26,7 @@ describe('CharacterAuthorSelect', () => {
   });
 
   it('renders a selector with one option per character when the account has >1', () => {
-    const entries = [
-      makeRosterEntry({
-        id: 1,
-        character_id: 1,
-        name: 'Alice',
-      }),
-      makeRosterEntry({
-        id: 2,
-        character_id: 2,
-        name: 'Bob',
-      }),
-    ];
+    const entries = [entry(1, 'Alice'), entry(2, 'Bob')];
     render(<CharacterAuthorSelect entries={entries} value={1} onChange={vi.fn()} />);
     // The trigger reflects the selected character's name.
     expect(screen.getByRole('combobox')).toHaveTextContent('Alice');
@@ -47,18 +35,7 @@ describe('CharacterAuthorSelect', () => {
   it('emits the chosen character_id when a different character is picked', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const entries = [
-      makeRosterEntry({
-        id: 1,
-        character_id: 1,
-        name: 'Alice',
-      }),
-      makeRosterEntry({
-        id: 2,
-        character_id: 2,
-        name: 'Bob',
-      }),
-    ];
+    const entries = [entry(1, 'Alice'), entry(2, 'Bob')];
     render(<CharacterAuthorSelect entries={entries} value={1} onChange={onChange} />);
 
     await user.click(screen.getByRole('combobox'));

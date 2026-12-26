@@ -831,7 +831,7 @@ describe('PoseUnit reaction regard-bump toast', () => {
 
     render(
       <Wrapper>
-        <PoseUnit interaction={makeInteraction({ mode: 'pose' })} sceneId="1" />
+        <PoseUnit interaction={endorsablePose()} sceneId="1" />
       </Wrapper>
     );
     fireEvent.click(await screen.findByText('\u{1F44D}'));
@@ -989,10 +989,12 @@ describe('PoseUnit check lines', () => {
     makeCheckLine({
       outcome_id: 31,
       roller_persona_id: 7,
+      roller_name: 'Mara',
       check_name: 'Persuasion',
       difficulty_word: 'Hard',
       rank_gap: -1,
       success_level_name: 'Success',
+      outcome_label: 'Quiet nod',
       ...overrides,
     });
 

@@ -69,7 +69,6 @@ function createWrapper() {
 const cappedThread = (overrides: Partial<Thread> = {}): Thread =>
   makeThread({
     name: 'Thread Alpha',
-    display_name: overrides.name ?? 'Thread Alpha',
     level: 20,
     developed_points: 40,
     level_cap: 10,

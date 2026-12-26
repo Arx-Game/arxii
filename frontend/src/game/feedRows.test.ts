@@ -68,20 +68,15 @@ describe('interleaveNotes (#3856)', () => {
   });
 });
 
+const roll = (rollerPersonaId: number) => makeCheckLine({ roller_persona_id: rollerPersonaId });
+
 describe('visibleRolls (#5373)', () => {
   it('drops a row that only another roller rolled when the switch is off', () => {
     const rows = visibleRolls(
       [
         {
           key: 'theirs',
-          check_lines: [
-            makeCheckLine({
-              outcome_id: 1,
-              roller_persona_id: 8,
-              difficulty_word: null,
-              rank_gap: null,
-            }),
-          ],
+          check_lines: [roll(8)],
         },
       ],
       false,
@@ -96,14 +91,7 @@ describe('visibleRolls (#5373)', () => {
       [
         {
           key: 'mine',
-          check_lines: [
-            makeCheckLine({
-              outcome_id: 1,
-              roller_persona_id: 7,
-              difficulty_word: null,
-              rank_gap: null,
-            }),
-          ],
+          check_lines: [roll(7)],
         },
       ],
       false,

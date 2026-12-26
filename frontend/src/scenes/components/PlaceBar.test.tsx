@@ -24,14 +24,7 @@ const place = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  store.dispatch(
-    setAccount(
-      makeAccount({
-        id: 6,
-        character_slots: { total: 4, used: 0, activity_total: 4, activity_used: 0, holders: [] },
-      })
-    )
-  );
+  store.dispatch(setAccount(makeAccount({ id: 6 })));
   vi.mocked(fetchPlaces).mockResolvedValue({ results: [place] } as never);
   vi.mocked(joinPlace).mockResolvedValue({} as never);
   vi.mocked(leavePlace).mockResolvedValue({} as never);

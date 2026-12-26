@@ -103,16 +103,6 @@ function mockQueries() {
       return {
         data: makeWorldBuilderAreaManager({
           area: foyer,
-          breadcrumb: [
-            {
-              id: foyer.id,
-              name: foyer.name,
-              level: foyer.level,
-              level_display: foyer.level_display,
-              grid_x: foyer.grid_x,
-              grid_y: foyer.grid_y,
-            },
-          ],
           rooms: [unpublishedRoom, publishedRoom],
         }),
         isLoading: false,
@@ -122,16 +112,6 @@ function mockQueries() {
       return {
         data: makeWorldBuilderAreaManager({
           area: ward,
-          breadcrumb: [
-            {
-              id: ward.id,
-              name: ward.name,
-              level: ward.level,
-              level_display: ward.level_display,
-              grid_x: ward.grid_x,
-              grid_y: ward.grid_y,
-            },
-          ],
           rooms: [wardSquare],
         }),
         isLoading: false,
@@ -141,16 +121,6 @@ function mockQueries() {
       return {
         data: makeWorldBuilderAreaManager({
           area: emptyWard,
-          breadcrumb: [
-            {
-              id: emptyWard.id,
-              name: emptyWard.name,
-              level: emptyWard.level,
-              level_display: emptyWard.level_display,
-              grid_x: emptyWard.grid_x,
-              grid_y: emptyWard.grid_y,
-            },
-          ],
         }),
         isLoading: false,
       } as never;

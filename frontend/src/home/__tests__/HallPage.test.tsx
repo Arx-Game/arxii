@@ -82,7 +82,7 @@ describe('HallPage', () => {
   });
 
   it('renders CharactersBand alongside the WelcomePanel remedy for a zero-character GM account (#3478 fix round)', () => {
-    store.dispatch(setAccount(makeAccount({ is_gm: true })));
+    store.dispatch(setAccount(makeAccount({ display_name: 'GM User', is_gm: true })));
     mockUseMyRosterEntriesQuery.mockReturnValue({ data: [] });
     renderWithProviders(<HallPage />);
 
@@ -92,7 +92,7 @@ describe('HallPage', () => {
   });
 
   it('renders CharactersBand alongside the WelcomePanel remedy for a zero-character staff account (#3478 fix round)', () => {
-    store.dispatch(setAccount(makeAccount({ is_staff: true })));
+    store.dispatch(setAccount(makeAccount({ display_name: 'GM User', is_staff: true })));
     mockUseMyRosterEntriesQuery.mockReturnValue({ data: [] });
     renderWithProviders(<HallPage />);
 

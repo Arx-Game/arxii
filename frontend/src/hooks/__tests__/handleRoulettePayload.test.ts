@@ -10,7 +10,9 @@ vi.mock('@/store/rouletteSlice', () => ({
 }));
 
 const payload: CheckWheelPayload = makeCheckWheel({
+  title: '<Sneak past the guard>',
   roller_persona_id: 4,
+  check_name: '<Stealth>',
   difficulty_word: 'Hard',
   rank_gap: -1,
   levels: [
