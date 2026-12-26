@@ -2442,7 +2442,8 @@ the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_fo
   without one writer's own row), `resolve_area_art(room_profile)` (#3477 — a room's own
   `ObjectDisplayData.thumbnail` wins outright, else most-specific-wins up `Area.art`, mirroring
   `get_effective_climate`), `character_comfort_summary()`/`comfort_mitigation()` (per-character
-  readout), `effective_owner()`/`current_tenants()`/`ownership_for()`/`is_owner()`/`tenancies_for()`/
+  readout), `effective_owner()`/`current_tenants()`/`ownership_for()`/`is_owner()`/
+  `rooms_owned_by(persona, profiles)` (the same rule for many rooms in one read)/`tenancies_for()`/
   `has_standing(persona, room, at_least=LocationRole.…)`/`role_at()`/`can_grant()` (ownership and
   access-ladder lookups; **`is_tenant()` was REMOVED in #3902** — it meant "holds any grant" and
   became a silent "guest included" once grants gained a rung, so the eleven call sites that
@@ -6366,7 +6367,9 @@ register as additional kinds.
 - **Interaction state machine:** ephemeral `InteractionSession` (lives in caller's
   session for one interaction). `start_interaction(role, persona, character, npc_persona=None)`
   → `available_offers(session)` (single-predicate filtered) → `resolve_offer(session, offer)`
-  → `end_interaction(session)`. For class-2+ NPCs `resolve_offer` adds each non-final
+  → `end_interaction(session)`. `missions_offered_by(roles, persona=, character=)` asks the same
+  rule for many roles at once, for a list that sends her to them (`mission opportunities`).
+  For class-2+ NPCs `resolve_offer` adds each non-final
   choice's rapport to `NPCStanding.affection` after its effect succeeds (a refused offer
   moves nothing), and `end_interaction` writes no affection, only makes sure the row exists.
 - **Predicate engine reuse:** `world.predicates` (shared utility — see entry below).
