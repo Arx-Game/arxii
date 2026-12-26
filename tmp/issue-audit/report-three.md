@@ -145,7 +145,7 @@ Tasks:
 ### #5356 Magic tutorial and help entries
 
 Nothing is in main. Two branches hold unmerged drafts:
-- `claude/help-final`: three markdown files of help text, including 36 magic help entries. Text to
+- `claude/help-final`: three markdown files of help text, including 33 magic help entries. Text to
   paste or edit, not code. Worth keeping.
 - `claude/tutorial-draft`: one file, `tutorial-draft.md`, a plan for a tutorial mission with a list
   of small code gaps. Worth using as the starting point. It is a plan, nothing in it is built.
