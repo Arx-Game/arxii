@@ -1713,7 +1713,7 @@ def _emit_vow_dim_notice(membership: CharacterCovenantRole) -> None:
 
     Goes to the affected character only; the room sees at most ambient flavor.
     """
-    membership.character_sheet.character.msg("Your vow dims — the covenant is not with you.")
+    membership.character_sheet.character.msg("Your vow dims. The covenant is not with you.")
 
 
 def _durance_lane_engaged(

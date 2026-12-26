@@ -286,6 +286,15 @@ class KeepingSomeoneOut(JourneyCase):
         self.bring_online(self.ysmay, warden)
         self.assertEqual(self.page(warden, "Is the scene still on?"), (True, True))
 
+    def test_a_page_that_opens_with_a_verb_reaches_its_reader_alone(self) -> None:
+        """The words after ``=`` are the message, a say or a pose among them."""
+        self.bring_online(self.ysmay, self.hobb, self.bram)
+        for words in ("say nothing to her yet", "pose for the painter tomorrow"):
+            self.assertEqual(self.page(self.hobb, words), (True, True))
+            self.assertNotIn(words.split(maxsplit=1)[1], self.said(self.bram))
+        self.assertIn("nothing at all", self.telnet(self.hobb, "say nothing at all"))
+        self.assertIn("nothing at all", self.said(self.bram))
+
     def test_a_blocked_page_to_somebody_who_is_away_reaches_staff(self) -> None:
         self.bring_online(self.hobb)
         self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
