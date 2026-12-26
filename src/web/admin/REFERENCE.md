@@ -982,8 +982,8 @@ in the builder.
   rail's stat rows. #3660 shipped `{{ form.as_div }}` and hand-written `<p><label>`
   rows instead, which admin's stylesheet does not target, so the page rendered with
   browser defaults on production (#3667). `BuilderPageCase.open`
-  (`src/integration_tests/builder_pages.py`) is the guard: every builder journey opens its
-  page there, and it fails for a page that does not link `forms.css`.
+  (`src/integration_tests/builder_pages.py`) guards the stylesheet: every builder journey
+  opens its page there, and it fails for a page that does not link `forms.css`.
 - **URLs** (all superuser-only): `_upbringing_builder/new/` ->
   `admin_upbringing_builder_new` (`?beginning=<id>`), `_upbringing_builder/pick/` ->
   `admin_upbringing_builder_pick` (`?pk=`, GET redirect, 400 on a missing/unknown
@@ -2068,8 +2068,8 @@ page in one transaction. Pattern mirrors the Distinction and Upbringing Builders
   itself, in its own `extrastyle` block (the same obligation every custom admin page
   extending `base_site.html` carries, #3667), plus the jsi18n script and the shared
   `admin/js/builder_formsets.js`. `BuilderPageCase.open`
-  (`src/integration_tests/builder_pages.py`) is the guard - it asserts the stylesheet
-  link reaches the page, never that a class name merely appears in the markup.
+  (`src/integration_tests/builder_pages.py`) guards the `forms.css` link only, never that a
+  class name merely appears in the markup.
 - **Rendering** - every form row is admin's aligned row (`_form_row.html`, the markup
   `admin/includes/fieldset.html` emits): the label and an `.sf-field` holding the widget
   share one `.flex-container`, so `forms.css` puts the label in its 160px column with the

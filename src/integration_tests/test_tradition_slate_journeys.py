@@ -204,8 +204,11 @@ class TraditionSlate(ReviewedPageRules, BuilderPageCase):
             (OfferChapter.TRADITION_STEP, self.training_pk, True, self.writer),
         )
         self.assertEqual((offer.name, offer.player_line), ("Schooling 0", "Schooled 0 years."))
+        offer.written_by = None
+        offer.save()
         # A cleared grant used to leave its offer open to players forever (#3675).
-        self.assertFalse(grant(0, "").is_active)
+        closed = grant(0, "")
+        self.assertEqual((closed.is_active, closed.written_by), (False, self.writer))
         self.assertTrue(grant(0, self.training_pk).is_active)
 
     def test_prices_and_training_are_read_back_from_the_distinction(self) -> None:

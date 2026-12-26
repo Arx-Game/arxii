@@ -256,6 +256,7 @@ class ReviewedPageRules(CreditedPageRules):
 
     def test_mark_reviewed_credits_the_reviewer_and_leaves_the_writer_alone(self) -> None:
         before = self.stored(self.tables)
+        self.assertIn(f'action="{self.review_url}"', self.open(self.url).html)
         self.assertEqual(self.client.get(self.review_url).status_code, 405)
         self.client.force_login(self.make_staff("unlinked_reviewer"))
         self.assertIn("Link a contributor before marking", self._mark_reviewed())

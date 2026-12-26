@@ -371,6 +371,13 @@ class UpbringingBuilder(ReviewedPageRules, BuilderPageCase):
         self.assertIn("Open places today unavailable", page.text)
         self.assertEqual(page.fields["name"], ["Born to a Household"])
 
+    def test_the_bare_builder_address_leads_to_the_builders_panel(self) -> None:
+        """It used to be a 404 (#4037)."""
+        response = self.client.get("/admin/_upbringing_builder/")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response["Location"].startswith(reverse("admin_authoring")))
+
     def test_the_preview_asks_the_questions_as_a_player_meets_them(self) -> None:
         response = self.client.get(
             reverse("admin_upbringing_builder_preview", args=[self.route_pk])

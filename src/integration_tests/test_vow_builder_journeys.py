@@ -197,8 +197,11 @@ class VowPage(ReviewedPageRules, BuilderPageCase):
 
         shown = self.open(self.url).text
 
-        for line in ("ranged damage", "1 sub-role: Thunderhead", "1 technique", "Barrier"):
+        for line in ("· ranged damage Name:", "1 sub-role: Thunderhead", "1 technique"):
             self.assertIn(line, shown)
+        self.assertIn("Barrier specialty", shown)
+        page = self.open(self.url)
+        self.assertIn(reverse("admin:arxii_technique_change", args=[bolt.pk]), page.html)
         # The chip is the description's first clause, cut at a word when it runs long.
         vow = CovenantRole.objects.get(pk=self.vow_pk)
         vow.description = "Very" + " very" * 20
@@ -207,7 +210,7 @@ class VowPage(ReviewedPageRules, BuilderPageCase):
         self.assertLessEqual(len(chip.group(1)), 43)
         vow.description = ""
         vow.save()
-        self.assertNotIn("very...", self.open(self.url).text)
+        self.assertIn("Covenant of Battle Name:", self.open(self.url).text)
 
     def test_the_panel_picker_leads_to_the_vow_and_refuses_an_unknown_one(self) -> None:
         pick = reverse("admin_vow_builder_pick")
@@ -230,6 +233,10 @@ class VowPage(ReviewedPageRules, BuilderPageCase):
             "Ysolde Marrow 2 points paid stay spent.",
             "Corvin Ashe also holds Static Halo. 2 points paid stay spent.",
         )
+
+        warned = self.refuse(page)
+        self.assertIn('name="confirm_holders" value="Save anyway"', warned.html)
+        self.assertNotIn('name="save" value="Save"', warned.html)
 
         saved = self.save(page, confirm_holders="Save anyway")
         self.assertIn("30 Kneel 6 Target ×0.5 3 no payload 2", saved.text)
@@ -412,7 +419,13 @@ class VowPage(ReviewedPageRules, BuilderPageCase):
             sheet.combat_style = storm
             sheet.save()
 
-        # Of the three, only Ysolde holds the vow now and as a first vow.
+        elsewhere = CharacterCovenantRoleFactory(
+            covenant_role=CovenantRoleFactory(name="Elsewhere", slug="elsewhere-vow")
+        ).character_sheet
+        elsewhere.combat_style = storm
+        elsewhere.save()
+
+        # Of the four, only Ysolde holds the vow now and as a first vow.
         shown = self.open(self.url).text
 
         self.assertIn("Storm Footwork works Squall 1 ", shown)

@@ -255,6 +255,8 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         self.assertEqual(self.drawn_at("Fraying"), {*own, ("common Success", 5)})
         self.assertEqual(self.stored(shared), before)
         self.assertIsNone(Consequence.objects.get(pk=pk).written_by)
+        # The table shows the weight this stage draws the shared row at.
+        self.assertEqual(saved.fields[f"{self.row(saved, 'common Success')}-weight"], ["5"])
         # The dropped row stays in the table, so it can be put back.
         self.save(saved.fill(self.row(saved, "common Partial Success"), remove=None))
         self.assertEqual(
@@ -277,7 +279,10 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         page.fill(self.row(page, "Fraying Critical Failure"), remove="on")
         # A blank added row is skipped. So is one that a refused save drew again with its Remove
         # box, whatever is in its effects.
+        blank = page.fields["rows-TOTAL_FORMS"][0]
         page.add_row("rows")
+        page.fields.update({f"new{blank}-TOTAL_FORMS": ["0"], f"new{blank}-INITIAL_FORMS": ["0"]})
+        self.add_effect(page, f"new{blank}", EffectType.APPLY_CONDITION)
         unwanted = self.add_consequence(page, "Failure", "Never mind")
         self.add_effect(page, unwanted, EffectType.APPLY_CONDITION)
         page = self.refuse(page)
@@ -355,6 +360,12 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         common = self.pool("Soulfray - common")
         self.save(self.open(self.url).fill("pool", parent=common.pk))
         self.assertEqual(self.pool("Unused pool").parent, common)
+        # One save may take a free pool and give it a parent.
+        other = ConsequencePoolFactory(name="Second spare")
+        ripping = self.open(self.stage_url("Ripping"))
+        self.save(ripping.fill("pool", pool=other.pk, parent=common.pk))
+        self.assertEqual(self.stage("Ripping").consequence_pool_id, other.pk)
+        self.assertEqual(self.pool("Second spare").parent, common)
 
     def test_a_save_that_cannot_be_right_is_refused_whole(self) -> None:
         homeless = self.open(self.stage_url("Tearing")).fill("stage", name="Renamed")
@@ -410,13 +421,24 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
                 self.assertRaises(DatabaseError),
             ):
                 self.submit(posted)
-        stamped = [stamp_reviewed, stamp_reviewed, DatabaseError("boom")]
+        stamped = []
+
+        def stamp_two_then_fail(*args: Any) -> None:
+            if len(stamped) == 2:
+                msg = "boom"
+                raise DatabaseError(msg)
+            stamped.append(args)
+            stamp_reviewed(*args)
+
         with (
-            patch("web.admin.soulfray_builder.views.stamp_reviewed", side_effect=stamped),
+            patch(
+                "web.admin.soulfray_builder.views.stamp_reviewed", side_effect=stamp_two_then_fail
+            ),
             self.assertRaises(DatabaseError),
         ):
             self.client.post(self.review_url)
 
+        self.assertEqual(len(stamped), 2)
         self.assertEqual(self.stored(self.tables), before)
         self.assertEqual(fraying.description, "PLACEHOLDER stage warning")
         self.assertEqual(fraying.consequence_pool.parent.name, "Soulfray - common")
@@ -493,6 +515,14 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
             "OK: every stage has consequences.",
         ):
             self.assertIn(line, shared.text)
+
+        for name in ("Ripping", "Sundering"):
+            emptied = self.stage(name)
+            emptied.consequence_pool = None
+            emptied.save()
+        self.assertIn(
+            "Warn: 2 stages have no consequences yet.", self.open(self.stage_url("Tearing")).text
+        )
 
     def test_a_review_of_one_stage_leaves_the_shared_rows_unreviewed(self) -> None:
         self.client.post(self.review_url)
