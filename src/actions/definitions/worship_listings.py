@@ -168,9 +168,9 @@ def _pact_offer_lines(summary: PactOfferSummary) -> list[str]:
     )
     lines.extend(f"  Promise (not checked by the game): {promise}" for promise in summary.promises)
     lines.append(
-        f"  What you gain: {being} becomes your patron: its bond ultimate can be among your "
-        f"choices at Audere, and you can choose {being} on a technique that brings a being "
-        "into a fight. Plus your current stage's effects."
+        f"  What you gain: {being} becomes your patron and may offer you a powerful technique in "
+        f"a fight. You can name {being} when a technique calls a being into the fight. You also "
+        "get the effects of your current stage."
     )
     lines.append("  If you fall short: every change of stage rolls its resist check first.")
     for number, stage in enumerate(summary.stages, start=1):
