@@ -13,6 +13,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from evennia_extensions.models import RoomProfile
+from server.reactor_timers import delay
 from world.roster.services.activity import is_story_npc
 from world.scenes.constants import (
     ACTIVE_SCENE_ROUND_STATUSES,
@@ -742,6 +743,44 @@ def resolve_solo_abandoned_victims(
         resolve_abandonment(sheet)
 
 
+#: How long a scene waits in an empty room for someone whose connection dropped.
+EMPTY_SCENE_WAIT_SECONDS = 120
+
+
+def finish_empty_scene_after_wait(room: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
+    """Ask ``maybe_finish_empty_scene`` about ``room`` once the wait is over.
+
+    A lost connection or a page loaded again must not end the scene at once. The wait is
+    held in memory: the latest departure's token is on the room, so an earlier departure's
+    timer does nothing. The timer dies with the server, and the next start arms it again
+    (``wait_on_scenes_left_running``).
+    """
+    token = object()
+    room.ndb.empty_scene_wait = token
+    delay(EMPTY_SCENE_WAIT_SECONDS, _finish_scene_still_empty, room, token)
+
+
+def _finish_scene_still_empty(room: ObjectDB, token: object) -> None:  # noqa: OBJECTDB_PARAM
+    if room.ndb.empty_scene_wait is not token:
+        return
+    del room.ndb.empty_scene_wait
+    from world.player_submissions.services import run_safely  # noqa: PLC0415
+
+    run_safely("finish_empty_scene", lambda: maybe_finish_empty_scene(room))
+
+
+def wait_on_scenes_left_running() -> None:
+    """At server start: give every running scene's room the wait, then end it if empty.
+
+    A server that stops takes its timers with it, so without this a scene nobody comes back
+    to would run for ever. Players who do come back are in the room when the wait ends.
+    """
+    from world.scenes.models import Scene  # noqa: PLC0415
+
+    for scene in Scene.objects.filter(is_active=True, location__isnull=False):
+        finish_empty_scene_after_wait(scene.room)
+
+
 def maybe_finish_empty_scene(
     room: ObjectDB,  # noqa: OBJECTDB_PARAM
     *,
@@ -755,10 +794,9 @@ def maybe_finish_empty_scene(
     Mirrors ``resolve_solo_abandoned_victims``'s early-return and
     exclude-the-departing-id pattern (#1361). Called from ``Room.at_object_leave``
     (movement — fires before the mover actually leaves ``room.contents``, hence
-    ``leaving``) and from ``Character.at_post_unpuppet`` (disconnect — called
-    after Evennia's own base-class relocation has already removed the character
-    from ``room.contents``, so ``leaving`` has no practical effect there but is
-    passed for signature symmetry).
+    ``leaving``), which ends an empty scene at once, and from
+    ``finish_empty_scene_after_wait`` (a character who left the game, or a server
+    start), which has nobody to leave out.
     """
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
     from world.scenes.scene_admin_services import finish_scene_full  # noqa: PLC0415

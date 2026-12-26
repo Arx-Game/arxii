@@ -1,0 +1,350 @@
+"""Journeys through a newcomer's first mission: five faults a new player met there.
+
+One scenario serves all of them. Tamsin is new: alone in The Practice Yard, the room of her
+first step, holding the thread to her Gift that every new character starts with and the
+mission the game hands out at the start. Wren is a second player who can come in.
+"""
+
+from __future__ import annotations
+
+from django.test import tag
+from evennia.objects.models import ObjectDB
+from evennia.scripts.taskhandler import TASK_HANDLER
+from evennia.utils.idmapper.models import flush_cache
+from twisted.internet.task import Clock
+
+from actions.constants import ActionCategory, ActionTargetType
+from actions.factories import ActionTemplateFactory
+from commands import pending_actions
+from evennia_extensions.factories import ObjectDBFactory
+from integration_tests.harness import ComesAndGoes
+from server.conf.at_server_startstop import at_server_start
+from world.character_sheets.factories import MoodOptionFactory
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_every_check_outcome
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.models import ConditionInstance
+from world.game_clock.task_registry import clear_registry
+from world.magic.constants import TargetKind
+from world.magic.factories import (
+    CharacterAnimaFactory,
+    CharacterTechniqueFactory,
+    EffectTypeFactory,
+    GiftFactory,
+    TechniqueDamageProfileFactory,
+    TechniqueFactory,
+    ThreadFactory,
+)
+from world.missions.constants import (
+    ExternalAct,
+    GiverKind,
+    MissionStatus,
+    NodeLocationMode,
+    OptionKind,
+)
+from world.missions.factories import (
+    MissionGiverFactory,
+    MissionNodeFactory,
+    MissionOptionFactory,
+    MissionParticipantFactory,
+    MissionTemplateFactory,
+)
+from world.missions.models import MissionInstance, MissionTemplate
+from world.scenes.action_models import SceneActionRequest
+from world.scenes.factories import SceneFactory
+from world.scenes.interaction_services import invalidate_active_scene_cache
+from world.scenes.models import Scene
+from world.traits.factories import CheckSystemSetupFactory
+from world.traits.models import CheckOutcome
+from world.vitals.models import CharacterVitals
+
+WAITS_LINE = "This step ends when your character does what it asks."
+ELSEWHERE_LINE = "There are no options here. Follow where the compass points."
+AREA_REFUSAL = "A spell that harms everybody in a room can only be cast in a fight."
+CAST_URL = "/api/action-requests/cast/"
+
+
+class NewcomerFirstMission(ComesAndGoes):
+    """Tamsin alone in her first mission's room; Wren waits in the alley outside it."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        super().setUpTestData()
+        CheckSystemSetupFactory.create()
+        yard = cls.make_room("The Practice Yard")
+        alley = cls.make_room("The Alley")
+        for name, here, there in (("alley", yard, alley), ("yard", alley, yard)):
+            ObjectDBFactory(
+                db_key=name,
+                db_typeclass_path="typeclasses.exits.Exit",
+                location=here,
+                destination=there,
+            )
+        tamsin = cls.make_player("Tamsin", room=yard)
+        wren = cls.make_player("Wren", room=alley)
+        sheet = tamsin.sheet_data
+        CharacterVitals.objects.create(
+            character_sheet=sheet, health=100, max_health=100, base_max_health=100
+        )
+        CharacterAnimaFactory(character=sheet, current=20, maximum=30)
+
+        # The one technique she has harms everybody in the room.
+        gift = GiftFactory(name="Ember")
+        ThreadFactory(owner=sheet, target_kind=TargetKind.GIFT, target_gift=gift, target_trait=None)
+        sweep = TechniqueFactory(
+            gift=gift,
+            name="Sweep",
+            target_type=ActionTargetType.AREA,
+            anima_cost=1,
+            effect_type=EffectTypeFactory(base_power=10),
+            damage_profile=False,
+            action_category=ActionCategory.PHYSICAL,
+            action_template=ActionTemplateFactory(check_type=CheckTypeFactory()),
+        )
+        TechniqueDamageProfileFactory(
+            technique=sweep,
+            damage_type=None,
+            minimum_success_level=1,
+            uses_equipped_weapon=False,
+        )
+        CharacterTechniqueFactory(character=sheet, technique=sweep)
+
+        cls.first_steps = cls._mission("The Road In", ExternalAct.COVENANT_SWORN, rooms=[])
+        cls.spark = cls._mission("First Spark", ExternalAct.TECHNIQUE_CAST, rooms=[yard])
+        cls.loom = cls._mission("The Loom", ExternalAct.THREAD_WOVEN, rooms=[])
+        errand = cls._mission("An Errand in the Alley", ExternalAct.COVENANT_SWORN, rooms=[])
+        giver = MissionGiverFactory(name="alley", giver_kind=GiverKind.ROOM_TRIGGER, target=alley)
+        giver.templates.add(MissionTemplate.objects.get(pk=errand))
+        MoodOptionFactory(name="Angry", sort_order=1)
+
+        cls.yard_id, cls.alley_id = yard.pk, alley.pk
+        cls.tamsin_id, cls.wren_id = tamsin.pk, wren.pk
+        cls.sweep_id = sweep.pk
+        flush_cache()
+
+    @staticmethod
+    def _mission(name: str, act: str, *, rooms: list) -> int:
+        """A mission whose first step waits for ``act``, in ``rooms`` or anywhere."""
+        template = MissionTemplateFactory(name=name)
+        entry = MissionNodeFactory(
+            template=template,
+            key="start",
+            is_entry=True,
+            location_mode=NodeLocationMode.ROOMS if rooms else NodeLocationMode.ANYWHERE,
+        )
+        entry.locations.set([room.room_profile for room in rooms])
+        done = MissionNodeFactory(template=template, key="done")
+        MissionOptionFactory(
+            node=entry,
+            option_kind=OptionKind.EXTERNAL_ACT,
+            required_act=act,
+            branch_target=done,
+        )
+        return template.pk
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.yard = ObjectDB.objects.get(pk=self.yard_id)
+        self.alley = ObjectDB.objects.get(pk=self.alley_id)
+        self.tamsin = ObjectDB.objects.get(pk=self.tamsin_id)
+        self.wren = ObjectDB.objects.get(pk=self.wren_id)
+        # The anti-spam memory is process-wide and keyed by sheet pk.
+        pending_actions._LAST_ACTED.clear()
+        self.addCleanup(pending_actions._LAST_ACTED.clear)
+        self.clock = Clock()
+        clock_before = TASK_HANDLER.clock
+        TASK_HANDLER.clock = self.clock
+        self.addCleanup(setattr, TASK_HANDLER, "clock", clock_before)
+
+    # -- what staff hand out, and what the pages read ---------------------------
+
+    def hand_out(self, template_id: int, character) -> int:
+        """Staff give ``character`` a mission from its admin page; the run's id."""
+        self.sign_in_staff(f"warden-{template_id}-{character.pk}")
+        response = self.client.post(
+            f"/api/missions/templates/{template_id}/assign/",
+            {"character": character.pk},
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        return response.json()["id"]
+
+    def journal(self) -> dict[str, dict]:
+        """Tamsin's journal page, by mission name."""
+        response = self.api_as(self.tamsin).get("/api/missions/journal/")
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        rows = body["results"] if isinstance(body, dict) else body
+        return {row["template_name"]: row for row in rows}
+
+    def beat(self, run_id: int) -> dict:
+        response = self.api_as(self.tamsin).get(f"/api/missions/journal/{run_id}/beat/")
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def walk(self, character, exit_name: str) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            self.telnet(character, exit_name)
+
+    def a_scene_in_the_yard(self) -> int:
+        scene = SceneFactory(room=self.yard, name="An evening in the yard")
+        invalidate_active_scene_cache(self.yard)
+        return scene.pk
+
+    def scene_runs(self, scene_id: int) -> bool:
+        response = self.api(self.account_of(self.tamsin)).get(f"/api/scenes/{scene_id}/")
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()["is_active"]
+
+    # -- 1. a step that waits for an act ------------------------------------------
+
+    @tag("regression")
+    def test_a_step_that_waits_for_a_cast_does_not_send_her_away(self) -> None:
+        """Regression for a step tied to a room that waits for an act: standing in that room,
+        she was told to go somewhere else."""
+        run_id = self.hand_out(self.spark, self.tamsin)
+
+        self.assertIs(self.beat(run_id).get("waits_for_act"), True)
+        told = self.telnet(self.tamsin, f"mission beat {run_id}")
+        self.assertIn(WAITS_LINE, told)
+        self.assertNotIn(ELSEWHERE_LINE, told)
+
+        self.walk(self.tamsin, "alley")
+        self.assertIs(self.beat(run_id)["waits_for_act"], False)
+        self.assertIn(ELSEWHERE_LINE, self.telnet(self.tamsin, f"mission beat {run_id}"))
+
+        # Back again, the same step for two, on the group's card.
+        self.walk(self.tamsin, "yard")
+        MissionParticipantFactory(
+            instance=MissionInstance.objects.get(pk=run_id), character=self.wren.sheet_data
+        )
+        group = self.api_as(self.tamsin).get(f"/api/missions/journal/{run_id}/group-beat/")
+        self.assertEqual(group.status_code, 200, group.content)
+        self.assertIs(group.json()["group_beat"]["waits_for_act"], True)
+
+    # -- 2. a spell that harms everybody, cast alone ------------------------------
+
+    def web_cast(self, scene_id: int):
+        return self.api_as(self.tamsin).post(
+            CAST_URL,
+            {
+                "scene": scene_id,
+                "initiator_persona": self.tamsin.sheet_data.primary_persona.pk,
+                "technique_id": self.sweep_id,
+                "target_persona": None,
+            },
+            format="json",
+        )
+
+    @tag("regression")
+    def test_alone_she_may_cast_the_spell_that_harms_everybody(self) -> None:
+        """Regression for a room-wide harmful spell refused outside a fight with nobody else
+        in the room, so the step that asks for a cast could not be taken."""
+        run_id = self.hand_out(self.spark, self.tamsin)
+        scene_id = self.a_scene_in_the_yard()
+        success = CheckOutcome.objects.get(name="Success")
+
+        with force_every_check_outcome(success):
+            told = self.telnet(self.tamsin, "cast Sweep")
+        self.assertNotIn(AREA_REFUSAL, told)
+        self.assertEqual(self.journal()["First Spark"]["current_node_key"], "done")
+        self.assertEqual(MissionInstance.objects.get(pk=run_id).current_node.key, "done")
+        with force_every_check_outcome(success):
+            response = self.web_cast(scene_id)
+        self.assertEqual(response.status_code, 201, response.content)
+
+        casts = SceneActionRequest.objects.filter(scene_id=scene_id).count()
+        self.walk(self.wren, "yard")
+        for hidden in (False, True):
+            if hidden:
+                shroud = ConditionTemplateFactory(
+                    name="Shrouded",
+                    category=ConditionCategoryFactory(conceals_from_perception=True),
+                )
+                ConditionInstanceFactory(target=self.wren, condition=shroud)
+                self.assertTrue(ConditionInstance.objects.filter(target=self.wren).exists())
+            with self.subTest(hidden=hidden):
+                pending_actions._LAST_ACTED.clear()
+                self.assertIn(AREA_REFUSAL, self.telnet(self.tamsin, "cast Sweep"))
+                refused = self.web_cast(scene_id)
+                self.assertEqual(refused.status_code, 400, refused.content)
+                self.assertIn(AREA_REFUSAL, str(refused.json()))
+        self.assertEqual(SceneActionRequest.objects.filter(scene_id=scene_id).count(), casts)
+
+    # -- 3. a page loaded again ----------------------------------------------------
+
+    @tag("regression")
+    def test_a_page_loaded_again_keeps_the_scene_and_what_it_held(self) -> None:
+        """Regression for a scene ended, with its declared feelings, when the page of a
+        character alone in the room was loaded again."""
+        self.arrive(self.tamsin)
+        scene_id = self.a_scene_in_the_yard()
+        self.assertIn("You feel angry.", self.telnet(self.tamsin, "feel Angry"))
+
+        self.leave(self.tamsin)
+        self.assertTrue(self.scene_runs(scene_id), "a lost connection ended the scene at once")
+        self.arrive(self.tamsin)
+        self.assertIn("angry", self.telnet(self.tamsin, "feel"))
+        self.clock.advance(120)
+        self.assertTrue(self.scene_runs(scene_id), "it ended although she came back")
+
+        # Each departure has its own two minutes: an earlier one's end is no part of them.
+        self.leave(self.tamsin)
+        self.clock.advance(100)
+        self.arrive(self.tamsin)
+        self.leave(self.tamsin)
+        self.clock.advance(119)
+        self.assertTrue(self.scene_runs(scene_id), "an earlier departure's time ended it")
+        self.clock.advance(1)
+        self.assertFalse(self.scene_runs(scene_id), "nobody came back, and it still runs")
+
+        # A restart: the timers of the old server are gone. She finds her scene; an empty
+        # room's scene ends.
+        self.arrive(self.tamsin)
+        kept = self.a_scene_in_the_yard()
+        abandoned = SceneFactory(room=self.make_room("The Loft")).pk
+        self.leave(self.tamsin)
+        for call in self.clock.getDelayedCalls():
+            call.cancel()
+        self.addCleanup(clear_registry)
+        at_server_start()
+        self.assertTrue(self.scene_runs(kept))
+        self.arrive(self.tamsin)
+        self.clock.advance(120)
+        self.assertTrue(self.scene_runs(kept), "she came back to her scene, and lost it")
+        self.assertFalse(self.scene_runs(abandoned), "an empty room's scene never ended")
+
+        # Walking out ends it at once, as before.
+        self.walk(self.tamsin, "alley")
+        self.assertFalse(Scene.objects.get(pk=kept).is_active)
+
+    # -- 4. a step that asks for a woven thread -----------------------------------
+
+    @tag("regression")
+    def test_the_thread_to_her_gift_is_not_a_thread_she_wove(self) -> None:
+        """Regression for the step that asks for a woven thread ending the moment it was
+        given, on the Gift thread every new character starts with."""
+        self.hand_out(self.loom, self.tamsin)
+        self.assertEqual(self.journal()["The Loom"]["status"], MissionStatus.ACTIVE)
+        self.assertEqual(self.journal()["The Loom"]["current_node_key"], "start")
+
+        # A thread she wove counts as before.
+        ThreadFactory(owner=self.wren.sheet_data)
+        run_id = self.hand_out(self.loom, self.wren)
+        self.assertEqual(MissionInstance.objects.get(pk=run_id).current_node.key, "done")
+
+    # -- 5. a place that gives a mission ------------------------------------------
+
+    @tag("regression")
+    def test_a_place_gives_a_newcomer_its_mission(self) -> None:
+        """Regression for no place ever giving a newcomer a mission, because the one the
+        game hands out at the start counted as one a place had given."""
+        self.hand_out(self.first_steps, self.tamsin)
+
+        self.walk(self.tamsin, "alley")
+
+        self.assertEqual(self.journal()["An Errand in the Alley"]["status"], MissionStatus.ACTIVE)

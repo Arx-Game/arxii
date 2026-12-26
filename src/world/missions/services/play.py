@@ -67,6 +67,7 @@ from world.missions.services.resolution import (
     lock_run,
     option_check_difficulty,
     resolve_option,
+    step_waits_for_act,
     teardown_spawned_room,
 )
 from world.missions.types import (
@@ -300,6 +301,7 @@ def beat_for(instance: MissionInstance, character: ObjectDB) -> BeatView | None:
         options=_beat_options(instance, presented, character),
         is_paused=instance.is_paused,
         track=_track_view(instance, node),
+        waits_for_act=step_waits_for_act(instance, node, participant),
     )
 
 
@@ -930,6 +932,7 @@ def _group_beat_view(
         support_moves=support_moves,
         declared_supports=declared_supports,
         track=_track_view(instance, node),
+        waits_for_act=step_waits_for_act(instance, node, reader),
     )
 
 

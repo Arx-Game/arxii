@@ -161,6 +161,17 @@ describe('GroupBeatCard', () => {
     expect(screen.queryByTestId('group-beat-not-here')).not.toBeInTheDocument();
   });
 
+  // Regression for a group step tied to a room that waits for an act, which told a player
+  // standing in that room that the mission goes on in another place.
+  it('says that a step waiting for an act ends with the act', () => {
+    const group_beat = { ...PICK_BEAT.group_beat!, options: [], waits_for_act: true };
+    useGroupBeatMock.mockReturnValue({ data: { group_beat, resolved: null }, isLoading: false });
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));
+    expect(screen.getByTestId('group-beat-not-here')).toHaveTextContent(
+      'This step ends when your character does what it asks.'
+    );
+  });
+
   it('shows the resolved view when the beat is resolved', () => {
     useGroupBeatMock.mockReturnValue({
       data: { group_beat: null, resolved: RESOLVED },

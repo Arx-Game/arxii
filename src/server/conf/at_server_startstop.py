@@ -37,6 +37,7 @@ def at_server_start():
     from world.game_clock.scripts import ensure_game_tick_script, ticked_five_minutes_apart
     from world.game_clock.tasks import register_all_tasks
     from world.narrative.ambient_triggers import resync_stale_species_triggers
+    from world.scenes.round_services import wait_on_scenes_left_running
 
     # Accounts made by `createsuperuser` or pre-adapter signup skipped Evennia's
     # first-save setup and could log in but run no command (#3812). Healing
@@ -47,6 +48,8 @@ def at_server_start():
     if ticked_five_minutes_apart():
         wait_for_the_players_of_old_pauses()
     ensure_game_tick_script()
+    # Timers of the server that stopped are gone: a scene left in an empty room still ends.
+    wait_on_scenes_left_running()
     # A room's species trigger stores its compiled filter. Rows stored before #5403 read a
     # masked character's real species, so a deploy rewrites them here.
     for report in resync_stale_species_triggers():

@@ -51976,6 +51976,8 @@ components:
           allOf:
           - $ref: '#/components/schemas/TrackView'
           nullable: true
+        waits_for_act:
+          type: boolean
       required:
       - flavor_text
       - instance_id
@@ -67764,6 +67766,8 @@ components:
           allOf:
           - $ref: '#/components/schemas/TrackView'
           nullable: true
+        waits_for_act:
+          type: boolean
       required:
       - asks_reader
       - conflict_mode

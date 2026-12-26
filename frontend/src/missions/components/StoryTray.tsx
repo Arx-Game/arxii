@@ -109,11 +109,7 @@ function StoryRow({
           isContractHolder={entry.is_contract_holder}
         />
       ) : (
-        <BeatCard
-          instanceId={entry.instance_id}
-          roomKey={roomKey}
-          followsCharacter={entry.compass_anywhere}
-        />
+        <BeatCard instanceId={entry.instance_id} roomKey={roomKey} />
       );
     }
     return null;

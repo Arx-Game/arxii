@@ -788,6 +788,10 @@ asked again when the target agrees. A technique for one ally cast with nobody na
 ("Self / Room") lands on the caster (`resolve_targets`); an attack with nobody named still
 strikes nobody.
 
+A technique that harms everybody in a room is refused outside a fight
+(`HOSTILE_AREA_MESSAGE`) only while somebody else is in the caster's room, the hidden
+included. Alone, it is cast like any other and reaches nobody.
+
 ### Played NPCs: no consent, a flipped roll, and the cast list (#4418, ADR-4418)
 
 `_persona_is_npc` reads `not is_player_character(sheet)`, and `is_player_character`
@@ -1648,7 +1652,7 @@ from world.scenes.scene_admin_services import finish_scene_full
 #        clear speaker queue → expire_scene_scoped_conditions(participants) (#2514) →
 #        broadcast_scene_message(scene, SceneAction.END), when the transaction commits.
 # The one path a room's scene ends by (#5774): the End Scene button, `scene finish`, a
-# completed event and the last person leaving. A fight or duel does not end its scene.
+# completed event and the room emptying. A fight or duel does not end its scene.
 # Telnet players in the room are told in a line of text (tell_telnet_of_scene), as they are
 # when any scene begins (create_scene_in_room). by_account is whoever a command answered
 # already, so they are left out of that line.
@@ -1663,9 +1667,25 @@ from world.scenes.round_services import maybe_finish_empty_scene
 # Skips a scene with a live CombatEncounter/Battle attached (that scene's
 # lifecycle belongs to the encounter/battle outcome, not room emptiness — and
 # such scenes lack the account/participant data finish_scene_full needs).
-# Called from Room.at_object_leave (movement) and Character.at_post_unpuppet
-# (disconnect, after Evennia's own base-class relocation has already run).
+# Called from Room.at_object_leave (walking out), which ends an empty scene at once,
+# and from finish_empty_scene_after_wait once its wait is over.
 maybe_finish_empty_scene(room, *, leaving=None) -> None
+```
+
+```python
+from world.scenes.round_services import (
+    finish_empty_scene_after_wait,
+    wait_on_scenes_left_running,
+)
+
+# A character who leaves the game (a lost connection, a page loaded again, quitting) does
+# not end the scene at once: maybe_finish_empty_scene is asked about the room after
+# EMPTY_SCENE_WAIT_SECONDS (120). The wait is kept in memory, as a token on the room, so
+# only the latest departure's timer counts. No table.
+finish_empty_scene_after_wait(room) -> None
+# Called from at_server_start: timers die with a server, so every running scene's room
+# gets the wait again. A scene nobody comes back to then ends.
+wait_on_scenes_left_running() -> None
 ```
 
 ### GM enrollment (#2113)

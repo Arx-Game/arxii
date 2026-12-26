@@ -147,20 +147,23 @@ describe('StoryTray', () => {
   });
 });
 
-// Regression for "learn the anima ritual", which sent the player away from its teacher: a
-// step done by an act in the world has no option to pick and no place of its own.
-describe('a step that follows the character and offers no choice', () => {
+// Regression for a step done by an act in the world, which sent the player away also while
+// they stood where it is done: in its own room, or anywhere when it has none.
+describe('a step that waits for an act and offers no choice', () => {
   it('does not say that the mission goes on in another place', async () => {
     useJournalMock.mockReturnValue({
       data: {
         count: 1,
         next: null,
         previous: null,
-        results: [{ ...ACTIVE_ENTRY, compass_rooms: [], compass_anywhere: true }],
+        results: [{ ...ACTIVE_ENTRY, compass_rooms: ['Academy'], compass_anywhere: false }],
       },
       isLoading: false,
     });
-    useBeatMock.mockReturnValue({ data: { ...LIVE_BEAT, options: [] }, isLoading: false });
+    useBeatMock.mockReturnValue({
+      data: { ...LIVE_BEAT, options: [], waits_for_act: true },
+      isLoading: false,
+    });
     render(withProviders(<StoryTray roomKey="Academy" />));
     await userEvent.setup().click(screen.getByRole('button', { name: 'The Merchant Debt' }));
 

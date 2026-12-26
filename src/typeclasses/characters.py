@@ -1453,9 +1453,9 @@ class Character(ObjectParent, DefaultCharacter):
         elif origin is not None:
             # An unplayed story NPC stays in the room but no longer holds its scene
             # open, so its player leaving may have emptied it (#4418).
-            from world.scenes.round_services import maybe_finish_empty_scene
+            from world.scenes.round_services import finish_empty_scene_after_wait
 
-            maybe_finish_empty_scene(origin)
+            finish_empty_scene_after_wait(origin)
 
         if origin is not None:
             from world.player_submissions.services import run_safely
@@ -1472,11 +1472,11 @@ class Character(ObjectParent, DefaultCharacter):
         notify_friends_of_status(self, online=False)
 
         # #1361: _leave_the_grid above took this character off the grid, since
-        # that was its last session — finish the room's scene if it's now empty.
+        # that was its last session — the room's scene ends if it stays empty.
         if origin is not None and self.location is None:
-            from world.scenes.round_services import maybe_finish_empty_scene
+            from world.scenes.round_services import finish_empty_scene_after_wait
 
-            maybe_finish_empty_scene(origin, leaving=self)
+            finish_empty_scene_after_wait(origin)
 
             # #2356: remove this character from the room's speaker queue.
             from world.scenes.models import Persona

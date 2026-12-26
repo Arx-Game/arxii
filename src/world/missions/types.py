@@ -241,6 +241,8 @@ class BeatView:
     options: tuple[BeatOption, ...]
     is_paused: bool
     track: TrackView | None = None
+    # The step waits for an act, where the character now stands (``step_waits_for_act``).
+    waits_for_act: bool = False
 
 
 @dataclass(frozen=True)
@@ -348,6 +350,7 @@ class GroupBeatView:
     support_moves: tuple[SupportMove, ...] = ()
     declared_supports: tuple[SupportDeclarationView, ...] = ()
     track: TrackView | None = None
+    waits_for_act: bool = False  # as on BeatView, for the reader
 
 
 @dataclass(frozen=True)

@@ -82,6 +82,7 @@ from world.scenes.interaction_services import (
 )
 from world.scenes.narrator import get_or_create_narrator_persona
 from world.scenes.request_prompts import tell_waiting_target
+from world.scenes.round_services import _present_character_sheets
 from world.scenes.types import CastResult, EnhancedSceneActionResult
 
 if TYPE_CHECKING:
@@ -103,6 +104,20 @@ if TYPE_CHECKING:
     from world.vitals.models import Wound
 
 HOSTILE_AREA_MESSAGE = "A spell that harms everybody in a room can only be cast in a fight."
+
+
+def _somebody_else_in_the_room(initiator_persona: Persona) -> bool:
+    """Whether anyone but the caster is in their room, the hidden ones included.
+
+    A caster who is nowhere counts as in company, so no harm is let through unasked.
+    """
+    room = initiator_persona.character_sheet.character.location
+    if room is None:
+        return True
+    return any(
+        sheet.pk != initiator_persona.character_sheet_id
+        for sheet in _present_character_sheets(room)
+    )
 
 
 def _supplied_or_single(
@@ -1369,8 +1384,8 @@ def request_technique_cast(  # noqa: PLR0913
         TechniqueNotCastable: If the technique has no action template.
         InvalidCastTarget: If ``supplied_personas`` is provided for a hostile
             FILTERED_GROUP technique (a deferred path), if a hostile AREA technique is cast
-            with nobody picked, if somebody picked is not here for the caster to see, or if a
-            pull is declared on a hostile cast (#5774).
+            with nobody picked and somebody else in the room, if somebody picked is not here
+            for the caster to see, or if a pull is declared on a hostile cast (#5774).
     """
     knows_technique = CharacterTechnique.objects.filter(
         character_id=initiator_persona.character_sheet_id,
@@ -1459,7 +1474,11 @@ def request_technique_cast(  # noqa: PLR0913
             chosen_wound=chosen_wound,
         )
 
-    if technique.target_type == ActionTargetType.AREA and is_technique_hostile(technique):
+    if (
+        technique.target_type == ActionTargetType.AREA
+        and is_technique_hostile(technique)
+        and _somebody_else_in_the_room(initiator_persona)
+    ):
         # Harm to other people starts or joins a fight, and this route does neither (#5774).
         raise InvalidCastTarget(HOSTILE_AREA_MESSAGE)
 
