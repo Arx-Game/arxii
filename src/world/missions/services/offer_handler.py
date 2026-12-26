@@ -33,7 +33,7 @@ from world.missions.constants import (
     MissionStatus,
 )
 from world.missions.models import MissionInstance, MissionParticipant, MissionRiskAcknowledgement
-from world.missions.services.run import _template_has_project_lines, anchor_room_for, begin_run
+from world.missions.services.run import anchor_room_for, begin_run, template_has_project_lines
 from world.npc_services.constants import OfferKind
 from world.npc_services.effects import EffectResult
 from world.npc_services.services import ResolveOfferError
@@ -182,7 +182,7 @@ def issue_mission(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
 
     # #2045: no-silent-drop — refuse to issue an instance whose template carries
     # PROJECT reward lines when no project is bound to this offer.
-    if details.target_project is None and _template_has_project_lines(template):
+    if details.target_project is None and template_has_project_lines(template):
         msg = (
             f"Offer {offer.pk} wraps template '{template.name}' with PROJECT reward "
             "lines but MissionOfferDetails.target_project is not set — refusing "

@@ -487,6 +487,17 @@
   }
   .play-rail-pane {
     order: -1;
+    grid-column: 1;
+  }
+  /* Named columns, because there is no rail until a character is in the world: placed by
+     order alone, the story pane then fell into the rail's 0px column. */
+  .play-story-pane,
+  .play-workspace[data-sidebar-side='left'] > .play-sidebar-pane {
+    grid-column: 2;
+  }
+  .play-sidebar-pane,
+  .play-workspace[data-sidebar-side='left'] > .play-story-pane {
+    grid-column: 3;
   }
   .play-rail-pane,
   .play-story-pane,

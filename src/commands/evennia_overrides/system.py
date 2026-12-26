@@ -42,6 +42,7 @@ class CmdNoMatch(ArxCommand):  # noqa: COMMAND_FORMS - the CMD_NOMATCH system co
 
     key = CMD_NOMATCH
     locks = "cmd:all()"
+    auto_help = False  # nobody types it, so ``help`` does not list it
 
     def resolve_action_args(self) -> dict[str, object]:
         return {}

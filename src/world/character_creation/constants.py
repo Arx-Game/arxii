@@ -113,6 +113,10 @@ FALLBACK_STARTING_ROOM_FIXTURE_KEY = "arx/fallback-starting-room"
 # ``Organization`` (#2426 ruling), not a Tradition itself.
 SHROUDWATCH_ACADEMY_NAME = "Shroudwatch Academy"
 
+# The mission every new character is given (#2479): named by the seed that writes it and by
+# the approval guard, which must find the row without writing it.
+ORIENTATION_MISSION_NAME = "Orientation at Shroudwatch Academy"
+
 # Tradition identifying the tradition-agnostic default CG pick (#2426). Runtime
 # code never matches a tradition by name as of #3675 (read ``BeginningTradition
 # .state`` / ``world.character_creation.offers.tradition_is_self_taught`` instead).
