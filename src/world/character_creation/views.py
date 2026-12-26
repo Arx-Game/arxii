@@ -71,6 +71,7 @@ from world.character_creation.offers import (
     glimpse_cards,
     glimpse_effect_lines,
     load_default_life,
+    offers_by_choice,
     offers_for,
     reconcile_offer_picks,
     terms_for,
@@ -209,25 +210,6 @@ def _claimable_kind_ids_by_template(templates: list[OriginTemplate]) -> dict[int
     ).values_list("claimable_in_templates", "id")
     for template_id, kind_id in rows:
         grouping[template_id].append(kind_id)
-    return grouping
-
-
-def _offers_by_choice(templates: list[OriginTemplate]) -> dict[int, list[DistinctionOffer]]:
-    """One flat query for every Lineage ``DistinctionOffer`` across ``templates`` (#3675).
-
-    Grouped by ``OriginTemplateSlotChoice`` id in Python, mirroring
-    ``_claimable_kind_ids_by_template``. Bounded to exactly one query regardless of
-    how many templates are being listed - see ``CGOriginTemplateViewSet.list()``.
-    """
-    grouping: dict[int, list[DistinctionOffer]] = defaultdict(list)
-    if not templates:
-        return grouping
-    rows = DistinctionOffer.objects.filter(
-        origin_choice__slot__template__in=[t.pk for t in templates],
-        is_active=True,
-    ).select_related("distinction")
-    for offer in rows:
-        grouping[offer.origin_choice_id].append(offer)
     return grouping
 
 
@@ -972,7 +954,7 @@ class CGOriginTemplateViewSet(viewsets.ReadOnlyModelViewSet):
             {
                 **self.get_serializer_context(),
                 "claimable_kind_ids_by_template": _claimable_kind_ids_by_template(templates),
-                "offers_by_choice": _offers_by_choice(templates),
+                "offers_by_choice": offers_by_choice(templates),
             }
         )
         serializer = self.get_serializer_class()(templates, many=True, context=context)

@@ -655,17 +655,23 @@ the page's offers, the Review stage's sheet and the draft's picks after a save. 
 line's own name and line (what a list-layout card shows under its name) are not in it.
 Details: `docs/systems/help.md`.
 
-## The Glimpse's cards follow a save (#5292)
+## The cards follow the answers that open them (#5292)
 
-A Glimpse answer or memory state gives and takes cards on the server with the draft
-save, not through a card pick. `useUpdateDraft` therefore, when a save carries
-`glimpse_tag_ids` or `glimpse_memory`, writes the answer's `draft_data.distinctions` into
-the held-cards query (`distinctionKeys.draftDistinctions`) and invalidates every chapter's
-offers for the draft; before, the card showed only after a reload. The Gift stage's side
+An answer opens and closes cards on the server with the draft save, not through a card
+pick, and the draft lets go of a card whose answer is gone. Which answers do that is the
+server's rule (`offers.py`), so the page keeps no list of them: `useUpdateDraft` reads the
+held cards (`distinctionKeys.draftDistinctions`, from their own endpoint: the draft's stored
+picks lack `max_rank` and, when old, the lists the page iterates) and every chapter's offers
+again after every draft save. `useSelectTradition` does the
+same, and restarting the life or loading the suggested one reads every chapter's offers
+again too. A card kept on the page after the draft let it go is sent along with the next
+pick, and the server refuses that whole save. A refused save of the picks reads both lists
+again. An enemy's reason is saved when a field is left or the stage changes, so its cards
+show from then. The Gift stage's side
 panel (`glimpseRailRows` in `GiftStage.tsx`) lists one row for each part that gives a card
 (the card's name, "no card", the panel's "not yet chosen", or "not asked") and one for a
-marking card ("held"), from `glimpse_cards` on the Glimpse chapter's offers; while that
-list is refetched the card printed on the answer stands in. No row carries a price.
+marking card ("held"), from `glimpse_cards` on the Glimpse chapter's offers; for an
+answer picked since that list was read the card printed on the answer stands in. No row carries a price.
 
 ## A card click shows at once (#5134)
 
