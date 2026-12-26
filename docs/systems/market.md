@@ -27,8 +27,7 @@ RP hubs over one crowded square; the description belongs to the player
 - **`FinishingPass`** — the buyer's one-shot right to name/describe the
   piece (stamps designer credit).
 - **`CraftingServiceOffer`** — crafter, `recipe_kind`
-  (`CraftingRecipeKind`), `shop_room`, fee: executes only at the shop. A crafter offers
-  facet or style work, the two kinds a buyer can name a target for.
+  (`CraftingRecipeKind`), `shop_room`, fee: executes only at the shop.
   `min_regard` (#2995, nullable) is the same reserved-access gate, a no-op
   when `crafter_persona` is a PC (`NpcRegard` never holds a PC's opinion,
   ADR-0085).
@@ -152,7 +151,7 @@ unchanged.
   `/api/items/service-offers/` (shop directory — advertises only; using a
   service means visiting the shop), `/api/items/finishing-passes/` (the bought pieces that
   still wait for a name from the face the request acts as, #5757).
-- Web: `/market`, linked in the header's World menu for a signed-in player — `MarketPage` (browse/buy + directory + the bought pieces that
+- Web: `/market` — `MarketPage` (browse/buy + directory + the bought pieces that
   wait for a name, with `FinishWareForm`, which opens when one is bought, #5757 +
   `CommissionDialog`, the commission form with Name, Description, Dedicate to and an
   examine preview, #4512).

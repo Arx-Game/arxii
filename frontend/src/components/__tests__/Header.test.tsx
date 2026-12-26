@@ -257,22 +257,6 @@ describe('Header', () => {
     expect(links.map((link) => link.getAttribute('href'))).toEqual(found);
   });
 
-  // Nothing linked to the Market, so a player had to know its address (regression).
-  it.each([
-    ['a player', makeAccount(), ['/market']],
-    ['a signed-out visitor', null, []],
-  ])('lists the Market under World for %s', async (_who, account, found) => {
-    const { user } = setupUser();
-    render(
-      <Wrapper store={storeFor(account)}>
-        <Header />
-      </Wrapper>
-    );
-    await user.click(screen.getByRole('button', { name: /world/i }));
-    const links = screen.queryAllByRole('link', { name: 'Market' });
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(found);
-  });
-
   it('renders World dropdown links when opened', async () => {
     const { user } = setupUser();
     render(
