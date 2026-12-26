@@ -1097,6 +1097,10 @@ def wound_source_affinity(ctx: SituationContext, params: SituationParams) -> boo
     that made it. ``affinity`` is required; without it or without a target it never holds.
     One query, plus the tuning row the healable share reads.
     """
+    from django.utils import timezone  # noqa: PLC0415
+
+    from world.conditions.handlers import is_active_at  # noqa: PLC0415
+
     wanted = params.affinity
     if wanted is None or ctx.target is None:
         return False
@@ -1114,7 +1118,7 @@ def wound_source_affinity(ctx: SituationContext, params: SituationParams) -> boo
     for wound in wounds:
         condition = wound.condition_instance
         if condition is not None:
-            if not condition.is_suppressed:
+            if not condition.is_suppressed or is_active_at(condition, timezone.now()):
                 return True
             continue
         if is_filling(wound) or healable_left(wound) > 0:
@@ -1195,6 +1199,8 @@ def _ally_sent_flying_mate(
     regardless of roster size. False outside combat. Reads no params (absent
     from ``SITUATION_PARAM_SPECS``).
     """
+    from world.conditions.services import in_force_q  # noqa: PLC0415
+
     participant = _resolution_participant(ctx.resolution)
     if participant is None or ctx.holder is None:
         return None
@@ -1246,10 +1252,9 @@ def _ally_sent_flying_mate(
     # The flying mate's character id is their sheet id (the sheet shares its pk).
     return (
         ConditionInstance.objects.filter(
+            in_force_q(),
             condition=template,
             target_id__in=mate_character_ids,
-            is_suppressed=False,
-            resolved_at__isnull=True,
         )
         .order_by("target_id")
         .values_list("target_id", flat=True)
@@ -1290,6 +1295,7 @@ def holds_on_opponent(
     )
     from world.combat.models import Clash, ClashContribution, EngagementLock  # noqa: PLC0415
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
 
     holds: Counter[int] = Counter(
         EngagementLock.objects.filter(
@@ -1301,10 +1307,9 @@ def holds_on_opponent(
     if opponent.objectdb_id is not None:
         holds.update(
             ConditionInstance.objects.filter(
+                in_force_q(),
                 target_id=opponent.objectdb_id,
                 condition__is_clash_lock=True,
-                resolved_at__isnull=True,
-                is_suppressed=False,
                 source_character__isnull=False,
             ).values_list("source_character_id", flat=True)
         )
@@ -1695,9 +1700,9 @@ def _carries_property_q(prop: Property) -> Q:
     """An active condition whose template, or whose current stage, has *prop*."""
     from django.db.models import Q  # noqa: PLC0415
 
-    return Q(resolved_at__isnull=True, is_suppressed=False) & (
-        Q(condition__properties=prop) | Q(current_stage__properties=prop)
-    )
+    from world.conditions.services import in_force_q  # noqa: PLC0415
+
+    return in_force_q() & (Q(condition__properties=prop) | Q(current_stage__properties=prop))
 
 
 @register(Situation.TARGET_HAS_CONDITION_PROPERTY)
