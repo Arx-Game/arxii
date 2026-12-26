@@ -134,6 +134,18 @@ class AnEveningTogether(JourneyCase):
             ],
         )
 
+    def test_a_line_sent_again_is_in_the_room_once(self) -> None:
+        """A page that had no answer sends the same request again: one row, told once."""
+        self.connect_telnet(self.dov)
+        before = len(self.mailbox(self.dov).lines)
+        line = {"text": "Is there wine left?", "client_request_id": str(uuid4())}
+        for _ in range(2):
+            sent = self.web(self.ada, "say", **line).detail
+            self.assertTrue(sent.success, sent.message)
+        self.assertEqual(Interaction.objects.filter(content__contains=line["text"]).count(), 1)
+        heard = [each for each in self.mailbox(self.dov).lines[before:] if line["text"] in each]
+        self.assertEqual(len(heard), 1, heard)
+
     def test_a_first_name_addresses_the_one_person_who_has_it(self) -> None:
         """Regression for ``@Bram`` that reached nobody, and on telnet lost the word too."""
         for line, targets in (
