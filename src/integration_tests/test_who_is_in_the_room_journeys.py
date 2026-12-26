@@ -20,6 +20,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils import create as evennia_create
 from evennia.utils.idmapper.models import flush_cache
 
+from core.wire_options import TextFrameOption
 from evennia_extensions.factories import GMCharacterFactory
 from integration_tests.harness import JourneyCase
 from world.areas.positioning.factories import PositionFactory
@@ -482,6 +483,17 @@ class TheTable(_TheTaproom):
         self.watch(self.ysmay)
         self.telnet(self.bram, "tt hums a tune.")
         self.assertNotShownRow(self.ysmay, "hums a tune.")
+        # She gets no row of a pose at the first table, so her page keeps the room's line.
+        with self.commits():
+            sung = self.web(self.bram, "pose", text="sings the chorus.", place=self.table_pk).detail
+        self.assertTrue(sung.success, sung.message)
+        self.assertNotShownRow(self.ysmay, "sings the chorus.")
+        (line,) = [
+            args[0]
+            for args, _kwargs in self.mailbox(self.ysmay).calls
+            if args and "sings the chorus." in str(args[0])
+        ]
+        self.assertNotIn(TextFrameOption.INTERACTION_ECHO.value, str(line))
         named = self.web(
             self.bram, "pose", text="calls over.", place=self.table_pk, targets=[self.ysmay]
         ).detail

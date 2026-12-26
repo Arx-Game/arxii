@@ -584,10 +584,11 @@ def _record_and_broadcast[T](
 def _hearers_of_row(actor: ObjectDB, place: Place | None) -> frozenset[int] | None:
     """The characters whose web page gets the row of a line spoken at ``place``: the writer and
     everyone at the place. None when the whole room gets it."""
+    from world.scenes.place_services import faces_seated_at  # noqa: PLC0415
+
     if place is None:
         return None
-    seated = place.listeners.values_list("persona__character_sheet_id", flat=True)
-    return frozenset({actor.pk, *seated})
+    return frozenset({actor.pk, *(face.character_sheet_id for face in faces_seated_at(place))})
 
 
 def broadcast_pose(
