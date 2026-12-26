@@ -13,7 +13,7 @@ on your machine, no terminal. It is a thin wrapper that injects the stored
 Environment secrets and invokes the exact same script below (one source of truth).
 
 **Equivalent fallback (local):**
-`scripts/standup.sh` = validate prerequisites → `tofu apply` (apply-only) → `ansible-playbook site.yml`.
+`scripts/standup.sh` = validate prerequisites → `tofu apply` (apply-only) → `ansible-playbook site.yml` → `scripts/smoke.sh` on the box (read-only checks of the live site).
 Local toolchain: `tofu`, `ansible-playbook` (+ collections), `ssh`, **`jq`** (parses the single
 `tofu output -json` read into the generated inventory/group_vars — preinstalled on GitHub-hosted
 `ubuntu-latest` runners, so the CI button needs no extra install step; a local fallback run may
@@ -421,6 +421,25 @@ Bumping the version is deliberate work: change both `base_awscli_version` and
 `base_awscli_sha256` together. The versioned download URL is byte-identical to the floating
 "latest" one, so the pin costs nothing but has to be maintained by hand.
 
+## The live site check at the end of a deploy
+
+`standup.sh` ends by running `scripts/smoke.sh` on the server, over SSH, against the
+live domain name (#2236). It asks whether the three services are active and the four
+timers are enabled, and whether the built front page, a static file, the admin
+sign-in redirect, the websocket and the TLS telnet port answer. It signs nobody up,
+sends no mail and leaves no file on the server. Each try opens two pages, and each
+page leaves one empty visitor session, as any browser's first visit does.
+
+A failed check is tried three times, twenty seconds apart. If it still fails, the run
+turns red. **Nothing is undone: the new version is live.** The list of checks, passed
+and failed, is on the run's summary page in GitHub.
+
+- It runs on the server because the firewall admits only Cloudflare to the web ports.
+  So it proves the server, the certificate and the site, not Cloudflare or DNS. The
+  websocket probe in `app_deploy` goes the public way after each reload.
+- A red run did deploy. A recipe that looks for the last green "Stand up infra" run
+  finds the one before it, which is the safe direction.
+
 ## Ongoing safety nets (after stand-up)
 
 Installed once by the converge, then running unattended on the box:
@@ -631,7 +650,7 @@ whether it passed or failed. Equivalent local fallback:
   gate) or a human reading the roles.
 - The running game actually serves the real built frontend (not the
   `FrontendAppView` "Frontend not built" fallback), static assets, a
-  websocket upgrade, a TLS-telnet handshake, and the admin login page — see
+  websocket upgrade, a TLS-telnet handshake, and the admin sign-in — see
   `scripts/smoke.sh`.
 - The nightly backup path (`arxii-backup.service`) actually produces an
   object in real object storage, and `scripts/restore.sh` actually restores
@@ -1104,7 +1123,7 @@ which immutability is the only remaining control.
 - `scripts/standup.sh` — the button. `scripts/restore.sh` — separate gated disaster recovery.
   `scripts/rehearse.sh` — the dress-rehearsal ladder (#2236 Phase 3 P1; see above).
   `scripts/restore-rehearsal.sh` — the narrower backup/restore-only drill. `scripts/smoke.sh` —
-  end-to-end HTTP/WS/TLS-telnet checks, reusable against rehearsal or real prod.
+  end-to-end HTTP/WS/TLS-telnet checks, run by the rehearsal and at the end of every deploy.
   `scripts/lib.sh` — shared helpers (`wait_for_tcp`, `select_ssh_user`, tofu-output caching,
   inventory/YAML generation, `verify_restored_db` — the post-restore two-count+floor check) used
   by `standup.sh`/`rehearse.sh`/`restore-rehearsal.sh` and, for `verify_restored_db`, also
