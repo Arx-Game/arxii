@@ -166,7 +166,8 @@ The "Location" column is the room passed to `emit_event`. Dispatch walks that ro
 
 Services emit their own events: combat (damage, attack, incapacitation, death), conditions
 (apply, stage change, remove) and magic (cast and affected). Character typeclass hooks emit the
-attack and move events. The examine events are the exception: the action layer emits them
+move events. Combat emits `attack_pre_resolve`. `at_attacked`, which would emit
+`attack_landed`, has no caller yet. The examine events are the exception: the action layer emits them
 (`actions.definitions.examine_extras`, used by `LookAction`), not a typeclass hook (ADR-0213).
 `GlanceAction` emits `examine_pre` alone, so a trigger that cancels examination stops a glance
 too.

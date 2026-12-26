@@ -251,10 +251,12 @@ admin button and `tools/build_content_fixtures.py --load`. It runs in this order
    with skipping on, so a real gap is reported.
 
 A link to many rows that cannot be resolved defers or skips the whole entry, so no row is
-written half filled. A field the model no longer has is skipped with a warning.
+written half filled. An entry that names a field the model no longer has is skipped
+whole, with a warning, and the rest still load.
 
 `--strict` (with `--load`) exits 7 when a skipped entry matches no line of
-`fixtures/KNOWN_DRIFT.txt`. A health report of the skips prints on every load.
+`fixtures/KNOWN_DRIFT.txt`. The command-line load always prints a health report of the
+skips.
 
 `seed_dev_database()` loads content before any seed cluster and raises `ContentError` when
 `CONTENT_REPO_PATH` is unset or invalid (ADR-0142).
@@ -278,7 +280,8 @@ written half filled. A field the model no longer has is skipped with a warning.
 ## The dev seed
 
 `seed_dev_database()` (`world/seeds/database.py`) fills a developer install. It is
-idempotent, creates only what is missing, and never overwrites. It runs from `arx seed dev`
+idempotent, and the seed clusters create only what is missing. The content load upserts and
+overwrites any row nobody is credited on, so run it on an empty database only. It runs from `arx seed dev`
 and from the superuser **Load sane defaults** button (`web/admin/seed_views.py`).
 
 1. `CONFIG_PREREQUISITES` (`config_prerequisites.py`) creates the rows the code names by

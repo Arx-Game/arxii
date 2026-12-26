@@ -174,8 +174,9 @@ at read time and with nothing stored:
 
 - for a target whose category is in `EQUIPMENT_RELEVANT_CATEGORIES` (`constants.py`: the stat,
   magic, affinity, resonance, both favor and the maneuver effect categories), the equipment
-  walk: `passive_facet_bonuses` (worn item facets) and `covenant_role_bonus` (engaged primary
-  vow against the worn gear);
+  walk (`equipment_walk_parts`): worn item facets, mantles and motif style, then the engaged
+  vow's role bonus, level bonus and stat scaling. A favor target counts the role's bonus once,
+  not once per item;
 - what worn crafted pieces give the target, plus the gear percent a card adds to that;
 - the fashion bonus, only when the caller passes a `perceiving_society`.
 

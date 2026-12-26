@@ -2161,7 +2161,7 @@ world-builder canvas: no owner/tenant standing check, no currency cost) /
 `portal_anchor_install`/`portal_anchor_dissolve` (`actions/definitions/portals.py`), telnet
 `CmdPortalAnchor` (`portal/install <kind>=<name>` / `portal/dissolve [<kind>]`). `PortalAnchor`
 also carries an optional nullable-unique `fixture_key` (#2451) for grid-bundle export/import —
-see the "Grid content export/import" area of `docs/systems/INDEX.md`. Discovery
+see `docs/systems/content-authoring.md`. Discovery
 API lives in `world.locations` (not this app) alongside `ComfortViewSet`: `GET
 /api/locations/portal-destinations/`. Seed:
 `ensure_portal_travel_content()` (`world/seeds/game_content/magic.py`) — the

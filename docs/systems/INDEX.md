@@ -1928,7 +1928,7 @@ symmetric.
   `PLAYER` (player-built) rows never export. Default is `PLAYER` so nothing exports by
   accident; promotion to `AUTHORED` is a deliberate staff act. `evennia_extensions.
   RoomProfile` carries the matching `fixture_key` (permanent, slugged identity,
-  natural-keyed) + `origin` pair — see "Grid content export/import" below.
+  natural-keyed) + `origin` pair — see [content-authoring.md](content-authoring.md).
 - **Key Functions:** `get_ancestry()` (root first) and `containing_areas()` (self first):
   both walk `parent` links in memory, matview-free (#4085, #5557), `get_descendant_areas()`, `get_rooms_in_area()`,
   `reparent_area()`, `area_grid_path(area) -> list[tuple[int | None, int | None]]`
@@ -8019,7 +8019,7 @@ weights, speed_rank, Thread pulls). `CovenantRank` = administrative authority
     `codex_entry` (FK → `codex.CodexEntry`, nullable, sub-roles only).
   - `CovenantRoleActionScaling` and `CovenantScaledAction` — **removed in #4783**
     (ADR-4783-A). A vow scales a maneuver through a `VowStatScaling` row on a "maneuver_effect"
-    `ModifierTarget` (see the Maneuver effects entry under Mechanics).
+    `ModifierTarget` (see [mechanics.md](mechanics.md), "Maneuver effects").
   - `CovenantRoleTechniqueSpecialty` (#2443, ADR-0149's 2026-07-20 amendment; **Layer 2**
     of the vow-power model) — one row per `(covenant_role, function)` keyed on
     `magic.TechniqueFunction`, `multiplier_tenths` (default 10 = ×1.0). Valid on both
@@ -8975,8 +8975,10 @@ The ties between characters: labels, depth, tiers, Affection and Conflict. Code 
 ## Core Infrastructure
 
 ### Actions
-Everything a player does runs through `action.run()`, from the web and telnet alike. Code in
-`src/actions/`. See [the actions guide](../../src/actions/CLAUDE.md).
+What a player does goes through one seam for each family of action, shared by web and telnet:
+dispatch, the consent services or `action.run()`. Code in `src/actions/`. See
+[the actions guide](../../src/actions/CLAUDE.md) and
+[the three families](../architecture/unified-player-action.md#10-telnet-convergence-convention--three-player-action-families-ratified-1337).
 
 ### Flows
 Authored flows and the triggers that run them when an event is emitted (`emit_event`). Code in
