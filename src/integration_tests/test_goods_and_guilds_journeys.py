@@ -79,6 +79,12 @@ class AtTheCraftersBench(JourneyCase):
         self.assertIn(", and 2 Silver Thread (you have 1). You can't do this yet.", told)
 
     @tag("regression")
+    def test_a_quote_for_work_nobody_has_set_up_is_refused(self) -> None:
+        """Regression for an unhandled error on ``craft quote`` for work with no recipe."""
+        CraftingRecipe.objects.get(kind="facet_attach").delete()
+        self.assertEqual(self.quote(), "Crafting is not available yet.")
+
+    @tag("regression")
     def test_only_work_that_can_be_ordered_is_offered(self) -> None:
         """Regression for a shop sign that promised work no buyer could order."""
         for kind in ("item_create", "gem_cut"):
