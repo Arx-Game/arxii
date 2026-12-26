@@ -20,7 +20,9 @@ NOTHING_TO_REFLECT_ON = "You have nothing to reflect on."
 
 
 def _warning(has_waiting: bool) -> str:
-    return " (a reflection already waits; a new one replaces it)" if has_waiting else ""
+    return (
+        " (you already have a reflection waiting and a new one replaces it)" if has_waiting else ""
+    )
 
 
 def _words(choices: tuple[str, ...]) -> str:

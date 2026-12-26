@@ -344,7 +344,7 @@ class RefundThreadPerkAction(ThreadPerkAction):
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
             success=True,
-            message=f"{counted(returned, 'perk point')} come back.",
+            message=f"You get {counted(returned, 'perk point')} back.",
             data={
                 "holding_id": holding.pk,
                 "perk_id": holding.perk_id,
@@ -536,8 +536,8 @@ def _perk_screen(thread: Thread, listing: ThreadPerkListing) -> str:
     anchor = anchor_labels([thread])[thread.pk]
     lines = [
         f"|w{thread_label(thread, anchor)}|n",
-        f"{counted(points.earned, 'perk point')} earned · "
-        f"{counted(points.spent, 'perk point')} spent · "
+        f"{counted(points.earned, 'perk point')} earned, "
+        f"{counted(points.spent, 'perk point')} spent, "
         f"{counted(points.free, 'perk point')} free",
         "|wOwned|n",
     ]

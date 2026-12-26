@@ -201,7 +201,7 @@ class PerformingARiteInAScene(JourneyCase):
 
         told = self._performs(self.ysmay, "The Long Watch").message
         self.assertIn("+4 Hearth resonance.", told)
-        self.assertIn("The Shepherd has already marked this rite of yours this week.", told)
+        self.assertIn("The Shepherd has already rewarded this rite from you this week.", told)
         self.assertEqual(self._favor(), 2)
 
         # Another of the being's rites earns its own favor in the same week.

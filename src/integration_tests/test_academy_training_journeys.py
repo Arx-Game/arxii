@@ -480,7 +480,7 @@ class TheLastTechniqueAGiftAllows(JourneyCase):
         self._in_training(self.third)
         result = self._train_on_the_web(self.third)
         self.assertTrue(result.success, result.message)
-        self.assertEqual(result.message, "Your training pays off — you've learned Ash Step!")
+        self.assertEqual(result.message, "Your training pays off. You have learned Ash Step!")
         self.assertEqual(self._known(), {"Ember Lance", "Cinder Veil", "Ash Step"})
         self.assertFalse(TechniqueProgress.objects.filter(character_sheet=self.sheet).exists())
         self._assert_ap(STARTING_AP - 1)

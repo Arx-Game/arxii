@@ -167,7 +167,7 @@ class RunningAScene(JourneyCase):
 
         # The poses caught before the scene opened stay with its owners (#3069).
         self.assertIn(
-            "Only the scene's owner or staff can truncate its captured poses.",
+            "Only the scene's owner or staff can remove poses captured before it started.",
             self.telnet(self.bram, "scene capture"),
         )
         self.web(self.hobb, "start_round")
@@ -505,7 +505,7 @@ class RollingAtTheTable(JourneyCase):
         self.assertIn(room_line, told)
         self.assertEqual(feed_of(self.scene)[-1], (InteractionMode.OUTCOME, room_line))
         call = CheckCall.objects.get(scene=self.scene)
-        prompt = f"check answer {call.pk} to roll, check decline {call.pk} to refuse."
+        prompt = f"Type 'check answer {call.pk}' to roll or 'check decline {call.pk}' to refuse."
         # Each target is told their own word.
         self.assertTold(self.ysmay, "] Ravenna calls for a check. " + prompt)
         self.assertTold(self.hobb, "] Ravenna calls for a check. " + prompt)
@@ -696,7 +696,7 @@ class ReactingToAPose(JourneyCase):
             "You cannot react to your own moment.", self.telnet(self.hobb, "react kudos Hobb")
         )
         told = self.telnet(self.ysmay, "react")
-        self.assertIn("Open reactable events in this scene:", told)
+        self.assertIn("You can react to these in this scene:", told)
         self.assertIn("#kudos bows low.", told)
 
     def test_a_wrong_pose_number_or_kind_is_named_back(self) -> None:
@@ -716,7 +716,7 @@ class ReactingToAPose(JourneyCase):
         stray = CharacterFactory(db_key="Stray", location=self.lantern)
         CharacterSheetFactory(character=stray)
         self.assertIn(
-            "You have no roster entry to favorite with.",
+            "Only a character on the roster can favorite a pose.",
             self.telnet(stray, "react favorite Hobb"),
         )
         self.assertIn(
@@ -770,7 +770,8 @@ class PacingTheRoom(JourneyCase):
         result = self.web(self.ysmay, "start_round", mode="strict")
         self.assertFalse(result.detail.success)
         self.assertIn(
-            "Only a scene GM/owner can choose the round mode at start (start a scene first).",
+            "Only the scene's GM or an owner can choose the round mode at the start. "
+            "Start a scene first.",
             result.detail.message,
         )
         self.assertEqual(self.web(self.ysmay, "start_round").detail.message, "A round begins.")
@@ -782,7 +783,7 @@ class PacingTheRoom(JourneyCase):
             (cfg.default_mode, cfg.advance_quorum_pct, cfg.max_actions_per_round),
         )
         self.assertIn(
-            "Mode ordering needs an active scene here; start one first.",
+            "You need an active scene here to set the round mode. Start one first.",
             self.telnet(self.ysmay, "scene round open"),
         )
 

@@ -360,13 +360,14 @@ class KeepingSomeoneOut(JourneyCase):
             "Character 'Wren' is not on the roster.", self.telnet(self.hobb, "page Wren=Anyone?")
         )
         self.assertIn(
-            "Only a rostered character can change visibility.", self.telnet(stranger, "offline")
+            "Only a character on the roster can change visibility.",
+            self.telnet(stranger, "offline"),
         )
 
         # Hidden, she reads as offline to everyone but her allow-list, and can page
         # only them; the allow-list itself is a staff-set row.
         self.assertIn(
-            "You are now hidden, appearing offline.", strip_ansi(self.telnet(self.ysmay, "offline"))
+            "You are now hidden and appear offline.", strip_ansi(self.telnet(self.ysmay, "offline"))
         )
         self.assertEqual(self.page(self.hobb, "Are you there?"), (False, False))
         PlayerAllowList.objects.create(
@@ -382,7 +383,7 @@ class KeepingSomeoneOut(JourneyCase):
         self.telnet(self.ysmay, "page Bram=Good evening.")
         self.assertTold(self.bram, "Ysmay pages: Good evening.")
         self.assertIn(
-            "You are no longer hidden; you appear online again.", self.telnet(self.ysmay, "online")
+            "You are no longer hidden. You appear online again.", self.telnet(self.ysmay, "online")
         )
         self.telnet(self.hobb, "page Ysmay=There you are.")
         self.assertTold(self.ysmay, "Hobb pages: There you are.")
