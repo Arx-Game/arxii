@@ -83,6 +83,8 @@ import {
   makeMoveAction,
   makePlayerAction,
 } from '@/test/utils/playerActionFixtures';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
+import { makePositionNode } from '@/test/utils/encounterFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -110,18 +112,14 @@ function createWrapperWithClient() {
   return { Wrapper, queryClient };
 }
 
-const MOCK_SCENE = {
+const MOCK_SCENE = makeSceneDetail({
   id: 10,
-  name: 'Test Scene',
-  description: '',
   date_started: '',
   location: null,
   participants: [
     { id: 1, name: 'Alice' },
     { id: 2, name: 'Bob' },
   ],
-  is_active: true,
-  is_owner: false,
   positions: [
     { id: 101, name: 'North Wall' },
     { id: 102, name: 'Center' },
@@ -139,22 +137,8 @@ const MOCK_SCENE = {
     { id: 2, name: 'Bob Persona' },
   ],
   position_nodes: [
-    {
-      id: 101,
-      name: 'North Wall',
-      kind: 'feature',
-      elevation_anchor_id: null,
-      layout_x: null,
-      layout_y: null,
-    },
-    {
-      id: 102,
-      name: 'Center',
-      kind: 'primary',
-      elevation_anchor_id: null,
-      layout_x: null,
-      layout_y: null,
-    },
+    makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' }),
+    makePositionNode({ id: 102, name: 'Center' }),
   ],
   position_edges: [
     {
@@ -167,7 +151,7 @@ const MOCK_SCENE = {
       max_integrity: null,
     },
   ],
-};
+});
 
 // ---------------------------------------------------------------------------
 // Tests

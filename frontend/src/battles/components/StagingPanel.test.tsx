@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 
 import type { PlayerAction } from '@/scenes/actionTypes';
 import type { BattleDetail, BattleMapBlueprint, BattleUnitTemplate } from '../types';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
 
 // ---------------------------------------------------------------------------
 // Mocks — must come before importing the component under test
@@ -105,25 +106,16 @@ function createWrapper() {
   };
 }
 
-const MOCK_SCENE = {
+const MOCK_SCENE = makeSceneDetail({
   id: 10,
-  name: 'Test Scene',
-  description: '',
   date_started: '',
   location: null,
-  participants: [],
-  is_active: true,
-  is_owner: false,
   viewer_can_gm: true,
-  positions: [],
-  position_adjacency: [],
-  persona_positions: [],
-  active_round: null,
   personas: [
     { id: 1, name: 'Alice Persona', character_sheet: 501 },
     { id: 2, name: 'Bob Persona', character_sheet: 502 },
   ],
-};
+});
 
 const MOCK_BLUEPRINTS: BattleMapBlueprint[] = [
   { id: 1, name: 'Siege of the Wall', description: '', is_active: true, places: [] },
