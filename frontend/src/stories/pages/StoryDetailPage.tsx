@@ -184,7 +184,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
         </SideSection>
       ) : (
         <section className="rounded-lg border bg-card p-4">
-          <p className="text-sm text-muted-foreground">No active episode at this time.</p>
+          <p className="text-sm text-muted-foreground">No active episode.</p>
         </section>
       )}
 

@@ -72,7 +72,7 @@ export function SessionRequestStatusCard({ activeEntry }: SessionRequestStatusCa
       <h3 className="text-sm font-semibold">Session Status</h3>
       <p className="mt-1 text-sm text-foreground">{statusLabel}</p>
       <p className="mt-1 text-xs text-muted-foreground">
-        No action needed on your part right now. Your GM will reach out to schedule a session.
+        Your GM will contact you to schedule a session.
       </p>
     </div>
   );

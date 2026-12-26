@@ -21,9 +21,6 @@ export function TidingsPage() {
     <div className="container mx-auto space-y-4 p-4">
       <div>
         <h1 className="text-2xl font-semibold">Tidings</h1>
-        <p className="text-muted-foreground">
-          The deeds your circles celebrate and the scandals they whisper about.
-        </p>
       </div>
       <TidingsFeed viewerId={viewerEntryId} isResolvingViewer={authLoading} />
     </div>
