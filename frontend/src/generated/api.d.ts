@@ -26749,7 +26749,8 @@ export interface paths {
      *     owner-appropriate progress record so the story can run:
      *
      *     - CHARACTER: sets ``story.character_sheet`` and creates StoryProgress
-     *     - GROUP: creates GroupStoryProgress for the given gm_table
+     *     - GROUP: creates GroupStoryProgress for the given gm_table and puts the story
+     *       at that table, so its GM runs it
      *     - GLOBAL: creates the GlobalStoryProgress singleton
      *
      *     The owner <-> target invariant, AND (for GLOBAL) the
@@ -36332,6 +36333,8 @@ export interface components {
       readonly surge_beats: components['schemas']['SurgeBeat'][];
       /** @description Whether the character the request acts as has a seat in this encounter. */
       readonly is_participant: boolean;
+      /** @description Whether a cast struck the acting character, who has no seat and may still take one. */
+      readonly may_join_after_attack: boolean;
       /** @description Check whether the requesting user is GM of the linked scene. */
       readonly is_gm: boolean;
       readonly clashes: components['schemas']['ClashState'][];

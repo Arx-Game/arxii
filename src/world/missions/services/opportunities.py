@@ -187,8 +187,8 @@ def _org_offers(character: ObjectDB) -> list[OpportunityRow]:
     except MissingPrimaryPersonaError:
         return []
     from world.npc_services.constants import OfferKind  # noqa: PLC0415
-    from world.npc_services.models import NPCServiceOffer  # noqa: PLC0415
-    from world.npc_services.services import npc_would_offer  # noqa: PLC0415
+    from world.npc_services.models import NPCRole  # noqa: PLC0415
+    from world.npc_services.services import available_offers, start_interaction  # noqa: PLC0415
     from world.societies.models import OrganizationMembership  # noqa: PLC0415
 
     org_ids = set(
@@ -198,25 +198,27 @@ def _org_offers(character: ObjectDB) -> list[OpportunityRow]:
     )
     if not org_ids:
         return []
-    offers = NPCServiceOffer.objects.filter(
-        role__faction_affiliation_id__in=org_ids,
-        kind=OfferKind.MISSION,
-        role__is_active=True,
-    ).select_related("role", "role__faction_affiliation", "mission_offer_details__mission_template")
-    rows: list[OpportunityRow] = []
-    for offer in offers:
-        if not npc_would_offer(offer, character=cast("Character", character), npc_persona=None):
-            continue
-        org_name = offer.role.faction_affiliation.name if offer.role.faction_affiliation else ""
-        rows.append(
-            OpportunityRow(
-                name=offer.label,
-                summary="",
-                pointer=f"Seek out {offer.role.name}" + (f" ({org_name})" if org_name else ""),
-                source_flavor="Your organization has work",
-            )
+    roles = (
+        NPCRole.objects.filter(
+            faction_affiliation_id__in=org_ids, is_active=True, offers__kind=OfferKind.MISSION
         )
-    return rows
+        .distinct()
+        .select_related("faction_affiliation")
+        .order_by("pk")
+    )
+    return [
+        OpportunityRow(
+            name=offer.label,
+            summary="",
+            pointer=f"Seek out {role.name} ({role.faction_affiliation.name})",
+            source_flavor="Your organization has work",
+        )
+        for role in roles
+        for offer in available_offers(
+            start_interaction(role=role, persona=persona, character=cast("Character", character))
+        )
+        if offer.kind == OfferKind.MISSION
+    ]
 
 
 __all__ = (

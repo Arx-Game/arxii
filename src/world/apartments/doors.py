@@ -91,7 +91,11 @@ def _claim(room: ObjectDB) -> tuple[bool, bool, bool]:  # noqa: OBJECTDB_PARAM -
 
 def _room_cut_off(exit_obj: ObjectDB):
     """Which of the door's rooms cannot reach the building's entry without it, else None."""
-    cut = _cut_without(exit_obj)
+    return _side_cut_off(exit_obj, _cut_without(exit_obj))
+
+
+def _side_cut_off(exit_obj: ObjectDB, cut: set[int] | None):
+    """Which of the door's rooms is among the ``cut`` ones (``_cut_without``), when one is."""
     if cut is None:
         return None
     here, there = exit_obj.location, exit_obj.destination
@@ -167,7 +171,7 @@ def guards_turned_by_a_new_way(
         if apartment_behind(held) or apartment_left_by(held):
             continue
         cut = _cut_without(held)
-        inner = _room_cut_off(held)
+        inner = _side_cut_off(held, cut)
         # A way that does not go round this door changes nothing about it.
         if inner is None or (room_a.pk in cut) == (room_b.pk in cut):
             continue

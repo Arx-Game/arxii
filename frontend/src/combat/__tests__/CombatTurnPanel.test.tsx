@@ -175,6 +175,7 @@ function mockEncounter(overrides?: Partial<EncounterDetail>) {
     scene: 1,
     round_number: 1,
     is_participant: true,
+    may_join_after_attack: false,
     is_gm: false,
     objective: null,
     standoff: null,
@@ -1174,7 +1175,7 @@ describe('CombatTurnPanel — Open Encounter join/leave', () => {
   });
 
   // Regression for a fight begun by a cast at a player: the round waited for them to join, and
-  // their page called them an observer and had no way in. 500 is the viewer's own persona.
+  // their page called them an observer and had no way in.
   it.each(['declaring', 'between_rounds'] as const)(
     'lets the player whom a cast struck join while the fight is %s',
     (status) => {
@@ -1182,30 +1183,28 @@ describe('CombatTurnPanel — Open Encounter join/leave', () => {
         encounter_type: 'party_combat',
         status,
         is_participant: false,
-        opponents: [mockOpponent({ persona_id: 500, status: 'active' })],
+        may_join_after_attack: true,
       });
       render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
         wrapper: createWrapper(),
       });
       expect(screen.getByRole('button', { name: 'Join Encounter' })).toBeEnabled();
-      expect(screen.getByText(/You were attacked/)).toBeInTheDocument();
+      expect(screen.getByText('You were attacked.')).toBeInTheDocument();
     }
   );
 
-  it.each([
-    ['somebody else', { persona_id: 501, status: 'active' }],
-    ['a beaten viewer', { persona_id: 500, status: 'defeated' }],
-  ] as const)('offers no way in when the opponent is %s', (_who, opponent) => {
+  it('offers no way in, and tells of no attack, when the server says there is none', () => {
     mockEncounter({
       encounter_type: 'party_combat',
       status: 'declaring',
       is_participant: false,
-      opponents: [mockOpponent(opponent)],
+      opponents: [mockOpponent({ persona_id: 500, status: 'active' })],
     });
     render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
       wrapper: createWrapper(),
     });
     expect(screen.queryByTestId('open-encounter-join-btn')).not.toBeInTheDocument();
+    expect(screen.queryByText('You were attacked.')).not.toBeInTheDocument();
   });
 });
 

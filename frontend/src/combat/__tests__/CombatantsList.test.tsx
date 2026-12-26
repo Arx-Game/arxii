@@ -169,6 +169,7 @@ function makeEncounter(
     scene: 1,
     round_number: 1,
     is_participant: true,
+    may_join_after_attack: false,
     is_gm: false,
     objective: null,
     standoff: null,
