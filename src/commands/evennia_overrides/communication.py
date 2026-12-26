@@ -366,9 +366,7 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
         # away, hidden or in quiet mode, whether the page was delivered or held back: any
         # difference would tell the sender which it was.
         if appears_offline or not self._seems_online(character, sender_char):
-            self.caller.msg(
-                f"{character.key} does not seem to be online, so this may not reach them."
-            )
+            self.caller.msg(f"{character.key} does not seem to be online. This may not reach them.")
 
         # #1278/#2088 — flag circumvention: a blocked player paging the blocker via
         # another identity. OOC (no scene); the service no-ops when no active block

@@ -266,7 +266,7 @@ class KeepingSomeoneOut(JourneyCase):
         self.mailbox(self.ysmay).lines.clear()
         told = strip_ansi(self.telnet(sender, f"page Ysmay={text}")).strip()
         sent = f"You page Ysmay: {text}"
-        seems_away = "Ysmay does not seem to be online, so this may not reach them."
+        seems_away = "Ysmay does not seem to be online. This may not reach them."
         self.assertIn(told, {sent, f"{sent}\n{seems_away}"})
         return seems_away not in told, text in self.said(self.ysmay)
 

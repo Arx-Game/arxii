@@ -218,8 +218,8 @@ gender reads "a person wearing ...", whatever the character's own gender is. A m
 "a" or "an", and a name that begins with "the" keeps it and gets no other article.
 
 **`page` answers from what the sender can see.** The sender always reads their own line back.
-When the person does not seem to be online, a second line says so: "X does not seem to be online,
-so this may not reach them." That is so while no session plays the character
+When the person does not seem to be online, a second line says so: "X does not seem to be online.
+This may not reach them." That is so while no session plays the character
 (`roster.services.presence.session_count`), while they are concealed from the sender
 (`is_concealed` and not `can_perceive`), while they wear a face that the sender has not traced to
 them, and in quiet mode. The page still reaches somebody who is concealed or masked. The answer

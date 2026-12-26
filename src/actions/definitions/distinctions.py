@@ -548,9 +548,7 @@ class SubmitSheetUpdateRequestAction(Action):
             try:
                 cd_id_int = int(cd_id)
             except (TypeError, ValueError):
-                return ActionResult(
-                    success=False, message="character_distinction_id must be a number."
-                )
+                return ActionResult(success=False, message="Pick the distinction to remove.")
             char_distinction = held.filter(pk=cd_id_int).first()
             missing = f"CharacterDistinction #{cd_id_int} not found for your character."
         elif slug:
