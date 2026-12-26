@@ -279,9 +279,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         payload build on the room-state hot path, never a place that should
         write a RoomProfile row into existence.
         """
-        import logging  # noqa: PLC0415
-
-        from world.scenes.place_models import PlacePresence  # noqa: PLC0415
+        from world.scenes.place_services import counted_seats  # noqa: PLC0415
 
         if not character_ids:
             return {}
@@ -291,28 +289,11 @@ class RoomStatePayloadSerializer(serializers.Serializer):
             return {}
         if profile is None:
             return {}
-        rows = (
-            PlacePresence.objects.filter(
-                place__room=profile,
-                persona__character_sheet_id__in=character_ids,
-            )
-            .order_by("-arrived_at", "-pk")
+        return dict(
+            counted_seats(profile.pk)
+            .filter(persona__character_sheet_id__in=character_ids)
             .values_list("persona__character_sheet_id", "place_id")
         )
-        result: dict[int, int] = {}
-        seen: set[int] = set()
-        logger = logging.getLogger(__name__)
-        for character_sheet_id, place_id in rows:
-            if character_sheet_id in seen:
-                logger.warning(
-                    "PlacePresence: character_sheet_id=%s has more than one active "
-                    "place; using the one taken last",
-                    character_sheet_id,
-                )
-                continue
-            seen.add(character_sheet_id)
-            result[character_sheet_id] = place_id
-        return result
 
     def _serialize_content_state(  # noqa: PLR0913
         self,

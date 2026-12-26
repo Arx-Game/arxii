@@ -456,7 +456,9 @@ class TheTable(_TheTaproom):
     @tag("regression")
     def test_of_two_old_seats_the_one_she_sat_at_last_is_hers(self) -> None:
         """Regression for two seats left in one room, one under each face: table talk went
-        to the first table, not to the one she sat down at after putting on the mask."""
+        to the first table, not to the one she sat down at after putting on the mask. The
+        first table still counted her, heard for her and let her be named there, and leaving
+        the second put her back at the first."""
         corner = PlaceFactory(room=self.taproom.room_profile, name="The Corner")
         self.seat_under_the_old_face()
         PlacePresence.objects.create(place_id=corner.pk, persona=face_of(self.ysmay))
@@ -475,6 +477,26 @@ class TheTable(_TheTaproom):
         self.assertShownRow(self.hobb, "turns a card.")
         posed = self.web(self.ysmay, "pose", text="waits.", place=corner.pk).detail
         self.assertTrue(posed.success, posed.message)
+
+        self.telnet(self.bram, "places join The Long Table")
+        self.watch(self.ysmay)
+        self.telnet(self.bram, "tt hums a tune.")
+        self.assertNotShownRow(self.ysmay, "hums a tune.")
+        named = self.web(
+            self.bram, "pose", text="calls over.", place=self.table_pk, targets=[self.ysmay]
+        ).detail
+        self.assertFalse(named.success)
+        listed = self.api(self.account_of(self.bram)).get(
+            f"/api/places/?room={self.taproom_pk}", headers={"X-Character-ID": str(self.bram_pk)}
+        )
+        self.assertEqual(
+            {row["name"]: row["presence_count"] for row in listed.json()["results"]},
+            {"The Corner": 2, "The Long Table": 1},
+        )
+
+        self.assertIn("You leave The Corner.", self.telnet(self.ysmay, "places leave"))
+        self.assertIn(NOT_AT_A_PLACE, self.telnet(self.ysmay, "tt slips away."))
+        self.assertEqual(self.seated(), ["Bram"])
 
     # -- a game at the table --------------------------------------------------
 

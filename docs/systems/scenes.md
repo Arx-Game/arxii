@@ -2191,7 +2191,9 @@ place, the place menu, `places leave`, `viewer_is_present` and the tavern games 
 `place_services.current_place_for`. A seat an older move left in another room says and hears
 nothing, and the next move removes it. The seat is the character's under any face: speaking,
 leaving, playing and sitting down elsewhere all find one that was taken before a mask went on.
-Of two such seats in one room, the one taken last counts, in the room list too. The face at a
+Of two such seats in one room, only the one taken last counts
+(`place_services.counted_seats`): the room list, the count at each table, who hears and who can be
+addressed all read it, and leaving a table gives up every seat in the room. The face at a
 table is the one its character wears now (`place_services.faces_seated_at`), so that is the face
 a line can be addressed to. An action's table-talk result reads `kept_place_for`: when the
 person who tried it has logged out, the result still goes to their table and not to the room.
