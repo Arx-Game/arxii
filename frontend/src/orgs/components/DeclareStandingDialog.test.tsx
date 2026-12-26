@@ -144,8 +144,6 @@ describe('DeclareStandingDialog', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /^Declare$/ }));
 
-    expect(
-      await screen.findByText(/have not agreed to be antagonised/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/have not agreed to be antagonised/i)).toBeInTheDocument();
   });
 });
