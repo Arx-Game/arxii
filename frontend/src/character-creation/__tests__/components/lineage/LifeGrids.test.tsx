@@ -71,6 +71,7 @@ function offer(over: Partial<VisibleOffer>): VisibleOffer {
     offer_id: 10,
     distinction_id: 100,
     name: 'Patient',
+    distinction_name: 'Patient',
     chapter: 'backgrounds',
     opener_label: 'Early Upbringing',
     cost_per_rank: 10,

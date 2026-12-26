@@ -18,6 +18,7 @@ import type { RitualWithSchema } from '@/rituals/types';
 import * as ritualQueries from '@/rituals/queries';
 import * as cgQueries from '@/character-creation/queries';
 import type { AnimaRitualChoices } from '@/rituals/api';
+import { makeRitual } from '@/test/utils/ritualFixtures';
 
 // ---------------------------------------------------------------------------
 // Mock usePatchRitual
@@ -152,14 +153,13 @@ function createWrapper() {
   };
 }
 
-const baseRitual: RitualWithSchema = {
+const baseRitual: RitualWithSchema = makeRitual({
   id: 7,
   name: 'My Anima Ritual',
   description: 'A personal recovery rite.',
   narrative_prose: 'Breath in, breath out, let the soul mend.',
   input_schema: null,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-} as any;
+});
 
 /** A ritual whose check config names willpower and Ritualism, as the payload carries it. */
 const configuredRitual: RitualWithSchema = {

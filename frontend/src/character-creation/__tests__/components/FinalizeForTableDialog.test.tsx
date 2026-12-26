@@ -212,7 +212,7 @@ describe('FinalizeForTableDialog', () => {
     const user = userEvent.setup();
     const client = makeQueryClient();
     client.setQueryData(characterCreationKeys.draft(), { id: 7 });
-    renderDialog([makeGMTable()], client);
+    renderDialog([makeGMTable({ name: 'The Salt Road' })], client);
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
@@ -239,7 +239,7 @@ describe('FinalizeForTableDialog', () => {
     const user = userEvent.setup();
     const client = makeQueryClient();
     client.setQueryData(characterCreationKeys.draft(), { id: 7 });
-    const { unmount } = renderDialog([makeGMTable()], client);
+    const { unmount } = renderDialog([makeGMTable({ name: 'The Salt Road' })], client);
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
@@ -262,7 +262,7 @@ describe('FinalizeForTableDialog', () => {
     const client = makeQueryClient();
     const sentinelDraft = { id: 7 };
     client.setQueryData(characterCreationKeys.draft(), sentinelDraft);
-    const { unmount } = renderDialog([makeGMTable()], client);
+    const { unmount } = renderDialog([makeGMTable({ name: 'The Salt Road' })], client);
 
     unmount();
 

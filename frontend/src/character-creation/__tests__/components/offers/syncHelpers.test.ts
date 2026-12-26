@@ -52,7 +52,15 @@ describe('choiceOfferId', () => {
   });
 
   it('returns undefined for a legacy entry with no offer_ids/arrivals at all', () => {
-    const legacy = makeDraftDistinction({ distinction_name: 'Legacy Pick', cost: 5 });
+    const legacy = makeDraftDistinction({
+      distinction_name: 'Legacy Pick',
+      cost: 5,
+      // A legacy entry predates these four keys, so it has none of them.
+      offer_ids: undefined,
+      arrivals: undefined,
+      sources: undefined,
+      max_rank: undefined,
+    });
     expect(choiceOfferId(legacy)).toBeUndefined();
   });
 
@@ -99,6 +107,11 @@ describe('choiceEntries', () => {
       distinction_id: 5,
       distinction_name: 'Legacy Pick',
       cost: 5,
+      // A legacy entry predates these four keys, so it has none of them.
+      offer_ids: undefined,
+      arrivals: undefined,
+      sources: undefined,
+      max_rank: undefined,
     });
     expect(choiceEntries([legacy])).toEqual([]);
   });

@@ -1009,43 +1009,23 @@ describe('BeatFormDialog', () => {
   // inside the staged-templates editor, threading the beat's own risk.
   // -------------------------------------------------------------------------
 
-  function makeFinderSituationBeat(overrides: Record<string, unknown> = {}) {
-    return {
+  function makeFinderSituationBeat(overrides: Partial<Beat> = {}) {
+    return makeBeat({
       id: 7,
       episode: 42,
-      predicate_type: 'gm_marked' as const,
-      kind: 'situation' as const,
+      kind: 'situation',
       advances: false,
-      risk: 'high' as const,
-      outcome: 'unsatisfied' as const,
-      visibility: 'hinted' as const,
+      risk: 'high',
       internal_description: 'A staged beat',
       player_hint: '',
-      player_resolution_text: undefined,
       order: 2,
-      agm_eligible: false,
-      deadline: null,
-      required_level: null,
-      required_achievement: null,
-      required_condition_template: null,
-      required_codex_entry: null,
-      referenced_story: null,
-      referenced_milestone_type: undefined,
-      referenced_chapter: null,
-      referenced_episode: null,
-      required_points: null,
       episode_title: 'Test Episode',
       chapter_title: 'Chapter 1',
       story_id: 1,
       story_title: 'Test Story',
-      created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
-      can_mark: false,
-      scenario: null,
-      opponent_lines: [],
-      staged_templates: [],
       ...overrides,
-    };
+    });
   }
 
   it('renders the finder inside the Session prep block and threads the beat risk (#3564)', async () => {

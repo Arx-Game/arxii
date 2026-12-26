@@ -7,7 +7,7 @@ This directory provides helpers for writing frontend tests.
 
 ## One builder for each server object
 
-Each builder below returns a complete object with defaults and takes one argument, the fields that differ: `makeThread({ level: 3 })`. A test never writes a whole server object out by hand. A wrapper that sets the values one file shares (`visitedTable`, `ilsavetSheet`) calls the builder. When the server adds a required field, add it to the builder's default here.
+Each builder below returns a complete object with defaults and takes one argument, the fields that differ: `makeThread({ level: 3 })`. Use the builder instead of writing one of these objects out by hand. A wrapper that sets the values one file shares (`visitedTable`, `ilsavetSheet`) calls the builder. When the server adds a required field, add it to the builder's default here.
 
 | File                           | Builders                                                                                             |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------- |

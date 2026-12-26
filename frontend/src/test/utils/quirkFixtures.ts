@@ -17,10 +17,10 @@ export function makeQuirk(
     status: 'active',
     visibility: 'private',
     is_shareable: false,
-    public_reach: '',
+    public_reach: '' as Quirk['public_reach'],
     secret_level: null,
     created_at: '2026-12-01T00:00:00Z',
     updated_at: '2026-12-01T00:00:00Z',
     ...overrides,
-  } as Quirk;
+  } as Omit<Quirk, 'public_reach'> & { public_reach: Quirk['public_reach'] };
 }
