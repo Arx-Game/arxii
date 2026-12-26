@@ -105,8 +105,6 @@ export function StaffApplicationDetailPage() {
                 .join(', ')}
             />
           )}
-          {summary.concept && <InfoRow label="Concept" value={summary.concept} />}
-          {summary.quote && <InfoRow label="Quote" value={summary.quote} />}
           {summary.description && (
             <div>
               <p className="font-medium text-muted-foreground">Description</p>

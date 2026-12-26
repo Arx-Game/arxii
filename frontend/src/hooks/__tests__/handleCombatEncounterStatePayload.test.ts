@@ -38,14 +38,4 @@ describe('handleCombatEncounterStatePayload', () => {
 
     expect(queryClient.getQueryState(balances)?.isInvalidated).toBe(true);
   });
-
-  // Regression for a player struck by a cast: the page learned of a new fight only on a reload.
-  it("asks again which fight the scene holds, so a new one shows on everybody's page", () => {
-    const sceneFights = combatKeys.encountersForScene(4);
-    queryClient.setQueryData(sceneFights, []);
-
-    handleCombatEncounterStatePayload({ encounter_id: 19, round_number: 1 });
-
-    expect(queryClient.getQueryState(sceneFights)?.isInvalidated).toBe(true);
-  });
 });

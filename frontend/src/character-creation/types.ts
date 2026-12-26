@@ -1470,8 +1470,6 @@ export interface DraftSummary {
   first_name: string;
   description: string;
   background: string;
-  concept?: string;
-  quote?: string;
   species: string | null;
   area: string | null;
   beginnings: string | null;

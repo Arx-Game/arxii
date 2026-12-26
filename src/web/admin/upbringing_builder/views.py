@@ -42,13 +42,11 @@ from web.admin.upbringing_builder.forms import (
 from world.character_creation.constants import QuestionKind
 from world.character_creation.models import (
     Beginnings,
-    CharacterDraft,
     OriginTemplate,
     OriginTemplateSlot,
     OriginTemplateSlotChoice,
 )
 from world.character_creation.serializers import CGOriginTemplateSerializer
-from world.character_creation.services import assign_route
 from world.contributors.models import ContentContributor
 
 #: Only these question kinds carry priced answers (Ruling G, #3660 review): the
@@ -190,19 +188,6 @@ def _route_forms_valid(forms: _RouteForms) -> bool:
     )
 
 
-def _give_waiting_drafts_their_route(beginning: Beginnings) -> None:
-    """Assign the Beginning's Upbringing to the drafts that chose it while it had none.
-
-    A draft takes its route when its player picks the Beginning, so one picked earlier would
-    go on telling the player that the family paths are not set up.
-    """
-    for draft in CharacterDraft.objects.filter(
-        selected_beginnings=beginning, selected_origin_template=None
-    ):
-        assign_route(draft)
-        draft.save()
-
-
 def _save_route(
     request: HttpRequest,
     template: OriginTemplate,
@@ -233,7 +218,6 @@ def _save_route(
             if choice_pk not in deleted_choice_pks:
                 formset.save()
         stamp_written(saved, contributor)
-        _give_waiting_drafts_their_route(saved.beginning)
     messages.success(request, "Saved and credited to you.")
     return redirect(reverse("admin_upbringing_builder", args=[saved.pk]))
 
