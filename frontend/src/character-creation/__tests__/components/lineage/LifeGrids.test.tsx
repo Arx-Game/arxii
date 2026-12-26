@@ -19,21 +19,14 @@ import { Stage, type BeatPoolEntry, type OffersResponse, type VisibleOffer } fro
 import { characterCreationKeys } from '../../../queries';
 import type { DraftDistinctionEntry, SyncDistinctionEntry } from '@/types/distinctions';
 import { QueryClient } from '@tanstack/react-query';
-import { makeVisibleOffer } from '@/test/utils/characterCreationFixtures';
+import { makeDraftDistinction, makeVisibleOffer } from '@/test/utils/characterCreationFixtures';
 
 const mutateAsync = vi.fn().mockResolvedValue({});
 const syncMutate = vi.fn();
 const loadMutate = vi.fn();
 let pool: BeatPoolEntry[] = [];
 let offersResponse: OffersResponse = { offers: [], terms: [], glimpse_cards: [] };
-let draftDistinctions: {
-  id: number;
-  distinction_id?: number;
-  rank: number;
-  cost?: number;
-  offer_ids: number[];
-  arrivals: string[];
-}[] = [];
+let draftDistinctions: DraftDistinctionEntry[] = [];
 // The picks a save in flight is writing (#5141), null when none is.
 let pendingSync: SyncDistinctionEntry[] | null = null;
 
@@ -79,12 +72,11 @@ function offer(over: Partial<VisibleOffer>): VisibleOffer {
     ...over,
   });
 }
-const picked = (id: number, offerId: number, rank = 1) => ({
-  id,
-  rank,
-  offer_ids: [offerId],
-  arrivals: ['choice'],
-});
+const picked = (
+  distinctionId: number,
+  offerId: number,
+  overrides: Partial<DraftDistinctionEntry> = {}
+) => makeDraftDistinction({ distinction_id: distinctionId, offer_ids: [offerId], ...overrides });
 
 const stage = (name: string) => screen.getByRole('region', { name });
 const section = (name: string) => screen.getByRole('article', { name });
@@ -663,15 +655,12 @@ describe('LifeGrids', () => {
   it('while a save is in flight the choices read the picks being saved (#5141)', () => {
     // Held: Spoiled (the world pays 10) and Spied for a house (10). The draft's totals
     // were added up from that list, so they net to nothing spent.
-    const held = [
-      { ...picked(101, 11), distinction_id: 101, cost: -10 },
-      { ...picked(300, 30), distinction_id: 300, cost: 10 },
-    ];
+    const held = [picked(101, 11, { cost: -10 }), picked(300, 30, { cost: 10 })];
     draftDistinctions = held;
     const draft = createMockDraft({
       cg_points_spent: 0,
       cg_points_remaining: 100,
-      draft_data: { distinctions: held as unknown as DraftDistinctionEntry[] },
+      draft_data: { distinctions: held },
     });
     // The click: Patient (10) in place of Spoiled on the one-of row. No answer yet.
     pendingSync = [
