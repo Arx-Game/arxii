@@ -74,7 +74,7 @@ KINSPERSON = NamedRow(Kinsperson, lambda _actor: Kinsperson.objects.all())
 
 def _standing_org_pacts(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the acting character
     return OrgPact.objects.filter(dissolved_at__isnull=True).select_related(
-        "kind", "party_a", "party_b"
+        "kind", "party_a", "party_b", "proposed_by"
     )
 
 

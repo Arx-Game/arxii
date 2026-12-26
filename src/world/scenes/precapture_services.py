@@ -125,7 +125,9 @@ def capture_prescene_interactions(
     """
     present_account_ids = _present_account_ids(room)
 
-    candidates = _lines_before(scene).select_related("writer_account", "persona")
+    candidates = _lines_before(scene).select_related(
+        "writer_account", "persona__character_sheet__active_persona"
+    )
 
     attached_count = 0
     pending: dict[int, set[CharacterSheet]] = {}
