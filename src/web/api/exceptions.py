@@ -27,6 +27,10 @@ _MISSING = "{label} is missing."
 _GONE = "That {words} was not found."
 _UNREAD = "{label} was not understood."
 
+# Keys that file a refusal of the whole request, not of one field.
+_WHOLE_REQUEST = ("", "detail", "non_field_errors")
+_WHOLE_REQUEST_WORDS = "answer"
+
 # The framework's own sentences say "this field" or "pk", and the pages print them as they
 # are. Each is said again with the name of the thing in words. A sentence of the game's own
 # matches none of these and is left as it was written.
@@ -68,8 +72,8 @@ _STOCK_SENTENCES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 
 def _field_words(field: str) -> str:
     """The name of a field as words: ``reporter_persona`` is "reporter persona"."""
-    if field in ("", "detail", "non_field_errors"):
-        return "answer"
+    if field in _WHOLE_REQUEST:
+        return _WHOLE_REQUEST_WORDS
     name = re.sub(r"_(id|ids|pk)$", "", field)
     return _FIELD_WORDS.get(name, name.replace("_", " "))
 
@@ -97,7 +101,7 @@ def plain_errors(errors: object, field: str = "") -> object:
             said = plain.format(
                 label=words[:1].upper() + words[1:], words=words, **match.groupdict()
             )
-            return ErrorDetail(said, code=getattr(errors, "code", None))
+            return ErrorDetail(said, code=errors.code if isinstance(errors, ErrorDetail) else None)
     return errors
 
 

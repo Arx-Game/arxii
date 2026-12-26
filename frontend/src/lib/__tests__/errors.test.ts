@@ -53,12 +53,6 @@ describe('throwApiError', () => {
     ).rejects.toHaveProperty('message', 'Pick how serious the quarrel is.');
   });
 
-  it('Regression for a refusal filed as one string: prints it', async () => {
-    await expect(
-      throwApiError(jsonResponse({ template: 'Template is missing.' }), 'fb')
-    ).rejects.toHaveProperty('message', 'Template is missing.');
-  });
-
   it('strips the "non_field_errors: " prefix (#4101 Task 10 fix round 1)', async () => {
     const body = { non_field_errors: ['Choose someone in the room.'] };
     const err = (await throwApiError(jsonResponse(body), 'fb').catch(

@@ -77,7 +77,8 @@ function sentencesOf(value: unknown): string[] {
 function collectFieldErrors(body: Record<string, unknown>): Record<string, string[]> | null {
   const collected: Record<string, string[]> = {};
   for (const [key, value] of Object.entries(body)) {
-    const sentences = sentencesOf(value);
+    // A bare string beside the fields is a flag or a value, not a refusal.
+    const sentences = typeof value === 'string' ? [] : sentencesOf(value);
     if (sentences.length > 0) collected[key] = sentences;
   }
   return Object.keys(collected).length > 0 ? collected : null;
