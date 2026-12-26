@@ -163,8 +163,8 @@ retries the send, and staff can hand over a verification link directly (below).
 | `/api/staff/invites/{id}/revoke/` | POST | Staff | Revoke an un-redeemed invite |
 | `/api/staff/invites/{id}/resend/` | POST | Staff | Email the redemption link again. 400 if the invite is not redeemable (a redeemed, revoked or expired invite has no working link to send); 502 if the send itself fails, so staff know to fall back to Copy Link |
 | `/api/staff/verification-link/` | POST | Staff | `{email}` → `{email, link}` — the email-verification URL for an unverified account (#3193). 404 unknown address, 400 already verified. Generation is audit-logged |
-| `/api/register/availability/` | GET | Public, `AccountLookupThrottle` | `?username=` says whether the name is free. It takes no email address (#5692) |
-| `/api/auth/browser/v1/auth/email/request` | POST | Public, `AccountLookupThrottle` | Sends the verification mail again. Signed out, every address gets the same answer (#5692); signed in, it is the account's own address |
+| `/api/register/availability/` | GET | Public, `AccountLookupThrottle` | `?username=` says whether the name is free. It takes no email address (#5692). 400 for text no name can hold. Spaces around the name are cut, as sign-up cuts them |
+| `/api/auth/browser/v1/auth/email/request` | POST | Public, `AccountLookupThrottle` | Sends the verification mail again. Signed out, every address gets the same answer (#5692); signed in, it is the account's own address. 400 for text no address can hold. Spaces around the address are cut, as sign-up cuts them |
 | `/api/auth/browser/v1/auth/signup` | POST | Public (gated) | allauth headless signup — the frontend posts `{username, email, password, invite_token?}` here; `invite_token` is omitted entirely when the signup form's Invite Code field is empty |
 
 ---
