@@ -292,10 +292,9 @@ function PactOffer({ offer }: { offer: PactOfferSummary }) {
             <tr className="border-t border-dotted align-top">
               <th className="py-1 pr-2 font-semibold">Benefits</th>
               <td className="py-1">
-                {being} becomes your patron: its bond ultimate can be among your choices at Audere
-                (the peak moment in a fight where ultimates can be used), and you can choose {being}{' '}
-                on a technique that brings a being into a fight. Plus your current stage&apos;s
-                effects, below.
+                {being} becomes your patron and may offer you a powerful technique in a fight. You
+                can name {being} when a technique calls a being into the fight. You also get the
+                effects of your current stage, below.
               </td>
             </tr>
             <tr className="border-t border-dotted align-top">
