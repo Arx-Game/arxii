@@ -91125,8 +91125,8 @@ components:
           readOnly: true
         viewer_is_present:
           type: boolean
-          description: 'Whether the character the tab plays sits here under the face
-            worn now (#2156, #5774).'
+          description: 'Whether the character the tab plays sits here, under any face
+            (#2156, #5774).'
           readOnly: true
       required:
       - created_at

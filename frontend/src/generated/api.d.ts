@@ -51306,7 +51306,7 @@ export interface components {
       /** Format: date-time */
       readonly created_at: string;
       readonly presence_count: number;
-      /** @description Whether the character the tab plays sits here under the face worn now (#2156, #5774). */
+      /** @description Whether the character the tab plays sits here, under any face (#2156, #5774). */
       readonly viewer_is_present: boolean;
     };
     PlaceRequest: {
