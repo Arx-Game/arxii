@@ -98,6 +98,11 @@ function makeStore() {
   });
 }
 
+/** The signed-in viewer; `is_gm` and `is_staff` decide what the header shows (#4188). */
+function viewerAccount(overrides: Partial<AccountData> = {}): AccountData {
+  return makeAccount({ display_name: 'Viewer', ...overrides });
+}
+
 function storeFor(account: AccountData | null) {
   const store = makeStore();
   if (account) store.dispatch(setAccount(account));
@@ -195,10 +200,10 @@ describe('Header', () => {
 
   // Regression for #5788. A player had no link to the tables, and a GM has it under GMing.
   it.each([
-    ['a player', makeAccount(), 'Story'],
-    ['staff without a GM profile', makeAccount({ is_staff: true }), 'Story'],
-    ['a GM', makeAccount({ is_gm: true }), 'GMing'],
-    ['a GM on staff', makeAccount({ is_gm: true, is_staff: true }), 'GMing'],
+    ['a player', viewerAccount(), 'Story'],
+    ['staff without a GM profile', viewerAccount({ is_staff: true }), 'Story'],
+    ['a GM', viewerAccount({ is_gm: true }), 'GMing'],
+    ['a GM on staff', viewerAccount({ is_gm: true, is_staff: true }), 'GMing'],
     ['a signed-out visitor', null, null],
   ])('gives %s one link to the tables', async (_who, account, home) => {
     const found: string[] = [];
@@ -221,8 +226,8 @@ describe('Header', () => {
 
   // Regression for #5788. No page linked to the list of stories.
   it.each([
-    ['a player', makeAccount(), ['/stories/browse']],
-    ['a GM', makeAccount({ is_gm: true }), ['/stories/browse']],
+    ['a player', viewerAccount(), ['/stories/browse']],
+    ['a GM', viewerAccount({ is_gm: true }), ['/stories/browse']],
     ['a signed-out visitor', null, []],
   ])('gives %s the link to the list of stories', async (_who, account, found) => {
     const { user } = setupUser();
@@ -238,7 +243,7 @@ describe('Header', () => {
 
   // Nothing linked to the Market, so a player had to know its address (regression).
   it.each([
-    ['a player', makeAccount(), ['/market']],
+    ['a player', viewerAccount(), ['/market']],
     ['a signed-out visitor', null, []],
   ])('lists the Market under World for %s', async (_who, account, found) => {
     const { user } = setupUser();
@@ -289,7 +294,7 @@ describe('Header', () => {
 
     it('shows no GMing group to a signed-in player who is neither GM nor staff', () => {
       render(
-        <Wrapper store={storeFor(makeAccount())}>
+        <Wrapper store={storeFor(viewerAccount())}>
           <Header />
         </Wrapper>
       );
@@ -302,7 +307,7 @@ describe('Header', () => {
     it('gives a GM the four GM rows and no Staff section', async () => {
       const { user } = setupUser();
       render(
-        <Wrapper store={storeFor(makeAccount({ is_gm: true }))}>
+        <Wrapper store={storeFor(viewerAccount({ is_gm: true }))}>
           <Header />
         </Wrapper>
       );
@@ -330,7 +335,7 @@ describe('Header', () => {
     it('carries one count on the trigger when something is waiting, none at zero', () => {
       mockAttention.mockReturnValue({ data: { total: 7 } });
       const { unmount } = render(
-        <Wrapper store={storeFor(makeAccount({ is_gm: true }))}>
+        <Wrapper store={storeFor(viewerAccount({ is_gm: true }))}>
           <Header />
         </Wrapper>
       );
@@ -340,7 +345,7 @@ describe('Header', () => {
 
       mockAttention.mockReturnValue({ data: { total: 0 } });
       render(
-        <Wrapper store={storeFor(makeAccount({ is_gm: true }))}>
+        <Wrapper store={storeFor(viewerAccount({ is_gm: true }))}>
           <Header />
         </Wrapper>
       );
@@ -351,7 +356,7 @@ describe('Header', () => {
     it('gives staff who are not GMs only the Staff section, with Story Workload', async () => {
       const { user } = setupUser();
       render(
-        <Wrapper store={storeFor(makeAccount({ is_staff: true }))}>
+        <Wrapper store={storeFor(viewerAccount({ is_staff: true }))}>
           <Header />
         </Wrapper>
       );
@@ -372,7 +377,7 @@ describe('Header', () => {
     it('gives staff who are also GMs one menu holding both', async () => {
       const { user } = setupUser();
       render(
-        <Wrapper store={storeFor(makeAccount({ is_staff: true, is_gm: true }))}>
+        <Wrapper store={storeFor(viewerAccount({ is_staff: true, is_gm: true }))}>
           <Header />
         </Wrapper>
       );
@@ -386,7 +391,7 @@ describe('Header', () => {
 
     it('has no loose Story Workload link in the top bar for staff', () => {
       render(
-        <Wrapper store={storeFor(makeAccount({ is_staff: true }))}>
+        <Wrapper store={storeFor(viewerAccount({ is_staff: true }))}>
           <Header />
         </Wrapper>
       );
@@ -400,7 +405,7 @@ describe('Header', () => {
       const { user } = setupUser();
       mockAttention.mockReturnValue({ data: { total: 3 } });
       render(
-        <Wrapper store={storeFor(makeAccount({ is_gm: true, is_staff: true }))}>
+        <Wrapper store={storeFor(viewerAccount({ is_gm: true, is_staff: true }))}>
           <Header />
         </Wrapper>
       );

@@ -2,21 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { store } from '@/store/store';
 import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
 import { toastAfterWheel } from './toastAfterWheel';
-import type { CheckWheelPayload } from './types';
 import { makeCheckWheel } from '@/test/utils/checkFixtures';
 
-const WHEEL: CheckWheelPayload = makeCheckWheel({
-  levels: [
-    {
-      success_level: 1,
-      name: 'Success',
-      weight: 1000,
-      percent: 100,
-      can_kill: false,
-      outcomes: [],
-    },
-  ],
-});
+const WHEEL = makeCheckWheel();
 
 describe('toastAfterWheel', () => {
   afterEach(() => {

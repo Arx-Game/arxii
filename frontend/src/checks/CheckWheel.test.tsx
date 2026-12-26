@@ -20,6 +20,7 @@ const OUTCOME_SPIN_MS = 4000;
 
 function wheel(overrides: Partial<CheckWheelPayload> = {}): CheckWheelPayload {
   return makeCheckWheel({
+    title: '<A cast gone wrong>',
     roller_name: '<Mara>',
     roller_persona_id: 7,
     check_name: '<Control>',
