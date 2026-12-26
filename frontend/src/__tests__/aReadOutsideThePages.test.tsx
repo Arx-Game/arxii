@@ -84,6 +84,7 @@ describe('a read made outside the pages', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     queryClient.setDefaultOptions(defaults);
     vi.unstubAllGlobals();
   });
@@ -100,6 +101,26 @@ describe('a read made outside the pages', () => {
 
     expect(screen.queryAllByRole('link', { name: 'Play' })).not.toHaveLength(0);
     expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+  });
+
+  // Regression for #5880: the read that failed in the header left its error to the next page
+  // that shows the list, although the server was back.
+  it('reads the characters again once the server is back, before another page opens', async () => {
+    const mine = '/api/roster/entries/mine/';
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    cutOff = [mine];
+    open('/how-to-start');
+    await waitFor(() => expect(asked).toContain(mine));
+    await settled();
+
+    cutOff = [];
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    await settled();
+    await act(async () => screen.getAllByRole('link', { name: 'Codex' })[0].click());
+    await settled();
+
+    expect(screen.queryByText('Something went wrong')).not.toBeInTheDocument();
+    expect(queryClient.getQueryState(['my-roster-entries'])?.status).toBe('success');
   });
 
   // Regression for #5880: after a switch of character, one failed read of the account

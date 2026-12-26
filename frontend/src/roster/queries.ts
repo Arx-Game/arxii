@@ -54,6 +54,10 @@ export function useMyRosterEntriesQuery(options: boolean | MyRosterEntriesOption
     // read that fails then leaves the characters the page already shows (#5844). The header
     // and the notices read it too, and never throw (`lib/pageReads`).
     throwOnError: (_error, query) => inAPage && query.state.data === undefined,
+    // Nothing else reads it again after a first read that failed in the header, and the next
+    // page would show that old error with the server back.
+    refetchInterval: ({ state }) =>
+      state.status === 'error' && state.data === undefined ? 5_000 : false,
     ...opts,
     enabled: !!account && (opts.enabled ?? true),
   });
