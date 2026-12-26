@@ -187,36 +187,31 @@ def _serialize_active_conditions(
         if scars is None:
             scars = mage_scar_ids(inst.condition_id for inst in instances)
         if any_condition_sight_hides(instances, scars):
+            # What one character has seen through is not another's (#5403).
+            seat = _acting_seat(encounter, context)
             instances, shown[SCAR_EYE_ROWS_CONTEXT_KEY] = scars_the_eye_reads(
                 instances,
-                viewer_sheet=_viewer_sheet_in_fight(encounter, context),
+                viewer_sheet=None if seat is None else seat.character_sheet,
                 target=target,
                 scars=scars,
             )
     return ConditionInstanceSerializer(instances, many=True, context=shown).data
 
 
-def _viewer_sheet_in_fight(
-    encounter: CombatEncounter, context: dict[str, Any]
-) -> CharacterSheet | None:
-    """The viewer's own character in this fight, whose eye reads the others (#5403).
+def _acting_seat(encounter: CombatEncounter, context: dict[str, Any]) -> CombatParticipant | None:
+    """The seat of the character the request acts as, or None (#5593).
 
-    None for a viewer with no character in it, or with two: what one character has seen
-    through is not another's.
+    The one the fight's own actions act for. A tab naming a character the account can
+    no longer act as still reads the fight, as an onlooker.
     """
-    viewer_ids = context.get("viewer_character_ids")
-    if viewer_ids is None:
-        request = context.get("request")
-        try:
-            viewer_ids = request.user.played_character_sheet_ids
-        except AttributeError:
-            return None
-    mine = [
-        participant.character_sheet
-        for participant in encounter.participants_cached
-        if participant.character_sheet.character_id in viewer_ids
-    ]
-    return mine[0] if len(mine) == 1 else None
+    view = context.get("view")
+    if view is None:
+        return None
+    try:
+        persona = view.acting_persona
+    except PermissionDenied:
+        return None
+    return None if persona is None else encounter.seat_of(persona.character_sheet_id)
 
 
 def _audere_state(
@@ -2230,30 +2225,15 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             return False
         if not request or not request.user.is_authenticated:
             return False
-        participant = self._acting_seat(obj)
+        participant = _acting_seat(obj, self.context)
         if participant is None:
             return False
         other = other_duelist(participant)
         return other is not None and duelist_is_away(other)
 
-    def _acting_seat(self, obj: CombatEncounter) -> CombatParticipant | None:
-        """The seat of the character the request acts as, or None (#5593).
-
-        The one the fight's own actions act for. A tab naming a character the account can
-        no longer act as still reads the fight, as an onlooker.
-        """
-        view = self.context.get("view")
-        if view is None:
-            return None
-        try:
-            persona = view.acting_persona
-        except PermissionDenied:
-            return None
-        return None if persona is None else obj.seat_of(persona.character_sheet_id)
-
     def get_is_participant(self, obj: CombatEncounter) -> bool:
         """Whether the character the request acts as has a seat in this encounter."""
-        return self._acting_seat(obj) is not None
+        return _acting_seat(obj, self.context) is not None
 
     @extend_schema_field(StandoffViewSerializer(allow_null=True))
     def get_standoff(self, obj: CombatEncounter) -> dict[str, Any] | None:
@@ -2267,7 +2247,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         # build_standoff_view does the authoritative is_in_standoff check.
         if obj.round_number != 0:
             return None
-        participant = self._acting_seat(obj)
+        participant = _acting_seat(obj, self.context)
         if participant is None:
             return None
         view = build_standoff_view(obj, participant.character_sheet)
@@ -2299,7 +2279,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         """
         if obj.round_number != 0 or self.context.get("is_gm", False):
             return None
-        if self._acting_seat(obj) is not None:
+        if _acting_seat(obj, self.context) is not None:
             return None
         summary = build_standoff_summary(obj)
         return None if summary is None else StandoffSummarySerializer(summary).data
@@ -2317,7 +2297,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             .order_by("created_at", "pk")
         )
         if not is_gm:
-            seat = self._acting_seat(obj)
+            seat = _acting_seat(obj, self.context)
             rows = rows.none() if seat is None else rows.filter(participant=seat)
         return PendingSelectionSerializer(rows, many=True).data  # type: ignore[return-value]
 
@@ -2745,7 +2725,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         off (an object action whose approach is not aimed at a volatile property). Never
         another participant's declaration.
         """
-        seat = self._acting_seat(obj)
+        seat = _acting_seat(obj, self.context)
         if seat is None:
             return None
         declaration = (

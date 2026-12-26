@@ -30,19 +30,24 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.factories import CheckTypeFactory
 from world.checks.outcome_models import ConsequenceOutcome
-from world.combat.constants import CombatManeuver
+from world.combat.constants import CauseKind, CombatManeuver, OpponentTier
+from world.combat.duels import create_pvp_duel
 from world.combat.factories import (
+    CombatOpponentFactory,
     CombatRoundActionFactory,
     ComboDefinitionFactory,
+    CreatureTemplateFactory,
     PendingSelectionFactory,
+    seed_scaling_defaults,
 )
-from world.combat.models import CombatParticipant, CombatRoundAction
+from world.combat.models import CombatEncounter, CombatParticipant, CombatRoundAction
 from world.combat.test_helpers import make_fight
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
-from world.magic.constants import LedgerOp, ParticipantState, PowerStage
+from world.magic.constants import LedgerOp, ParticipantState, ParticipationRule, PowerStage
 from world.magic.factories import (
     CovenantFormationRitualFactory,
     CovenantInductionRitualFactory,
+    RitualFactory,
     RitualSessionFactory,
     RitualSessionParticipantFactory,
     TechniqueFactory,
@@ -54,6 +59,8 @@ from world.roster.services.selection import SelectionError
 from world.scenes.factories import InteractionFactory, SceneFactory
 from world.scenes.models import InteractionPowerLedgerEntry, InteractionPowerPart
 from world.ships.factories import ShipDetailsFactory
+from world.standoffs.factories import restamp_from_templates
+from world.standoffs.services.state import open_standoff
 from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 
@@ -260,13 +267,14 @@ class _TwoCharactersActing(JourneyCase):
 
 
 class TwoTabsInOneFightJourney(_TwoCharactersActing):
-    def fight(self, *character_pks: int) -> int:
+    def fight(self, *character_pks: int, **fields: int) -> int:
         """A fight in the room, with these characters seated in this order."""
         room = ObjectDB.objects.get(pk=self.room_pk)
         fight = make_fight(
             pcs=[self.sheet(pk) for pk in character_pks],
             room=room,
             scene=SceneFactory(location=RoomProfile.objects.get_or_create(objectdb=room)[0]),
+            **fields,
         )
         return fight.encounter.pk
 
@@ -361,6 +369,42 @@ class TwoTabsInOneFightJourney(_TwoCharactersActing):
             [(row["id"], row["character"]) for row in rolls.data["results"]],
             [(roll.pk, self.marlow_pk)],
         )
+
+    @tag("regression")
+    def test_a_standoff_shows_its_own_side_to_the_tab_of_one_who_stands_in_it(self) -> None:
+        """Regression for a standoff's moves offered to a tab whose character is not in it."""
+        seed_scaling_defaults()
+        fight = self.fight(self.kestrel_pk, round_number=0, opponents=0)
+        encounter = CombatEncounter.objects.get(pk=fight)
+        CombatOpponentFactory(
+            encounter=encounter,
+            creature_template=CreatureTemplateFactory(tier=OpponentTier.MOOK, cause=CauseKind.NONE),
+        )
+        restamp_from_templates(encounter)
+        open_standoff(encounter)
+
+        in_it = self.read(self.owner(), self.kestrel_pk, f"/api/combat/{fight}/").data
+        beside_it = self.read(self.owner(), self.marlow_pk, f"/api/combat/{fight}/").data
+
+        self.assertEqual(len(in_it["standoff"]["groups"]), 1)
+        self.assertIsNone(in_it["standoff_summary"])
+        self.assertIsNone(beside_it["standoff"])
+        self.assertIsNotNone(beside_it["standoff_summary"])
+
+    @tag("regression")
+    def test_the_absent_duelist_is_named_in_the_other_duelists_tab_only(self) -> None:
+        """Regression for "End the duel" offered to a tab whose character does not duel."""
+        room = ObjectDB.objects.get(pk=self.room_pk)
+        kestrel, stranger = self.sheet(self.kestrel_pk), self.sheet(self.stranger_pk)
+        for sheet in (kestrel, stranger):
+            CharacterVitalsFactory(character_sheet=sheet, health=100, max_health=100)
+        duel = create_pvp_duel(kestrel, stranger, room).pk
+
+        # Nobody has the Stranger open, so the Stranger's player is away.
+        for tab, told in ((self.kestrel_pk, True), (self.marlow_pk, False)):
+            with self.subTest(tab=tab):
+                page = self.read(self.owner(), tab, f"/api/combat/{duel}/")
+                self.assertIs(page.data["other_duelist_away"], told)
 
     @tag("regression")
     def test_a_specialist_choice_is_listed_in_its_fighters_tab_only(self) -> None:
@@ -506,6 +550,40 @@ class TwoTabsAndAGroupRitualJourney(_TwoCharactersActing):
         cancelled = self.api(self.owner()).delete(
             url, headers={"X-Character-ID": str(self.marlow_pk)}
         )
+        self.assertEqual(cancelled.status_code, status.HTTP_204_NO_CONTENT)
+
+    @tag("regression")
+    def test_only_the_tab_of_the_character_who_began_it_can_fire_it(self) -> None:
+        """Regression for a ritual performed from the tab of another character."""
+        ritual = RitualFactory(
+            service_function_path="behaviors.tests.test_packages.dummy_hook",
+            participation_rule=ParticipationRule.INDUCTION,
+        )
+        session = RitualSessionFactory(ritual=ritual, initiator=self.sheet(self.marlow_pk))
+        for pk in (self.marlow_pk, self.stranger_pk):
+            RitualSessionParticipantFactory(
+                session=session, character_sheet=self.sheet(pk), state=ParticipantState.ACCEPTED
+            )
+        url = f"{SESSIONS_URL}{session.pk}/fire/"
+
+        refused = self.post(self.owner(), self.kestrel_pk, url)
+        self.assertEqual(refused.status_code, status.HTTP_403_FORBIDDEN, refused.data)
+        self.assertTrue(RitualSession.objects.filter(pk=session.pk).exists())
+
+        fired = self.post(self.owner(), self.marlow_pk, url)
+        self.assertEqual(fired.status_code, status.HTTP_200_OK, fired.data)
+        self.assertFalse(RitualSession.objects.filter(pk=session.pk).exists())
+
+    def test_staff_cancel_any_ritual_and_answer_no_invitation_but_their_own(self) -> None:
+        """Staff may stop a ritual they are not in. An answer is a character's own."""
+        staff = AccountFactory(is_staff=True)
+        session = self.session(self.marlow_pk, self.stranger_pk)
+
+        answered = self.post(staff, None, f"{SESSIONS_URL}{session}/accept/")
+        self.assertEqual(answered.status_code, status.HTTP_403_FORBIDDEN, answered.data)
+        self.assertEqual(self.states(session)[self.stranger_pk], ParticipantState.INVITED)
+
+        cancelled = self.api(staff).delete(f"{SESSIONS_URL}{session}/")
         self.assertEqual(cancelled.status_code, status.HTTP_204_NO_CONTENT)
 
     def begin(self, account: AccountDB, character_id: int | None) -> Response:
