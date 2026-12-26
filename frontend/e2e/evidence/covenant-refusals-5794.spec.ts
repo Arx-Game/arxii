@@ -9,7 +9,7 @@ import { CHARACTER, mockRestRoutes } from '../support/gameHarness';
  */
 
 const KEEP_A_MANAGER = 'The covenant must keep at least one member who can manage ranks.';
-const SECONDARY_ONLY = "A minor member can engage a vow only as a secondary vow.";
+const SECONDARY_ONLY = 'A minor member can engage a vow only as a secondary vow.';
 
 /** The membership ids of the two rows. */
 const OWN = 100;
