@@ -920,8 +920,11 @@ Wired into two seams:
   each occupant of the room they left who has an engaged covenant role. An occupant with
   neither costs no query. A body being carried settles with its carrier and not on its own
   move. A character in the room left behind who could not see the one leaving, by
-  `passes_concealment_check` as they left, has the vow dimmed with no message. That holds
-  when the arrival roll then spots a sneak.
+  `passes_concealment_check` as they left, has the vow dimmed with no message, also not of
+  what the vow no longer gives. That holds when the arrival roll then spots a sneak. A hidden
+  character lights vows and joins an active rite where they arrive, and whoever has not
+  noticed them is told nothing of it: `evaluate_scene_engagement` takes the `newcomer`, and
+  each message it leads to asks `_knows_of`.
 - **`finish_scene_full`** (`scenes/scene_admin_services.py`): invalidates the
   room's active-scene cache (the scene is no longer active) and revalidates
   remaining occupants — Durance vows dim when the scene they were tied to ends.
