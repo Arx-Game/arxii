@@ -67,8 +67,8 @@ export function WorshipSection({
       {privileged &&
         (owedFavor ?? []).map((owed) => (
           <p key={owed.id} className="refsheet-ledger" data-testid="owed-favor">
-            {owed.being_name} will not answer if you fall until you have earned {owed.owed_favor}{' '}
-            more base favor with them; calling on them for a check bonus still works.
+            {owed.being_name} will not answer if you fall until you earn {owed.owed_favor} more base
+            favor with them. You can still call on them for a check bonus.
           </p>
         ))}
       {(isMyCharacter || isStaff) && (

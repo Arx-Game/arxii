@@ -151,7 +151,7 @@ export function PullEffectPreview({ thread }: PullEffectPreviewProps) {
             </span>
             {!preview.affordable && (
               <span className="font-medium text-destructive" data-testid="preview-unaffordable">
-                Insufficient resources
+                Not enough resonance or anima
               </span>
             )}
           </div>

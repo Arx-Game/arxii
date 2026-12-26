@@ -208,7 +208,7 @@ function TierStrip({
     <div
       className="flex items-center gap-1.5"
       role="radiogroup"
-      aria-label={`Tier selection for thread ${threadId}`}
+      aria-label={`Tier for ${thread.display_name}`}
     >
       <span className="mr-1 text-xs text-muted-foreground">Tier</span>
       {tiers.map((tier) => {
@@ -224,7 +224,7 @@ function TierStrip({
         if (isTier0) {
           tooltipText = 'Always-on passive (no cost)';
         } else if (isUnaffordable && paidPreview !== null) {
-          tooltipText = `Need ${paidPreview.resonance_cost} ${resonanceName}; have ${currentBalance}`;
+          tooltipText = `Needs ${paidPreview.resonance_cost} ${resonanceName}. You have ${currentBalance}.`;
           if (showsPayerChoice(thread, optionsFor(paidPreview, threadId))) {
             tooltipText = 'No resonance you hold can pay this tier';
           }

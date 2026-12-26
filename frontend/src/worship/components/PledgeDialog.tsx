@@ -129,9 +129,7 @@ export function PledgeDialog({
           {being != null && (
             <>
               <div className="space-y-2">
-                <span className="text-sm font-medium">
-                  Pledge type <span className="text-muted-foreground">(staff-authored text)</span>
-                </span>
+                <span className="text-sm font-medium">Pledge type</span>
                 {(pledges ?? []).length === 0 ? (
                   <p className="text-sm text-muted-foreground" data-testid="no-pledges">
                     {beingName} offers no pledge.
@@ -160,9 +158,7 @@ export function PledgeDialog({
               </div>
               {chosen && (
                 <div className="space-y-1" data-testid="favor-target">
-                  <span className="text-sm font-medium">
-                    Favor target <span className="text-muted-foreground">(staff-authored)</span>
-                  </span>
+                  <span className="text-sm font-medium">Favor target</span>
                   <p className="text-sm">
                     <b>{chosen.favor_target} favor</b> earned with {beingName} within{' '}
                     <b>{weeksLabel(chosen.span_weeks)}</b> of pledging. Closed with{' '}
@@ -172,10 +168,7 @@ export function PledgeDialog({
               )}
               {terms && (
                 <div className="space-y-1">
-                  <span className="text-sm font-medium">
-                    What earns favor with {beingName}{' '}
-                    <span className="text-muted-foreground">(system-generated)</span>
-                  </span>
+                  <span className="text-sm font-medium">What earns favor with {beingName}</span>
                   <ServiceTermsList terms={terms} />
                 </div>
               )}
@@ -183,7 +176,7 @@ export function PledgeDialog({
                 <Label htmlFor="pledge-prayer">
                   Prayer{' '}
                   <span className="font-normal text-muted-foreground">
-                    (optional, player-written, stored as a Prayer)
+                    (optional, saved as a prayer)
                   </span>
                 </Label>
                 <Textarea
