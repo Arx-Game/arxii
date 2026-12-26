@@ -1428,7 +1428,7 @@ describe('ActionPanel', () => {
     await user.click(screen.getByText('Aegis Field'));
 
     const toggle = await screen.findByTestId('cast-ward-soulfray-toggle');
-    expect(toggle.closest('label')).toHaveTextContent(/fee 3/i);
+    expect(toggle.closest('label')).toHaveTextContent(/cost: 3 anima/i);
     await user.click(toggle);
 
     await waitFor(() => {
@@ -2523,7 +2523,7 @@ describe('ActionPanel', () => {
     });
     await user.click(screen.getByRole('button', { name: 'A deed' }));
     await user.type(screen.getByPlaceholderText('Deed'), 'Guard the gate');
-    await user.click(screen.getByRole('button', { name: /make the ask/i }));
+    await user.click(screen.getByRole('button', { name: /^ask$/i }));
 
     // The ask is specified: the boon's own card sends it (#5381).
     const setUp = await screen.findByTestId('action-set-up');
