@@ -510,7 +510,7 @@ class ApprovalTests(FinalizationTestMixin, JourneyCase):
         self.assertEqual([room.resident_id for room in rooms], [first.pk, second.pk])
         self.assertEqual(rooms[0].hall, rooms[1].hall)
         self.assertFalse(LocationTenancy.objects.filter(room_profile_id=self.square.pk).exists())
-        self.assertEqual(first.character.location, self.square)
+        self.assertEqual(first.character.db.prelogout_location, self.square)
         self.assertEqual(first.character.home, rooms[0].room_profile.objectdb)
         self.assertEqual(first.current_residence_id, rooms[0].room_profile_id)
 
@@ -520,7 +520,7 @@ class ApprovalTests(FinalizationTestMixin, JourneyCase):
 
         self.assertFalse(ApartmentRoom.objects.exists())
         self.assertFalse(LocationTenancy.objects.exists())
-        self.assertEqual(sheet.character.location, self.square)
+        self.assertEqual(sheet.character.db.prelogout_location, self.square)
 
 
 class ManyResidentsTests(JourneyCase):

@@ -70,6 +70,7 @@ class ListRitualSessionsAction(_SessionAction):
         from django.db.models import Q  # noqa: PLC0415
 
         from world.magic.models.sessions import RitualSession  # noqa: PLC0415
+        from world.magic.services.sessions import sessions_closed_to  # noqa: PLC0415
 
         sheet = actor.sheet_data
         sessions = list(
@@ -77,6 +78,7 @@ class ListRitualSessionsAction(_SessionAction):
                 Q(initiator=sheet) | Q(participants__character_sheet=sheet),
                 expires_at__gt=timezone.now(),
             )
+            .exclude(pk__in=sessions_closed_to({sheet.pk}))
             .distinct()
             .select_related("ritual", "initiator__character")
             .prefetch_related("participants__persona")  # noqa: PREFETCH_STRING
@@ -91,7 +93,7 @@ class ListRitualSessionsAction(_SessionAction):
             leader = names.get(
                 session.initiator_id
             ) or session.initiator.character.get_display_name(actor)
-            lines.append(f"  [#{session.pk}] {session.ritual.name} (by {leader}): {summary}")
+            lines.append(f"  [#{session.pk}] {session.ritual.player_name} (by {leader}): {summary}")
         return ActionResult(success=True, message="\n".join(lines))
 
 
@@ -151,7 +153,7 @@ class DraftRitualSessionAction(_SessionAction):
         return ActionResult(
             success=True,
             message=(
-                f"Ritual session #{session.pk} drafted: {ritual.name}. "
+                f"Ritual session #{session.pk} drafted: {ritual.player_name}. "
                 f"Invited: {invite_list}. "
                 f"Use 'ritual fire {session.pk}' once all have joined."
             ),
@@ -301,7 +303,7 @@ class FireRitualSessionAction(_SessionAction):
 
         session: RitualSession = kwargs["session"]
         # Read now: firing deletes the session.
-        ritual_name = session.ritual.name
+        ritual_name = session.ritual.player_name
         try:
             fire_session(session=session)
         except ThresholdNotMetError:

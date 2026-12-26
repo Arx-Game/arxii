@@ -52,7 +52,14 @@ excerpts from them are the rules and traps that apply when editing the files nam
   mute closes a social action to the sender through `social_action_closed_to_sender`
   (`action_services.py`, #5412): the request service, `SocialConsentPrerequisite` and the persona
   menu all ask it, and the sender reads the same neutral line as for a consent setting; the staff
-  flag a blocked request wrote is still written. The cron-clear
+  flag a blocked request wrote is still written. Every other request one player makes and
+  another answers (trade, treatment, anima ritual, ritual session, cast, invitation) asks
+  `block_services.closed_request_targets` in its service (an invitation, kept under the face it
+  names, asks `closed_request_faces`), before anything is paid or written,
+  and a list of waiting ones leaves such a row out with `closed_waiting_ids` (#5846; the
+  callers are in `docs/systems/consent.md`). A new request
+  of this shape asks both.
+  The cron-clear
   (`finalize_expired_blocks`, wired into `game_clock` via `scenes.block_finalize`) is done.
   Supersedes the removed `evennia_extensions.PlayerBlockList`. Remaining: the awareness/"Character Has
   You Blocked" surface (#2086). **Account-first default (#2996 Decision 1, ADR-0204):** `create_block`'s

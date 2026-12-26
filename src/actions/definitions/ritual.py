@@ -89,8 +89,8 @@ class PerformRitualAction(Action):
             ResonanceInsufficient,
             RitualComponentError,
             RitualPoolError,
+            TechniqueGrantRefused,
             ThreadResonanceChangeError,
-            UltimateNotLearnable,
             XPInsufficient,
         )
         from world.magic.services.perks import perk_lines_after_imbue  # noqa: PLC0415
@@ -144,7 +144,7 @@ class PerformRitualAction(Action):
                 if sustained is not None:
                     return ActionResult(
                         success=True,
-                        message=f"You begin {ritual.name}, holding it together.",
+                        message=f"You begin {ritual.player_name}, holding it together.",
                         data={
                             "execution_kind": ritual.execution_kind,
                             "sustained_rounds": (
@@ -154,9 +154,6 @@ class PerformRitualAction(Action):
                     )
 
                 result = dispatch_ritual(ritual=ritual, performer_sheet=sheet, **kwargs)
-        # UltimateNotLearnable (#4098 fix round 1): a technique-granting SERVICE
-        # ritual (learn_technique) refuses an ultimate; without this clause the
-        # raise crashed the action instead of a clean refusal.
         except (
             RitualComponentError,
             ResonanceInsufficient,
@@ -167,15 +164,15 @@ class PerformRitualAction(Action):
             RitualPoolError,
             FallRedemptionError,
             HonorRefused,
-            UltimateNotLearnable,
+            TechniqueGrantRefused,
             ThreadResonanceChangeError,
         ) as exc:
             return ActionResult(success=False, message=exc.user_message)
 
         msg = (
-            f"You begin {ritual.name}."
+            f"You begin {ritual.player_name}."
             if ritual.execution_kind == RitualExecutionKind.CEREMONY
-            else f"You perform {ritual.name}."
+            else f"You perform {ritual.player_name}."
         )
         result_line = _service_result_line(result)
         if result_line:
@@ -260,9 +257,15 @@ class PerformRitualAction(Action):
     def _precheck(self, ritual: Any, performer_sheet: Any, kwargs: dict[str, Any]) -> None:
         """Refuse a ritual whose service would refuse, before components or anima are spent.
 
-        The thread retune (slice 6 of #4672) has such a check; it is found by its service path,
-        the way the Rite of Honors is. Raises ``ThreadResonanceChangeError``.
+        The thread retune (slice 6 of #4672) and a rite that teaches a technique have such a
+        check; each is found by its service path, the way the Rite of Honors is. Raises
+        ``ThreadResonanceChangeError`` or ``TechniqueGrantRefused``.
         """
+        from world.magic.models import TechniqueGrant  # noqa: PLC0415
+        from world.magic.services.technique_acquisition import (  # noqa: PLC0415
+            LEARN_FROM_RITUAL_SERVICE_PATH,
+            enforce_grant_teaches,
+        )
         from world.magic.services.thread_resonance import (  # noqa: PLC0415
             THREAD_RESONANCE_SERVICE_PATH,
             check_thread_resonance_change,
@@ -276,6 +279,8 @@ class PerformRitualAction(Action):
                 from_resonance=kwargs.get("from_resonance"),
                 amount=kwargs.get("amount"),
             )
+        elif ritual.service_function_path == LEARN_FROM_RITUAL_SERVICE_PATH:
+            enforce_grant_teaches(performer_sheet, TechniqueGrant.objects.get(ritual=ritual))
 
     def _validate_components(
         self,

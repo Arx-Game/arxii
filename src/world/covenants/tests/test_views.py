@@ -1242,6 +1242,7 @@ class InductionDraftAuthzApiTests(TestCase):
         )
         client = APIClient()
         client.force_authenticate(user=account)
+        client.credentials(HTTP_X_CHARACTER_ID=str(sheet.pk))
         return client, sheet
 
     def _build_request_body(self, *, ritual, invitee_sheet, covenant) -> dict:

@@ -953,6 +953,8 @@ export function GameWindow({
           {pendingAttachments}
           {!reference && (
             <CommandInput
+              // What one character picked (a companion, a feeling) is not the next one's.
+              key={active}
               character={active}
               characterSheetId={viewerSheetId}
               sceneId={sceneFeed?.sceneId}

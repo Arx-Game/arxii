@@ -537,8 +537,13 @@ Powers, affinities, auras, resonances, threads-as-currency, rituals, and Mage Sc
     pool — `RitualFizzledError`), `ritual_visible_to` (hedge_accessible wired as
     the browse+perform eligibility predicate). Blood taints via authored
     `CompromiseActType` rows (`grant_blood_taint` in `services/feeding.py`);
-    killing drains yield ×20 the victim's maximum. Contribute endpoint on
-    `RitualSessionViewSet`; deep detail in `docs/systems/magic.md`
+    killing drains yield ×20 the victim's maximum. `RitualSessionViewSet.contribute`
+    has no web route; deep detail in `docs/systems/magic.md`
+  - **Which character a group ritual acts as** (`RitualSessionViewSet`): who begins it, the
+    invitation accepted or declined, the anima contributed and the right to fire or cancel
+    are the acting character's (`acting_persona`). With no acting character a new ritual is
+    refused. Lists and the detail read cover every character in `readable_sheet_ids`
+    (`web/api/permissions.py`: played or able to be acted as, a borrowed NPC included).
   - **Mage Scars (renamed from Magical Scars — display-only, §7.2):**
     `MagicalAlterationTemplate`, `PendingAlteration`, `MagicalAlterationEvent`.
     `PendingAlteration.is_cosmetic` (#4501) marks a cosmetic scar with no drawbacks that never
@@ -6749,9 +6754,21 @@ state is node position + snapshots + already-applied consequences, never a scrat
   `services/encounter_option.py` (`start_encounter_for_option`, `complete_encounter_for_option`,
   #3565), `services/play.py` (journal/beat presentation + `abandon_mission`), `services/report.py`
   (after-action payout + `ReportStyle`), `services/boards.py` (Notice Board preview-then-take; a take needs
-  the board in the character's room and no running `MissionGiverCooldown`, #5034),
+  the board in the character's room and no running `MissionGiverCooldown`, #5034, and holds the
+  giver's row, so two takes at once of a posting with a wait give one mission; a posting with no
+  wait can be taken again, at once too),
   `services/opportunities.py` (here/nearby/your-orgs discovery), `services/multiplayer.py`
   (GROUP_VOTE/JOINT group beats), `services/rewards.py` (deed reward routing).
+- **What two requests at once, or a fight, may do to a run:** abandoning, helping and answering
+  an invitation read the run under `lock_run`, as a choice does. A group's pick, vote and help
+  are written through `play._answering`, which holds that lock, refuses a run that has left the
+  beat or that a fight holds, and has the phase of the vote read inside it. `move_to_node` drops
+  the picks and votes of the node it leaves. While a fight holds the run, picks, votes and help are refused
+  (help that was already on its way too) and
+  an act outside the mission does not move it. A group's fight that cannot begin (no scene) when
+  the window runs out leaves the beat open: a read says nothing, and a pick, vote or help saved
+  after that is answered with the reason. The party is told a roll and a call on favor under
+  the name on the group's card (`play._party_name`).
 - **Court situational-perk scoping (#2536 slice 3, ADR-0153):** all six mission `perform_check`
   call sites — `resolution.py`'s `_resolve_challenge_check` + `resolve_option`'s AUTHORED CHECK
   branch, `support.py`'s `_roll_and_bank`, `report.py`'s `_run_embellish_check` /
@@ -9056,8 +9073,8 @@ holder is never notified a claim exists.
     inputfunc (`{action: "equip" | "unequip", kwargs: {target_id: N, ...}}`)
     or the telnet `wear` / `remove` / `get` / `drop` commands
   - `GET /api/items/inventory/` — read-only inventory list (`.in_play()` filtered)
-  - `POST /api/items/inventory/<pk>/use/` — use item; owner-or-staff gated; returns
-    `UseItemResult` (`charges_remaining`, `consumed`, `result_text`); `ItemError` → HTTP 400
+  - `POST /api/items/inventory/<pk>/use/` — use item on its holder; owner-or-staff gated; runs
+    `UseItemAction` and returns `UseItemResultSerializer`'s fields; a refusal → HTTP 400
 - **Telnet (#1866, gem cut #3006 Task 3):** `CmdCraft` (`craft`, `commands/crafting.py`) drives
   facet/style attach-detach + gem cut (`craft cut item=<id>`) through
   `AttachFacetAction`/`DetachFacetAction`/`AttachStyleAction`/`CutGemAction`
@@ -10239,7 +10256,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   roll, so a strained one costs nothing) or `COMPULSION_ACTS` (the
   declaration is replaced by the compulsion attack, `declared_by_compulsion`, with no Soulfray
   consent given for the player). `select_compelled_actions` auto-declares for an idle compelled
-  participant. NPCs never roll. Leave and revert-form roll at once through
+  participant. Neither aims at one who fights on the characters' side (`allegiance` ALLY), nor at the
+  player whom the opening cast struck and who has not joined (`opponent_yet_to_join`). NPCs never roll. Leave and revert-form roll at once through
   `resist_compulsion_now` (no declaration to replace, no steadier); a failed roll waits for the
   next round in a fight (`CombatParticipant.compulsion_attempt_round`) or
   `Compulsion.retry_wait_minutes` outside one (`ConditionInstance.compulsion_retry_after`).
@@ -10553,7 +10571,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   - `maybe_resolve_on_ready(encounter)` (#2120, #5753) — on PaceMode.READY, resolves the round
     once every fighter who can act is ready or busy with a longer technique. It locks the
     encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
-    after every action a fighter takes; no action asks on its own. A round that fails leaves
+    after every action a fighter takes; no action asks on its own. It waits for a player whom
+    the opening cast struck and who has not joined, except when everybody else flees. Every new
+    declaration drops the wind-up of a technique declared the same round (`upsert_round_action`). A round that fails leaves
     nothing in memory or in the feed, and is tried again only when a declaration changes.
   - `resolve_or_put_back(encounter)` (#5753) — how play resolves a round: the timer, a GM's
     Resolve Round on either client, and Ready pace. It is `resolve_round` with that guard.
@@ -10970,7 +10990,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `render_action_outcome_narration(hit_text=, miss_text=)` from the PC resolution path
     (`_record_and_broadcast_pc_action`); blank = default sentence.
   - **Declaration (technique):** `_validate_no_pending_sustained` (`world/combat/
-    services.py`) raises `ValueError` in `declare_action` when the participant is still
+    services.py`) raises `ValueError` in `upsert_round_action`, which every declaration goes
+    through (a maneuver or a flight included), when the participant is still
     holding a not-yet-matured commitment (`resolves_round__gte round_number` — a row
     maturing THIS round still blocks, since maturation only consumes it during
     RESOLVING and declaration only runs during DECLARING; `__gt` alone left that
@@ -10978,19 +10999,20 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     which crashed `resolve_round` on `unique_action_per_participant_per_round` at
     maturation — #2705 adversarial review, Fix 1). Excludes only a TECHNIQUE row with
     `declared_round == round_number` — the current round's own in-progress
-    commitment, which is the re-declaration case handled by
-    `_sync_sustained_technique_declaration`'s delete-then-recreate, not a block. A
+    commitment, which a new declaration replaces (`upsert_round_action` deletes it), not a
+    block. A
     same-round RITUAL row is never excluded that way (Fix 2b): a ritual is declared
-    through `try_declare_sustained_ritual`, not `declare_action`, so there's no sync
-    step here to replace it — one cannot conduct a ritual and also swing a sword the
+    through `try_declare_sustained_ritual`, not `declare_action`, so nothing here
+    replaces it — one cannot conduct a ritual and also swing a sword the
     same round. Structural, not just thematic: `CombatRoundAction`'s
     `unique_action_per_participant_per_round` constraint means a same-round
     declaration on top of a pending commitment would collide with maturation's clone.
-    `_sync_sustained_technique_declaration` runs unconditionally from `declare_action`,
-    deleting any existing same-round **TECHNIQUE-kind** `SustainedAction` first
-    (re-declare replaces, never stacks; scoped to TECHNIQUE since Fix 2a — an unscoped
-    delete used to silently strand a same-round sustained ritual's already-consumed
-    components), then creating a new one only when `technique.windup_rounds > 0`.
+    `upsert_round_action`, which every declaration goes through, deletes any same-round
+    **TECHNIQUE-kind** `SustainedAction` (a new declaration replaces, never stacks; scoped to
+    TECHNIQUE since Fix 2a, because an unscoped delete used to strand a same-round sustained
+    ritual's already-consumed components). `declare_action` then calls
+    `_sync_sustained_technique_declaration`, which creates a new one only when
+    `technique.windup_rounds > 0`.
   - **Declaration (ritual):** `try_declare_sustained_ritual` (`world/combat/
     services.py`), called from `PerformRitualAction.execute()`
     (`actions/definitions/ritual.py`) after components are validated/consumed and
@@ -11168,7 +11190,15 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
 - **API:** `/api/combat/` — GM lifecycle (begin_round, resolve_round, add/remove
   participant, add opponent, pause), player actions (declare, ready, interpose, cover,
   yield, flee, use_item, my_action, available_combos, rally, demoralize, taunt, parley),
-  duel challenge endpoints. **Round combos (#3553):** `available_combos` returns
+  duel challenge endpoints. A player action is the acting character's seat alone
+  (`acting_persona`, #5593), never another character of the account, and a lent NPC's is
+  the borrower's; one with no seat there is refused with 403; `join` needs that character in the
+  scene's room. What a viewer may read
+  also covers every character the account plays or can act as.
+  The inventory list (`GET /api/items/inventory/?character=`) answers a lent NPC's borrower
+  too, because the fight page reads it. `is_participant`, the
+  standoff view, `pending_selections` (a GM still sees all), `declared_set_off` and the
+  absent-duelist flag are read for the acting character's seat. **Round combos (#3553):** `available_combos` returns
   `RoundComboSerializer` rows from `scan_round_combos` — every combo taking shape this round
   with each slot filled or open (`ComboSlotFill`: requirement + filler), the
   `bonus_damage`/`bypass_soak` rider and `complete`; `detect_available_combos` is its complete

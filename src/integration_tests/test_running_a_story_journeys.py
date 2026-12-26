@@ -1787,7 +1787,7 @@ class AGMTakesOnAStory(JourneyCase):
                 beat = self.beat_with_visibility(first, visibility, order)
                 fight = CombatEncounterFactory(scene=scene, story_beat=beat)
                 url = f"/api/combat/{fight.pk}/"
-                seen = self.member.get(url, HTTP_X_CHARACTER_ID=self.wick.pk)
+                seen = self.member.get(url, HTTP_X_CHARACTER_ID=str(self.wick.pk))
                 self.assertEqual(seen.status_code, 200, seen.content)
                 self.assertEqual(
                     self.other_gm.get(url).json()["objective"]["key"], f"beat:{beat.pk}"

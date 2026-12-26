@@ -366,6 +366,51 @@ scene payload sends no fact about a target's settings. `allow_social_actions` on
 
 ---
 
+## Requests that are not social actions (#5846)
+
+A block or an IC mute also closes a trade, an offer of treatment, an anima ritual with a
+partner, an invitation to a ritual session, a voyage or a mission, and a cast that names
+another player's character. None of these reads a consent setting.
+
+Two functions answer for everybody a request names, beside the block reading social actions
+use (`world/scenes/block_services.py`):
+
+```python
+closed_request_targets(*, sender_sheet, target_sheets, flag=False, scene=None, unless=None) -> list
+closed_request_faces(*, sender_sheet, faces, flag=False, scene=None, unless=None) -> list
+```
+
+The first reads the faces the characters are **wearing**, for a request to somebody who is
+present. The second reads the faces it is given, for an invitation, which is kept under the
+face it names whether that is worn or not. The invited player's lists read the same face
+(`closed_waiting_ids`). Both return what is closed, in the order given, from one block and mute
+read. `flag=True` writes the staff flag for every player asked who has blocked the sender. It
+is written for a request that goes through as well, since a block on one face does not close a
+request between two others. `unless` exempts a target and is asked only about one that would be
+closed or flagged. The caller words the refusal `NOT_RECEPTIVE_REFUSAL` under the name the sender is
+shown, before anything is paid, rolled or written.
+
+| Request | Where it is asked |
+|---------|-------------------|
+| Trade | `require_can_propose` (`world/items/trade/services.py`); the menu's `trade_is_closed` |
+| Treatment, anima ritual | `_refuse_closed_requests` in `create_action_request` (any request with no social template). The persona menu leaves out Treat and the ritual item |
+| Ritual session, Soul Tether included | `draft_session` (`world/magic/services/sessions.py`), by the face named. A training site whose trainer it refuses is passed over |
+| Cast | `request_technique_cast` (`_refuse_closed_cast_targets`) |
+| Voyage, mission invitation | `invite_to_voyage`, `invite_to_mission`, by the face named |
+
+A character that does not answer for itself (`answers_for_itself`) takes a treatment, a
+ritual or a cast as before. A cast between two characters already in one unfinished fight
+(`combat.cast_seed.share_a_fight`), a cast that names nobody (an area cast among them) and a
+cast on oneself are not asked. A training site asks with the student as the sender, so the
+staff flag is written for a student who reaches a trainer who blocked them.
+
+**Requests already waiting.** `closed_waiting_ids` leaves them out of the target's lists:
+`/api/action-requests/` and `/api/action-targets/`, the ritual session list (web and telnet
+`ritual sessions`), proposed trades, voyage invitations (`/api/travel/`, telnet `voyage`),
+mission invitations (the journal, web and telnet), and the request a bare telnet `accept` or
+`deny` picks.
+The rows stay, answering one by its number still works, and the sender's lists do not change.
+
 ## Categories that ask before acting (#4187)
 
 `SocialConsentCategory.asks_before_acting` marks a category whose deed waits for the target's

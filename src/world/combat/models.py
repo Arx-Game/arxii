@@ -346,6 +346,13 @@ class CombatEncounter(AbstractRound):
         """
         return list(participant_payload_queryset().filter(encounter=self))
 
+    def seat_of(self, character_sheet_id: int) -> "CombatParticipant | None":
+        """The listed participant who is this character, or None."""
+        return next(
+            (p for p in self.participants_cached if p.character_sheet_id == character_sheet_id),
+            None,
+        )
+
     @PrunedCachedProperty
     def opponents_cached(self) -> list["CombatOpponent"]:
         """Every opponent on this encounter, whatever its status."""

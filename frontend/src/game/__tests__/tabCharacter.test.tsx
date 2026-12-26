@@ -28,6 +28,7 @@ import { setAccount } from '@/store/authSlice';
 import { writeTabIdentity } from '@/store/browsingIdentity';
 import { resetGame, startSession } from '@/store/gameSlice';
 import { store } from '@/store/store';
+import { switchTabCharacter } from '@/store/switchTabCharacter';
 
 function entry(id: number, characterId: number, name: string): MyRosterEntry {
   return {
@@ -564,5 +565,79 @@ describe('an automatic reconnect (#5844)', () => {
     // A character renamed while played is not another of the account's characters.
     act(() => next.push('room_state', { ...room('Astrid', 'The new hall'), state_sequence: 11 }));
     expect(store.getState().game.sessions.Aster.room?.name).toBe('The new hall');
+  });
+});
+
+describe('the composer after the tab changes its character', () => {
+  // Regression for a line written as Bram that went to Aster's companion: the composer kept
+  // what Aster had picked, and Bram, who has no companion, had no control to put it back.
+  it('writes as the new character, not as the companion of the one before', async () => {
+    const emotes: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith('/emote/')) {
+          emotes.push(path);
+          return new Response('{}', { status: 404 });
+        }
+        if (path !== '/api/companions/companions/') return server(input, init);
+        const mine = new Headers(init?.headers).get('X-Character-ID') === '42';
+        const fenwick = { id: 9, name: 'Fenwick', archetype: { id: 1, name: 'Fox' } };
+        return json({ results: mine ? [{ ...fenwick, is_present: true }] : [] });
+      })
+    );
+    unread = 'pending';
+    const sent: unknown[][] = [];
+    async function arrive(name: string) {
+      const opened = FakeSocket.instances.at(-1)!;
+      const send = opened.send.bind(opened);
+      opened.send = (data) => {
+        sent.push([name, ...JSON.parse(data)]);
+        send(data);
+      };
+      await act(async () => opened.open());
+      act(() => opened.push('puppet_changed', { character_name: name }));
+      act(() =>
+        opened.push('room_state', {
+          character_name: name,
+          room: { dbref: '#5', id: 5, name: 'The hall', description: '' },
+          characters: [],
+          objects: [],
+          exits: [],
+          state_epoch: 'e',
+          state_sequence: 1,
+          scene: null,
+        })
+      );
+      await waitFor(() => expect(store.getState().game.sessions[name].isConnected).toBe(true));
+    }
+
+    writeTabIdentity(ASTER);
+    renderPage(<GamePage />);
+    await waitFor(() => expect(log).toContain('socket'), { timeout: 3000 });
+    await arrive('Aster');
+    await userEvent.click(await screen.findByTestId('companion-selector-trigger'));
+    await userEvent.click(await screen.findByText('Fenwick'));
+
+    fromHere();
+    await act(() => store.dispatch(switchTabCharacter(BRAM, socket.connect)));
+    await waitFor(() => expect(log).toContain('socket'));
+    await arrive('Bram');
+    await waitFor(() =>
+      expect(screen.queryByTestId('companion-selector-trigger')).not.toBeInTheDocument()
+    );
+    const box = screen.getAllByRole('textbox').find((each) => each.tagName === 'TEXTAREA')!;
+    await userEvent.type(box, 'bows.{Enter}');
+
+    expect(emotes).toEqual([]);
+    expect(sent.filter(([, type]) => type === 'execute_action')).toEqual([
+      [
+        'Bram',
+        'execute_action',
+        [],
+        { action: 'pose', kwargs: expect.objectContaining({ text: 'bows.' }) },
+      ],
+    ]);
   });
 });

@@ -146,15 +146,16 @@ function schoolingPickName(
  * free and the CG points never move because of it.
  *
  * The cards are the server's list of what the Glimpse gave the draft (`glimpse_cards`
- * on the chapter's offers). While that list is being fetched again after a click, the
- * card printed on the answer itself (the catalogue's) stands in, so the row does not
- * read "no card" for the length of a request.
+ * on the chapter's offers). For an answer picked since that list was read, the card
+ * printed on the answer itself (the catalogue's) stands in, so the row does not read
+ * "no card" for the length of a request. An answer in `read`, the answers the list was
+ * read for, never gets it: the list has said that it gives none.
  */
 function glimpseRailRows(
   memory: GlimpseMemory,
   answers: GlimpseTagOption[],
   cards: GlimpseCard[] | undefined,
-  isRefreshing: boolean,
+  read: Set<number>,
   copy: CGExplanations | undefined
 ): RecordRow[] {
   const asked = (step: GlimpseAxisStep) =>
@@ -173,7 +174,7 @@ function glimpseRailRows(
       continue;
     }
     const given = cards?.find((card) => card.axis === step.axis)?.name;
-    const card = given ?? (isRefreshing || !cards ? answer.offers[0]?.name : undefined);
+    const card = given ?? (read.has(answer.id) ? undefined : answer.offers[0]?.name);
     rows.push(
       card
         ? { label, value: card }
@@ -316,17 +317,19 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   // The Glimpse's rows (#5292): the card each part's answer gave, from the chapter's
   // own list of what the Glimpse gave this draft. The answers are read from the draft,
   // so a click shows at once.
-  const { data: glimpseOffersData, isFetching: glimpseCardsRefreshing } = useDraftOffers(
+  const { data: glimpseOffersData, dataUpdatedAt: cardsReadAt } = useDraftOffers(
     draft.id,
     'glimpse'
   );
   const { data: glimpseTags } = useGlimpseTags(draft.selected_path?.id);
   const glimpseAnswerIds = new Set(draft.draft_data.glimpse_tag_ids ?? []);
+  const [cardsRead, setCardsRead] = useState({ at: 0, answers: new Set<number>() });
+  if (cardsReadAt !== cardsRead.at) setCardsRead({ at: cardsReadAt, answers: glimpseAnswerIds });
   const glimpseRows = glimpseRailRows(
     draftGlimpseMemory(draft),
     (glimpseTags ?? []).filter((tag) => glimpseAnswerIds.has(tag.id)),
     glimpseOffersData?.glimpse_cards,
-    glimpseCardsRefreshing,
+    cardsRead.answers,
     copy
   );
 

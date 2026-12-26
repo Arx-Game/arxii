@@ -249,7 +249,13 @@ from world.character_creation.services import (
     resubmit_draft,               # Re-submit after revisions
     withdraw_draft,               # Withdraw; stamps expires_at, on which nothing is deleted
     claim_application,            # Staff: claim for IN_REVIEW
-    approve_application,          # Staff: approve and finalize (atomic)
+    approve_application,          # Staff: approve and finalize (atomic). Refuses, naming the row,
+                                  #   a Beginning that leads to no room, and a first mission or
+                                  #   Academy orientation mission with no entry node or one
+                                  #   that pays into a project
+                                  #   (_require_playable_start). The character
+                                  #   waits off the grid until it is first played
+                                  #   (_wait_off_the_grid): prelogout_location holds the room
     request_revisions,            # Staff: send back with feedback
     deny_application,             # Staff: deny; stamps expires_at, on which nothing is deleted
     add_application_comment,      # Add message to thread
@@ -1077,7 +1083,11 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
   SAME_AS/SERVED_HOUSE/OWN_FAMILY, which the frontend resolves from the draft instead, #3660
   ruling D). Each choice (`OriginTemplateSlotChoiceSerializer`) carries `offers` (list of
   `DistinctionOffer` rows this answer opens, #3675, built per-request in
-  `CGOriginTemplateViewSet.list()`); `reputation_seed` stays server-side, never serialized to
+  `CGOriginTemplateViewSet.list()`; the draft's own `selected_origin_template`, which the
+  Lineage page draws an answer's cards from, reads them in
+  `CGOriginTemplateSerializer.get_slots`, both through `offers.offers_by_choice`; the draft's
+  copy leaves out a card the route closes or the species already has, as `visible_offers` does);
+  `reputation_seed` stays server-side, never serialized to
   the player (#3660 ruling E)
 - `GET /api/character-creation/genders/` - Gender options
 - `GET /api/character-creation/pronouns/` - Pronoun sets

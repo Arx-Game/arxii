@@ -27,6 +27,7 @@ from world.gm.constants import GMPromptStatus
 from world.gm.models import GMPrompt
 from world.mechanics.factories import PropertyFactory
 from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.standoffs.constants import StandoffGroupState
 from world.standoffs.factories import (
@@ -49,10 +50,12 @@ def _player(name: str):
     account = AccountFactory(username=f"acct_{name}")
     character = CharacterFactory(db_key=name)
     sheet = CharacterSheetFactory(character=character)
-    RosterTenureFactory(
+    tenure = RosterTenureFactory(
         roster_entry__character_sheet=sheet,
         player_data__account=account,
     )
+    # Logged in: the character is chosen, so a request with no tab header acts as them.
+    set_selected_entry(tenure.player_data, tenure.roster_entry)
     return account, sheet
 
 

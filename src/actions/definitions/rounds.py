@@ -59,7 +59,7 @@ def _active_round_for_room(room: ObjectDB) -> SceneRound | None:
 DANGER_ROUND_MESSAGE = (
     "Somebody in this round is in danger, so only the scene's GM or staff can do that."
 )
-IN_DANGER_MESSAGE = "You are in danger, so you can't leave the round."
+IN_DANGER_MESSAGE = "You cannot leave the round while you are in danger."
 
 
 def _danger_round_refusal(actor: ObjectDB, rnd: SceneRound) -> ActionResult | None:

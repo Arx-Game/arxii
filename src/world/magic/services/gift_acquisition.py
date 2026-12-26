@@ -336,17 +336,24 @@ def enforce_technique_prerequisites(sheet: CharacterSheet, technique: Technique)
         raise TechniqueRequirementsNotMet(failed)
 
 
+def enforce_not_known(sheet: CharacterSheet, technique: Technique) -> None:
+    """Refuse a technique the character already knows."""
+    from world.magic.models import CharacterTechnique  # noqa: PLC0415
+
+    if CharacterTechnique.objects.filter(character=sheet, technique=technique).exists():
+        msg = f"{sheet} already knows {technique.name}."
+        raise ValueError(msg)
+
+
 def enforce_not_known_or_in_training(sheet: CharacterSheet, technique: Technique) -> None:
     """Refuse a technique the character knows, or one whose training is open (#5828).
 
     One meter per technique: a second offer used to charge and then fail on the database.
     """
     from world.magic.exceptions import TechniqueAlreadyInTraining  # noqa: PLC0415
-    from world.magic.models import CharacterTechnique, TechniqueProgress  # noqa: PLC0415
+    from world.magic.models import TechniqueProgress  # noqa: PLC0415
 
-    if CharacterTechnique.objects.filter(character=sheet, technique=technique).exists():
-        msg = f"{sheet} already knows {technique.name}."
-        raise ValueError(msg)
+    enforce_not_known(sheet, technique)
     if TechniqueProgress.objects.filter(character_sheet=sheet, technique=technique).exists():
         raise TechniqueAlreadyInTraining(technique.name)
 

@@ -217,17 +217,18 @@ def _journal_entry_lines(entry: JournalEntry) -> list[str]:
 def _pending_invite_lines(actor: ObjectDB) -> list[str]:  # noqa: OBJECTDB_PARAM - the acting character
     """The pending invites addressed to any face the character owns (#887): a private
     self-view, so an invite sent to the primary still shows while the player is an alt."""
-    pending = (
-        MissionInvite.objects.filter(
-            target_persona__character_sheet=actor.sheet_data,
-            response=MissionInvite.Response.PENDING,
-        )
-        .select_related("instance__template")
-        .values_list("pk", "instance__template__name", "target_persona__name")
-    )
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+
+    pending = MissionInvite.objects.filter(
+        target_persona__character_sheet=actor.sheet_data,
+        response=MissionInvite.Response.PENDING,
+    ).select_related("instance__template", "target_persona", "invited_by")
+    hidden = closed_waiting_ids((row.pk, row.invited_by, row.target_persona) for row in pending)
     return [
-        f"  [invite #{pk}] {name} ({face}) — 'mission accept {pk}' / 'mission decline {pk}'"
-        for pk, name, face in pending
+        f"  [invite #{row.pk}] {row.instance.template.name} ({row.target_persona.name}) "
+        f"— 'mission accept {row.pk}' / 'mission decline {row.pk}'"
+        for row in pending
+        if row.pk not in hidden
     ]
 
 

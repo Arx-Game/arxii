@@ -42,8 +42,13 @@ from actions.definitions.thread_perks import (
     ShowThreadPerkAction,
 )
 from actions.errors import InputRefused
-from web.api.mixins import ActingPersonaMixin, acting_sheet
-from web.api.permissions import PlaysCatalogSheet, named_sheet, query_character_sheet_id
+from web.api.mixins import ActingPersonaMixin, acting_sheet, acting_sheet_ids
+from web.api.permissions import (
+    PlaysCatalogSheet,
+    named_sheet,
+    query_character_sheet_id,
+    readable_sheet_ids,
+)
 from world.character_sheets.models import CharacterSheet
 from world.codex.views import CodexLinksMixin
 from world.conditions.models import ConditionInstance
@@ -123,6 +128,7 @@ from world.magic.models.dramatic_moment import (
     DramaticMomentType,
 )
 from world.magic.models.perks import ThreadPerk
+from world.magic.models.sessions import RitualSession, RitualSessionParticipant
 from world.magic.permissions import (
     CanPrepareCharacterText,
     CanUndoResonanceGrant,
@@ -3283,6 +3289,11 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     - fire: initiator-only, threshold-gated
     """
 
+    # Every write is the acting character's (``acting_persona``, #5593): the invitation
+    # answered, the anima paid and the right to fire or cancel. Reading covers every
+    # character in ``readable_sheet_ids``. A comment, not the docstring, which
+    # is published as each endpoint's description.
+
     pagination_class = None
     filter_backends = [DjangoFilterBackend]
     filterset_class = RitualSessionFilterSet
@@ -3298,20 +3309,14 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         context = super().get_serializer_context()
         user = self.request.user
         if user.is_authenticated:
-            context["my_sheet_ids"] = set(
-                RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids()
-            )
+            context["my_sheet_ids"] = readable_sheet_ids(user)
         return context
 
     def get_queryset(self):
         """Scope to sessions where user is initiator or invited participant."""
         from django.db.models import Q  # noqa: PLC0415
 
-        from world.magic.models.sessions import (  # noqa: PLC0415
-            RitualSession,
-            RitualSessionParticipant,
-            RitualSessionReference,
-        )
+        from world.magic.models.sessions import RitualSessionReference  # noqa: PLC0415
 
         qs = RitualSession.objects.select_related("ritual", "initiator").prefetch_related(
             Prefetch(
@@ -3332,9 +3337,13 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             # so that accepting or firing it is refused in words.
             qs = qs.filter(expires_at__gt=timezone.now())
         user = self.request.user
+        my_sheet_ids = readable_sheet_ids(user)
+        if self.action == "list":
+            from world.magic.services.sessions import sessions_closed_to  # noqa: PLC0415
+
+            qs = qs.exclude(pk__in=sessions_closed_to(my_sheet_ids))
         if user.is_staff:
             return qs.order_by("-created_at")
-        my_sheet_ids = list(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
         return (
             qs.filter(
                 Q(initiator_id__in=my_sheet_ids)
@@ -3443,9 +3452,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         )
 
         session = self.get_object()
-        user = request.user
-        my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
-        participant = invitation_to_answer(session.pk, my_sheet_ids)
+        participant = invitation_to_answer(session.pk, acting_sheet_ids(self))
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3495,9 +3502,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         )
 
         session = self.get_object()
-        user = request.user
-        my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
-        participant = invitation_to_answer(session.pk, my_sheet_ids)
+        participant = invitation_to_answer(session.pk, acting_sheet_ids(self))
         if participant is None:
             return Response(
                 {"detail": "You are not an invited participant of this session."},
@@ -3509,8 +3514,6 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         except RitualSessionError as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         # If session was deleted by the decline, return 204.
-        from world.magic.models.sessions import RitualSession  # noqa: PLC0415
-
         if not RitualSession.objects.filter(pk=session_pk).exists():
             return Response(status=status.HTTP_204_NO_CONTENT)
         session.refresh_from_db()
@@ -3522,7 +3525,6 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """Pay anima into the session's pool (#3001): channel, prick, gash, or sacrifice."""
         from world.magic.constants import AnimaContributionKind, ParticipantState  # noqa: PLC0415
         from world.magic.exceptions import RitualPoolError  # noqa: PLC0415
-        from world.magic.models.sessions import RitualSessionParticipant  # noqa: PLC0415
         from world.magic.serializers import (  # noqa: PLC0415
             RitualSessionContributeSerializer,
             RitualSessionDetailSerializer,
@@ -3530,8 +3532,7 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         from world.magic.services import ritual_pool  # noqa: PLC0415
 
         session = self.get_object()
-        user = request.user
-        my_sheet_ids = set(RosterEntry.objects.for_account(cast(AccountDB, user)).character_ids())
+        my_sheet_ids = acting_sheet_ids(self)
         contributor_sheet = None
         if session.initiator_id in my_sheet_ids:
             contributor_sheet = session.initiator

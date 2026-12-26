@@ -18,6 +18,7 @@ from world.magic.factories import (
 )
 from world.magic.models.sessions import RitualSessionReference
 from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 
 
 class BattleRiseServiceTests(TestCase):
@@ -51,12 +52,15 @@ class BattleRiseServiceTests(TestCase):
         self.assertTrue(self.membership.engaged)
         self.assertEqual(result, self.cov)
 
+    def _chosen_by(self, sheet):
+        """The account of a new player of ``sheet``, who has that character chosen."""
+        tenure = RosterTenureFactory(roster_entry__character_sheet=sheet)
+        set_selected_entry(tenure.player_data, tenure.roster_entry)
+        return tenure.player_data.account
+
     def _raise_by_api(self, initiator, friend):
         """Draft, join and fire the rite through the API, as the website does."""
-        account, other = (
-            RosterTenureFactory(roster_entry__character_sheet=sheet).player_data.account
-            for sheet in (initiator, friend)
-        )
+        account, other = (self._chosen_by(sheet) for sheet in (initiator, friend))
         client = APIClient()
         client.force_authenticate(user=account)
         drafted = client.post(

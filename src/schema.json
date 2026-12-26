@@ -21165,12 +21165,11 @@ paths:
       description: |-
         Use an item with an on-use pool: apply its effects (to self); consumables spend a charge.
 
-        Owner-or-staff gated. Business logic lives entirely in ``use_item``;
-        this view resolves the actor, enforces ownership, and maps
-        ``ItemError`` to HTTP 400 (mirroring the facet write path). The REST
-        surface does NOT accept a target — on-use effects apply to the holder
-        only by design. Targeted use is handled by ``UseItemAction``, which
-        carries proximity/prerequisite checks.
+        Owner-or-staff gated. The use is ``UseItemAction``, the one the ``use`` command runs,
+        so the holder is refused here in the same words; a refusal is HTTP 400. The REST
+        surface does NOT accept a target: an item for a character is used on the holder, and one
+        for a place on the room they stand in. One for another item is refused, as there is no
+        way to name it here.
       parameters:
       - in: path
         name: id
@@ -25871,6 +25870,37 @@ paths:
         - destroy: cancel (initiator-only)
         - accept / decline: participant-only
         - fire: initiator-only, threshold-gated
+      parameters:
+      - in: query
+        name: as_initiator
+        schema:
+          type: string
+      - in: query
+        name: as_invitee
+        schema:
+          type: string
+      - in: query
+        name: participation_rule
+        schema:
+          type: string
+          enum:
+          - BILATERAL
+          - FORMATION
+          - INDUCTION
+          - SINGLE_ACTOR
+        description: |-
+          * `SINGLE_ACTOR` - Single Actor
+          * `FORMATION` - Formation (all must accept, ≥2)
+          * `INDUCTION` - Induction (majority of respondents)
+          * `BILATERAL` - Bilateral (exactly 2, both must accept)
+      - in: query
+        name: ritual
+        schema:
+          type: number
+      - in: query
+        name: scene
+        schema:
+          type: number
       tags:
       - magic
       security:
@@ -55574,6 +55604,7 @@ components:
         selected_origin_template:
           allOf:
           - $ref: '#/components/schemas/CGOriginTemplate'
+          nullable: true
           readOnly: true
         family_path:
           description: |-
@@ -62569,7 +62600,8 @@ components:
           readOnly: true
         is_participant:
           type: boolean
-          description: Check whether the requesting user has a character in this encounter.
+          description: Whether the character the request acts as has a seat in this
+            encounter.
           readOnly: true
         is_gm:
           type: boolean

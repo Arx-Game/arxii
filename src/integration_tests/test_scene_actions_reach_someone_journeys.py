@@ -532,7 +532,8 @@ class ATelnetPlayerIsAsked(_TheLanternHall):
         self.assertTold(self.tobin, f"accept {response.json()['id']}")
 
     def test_a_player_who_has_muted_her_reads_nothing_of_it(self) -> None:
-        """Regression for #5777. The same cast wrote to a player who had muted Maren."""
+        """Regression for #5777. The same cast wrote to a player who had muted Maren.
+        Since #5846 the cast is refused before it is sent."""
         Mute.objects.create(
             owner=self.account_of(self.tobin).player_data,
             muted_persona=persona_of(self.maren),
@@ -543,7 +544,9 @@ class ATelnetPlayerIsAsked(_TheLanternHall):
 
         response = self.cast("lash", target_persona=persona_of(self.tobin).pk)
 
-        self.assertEqual(response.json()["status"], ActionRequestStatus.PENDING)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
+        self.assertIn("Tobin is not receptive.", str(response.json()))
+        self.assertEqual(self.waiting(), 0)
         self.assertNotTold(self.tobin, "Maren")
 
     def test_an_npcs_action_he_may_only_resist_offers_no_refusal(self) -> None:

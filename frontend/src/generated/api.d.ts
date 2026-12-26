@@ -13551,12 +13551,11 @@ export interface paths {
     /**
      * @description Use an item with an on-use pool: apply its effects (to self); consumables spend a charge.
      *
-     *     Owner-or-staff gated. Business logic lives entirely in ``use_item``;
-     *     this view resolves the actor, enforces ownership, and maps
-     *     ``ItemError`` to HTTP 400 (mirroring the facet write path). The REST
-     *     surface does NOT accept a target — on-use effects apply to the holder
-     *     only by design. Targeted use is handled by ``UseItemAction``, which
-     *     carries proximity/prerequisite checks.
+     *     Owner-or-staff gated. The use is ``UseItemAction``, the one the ``use`` command runs,
+     *     so the holder is refused here in the same words; a refusal is HTTP 400. The REST
+     *     surface does NOT accept a target: an item for a character is used on the holder, and one
+     *     for a place on the room they stand in. One for another item is refused, as there is no
+     *     way to name it here.
      */
     post: operations['items_inventory_use_create'];
     delete?: never;
@@ -33226,7 +33225,7 @@ export interface components {
       /** @description Day of month of the celebrated birthday / waking day. */
       birthday_day?: number | null;
       readonly family: components['schemas']['Family'];
-      readonly selected_origin_template: components['schemas']['CGOriginTemplate'];
+      readonly selected_origin_template: components['schemas']['CGOriginTemplate'] | null;
       /**
        * @description Chosen family path when the Upbringing allows more than one.
        *
@@ -36331,7 +36330,7 @@ export interface components {
         [key: string]: unknown;
       }[];
       readonly surge_beats: components['schemas']['SurgeBeat'][];
-      /** @description Check whether the requesting user has a character in this encounter. */
+      /** @description Whether the character the request acts as has a seat in this encounter. */
       readonly is_participant: boolean;
       /** @description Check whether the requesting user is GM of the linked scene. */
       readonly is_gm: boolean;
@@ -81938,7 +81937,19 @@ export interface operations {
   };
   magic_rituals_sessions_list: {
     parameters: {
-      query?: never;
+      query?: {
+        as_initiator?: string;
+        as_invitee?: string;
+        /**
+         * @description * `SINGLE_ACTOR` - Single Actor
+         *     * `FORMATION` - Formation (all must accept, ≥2)
+         *     * `INDUCTION` - Induction (majority of respondents)
+         *     * `BILATERAL` - Bilateral (exactly 2, both must accept)
+         */
+        participation_rule?: 'BILATERAL' | 'FORMATION' | 'INDUCTION' | 'SINGLE_ACTOR';
+        ritual?: number;
+        scene?: number;
+      };
       header?: never;
       path?: never;
       cookie?: never;

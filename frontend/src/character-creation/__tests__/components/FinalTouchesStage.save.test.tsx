@@ -34,7 +34,8 @@ vi.mock('../../queries', async (importOriginal) => ({
     isLoading: false,
   }),
 }));
-vi.mock('@/hooks/useDistinctions', () => ({
+vi.mock('@/hooks/useDistinctions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useDistinctions')>()),
   useDraftDistinctions: () => ({ data: [] }),
   useSyncDistinctions: () => ({ mutate: vi.fn() }),
   usePendingSync: () => null,

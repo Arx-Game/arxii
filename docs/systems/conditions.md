@@ -1075,8 +1075,8 @@ instance.effective_severity # severity * stage.severity_multiplier
   filled with the persona's words, and an onlooker does not get a scar's name, category, stage,
   icon or colour. The rule is `magic.services.sight_reading.scars_the_eye_reads`, and the combat
   encounter payload applies it too: a viewer who may not see a fighter's hidden conditions (not
-  the owner, GM or staff) reads that fighter's scars the same way, with the viewer's one
-  character in the fight as the eye.
+  the owner, GM or staff) reads that fighter's scars the same way, with the fighter of
+  the viewer's tab as the eye.
 
 The character reads leave out a condition the bearer does not know of (see "Unaware conditions are
 hidden from their bearer").

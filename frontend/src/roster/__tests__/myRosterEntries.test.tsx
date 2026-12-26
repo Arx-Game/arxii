@@ -6,7 +6,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { PageBoundary } from '@/components/PageBoundary';
 import { useMyRosterEntriesQuery } from '../queries';
 
 const { fetchMine } = vi.hoisted(() => ({ fetchMine: vi.fn() }));
@@ -25,9 +25,9 @@ function show(): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <ErrorBoundary>
+      <PageBoundary>
         <Names />
-      </ErrorBoundary>
+      </PageBoundary>
     </QueryClientProvider>
   );
   return client;

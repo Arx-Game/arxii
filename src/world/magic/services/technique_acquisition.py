@@ -34,10 +34,14 @@ from world.achievements.discovery import announce_access_change
 from world.magic.constants import AcquisitionOrigin
 from world.magic.exceptions import (
     GiftNotOwned,
+    MagicError,
     TechniqueCapExceeded,
+    TechniqueGrantRefused,
 )
 from world.magic.services.gift_acquisition import (
     count_techniques_for_gift,
+    enforce_not_known,
+    enforce_not_known_or_in_training,
     enforce_not_ultimate,
     enforce_technique_prerequisites,
     get_technique_cap_for_gift,
@@ -47,7 +51,17 @@ from world.magic.types.training import TechniqueTeachingSources
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.magic.models import CharacterTechnique, Technique, TechniqueProgress
+    from world.magic.models import (
+        CharacterTechnique,
+        Technique,
+        TechniqueGrant,
+        TechniqueProgress,
+    )
+
+#: The service of a rite that teaches the technique of its ``TechniqueGrant``.
+LEARN_FROM_RITUAL_SERVICE_PATH = (
+    "world.magic.services.technique_acquisition.learn_technique_from_ritual"
+)
 
 
 def _training_room_discounted_ap_cost(ap_cost: int, location: object | None) -> int:
@@ -94,10 +108,9 @@ def enforce_can_learn(
     Raises:
         UltimateNotLearnable, GiftNotOwned, TechniqueRequirementsNotMet,
         TechniqueCapExceeded: as ``learn_technique`` documents them.
+        TechniqueAlreadyInTraining: ``starting``, and a meter for it is already open.
         ValueError: Learner already knows this technique.
     """
-    from world.magic.models import CharacterTechnique  # noqa: PLC0415
-
     # An ultimate is never learned through an ordinary route (#4098). Checked first, even
     # ahead of GM fiat: ultimates are reserved for the Audere reveal.
     enforce_not_ultimate(technique)
@@ -109,9 +122,10 @@ def enforce_can_learn(
     if owned_gift is None:
         raise GiftNotOwned
 
-    if CharacterTechnique.objects.filter(character=learner, technique=technique).exists():
-        msg = f"{learner} already knows {technique.name}."
-        raise ValueError(msg)
+    if starting:
+        enforce_not_known_or_in_training(learner, technique)
+    else:
+        enforce_not_known(learner, technique)
 
     # Prerequisites (#4097 fix round 2): the same gate charge_and_learn runs.
     if check_prerequisites:
@@ -187,6 +201,7 @@ def learn_technique(  # noqa: PLR0913
             technique (Path, gift, technique, skill, ...) is not met —
             skipped for ``origin=GM_GRANT`` and ``completing_progress=True``.
         TechniqueCapExceeded: At the cap for this gift at current thread level.
+        TechniqueAlreadyInTraining: ``ap_cost > 0`` and a meter for it is already open.
         ValueError: Learner already knows this technique.
     """
     from world.magic.models import (  # noqa: PLC0415
@@ -250,6 +265,25 @@ def technique_teaching_sources(technique: Technique) -> TechniqueTeachingSources
     )
 
 
+def enforce_grant_teaches(learner: CharacterSheet, grant: TechniqueGrant) -> None:
+    """Raise ``TechniqueGrantRefused`` in words when ``grant`` cannot teach ``learner`` now.
+
+    Asked before a book is used up and before a rite's components and anima are spent.
+    """
+    try:
+        enforce_can_learn(
+            learner,
+            grant.technique,
+            starting=grant.acquisition_ap_cost > 0,
+            check_prerequisites=True,
+        )
+    except MagicError as exc:
+        raise TechniqueGrantRefused(exc.user_message) from exc
+    except ValueError as exc:
+        msg = f"You already know {grant.technique.name}."
+        raise TechniqueGrantRefused(msg) from exc
+
+
 def learn_technique_from_ritual(*, character_sheet, ritual, **_kwargs):
     """SERVICE-dispatch adapter: learn a technique via a ritual TechniqueGrant.
 
@@ -263,10 +297,15 @@ def learn_technique_from_ritual(*, character_sheet, ritual, **_kwargs):
 
     Returns:
         The new CharacterTechnique.
+
+    Raises:
+        TechniqueGrantRefused: The rite cannot teach the performer now. Asked here too
+            because a rite held across combat rounds is dispatched later than it was checked.
     """
     from world.magic.models import TechniqueGrant  # noqa: PLC0415
 
     grant = TechniqueGrant.objects.select_related("technique").get(ritual=ritual)
+    enforce_grant_teaches(character_sheet, grant)
     return learn_technique(
         character_sheet,
         grant.technique,

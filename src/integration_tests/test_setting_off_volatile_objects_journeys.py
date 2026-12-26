@@ -41,6 +41,7 @@ from world.areas.positioning.services import (
     edge_between,
     place_in_position,
 )
+from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectTarget, EffectType
 from world.checks.factories import (
     CheckTypeFactory,
@@ -110,6 +111,7 @@ from world.mechanics.models import (
     PropertyDetonation,
 )
 from world.mechanics.services import volatile_object_property
+from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.constants import RoundStatus
 from world.scenes.models import Interaction, Persona
 from world.societies.factories import LegendSourceTypeFactory
@@ -1106,6 +1108,25 @@ class TheDeclaredSetOffIsInThePayload(_OilOnTheLanding):
             )
         with self.subTest("another participant's declaration is not theirs to see"):
             self.assertIsNone(self.declared_set_off_seen_by(self.wren))
+
+    @tag("regression")
+    def test_a_tab_of_the_setters_other_character_is_not_shown_it(self) -> None:
+        """Regression for a second tab showing the set-off of the account's other fighter."""
+        account = self.account_of(self.ysmay)
+        other = CharacterSheetFactory()
+        RosterTenureFactory(
+            roster_entry=RosterEntryFactory(character_sheet=other),
+            player_data=account.player_data,
+            end_date=None,
+        )
+        self.set_off(self.ysmay)
+
+        response = self.api(account).get(
+            f"/api/combat/{self.encounter.pk}/", headers={"X-Character-ID": str(other.pk)}
+        )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIsNone(response.data["declared_set_off"])
 
 
 @tag("regression")

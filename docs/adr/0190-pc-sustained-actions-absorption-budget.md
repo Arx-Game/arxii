@@ -47,7 +47,8 @@ exactly as many hits as it takes to break an NPC's telegraphed wind-up.
 
 **D2 — sustaining occupies your action, and the constraint makes it structural.** Declaring a
 new action is blocked while an earlier round's `SustainedAction` is still pending
-(`_validate_no_pending_sustained`, called from `declare_action`). This is not merely
+(`_validate_no_pending_sustained`, called from `upsert_round_action`, which every
+declaration goes through, a maneuver or a flight included). This is not merely
 thematic — you cannot hold a ritual together and also swing a sword — it is *required*:
 `CombatRoundAction` carries `UniqueConstraint(["participant", "round_number"],
 name="unique_action_per_participant_per_round")`, and maturation clones the declaring
@@ -61,11 +62,11 @@ maturation round, and `_mature_sustained_technique`'s bare `.objects.create()` f
 raising an uncaught `IntegrityError` that aborted `resolve_round` for the entire encounter
 (#2705 adversarial review, Fix 1). The guard excludes the *current* round's own in-progress
 TECHNIQUE declaration (re-declaring the same round replaces, never stacks, via
-`_sync_sustained_technique_declaration`'s delete-then-recreate) — but never excludes a
+the delete in `upsert_round_action`) — but never excludes a
 same-round RITUAL row that way, because a ritual is declared through
-`try_declare_sustained_ritual`, not `declare_action`, so there is no sync step here that
-would replace it (Fix 2b) — one cannot conduct a ritual and also swing a sword in the same
-round. `_sync_sustained_technique_declaration`'s own delete is likewise scoped to
+`try_declare_sustained_ritual`, not `declare_action`, so nothing there
+replaces it (Fix 2b) — one cannot conduct a ritual and also swing a sword in the same
+round. That delete is likewise scoped to
 `sustained_kind=TECHNIQUE` (Fix 2a): before that scoping, declaring anything else the same
 round as a sustained ritual silently deleted the ritual's row — components already consumed,
 no refund, no narration.

@@ -37,7 +37,7 @@ from world.missions.models import (
     MissionParticipant,
 )
 from world.missions.services.beat import activate_stakes_for_party
-from world.missions.services.play import _story_text_for
+from world.missions.services.play import _fight_pause_on, _story_text_for
 from world.missions.services.resolution import (
     lock_run,
     resolve_option,
@@ -123,7 +123,11 @@ def satisfy_external_act(character_sheet: CharacterSheet, act: str) -> list[Miss
             continue
         with transaction.atomic():
             # Two acts at the same moment: the second finds that the run has moved on (#5780).
-            if lock_run(instance)[:2] != (MissionStatus.ACTIVE, node.pk):
+            status, node_id, is_paused = lock_run(instance)
+            if (status, node_id) != (MissionStatus.ACTIVE, node.pk):
+                continue
+            # A fight that holds the run settles this beat, and would settle it a second time.
+            if is_paused and _fight_pause_on(instance):
                 continue
             activate_stakes_for_party(instance)
             deed = resolve_option(instance, node, option, participant)

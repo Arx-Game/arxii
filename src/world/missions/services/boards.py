@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import TYPE_CHECKING, cast
 
+from django.db import transaction
 from django.utils import timezone
 from django.utils.timesince import timeuntil
 
@@ -150,6 +151,7 @@ class BoardTakeError(Exception):
         super().__init__(user_message)
 
 
+@transaction.atomic
 def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) -> MissionInstance:
     """Re-run eligibility for ``template_id`` on ``giver``, then grant.
 
@@ -179,7 +181,7 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
             cooldown or in another room, giver inactive, or not a BOARD-kind giver.
     """
     from world.missions.constants import GiverKind  # noqa: PLC0415
-    from world.missions.models import MissionGiverCooldown  # noqa: PLC0415
+    from world.missions.models import MissionGiver, MissionGiverCooldown  # noqa: PLC0415
     from world.missions.services.run import staff_assign_mission  # noqa: PLC0415
 
     if not giver.is_active or giver.giver_kind != GiverKind.BOARD:
@@ -187,6 +189,9 @@ def take_from_board(giver: MissionGiver, character: ObjectDB, template_id: int) 
     room_id = character.db_location_id
     if room_id is None or giver.target is None or giver.target.db_location_id != room_id:
         raise BoardTakeError(BoardTakeError.ELSEWHERE)
+    # Two takes at once: the second waits here, and then finds the first one's cooldown.
+    # A posting with no wait writes none, so it can be taken again, at once too (#5780).
+    MissionGiver.objects.select_for_update().filter(pk=giver.pk).values_list("pk").get()
     open_again_at = waits_for_board(giver, character)
     if open_again_at is not None:
         raise BoardTakeError.waiting(open_again_at)
