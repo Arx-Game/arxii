@@ -12,6 +12,9 @@ from world.combat.models import (
     RoundChallengeDeclaration,
     SustainedAction,
 )
+from world.combat.services.declarations.declaration_validation import (
+    _validate_no_pending_sustained,
+)
 
 
 def upsert_round_action(
@@ -24,8 +27,13 @@ def upsert_round_action(
     to remember it, and a Charge declared after a cast at lamp oil would set the oil off.
     An object action declared earlier this round (a ``RoundChallengeDeclaration``, such as
     a set-off) is the action being replaced, so it is deleted: a character never has two
-    actions in one round (#4574). A rider that keeps the main action (a Rally) does not
-    come through here.
+    actions in one round (#4574). So is the wind-up of a technique declared this round
+    (#2705): left in place it would hold the fighter busy, and the new action would never
+    happen. A ritual's row stays, because its components are already spent. A rider that
+    keeps the main action (a Rally) does not come through here.
+
+    While a technique or ritual of an earlier round is still held together, every
+    declaration is refused (``_validate_no_pending_sustained``, a ``ValueError``).
 
     The check context the replaced action carried (#5381: the goal, like or struggle its
     roll was about, and a reverie to spend on it) is dropped for the same reason: the
@@ -33,8 +41,14 @@ def upsert_round_action(
     caller whose new declaration carries one stores it after this returns
     (``CombatRoundContext``).
     """
+    _validate_no_pending_sustained(participant, participant.encounter)
     RoundChallengeDeclaration.objects.filter(
         participant=participant, round_number=round_number
+    ).delete()
+    SustainedAction.objects.filter(
+        participant=participant,
+        declared_round=round_number,
+        sustained_kind=SustainedKind.TECHNIQUE,
     ).delete()
     action, created = CombatRoundAction.objects.update_or_create(
         participant=participant,

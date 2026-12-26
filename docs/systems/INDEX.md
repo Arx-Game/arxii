@@ -10256,7 +10256,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   roll, so a strained one costs nothing) or `COMPULSION_ACTS` (the
   declaration is replaced by the compulsion attack, `declared_by_compulsion`, with no Soulfray
   consent given for the player). `select_compelled_actions` auto-declares for an idle compelled
-  participant. NPCs never roll. Leave and revert-form roll at once through
+  participant. Neither aims at one who fights on the characters' side (`allegiance` ALLY), nor at the
+  player whom the opening cast struck and who has not joined (`opponent_yet_to_join`). NPCs never roll. Leave and revert-form roll at once through
   `resist_compulsion_now` (no declaration to replace, no steadier); a failed roll waits for the
   next round in a fight (`CombatParticipant.compulsion_attempt_round`) or
   `Compulsion.retry_wait_minutes` outside one (`ConditionInstance.compulsion_retry_after`).
@@ -10570,7 +10571,9 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   - `maybe_resolve_on_ready(encounter)` (#2120, #5753) — on PaceMode.READY, resolves the round
     once every fighter who can act is ready or busy with a longer technique. It locks the
     encounter, so two fighters ready together resolve one round. `dispatch_player_action` asks
-    after every action a fighter takes; no action asks on its own. A round that fails leaves
+    after every action a fighter takes; no action asks on its own. It waits for a player whom
+    the opening cast struck and who has not joined, except when everybody else flees. Every new
+    declaration drops the wind-up of a technique declared the same round (`upsert_round_action`). A round that fails leaves
     nothing in memory or in the feed, and is tried again only when a declaration changes.
   - `resolve_or_put_back(encounter)` (#5753) — how play resolves a round: the timer, a GM's
     Resolve Round on either client, and Ready pace. It is `resolve_round` with that guard.
@@ -10987,7 +10990,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     `render_action_outcome_narration(hit_text=, miss_text=)` from the PC resolution path
     (`_record_and_broadcast_pc_action`); blank = default sentence.
   - **Declaration (technique):** `_validate_no_pending_sustained` (`world/combat/
-    services.py`) raises `ValueError` in `declare_action` when the participant is still
+    services.py`) raises `ValueError` in `upsert_round_action`, which every declaration goes
+    through (a maneuver or a flight included), when the participant is still
     holding a not-yet-matured commitment (`resolves_round__gte round_number` — a row
     maturing THIS round still blocks, since maturation only consumes it during
     RESOLVING and declaration only runs during DECLARING; `__gt` alone left that
@@ -10995,19 +10999,20 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
     which crashed `resolve_round` on `unique_action_per_participant_per_round` at
     maturation — #2705 adversarial review, Fix 1). Excludes only a TECHNIQUE row with
     `declared_round == round_number` — the current round's own in-progress
-    commitment, which is the re-declaration case handled by
-    `_sync_sustained_technique_declaration`'s delete-then-recreate, not a block. A
+    commitment, which a new declaration replaces (`upsert_round_action` deletes it), not a
+    block. A
     same-round RITUAL row is never excluded that way (Fix 2b): a ritual is declared
-    through `try_declare_sustained_ritual`, not `declare_action`, so there's no sync
-    step here to replace it — one cannot conduct a ritual and also swing a sword the
+    through `try_declare_sustained_ritual`, not `declare_action`, so nothing here
+    replaces it — one cannot conduct a ritual and also swing a sword the
     same round. Structural, not just thematic: `CombatRoundAction`'s
     `unique_action_per_participant_per_round` constraint means a same-round
     declaration on top of a pending commitment would collide with maturation's clone.
-    `_sync_sustained_technique_declaration` runs unconditionally from `declare_action`,
-    deleting any existing same-round **TECHNIQUE-kind** `SustainedAction` first
-    (re-declare replaces, never stacks; scoped to TECHNIQUE since Fix 2a — an unscoped
-    delete used to silently strand a same-round sustained ritual's already-consumed
-    components), then creating a new one only when `technique.windup_rounds > 0`.
+    `upsert_round_action`, which every declaration goes through, deletes any same-round
+    **TECHNIQUE-kind** `SustainedAction` (a new declaration replaces, never stacks; scoped to
+    TECHNIQUE since Fix 2a, because an unscoped delete used to strand a same-round sustained
+    ritual's already-consumed components). `declare_action` then calls
+    `_sync_sustained_technique_declaration`, which creates a new one only when
+    `technique.windup_rounds > 0`.
   - **Declaration (ritual):** `try_declare_sustained_ritual` (`world/combat/
     services.py`), called from `PerformRitualAction.execute()`
     (`actions/definitions/ritual.py`) after components are validated/consumed and
@@ -11187,7 +11192,8 @@ reactive maneuvers (COVER, INTERPOSE, DEFEND stance), and clash-of-wills.
   yield, flee, use_item, my_action, available_combos, rally, demoralize, taunt, parley),
   duel challenge endpoints. A player action is the acting character's seat alone
   (`acting_persona`, #5593), never another character of the account, and a lent NPC's is
-  the borrower's; `join` needs that character in the scene's room. What a viewer may read
+  the borrower's; one with no seat there is refused with 403; `join` needs that character in the
+  scene's room. What a viewer may read
   also covers every character the account plays or can act as.
   The inventory list (`GET /api/items/inventory/?character=`) answers a lent NPC's borrower
   too, because the fight page reads it. `is_participant`, the

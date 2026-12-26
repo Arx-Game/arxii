@@ -1455,19 +1455,19 @@ already supplies the gradation the NPC-side ramp exists to fake.
 
 ```
 declare_action (PC declaration, still DECLARING)
-  _validate_no_pending_sustained → raise ValueError if a not-yet-matured
+  upsert_round_action (every maneuver and flight goes through it too)
+    _validate_no_pending_sustained → raise ValueError if a not-yet-matured
     SustainedAction is still pending (resolves_round__gte round_number — a row
     maturing THIS round still blocks; D2 — sustaining occupies your action).
     Excludes only a TECHNIQUE row with declared_round == round_number (this
-    round's own in-progress declaration, replaced by the sync step below); a
+    round's own in-progress declaration, deleted by upsert_round_action); a
     same-round RITUAL row is never excluded — a ritual is declared through a
-    different seam entirely, so there's no sync step to replace it here.
+    different seam entirely, so nothing here replaces it.
   focused_action.windup_rounds > 0?
     yes → _sync_sustained_technique_declaration
-            → delete any same-round TECHNIQUE-kind SustainedAction first
-              (re-declare, never stack — scoped to TECHNIQUE so a same-round
-              RITUAL commitment, which the guard above already blocked
-              anyway, is never silently stranded)
+            (upsert_round_action has deleted any same-round TECHNIQUE-kind
+             SustainedAction, whatever the new declaration is; a RITUAL one,
+             which the guard above already blocked anyway, stays)
             → roll_sustained_absorption_budget(participant)
                  perform_check_with_modifiers(character, Concentration CheckType)
                  budget = clamp(2 + result.success_level, 0, 4)   # D3
@@ -1986,7 +1986,11 @@ a player acts → dispatch_player_action → the action runs
 
 - **Nobody is hurt because they are away** (ADR-0004). No clock runs on Ready pace. The player
   whom the cast that began a fight struck has no seat to be ready from, so the round waits until
-  they join. A cast into a fight that was already running makes nobody wait.
+  they join. It does not wait when everybody who can act flees or holds a ritual: neither
+  strikes anybody, a flight is the only way out of a fight the target never joins, and a ritual
+  has to end before its performer can flee. A compulsion does not aim at that player either,
+  and a flight drops the wind-up it replaces. A cast into a fight that was
+  already running makes nobody wait.
 - **Two fighters ready at once** both ask. The lock lets one resolve the round; the other then
   finds a round that is closed, or a new one in which nobody is ready.
 - **It cannot loop.** A round resolves with no choice made only while a longer technique runs,

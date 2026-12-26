@@ -16,7 +16,6 @@ from world.combat.services.declarations.declaration_validation import (
     CANNOT_ACT_SENTENCE,
     DeclarationRefusedError,
     _validate_focused_wound,
-    _validate_no_pending_sustained,
     _validate_passive_slot,
     _validate_target_kind_alignment,
     _validate_technique_reach,
@@ -151,9 +150,6 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
         if not has_ack:
             msg = "You must acknowledge the lethal risk of this duel before acting."
             raise DeclarationRefusedError(msg, code=ActionDispatchError.LETHAL_RISK_UNACKNOWLEDGED)
-
-    # Sustaining occupies your action (#2705, D2) — see _validate_no_pending_sustained.
-    _validate_no_pending_sustained(participant, encounter)
 
     # Passive slot validation: the slot's own category, and the focused slot left empty.
     _validate_passive_slot(
