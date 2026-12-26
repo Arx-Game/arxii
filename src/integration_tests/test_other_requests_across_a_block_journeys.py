@@ -89,7 +89,7 @@ def face(character: Any) -> Any:
 class Row:
     """One kind of request. ``ask`` returns what Ysmay was told; ``shown`` whether the one
     asked is shown it; ``refusal`` is the name in her refusal, or None where she is told
-    nothing about the request either way."""
+    nothing about the request either way, so ``ask`` then returns every line she read."""
 
     ask: Callable[[], str]
     written: Callable[[], bool]
@@ -206,7 +206,7 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
                     amount=400,
                     source=CorruptionSource.TECHNIQUE_USE,
                 )
-            return ""
+            return self.said(self.ysmay)
 
         return Row(
             ask=ask,
@@ -381,7 +381,7 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
                     target_persona_id=face(self.corvin).pk,
                 )
             self.assertTrue(result.detail.success, result.detail.message)
-            return ""
+            return f"{result.detail.message}\n{self.said(self.ysmay)}"
 
         return Row(
             ask=ask,
@@ -419,11 +419,14 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         )
 
     def is_not_asked(self, row: Row) -> None:
+        self.watch(self.ysmay)
         self.block(row)
         told = row.ask()
         self.assertFalse(row.written())
         if row.refusal is not None:
             self.assertIn(f"{row.refusal} is not receptive.", told)
+        else:
+            self.assertNotRegex(told, r"(?i)receptive|block|mute")
         # Staff are told that she reached somebody who blocked her, unless she asked nothing.
         self.assertEqual(BlockContactFlag.objects.exists(), row.flags)
 
@@ -434,6 +437,23 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         self.block(row)
         self.assertFalse(row.shown())
         self.assertTrue(row.written())
+
+    def test_a_nudge_from_before_the_block_can_still_be_accepted_by_name(self) -> None:
+        row = self.held_nudge()
+        row.ask()
+        self.block(row)
+        self.telnet(self.corvin, "nudge accept Charmed")
+        charmed = ConditionInstance.objects.get(target=self.corvin, condition__name="Charmed")
+        self.assertFalse(charmed.awaiting_consent)
+
+    def test_a_pact_from_before_the_block_can_still_be_ratified_by_number(self) -> None:
+        row = self.pact_proposal()
+        row.ask()
+        self.block(row)
+        pact = OrgPact.objects.get()
+        told = self.telnet(self.corvin, f"pact ratify {pact.pk}")
+        pact.refresh_from_db()
+        self.assertIsNotNone(pact.ratified_at, told)
 
     def appeal_to_two_leaders(self, close: Callable[[], object]) -> None:
         """Corvin and Hobb both lead the guild. ``close`` sets Corvin's block or mute."""
@@ -448,11 +468,14 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
             return any(row["title"] == "Aid needed" for row in rows), "Aid needed" in typed
 
         close()
+        self.watch(self.hobb)
         told = self.telnet(
             self.ysmay, "appeal The Lantern Guild title=Aid needed body=Bandits on the road."
         )
         # It is made to the organization, so it stands and she is told what anybody is told.
         self.assertIn("You lodge an appeal with The Lantern Guild: Aid needed", told)
+        # Lodging it tells no leader, so nobody has to be left out of a notice.
+        self.assertNotIn("Aid needed", self.said(self.hobb))
         appeal = OrgAppeal.objects.get(organization=guild)
         self.assertEqual(listed(self.corvin), (False, False))
         self.assertEqual(listed(self.hobb), (True, True))
@@ -463,6 +486,8 @@ class TheOtherRequestsAcrossABlock(SineatingJourneyCase):
         self.assertIn("You grant the appeal 'Aid needed'.", told)
         appeal.refresh_from_db()
         self.assertEqual(appeal.resolution_text, "Guards are on the way.")
+        # Answered, it asks him nothing any more, so he reads it like every other member.
+        self.assertEqual(listed(self.corvin), (True, True))
 
     def test_an_appeal_across_a_block_waits_for_the_other_leaders(self) -> None:
         """Regression for #5846. The leader who set the block was shown the appeal."""
