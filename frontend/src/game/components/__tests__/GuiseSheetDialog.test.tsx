@@ -23,6 +23,7 @@ vi.mock('../../personaQueries', () => ({
 vi.mock('@/roster/gallery', () => ({ useMediaUsageQuery: () => ({ data: undefined }) }));
 
 const mask: SwitchablePersona = makeSwitchablePersona({
+  name: 'owl mask',
   persona_type: 'temporary',
   description: 'Slim and straight-backed.',
   has_portrait: true,

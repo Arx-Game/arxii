@@ -172,7 +172,7 @@ function createWrapper() {
 const mockedUseCombatEncounter = combatQueries.useCombatEncounter as ReturnType<typeof vi.fn>;
 
 function mockEncounter(overrides?: Partial<EncounterDetail>) {
-  // A round being resolved draws neither the turn form nor the between-rounds notice.
+  // Resolving by default, so the between-rounds join and leave buttons stay away.
   const encounter = makeEncounter({ status: 'resolving', ...overrides });
   mockedUseCombatEncounter.mockReturnValue({
     data: encounter,
@@ -928,6 +928,7 @@ describe('CombatTurnPanel, concluded panel while a wheel spins (#5373)', () => {
   const WHEEL: CheckWheelPayload = makeCheckWheel({
     roller_name: 'Aerande',
     roller_persona_id: 500,
+    check_name: '<Other check>',
     levels: [
       {
         success_level: -1,

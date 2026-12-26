@@ -9,9 +9,9 @@ This directory provides helpers for writing frontend tests.
 
 ## Building a server object
 
-Each builder returns a complete object and takes one `overrides` argument (the two move
-builders in `playerActionFixtures.ts` also take the place they move to). A test names only the
-fields it is about:
+Each builder returns a complete object and takes one `overrides` argument. In
+`playerActionFixtures.ts`, `makeMoveAction` also takes the place to move to, and
+`makeGMPlaceAction` takes only the place. A test names only the fields it is about:
 
 ```ts
 const encounter = makeEncounter({ status: 'declaring', participants: [makeParticipant()] });
