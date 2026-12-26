@@ -94,7 +94,7 @@ export function WitnessReactionDialog({
             data-testid="witness-reaction-error"
             className="rounded-md border border-red-600/60 bg-red-950/40 p-3 text-sm font-medium text-red-200"
           >
-            {react.error?.message || 'That reaction did not go through; please try again.'}
+            {react.error?.message || 'That reaction did not go through. Try again.'}
           </div>
         ) : null}
 

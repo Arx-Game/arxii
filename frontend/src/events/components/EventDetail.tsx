@@ -123,7 +123,7 @@ export function EventDetail({
       {event.modification?.room_description_overlay && (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Room Description Overlay</CardTitle>
+            <CardTitle className="text-base">Room description for this event</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-sm italic">{event.modification.room_description_overlay}</p>

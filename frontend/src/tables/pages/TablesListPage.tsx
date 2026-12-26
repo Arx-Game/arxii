@@ -178,7 +178,7 @@ function TablesListInner() {
       <TableSection
         title="Tables with Stories"
         tables={guestTables}
-        emptyMessage="You don't have stories at any external tables."
+        emptyMessage="No stories at other tables."
       />
       {showAll && otherTables.length > 0 && (
         <TableSection

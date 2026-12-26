@@ -185,8 +185,7 @@ export function BuildingBuilderDialog({
                 />
               ) : (
                 <div className="text-sm text-muted-foreground">
-                  Select a room on the map to edit it, click a + cell to dig, or drag rooms to
-                  rearrange the map.
+                  Click + to dig a room. Drag a room to move it.
                 </div>
               )}
             </div>
