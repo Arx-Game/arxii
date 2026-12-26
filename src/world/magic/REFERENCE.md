@@ -1853,7 +1853,7 @@ the complementary half of the entrance moment).
 - **Deferral matrix** (why a success level isn't always known immediately): resolved
   inline → full hooks now; hostile → seeds/feeds combat, flourish only, suggestion
   deferred to combat round resolution (`from_entrance` marker, see
-  `docs/systems/INDEX.md`'s Combat section); PENDING consent/risk-gated →
+  `docs/systems/combat.md`, "How a fight starts"); PENDING consent/risk-gated →
   `SceneActionRequest.originated_as_entrance` defers all hooks to
   `resolve_accepted_cast`; soulfray gate unconfirmed → a `PendingCast` carrying an
   `"entrance"` marker re-dispatches through the `"entrance"` REGISTRY action (not
@@ -2023,7 +2023,7 @@ self), and `Gift.ultimate_techniques` (#4118: MINOR gifts only,
   `caller.ndb.ultimate_reveal_choice_keys`; `accept ultimate <n>` refuses and
   reprints rather than resolving blind if the pool changed since the snapshot.
 - **Deferred certain death:** see `world/vitals/CLAUDE.md`-adjacent coverage in
-  `docs/systems/INDEX.md`'s Vitals section - Soulfray's `character_loss` consequence
+  `docs/systems/vitals.md` - Soulfray's `character_loss` consequence
   now calls `defer_or_apply_certain_death`/`apply_pending_certain_death`
   (`world/vitals/services.py`) instead of killing synchronously, and only ever runs
   that path inside a combat encounter.

@@ -1152,7 +1152,7 @@ a WARD-Clash meter subject, faction-blind coverage matching ADR-0109) rather tha
   instead (`force_move_to_position`), not here.
 - **Strike delivery** (`StrikeDelivery`: MELEE/MISSILE, `world/combat/constants.py` — also
   the field the wind-as-mechanic combat consumer reads, #1555/ADR-0129, see
-  `docs/systems/INDEX.md`'s "Combat" section) and `is_area` (`targeting_mode != SINGLE`) feed
+  [combat.md](combat.md#damage)) and `is_area` (`targeting_mode != SINGLE`) feed
   a Wind (MISSILE_WARD) profile's resist adjustment: bonus against MISSILE, penalty against
   area strikes.
 - **WARD Clash meter sync.** `Clash.rampart` (nullable FK) binds a sustained-attack WARD

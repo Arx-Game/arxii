@@ -10,7 +10,7 @@ This document covers capacity, cost and recovery as #5381 left them. The collaps
 (`resolve_fatigue_collapse`, `attempt_endurance_check`, `attempt_power_through`,
 `apply_exhaustion_damage`), technique fatigue (`apply_technique_fatigue`) and the action
 pipeline (`action_pipeline.py`) are described by their docstrings and by `checks.md`,
-`magic.md` and `INDEX.md` "Combat".
+`magic.md` and `combat.md`.
 
 ---
 

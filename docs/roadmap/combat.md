@@ -66,8 +66,7 @@ PC-vs-significant-NPC duel (web `GMEncounterControls` "Start Lethal Duel" dialog
 duel`), and the targeted player's own accept (never the GM) is what opens the encounter, reusing the
 existing PC-vs-PC `DuelChallenge`/`DuelChallengeNotifier` consent machinery. The Battle
 champion-duel path remains the other, player-initiated caller, preserved unchanged. See
-`docs/systems/INDEX.md`'s Combat section ("Duels") for the full contract, including the known
-frontend one-encounter-per-scene visibility gap for simultaneous duels (not a backend limitation).
+`docs/systems/combat.md` ("Duels") for the rules.
 
 This is the combat **status map**. Per-capability tiers, the MVP bar, and sequencing live in the
 [`player-capability-ledger.md`](player-capability-ledger.md) (the spine — read it first). The
@@ -396,8 +395,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   (`world/combat/tests/test_cast_position_declaration.py`: foreign-room rejection +
   full declare → resolve → condition → sealed-edge for Barricade). Non-combat web casting
   still has no position picker (telnet-only there). See
-  [magic.md](../systems/magic.md) (Effect Palette) and [INDEX.md](../systems/INDEX.md)
-  (Combat § "Cast-position targeting") for the full wiring.
+  [magic.md](../systems/magic.md) (Effect Palette) and [combat.md](../systems/combat.md#choosing-a-destination) for the full wiring.
 - **Walls have integrity, gated walls can be crossed, a fallen Rampart opens (#4606, slice 1
   of #4576).** Every conjured wall now carries `PositionEdge.integrity`/`max_integrity`; a
   Barricade's comes from `CONJURED_WALL_BASE_INTEGRITY` plus the cast's power term, and it is
@@ -610,8 +608,8 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   uses); melee/lance skip the `felt_exposure` lookup entirely. Symmetric NPC side
   (`resolve_npc_attack`) adds the same-magnitude positive bonus to the PC's defense roll when
   the attacking `ThreatPoolEntry.delivery` is MISSILE; flat `base_damage` entries with no
-  defense roll are untouched. See `docs/systems/INDEX.md`'s "Combat" section for the full
-  wiring.
+  defense roll are untouched. See `docs/systems/combat.md`, "Damage", for the
+  rule.
 
 - **Death & unconsciousness core slice (#2287, ADR-0131).** The survivability pipeline's
   content + player experience: the `survivability` seed cluster makes knockout/death actually
@@ -933,7 +931,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   calmed, or negotiated/parleyed down) ends the encounter as an ordinary `VICTORY`, priced on the
   same (outcome, risk) axes as a fought one. After the fight a charm can be settled, broken by a
   blow, bound or taken into service, sent away, or left to lapse quietly. See
-  `docs/systems/INDEX.md`'s Combat and Conditions sections and
+  `docs/systems/combat.md` (Allegiance), `docs/systems/conditions.md` and
   `src/world/combat/AGENT_GLOSSARY.md`'s Allegiance entries.
 - **Why NPCs fight / standoffs, slice 1** - SHIPPED (#4145, umbrella #4121, ADR-4145-A and B,
   2026-10-04): creature templates carry drives, a cause (Predation) and regard rules; a mission

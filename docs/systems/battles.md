@@ -168,7 +168,7 @@ UNIT-scope STRIKE against a `target_unit` embedded on a different, non-overlappi
 non-overlapping place, both via `world.battles.services.places_overlap`
 (`PlacesDoNotOverlapError` if it fails, #1714). This check is independent of
 `world.conditions.services.can_perceive`, which stays room-scoped (see the
-"Conditions" section of [INDEX.md](INDEX.md#conditions)) — it is what
+concealment section of [conditions.md](conditions.md#concealment-presence-is-always-announced-1225-3288-5534-built--wired)) — it is what
 makes "boarding" mean something: a side must close range onto another vehicle's
 `BattlePlace` with REPOSITION before its units can strike units aboard that
 vehicle, or breach its hull. See the `declare_battle_action` row in
