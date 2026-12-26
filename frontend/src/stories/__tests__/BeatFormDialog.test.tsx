@@ -1131,44 +1131,23 @@ describe('BeatFormDialog', () => {
   // battle, never both (server-enforced XOR).
   // -------------------------------------------------------------------------
 
-  function makeEncounterBeat(overrides: Partial<{ staged_battle: Beat['staged_battle'] }> = {}) {
-    return {
+  function makeEncounterBeat(overrides: Partial<Beat> = {}) {
+    return makeBeat({
       id: 201,
       episode: 42,
-      predicate_type: 'outcome_tier' as const,
-      kind: 'encounter' as const,
+      predicate_type: 'outcome_tier',
+      kind: 'encounter',
       advances: true,
-      risk: 'none' as const,
-      outcome: 'unsatisfied' as const,
-      visibility: 'hinted' as const,
+      risk: 'none',
       internal_description: 'Hold the gate',
       player_hint: '',
-      player_resolution_text: undefined,
-      order: 1,
-      agm_eligible: false,
-      deadline: null,
-      required_level: null,
-      required_achievement: null,
-      required_condition_template: null,
-      required_codex_entry: null,
-      referenced_story: null,
-      referenced_milestone_type: undefined,
-      referenced_chapter: null,
-      referenced_episode: null,
-      required_points: null,
       episode_title: 'Test Episode',
       chapter_title: 'Chapter 1',
       story_id: 1,
       story_title: 'Test Story',
-      created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
-      can_mark: false,
-      scenario: null,
-      opponent_lines: [],
-      staged_templates: [],
-      staged_battle: null,
       ...overrides,
-    };
+    });
   }
 
   const STAGED_BATTLE_FIXTURE = {
@@ -1413,47 +1392,23 @@ describe('BeatFormDialog', () => {
   // #3565 - Scenario section (SITUATION/TASK beats, edit mode only)
   // -------------------------------------------------------------------------
 
-  function makeSituationBeat(
-    overrides: Partial<{
-      scenario: { template_id: number; name: string; option_keys: string[] } | null;
-    }> = {}
-  ) {
-    return {
+  function makeSituationBeat(overrides: Partial<Beat> = {}) {
+    return makeBeat({
       id: 7,
       episode: 42,
-      predicate_type: 'outcome_tier' as const,
-      kind: 'situation' as const,
+      predicate_type: 'outcome_tier',
+      kind: 'situation',
       advances: true,
-      risk: 'none' as const,
-      outcome: 'unsatisfied' as const,
-      visibility: 'hinted' as const,
+      risk: 'none',
       internal_description: 'The ambush at the crossroads',
       player_hint: '',
-      player_resolution_text: undefined,
-      order: 1,
-      agm_eligible: false,
-      deadline: null,
-      required_level: null,
-      required_achievement: null,
-      required_condition_template: null,
-      required_codex_entry: null,
-      referenced_story: null,
-      referenced_milestone_type: undefined,
-      referenced_chapter: null,
-      referenced_episode: null,
-      required_points: null,
       episode_title: 'Test Episode',
       chapter_title: 'Chapter 1',
       story_id: 1,
       story_title: 'Test Story',
-      created_at: '2026-01-01T00:00:00Z',
       updated_at: '2026-01-01T00:00:00Z',
-      can_mark: false,
-      scenario: null,
-      opponent_lines: [],
-      staged_templates: [],
       ...overrides,
-    };
+    });
   }
 
   it('create mode tells the author to save first (no Design scenario button)', () => {
