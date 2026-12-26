@@ -183,7 +183,7 @@ function StatureCard({ stature }: { stature: HouseStature }) {
               </>
             )}
             {stature.prestige_rank != null && (
-              <>prestige rank {stature.prestige_rank} among all companies and houses</>
+              <>Prestige rank {stature.prestige_rank} among all companies and houses</>
             )}
           </LabelParts>
         </p>

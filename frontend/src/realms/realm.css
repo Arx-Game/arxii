@@ -17,6 +17,14 @@
   outline: 2px solid hsl(var(--primary));
   outline-offset: 3px;
 }
+.realm-eyebrow {
+  display: block;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: hsl(var(--muted-foreground));
+  margin-bottom: 0.6rem;
+}
 
 /* ---------- the hub ---------- */
 .realms-hub {
