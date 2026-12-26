@@ -47,7 +47,7 @@ from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 
 SUBMIT_POSE = "/api/interactions/submit-pose/"
-CANNOT_REPLY = "You cannot reply to that."
+CANNOT_REPLY = "Cannot reply to that interaction."
 VOICE_SPENT = "The scene of your death has closed; your voice is spent."
 
 
@@ -457,7 +457,9 @@ class AnsweringALine(TheLanternEvening):
             with self.subTest(changed=changed):
                 again = self.send("Hobb", "emit", words, **changed, **request)
                 self.assertFalse(again.success)
-                self.assertEqual(again.message, "This request was already used for different text.")
+                self.assertEqual(
+                    again.message, "This request id was already used for different text."
+                )
 
     @tag("regression")
     def test_only_who_heard_a_private_emit_may_react_to_it(self) -> None:

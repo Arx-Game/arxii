@@ -166,8 +166,8 @@ class AccountEmailAction(AccountCommandAction):
             return [f"Your account email is already set and verified: {address}"]
         email_address.send_confirmation(request=None, signup=False)
         return [
-            f"Account email set to {address}. A verification link has been sent. "
-            "Verify the address to unlock character applications."
+            f"Account email set to {address}. A verification link has been sent — "
+            "verify it to unlock character applications."
         ]
 
 
@@ -189,7 +189,7 @@ class RosterStatusAction(AccountCommandAction):
         return [
             "Your pending roster applications:",
             *(
-                f"  {application.character.character.db_key}: "
+                f"  {application.character.character.db_key} — "
                 f"{application.get_status_display()} "
                 f"(applied {application.applied_date:%Y-%m-%d})"
                 for application in pending
@@ -286,7 +286,7 @@ class PromptReplyAction(AccountCommandAction):
             prompt_key=str(kwargs["prompt"]).strip(),
             answer=str(kwargs["answer"]).strip(),
         )
-        return ["Reply sent."] if found else ["No prompt is waiting with that key."]
+        return ["Reply sent."] if found else ["No pending prompt with that key."]
 
 
 @dataclass

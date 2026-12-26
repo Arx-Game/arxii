@@ -79,7 +79,7 @@ class IntroduceAssetAction(Action):
         if asset is None or not isinstance(ally, PersonInput):
             return ActionResult(
                 success=False,
-                message="Name both an asset and an ally.",
+                message="You must specify both an asset and an ally.",
             )
         ally_persona = ally.persona
 

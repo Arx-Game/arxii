@@ -204,7 +204,7 @@ class ConductingACeremony(JourneyCase):
             [h.honoree_sheet_id for h in ceremony.honorees.all()], [self.hobb.sheet_data.pk]
         )
         shown = self.telnet(self.ysmay, "ceremony")
-        self.assertIn("Blessing in the name of The Shepherd", shown)
+        self.assertIn("Blessing — in the name of The Shepherd", shown)
         self.assertIn("Officiant: Ysmay", shown)
         self.assertIn("Honoring: Hobb", shown)
         self.assertIn("Offerings: 0", shown)
@@ -262,7 +262,7 @@ class ConductingACeremony(JourneyCase):
 
         # The conclusion tallies Hobb's honor as a deed.
         self.assertIn(
-            "The rite concludes. Its honors are spoken and recorded.",
+            "The rite concludes; its honors are spoken and recorded.",
             self.telnet(self.ysmay, "ceremony/finish"),
         )
         ceremony = Ceremony.objects.get(pk=ceremony.pk)
@@ -286,7 +286,7 @@ class ConductingACeremony(JourneyCase):
             self.telnet(self.ysmay, "ceremony/funeral Wat"),
         )
         shown = self.telnet(self.hobb, "ceremony")
-        self.assertIn("Funeral in the name of The Shepherd", shown)
+        self.assertIn("Funeral — in the name of The Shepherd", shown)
         self.assertIn("Honoring: Wat", shown)
         self.assertEqual(open_funeral_for(self.wat.sheet_data), self._open())
         self.assertIn("The rite is left unfinished.", self.telnet(self.ysmay, "ceremony/abandon"))
@@ -328,7 +328,7 @@ class ConductingACeremony(JourneyCase):
         rite = self._open()
         self.assertEqual(rite.worship_rite_id, self.walk_of_ash.pk)
         self.assertEqual(rite.honorees.get().honoree_sheet_id, self.hobb.sheet_data.pk)
-        self.assertIn("Rite in the name of The Shepherd", self.telnet(self.ysmay, "ceremony"))
+        self.assertIn("Rite — in the name of The Shepherd", self.telnet(self.ysmay, "ceremony"))
         self.assertIn("The rite is left unfinished.", self.telnet(self.ysmay, "ceremony/abandon"))
 
     def test_the_web_names_a_rite_by_its_number_and_keeps_the_rules(self) -> None:
@@ -491,7 +491,7 @@ class AnsweringAConversion(JourneyCase):
             "That's not a valid offer id.", self.telnet(self.hobb, "decline conversion soon")
         )
         self.assertIn(
-            "Which offer? Give its number.",
+            "Which offer? Provide an offer id.",
             self.telnet(self.hobb, "accept conversion 999999"),
         )
         self.assertIn(
@@ -518,7 +518,7 @@ class AnsweringAConversion(JourneyCase):
         # Hobb's worship is repointed only when the rite concludes.
         self.assertFalse(WorshipDeclaration.objects.filter(character_sheet=self.hobb.sheet_data))
         self.assertIn(
-            "The rite concludes. Its honors are spoken and recorded.",
+            "The rite concludes; its honors are spoken and recorded.",
             self.telnet(self.ysmay, "ceremony/finish"),
         )
         declaration = WorshipDeclaration.objects.get(character_sheet=self.hobb.sheet_data)
@@ -543,7 +543,7 @@ class AnsweringAConversion(JourneyCase):
             self.telnet(self.hobb, f"accept conversion {offer.pk}"),
         )
         self.assertIn(
-            "The rite concludes. Its honors are spoken and recorded.",
+            "The rite concludes; its honors are spoken and recorded.",
             self.telnet(self.ysmay, "ceremony/finish"),
         )
         self.assertFalse(WorshipDeclaration.objects.filter(character_sheet=self.hobb.sheet_data))
@@ -574,7 +574,7 @@ class AnsweringAConversion(JourneyCase):
             self.telnet(self.ysmay, "accept conversion"),
         )
         self.assertIn(
-            "The rite concludes. Its honors are spoken and recorded.",
+            "The rite concludes; its honors are spoken and recorded.",
             self.telnet(self.ysmay, "ceremony/finish"),
         )
         declaration = WorshipDeclaration.objects.get(character_sheet=self.ysmay.sheet_data)

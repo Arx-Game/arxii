@@ -25,7 +25,7 @@ import {
 
 const SENT_AT = '2026-12-24T11:00:00Z';
 /** The server's refusal, `CANNOT_REPLY` in the journeys. */
-const CANNOT_REPLY = 'You cannot reply to that.';
+const CANNOT_REPLY = 'Cannot reply to that interaction.';
 /** Said when a companion is chosen where the room does not hear: the body's one new sentence. */
 const SPEAK_AS_YOURSELF =
   "The whole room would see your companion's pose. Pick 'as self' to send this line.";

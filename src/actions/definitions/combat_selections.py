@@ -44,7 +44,7 @@ class ListPendingSelectionsAction(Action):
             return ActionResult(success=True, message="You have no pending selections.")
         lines = ["|wPending selections:|n"]
         for sel in selections:
-            lines.append(f"\n|c[{sel.selection_type}]|n Target: {sel.target_opponent}")
+            lines.append(f"\n|c[{sel.selection_type}]|n — Target: {sel.target_opponent}")
             for i, opt in enumerate(sel.options_json, 1):
                 lines.append(f"  {i}. {opt['label']}")
                 if opt.get("description"):

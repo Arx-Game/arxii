@@ -79,7 +79,7 @@ def _soulfray_lines(character: Any) -> list[str]:
     warning = get_soulfray_warning(character)
     if warning is None:
         return []
-    risk = " (|rdeath risk|n)" if warning.has_death_risk else ""
+    risk = " - |rdeath risk|n" if warning.has_death_risk else ""
     return [f"Soulfray: {warning.stage_name}{risk}"]
 
 
@@ -166,8 +166,7 @@ def _render_windup_lines(participant: Any, pending: list[Any]) -> list[str]:
             str(row.target.character_sheet.character) if row.target_id else WINDUP_NO_TARGET_LABEL
         )
         left = max(row.resolves_round - round_number, 0)
-        rounds = "round" if left == 1 else "rounds"
-        landing = "lands this round" if left == 0 else f"lands in {left} {rounds}"
+        landing = "lands this round" if left == 0 else f"lands in {left}"
         notes = []
         if row.called_out:
             notes.append("called out")
@@ -228,7 +227,7 @@ def _render_round_combo(round_combo: RoundCombo, own_participant_pk: int) -> lis
 
 
 def _round_combo_header(round_combo: RoundCombo) -> str:
-    """``  Pincer (known): 1 of 2 slots filled, +7 damage, bypasses soak``."""
+    """``  Pincer (known): 1 of 2 slots filled; +7 damage, bypasses soak``."""
     combo = round_combo.combo
     known = "known" if round_combo.known_by_participant else "not known"
     if round_combo.complete:
@@ -240,7 +239,7 @@ def _round_combo_header(round_combo: RoundCombo) -> str:
         rider.append(f"+{combo.bonus_damage} damage")
     if combo.bypass_soak:
         rider.append("bypasses soak")
-    suffix = f", {', '.join(rider)}" if rider else ""
+    suffix = f"; {', '.join(rider)}" if rider else ""
     return f"  {combo.name} ({known}): {progress}{suffix}"
 
 

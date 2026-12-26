@@ -95,14 +95,14 @@ class BlockAction(Action):
             )
         except ValidationError as exc:
             return ActionResult(success=False, message=exc.messages[0])
-        scope = "all your characters" if account_level else "this character only"
+        scope = "account" if account_level else "this character only"
         shown = person.persona.name
         message = (
             f"You have blocked {shown} ({scope}). "
             "After you lift the block, it stays in force for one to two hours."
         )
         if not account_level:
-            message += f" Use block share {shown} to block them with all your characters."
+            message += f" Use block share {shown} to extend it account-wide."
         return ActionResult(success=True, message=message)
 
 
@@ -200,9 +200,9 @@ class MuteAction(Action):
             account_level=account_level,
         )
         scopes = "/".join(label for label, on in (("IC", ic), ("OOC", ooc)) if on)
-        account_note = "all your characters" if account_level else "this character only"
+        account_note = "account" if account_level else "this character only"
         return ActionResult(
-            success=True, message=f"Muted {person.persona.name} ({scopes}, {account_note})."
+            success=True, message=f"Muted {person.persona.name} ({scopes}; {account_note})."
         )
 
 
@@ -255,7 +255,7 @@ class ListBlocksAction(Action):
         lines += [
             f"  {b.blocked_persona.name}"
             + (" (all my characters)" if b.account_level else "")
-            + (" (lifting)" if b.pending_removal_at is not None else "")
+            + (" - lifting" if b.pending_removal_at is not None else "")
             for b in _blocks_of(actor)
         ] or ["  (none)"]
         lines.append("|wMuted:|n")

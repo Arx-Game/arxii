@@ -72,7 +72,7 @@ class DemandRansomAction(Action):
         return ActionResult(
             success=True,
             message=(
-                f"Ransom demanded for {person.character.key}. Project #{project.pk} needs "
+                f"Ransom demanded for {person.character.key}: project #{project.pk}, "
                 f"{project.threshold_target} progress ({project.threshold_target * 100} coppers) "
                 "to free them. Anyone may `project/donate` toward it."
             ),

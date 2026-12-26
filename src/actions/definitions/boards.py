@@ -148,7 +148,7 @@ def _resolve_target_post(kwargs: dict[str, Any]) -> tuple[BoardPost | None, str]
         return bound, ""
     post_id = kwargs.get("post_id")
     if post_id is None:
-        return None, "Choose a post."
+        return None, "No post specified."
     post = BoardPost.objects.filter(pk=post_id).select_related("board", "author_persona").first()
     if post is None:
         return None, "No such post."
@@ -278,7 +278,7 @@ class ListBoardAction(Action):
             return ActionResult(success=False, message=BoardError.NO_BOARD)
         posts = visible_room_posts(actor, board)
         if not posts:
-            return ActionResult(success=True, message=f"{board.name} has no notices right now.")
+            return ActionResult(success=True, message=f"{board.name} carries no notices right now.")
         lines = [f"|w{board.name}|n"]
         lines.extend(
             f"  {i}. {post.title} (by {_author_display(actor, post.author_persona)})"

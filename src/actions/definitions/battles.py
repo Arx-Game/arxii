@@ -561,7 +561,7 @@ class JoinPlaceEncounterAction(Action):
             return ActionResult(success=False, message="No encounter is open at that front.")
         if battle_place.combat_encounter.encounter_type != EncounterType.PARTY_COMBAT:
             return ActionResult(
-                success=False, message="The fight at this front is not open for others to join."
+                success=False, message="This front's encounter isn't open for general joining."
             )
 
         participant = BattleParticipant.objects.filter(
@@ -1120,8 +1120,7 @@ class BattleStatusAction(Action):
         lines = [
             f"Battle: {battle.name}",
             f"Side: {participant.side.get_role_display()}",
-            "Victory points: "
-            f"{participant.side.victory_points} / {participant.side.victory_threshold}",
+            f"VP: {participant.side.victory_points} / {participant.side.victory_threshold}",
         ]
         if participant.place:
             lines.append(f"Front: {participant.place.name}")

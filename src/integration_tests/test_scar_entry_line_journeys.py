@@ -415,7 +415,7 @@ class ScarTelnetJourneys(ScarEntryLineScenario):
     def test_a_pending_scar_not_hers_and_missing_fields_are_refused(self) -> None:
         self.assertIn("'999999' not found.", self.telnet(self.rook, "scar resolve 999999 name=X"))
         self.assertIn(
-            "To write your own Mage Scar, also give: observer, player.",
+            "Missing scratch fields: observer, player",
             self.telnet(self.rook, f"scar resolve {self.pending_pk} name=Candle Ward"),
         )
         self.assertIn("scar resolve <pending>", self.telnet(self.rook, "scar resolve"))

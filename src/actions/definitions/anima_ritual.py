@@ -133,7 +133,7 @@ class AttuneAnimaRitualAction(Action):
 
 # -- the telnet verbs of ``ritual`` that belong to the anima ritual (#5350) ---------------------
 
-_NEEDS_IDENTITY = "You and your partner both need a character."
+_NEEDS_IDENTITY = "You and your partner both need a character identity."
 _NEEDS_ANOTHER = "Name someone else to take part in your ritual."
 
 

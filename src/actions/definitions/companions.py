@@ -63,7 +63,7 @@ def _resolve_owned_companion(actor, companion_id: int):
         return None, ActionResult(success=False, message="That is not your companion.")
     if companion.objectdb is None:
         return None, ActionResult(
-            success=False, message=f"{companion.name} is not present in the world."
+            success=False, message=f"{companion.name} has no in-world presence."
         )
     return companion, None
 
@@ -733,7 +733,7 @@ class CompanionEmoteAction(Action):
             )
             if result.conflict:
                 return ActionResult(
-                    success=False, message="This request was already used for different text."
+                    success=False, message="This request id was already used for different text."
                 )
             # Broadcast AFTER recording, gated on `not result.replayed` -- same
             # fix as PoseAction/submit_pose (#3760): a retry must not

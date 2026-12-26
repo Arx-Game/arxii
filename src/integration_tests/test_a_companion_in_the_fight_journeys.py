@@ -424,7 +424,7 @@ class TheCompanionPages(KennelCase):
         refused = self.post(ysmay, husk, "release")
         self.assertEqual(
             (refused.status_code, refused.data["detail"]),
-            (400, "Husk is not present in the world."),
+            (400, "Husk has no in-world presence."),
         )
 
     def test_another_players_companion_is_not_found(self) -> None:

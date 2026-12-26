@@ -110,7 +110,7 @@ class AnAccountAnswersAPrompt(AccountJourney):
 
     def test_reply_to_a_key_nothing_waits_on_says_so(self) -> None:
         told = self.telnet(self.ysmay, "prompt reply key=missing answer=yes")
-        self.assertIn("No prompt is waiting with that key.", told)
+        self.assertIn("No pending prompt with that key.", told)
 
     def test_reply_without_an_answer_shows_the_usage(self) -> None:
         told = self.telnet(self.ysmay, "prompt reply key=only-key")

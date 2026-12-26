@@ -164,7 +164,7 @@ class ResolveAlterationAction(Action):
             return None, exc.user_message
         except Exception:
             logger.exception("Mage Scar resolution failed")
-            return None, "Your Mage Scar could not be resolved. Contact staff."
+            return None, "The Mage Scar could not be resolved. Please contact staff."
         return result, ""
 
     def _resolve_scratch(
@@ -204,7 +204,7 @@ class ResolveAlterationAction(Action):
             if not str(value).strip()
         ]
         if missing:
-            return None, f"To write your own Mage Scar, also give: {', '.join(sorted(missing))}."
+            return None, f"Missing scratch fields: {', '.join(sorted(missing))}"
 
         weakness_damage_type_id = weakness_damage_type.pk if weakness_damage_type else None
         parent_template_id = parent_template.pk if parent_template else None
@@ -259,7 +259,7 @@ class ResolveAlterationAction(Action):
             return None, exc.user_message
         except Exception:
             logger.exception("Mage Scar resolution failed")
-            return None, "Your Mage Scar could not be resolved. Contact staff."
+            return None, "The Mage Scar could not be resolved. Please contact staff."
         return result, ""
 
     def _resolve_pending(
@@ -341,7 +341,7 @@ class ListPendingAlterationsAction(Action):
             scene_text = f" (scene {scene.pk})" if scene else ""
             cosmetic_text = " (cosmetic: no drawbacks, does not hold back advancement)"
             lines.append(
-                f"  [#{pending.pk}] Tier {pending.get_tier_display()}: "
+                f"  [#{pending.pk}] Tier {pending.get_tier_display()} — "
                 f"{pending.origin_affinity.name}/{pending.origin_resonance.name}{scene_text}"
                 f"{cosmetic_text if pending.is_cosmetic else ''}"
             )

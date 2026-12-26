@@ -23,7 +23,7 @@ from world.ceremonies.constants import CeremonyTypeKey
 from world.societies.houses.models import Title
 from world.worship.models import WorshippedBeing, WorshipRite
 
-_ERR_WHICH_OFFER = "Which offer? Give its number."
+_ERR_WHICH_OFFER = "Which offer? Provide an offer id."
 _ERR_NO_ACCOUNT = "No account to answer for."
 
 
@@ -473,14 +473,14 @@ class FinishCeremonyAction(Action):
             )
         except CeremonyError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        message = "The rite concludes. Its honors are spoken and recorded."
+        message = "The rite concludes; its honors are spoken and recorded."
         favor = finished.officiant_favor
         data: dict[str, Any] = {"officiant_favor": 0, "owed_paid": 0}
         if favor is not None:
             data = {"officiant_favor": favor.credited, "owed_paid": favor.owed_paid}
             earned = f"+{favor.credited} favor with {ceremony.being.name}"
             if favor.owed_paid:
-                earned += f", and pay off {favor.owed_paid} base favor that you owe"
+                earned += f", and {favor.owed_paid} base favor paid what you owe"
             message += f" As officiant you earn {earned}."
         return ActionResult(success=True, message=message, data=data)
 
@@ -539,7 +539,7 @@ class ShowCeremonyAction(Action):
             h.shown_name for h in ceremony.honorees.select_related("honoree_persona")
         )
         lines = [
-            f"{ceremony.ceremony_type.name} in the name of {ceremony.presented_being.name}",
+            f"{ceremony.ceremony_type.name} — in the name of {ceremony.presented_being.name}",
             f"Officiant: {ceremony.officiant.name}",
         ]
         if honorees:

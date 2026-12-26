@@ -3683,7 +3683,7 @@ describe('an answer is sent with the line it answers, in every mode (#5778)', ()
   it('a refused answer keeps the banner and the text', () => {
     answerIn(whisper, heardByAlice);
     const box = write('Which stone.');
-    answerWith(false, 'You cannot reply to that.');
+    answerWith(false, 'Cannot reply to that interaction.');
     expect(onCancelReply).not.toHaveBeenCalled();
     expect(screen.getByTestId('reply-context')).toBeInTheDocument();
     expect(box.value).toBe('Which stone.');

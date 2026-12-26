@@ -60,7 +60,7 @@ class TheBoardInTheSquare(_Square):
         who.save()
 
     def test_a_notice_is_pinned_and_anyone_may_read_it(self) -> None:
-        self.assertIn("has no notices", self.telnet(self.ysmay, "board"))
+        self.assertIn("carries no notices", self.telnet(self.ysmay, "board"))
         self.assertIn(
             "You pin 'Lost Cat' to Notice Board.",
             self.telnet(self.ysmay, "board post Lost Cat body=Answers to Whiskers."),
@@ -153,7 +153,7 @@ class TheBoardInTheSquare(_Square):
         done = self.web(self.odo, "remove_board_post", post_id=notice.pk).detail
 
         self.assertEqual((done.success, done.message), (True, "You take down 'Lost Cat'."))
-        self.assertIn("has no notices", self.telnet(self.hobb, "board"))
+        self.assertIn("carries no notices", self.telnet(self.hobb, "board"))
 
     def test_the_board_shows_its_newest_and_keeps_the_rest(self) -> None:
         for title in ("First", "Second", "Third"):

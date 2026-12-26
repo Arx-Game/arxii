@@ -88,7 +88,7 @@ class WearingAnotherFace(JourneyCase):
         self.telnet(self.ysmay, "persona create Echo")
         self.telnet(self.ysmay, "persona create echo")
         self.assertIn(
-            "More than one match for 'echo' (name the target more exactly):",
+            "More than one match for 'echo' (please narrow target):",
             self.telnet(self.ysmay, "persona echo"),
         )
 
@@ -247,7 +247,7 @@ class KeepingSomeoneOut(JourneyCase):
         told = self.telnet(self.ysmay, "block lift Hobb")
         self.assertIn("Unblocking Hobb. The block clears in one to two hours.", told)
         self.assertIn(
-            "Hobb (all my characters) (lifting)", strip_ansi(self.telnet(self.ysmay, "block list"))
+            "Hobb (all my characters) - lifting", strip_ansi(self.telnet(self.ysmay, "block list"))
         )
         self.assertIn("'Bram' not found.", self.telnet(self.ysmay, "block lift Bram"))
 
@@ -399,7 +399,7 @@ class KeepingSomeoneOut(JourneyCase):
     def test_a_block_on_one_face_can_be_widened_later(self) -> None:
         told = self.telnet(self.ysmay, "block/persona Hobb=Just this one.")
         self.assertIn("You have blocked Hobb (this character only).", told)
-        self.assertIn("Use block share Hobb to block them with all your characters.", told)
+        self.assertIn("Use block share Hobb to extend it account-wide.", told)
         self.assertNotIn("(all my characters)", strip_ansi(self.telnet(self.ysmay, "block list")))
         self.assertIn(
             "All of your characters now block Hobb.", self.telnet(self.ysmay, "block share Hobb")
@@ -458,7 +458,7 @@ class TurningDownTheNoise(JourneyCase):
         # A face-only mute is a fresh row; an account-wide one is never narrowed back.
         self.telnet(self.ysmay, "mute lift Hobb")
         self.assertIn(
-            "Muted Hobb (IC, this character only).",
+            "Muted Hobb (IC; this character only).",
             self.telnet(self.ysmay, "mute/persona Hobb=ic"),
         )
         mute = Mute.objects.get(owner__account=self.ysmay.db_account)
