@@ -2397,9 +2397,13 @@ def _install_reactive_side_effects(
     """
     handler = condition.reactive_handler
 
-    # Auto-install reactive triggers via the cached handler.
+    # Auto-install reactive triggers via the cached handler. A row that was applied before,
+    # and one that starts again after it had faded, keeps the triggers it has.
     trigger_defs = handler.reactive_trigger_definitions
     if trigger_defs:
+        kept = instance.triggers.filter(source_stage__isnull=True)
+        has = set(kept.values_list("trigger_definition_id", flat=True))
+        trigger_defs = [td for td in trigger_defs if td.pk not in has]
         created_triggers = Trigger.objects.bulk_create(
             [
                 Trigger(

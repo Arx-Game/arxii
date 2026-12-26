@@ -2756,6 +2756,35 @@ class AConditionThatEndsOfItsOwnInAFight(_ABrawl):
             self.assertTrue(remove_condition(self.wynn, plain))
 
     @tag("regression")
+    def test_a_condition_applied_again_runs_each_of_its_flows_once(self) -> None:
+        """Regression for a condition that got its authored flows once more each time it was
+        applied: again while it held, or after it had faded to nothing."""
+        flow = FlowDefinitionFactory()
+        FlowStepDefinitionFactory(
+            flow=flow,
+            action=FlowActionChoices.CALL_SERVICE_FUNCTION,
+            variable_name="send_message",
+            parameters={"recipient": "@payload.target", "text": "The hook tugs."},
+        )
+        hooked = ConditionTemplateFactory(name="Hooked")
+        hooked.reactive_triggers.add(
+            TriggerDefinitionFactory(flow_definition=flow, event_name=EventName.CONDITION_APPLIED)
+        )
+        self.watch(self.wynn)
+        for faded in (False, True):
+            with self.commits():
+                held = apply_condition(self.wynn, hooked).instance
+                if faded:
+                    decay_condition_severity(held, held.severity)
+                apply_condition(self.wynn, hooked)
+            before = len(self.mailbox(self.wynn).lines)
+
+            with self.subTest(faded=faded), self.commits():
+                apply_condition(self.wynn, ConditionTemplateFactory())
+                tugs = self.mailbox(self.wynn).lines[before:].count("The hook tugs.")
+                self.assertEqual(tugs, 1)
+
+    @tag("regression")
     def test_it_fades_to_nothing(self) -> None:
         """Regression for a condition worn down to nothing: the death it held back was
         never settled, and it must wait for the last condition that holds it."""
