@@ -10,13 +10,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { RitualSceneActionDetailPanel } from '../components/RitualSceneActionDetailPanel';
 import type { RitualWithSchema } from '../types';
+import { makeRitual } from '@/test/utils/ritualFixtures';
 
 vi.mock('@/magic/components/AnimaRitualEditDialog', () => ({
   AnimaRitualEditDialog: () => null,
 }));
 
 function ritual(viewerCanEdit: boolean): RitualWithSchema {
-  return {
+  return makeRitual({
     id: 2,
     name: 'My Anima Ritual',
     description: 'A personal recovery rite.',
@@ -25,8 +26,7 @@ function ritual(viewerCanEdit: boolean): RitualWithSchema {
     input_schema: null,
     author_account_id: 99,
     viewer_can_edit: viewerCanEdit,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } as any;
+  });
 }
 
 describe('RitualSceneActionDetailPanel', () => {

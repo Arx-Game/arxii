@@ -15,6 +15,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RitualPerformDialog } from '../components/RitualPerformDialog';
 import type { RitualWithSchema, PerformRitualResponse } from '../types';
 import * as queries from '@/rituals/queries';
+import { makeRitual } from '@/test/utils/ritualFixtures';
 
 // ---------------------------------------------------------------------------
 // Mock usePerformRitual
@@ -73,14 +74,13 @@ function createWrapper() {
   };
 }
 
-const baseRitual: RitualWithSchema = {
+const baseRitual: RitualWithSchema = makeRitual({
   id: 1,
   name: 'Soul Tether',
   description: 'Binds a soul to this plane.',
   narrative_prose: 'The sineater reaches across the veil, fingers trailing mist.',
   input_schema: null,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-} as any;
+});
 
 const ritualWithSchema: RitualWithSchema = {
   ...baseRitual,

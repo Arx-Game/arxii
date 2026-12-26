@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { Thread, ThreadHubSummary, CharacterResonance } from '../../types';
+import type { Thread } from '../../types';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -43,6 +43,11 @@ vi.mock('@/roster/queries', () => ({
 
 import * as magicQueries from '@/magic/queries';
 import { ThreadHubPage } from '../ThreadHubPage';
+import {
+  makeCharacterResonance,
+  makeThread,
+  makeThreadHubSummary,
+} from '@/test/utils/threadFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -61,63 +66,17 @@ function createWrapper() {
   };
 }
 
-const makeThread = (overrides: Partial<Thread> = {}): Thread => ({
-  id: 1,
-  owner: 100,
-  resonance: 1,
-  resonance_name: 'Bene',
-  resonances: [],
-  target_kind: 'TRAIT',
-  target_trait_id: null,
-  target_technique_id: null,
-  name: 'Thread Alpha',
-  display_name: overrides.name ?? 'Thread Alpha',
-  description: '',
-  level: 20,
-  developed_points: 40,
-  level_cap: 10,
-  anchor_cap: 20,
-  effective_cap: 10,
-  retired_at: null,
-  created_at: '2025-01-01T00:00:00Z',
-  updated_at: '2025-01-02T00:00:00Z',
-  ...overrides,
-});
-
-const makeSummary = (overrides: Partial<ThreadHubSummary> = {}): ThreadHubSummary => ({
-  balances: [],
-  ready_thread_ids: [],
-  near_xp_lock_thread_ids: [],
-  blocked_thread_ids: [],
-  weaving_eligibility: {},
-  weavable_traits: [],
-  weavable_techniques: [],
-  weavable_relationship_type_ids: [],
-  ...overrides,
-});
-
-const makeCharacterResonance = (
-  overrides: Partial<CharacterResonance> = {}
-): CharacterResonance => ({
-  id: 10,
-  character_sheet: 5,
-  resonance: 1,
-  resonance_name: 'Bene',
-  resonance_detail: {
-    id: 1,
-    name: 'Bene',
-    affinity: 1,
-    affinity_name: 'Celestial',
-    description: 'A celestial resonance.',
-    codex_entry_id: null,
-    color_hex: '#8C8C8C',
-  },
-  balance: 42,
-  lifetime_earned: 100,
-  claimed_at: '2025-01-01T00:00:00Z',
-  flavor_text: '',
-  ...overrides,
-});
+const cappedThread = (overrides: Partial<Thread> = {}): Thread =>
+  makeThread({
+    name: 'Thread Alpha',
+    display_name: overrides.name ?? 'Thread Alpha',
+    level: 20,
+    developed_points: 40,
+    level_cap: 10,
+    anchor_cap: 20,
+    effective_cap: 10,
+    ...overrides,
+  });
 
 type UseQueryReturn<T> = {
   data: T | undefined;
@@ -143,7 +102,7 @@ beforeEach(() => {
     >
   );
   vi.mocked(magicQueries.useThreadHubSummary).mockReturnValue(
-    makeQueryResult(makeSummary()) as ReturnType<typeof magicQueries.useThreadHubSummary>
+    makeQueryResult(makeThreadHubSummary()) as ReturnType<typeof magicQueries.useThreadHubSummary>
   );
   vi.mocked(magicQueries.useWeaveThread).mockReturnValue({
     mutate: vi.fn(),
@@ -187,7 +146,7 @@ describe('ThreadHubPage', () => {
   it('renders resonance balance cards when summary has balances', () => {
     vi.mocked(magicQueries.useThreadHubSummary).mockReturnValue(
       makeQueryResult(
-        makeSummary({
+        makeThreadHubSummary({
           balances: [{ resonance_id: 1, balance: 55, lifetime_earned: 120, flavor_text: '' }],
         })
       ) as ReturnType<typeof magicQueries.useThreadHubSummary>
@@ -210,13 +169,13 @@ describe('ThreadHubPage', () => {
         next: null,
         previous: null,
         results: [
-          makeThread({ id: 1, target_kind: 'TRAIT', name: 'Trait Thread' }),
-          makeThread({ id: 2, target_kind: 'TECHNIQUE', name: 'Tech Thread' }),
+          cappedThread({ id: 1, target_kind: 'TRAIT', name: 'Trait Thread' }),
+          cappedThread({ id: 2, target_kind: 'TECHNIQUE', name: 'Tech Thread' }),
         ],
       }) as ReturnType<typeof magicQueries.useThreads>
     );
     vi.mocked(magicQueries.useThreadHubSummary).mockReturnValue(
-      makeQueryResult(makeSummary()) as ReturnType<typeof magicQueries.useThreadHubSummary>
+      makeQueryResult(makeThreadHubSummary()) as ReturnType<typeof magicQueries.useThreadHubSummary>
     );
 
     render(<ThreadHubPage />, { wrapper: createWrapper() });
@@ -233,11 +192,11 @@ describe('ThreadHubPage', () => {
         count: 1,
         next: null,
         previous: null,
-        results: [makeThread({ id: 10 })],
+        results: [cappedThread({ id: 10 })],
       }) as ReturnType<typeof magicQueries.useThreads>
     );
     vi.mocked(magicQueries.useThreadHubSummary).mockReturnValue(
-      makeQueryResult(makeSummary({ ready_thread_ids: [10] })) as ReturnType<
+      makeQueryResult(makeThreadHubSummary({ ready_thread_ids: [10] })) as ReturnType<
         typeof magicQueries.useThreadHubSummary
       >
     );
@@ -252,12 +211,12 @@ describe('ThreadHubPage', () => {
         count: 1,
         next: null,
         previous: null,
-        results: [makeThread({ id: 11 })],
+        results: [cappedThread({ id: 11 })],
       }) as ReturnType<typeof magicQueries.useThreads>
     );
     vi.mocked(magicQueries.useThreadHubSummary).mockReturnValue(
       makeQueryResult(
-        makeSummary({
+        makeThreadHubSummary({
           near_xp_lock_thread_ids: [
             { thread_id: 11, boundary_level: 30, xp_cost: 10, dev_points_to_boundary: 5 },
           ],
@@ -275,11 +234,11 @@ describe('ThreadHubPage', () => {
         count: 1,
         next: null,
         previous: null,
-        results: [makeThread({ id: 12 })],
+        results: [cappedThread({ id: 12 })],
       }) as ReturnType<typeof magicQueries.useThreads>
     );
     vi.mocked(magicQueries.useThreadHubSummary).mockReturnValue(
-      makeQueryResult(makeSummary({ blocked_thread_ids: [12] })) as ReturnType<
+      makeQueryResult(makeThreadHubSummary({ blocked_thread_ids: [12] })) as ReturnType<
         typeof magicQueries.useThreadHubSummary
       >
     );
@@ -294,11 +253,11 @@ describe('ThreadHubPage', () => {
         count: 1,
         next: null,
         previous: null,
-        results: [makeThread({ id: 99 })],
+        results: [cappedThread({ id: 99 })],
       }) as ReturnType<typeof magicQueries.useThreads>
     );
     vi.mocked(magicQueries.useThreadHubSummary).mockReturnValue(
-      makeQueryResult(makeSummary()) as ReturnType<typeof magicQueries.useThreadHubSummary>
+      makeQueryResult(makeThreadHubSummary()) as ReturnType<typeof magicQueries.useThreadHubSummary>
     );
 
     render(<ThreadHubPage />, { wrapper: createWrapper() });

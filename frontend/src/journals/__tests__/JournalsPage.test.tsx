@@ -74,36 +74,7 @@ vi.mock('../queries', () => ({
 }));
 
 import { JournalsPage } from '../pages/JournalsPage';
-
-function entry(over: Partial<JournalEntrySummary> = {}): JournalEntrySummary {
-  return {
-    id: 1,
-    author: 10,
-    author_name: 'Ilsavet du Verane',
-    title: 'On the matter of the harbor tolls',
-    body: 'The tolls are the harbour and the harbour is the city.',
-    kind: 'entry',
-    is_public: true,
-    response_type: null,
-    parent: null,
-    created_at: '2026-09-17T10:00:00Z',
-    edited_at: null,
-    tags: [],
-    response_count: 0,
-    posthumous_override: 'inherit',
-    revealed_at: null,
-    is_posthumous: false,
-    about: 20,
-    about_persona: 20,
-    about_name: 'Corvin Ashe',
-    author_persona_id: 99,
-    ic_timestamp: null,
-    ic_timestamp_display: null,
-    can_retort: false,
-    is_own: false,
-    ...over,
-  };
-}
+import { makeJournalEntry } from '@/test/utils/journalFixtures';
 
 /** The stream as the reader's FIRST request sees it: a mark from a previous visit. */
 function page(results: JournalEntrySummary[]): PaginatedJournalEntries {
@@ -135,7 +106,9 @@ describe('JournalsPage (#3941)', () => {
     // every re-render, which defeats WriterBody's `useMemo`/`useEffect` dependency
     // checks (the "About" pills are remembered via a `[fresh]` effect dependency) and
     // free-runs a render loop instead of settling.
-    const defaultData = page([entry()]);
+    const defaultData = page([
+      makeJournalEntry({ about: 20, about_persona: 20, about_name: 'Corvin Ashe' }),
+    ]);
     const reverseCountData = { ...page([]), count: 1 };
     useJournalEntriesMock.mockImplementation((filters: JournalEntryListFilters = {}) => {
       if (filters.page_size === 1) {
@@ -144,7 +117,16 @@ describe('JournalsPage (#3941)', () => {
       return { data: defaultData, isLoading: false, isSuccess: true };
     });
     useMyJournalEntriesMock.mockReturnValue({
-      data: page([entry({ id: 7, title: 'A private page', is_own: true })]),
+      data: page([
+        makeJournalEntry({
+          about: 20,
+          about_persona: 20,
+          about_name: 'Corvin Ashe',
+          id: 7,
+          title: 'A private page',
+          is_own: true,
+        }),
+      ]),
       isLoading: false,
       isSuccess: true,
     });
