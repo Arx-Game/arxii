@@ -178,8 +178,8 @@ class AmbiguousDebtorError(LookupError):
         super().__init__(f"Authority-org resolution matched {count} organizations")
         self.count = count
         self.user_message = (
-            "You keep the books for more than one house. "
-            "The representative needs to know which house this is for."
+            "The representative needs to know whose books this lands on — "
+            "you keep the books for more than one house."
             if count
             else "You don't hold the spending authority for any house's books."
         )
@@ -419,12 +419,15 @@ def raise_court_grant(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     if not succeeded:
         return EffectResult(
             kind=OfferKind.COURT_GRANT.value,
-            message="Your master refuses. This is not the time to ask for more.",
+            message="Your master is unmoved — this is not the time to ask for more.",
             payload={"offer_pk": offer.pk, "ceiling": ceiling},
         )
 
     raised = raise_court_pact_grant(pact=pact, new_cap=ceiling)
-    message = f"Your master grants you greater strength. Your cap is now {raised.granted_pull_cap}."
+    message = (
+        "Your master grants you greater strength — your cap now stands at "
+        f"{raised.granted_pull_cap}."
+    )
     return EffectResult(
         kind=OfferKind.COURT_GRANT.value,
         object_pk=raised.pk,
@@ -467,7 +470,7 @@ def run_collection(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     except ValidationError:
         return EffectResult(
             kind=OfferKind.COLLECTION.value,
-            message="The strongboxes hold nothing worth sending a collector for.",
+            message="The strongboxes hold nothing worth a collector's boots.",
             payload={"offer_pk": offer.pk, "organization_pk": organization.pk},
         )
     result = dispatch.collection
@@ -532,13 +535,15 @@ def run_improvement(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     character = persona.character_sheet.character
     result = improve_org_domain(organization=organization, character=character)
     if result.gross_raised:
-        message = "The investment works. Income is up, and the clerks are keeping careful count."
+        message = (
+            "The investment takes; the income lines run richer, and the clerks mind their sums."
+        )
     elif result.graft_cracked:
         message = (
-            "You found no new coin, but the crackdown worked. Less money goes missing this season."
+            "No new coin found, but the crackdown bites; less leaks from the books this season."
         )
     else:
-        message = "Your work on the ledgers comes to nothing this time."
+        message = "The ledgers resist; nothing comes of the effort this time."
     return EffectResult(
         kind=OfferKind.IMPROVEMENT.value,
         object_label=f"Domain investment for {organization.name}",
@@ -1132,7 +1137,7 @@ def _run_course_session(  # noqa: PLR0913 - one session's inputs, all already re
 
     outcome = check_result.outcome_name
     if applied == 0:
-        said = f"{outcome}. You learn nothing this session. You spent {course.session_ap_cost} AP."
+        said = f"{outcome}. You learn nothing this session; {course.session_ap_cost} AP spent."
     elif new_value > old_value:
         said = f"{outcome}. {skill.name} rises from {old_value} to {new_value}."
     else:
@@ -1216,7 +1221,7 @@ def run_styling_offer(offer: NPCServiceOffer, persona: Persona) -> EffectResult:
     except DjangoValidationError:
         return EffectResult(
             kind=OfferKind.STYLING.value,
-            message=f"You can't afford it. The price is {details.price_coppers} coppers.",
+            message=f"You can't afford it — {details.price_coppers} coppers.",
             payload={"offer_pk": offer.pk},
         )
 
@@ -1294,7 +1299,7 @@ def run_profile_recording_offer(offer: NPCServiceOffer, persona: Persona) -> Eff
     except DjangoValidationError:
         return EffectResult(
             kind=OfferKind.PROFILE_RECORDING.value,
-            message=f"You can't afford it. The price is {details.price_coppers} coppers.",
+            message=f"You can't afford it — {details.price_coppers} coppers.",
             payload={"offer_pk": offer.pk},
         )
 

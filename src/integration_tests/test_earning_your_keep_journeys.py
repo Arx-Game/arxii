@@ -540,7 +540,7 @@ class ClaimingRewards(JourneyCase):
             self.telnet(self.hobb, f"nominate journal={private.pk}"),
         )
         self.assertIn(
-            "The game could not tell who wrote this.",
+            "Could not determine the author of this content.",
             self.telnet(self.hobb, "nominate journal=99999"),
         )
 
@@ -581,7 +581,7 @@ class ClaimingRewards(JourneyCase):
         )
         self.assertIn(f"[{target.pk}] slot 1: Hobb (open)", self.telnet(self.ysmay, "rscene"))
         self.assertIn(
-            "You have no recorded roleplay with that character.",
+            "No shared RP evidence found for this claim.",
             self.telnet(self.ysmay, f"rscene claim {target.pk}"),
         )
 

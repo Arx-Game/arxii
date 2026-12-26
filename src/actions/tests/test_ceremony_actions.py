@@ -105,8 +105,7 @@ class CeremonyActionJourneyTests(TestCase):
         )
         self.assertFalse(by_mask.success)
         self.assertEqual(
-            by_mask.message,
-            "Heron Mask is still alive, so you can't hold a rite of passing for them.",
+            by_mask.message, "Heron Mask still lives; the rite of passing is not theirs."
         )
 
         by_name = self._open_funeral()

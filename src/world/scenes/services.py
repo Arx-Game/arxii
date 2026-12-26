@@ -352,7 +352,7 @@ class GuiseProfileError(ValueError):
     the sheet's ``true_profile``, edited through the sheet — never as a guise).
     """
 
-    user_message = "You can't give your true face a cover bio. Edit your real sheet instead."
+    user_message = "You can't give your true face a cover bio — edit your real sheet instead."
 
 
 def set_persona_profile(

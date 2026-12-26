@@ -28,7 +28,7 @@ _CONSENT_BLOCKED = (
     "They have not opened themselves to being antagonised. "
     "You can clear the accused's name, but not wield the authorship against them."
 )
-_NOT_HUB = "A denunciation needs an audience. Do it at a social hub."
+_NOT_HUB = "A denunciation needs an audience — do it at a social hub."
 
 
 class DenounceError(Exception):

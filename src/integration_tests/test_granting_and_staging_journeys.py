@@ -292,7 +292,7 @@ class AwardingADistinction(JourneyCase):
 
         # XP is the character's to pay: a character with none is refused.
         self.assertIn(
-            "You need 10 XP and have 0.",
+            "Need 10 XP, have 0.",
             self.telnet(self.marrow, "gm grant distinction Hobb=silver-tongue"),
         )
         self.assertIsNone(self.held(self.hobb, self.silver_tongue))
@@ -401,8 +401,7 @@ class AwardingADistinction(JourneyCase):
         # Hobb has no XP: approval is refused and his request keeps waiting.
         waiting = SheetUpdateRequest.objects.get(pk=asked(self.hobb))
         self.assertIn(
-            "You need 10 XP and have 0.",
-            self.telnet(self.marrow, f"sheet/request approve {waiting.pk}"),
+            "Need 10 XP, have 0.", self.telnet(self.marrow, f"sheet/request approve {waiting.pk}")
         )
         waiting.refresh_from_db()
         self.assertEqual(waiting.status, SheetUpdateRequestStatus.PENDING)

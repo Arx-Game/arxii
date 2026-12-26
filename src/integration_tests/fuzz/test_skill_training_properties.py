@@ -263,7 +263,7 @@ class WhereDevelopmentStops(HypothesisTestCase):
         if lost:
             assert row.description.endswith(result.plateau_message)
             capped = cap is not None and reached >= cap
-            assert (f"is at threshold {reached + 1}." in result.plateau_message) == (not capped)
+            assert (f"is at threshold {reached + 1}" in result.plateau_message) == (not capped)
 
     @settings(max_examples=30)
     @given(

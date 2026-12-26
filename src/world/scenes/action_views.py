@@ -771,9 +771,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 status=status.HTTP_200_OK,
             )
         except DjangoValidationError as exc:
-            messages = (
-                exc.messages if hasattr(exc, "messages") else ["The action could not be created."]
-            )
+            messages = exc.messages if hasattr(exc, "messages") else ["Unable to create action."]
             return Response(
                 {"detail": messages},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -1088,11 +1086,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 **cast_kwargs,
             )
         except DjangoValidationError as exc:
-            messages = (
-                exc.messages
-                if hasattr(exc, "messages")
-                else ["That cast could not be carried out."]
-            )
+            messages = exc.messages if hasattr(exc, "messages") else ["Unable to process cast."]
             return Response(
                 {"detail": messages},
                 status=status.HTTP_400_BAD_REQUEST,

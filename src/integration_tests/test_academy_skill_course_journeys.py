@@ -394,7 +394,7 @@ class SessionsOfACourse(_AcademyCourseCase):
         told = self.take_course("failure")
 
         self.assertIn(
-            f"Failure. You learn nothing this session. You spent {SESSION_AP} AP. "
+            f"Failure. You learn nothing this session; {SESSION_AP} AP spent. "
             f"The course has 30 of {TOTAL} left.",
             told,
         )
@@ -454,7 +454,7 @@ class SessionsOfACourse(_AcademyCourseCase):
         advance_game_week()
         told = self.take_course("botch")
         self.assertIn(
-            f"Botch. You learn nothing this session. You spent {SESSION_AP} AP. "
+            f"Botch. You learn nothing this session; {SESSION_AP} AP spent. "
             f"The course has 30 of {TOTAL} left.",
             told,
         )
@@ -505,7 +505,7 @@ class SessionsOfACourse(_AcademyCourseCase):
         TrainingOutcomeAward.objects.filter(outcome_tier=self.outcomes["success"]).delete()
         advance_game_week()
         told = self.take_course("success")
-        self.assertIn(f"Success. You learn nothing this session. You spent {SESSION_AP} AP.", told)
+        self.assertIn(f"Success. You learn nothing this session; {SESSION_AP} AP spent.", told)
         self.assertEqual(self.ap(), STARTING_AP - 2 * SESSION_AP)
         self.assertEqual(self.open_enrollment().development_remaining, 30)
         self.assertEqual(self.occult_rating(), 11)

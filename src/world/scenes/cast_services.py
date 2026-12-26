@@ -1147,7 +1147,10 @@ def _route_filtered_group_cast(  # noqa: PLR0913
     if is_technique_hostile(technique):
         # TODO(#1321 follow-up): multi-target hostile FILTERED_GROUP needs
         # per-target combat seeds; not yet supported.
-        msg = "You can't cast a hostile technique on several chosen targets outside a fight."
+        msg = (
+            "Multi-target hostile FILTERED_GROUP casts are not yet supported standalone; "
+            "use combat targeting instead."
+        )
         raise InvalidCastTarget(msg)
     return _route_immediate_cast(
         scene=scene,

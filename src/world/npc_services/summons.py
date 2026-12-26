@@ -216,7 +216,7 @@ def _risk_prompt_message(exc) -> str:  # type: ignore[no-untyped-def]
     if exc.stake_summaries:
         lines.append("Stakes:")
         lines.extend(f"  - {s}" for s in exc.stake_summaries)
-    lines.append("To accept the risk, type 'hire accept <summons-id> confirm'.")
+    lines.append("Re-run with 'hire accept <summons-id> confirm' to acknowledge.")
     return "\n".join(lines)
 
 

@@ -587,7 +587,7 @@ def skill_cap_message(name: str, stored_cap: int) -> str:
     """Message shown when development stops at the band's skill cap (#4585)."""
     return (
         f"{name} is at {stored_cap}, the cap for your current "
-        "level band. Training keeps it there but can't raise it."
+        "level band. Development maintains it but cannot raise it further."
     )
 
 
@@ -599,8 +599,8 @@ def _boundary_message(skill: Skill, next_rating: int) -> str:
 def boundary_message(name: str, next_rating: int) -> str:
     """The XP-boundary plateau message for a skill named ``name`` (#2115, #5010)."""
     return (
-        f"{name} is at threshold {next_rating}. Training keeps it there and "
-        "can't raise it until you unlock the breakthrough."
+        f"{name} is at threshold {next_rating} — training maintains, "
+        "does not advance until the breakthrough is unlocked."
     )
 
 
@@ -763,7 +763,7 @@ def purchase_skill_breakthrough(character: ObjectDB, skill: Skill) -> tuple[bool
     except TraitRatingUnlock.DoesNotExist:
         return (
             False,
-            f"No breakthrough authored for {skill.name} at this level. Contact staff.",
+            f"No breakthrough authored for {skill.name} at this level — contact staff.",
         )
 
     xp_cost = unlock.get_xp_cost_for_character(character)
@@ -794,7 +794,7 @@ def purchase_skill_breakthrough(character: ObjectDB, skill: Skill) -> tuple[bool
 
     return (
         True,
-        f"Breakthrough! {skill.name} rises to {target_rating}. Training resumes.",
+        f"Breakthrough! {skill.name} rises to {target_rating} — training resumes.",
     )
 
 

@@ -128,7 +128,7 @@ _ERR_NOT_PARTICIPANT = "You are not part of that mission."
 _ERR_NOT_ACTIVE = "That mission is no longer in progress."
 _ERR_NOT_CONTRACT_HOLDER = "Only the mission's contract holder can abandon it."
 _ERR_OPTION_NOT_LIVE = (
-    "That option isn't available to you here. It may have moved on, or "
+    "That option isn't available to you here — it may have moved on, or "
     "you may need to be somewhere else."
 )
 _ERR_GROUP_DECISION = (
@@ -139,7 +139,7 @@ _ERR_NO_ROLL_TO_INVOKE = "That option rolls no check, so there is nothing to cal
 _ERR_PAUSED_FOR_ENCOUNTER = "A fight is in progress; the scenario continues when it ends."
 _ERR_PAUSED_FOR_DISCONNECT = "This mission is paused because someone in the party left the game."
 _ERR_RUN_NOT_TERMINAL = (
-    "This mission hasn't ended yet. You can only tell the tale of a completed or abandoned run."
+    "This mission hasn't ended yet — you can only tell the tale of a completed or abandoned run."
 )
 _ERR_TALE_TOO_LONG = "Your tale is too long. Keep it under 5,000 characters."
 _ERR_TALE_EMPTY = "Your tale cannot be empty."

@@ -163,7 +163,7 @@ class AccusingTheGreyFoxTests(ApiClientMixin, APITestCase):
         self._wear(self.alice_face)
         self.assertEqual(
             self._frame(self.fox).message,
-            "They really did commit that crime, so you can't frame them for it.",
+            "They actually did it — that's not a frame, that's evidence.",
         )
 
         framed = self._frame(self.alice_face)
@@ -180,5 +180,5 @@ class AccusingTheGreyFoxTests(ApiClientMixin, APITestCase):
         record_persona_discovery(self.fox, self.alice_face, self.bob_sheet)
         self.assertEqual(
             self._frame(self.alice_face).message,
-            "They really did commit that crime, so you can't frame them for it.",
+            "They actually did it — that's not a frame, that's evidence.",
         )
