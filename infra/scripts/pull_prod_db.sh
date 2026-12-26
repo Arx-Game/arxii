@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# pull_prod_db.sh — dev/operator-side convenience: fetch the LATEST prod DB
-# dump (via the read-only `dev_reader` Object Storage key, §4.9 /
+# pull_prod_db.sh — dev/operator-side convenience: fetch the latest DAILY prod
+# DB dump (db/, the first of each day; via the read-only `dev_reader` Object Storage key, §4.9 /
 # infra/README.md "Pull prod data down") and restore it into the LOCAL dev
 # Postgres (DATABASE_URL from src/.env). OVERWRITES local data; never
 # touches prod (the dev_reader key is read-only by construction — it cannot
@@ -196,14 +196,14 @@ assert_local_target() {
 }
 assert_local_target "${DB_HOST}"
 
-log "!!! OVERWRITING local dev DB '${DB_NAME}' on ${DB_HOST}:${DB_PORT} with the latest prod dump !!!"
+log "!!! OVERWRITING local dev DB '${DB_NAME}' on ${DB_HOST}:${DB_PORT} with the latest daily prod dump !!!"
 
 tmp="$(mktemp -d)"
 cleanup() { rm -rf "${tmp}"; }
 trap cleanup EXIT
 
 # Latest dump under db/, by the timestamp EMBEDDED IN THE NAME, not list
-# order (same technique restore.sh uses: arxii-<UTC compact ts>.sql.gz sorts
+# order (arxii-<UTC compact ts>.sql.gz sorts
 # lexicographically == chronologically, so a plain `sort | tail -1` over
 # the object names is correct — s3 ls's own listing order is not a
 # reliable proxy for "latest").

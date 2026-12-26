@@ -395,7 +395,7 @@ verify-regeneration tag="":
 
 # --- Prod data pull ------------------------------------------------------------
 
-# Fetch the LATEST prod DB dump (via the read-only `dev_reader` Object
+# Fetch the latest daily prod DB dump (via the read-only `dev_reader` Object
 # Storage key) and OVERWRITE the local dev DB with it (drop/recreate, then
 # migrate) — see infra/README.md "Pull prod data down" for the one-time
 # ARXII_DEV_READER_*/ARXII_BACKUPS_* config in src/.env. Explicit

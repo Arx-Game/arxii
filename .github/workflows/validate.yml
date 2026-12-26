@@ -64,6 +64,10 @@ jobs:
               echo "== skip $root (no .tf yet) =="
             fi
           done
+      # Plans with a mocked provider, so no credential: which prefixes expire.
+      - name: tofu test (backup retention rules)
+        working-directory: infra/terraform/modules/object_storage
+        run: tofu init -backend=false -input=false && tofu test
 
   ansible:
     runs-on: ubuntu-latest

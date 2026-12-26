@@ -17,24 +17,34 @@ export PGPASSWORD="${POSTGRES_PASSWORD}"
 
 pg_dump -U "{{ backups_db_user }}" -h 127.0.0.1 "{{ backups_db }}" | gzip -9 > "$dump"
 
+# #2236: the first dump of a UTC day goes to db/, a later one to recent/, so db/
+# keeps one dump a day however often this runs. If the bucket cannot be listed
+# the dump goes to db/, where it is kept longer: one daily too many loses nothing.
+if ! prefix="$(timeout 5m /usr/local/sbin/arxii-backup-retention place --file "arxii-${ts}.sql.gz" \
+    --endpoint "{{ backups_s3_endpoint }}" --region "{{ backups_region }}" --bucket "{{ backups_bucket }}" \
+    --access-key-env BACKUP_WRITER_ACCESS_KEY --secret-key-env BACKUP_WRITER_SECRET_KEY)"; then
+  echo "arxii-backup: could not list the bucket; keeping this dump under db/" >&2
+  prefix="db/"
+fi
+
 AWS_ACCESS_KEY_ID="${BACKUP_WRITER_ACCESS_KEY}" \
 AWS_SECRET_ACCESS_KEY="${BACKUP_WRITER_SECRET_KEY}" \
 aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "{{ backups_s3_endpoint }}" --region "{{ backups_region }}" \
-    s3 cp "$dump" "s3://{{ backups_bucket }}/db/arxii-${ts}.sql.gz"
+    s3 cp "$dump" "s3://{{ backups_bucket }}/${prefix}arxii-${ts}.sql.gz"
 
 # Keep only the newest local copy (the offsite job consumes it). Nothing here
 # prunes the bucket: its lifecycle rules do (#3152, Terraform).
 ls -1t "{{ backups_staging }}"/arxii-*.sql.gz | tail -n +2 | xargs -r rm -f
 ln -sf "$dump" "{{ backups_staging }}/latest.sql.gz"
 
-# #3152: tonight's dump is uploaded; record that before anything else runs.
+# #3152: this dump is uploaded; record that before anything else runs.
 touch "{{ backups_stamp_dir }}/backup-ok"
 
 # #3152: keep the first dump of each week and month (weekly/, monthly/), then
 # check the newest dump is fresh and kept. The planner only ever adds objects.
 # Its failure must not look like a failed dump, so it does not fail this unit:
 # it leaves its own stamp stale, and the heartbeat alerts on that by name
-# within 36 hours (the expiry rules give 14 days). `timeout` stops a hung aws
+# within {{ offbox_backup_stamp_max_age_hours | default(9) }} hours (the expiry rules give 14 days). `timeout` stops a hung aws
 # call from holding the oneshot unit, and the offsite job queued behind it.
 if timeout 3h /usr/local/sbin/arxii-backup-retention sync \
     --endpoint "{{ backups_s3_endpoint }}" --region "{{ backups_region }}" \

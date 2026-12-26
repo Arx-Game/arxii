@@ -207,7 +207,7 @@ main() {
     log "  1. tofu -chdir='${TF_DIR}' init  (S3 backend from TF_STATE_*, Linode-compatible flags)"
     log "  2. tofu -chdir='${TF_DIR}' apply -auto-approve   (APPLY-ONLY)"
     log "  3. one 'tofu output -json' read; jq-parse ip/fqdns/buckets/endpoints/ports/keys into shell vars"
-    log "  3b. r2_backup_lifecycle.sh: read the R2 bucket's lifecycle rules; apply infra/r2/backup-lifecycle.json only if backup_retention_r2_enabled"
+    log "  3b. r2_backup_lifecycle.sh: set the R2 bucket's lifecycle rules from infra/r2/backup-lifecycle.json: recent/ always, db/ and weekly/ only if backup_retention_r2_enabled"
     log "  4. wait for SSH (port 22) on the new host, up to ${SSH_WAIT_TIMEOUT_S}s"
     log "  5. probe ssh as arxadmin, else root -> resolved ansible_user"
     log "  6. generate ${INVENTORY} (0600)"
@@ -293,9 +293,10 @@ main() {
   # now rather than let it linger in memory for the rest of the run.
   TF_OUTPUT_JSON=""
 
-  # #3152: R2 backup retention. Always reads (and logs) the bucket's rules, which
-  # proves early that CLOUDFLARE_API_TOKEN can; replaces them with the checked-in
-  # file only when backup_retention_r2_enabled is true in infra/terraform/prod.
+  # #3152: R2 backup retention. Sets the checked-in rules: the one for recent/
+  # always (#2236), the ones for db/ and weekly/ only when
+  # backup_retention_r2_enabled is true in infra/terraform/prod. While that is
+  # false, a refusal by Cloudflare is a warning and the deploy goes on.
   log "R2 backup retention rules (#3152)…"
   bash "${SCRIPT_DIR}/r2_backup_lifecycle.sh" "${r2_retention_enabled}" \
     "${cloudflare_account_id}" "${r2_offsite_bucket}"
