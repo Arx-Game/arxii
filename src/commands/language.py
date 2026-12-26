@@ -13,10 +13,10 @@ from commands.syntax.forms import Form
 
 
 class CmdSpeak(ArxCommand):
-    """Choose the language you speak by default.
+    """Switch your sticky spoken language.
 
-    'speak <language>' makes you speak that language from now on. You must already know it.
-    'speak' by itself returns you to the universal tongue.
+    Bare `speak` resets to the universal tongue. `speak <language>` speaks that language by
+    default from now on; you must already know it.
     """
 
     key = "speak"
@@ -29,10 +29,10 @@ class CmdSpeak(ArxCommand):
 
 
 class CmdTrainLanguage(ArxCommand):
-    """Spend one session this week studying a language.
+    """Invest a weekly session studying a language.
 
-    You learn more with a fluent teacher in the same room than on your own. You get one session
-    for each language each game week.
+    A co-located, FLUENT teacher yields a bigger session than self-study.
+    Only one session per language per game week.
     """
 
     key = "train language"

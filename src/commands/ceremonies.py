@@ -22,12 +22,12 @@ from commands.syntax.forms import Form
 
 
 class CmdCeremony(ArxCommand):
-    """Conduct a ceremony, a formal rite that opens and closes a freeform roleplay scene.
+    """Conduct a ceremony, a rite bookending freeform RP.
 
-    The rite is performed in the name of the being you publicly worship, unless you name another
-    with '=<being>'. For a coronation, the text after '=' is the title being given. You can type
-    'ceremony funeral' with a space. A wedding is complete only when both spouses accept the
-    officiant's prompt with 'accept'.
+    The rite is performed in the name of your public worship unless ``=<being>``
+    names another (coronation's ``=`` instead names the title being solemnized).
+    Space form (``ceremony funeral …``) works too. A wedding does not complete
+    until both spouses accept the officiant's prompt (see ``accept``/``decline``).
     """
 
     key = "ceremony"

@@ -15,10 +15,11 @@ from commands.syntax.forms import Form
 
 
 class CmdLook(ArxCommand):
-    """Look at a place, a character or an item.
+    """Examine a location, character, or item.
 
-    To examine an item someone is wearing, type 'look <owner>'s <item>' or 'look <item> on
-    <owner>'. To examine an item inside an open container, type 'look <item> in <container>'.
+    Looking at a character, an item or a part of a room is one look. ``look <owner>'s <item>``
+    and ``look <item> on <owner>`` examine an item worn on someone, and ``look <item> in
+    <container>`` one inside an open container.
     """
 
     key = "look"

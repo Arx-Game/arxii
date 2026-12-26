@@ -14,11 +14,11 @@ from commands.syntax.forms import Form
 
 
 class CmdCarry(ArxCommand):
-    """Pick up and carry someone who is unconscious or dead.
+    """Pick up and carry an unconscious character.
 
-    They must be in the same room as you. A player character must have allowed Body Handling in
-    their consent settings. While you carry someone, they come with you when you move. To put
-    them down, type 'carry release'.
+    The target must be here and out cold (or dead). Player characters must
+    have consented to body handling. While you carry them, they come with
+    you when you move; use ``carry release`` to put them down.
     """
 
     key = "carry"

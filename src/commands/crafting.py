@@ -20,11 +20,12 @@ from commands.syntax.forms import Form
 
 
 class CmdCraft(ArxCommand):
-    """Add a facet or style to an item you are holding, or remove a facet.
+    """Attach a facet or style to an item you're holding, or detach a facet.
 
-    'craft create' makes a new item from a template. You can give it 'name=' and 'description=',
-    and both may contain spaces and commas. 'for=' marks who the item is made for. 'from=' works
-    an item you are holding into the new one.
+    ``craft create`` makes a new piece from a template. Its name and description are typed
+    ``name=`` and ``description=`` and run to the next ``name=`` word, so they may hold spaces
+    and commas; ``for=`` marks the piece as made for someone, ``from=`` works an item you hold
+    into it.
     """
 
     key = "craft"

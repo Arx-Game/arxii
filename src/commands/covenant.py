@@ -32,10 +32,10 @@ from commands.syntax.forms import Form
 class CmdCovenant(ArxCommand):
     """Manage your covenant membership.
 
-    To see your memberships, type 'covenant' by itself. If you belong to more than one covenant,
-    say which one you mean. Type its name after 'engage', 'disengage', 'leave' or 'standdown'.
-    End 'kick', 'rank', 'transfer', 'deposit' and 'withdraw' with 'in <covenant>'. For
-    'request-gm', put the name before an equals sign.
+    Bare ``covenant`` shows your current memberships. Name the covenant when you belong to
+    more than one: ``engage``, ``disengage``, ``leave`` and ``standdown`` take its name, and
+    ``kick``, ``rank``, ``transfer``, ``deposit`` and ``withdraw`` end with ``in <covenant>``.
+    ``request-gm`` takes the covenant before an equals sign.
     """
 
     key = "covenant"

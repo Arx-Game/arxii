@@ -158,8 +158,8 @@ class _ScenePrefixed(ArxCommand):
 class CmdSay(_ScenePrefixed):
     """Speak aloud to the room.
 
-    To say one line in another language, start it with the language in parentheses, such as
-    '(tongue)'. To direct a line to people, start it with their names, as in '@Nyx,@Bob'.
+    A leading ``(tongue)`` says just this line in that language; a leading ``@Nyx,@Bob`` directs
+    the line to them.
     """
 
     key = "say"
@@ -186,8 +186,9 @@ class CmdSay(_ScenePrefixed):
 class CmdOOC(ArxCommand):
     """Speak out of character to the room.
 
-    Everyone here sees "<OOC> Name says: <message>". Use it for anything that is not your
-    character talking, such as a hello, a question about the scene or a call for a GM.
+    Everyone here sees "<OOC> Name says: <message>": for anything that is
+    not your character talking, like a hello, a question about the scene or
+    a call for a GM.
     """
 
     key = "ooc"
@@ -411,25 +412,26 @@ class CmdTabletalk(_ScenePrefixed):
 
 
 class CmdPose(_ScenePrefixed):
-    """Pose an action to the room. Your name starts the line.
+    """Pose an action to the room; the actor's name opens the line (#3858).
 
-    'emote' is another name for 'pose'. To write a line without your name in front, use 'emit'.
+    Traditional MUSH convention: ``emote`` is an alias for pose (name-prefixed).
+    Use ``emit`` for raw text with no automatic name prefix.
 
-    'pose/reflect <deed or resonance>:<choice>=<text>' poses your text and records that it
-    reflects on something. It can be a deed, by the number 'reflect' lists. It can be the
-    resonance that unsettles you, by its name, which you embrace or disown. It can be the Mire
-    you carry for a Sinner, typed 'mire:' and their name, which you absolve, condemn or succumb
-    to. The room sees only the pose.
+    ``pose/reflect <deed or resonance>:<choice>=<text>`` poses ``<text>`` and records that it
+    reflects on a deed (the number ``reflect`` lists), on the resonance unsettling you (its
+    name), embracing or disowning it, or on the Mire you carry for a Sinner (``mire:`` and their
+    name), absolving, condemning or succumbing to it. The room sees only the pose.
 
-    'pose/entreat <sineater>:<units>=<text>' poses your text and asks your Sineater to take on
-    that many units of your sins. 'pose/sineat <sinner>:<units>=<text>' answers a Sinner whose
-    plea is waiting. You take on that many of the units offered and roll for it. 'sineater
-    pleas' lists the pleas. A pose can carry only one of these, and the room sees only the pose.
+    ``pose/entreat <sineater>:<units>=<text>`` poses ``<text>`` and asks your Sineater to take
+    on that many units of your sins. ``pose/sineat <sinner>:<units>=<text>`` poses ``<text>``
+    and performs Sineating for the Sinner whose plea waits (``sineater pleas``), taking on that
+    many of the units offered, and rolls for it. A pose carries one of these, and the room sees
+    only the pose.
 
-    'pose/reach <resonance>=<text>' names a resonance for your pose, even one you do not have.
-    When someone endorses the pose, they confirm that resonance. If you add ':<act number>', the
-    pose marks that act from your 'acts' list instead, and the resonance grows at once.
-    'pose/reach' cannot be combined with another switch.
+    ``pose/reach <resonance>=<text>`` poses ``<text>`` and names the resonance the pose reaches
+    for, one you hold or not. When someone endorses the pose, that is the resonance they
+    confirm. With ``:<act number>`` it marks that act from your ``acts`` list instead: the
+    resonance grows at once. It stands alone: it combines with no other switch.
     """
 
     key = "pose"
@@ -448,7 +450,10 @@ class CmdPose(_ScenePrefixed):
 
 
 class CmdMutter(ArxCommand):
-    """Mutter to the listeners you name. The rest of the room catches only a fragment."""
+    """Mutter to specific listeners; the room catches a fragment (#905).
+
+    ``mutter <name>[,<name>...]=<text>``
+    """
 
     key = "mutter"
     locks = _CMD_ALL_LOCK
@@ -479,12 +484,14 @@ class CmdPemit(ArxCommand):
 
 
 class CmdEmit(_ScenePrefixed):
-    """Add a line of text to the room without your name in front.
+    """Emit raw text to the room (no character name prepended).
 
-    The game still records who wrote it.
+    Classic MUSH emit: the text appears as-is. The interaction metadata
+    still records who wrote it, but the content has no automatic prefix.
 
-    A GM can add 'prompt=<id>' to mark the line as the narration that answers a GM prompt. 'gm
-    prompts' lists the prompts.
+    ``prompt=<id>`` (#4101) links the delivered line to the named GM prompt
+    (``gm prompts``) as the narration that covers it -- see
+    ``world.gm.prompt_services`` for the linking/closing rules.
     """
 
     key = "emit"

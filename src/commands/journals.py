@@ -24,23 +24,21 @@ _ENTRY_CLAUSES = "[title=<title>] [body=<body>] [tags=<tags>] [about=<about>]"
 
 
 class CmdJournal(ArxCommand):
-    """Write journal entries and respond to them.
+    """Write and respond to journal entries.
 
-    'journal' by itself lists your recent entries. 'journal write' writes a private entry, and
-    'journal/public write' writes a public one.
+    `journal` lists your recent entries. `journal write` and `journal/public write` write an
+    entry (entries are private unless you give the `/public` switch). `journal/reflect`
+    writes an entry like `write` and records that it reflects on a deed (the number
+    `reflect` lists), on the resonance unsettling you (its name), embracing or disowning it,
+    or on the Mire you carry for a Sinner (`mire:` and their name), absolving, condemning or
+    succumbing to it. Only you see the reflection.
 
-    'journal/reflect' writes an entry that reflects on something. It can be a deed, by the
-    number 'reflect' lists. It can be the resonance that unsettles you, by its name, which you
-    embrace or disown. It can be the Mire you carry for a Sinner, typed 'mire:' and their name,
-    which you absolve, condemn or succumb to. Only you see the reflection.
-
-    The values of 'title=', 'body=' and 'tags=' run up to the next such word. 'about=' names the
-    character an entry is about, and 'journal/noabout edit' clears it.
-
-    'disposition' decides what happens to your private entries after your character dies.
-    'journal disposition <reveal|seal>' sets the choice for all of them, and 'journal
-    disposition <entry>=<inherit|reveal|seal>' sets it for one entry. 'consent' sets who may
-    Retort or Condemn your entries: 'rivals', which is the default, or 'anyone'.
+    `title=`, `body=` and `tags=` are free text: their values run to the next clause word.
+    `about=` names the character an entry is about (#3941); `/noabout` on `edit` clears
+    it. `disposition` controls what happens to your private entries after death (#3287):
+    `journal disposition <reveal|seal>` sets your character's overall default, and
+    `journal disposition <entry>=<inherit|reveal|seal>` overrides a single entry. `consent`
+    sets who may Retort or Condemn your entries (ADR-0307): `rivals` (default) or `anyone`.
     """
 
     key = "journal"

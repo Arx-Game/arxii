@@ -36,7 +36,7 @@ class CmdBoard(ArxCommand):
 class CmdBoardPost(ArxCommand):
     """Pin a notice to the board in your current room.
 
-    Type the title after 'board post' and the text of the notice after 'body='.
+    The title is what follows ``board post``, and ``body=`` carries the notice itself.
     """
 
     key = "board post"

@@ -75,12 +75,13 @@ def goal_help() -> str:
     like, struggle = LIKE_ENTRY_NAMES, STRUGGLE_ENTRY_NAMES
     return f"""Set character goals and log progress toward them.
 
-    To name a goal, use its number as the list shows it, as in 'goal set 2 points=5'.
-    'goal add', 'goal set' and 'goal drop' change one goal and leave the rest alone. The game
-    checks that the points fit within your total and within the most one goal may hold. You
-    can change your goals as often as you like. A goal is private until you make it a rumor
-    or well known. To write {like.typed_plural} and {struggle.typed_plural}, use the
-    '{like.typed_word}' and '{struggle.typed_word}' commands.
+    A goal is named by its number, as the list shows it: ``goal set 2
+    points=5``. Every write routes through the same actions the web uses: ``goal
+    add``, ``goal set`` and ``goal drop`` change one goal and keep the rest;
+    the server checks the points against your total and the most one goal may
+    hold. Goals can be changed as often as you like. A goal is private until
+    you make it a rumor or well known; ``{like.typed_plural}`` and ``{struggle.typed_plural}``
+    are written with the ``{like.typed_word}`` and ``{struggle.typed_word}`` commands.
     """
 
 

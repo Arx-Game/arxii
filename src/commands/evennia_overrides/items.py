@@ -42,7 +42,7 @@ class CmdUndress(ArxCommand):
 
 
 class CmdRemove(ArxCommand):
-    """Take off an item you are wearing."""
+    """Unequip (remove) a worn item."""
 
     key = "remove"
     locks = _CMD_ALL_LOCK
@@ -62,10 +62,10 @@ class CmdPut(ArxCommand):
 
 
 class CmdWithdraw(ArxCommand):
-    """Take an item out of a container, or take coins out of your purse.
+    """Take an item out of a container in your inventory, or pull loose coins.
 
-    The container can be one you are holding or one in the room. To take coins so that you can
-    carry them, type an amount, as in 'withdraw coins 3s 5c'.
+    Uses the key ``withdraw`` to avoid colliding with ``CmdGet``'s ``take`` alias. Loose cash
+    rides a ``coins`` word on the same verb (#1909), as ``withdraw coins 3s 5c``.
     """
 
     key = "withdraw"

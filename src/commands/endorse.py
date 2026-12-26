@@ -21,10 +21,11 @@ from commands.syntax.forms import Form
 
 
 class CmdPoses(ArxCommand):
-    """List the poses by a character in this scene that you can endorse.
+    """List endorseable poses from a character in the current scene.
 
-    Each pose has a number that does not change. Use it in 'endorse pose <char> pose=N
-    resonance=<name>'.
+    Shows all poses from the character in the active scene that you are allowed to endorse,
+    with their stable absolute position numbers. Use these numbers with
+    ``endorse pose <char> pose=N resonance=<name>``.
     """
 
     key = "endorse poses"
@@ -34,23 +35,20 @@ class CmdPoses(ArxCommand):
 
 
 class CmdEndorse(ArxCommand):
-    """Endorse a character's pose, scene entry or style, so that they gain resonance.
+    """Endorse a character's pose, scene entry, or style for resonance gain.
 
-    To see the pose numbers, type 'endorse poses <char>'. Add 'pose=N' to choose a pose. Without
-    it, the first pose is chosen.
-
-    If the author named no resonance for the pose, the one you pick waits for the author to
-    accept it, and pays only if they do. To change your pick, type the command again with
-    another resonance.
-
-    If the author named a resonance with 'pose/reach', you endorse the pose for that one, so
-    leave 'resonance=' out. The first time, you see a preview of the pose. To confirm, type
-    'endorse/confirm pose <char>'. A scene-entry or style endorsement is final.
-
-    When someone suggests a resonance on your pose, 'endorse accept <char> pose=N' lets it pay
-    at the weekly settlement, and 'endorse decline <char> pose=N' turns it down. 'endorse
-    withdraw <char> pose=N' takes back your own endorsement of a pose before the weekly
-    settlement pays it.
+    On a pose whose author named no resonance, the resonance you pick waits for the author to
+    accept it, and pays only if they do. Type the command again with another resonance to
+    change your pick. Use ``endorse poses <char>`` to see the numbers, and type one as
+    ``pose=N``; with none, the first pose is the one.
+    A pose whose author reached for a resonance (``pose/reach``) is endorsed for that
+    resonance, so you leave ``resonance=`` off: the first invocation shows a preview of the
+    pose, and the ``/confirm`` switch commits (``endorse/confirm pose <char>``). Scene-entry and
+    style endorsements are one-shot.
+    When someone proposes a resonance on your pose, ``endorse accept <char> pose=N`` lets it pay
+    at the weekly settlement and ``endorse decline <char> pose=N`` turns it down.
+    ``endorse withdraw <char> pose=N`` takes back your own endorsement of <char>'s pose before
+    the weekly settlement pays it.
 
     Examples:
         endorse pose Alice resonance=Embers

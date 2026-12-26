@@ -13,11 +13,12 @@ from commands.syntax.forms import Form
 
 
 class CmdConsider(ArxCommand):
-    """Judge how dangerous an opponent is compared with you.
+    """Assess a foe's threat level relative to your own.
 
-    You get a description in words, without numbers. It depends on a Perception check, and if
-    you fail it, what you learn may be wrong even though it sounds certain. You get one reading
-    for each opponent in each encounter.
+    Produces a narrative reading: banded prose, not raw numbers. The
+    reading can be inaccurate on a failed PERCEPTION check: you get
+    confidently wrong information, not silence. One reading per opponent
+    per encounter (no re-rolls).
     """
 
     key = "consider"

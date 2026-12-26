@@ -17,7 +17,7 @@ _DEFAULT_LOCKS = "cmd:all()"
 
 
 class CmdDeposit(ArxCommand):
-    """Put coins you are carrying, loose or a grand coin, into your purse."""
+    """Deposit a physical coin (loose cache or grand coin) into your purse."""
 
     key = "deposit"
     locks = _DEFAULT_LOCKS
@@ -27,10 +27,9 @@ class CmdDeposit(ArxCommand):
 
 
 class CmdSteal(ArxCommand):
-    """Take an item that 'get' or 'withdraw' will not let you take.
+    """Take an item that plain ``get``/``withdraw`` refuses - with consequences (#1909).
 
-    Stealing has consequences. 'steal' always counts as theft, even if you could have picked the
-    item up with 'get'.
+    Unlike ``get``, this always runs ``StealAction``: there is no plain-take fallback.
     """
 
     key = "steal"
@@ -43,7 +42,7 @@ class CmdSteal(ArxCommand):
 
 
 class CmdSecure(ArxCommand):
-    """Set who may take items out of a container you own."""
+    """Set who may take items out of a container you own (#1909)."""
 
     key = "secure"
     locks = _DEFAULT_LOCKS

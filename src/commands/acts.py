@@ -16,9 +16,9 @@ from commands.syntax.forms import Form
 class CmdActs(ArxCommand):
     """List the acts you can mark with a resonance.
 
-    The list shows what your character did that you have not marked yet, newest first. Beside
-    each act is the resonance that the situation suggested. To mark an act, type 'pose/reach
-    <resonance>:<act number>=<text>' with the number printed before it.
+    Shows what your character did that you have not marked, newest first, with the
+    resonance a situation suggested for each. Mark one by the number printed before it with
+    ``pose/reach <resonance>:<act number>=<text>``.
     """
 
     key = "acts"

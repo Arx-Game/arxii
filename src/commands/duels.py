@@ -28,11 +28,12 @@ from commands.syntax.forms import Form
 
 
 class CmdDuel(ArxCommand):
-    """Challenge another player character to a duel, or answer a challenge.
+    """Issue or answer a PC-vs-PC duel challenge.
 
-    If you have more than one pending challenge, give the number of the one you mean. With only
-    one, you can leave the number out. 'duel' by itself shows your pending challenges and duels.
-    To concede a duel, use 'combat yield'.
+    The optional challenge number selects a specific pending challenge when you have more
+    than one; without it the command acts on your single pending challenge. Bare ``duel``
+    shows your pending challenges and duel state. To concede an active duel, use
+    ``combat yield``.
     """
 
     key = "duel"

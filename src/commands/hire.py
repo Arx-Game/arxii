@@ -22,15 +22,20 @@ from commands.syntax.forms import Form
 
 
 class CmdHire(ArxCommand):
-    """Hire an NPC or order work from them.
+    """Hire or commission services from an NPC.
 
-    'hire' by itself shows your current conversation and what is on offer. 'hire <role>' starts
-    a conversation with an NPC in that role, and you can add 'as <npc>' to choose a particular
-    named one. 'hire offer <offer>' takes up an offer, and a risky job needs 'hire/confirm offer
-    <offer>'. 'hire end' ends the conversation.
+    `hire` shows the current interaction and its offers. `hire <role> [as <npc>]` starts an
+    interaction with that NPC role. `hire offer <offer>` resolves an available offer, and a
+    risky job needs `hire/confirm offer <offer>`. `hire end` ends the interaction.
+    `hire accept <summons>` and `hire decline <summons>` answer a summons directed at you; a
+    risky one is accepted with `hire/confirm accept <summons>`.
 
-    'hire accept <summons>' and 'hire decline <summons>' answer a summons sent to you. To accept
-    a risky one, type 'hire/confirm accept <summons>'.
+    The optional `as <npc>` clause selects a named Persona for class-2+ NPCs.
+
+    ``hire`` is intentionally a single-word, domain-specific key - the verb only
+    makes sense for NPC-service transactions and mirrors other economy/action verbs
+    such as ``cast`` / ``clash`` / ``flee``. Namespacing it behind ``npc`` would add
+    friction without reducing collision risk.
     """
 
     key = "hire"

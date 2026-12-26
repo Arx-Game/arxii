@@ -37,10 +37,10 @@ class CmdDrop(ArxCommand):
 
 
 class CmdGive(ArxCommand):
-    """Give an item to someone, or hand them coins directly.
+    """Give an item to someone, or hand them coppers directly.
 
-    If you type an amount such as '3s 5c', you give coins. Anything else is read as an item you
-    are carrying.
+    An amount such as ``3s 5c`` is read as coppers first, and anything else as an item you
+    carry.
     """
 
     key = "give"
@@ -54,11 +54,11 @@ class CmdGive(ArxCommand):
 
 
 class CmdHome(ArxCommand):
-    """Return to your home, or set where it is.
+    """Return to your home, or set it.
 
-    'home' takes you there. Until you set it yourself, your home is the first room you rent or
-    acquire. To set it, you must be the room's owner or tenant, either yourself or through your
-    family, organization or Academy.
+    Your home is where ``home`` recalls you to; a residence defaults to the first room you
+    rent or acquire until you change it here (#1514). Setting it needs owner or tenant
+    standing, directly or via family, organization or Academy standing.
     """
 
     key = "home"

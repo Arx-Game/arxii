@@ -24,12 +24,11 @@ _RESOLVE_WORDS = (
 
 
 class CmdMageScar(ArxCommand):
-    """List your pending Mage Scars and resolve them.
+    """List and resolve pending Mage Scars.
 
-    You can resolve a pending scar from the library with 'template='. You can also write your
-    own by giving a name, a description for the player and a description for observers. A value
-    runs up to the next 'key=' word, so a description or an entry line may contain spaces.
-    'visible' is yes or no.
+    A pending scar is resolved from the library with ``template=`` or from scratch with a
+    name and a player and an observer description. A value runs up to the next ``key=`` word,
+    so a description or an entry line may hold spaces. ``visible`` is yes or no.
     """
 
     key = "scar"

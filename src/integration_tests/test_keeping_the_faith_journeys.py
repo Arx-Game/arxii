@@ -482,13 +482,13 @@ class AnsweringAConversion(JourneyCase):
             self.telnet(self.marrow, "accept conversion"),
         )
         self.assertIn(
-            "That is not an offer number.", self.telnet(self.hobb, "accept conversion banquet")
+            "That's not a valid offer id.", self.telnet(self.hobb, "accept conversion banquet")
         )
         self.assertIn(
             "Usage: decline conversion <id>", self.telnet(self.hobb, "decline conversion")
         )
         self.assertIn(
-            "That is not an offer number.", self.telnet(self.hobb, "decline conversion soon")
+            "That's not a valid offer id.", self.telnet(self.hobb, "decline conversion soon")
         )
         self.assertIn(
             "Which offer? Provide an offer id.",

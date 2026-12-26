@@ -28,45 +28,61 @@ from commands.syntax.forms import Form
 
 
 class CmdBattle(ArxCommand):
-    """Take part in a large battle.
+    """Manage your participation in a large-scale battle.
 
-    'battle' by itself shows your battle status.
+    Bare ``battle`` shows your current battle status. Supply a unit name for
+    ``strike`` (matched within the active battle) or a character name for
+    ``support``/``rescue``, plus the technique you know to cast with
+    ``with <technique>``. ``rescue`` clears a Surrounded ally's peril instead
+    of awarding victory points. ``strike side`` declares an army-wide SIDE-scope
+    strike against the opposing side (command-hierarchy fan-out across every
+    active enemy unit) instead of a single unit; requires an engaged SUPREME
+    command_tier on your own side's covenant. ``strike place <name>`` is the
+    same fan-out narrowed to one front (``BattlePlace``) - requires an engaged
+    SUBORDINATE or SUPREME command_tier. ``rout`` targets an enemy unit
+    (ACTIVE only) to push it toward breaking. ``rally`` targets a unit on
+    *your own* side, including one that's already ROUTED, which is the whole
+    point of rallying it. ``repel``/``hold`` are PLACE-scope only, aimed at a
+    front (``BattlePlace``) rather than a single unit or an entire side.
+    ``breach``/``fortify`` target a specific ``Fortification`` at a front by
+    kind (``wall``/``gate``/``battlement``) - ``place <name> fortification
+    <kind>`` - since a front may carry more than one structure and a
+    Fortification has no name of its own.
+    ``set_environment`` casts battlefield weather (#1715) - the technique
+    itself carries the weather type, so no separate weather argument is
+    needed; with no target it casts at BATTLE scope (whole-battle-wide,
+    requires an engaged SUPREME command_tier), or ``place <name>`` narrows it
+    to a PLACE-scope local exception at that front only.
+    ``duel <front> vs <boss name> pool=<threat pool>`` opens a lethal Champion duel bound
+    to that front; requires an engaged Champion role for your side's covenant. Leave the
+    threat pool out to read which there are.
+    ``declare move <place>`` repositions yourself to a different front;
+    ``declare move <unit> to <place>`` is a commander's order (requires an
+    engaged SUBORDINATE or SUPREME command_tier, same as ``repel``/``hold``);
+    ``declare move withdraw`` leaves the battle entirely. ``declare
+    reposition <place> <dx> <dy>`` moves a vehicle you command by the given
+    delta, clamped to its SPEED capability (#1714).
+    ``encounter open <front>`` (#2008, GM-gated) opens a general party
+    encounter at that front for anyone stationed there to join; ``join
+    <front>`` joins an open front encounter you're stationed at; ``encounters``
+    lists every front with an open encounter, its status, and participant
+    count.
 
-    To act in a round, use 'declare' with a target and 'with <technique>'. The technique must be
-    one you know. 'strike' takes the name of an enemy unit. 'support' and 'rescue' take the name
-    of a character. A rescue frees a Surrounded ally and earns no victory points.
-
-    'rout' pushes an active enemy unit toward breaking. 'rally' targets a unit on your own side,
-    even one that has already routed. 'repel' and 'hold' target a front. 'breach' and 'fortify'
-    target a wall, gate or battlement at a front, typed 'place <name> fortification <kind>'.
-
-    'set_environment' casts battlefield weather. The technique decides the kind of weather. With
-    no target it covers the whole battle, and 'place <name>' limits it to one front.
-
-    'strike side' attacks every active enemy unit, and 'strike place <name>' attacks every enemy
-    unit at one front. 'declare move <place>' moves you to another front. 'declare move
-    withdraw' takes you out of the battle. 'declare move <unit> to <place>' orders a unit to
-    move. 'declare reposition <place> <dx> <dy>' moves a vehicle you command that far, up to its
-    speed.
-
-    Some of these need a command rank in your side's covenant, with your role engaged. 'strike
-    side' and weather over the whole battle need the supreme rank. 'strike place', 'repel',
-    'hold' and ordering a unit need the supreme or a subordinate rank.
-
-    'duel <front> vs <boss name> pool=<threat pool>' opens a lethal Champion duel at a front.
-    You need an engaged Champion role in your side's covenant. Leave out the threat pool to see
-    which ones there are.
-
-    'join <front>' joins an open fight at the front where you are stationed. 'encounters' lists
-    the fronts with an open fight, with the status and number of fighters for each.
-
-    A GM needs junior trust or higher for the rest. 'encounter open <front>' opens a fight at a
-    front. 'create' makes a new battle and ties it to the scene in your room, so 'round',
-    'resolve' and 'conclude' work there. 'stage' copies a battle map onto your battle, and the
-    '/replace' switch replaces a map that is already there when that is safe. 'spawn' adds units
-    to a side, and 'enlist' adds a player character to a side. 'maps' and 'units' search the
-    maps and unit types by name. 'stage', 'spawn' and 'enlist' act on the newest battle you
-    created that is not yet resolved, wherever you are.
+    The staging subverbs (#2010) turn a JUNIOR-GM catalog pick into a live
+    Battle: ``create`` makes a new Battle (optionally staging a named
+    ``BattleMapBlueprint`` at creation time via ``map=``) and binds its Scene
+    to your current room (#2010 Task 4), so ``battle round``/``resolve``/
+    ``conclude`` (which resolve "the active battle in this room") can act on
+    it right away; ``stage`` clones a named blueprint's fronts onto your
+    current staged battle (``/replace`` tears down and re-stages an existing
+    map, when safe to do so); ``spawn`` mints one or more
+    ``BattleUnitTemplate`` copies onto a side, optionally at a named front;
+    ``enlist`` adds a player character to a side (and optionally a front).
+    ``maps``/``units`` browse the two catalogs by name (both search both
+    catalogs, and a term matching only one shows only that section). ``create``/
+    ``stage``/``spawn``/``enlist``/``maps``/``units`` act on **your own
+    most-recently-created, unresolved battle**, the one ``create`` just made
+    you the GM of, addressed by id, not by room.
     """
 
     key = "battle"
@@ -92,11 +108,11 @@ class CmdBattle(ArxCommand):
 
 
 class CmdBattleCreate(ArxCommand):
-    """Create a battle (GM).
+    """Create a battle (GM): ``battle create <name> [risk=<level>] [map=<blueprint>]``.
 
-    You can set up a battle map at the same time with 'map='. The new battle is tied to the
-    scene in your room, so 'battle round', 'battle resolve' and 'battle conclude' work there
-    right away.
+    Makes a new Battle, optionally staging a named blueprint at creation time with ``map=``,
+    and binds its Scene to your current room so ``battle round``, ``resolve`` and
+    ``conclude`` act on it right away.
     """
 
     key = "battle create"

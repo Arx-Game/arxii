@@ -30,7 +30,7 @@ from commands.syntax.forms import Form
 
 
 class CmdDurance(ArxCommand):
-    """See if you are ready for the Ritual of the Durance, and open a training session for it."""
+    """Track readiness and open a Ritual of the Durance training session."""
 
     key = "durance"
     locks = "cmd:all()"

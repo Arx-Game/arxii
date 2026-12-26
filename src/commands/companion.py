@@ -28,19 +28,16 @@ from commands.syntax.forms import Form
 
 
 class CmdCompanion(DispatchCommand):
-    """Manage your companions: bind them, release them, send them to fight, give them orders and
-    ride them.
+    """Manage your bonded companions: bind, release, fight, deploy, order, mount (#1918,
+    #1921, #1843).
 
-    For 'bind' and 'promote', give the gift, archetype and name as words. Each value runs up to
-    the next word, so a name may contain spaces. For 'order', type the companion's name and then
-    what it should do.
-
-    'companion emote' poses as one of your companions who is in your room. The room sees the
-    companion act, but blocks, mutes and consent still apply to you as the author.
-
-    'companion promote' binds a living opponent in your room as your companion. It works on a
-    summoned creature during a fight, or on a charmed enemy with no name while the one who
-    charmed it is still there.
+    Bind and promote take their gift, archetype and name as words; each value runs up to the
+    next word, so a name may hold spaces. Order names the companion, then what it is told to
+    do; a companion of several words needs nothing between its name and the verb.
+    ``emote`` poses as a bonded companion who is in your room (#3294): the room is shown
+    the companion as the actor, and authorship (block, mute, consent) stays on your own
+    persona. ``promote`` binds a live opponent in your room by name (#4091 Decision 19): an
+    in-fight summon, or a charmed nameless enemy while its charmer remains present.
     """
 
     key = "companion"
