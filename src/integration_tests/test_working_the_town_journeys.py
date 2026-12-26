@@ -25,8 +25,7 @@ from world.consent.constants import ANTAGONISM_CATEGORY_KEY, ConsentMode
 from world.consent.models import SocialConsentCategory, SocialConsentPreference
 from world.consent.services import set_social_consent_category_rule
 from world.currency.services import get_or_create_purse, transfer
-from world.items.crafting.constants import BASE_MAX_QUALITY_RUNG, CraftingRecipeKind
-from world.items.crafting.models import CraftingSkillCap
+from world.items.crafting.constants import CraftingRecipeKind
 from world.items.factories import (
     CraftingRecipeFactory,
     GemDetailsFactory,
@@ -35,15 +34,14 @@ from world.items.factories import (
     ItemFacetFactory,
     ItemInstanceFactory,
     ItemTemplateFactory,
-    QualityTierFactory,
     StyleFactory,
     install_full_lab_station,
     wire_enchanting_crafting,
 )
 from world.items.gems.constants import GemAxis
-from world.items.models import ItemFacet, ItemInstance, ItemStyle, QualityTier
+from world.items.models import ItemFacet, ItemInstance, ItemStyle
 from world.locations.factories import LocationOwnershipFactory
-from world.magic.factories import FacetFactory, ThreadFactory
+from world.magic.factories import FacetFactory
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.missions.models import MissionInstance
 from world.npc_services.constants import OfferKind, SummonsStatus
@@ -467,35 +465,6 @@ class CraftingAtTheBench(JourneyCase):
         self.ok = CheckOutcomeFactory(name="Ok", success_level=2)
         self.botch = CheckOutcomeFactory(name="Botch", success_level=-2)
         self.watch(self.ysmay)
-
-    @tag("regression")
-    def test_the_quote_names_the_limit_a_woven_thread_lifts(self) -> None:
-        """Regression for a quote that promised a quality the craft could not reach: her skill
-        allows Divine, and without a thread woven into it the work stops below that."""
-        masterwork = QualityTier.objects.get(name="Masterwork")
-        masterwork.numeric_max = 199
-        masterwork.save(update_fields=["numeric_max"])
-        divine = QualityTierFactory(
-            name="Divine", numeric_min=200, numeric_max=9999, sort_order=BASE_MAX_QUALITY_RUNG + 1
-        )
-        cap = CraftingSkillCap.objects.get(
-            recipe__kind=CraftingRecipeKind.FACET_ATTACH, min_skill_value=40
-        )
-        cap.max_quality_tier = divine
-        cap.save(update_fields=["max_quality_tier"])
-
-        def quoted() -> tuple[str, str]:
-            told = self.telnet(self.ysmay, f"craft quote facet=Glow item=#{self.sword.pk}")
-            page = self.api_as(self.ysmay).get(
-                "/api/items/item-facets/quote/",
-                {"item_instance": self.sword.pk, "facet": self.glow.pk},
-            )
-            self.assertEqual(page.status_code, 200, page.content)
-            return told.partition("Max quality tier: ")[2], page.json()["max_quality_tier"]["name"]
-
-        self.assertEqual(quoted(), ("Masterwork.", "Masterwork"))
-        ThreadFactory(owner=self.sheet, target_trait=Trait.objects.get(name="Enchanting"))
-        self.assertEqual(quoted(), ("Divine.", "Divine"))
 
     def test_a_facet_is_worked_in_and_out(self) -> None:
         sword = f"#{self.sword.pk}"

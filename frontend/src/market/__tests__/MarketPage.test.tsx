@@ -3,11 +3,9 @@
  * without a name stays listed on the page until it has one.
  */
 
-import { useQuery } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { inventoryKeys } from '@/inventory/hooks/useInventory';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import type { FinishingPass, MarketSquare } from '../api';
 import { MarketPage } from '../MarketPage';
@@ -61,14 +59,6 @@ function waiting(...pieces: FinishingPass[]) {
   return { ok: true, json: () => Promise.resolve({ results: pieces }) } as Response;
 }
 
-const readWorn = vi.fn();
-
-/** Another part of the page that shows what she wears. */
-function Worn() {
-  useQuery({ queryKey: inventoryKeys.equipped(3), queryFn: readWorn, staleTime: Infinity });
-  return null;
-}
-
 const user = userEvent.setup({ pointerEventsCheck: 0 });
 
 describe('MarketPage', () => {
@@ -117,23 +107,6 @@ describe('MarketPage', () => {
     renderWithProviders(<MarketPage />);
     await screen.findByText('Plain Coat');
     expect(screen.queryByText('Waiting for a name')).not.toBeInTheDocument();
-  });
-
-  it('reads what she wears again once a piece has its name', async () => {
-    // Regression for a hat she already wore: it kept its old name among the things she wears.
-    readWorn.mockResolvedValue([]);
-    vi.mocked(apiFetch).mockResolvedValue(waiting(HAT));
-    renderWithProviders(
-      <>
-        <Worn />
-        <MarketPage />
-      </>
-    );
-    await user.click(await screen.findByRole('button', { name: 'Name it' }));
-    await user.type(await screen.findByLabelText('Name'), 'The Grey Rider');
-    expect(readWorn).toHaveBeenCalledTimes(1);
-    await user.click(screen.getByRole('button', { name: 'Finish' }));
-    await waitFor(() => expect(readWorn).toHaveBeenCalledTimes(2));
   });
 
   it('opens the form also when the pieces waiting for a name do not load', async () => {

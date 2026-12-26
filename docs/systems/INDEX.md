@@ -6898,10 +6898,7 @@ an idle org reaches stasis in both directions (loan interest still accrues — o
   purse-drain config: `drain_percent`/`floor_coppers`; the "Somehow Always Broke" sidecar,
   in `currency` not `distinctions` per ADR-0010), `PurseDrainWeek` (#2613 — per-holder
   per-week baseline persisted between the `SNAPSHOT` and `DRAIN` cron bands + drain audit row)
-- **Key functions (`world/currency/services.py`):** `transfer`, `lock_holders` (locks every purse
-  and treasury money moves between, always in one order, so two people who pay each other at the
-  same moment both pay; a caller with several payments in one transaction calls it first),
-  `accrue_income_stream`
+- **Key functions (`world/currency/services.py`):** `transfer`, `accrue_income_stream`
   (weekly pool growth), `collect_org_income` (the dispatch: check → band pct → graft →
   per-stream proportional landing), `improve_org_domain` (Domain Investment check → gross
   bump + graft crackdown), `process_income_stream(stream, amount)` (landing path),
@@ -7212,8 +7209,6 @@ unified NPCServiceOffer PERMIT effect handler. Buildings spawn from completed
   - `complete_building_construction(project) -> Building` — runs at project completion;
     spawns Building, snapshots materials, deletes consumed instances, and hands the
     building to the project's owner (`hand_over_building`)
-  - `set_building_owner(building, persona)` (`world.buildings.handover_services`) writes `Building.owner_persona` and
-    counts the prestige of the earlier and the new owner again; an estate uses it too
   - `hand_over_building(building, persona, *, notes)` (`world.buildings.handover_services`,
     #5766) — the one place a character is given a building, whether granted, built or
     bought: the deed (`transfer_ownership` of the area) and `Building.owner_persona` move

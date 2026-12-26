@@ -31,9 +31,10 @@ from world.items.crafting.cost import StagedCost, consume_cost, stage_and_assert
 from world.items.crafting.models import (
     CraftedItemRecipe,
     CraftingRecipe,
+    CraftingSkillCap,
     ItemAccent,
 )
-from world.items.crafting.quality import best_reachable_tier, resolve_capped_tier
+from world.items.crafting.quality import crafter_skill_value, resolve_capped_tier
 from world.items.crafting.registry import get_handler
 from world.items.exceptions import (
     CraftingNotConfigured,
@@ -300,8 +301,7 @@ def build_crafting_quote(
 
     * ``costs``: AP, Anima, and material requirements with current holdings.
     * ``affordable``: True iff all cost vectors are satisfied.
-    * ``max_quality_tier``: The best quality within reach, by skill and woven threads
-      (None if nothing limits it).
+    * ``max_quality_tier``: Skill-capped ceiling quality tier (None if uncapped).
     * ``failure_risk``: Consequence pool rows mapped to risk summaries.
     * ``station_status``: LAB station snapshot (#1234) when ``recipe.requires_station``
       is True (None otherwise). ``affordable`` is narrowed to False when the
@@ -342,8 +342,11 @@ def build_crafting_quote(
     # 5. Affordability ---
     affordable = ap_have >= ap_cost and anima_have >= anima_cost and all_materials_satisfied
 
-    # 6. Best quality within reach: the limits the craft itself applies ---
-    max_quality_tier = best_reachable_tier(recipe, crafter_character)
+    # 6. Max quality tier from skill cap ---
+    max_quality_tier: QualityTier | None = None
+    if recipe.skill_trait is not None:
+        skill = crafter_skill_value(crafter_character, recipe)
+        max_quality_tier = CraftingSkillCap.for_skill(recipe, skill)
 
     minimum_above_cap: QualityTier | None = None
     if kind == CraftingRecipeKind.ITEM_CREATE and max_quality_tier is not None:

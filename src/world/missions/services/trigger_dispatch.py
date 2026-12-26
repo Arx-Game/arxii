@@ -41,6 +41,9 @@ if TYPE_CHECKING:
     from world.missions.models import MissionTemplate
     from world.scenes.models import Persona
 
+# Default re-offer cooldown when a drawn template carries no cooldown of its own.
+_DEFAULT_COOLDOWN = timezone.timedelta(hours=12)
+
 
 def maybe_dispatch_on_enter(character: ObjectDB, room: ObjectDB) -> MissionInstance | None:
     """ROOM_TRIGGER entry point — call from ``Character.at_post_move``."""
@@ -142,7 +145,7 @@ def _grant(
 def _write_cooldown(
     giver: MissionGiver, character: ObjectDB, template: MissionTemplate, now: datetime
 ) -> None:
-    available_at = now + template.cooldown
+    available_at = now + (template.cooldown or _DEFAULT_COOLDOWN)
     MissionGiverCooldown.objects.update_or_create(
         giver=giver, character=character.sheet_data, defaults={"available_at": available_at}
     )

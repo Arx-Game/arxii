@@ -1146,30 +1146,6 @@ class ReadingANoticeBoard(_TheBrokenWeir):
             self.assertEqual(self.listed(board, "ysmay"), 1)
 
     @tag("regression")
-    def test_a_place_with_no_wait_gives_its_mission_again_at_once(self) -> None:
-        """Regression for a wait that staff set to zero: the place kept her waiting 12 hours."""
-        ysmay = self.who("ysmay")
-        door = MissionGiverFactory(
-            name="<Weir Door>", giver_kind=GiverKind.ROOM_TRIGGER, target=self.make_room("Mill")
-        )
-        template = MissionTemplate.objects.get(pk=self.pks["template"])
-        template.visibility = "open"
-        template.cooldown = timedelta(0)
-        template.save()
-        door.templates.add(template)
-        weir = ysmay.location
-        for visits in (1, 2):
-            ysmay.move_to(door.target, quiet=True)
-            runs = MissionInstance.objects.filter(
-                participants__character=ysmay.sheet_data, source_offer__isnull=True
-            )
-            self.assertEqual(runs.count(), visits)
-            run = runs.get(status=MissionStatus.ACTIVE)
-            run.status = MissionStatus.COMPLETE
-            run.save(update_fields=["status"])
-            ysmay.move_to(weir, quiet=True)
-
-    @tag("regression")
     def test_a_page_that_was_open_before_cannot_take_during_the_wait(self) -> None:
         """Regression for #5780. The website gave her the posting again."""
         board = self.board_with_a_wait_of(timedelta(hours=1))

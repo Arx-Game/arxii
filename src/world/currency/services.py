@@ -154,42 +154,20 @@ def _require_positive(amount: int) -> None:
         raise ValidationError(msg)
 
 
-def lock_holders[Holder: (CharacterPurse, OrganizationTreasury)](
-    *holders: Holder,
-) -> list[Holder]:
-    """Lock every purse and treasury money moves between, and return them in the order given.
-
-    The locks are always taken in the same order, whoever pays: two people who pay each other
-    at the same moment would otherwise each hold one purse and wait for the other's. A caller
-    that makes several payments in one transaction locks all their holders first.
-    """
-    in_order = sorted(holders, key=lambda holder: (type(holder).__name__, holder.pk))
-    locked = {
-        holder: type(holder).objects.select_for_update().get(pk=holder.pk)
-        for holder in dict.fromkeys(in_order)
-    }
-    return [locked[holder] for holder in holders]
-
-
-def _require_balance(locked: CharacterPurse | OrganizationTreasury, amount: int) -> None:
-    if locked.balance < amount:
-        msg = f"Insufficient funds: {format_coppers(locked.balance)} on hand."
-        raise ValidationError(msg)
-
-
 def require_funds[Holder: (CharacterPurse, OrganizationTreasury)](
     source: Holder, amount: int
 ) -> Holder:
     """Lock ``source`` and return it, or raise ValidationError when it holds too little.
 
-    ``transfer`` makes the same check for each payment. A caller that pays in several parts
-    asks this for the whole amount first, inside its own transaction and after
-    ``lock_holders`` for everybody it pays, so that no part can be refused after another was
-    paid: a rollback does not restore the purse in memory (ADR-0008).
+    ``transfer`` asks this for each payment. A caller that pays in several parts asks it
+    for the whole amount first, inside its own transaction, so that no part can be refused
+    after another was paid: a rollback does not restore the purse in memory (ADR-0008).
     """
     _require_positive(amount)
-    (locked,) = lock_holders(source)
-    _require_balance(locked, amount)
+    locked = type(source).objects.select_for_update().get(pk=source.pk)
+    if locked.balance < amount:
+        msg = f"Insufficient funds: {format_coppers(locked.balance)} on hand."
+        raise ValidationError(msg)
     return locked
 
 
@@ -204,7 +182,7 @@ def transfer(  # noqa: PLR0913 - source/destination pairs are co-equal by design
 ) -> CurrencyTransfer:
     """Move ``amount`` coppers; null source = mint (faucet), null dest = sink.
 
-    Atomic with row locks (``lock_holders``); raises ValidationError on a non-positive amount,
+    Atomic with row locks; raises ValidationError on a non-positive amount,
     a void transfer (no source AND no destination), double sources or
     destinations, or insufficient funds.
     """
@@ -222,14 +200,12 @@ def transfer(  # noqa: PLR0913 - source/destination pairs are co-equal by design
         raise ValidationError(msg)
 
     with transaction.atomic():
-        locked = lock_holders(*(row for row in (source, destination) if row is not None))
         if source is not None:
-            source = locked[0]
-            _require_balance(source, amount)
+            source = require_funds(source, amount)
             source.balance -= amount
             source.save(update_fields=["balance"])
         if destination is not None:
-            destination = locked[-1]
+            destination = type(destination).objects.select_for_update().get(pk=destination.pk)
             destination.balance += amount
             destination.save(update_fields=["balance"])
         return CurrencyTransfer.objects.create(

@@ -31,7 +31,6 @@ import { DedicateToField, type DedicatePersona } from '@/inventory/components/De
 import { useInventory } from '@/inventory/hooks/useInventory';
 import { getStyleCatalog } from '@/magic/api';
 import { FacetPicker } from '@/magic/components/FacetPicker';
-import { readSwapAgain } from '@/trade/queries';
 import { dispatchMarketAction, type ServiceOffer } from './api';
 import { examinePreview } from './commissionCredits';
 
@@ -103,7 +102,7 @@ export function CommissionDialog({
       }),
     onSuccess: (message) => {
       toast.success(message);
-      readSwapAgain(queryClient);
+      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
       onOpenChange(false);
     },
     onError: (error: Error) => toast.error(error.message),

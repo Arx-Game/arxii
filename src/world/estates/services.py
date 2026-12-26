@@ -13,7 +13,6 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from world.character_sheets.models import CharacterSheet
@@ -668,7 +667,6 @@ def _deliver_building(  # noqa: PLR0913 - recipient pair + heir pair are co-equa
     heir_persona: Any,
     heir_org: Any,
 ) -> None:
-    from world.buildings.handover_services import set_building_owner  # noqa: PLC0415
     from world.locations.services import transfer_ownership  # noqa: PLC0415
 
     if building.owner_persona is None or building.owner_persona.character_sheet_id != sheet.pk:
@@ -679,7 +677,8 @@ def _deliver_building(  # noqa: PLR0913 - recipient pair + heir pair are co-equa
         target_persona, target_org = heir_persona, heir_org
     if target_persona is None and target_org is None:
         return
-    set_building_owner(building, target_persona)  # None for org owners (persona-scoped prestige)
+    building.owner_persona = target_persona  # None for org owners (prestige is persona-scoped)
+    building.save(update_fields=["owner_persona"])
     transfer_ownership(
         area=building.area,
         to_persona=target_persona,
@@ -817,11 +816,11 @@ def _sweep_residuary(
 
     _sweep_residuary_locations(sheet, heir_persona, heir_org)
 
-    from world.buildings.handover_services import set_building_owner  # noqa: PLC0415
     from world.buildings.models import Building  # noqa: PLC0415
 
     for building in Building.objects.filter(owner_persona__character_sheet=sheet):
-        set_building_owner(building, heir_persona)
+        building.owner_persona = heir_persona
+        building.save(update_fields=["owner_persona"])
 
     for business in Business.objects.filter(owner_persona__character_sheet=sheet, active=True):
         _deliver_business(sheet, business, None, heir_persona)
@@ -921,10 +920,8 @@ def _end_residency_and_work(sheet: CharacterSheet) -> None:
     from world.locations.services import end_tenancy  # noqa: PLC0415
     from world.magic.services.gain import set_residence  # noqa: PLC0415
 
-    # A lease that still has time to run ends today too: the dead have no home to be proud of.
     for tenancy in LocationTenancy.objects.filter(
-        Q(ends_at__isnull=True) | Q(ends_at__gt=timezone.now()),
-        tenant_persona__character_sheet=sheet,
+        tenant_persona__character_sheet=sheet, ends_at__isnull=True
     ):
         end_tenancy(tenancy)
     # A deed or a house's lease outlives the tenancies above, and the dead live nowhere.
