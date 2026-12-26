@@ -251,7 +251,7 @@ describe('mail and boards', () => {
   it('shows the server’s reason when a letter is refused', async () => {
     serve((_url, init) =>
       init?.method === 'POST'
-        ? new Response('{"subject":["This field may not be blank."]}', { status: 400 })
+        ? new Response('{"subject":["Subject is missing."]}', { status: 400 })
         : undefined
     );
     renderWithProviders(
@@ -267,7 +267,7 @@ describe('mail and boards', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-    expect(await screen.findByText('subject: This field may not be blank.')).toBeInTheDocument();
+    expect(await screen.findByText('Subject is missing.')).toBeInTheDocument();
   });
 
   // Regression for #5796.

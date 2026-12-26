@@ -2955,26 +2955,30 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         )
 
         if not isinstance(enemy, dict):
-            raise serializers.ValidationError({"enemy": "Must be an object."})
+            raise serializers.ValidationError(
+                {"enemy": "Your enemy was not understood. Pick them again."}
+            )
         if enemy.get("kind") not in EnemyKind.values:
-            raise serializers.ValidationError({"enemy": "kind must be person or group."})
+            raise serializers.ValidationError(
+                {"enemy": "Say whether your enemy is a person or a group."}
+            )
         # Empty while it is unanswered: the stage saves as a whole, and a refusal here kept
         # everything else on it from being saved. ``resolve_enemy`` counts it as nobody.
         degree = enemy.get("degree", "")
         if degree and degree not in EnemyDegree.values:
-            raise serializers.ValidationError({"enemy": "degree is not one of the four."})
+            raise serializers.ValidationError({"enemy": "Pick how serious the quarrel is."})
         org_id = enemy.get("organization_id")
         if org_id is not None and not isinstance(org_id, int):
-            raise serializers.ValidationError({"enemy": "organization_id must be an id."})
+            raise serializers.ValidationError({"enemy": "Pick the group from the list."})
         tier = enemy.get("power_tier", "")
         if tier and tier not in EnemyPowerTier.values:
-            raise serializers.ValidationError({"enemy": "power_tier is not on the ladder."})
+            raise serializers.ValidationError({"enemy": "Pick how powerful your enemy is."})
         for key in ("name", "why", "public_line"):
             if not isinstance(enemy.get(key, ""), str):
-                raise serializers.ValidationError({"enemy": f"{key} must be text."})
+                raise serializers.ValidationError({"enemy": "Write your enemy's details as text."})
         reason_id = enemy.get("reason_id")
         if reason_id is not None and not isinstance(reason_id, int):
-            raise serializers.ValidationError({"enemy": "reason_id must be an id or null."})
+            raise serializers.ValidationError({"enemy": "Pick the reason from the list."})
 
     @staticmethod
     def _validate_introductions(intros: object) -> None:

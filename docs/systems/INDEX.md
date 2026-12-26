@@ -12937,6 +12937,15 @@ Admin-hosted, superuser-only HTMX dashboards for difficulty tuning/simulation an
 
 ---
 
+### Refusals a player reads
+
+The web client prints the server's refusal as it is, so every refusal is a sentence in plain
+words. `web.api.exceptions.plain_errors` says the REST framework's own sentences ("This field
+is required.", 'Invalid pk "5" - object does not exist.') again with the name of the thing
+("Title is missing."). The exception handler applies it; a view that answers
+`serializer.errors` by hand calls it itself. The client (`frontend/src/lib/errors.ts`) puts no
+field name in front, and reads the sentences of a nested body such as `draft_data`.
+
 ## Player Submissions & Staff Inbox
 
 Player-to-staff contact surfaces plus the unified staff triage inbox.

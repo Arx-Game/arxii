@@ -102,7 +102,7 @@ def query_character_sheet_id(request: Request) -> int:
     """
     raw = request.query_params.get(CHARACTER_SHEET_PARAM, "")
     if not (raw.isascii() and raw.isdigit()) or int(raw) == 0:
-        msg = "character_sheet is required."
+        msg = "Pick a character first."
         raise ParseError(msg)
     return int(raw)
 
