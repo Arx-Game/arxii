@@ -916,7 +916,8 @@ Wired into two seams:
   `revalidate_engagements` and then `evaluate_scene_engagement` for the mover where they are
   now, so a vow that no longer holds frees its lane before another is lit. It then runs
   `evaluate_scene_engagement` for each occupant who has a dark vow of the mover's covenant,
-  so a party that walks in one by one is lit when the second arrives. Last it revalidates
+  so a party that walks in one by one is lit when the second arrives, and for each occupant
+  with a dark Court vow, because the mover may be somebody the Court has an opinion of. Last it revalidates
   each occupant of the room they left who has an engaged covenant role. An occupant with
   neither costs no query. A body being carried settles with its carrier and not on its own
   move. A character in the room left behind who could not see the one leaving, by
@@ -926,7 +927,8 @@ Wired into two seams:
   noticed them is told nothing of it: `evaluate_scene_engagement` takes the `newcomer`, and
   each message it leads to asks `_knows_of`. The one who walks in or out is told that a vow
   lights or dims only when they have noticed one of its covenant in that room, or when nobody
-  of it is there (`_knows_company`), and so is everybody when a scene ends.
+  of it is there (`_knows_company`), and so is everybody when a scene ends. For a Court vow
+  nobody in that room may be hidden from them.
 - **`finish_scene_full`** (`scenes/scene_admin_services.py`): invalidates the
   room's active-scene cache (the scene is no longer active) and revalidates
   remaining occupants — Durance vows dim when the scene they were tied to ends.

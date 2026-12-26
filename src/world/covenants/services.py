@@ -1568,12 +1568,12 @@ def evaluate_scene_engagement(
 
     ``newcomer`` is the one whose arrival lights the vow, when that is not this character.
     Whoever has not noticed a hidden newcomer is told nothing of it (``_knows_of``), and nor is
-    one who has noticed nobody of the covenant there (``_knows_company``).
+    one whose vow may be lit by somebody hidden there (``_knows_company``).
     """
     newcomer = newcomer or character_sheet.character
     unsaid = not _knows_of(character_sheet, newcomer)
     _auto_engage_durance(character_sheet=character_sheet, room=room, unsaid=unsaid)
-    _auto_engage_court(character_sheet=character_sheet, unsaid=unsaid)
+    _auto_engage_court(character_sheet=character_sheet, room=room, unsaid=unsaid)
     fold_arrival_into_active_rites(character_sheet=character_sheet, room=room, newcomer=newcomer)
 
 
@@ -1585,16 +1585,17 @@ def _knows_of(sheet: CharacterSheet, newcomer: Character) -> bool:
 
 
 def _knows_company(membership: _CharacterCovenantRole, room: ObjectDB) -> bool:
-    """Whether the holder of a Durance vow knows of one in ``room`` who shares it.
+    """Whether a word about the vow gives away nobody who is hidden in ``room``.
 
-    Where all who do are hidden from them, a word about the vow would say that one is there.
-    True where nobody does, and for the other kinds of vow, which company neither lights nor
-    dims.
+    A Durance vow burns with those who share it: its holder must have noticed one of them, where
+    there are any. A Court vow also burns beside whoever its Court has an opinion of, so nobody
+    there may be hidden from its holder.
     """
-    if membership.covenant.covenant_type != CovenantType.DURANCE:
-        return True
-    company = _co_present_members(membership, room)
-    return not company or any(_knows_of(membership.character_sheet, mate) for mate in company)
+    sheet = membership.character_sheet
+    if membership.covenant.covenant_type == CovenantType.DURANCE:
+        company = _co_present_members(membership, room)
+        return not company or any(_knows_of(sheet, mate) for mate in company)
+    return all(_knows_of(sheet, each) for each in room.contents if each.character_sheet is not None)
 
 
 def revalidate_engagements(
@@ -1619,8 +1620,8 @@ def revalidate_engagements(
     co-presence fact). One who could not see the leaver (their pk is in ``unseen_by``) is told
     nothing, neither the notice nor what the vow no longer gives, so the dim does not say who
     left or when. ``company_in`` is the room whose company kept the vows lit, when the character
-    has walked out of it or its scene has ended: one who has noticed nobody of the covenant
-    there (``_knows_company``) is told nothing either.
+    has walked out of it or its scene has ended: one whose vow somebody hidden there may have
+    kept lit (``_knows_company``) is told nothing either.
     """
     from world.covenants.handlers import can_engage_membership  # noqa: PLC0415
 
@@ -1649,7 +1650,7 @@ def settle_vows(
 
     Call it once, after a body she carries has arrived. Hers and the body's dim and then
     light where they stand now, so a vow that no longer holds frees its lane first. Those
-    of their covenants who were there first may light, and those they left behind may dim.
+    who were there first may light, and those they left behind may dim.
     ``unseen_by`` holds those left behind who could not see her leave: their vows dim with
     no message. The cached handler answers who has a vow, so an occupant with none costs
     no query.
@@ -1676,7 +1677,11 @@ def settle_vows(
 def _settle_where_they_arrived(
     movers: list[Character], room: ObjectDB, *, left: ObjectDB | None
 ) -> None:
-    """Dim then light each mover's vows, then light those of their covenants already there."""
+    """Dim then light each mover's vows, then the dark vows of those already there.
+
+    A Durance vow lights for a mover who shares it. A Court vow may light for anybody the Court
+    has an opinion of.
+    """
     theirs: dict[int, Character] = {}
     for mover in movers:
         sheet = mover.character_sheet
@@ -1685,18 +1690,21 @@ def _settle_where_they_arrived(
         revalidate_engagements(character_sheet=sheet, room=room, company_in=left)
         evaluate_scene_engagement(character_sheet=sheet, room=room)
         theirs.update((m.covenant_id, mover) for m in mover.covenant_roles.active_memberships)
-    for other in room.contents if theirs else ():
+    for other in room.contents:
         other_sheet = other.character_sheet
         if other_sheet is None or other in movers:
             continue
         dark = (
             m.covenant_id
             for m in other_sheet.character.covenant_roles.active_memberships
-            if m.covenant_id in theirs and not m.engaged
+            if not m.engaged
+            and (m.covenant_id in theirs or m.covenant.covenant_type == CovenantType.COURT)
         )
         if (covenant_id := next(dark, None)) is not None:
             evaluate_scene_engagement(
-                character_sheet=other_sheet, room=room, newcomer=theirs[covenant_id]
+                character_sheet=other_sheet,
+                room=room,
+                newcomer=theirs.get(covenant_id, movers[0]),
             )
 
 
@@ -1793,6 +1801,7 @@ def _auto_engage_durance(
 def _auto_engage_court(
     *,
     character_sheet: CharacterSheet,
+    room: ObjectDB,
     unsaid: bool,
 ) -> None:
     """Auto-engage a Court covenant the servant is "on the master's business" for.
@@ -1820,7 +1829,8 @@ def _auto_engage_court(
     if not eligible:
         return
     eligible.sort(key=lambda m: m.covenant_id)
-    set_engaged_membership(membership=eligible[0], unsaid=unsaid)
+    chosen = eligible[0]
+    set_engaged_membership(membership=chosen, unsaid=unsaid or not _knows_company(chosen, room))
 
 
 def _rescale_other_participants(

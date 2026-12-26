@@ -61,6 +61,7 @@ from world.magic.constants import TargetKind
 from world.magic.factories import GiftFactory, TechniqueFactory, ThreadFactory
 from world.magic.models import CharacterTechnique, Technique
 from world.narrative.models import NarrativeMessageDelivery
+from world.npc_services.factories import NpcRegardFactory
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.interaction_services import get_active_scene, invalidate_active_scene_cache
@@ -455,9 +456,9 @@ class LeadingTheLanternOath(JourneyCase):
     def messages(self, who: Any) -> Any:
         return NarrativeMessageDelivery.objects.filter(recipient_character_sheet_id=who.pk)
 
-    def lamplight(self, who: Any) -> None:
+    def lamplight(self, who: Any, role: CovenantRole | None = None) -> None:
         """Let the vow of ``who`` give a capability."""
-        role = self.vow(who.key).covenant_role
+        role = role or self.vow(who.key).covenant_role
         ThreadFactory(
             owner=who.sheet_data,
             target_kind=TargetKind.COVENANT_ROLE,
@@ -547,6 +548,52 @@ class LeadingTheLanternOath(JourneyCase):
         self.assertTrue(rite.participants.filter(pk=hobb.pk).exists(), "he joins the rite")
         (told,) = self.messages(corvin).values_list("message__body", flat=True)
         self.assertTrue(told.startswith("Hobb arrives"), told)
+
+    @tag("regression")
+    def test_a_court_vow_follows_the_person_the_court_has_an_opinion_of(self) -> None:
+        """Regression for a Court vow that stayed dark when that person came back, and that told
+        its holder of them when they were hidden there."""
+        ysmay, hobb, _hall, _road = self.gathered()
+        self.telnet(hobb, "road")
+        dunmore = self.who("Dunmore")
+        vesper = self.make_player("Vesper", room=self.make_room("The Quiet Court"))
+        role = CovenantRoleFactory(name="Whisperer", covenant_type=CovenantType.COURT)
+        court = create_covenant(
+            name="The Quiet Court",
+            covenant_type=CovenantType.COURT,
+            sworn_objective="Hear everything.",
+            leader=vesper.sheet_data,
+            founders=[
+                CovenantFounder(vesper.sheet_data, role, is_leader=True),
+                CovenantFounder(ysmay.sheet_data, role),
+            ],
+        )
+        NpcRegardFactory(
+            holder_persona=vesper.sheet_data.primary_persona,
+            target_persona=dunmore.sheet_data.primary_persona,
+            value=300,
+        )
+        self.lamplight(ysmay, role)
+        self.telnet(dunmore, "road")
+
+        for hidden in (False, True):
+            if hidden:
+                self.veil(dunmore)
+            for walker, exit_name, lit in (
+                (dunmore, "hall", True),
+                (ysmay, "road", False),
+                (ysmay, "hall", True),
+                (dunmore, "road", False),
+            ):
+                with self.subTest(hidden=hidden, walker=walker.key, exit_name=exit_name):
+                    before = len(self.said(ysmay))
+                    heard = self.heard_as(ysmay, walker, exit_name)
+                    self.assertEqual(
+                        court.memberships.get(character_sheet=ysmay.sheet_data).engaged, lit
+                    )
+                    told = not hidden
+                    self.assertEqual(any("Lamplight" in line for line in heard), told)
+                    self.assertEqual("Your vow dims" in self.said(ysmay)[before:], told and not lit)
 
     @tag("regression")
     def test_a_rite_does_not_name_one_who_was_hidden_there_before(self) -> None:
