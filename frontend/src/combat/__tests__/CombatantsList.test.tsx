@@ -716,7 +716,7 @@ describe('CombatantsList', () => {
 
 describe('mark badge (#4603)', () => {
   const mira = makeParticipant({ character_name: 'Mira' });
-  const tomas = makeParticipant({ id: 2, character_name: 'Tomas' });
+  const tomas = makeParticipant({ id: 2, character_sheet_id: 1001, character_name: 'Tomas' });
   const captain = woundedOpponent({ id: 10, name: 'Captain' });
   const sergeant = woundedOpponent({ id: 11, name: 'Sergeant' });
 
