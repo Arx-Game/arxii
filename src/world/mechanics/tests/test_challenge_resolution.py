@@ -11,7 +11,8 @@ from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectTarget, EffectType
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
-from world.checks.types import ResolutionContext
+from world.checks.test_helpers import make_check_result
+from world.checks.types import CheckResult, ResolutionContext
 from world.conditions.factories import (
     CapabilityTypeFactory,
     ConditionTemplateFactory,
@@ -173,21 +174,10 @@ class ResolveValidationTests(TestCase):
             resolve_challenge(self.character, self.challenge, other_approach, self.source)
 
 
-def _roll_landing_on(approach: object, outcome: object) -> object:
+def _roll_landing_on(approach: object, outcome: object) -> CheckResult:
     """A check result for ``approach`` that landed on ``outcome``."""
-    from world.checks.types import CheckResult
 
-    return CheckResult(
-        check_type=approach.check_type,  # type: ignore[attr-defined]
-        outcome=outcome,  # type: ignore[arg-type]
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
-    )
+    return make_check_result(outcome.success_level, outcome=outcome, check_type=approach.check_type)
 
 
 class ConsequenceSelectionTests(TestCase):
@@ -482,19 +472,12 @@ class ResolveFullTests(TestCase):
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_successful_resolution_destroys_challenge(self, mock_check) -> None:
         """Successful resolution with DESTROY consequence deactivates challenge."""
-        from world.checks.types import CheckResult
         from world.mechanics.challenge_resolution import resolve_challenge
 
-        mock_check.return_value = CheckResult(
-            check_type=self.approach.check_type,
+        mock_check.return_value = make_check_result(
+            self.outcome_success.success_level,
             outcome=self.outcome_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.approach.check_type,
         )
 
         challenge = self._make_challenge()
@@ -518,19 +501,12 @@ class ResolveFullTests(TestCase):
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_failed_resolution_personal(self, mock_check) -> None:
         """Failed resolution with PERSONAL consequence keeps challenge active."""
-        from world.checks.types import CheckResult
         from world.mechanics.challenge_resolution import resolve_challenge
 
-        mock_check.return_value = CheckResult(
-            check_type=self.approach.check_type,
+        mock_check.return_value = make_check_result(
+            self.outcome_failure.success_level,
             outcome=self.outcome_failure,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.approach.check_type,
         )
 
         challenge = self._make_challenge()
@@ -546,19 +522,12 @@ class ResolveFullTests(TestCase):
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_display_consequences_include_all_tiers(self, mock_check) -> None:
         """Display payload includes consequences from all tiers."""
-        from world.checks.types import CheckResult
         from world.mechanics.challenge_resolution import resolve_challenge
 
-        mock_check.return_value = CheckResult(
-            check_type=self.approach.check_type,
+        mock_check.return_value = make_check_result(
+            self.outcome_success.success_level,
             outcome=self.outcome_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.approach.check_type,
         )
 
         challenge = self._make_challenge()
@@ -575,7 +544,6 @@ class ResolveFullTests(TestCase):
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_temporary_resolution_keeps_challenge_active(self, mock_check) -> None:
         """TEMPORARY resolution keeps challenge active (duration tracking is future work)."""
-        from world.checks.types import CheckResult
         from world.mechanics.challenge_resolution import resolve_challenge
 
         # Create a TEMPORARY consequence
@@ -591,16 +559,8 @@ class ResolveFullTests(TestCase):
             resolution_duration_rounds=3,
         )
 
-        mock_check.return_value = CheckResult(
-            check_type=self.approach.check_type,
-            outcome=temp_outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        mock_check.return_value = make_check_result(
+            temp_outcome.success_level, outcome=temp_outcome, check_type=self.approach.check_type
         )
 
         challenge = self._make_challenge()
@@ -615,19 +575,12 @@ class ResolveFullTests(TestCase):
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_capability_source_value_adds_nothing_to_extra_modifiers(self, mock_check) -> None:
         """The source that opened the approach gates it and adds nothing to the roll (#5350)."""
-        from world.checks.types import CheckResult
         from world.mechanics.challenge_resolution import resolve_challenge
 
-        mock_check.return_value = CheckResult(
-            check_type=self.approach.check_type,
+        mock_check.return_value = make_check_result(
+            self.outcome_success.success_level,
             outcome=self.outcome_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.approach.check_type,
         )
 
         challenge = self._make_challenge()
@@ -640,19 +593,12 @@ class ResolveFullTests(TestCase):
     def test_a_cast_value_counts_through_the_authored_link(self, mock_check) -> None:
         """A technique's cast value is not standing, so the check's links weigh it (#5350)."""
         from world.checks.factories import CheckTypeCapabilityModifierFactory
-        from world.checks.types import CheckResult
         from world.mechanics.challenge_resolution import resolve_challenge
 
-        mock_check.return_value = CheckResult(
-            check_type=self.approach.check_type,
+        mock_check.return_value = make_check_result(
+            self.outcome_success.success_level,
             outcome=self.outcome_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.approach.check_type,
         )
         CheckTypeCapabilityModifierFactory(
             check_type=self.approach.check_type, capability=self.capability, weight=2
@@ -691,19 +637,13 @@ class ResolveFullTests(TestCase):
             ConsequencePoolEntryFactory,
             ConsequencePoolFactory,
         )
-        from world.checks.types import CheckResult, PendingResolution
+        from world.checks.types import PendingResolution
         from world.mechanics.challenge_resolution import resolve_challenge
 
-        check_result = CheckResult(
-            check_type=self.approach.check_type,
+        check_result = make_check_result(
+            self.outcome_success.success_level,
             outcome=self.outcome_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.approach.check_type,
         )
         cast(MagicMock, mock_check).return_value = check_result
         cast(MagicMock, mock_select).return_value = PendingResolution(
@@ -750,23 +690,17 @@ class ResolveFullTests(TestCase):
         )
         from world.character_sheets.factories import CharacterSheetFactory
         from world.checks.outcome_models import ConsequenceOutcome
-        from world.checks.types import CheckResult, PendingResolution
+        from world.checks.types import PendingResolution
         from world.mechanics.challenge_resolution import resolve_challenge
 
         # The challenge character needs a CharacterSheet for the outcome FK.
         sheet = CharacterSheetFactory()
         character = sheet.character
 
-        check_result = CheckResult(
-            check_type=self.approach.check_type,
+        check_result = make_check_result(
+            self.outcome_success.success_level,
             outcome=self.outcome_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.approach.check_type,
         )
         cast(MagicMock, mock_check).return_value = check_result
         cast(MagicMock, mock_select).return_value = PendingResolution(
@@ -808,22 +742,15 @@ class ResolveFullTests(TestCase):
         """Standard (non-template) resolve_challenge persists a ConsequenceOutcome, pool=None."""
         from world.character_sheets.factories import CharacterSheetFactory
         from world.checks.outcome_models import ConsequenceOutcome
-        from world.checks.types import CheckResult
         from world.mechanics.challenge_resolution import resolve_challenge
 
         sheet = CharacterSheetFactory()
         character = sheet.character
 
-        mock_check.return_value = CheckResult(
-            check_type=self.approach.check_type,
+        mock_check.return_value = make_check_result(
+            self.outcome_success.success_level,
             outcome=self.outcome_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.approach.check_type,
         )
 
         before = ConsequenceOutcome.objects.count()
@@ -842,7 +769,6 @@ class ResolveFullTests(TestCase):
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_approach_consequence_override_in_full_flow(self, mock_check) -> None:
         """Approach consequence override works through full resolution."""
-        from world.checks.types import CheckResult
         from world.mechanics.challenge_resolution import resolve_challenge
 
         approach_outcome = CheckOutcomeFactory(name="Success_approach", success_level=1)
@@ -869,16 +795,10 @@ class ResolveFullTests(TestCase):
             consequence=override_consequence,
         )
 
-        mock_check.return_value = CheckResult(
-            check_type=self.approach.check_type,
+        mock_check.return_value = make_check_result(
+            approach_outcome.success_level,
             outcome=approach_outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.approach.check_type,
         )
 
         challenge = self._make_challenge()

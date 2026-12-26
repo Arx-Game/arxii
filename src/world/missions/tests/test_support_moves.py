@@ -17,7 +17,7 @@ from django.test import TestCase
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import seed_doubling_ladder
+from world.checks.test_helpers import make_check_result, seed_doubling_ladder
 from world.checks.types import CheckResult
 from world.conditions.factories import CapabilityTypeFactory
 from world.missions.constants import (
@@ -272,31 +272,11 @@ class DeclareSupportTests(TestCase):
 
     def _success_result(self) -> CheckResult:
         outcome = CheckOutcomeFactory(success_level=1)
-        return CheckResult(
-            check_type=self.check_type,
-            outcome=outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        return make_check_result(outcome.success_level, outcome=outcome, check_type=self.check_type)
 
     def _fail_result(self) -> CheckResult:
         outcome = CheckOutcomeFactory(success_level=-1)
-        return CheckResult(
-            check_type=self.check_type,
-            outcome=outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        return make_check_result(outcome.success_level, outcome=outcome, check_type=self.check_type)
 
     def test_declare_support_banks_easing_on_success(self) -> None:
         """A successful support check banks easing on the declaration."""

@@ -46,7 +46,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from decimal import Decimal
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import override_settings
 
@@ -154,7 +154,7 @@ SHRINK_PER_ROUND = 10  # percent, set on the MovementConfig row in the test
 CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
 
 
-def _full_swing(*args: object, **kwargs: object) -> MagicMock:
+def _full_swing(*args: object, **kwargs: object) -> CheckResult:
     """A defence roll fixed at success level 0, which takes the swing at full strength."""
     return make_check_result(0)
 
@@ -223,7 +223,7 @@ class _TheYard(JourneyCase):
 
     def _offense(
         self, character: ObjectDB, _check_type: CheckType, *_args: object, **_kwargs: object
-    ) -> MagicMock:
+    ) -> CheckResult:
         self.offense_rolls.append(character)
         return make_check_result(2)
 
@@ -284,16 +284,8 @@ class EachInterposeCostsMore(_TheYard):
     def _interpose_roll(
         self, _character: ObjectDB, check_type: CheckType, *_args: object, **_kwargs: object
     ) -> CheckResult:
-        return CheckResult(
-            check_type=check_type,
-            outcome=self.clean_block,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        return make_check_result(
+            self.clean_block.success_level, outcome=self.clean_block, check_type=check_type
         )
 
     def test_each_interpose_in_the_round_costs_brenna_more_fatigue(self) -> None:
@@ -439,14 +431,6 @@ class TheHealersSave(_TheYard):
         self.assertEqual(self.offense_rolls, [self.sera])
 
 
-class _FixedTreatmentCheck:
-    """Minimal stand-in for a ``CheckResult``: just what ``perform_treatment`` reads."""
-
-    def __init__(self, outcome: CheckOutcome) -> None:
-        self.outcome = outcome
-        self.success_level = outcome.success_level
-
-
 @contextmanager
 def casting_well() -> Iterator[None]:
     """The cast's own check, and the treatment's check inside it, land at Success."""
@@ -454,7 +438,7 @@ def casting_well() -> Iterator[None]:
     with (
         patch(
             "world.conditions.services.perform_check_with_modifiers",
-            return_value=_FixedTreatmentCheck(success),
+            return_value=make_check_result(success.success_level, outcome=success),
         ),
         force_check_outcome(success),
     ):

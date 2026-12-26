@@ -24,7 +24,7 @@ from integration_tests.harness import JourneyCase
 from integration_tests.test_kindled_dig_deep_and_rally_journeys import _KindledField
 from integration_tests.test_strike_journeys import _StrikeField
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.combat.constants import OpponentStatus, ParticipantStatus, SurgeTriggerKind
 from world.combat.factories import CombatParticipantFactory, SocialManeuverConfigFactory
 from world.combat.models import CombatOpponent
@@ -572,20 +572,13 @@ class AnActForAnAllyInTroubleIsRecordedNotPaid(_KindledField):
         doubles: the capability content that offers a real Succor or Interpose is PostgreSQL
         only. Deleting the spine's act hook turns this red.
         """
-        from world.checks.types import CheckResult
         from world.mechanics.reactions import dispatch_capability_reaction
         from world.mechanics.types import ChallengeResolutionResult
 
-        check = CheckResult(
-            check_type=CheckTypeFactory(name="Guard"),
+        check = make_check_result(
+            self.success.success_level,
             outcome=self.success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=CheckTypeFactory(name="Guard"),
         )
         result = ChallengeResolutionResult(
             challenge_instance_id=0,

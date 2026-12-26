@@ -20,7 +20,7 @@ from evennia.objects.models import ObjectDB
 from actions.factories import ActionTemplateFactory
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -58,14 +58,6 @@ from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 
 
-class _FixedTreatmentCheck:
-    """Minimal stand-in for a ``CheckResult``: just what ``perform_treatment`` reads."""
-
-    def __init__(self, outcome: CheckOutcome) -> None:
-        self.outcome = outcome
-        self.success_level = outcome.success_level
-
-
 @contextmanager
 def casting_at(outcome_name: str) -> Iterator[None]:
     """The cast's own check, and the treatment's check inside it, land at ``outcome_name``."""
@@ -73,7 +65,7 @@ def casting_at(outcome_name: str) -> Iterator[None]:
     with (
         patch(
             "world.conditions.services.perform_check_with_modifiers",
-            return_value=_FixedTreatmentCheck(CheckOutcome.objects.get(name="Success")),
+            return_value=make_check_result(1, outcome=CheckOutcome.objects.get(name="Success")),
         ),
         force_check_outcome(outcome),
     ):

@@ -55,7 +55,7 @@ from actions.factories import ActionTemplateFactory
 from commands import pending_actions
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -131,14 +131,6 @@ EXTRA_INTENSITY = 16
 MERCY_BEFORE = 5
 
 
-class _FixedTreatmentCheck:
-    """Minimal stand-in for a ``CheckResult``: just what ``perform_treatment`` reads."""
-
-    def __init__(self, outcome: CheckOutcome) -> None:
-        self.outcome = outcome
-        self.success_level = outcome.success_level
-
-
 @contextmanager
 def casting_well() -> Iterator[None]:
     """The cast's own check, and the treatment's check inside it, land at Success."""
@@ -146,7 +138,7 @@ def casting_well() -> Iterator[None]:
     with (
         patch(
             "world.conditions.services.perform_check_with_modifiers",
-            return_value=_FixedTreatmentCheck(success),
+            return_value=make_check_result(success.success_level, outcome=success),
         ),
         force_check_outcome(success),
     ):

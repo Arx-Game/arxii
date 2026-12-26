@@ -40,6 +40,7 @@ from world.battles.constants import (
 from world.battles.models import BattleActionDeclaration, BattleRound
 from world.battles.services import add_side, add_unit, create_battle, enlist_participant
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.covenants.constants import CommandTier, CovenantType
 from world.covenants.factories import CovenantFactory, CovenantRankFactory, CovenantRoleFactory
 from world.covenants.models import CharacterCovenantRole
@@ -103,13 +104,6 @@ def _run(caller: object, args: str = "") -> None:
     cmd.raw_string = f"battle {args}".strip()
     caller.msg = MagicMock()
     cmd.func()
-
-
-def _stub_check(success_level: int) -> MagicMock:
-    """Return a MagicMock resembling a CheckResult with *success_level*."""
-    result = MagicMock()
-    result.success_level = success_level
-    return result
 
 
 # ---------------------------------------------------------------------------
@@ -249,8 +243,8 @@ class BattleTelnetE2EJourneyTest(TestCase):
         # Call 2 → pc2 fails  (success_level=-3): pc2 health debited.
         # ----------------------------------------------------------------
         check_side_effects = [
-            _stub_check(5),  # pc1 — STRIKE success
-            _stub_check(-3),  # pc2 — failure → damage
+            make_check_result(5),  # pc1 — STRIKE success
+            make_check_result(-3),  # pc2 — failure → damage
         ]
         with patch(
             "world.battles.resolution.perform_check",
@@ -360,7 +354,7 @@ class BattleTelnetE2EJourneyTest(TestCase):
 
         with patch(
             "world.battles.resolution.perform_check",
-            return_value=_stub_check(5),
+            return_value=make_check_result(5),
         ) as mock_check:
             _run(self.pc1_char, f"declare strike {unit.name} with {self.technique.name}")
             _run(self.gm_char, "resolve")
@@ -440,7 +434,7 @@ class BattleTelnetE2EJourneyTest(TestCase):
         # ------------------------------------------------------------
         with patch(
             "world.battles.resolution.perform_check",
-            return_value=_stub_check(2),
+            return_value=make_check_result(2),
         ):
             _run(self.gm_char, "resolve")
 

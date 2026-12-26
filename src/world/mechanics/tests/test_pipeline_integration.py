@@ -34,6 +34,7 @@ from world.checks.factories import (
     ConsequenceEffectFactory,
     ConsequenceFactory,
 )
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult, ResolutionContext
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -249,17 +250,7 @@ class PipelineTestMixin:
     @classmethod
     def _make_check_result(cls, outcome: object) -> CheckResult:
         """Build a CheckResult for mocking perform_check."""
-        return CheckResult(
-            check_type=cls.check_type,
-            outcome=outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        return make_check_result(outcome.success_level, outcome=outcome, check_type=cls.check_type)
 
 
 class ChallengePathTests(PipelineTestMixin, TestCase):
@@ -1522,16 +1513,8 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
         outcome: object,
     ) -> CheckResult:
         """Build a CheckResult for the resilience check type."""
-        return CheckResult(
-            check_type=self.resilience_check_type,
-            outcome=outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        return make_check_result(
+            outcome.success_level, outcome=outcome, check_type=self.resilience_check_type
         )
 
     # ------------------------------------------------------------------
@@ -1754,16 +1737,8 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
         self.anima.save(update_fields=["current"])
 
         # Simulate a botch on the main technique check
-        botch_result = CheckResult(
-            check_type=self.check_type,
-            outcome=self.botch_outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        botch_result = make_check_result(
+            self.botch_outcome.success_level, outcome=self.botch_outcome, check_type=self.check_type
         )
 
         result = use_technique(
@@ -1799,16 +1774,10 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
         self.anima.save(update_fields=["current", "maximum"])
 
         # Provide a check_result so _resolve_mishap can select from pool
-        check_result = CheckResult(
-            check_type=self.check_type,
+        check_result = make_check_result(
+            self.resilience_success.success_level,
             outcome=self.resilience_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.check_type,
         )
 
         result = use_technique(
@@ -1853,16 +1822,10 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
         self.anima.save(update_fields=["current"])
 
         # Provide check_result so mishap can resolve
-        check_result = CheckResult(
-            check_type=self.check_type,
+        check_result = make_check_result(
+            self.resilience_success.success_level,
             outcome=self.resilience_success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.check_type,
         )
 
         # Wild Surge: intensity=15, control=5 => deficit=10

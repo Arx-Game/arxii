@@ -12,7 +12,6 @@ from integration_tests.pipeline.test_battle_telnet_e2e import (
     _make_pc,
     _make_room,
     _run,
-    _stub_check,
 )
 from world.battles.constants import BattleParticipantStatus, BattleSideRole
 from world.battles.services import add_place, add_side, add_unit, create_battle, enlist_participant
@@ -89,7 +88,7 @@ class BattlePerilRescueE2EJourneyTest(TestCase):
         with (
             patch(
                 "world.battles.resolution.resolve_battle_technique",
-                return_value=_stub_check(-10),
+                return_value=make_check_result(-10),
             ),
             # The entry roll is the next real roll; force it to the Failure tier.
             force_check_outcome(failure_outcome),
@@ -100,7 +99,8 @@ class BattlePerilRescueE2EJourneyTest(TestCase):
             # exclusion). Assert this mock is never called — proves the exclusion holds,
             # not just that the stage happens to still read 1.
             patch(
-                "world.vitals.services.perform_check_with_modifiers", return_value=_stub_check(-999)
+                "world.vitals.services.perform_check_with_modifiers",
+                return_value=make_check_result(-999),
             ) as escalation_check_mock,
         ):
             _run(self.gm_char, "resolve")
@@ -115,7 +115,7 @@ class BattlePerilRescueE2EJourneyTest(TestCase):
         # Only the rescuer declares (a SUPPORT no-op target isn't needed for this
         # assertion) -- the PC's own peril still ticks because afk_peril_override=True.
         with patch(
-            "world.vitals.services.perform_check_with_modifiers", return_value=_stub_check(-1)
+            "world.vitals.services.perform_check_with_modifiers", return_value=make_check_result(-1)
         ):
             _run(self.gm_char, "resolve")
 
@@ -132,7 +132,7 @@ class BattlePerilRescueE2EJourneyTest(TestCase):
         )
         with patch(
             "world.battles.resolution.resolve_battle_technique",
-            return_value=_stub_check(4),
+            return_value=make_check_result(4),
         ):
             _run(self.gm_char, "resolve")
 

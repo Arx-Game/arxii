@@ -13,6 +13,7 @@ from django.test import TestCase
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult
 from world.missions.constants import (
     ConflictMode,
@@ -49,17 +50,7 @@ def _result_for(check_type: object, outcome: object) -> CheckResult:
 
     Mirrors the helper in :mod:`world.missions.tests.test_services_multiplayer`.
     """
-    return CheckResult(
-        check_type=check_type,
-        outcome=outcome,
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
-    )
+    return make_check_result(outcome.success_level, outcome=outcome, check_type=check_type)
 
 
 class SoloTerminalBeatSeamTests(TestCase):

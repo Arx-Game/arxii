@@ -19,8 +19,7 @@ from unittest.mock import patch
 from django.test import override_settings
 
 from integration_tests.harness import JourneyCase
-from world.checks.factories import CheckTypeFactory
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -55,7 +54,7 @@ from world.scenes.constants import RoundStatus
 from world.scenes.models import SceneRound
 from world.scenes.round_services import ensure_round_for_acute_condition
 from world.seeds.modifier_values import seed_check_level_baselines
-from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
+from world.traits.factories import CheckSystemSetupFactory
 from world.vitals.models import CharacterVitals
 
 HAZARD = 40
@@ -65,21 +64,6 @@ HAZARD = 40
 LANDS_BY_DEFAULT = 16  # 20 let through: level 2.16, 18.4 percent off, 16.3
 LANDS_WITH_TEN_MORE = 12  # 16 let through: level 1.58, 24.2 percent off, 12.1
 LANDS_AT_A_QUARTER = 27  # 30 let through: level 3.14, 8.6 percent off, 27.4
-
-
-def _partial_check_result() -> CheckResult:
-    """A Succor roll that lands as a partial: success level 0, neither clean nor failed."""
-    return CheckResult(
-        check_type=CheckTypeFactory(),
-        outcome=CheckOutcomeFactory(name="Partial shelter", success_level=0),
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
-    )
 
 
 class _SuccorField(JourneyCase):
@@ -115,7 +99,7 @@ class _SuccorField(JourneyCase):
         apply_condition(self.hobb, hazard)
         patcher = patch(
             "world.mechanics.challenge_resolution.perform_check",
-            side_effect=lambda *_a, **_k: _partial_check_result(),
+            side_effect=lambda *_a, **_k: make_check_result(0),
         )
         patcher.start()
         self.addCleanup(patcher.stop)

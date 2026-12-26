@@ -16,6 +16,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
+from world.checks.test_helpers import make_check_result
 from world.mechanics.constants import CapabilitySourceType, ResolutionType
 from world.mechanics.reactions import dispatch_capability_reaction
 from world.mechanics.types import AvailableAction, CapabilitySource, ChallengeResolutionResult
@@ -28,9 +29,7 @@ def _make_resolution_result(
     success_level: int = 1,
 ) -> ChallengeResolutionResult:
     """Build a minimal ChallengeResolutionResult stub for assertion purposes."""
-    check_result = MagicMock()
-    check_result.success_level = success_level
-    check_result.outcome = None
+    check_result = make_check_result(success_level)
 
     consequence = MagicMock()
 
