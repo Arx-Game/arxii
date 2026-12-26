@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { PlayerAction } from '../actionTypes';
 
 // ---------------------------------------------------------------------------
 // Mocks — must come before importing the component under test
@@ -78,7 +77,12 @@ import { fetchAvailableActions } from '../actionQueries';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { toast } from 'sonner';
 import { SceneTacticalMap } from './SceneTacticalMap';
-import { makeGMPlaceAction } from '@/test/utils/playerActionFixtures';
+import {
+  makeActionRef,
+  makeGMPlaceAction,
+  makeMoveAction,
+  makePlayerAction,
+} from '@/test/utils/playerActionFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -165,33 +169,6 @@ const MOCK_SCENE = {
   ],
 };
 
-function makeMoveAction(
-  registryKey: 'move_to_position' | 'take_position',
-  positionId: number,
-  displayName: string
-): PlayerAction {
-  return {
-    backend: 'registry',
-    display_name: displayName,
-    description: '',
-    check_card: null,
-    prerequisite_met: true,
-    prerequisite_reasons: [],
-    check_type: { id: 1, name: 'Standard' },
-    action_template: null,
-    ref: {
-      backend: 'registry',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: registryKey,
-      position_id: positionId,
-    },
-    target_spec: null,
-    enhancements: [],
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -244,8 +221,11 @@ describe('SceneTacticalMap', () => {
       isPending: false,
     } as unknown as ReturnType<typeof useDispatchPlayerAction>);
 
-    const moveAction = makeMoveAction('move_to_position', 102, 'Move to Center');
-    const takeAction = makeMoveAction('take_position', 101, 'Take North Wall');
+    const moveAction = makeMoveAction(102, { display_name: 'Move to Center' });
+    const takeAction = makePlayerAction({
+      display_name: 'Take North Wall',
+      ref: makeActionRef({ registry_key: 'take_position', position_id: 101 }),
+    });
     vi.mocked(fetchAvailableActions).mockResolvedValue({
       count: 2,
       next: null,
@@ -279,7 +259,7 @@ describe('SceneTacticalMap', () => {
       isPending: false,
     } as unknown as ReturnType<typeof useDispatchPlayerAction>);
 
-    const moveAction = makeMoveAction('move_to_position', 102, 'Move to Center');
+    const moveAction = makeMoveAction(102, { display_name: 'Move to Center' });
     vi.mocked(fetchAvailableActions).mockResolvedValue({
       count: 1,
       next: null,
@@ -310,7 +290,7 @@ describe('SceneTacticalMap', () => {
       isPending: false,
     } as unknown as ReturnType<typeof useDispatchPlayerAction>);
 
-    const moveAction = makeMoveAction('move_to_position', 102, 'Move to Center');
+    const moveAction = makeMoveAction(102, { display_name: 'Move to Center' });
     vi.mocked(fetchAvailableActions).mockResolvedValue({
       count: 1,
       next: null,

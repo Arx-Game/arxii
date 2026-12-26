@@ -72,6 +72,7 @@ import { useCreateMute, useCreateBlock } from '@/social/queries';
 import { createActionRequest, fetchPeopleHere } from '../actionQueries';
 import { toast } from 'sonner';
 import { PersonaCardContext } from '@/game/persona-menu/PersonaCardContext';
+import { makePlayerAction, makeActionRef } from '@/test/utils/playerActionFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -115,25 +116,11 @@ const ITEM_LABELS: Record<string, string> = {
 
 /** A single scene_action fixture (server PlayerAction shape) shared by the
  * delivery-submenu / Attach-to-Pose / unmet-prerequisite tests below. */
-const BASE_INTIMIDATE_ACTION = {
+const BASE_INTIMIDATE_ACTION = makePlayerAction({
   backend: 'template',
   display_name: 'Intimidate',
-  description: '',
-  difficulty: null,
-  prerequisite_met: true,
-  prerequisite_reasons: [],
-  check_type: { id: 1, name: 'Standard' },
   action_template: { id: 1, name: 'Intimidate', default_delivery: 'pose' },
-  ref: {
-    backend: 'template',
-    challenge_instance_id: null,
-    approach_id: null,
-    technique_id: null,
-    registry_key: null,
-  },
-  target_spec: null,
-  enhancements: [],
-};
+});
 
 function item(key: string, overrides: Partial<PersonaMenuItemData> = {}): PersonaMenuItemData {
   return {
@@ -812,25 +799,11 @@ describe('PersonaMenu', () => {
       scene_id: 7,
       items: [item('look')],
       scene_actions: [
-        {
+        makePlayerAction({
           backend: 'template',
           display_name: 'Intimidate',
-          description: '',
-          difficulty: null,
-          prerequisite_met: true,
-          prerequisite_reasons: [],
-          check_type: { id: 1, name: 'Standard' },
           action_template: { id: 1, name: 'Intimidate', default_delivery: 'pose' },
-          ref: {
-            backend: 'template',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: null,
-          },
-          target_spec: null,
-          enhancements: [],
-        },
+        }),
       ] as unknown as PersonaMenuData['scene_actions'],
     });
     renderMenu({ personaId: 10 });
@@ -905,24 +878,17 @@ describe('PersonaMenu', () => {
   });
 
   function menuAction(display_name: string, backend: string, registry_key: string | null) {
-    return {
+    return makePlayerAction({
       backend,
       display_name,
-      description: '',
-      prerequisite_met: true,
-      prerequisite_reasons: [],
-      check_type: { id: 1, name: 'Standard' },
       action_template: { id: 1, name: display_name, default_delivery: 'pose' },
-      ref: {
+      ref: makeActionRef({
         backend,
-        challenge_instance_id: null,
-        approach_id: null,
         technique_id: backend === 'combat' ? 12 : null,
         registry_key,
-      },
+      }),
       target_spec: { kind: 'persona', cardinality: 'single' },
-      enhancements: [],
-    };
+    });
   }
 
   // Regression for #5777.
@@ -975,25 +941,11 @@ describe('PersonaMenu', () => {
       scene_id: 7,
       items: [item('look')],
       scene_actions: [
-        {
+        makePlayerAction({
           backend: 'template',
           display_name: 'Intimidate',
-          description: '',
-          difficulty: null,
-          prerequisite_met: true,
-          prerequisite_reasons: [],
-          check_type: { id: 1, name: 'Standard' },
           action_template: { id: 1, name: 'Intimidate', default_delivery: 'pose' },
-          ref: {
-            backend: 'template',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: null,
-          },
-          target_spec: null,
-          enhancements: [],
-        },
+        }),
       ] as unknown as PersonaMenuData['scene_actions'],
     });
     renderMenu({ personaId: 10, onAttachAction });
