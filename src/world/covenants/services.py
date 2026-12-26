@@ -10,7 +10,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from world.character_sheets.models import CharacterSheet
-from world.covenants.constants import CommandTier, MembershipStanding
+from world.covenants.constants import CommandTier, CovenantType, MembershipStanding
 from world.covenants.exceptions import (
     AlreadyCovenantMemberError,
     CannotKickEqualOrHigherRankError,
@@ -772,7 +772,7 @@ def secondary_vow_config() -> SecondaryVowConfig:
 
 @transaction.atomic
 def set_engaged_membership(
-    *, membership: CharacterCovenantRole, as_secondary: bool = False
+    *, membership: CharacterCovenantRole, as_secondary: bool = False, unsaid: bool = False
 ) -> None:
     """Engage this membership; un-engage other same-type-and-standing rows (#2641).
 
@@ -799,6 +799,9 @@ def set_engaged_membership(
     A MINOR-standing membership (#2992) may never engage the primary lane —
     raises ``MinorStandingRequiresSecondaryEngageError`` up front when
     ``as_secondary`` is False, before any other engage-time work runs.
+
+    ``unsaid`` tells the character nothing of what the vow gives: a hidden character whom they
+    have not noticed lit it, and the line would say that somebody came.
     """
     if membership.standing == MembershipStanding.MINOR and not as_secondary:
         raise MinorStandingRequiresSecondaryEngageError
@@ -842,7 +845,7 @@ def set_engaged_membership(
         ).exclude(pk=membership.pk)
     )
     for row in other_engaged:
-        clear_engaged_membership(membership=row)
+        clear_engaged_membership(membership=row, unsaid=unsaid)
     # Read after the other vow is out: that step has announced what went with it.
     before = set(sheet.character.threads.passive_capability_grants())
     membership.is_secondary = as_secondary
@@ -859,12 +862,13 @@ def set_engaged_membership(
     after = set(sheet.character.threads.passive_capability_grants())
     from world.achievements.constants import AccessChangeSource  # noqa: PLC0415
 
-    _announce_capability_diff(sheet, before, after, AccessChangeSource.COVENANT_ROLE_ENGAGED)
+    if not unsaid:
+        _announce_capability_diff(sheet, before, after, AccessChangeSource.COVENANT_ROLE_ENGAGED)
 
 
 @transaction.atomic
-def clear_engaged_membership(*, membership: CharacterCovenantRole) -> None:
-    """Un-engage this membership. Idempotent."""
+def clear_engaged_membership(*, membership: CharacterCovenantRole, unsaid: bool = False) -> None:
+    """Un-engage this membership. Idempotent. ``unsaid`` as in ``set_engaged_membership``."""
     if not membership.engaged:
         return
     sheet = membership.character_sheet
@@ -882,7 +886,8 @@ def clear_engaged_membership(*, membership: CharacterCovenantRole) -> None:
     after = set(sheet.character.threads.passive_capability_grants())
     from world.achievements.constants import AccessChangeSource  # noqa: PLC0415
 
-    _announce_capability_diff(sheet, before, after, AccessChangeSource.COVENANT_ROLE_DISENGAGED)
+    if not unsaid:
+        _announce_capability_diff(sheet, before, after, AccessChangeSource.COVENANT_ROLE_DISENGAGED)
 
 
 def _grant_role_gifts_and_techniques(membership: CharacterCovenantRole) -> None:
@@ -1042,7 +1047,6 @@ def precedence_role_for_combat(character_sheet: CharacterSheet) -> CovenantRole 
     result is deterministic. PRIMARY-only (#2641, Layer 1 — chassis): a
     secondary vow never governs combat resolution order.
     """
-    from world.covenants.constants import CovenantType  # noqa: PLC0415
 
     engaged = character_sheet.character.covenant_roles.currently_engaged_primary_roles()
     if not engaged:
@@ -1066,7 +1070,6 @@ def create_covenant_via_session(*, session: RitualSession) -> Covenant:
     is in-mutator iteration on a tightly-scoped per-row set, not a cached
     handler lookup — acceptable exception to spec §3.9.
     """
-    from world.covenants.constants import CovenantType  # noqa: PLC0415
 
     name: str = session.session_kwargs.get("name", "")
     covenant_type: str = session.session_kwargs.get("covenant_type", "")
@@ -1553,6 +1556,7 @@ def evaluate_scene_engagement(
     *,
     character_sheet: CharacterSheet,
     room: ObjectDB,
+    newcomer: Character | None = None,
 ) -> None:
     """Auto-engage a Durance covenant if co-presence prerequisites met, then
     fold the arriving character into any active rite in the room.
@@ -1561,16 +1565,45 @@ def evaluate_scene_engagement(
     engaged membership), then fold_arrival_into_active_rites so both
     newly-engaged and already-engaged characters trigger the rite buff rescale
     on arrival.
+
+    ``newcomer`` is the one whose arrival lights the vow, when that is not this character.
+    Whoever has not noticed a hidden newcomer is told nothing of it (``_knows_of``), and nor is
+    one whose vow may be lit by somebody hidden there (``_knows_company``).
     """
-    _auto_engage_durance(character_sheet=character_sheet, room=room)
-    _auto_engage_court(character_sheet=character_sheet)
-    fold_arrival_into_active_rites(character_sheet=character_sheet, room=room)
+    newcomer = newcomer or character_sheet.character
+    unsaid = not _knows_of(character_sheet, newcomer)
+    _auto_engage_durance(character_sheet=character_sheet, room=room, unsaid=unsaid)
+    _auto_engage_court(character_sheet=character_sheet, room=room, unsaid=unsaid)
+    fold_arrival_into_active_rites(character_sheet=character_sheet, room=room, newcomer=newcomer)
+
+
+def _knows_of(sheet: CharacterSheet, newcomer: Character) -> bool:
+    """Whether ``sheet`` is the newcomer's own or has seen through what hides them."""
+    from world.conditions.services import passes_concealment_check  # noqa: PLC0415
+
+    return sheet.character == newcomer or passes_concealment_check(sheet.character, newcomer)
+
+
+def _knows_company(membership: _CharacterCovenantRole, room: ObjectDB) -> bool:
+    """Whether a word about the vow gives away nobody who is hidden in ``room``.
+
+    A Durance vow burns with those who share it: its holder must have noticed one of them, where
+    there are any. A Court vow also burns beside whoever its Court has an opinion of, so nobody
+    there may be hidden from its holder.
+    """
+    sheet = membership.character_sheet
+    if membership.covenant.covenant_type == CovenantType.DURANCE:
+        company = _co_present_members(membership, room)
+        return not company or any(_knows_of(sheet, mate) for mate in company)
+    return all(_knows_of(sheet, each) for each in room.contents if each.character_sheet is not None)
 
 
 def revalidate_engagements(
     *,
     character_sheet: CharacterSheet,
     room: ObjectDB,  # noqa: ARG001  # documents the revalidation context; can_engage_membership reads location from the character
+    unseen_by: frozenset[int] = frozenset(),
+    company_in: ObjectDB | None = None,
 ) -> None:
     """Re-check co-presence for all engaged covenant roles; dim vows that no longer hold.
 
@@ -1584,7 +1617,11 @@ def revalidate_engagements(
     only. Auto-engage on next qualifying arrival already exists, so power
     relights the moment the covenant reunites — dark/light tracks presence,
     no new state, thrash is self-limiting (engage and dim both track the same
-    co-presence fact).
+    co-presence fact). One who could not see the leaver (their pk is in ``unseen_by``) is told
+    nothing, neither the notice nor what the vow no longer gives, so the dim does not say who
+    left or when. ``company_in`` is the room whose company kept the vows lit, when the character
+    has walked out of it or its scene has ended: one whose vow somebody hidden there may have
+    kept lit (``_knows_company``) is told nothing either.
     """
     from world.covenants.handlers import can_engage_membership  # noqa: PLC0415
 
@@ -1594,8 +1631,81 @@ def revalidate_engagements(
             continue
         if can_engage_membership(membership):
             continue
-        clear_engaged_membership(membership=membership)
-        _emit_vow_dim_notice(membership)
+        unsaid = character_sheet.character.pk in unseen_by or (
+            company_in is not None and not _knows_company(membership, company_in)
+        )
+        clear_engaged_membership(membership=membership, unsaid=unsaid)
+        if not unsaid:
+            _emit_vow_dim_notice(membership)
+
+
+def settle_vows(
+    character: Character,
+    source_location: ObjectDB | None,
+    *,
+    carried: Character | None = None,
+    unseen_by: frozenset[int] = frozenset(),
+) -> None:
+    """Light and dim vows after ``character`` has changed rooms (#2051).
+
+    Call it once, after a body she carries has arrived. Hers and the body's dim and then
+    light where they stand now, so a vow that no longer holds frees its lane first. Those
+    who were there first may light, and those they left behind may dim.
+    ``unseen_by`` holds those left behind who could not see her leave: their vows dim with
+    no message. The cached handler answers who has a vow, so an occupant with none costs
+    no query.
+    """
+    room = character.location
+    if room is not None:
+        movers = [character]
+        if carried is not None and carried.location == room:
+            movers.append(carried)
+        _settle_where_they_arrived(movers, room, left=source_location)
+
+    if source_location is None or source_location == room:
+        return
+    for remaining in source_location.contents:
+        remaining_sheet = remaining.character_sheet
+        if remaining_sheet is None:
+            continue
+        if any(m.engaged for m in remaining_sheet.character.covenant_roles.active_memberships):
+            revalidate_engagements(
+                character_sheet=remaining_sheet, room=source_location, unseen_by=unseen_by
+            )
+
+
+def _settle_where_they_arrived(
+    movers: list[Character], room: ObjectDB, *, left: ObjectDB | None
+) -> None:
+    """Dim then light each mover's vows, then the dark vows of those already there.
+
+    A Durance vow lights for a mover who shares it. A Court vow may light for anybody the Court
+    has an opinion of.
+    """
+    theirs: dict[int, Character] = {}
+    for mover in movers:
+        sheet = mover.character_sheet
+        if sheet is None:
+            continue
+        revalidate_engagements(character_sheet=sheet, room=room, company_in=left)
+        evaluate_scene_engagement(character_sheet=sheet, room=room)
+        theirs.update((m.covenant_id, mover) for m in mover.covenant_roles.active_memberships)
+    for other in room.contents:
+        other_sheet = other.character_sheet
+        if other_sheet is None or other in movers:
+            continue
+        dark = (
+            m.covenant_id
+            for m in other_sheet.character.covenant_roles.active_memberships
+            if not m.engaged
+            and (m.covenant_id in theirs or m.covenant.covenant_type == CovenantType.COURT)
+        )
+        if (covenant_id := next(dark, None)) is not None:
+            evaluate_scene_engagement(
+                character_sheet=other_sheet,
+                room=room,
+                newcomer=theirs.get(covenant_id, movers[0]),
+            )
 
 
 def _emit_vow_dim_notice(membership: CharacterCovenantRole) -> None:
@@ -1603,8 +1713,7 @@ def _emit_vow_dim_notice(membership: CharacterCovenantRole) -> None:
 
     Goes to the affected character only; the room sees at most ambient flavor.
     """
-    character = membership.character_sheet.character
-    character.msg("Your vow dims — the covenant is not with you.")
+    membership.character_sheet.character.msg("Your vow dims — the covenant is not with you.")
 
 
 def _durance_lane_engaged(
@@ -1627,7 +1736,7 @@ def _durance_best_candidate(
     for membership in rows:
         if not can_engage_membership(membership):
             continue
-        co_present = _co_present_member_count(membership, room)
+        co_present = len(_co_present_members(membership, room))
         if co_present > 0:
             candidates.append((membership, co_present))
     if not candidates:
@@ -1640,6 +1749,7 @@ def _auto_engage_durance(
     *,
     character_sheet: CharacterSheet,
     room: ObjectDB,
+    unsaid: bool,
 ) -> None:
     """Auto-engage Durance covenants if co-presence prerequisites are met.
 
@@ -1649,7 +1759,6 @@ def _auto_engage_durance(
     no-ops when that lane already has an engaged row for the Durance type.
     See Slice B spec §3.6, §4.10.
     """
-    from world.covenants.constants import CovenantType, MembershipStanding  # noqa: PLC0415
     from world.covenants.handlers import can_engage_membership  # noqa: PLC0415
 
     active = list(
@@ -1662,7 +1771,9 @@ def _auto_engage_durance(
             core_rows, room=room, can_engage_membership=can_engage_membership
         )
         if chosen is not None:
-            set_engaged_membership(membership=chosen)
+            set_engaged_membership(
+                membership=chosen, unsaid=unsaid or not _knows_company(chosen, room)
+            )
             active = list(
                 character_sheet.character.covenant_roles.active_memberships_for_type(
                     CovenantType.DURANCE
@@ -1677,7 +1788,11 @@ def _auto_engage_durance(
             # a deeper thread) leaves it dark, never stops what the character was doing, and
             # gives the next vow its turn.
             try:
-                set_engaged_membership(membership=chosen, as_secondary=True)
+                set_engaged_membership(
+                    membership=chosen,
+                    as_secondary=True,
+                    unsaid=unsaid or not _knows_company(chosen, room),
+                )
                 break
             except CovenantError:
                 minor_rows.remove(chosen)
@@ -1686,6 +1801,8 @@ def _auto_engage_durance(
 def _auto_engage_court(
     *,
     character_sheet: CharacterSheet,
+    room: ObjectDB,
+    unsaid: bool,
 ) -> None:
     """Auto-engage a Court covenant the servant is "on the master's business" for.
 
@@ -1695,7 +1812,6 @@ def _auto_engage_court(
     eligible Court memberships only one can be engaged per type (Slice A
     invariant); the lowest covenant_id wins for deterministic behaviour.
     """
-    from world.covenants.constants import CovenantType  # noqa: PLC0415
     from world.covenants.handlers import can_engage_membership  # noqa: PLC0415
 
     if (
@@ -1713,7 +1829,8 @@ def _auto_engage_court(
     if not eligible:
         return
     eligible.sort(key=lambda m: m.covenant_id)
-    set_engaged_membership(membership=eligible[0])
+    chosen = eligible[0]
+    set_engaged_membership(membership=chosen, unsaid=unsaid or not _knows_company(chosen, room))
 
 
 def _rescale_other_participants(
@@ -1745,11 +1862,13 @@ def _fold_arrival_into_covenant_rite(
     *,
     character_sheet: CharacterSheet,
     room: ObjectDB,
+    newcomer: Character,
 ) -> None:
-    """Fold the newcomer into this covenant's active rite in ``room`` (if any).
+    """Fold this character into the covenant's active rite in ``room`` (if any).
 
     No-op when there is no active rite instance for this covenant in the room,
-    or when the character is already a participant.
+    or when the character is already a participant. Only participants who know of this character
+    and of the ``newcomer`` (``evaluate_scene_engagement``) are told.
     """
     from world.conditions.services import apply_condition  # noqa: PLC0415
     from world.narrative.constants import NarrativeCategory  # noqa: PLC0415
@@ -1810,10 +1929,16 @@ def _fold_arrival_into_covenant_rite(
         instance, character_sheet=character_sheet, new_severity=new_severity
     )
 
-    # Emit dramatic NarrativeMessage to all current participants.
-    all_sheets = list(instance.participants.all())
+    # Emit dramatic NarrativeMessage to the current participants.
+    told = [
+        sheet
+        for sheet in instance.participants.all()
+        if _knows_of(sheet, newcomer) and _knows_of(sheet, character_sheet.character)
+    ]
+    if not told:
+        return
     send_narrative_message(
-        recipients=all_sheets,
+        recipients=told,
         body=(
             f"{sworn_name(covenant_obj, character_sheet)} arrives — "
             "the covenant's oath blazes brighter."
@@ -1822,56 +1947,53 @@ def _fold_arrival_into_covenant_rite(
     )
 
 
-@transaction.atomic
 def fold_arrival_into_active_rites(
     *,
     character_sheet: CharacterSheet,
     room: ObjectDB,
+    newcomer: Character | None = None,
 ) -> None:
     """When an engaged member arrives in a room with an active CovenantRiteInstance,
     fold them in: grant the buff, rescale all current participants to the new
     severity (ratchet-up only), and emit a dramatic NarrativeMessage.
 
     Atomic. Safe to call even if the character is not a member of any covenant
-    or there is no active rite — both paths are no-ops.
+    or there is no active rite — both paths are no-ops. Every arrival passes here, so
+    the cached handler answers whether there is an engaged vow, with no query.
     """
-    # Find all covenants this character is currently engaged with.
-    engaged_covenants = list(
-        CharacterCovenantRole.objects.filter(
-            character_sheet=character_sheet,
-            engaged=True,
-            left_at__isnull=True,
-        )
-        .values_list("covenant_id", flat=True)
-        .distinct()
+    engaged_covenants = sorted(
+        {
+            membership.covenant_id
+            for membership in character_sheet.character.covenant_roles.active_memberships
+            if membership.engaged
+        }
     )
     if not engaged_covenants:
         return
 
-    for covenant_id in engaged_covenants:
-        _fold_arrival_into_covenant_rite(covenant_id, character_sheet=character_sheet, room=room)
+    with transaction.atomic():
+        for covenant_id in engaged_covenants:
+            _fold_arrival_into_covenant_rite(
+                covenant_id,
+                character_sheet=character_sheet,
+                room=room,
+                newcomer=newcomer or character_sheet.character,
+            )
 
 
-def _co_present_member_count(
-    membership: _CharacterCovenantRole,
-    room: ObjectDB,
-) -> int:
-    """Count distinct other active members of `membership.covenant` in `room`.
+def _co_present_members(membership: _CharacterCovenantRole, room: ObjectDB) -> list[Character]:
+    """The other active members of ``membership.covenant`` in ``room``.
 
-    Uses cached handlers per project rule (spec §3.9) — no .filter() on
-    related managers. The Character ↔ CharacterSheet accessor is `sheet_data`
-    (reverse OneToOne).
+    Uses cached handlers per project rule (spec §3.9): no ``.filter()`` on related managers.
     """
-    self_sheet = membership.character_sheet
-    target = membership.covenant
-    n = 0
-    for obj in room.contents:
-        sheet = obj.character_sheet
-        if sheet is None or sheet == self_sheet:
-            continue
-        if sheet.character.covenant_roles.currently_held_role_in(target) is not None:
-            n += 1
-    return n
+    return [
+        obj
+        for obj in room.contents
+        if obj.character_sheet is not None
+        and obj.character_sheet != membership.character_sheet
+        and obj.character_sheet.character.covenant_roles.currently_held_role_in(membership.covenant)
+        is not None
+    ]
 
 
 def covenant_members_present(*, covenant: Covenant, room: ObjectDB) -> list[CharacterSheet]:
@@ -2021,8 +2143,6 @@ def induct_member_via_session(*, session: RitualSession) -> CharacterCovenantRol
     # MembershipStanding compares equal to its str values). MINOR is DURANCE-only —
     # guarded right here, before any add/upgrade logic runs.
     standing = session.session_kwargs.get("standing", MembershipStanding.CORE)
-
-    from world.covenants.constants import CovenantType  # noqa: PLC0415
 
     not_durance = target_covenant.covenant_type != CovenantType.DURANCE
     if standing == MembershipStanding.MINOR and not_durance:
@@ -2326,7 +2446,6 @@ def _release_court_pact_on_departure(*, covenant: Covenant, servant_sheet: Chara
     Releasing on departure lets a returning servant be re-inducted (re-sworn)
     without tripping ``CourtPactExistsError`` against a stale active pact.
     """
-    from world.covenants.constants import CovenantType  # noqa: PLC0415
 
     if covenant.covenant_type != CovenantType.COURT:
         return

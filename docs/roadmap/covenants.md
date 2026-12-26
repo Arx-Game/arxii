@@ -114,8 +114,8 @@ denormalizing the type onto the membership row would violate the project's
 - Thread weave gate — `has_ever_held(role)`.
 
 Auto-set via scene context is wired in Slice B: `evaluate_scene_engagement`
-fires at `move_object`, `ensure_scene_for_location`, and
-`_ensure_scene_participation` subscription points. Manual engage/disengage
+fires on every change of room (`settle_vows`, which `Character.at_post_move` calls), at
+`ensure_scene_for_location` and at `_ensure_scene_participation`. Manual engage/disengage
 endpoints also landed in Slice B. Mission-driven engagement is post-MVP.
 
 ### Foundational Role Archetypes (for Durance covenants)
@@ -471,8 +471,8 @@ weave Threads anchored on a `CovenantRole` and invest resonance in them.
   (models, tests, services, frontend).
 - **Engagement** — manual UI (POST engage/disengage endpoints with
   `can_engage_durance_membership` prerequisite check) + scene auto-engage via
-  three subscription points: `move_object`, `ensure_scene_for_location`,
-  `_ensure_scene_participation`. `evaluate_scene_engagement` selects the best
+  three subscription points: every change of room (`Character.at_post_move`, by way of
+  `settle_vows`), `ensure_scene_for_location`, `_ensure_scene_participation`. `evaluate_scene_engagement` selects the best
   membership for the room context (most co-present covenant members).
 - **API** — `RitualSessionViewSet` at `/api/magic/rituals/sessions/` with
   list/detail/draft/accept/decline/fire/cancel actions; engage/disengage actions

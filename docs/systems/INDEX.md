@@ -12065,7 +12065,8 @@ combat, poison, spells, exhaustion, and any damage source.
 
 - **Body carrying (#2852, ADR-0184):** `CarriedBody` (O2O carrier/carried) +
   `carry_services.pick_up_body`/`set_down_body`/`carried_body_follow` (at_post_move hook
-  brings the body along; releases when the carried can act). PC bodies gated on the
+  brings the body along and returns it, so the carrier's arrival settles both their vows; releases
+  when the carried can act). PC bodies gated on the
   `body-handling` consent category (`world.consent.services.body_handling_category`,
   makeover-precedent allowlist default); NPCs open. Robbing a downed body:
   steal-path-only reach widening in `flows.service_functions.inventory`

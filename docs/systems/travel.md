@@ -88,7 +88,12 @@ route = find_overworld_route(origin_hub, destination_hub, travel_mode)
 # -> list[TravelRoute] (ordered edges) | None
 ```
 
-BFS over TravelRoute edges filtered by travel_mode. Returns ordered list of route edges, or None if unreachable within `OVERWORLD_MAX_HOPS`.
+BFS over TravelRoute edges filtered by travel_mode. Returns ordered list of route edges, or None if no route of at most `OVERWORLD_MAX_HOPS`
+legs exists. The limit is on the length of the route, so dead ends beside it do not count.
+A hub with `is_transit_stop` off may begin or end a route and is never passed through.
+
+A two-way road may be travelled from its destination end. `depart_voyage` writes the stops
+in the order the party reaches them into `Voyage.route_hubs`.
 
 ### Travel Time & AP Cost
 
@@ -149,7 +154,7 @@ Four REGISTRY actions, all `category="movement"`:
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `AP_PER_IC_HOUR` | 2 | AP cost per IC hour of travel |
-| `OVERWORLD_MAX_HOPS` | 20 | Max hubs in a computed route |
+| `OVERWORLD_MAX_HOPS` | 20 | Max legs in a computed route |
 
 ## Integration Points
 

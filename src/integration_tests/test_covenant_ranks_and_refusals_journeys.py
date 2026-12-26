@@ -10,12 +10,25 @@ from __future__ import annotations
 from http import HTTPStatus
 from typing import Any
 
-from django.test import tag
+from django.test import override_settings, tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 
-from evennia_extensions.factories import AccountFactory
+from evennia_extensions.factories import AccountFactory, ObjectDBFactory, RoomProfileFactory
+from evennia_extensions.models import RoomProfile
 from integration_tests.harness import JourneyCase
+from world.action_points.models import ActionPointPool
+from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import force_check_outcome
+from world.combat.factories import CombatEncounterFactory
+from world.conditions.factories import (
+    CapabilityTypeFactory,
+    ConditionCategoryFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.models import ConditionTemplate
+from world.conditions.services import apply_condition
+from world.consent.services import body_handling_category
 from world.covenants.constants import (
     BattleBinding,
     CommandTier,
@@ -26,28 +39,44 @@ from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
     CovenantRankFactory,
+    CovenantRiteFactory,
     CovenantRoleFactory,
 )
 from world.covenants.models import (
     CharacterCovenantRole,
     Covenant,
     CovenantRank,
+    CovenantRiteInstance,
+    CovenantRiteParticipant,
     CovenantRole,
     CovenantRoleGiftGrant,
 )
 from world.covenants.services import create_covenant, end_covenant_role
 from world.covenants.types import CovenantFounder
+from world.dreams.models import DreamReflection
 from world.gm.constants import GMTableStatus
 from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.gm.models import GMTableMembership
-from world.magic.factories import GiftFactory, TechniqueFactory
+from world.magic.constants import TargetKind
+from world.magic.factories import GiftFactory, TechniqueFactory, ThreadFactory
 from world.magic.models import CharacterTechnique, Technique
+from world.narrative.models import NarrativeMessageDelivery
+from world.npc_services.factories import NpcRegardFactory
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.interaction_services import get_active_scene, invalidate_active_scene_cache
+from world.scenes.scene_admin_services import finish_scene_full
 from world.scenes.services import set_active_persona
+from world.stealth.services import is_sneaking, start_sneaking
 from world.stories.factories import StoryFactory
 from world.stories.models import GroupStoryRequest
+from world.traits.factories import CheckOutcomeFactory
+from world.travel.constants import TravelMode
+from world.travel.factories import TravelHubFactory, TravelMethodFactory, TravelRouteFactory
+from world.vitals.constants import SLEEPING_CONDITION_NAME
+from world.vitals.factories import grant_dreamside_opening
 from world.vitals.models import CharacterVitals
+from world.vitals.seeds import ensure_foundational_capabilities, ensure_sleeping_condition
 
 ROLES_URL = "/api/covenants/character-roles/"
 RANKS_URL = "/api/covenants/ranks/"
@@ -308,6 +337,458 @@ class LeadingTheLanternOath(JourneyCase):
             self.telnet(leaver, "home")
             self.assertEqual(leaver.location, road)
         self.assertFalse(self.vow("Wren").engaged)
+
+    @tag("regression")
+    def test_walking_out_dims_a_vow_and_walking_back_lights_it(self) -> None:
+        """Regression for walking through an exit, which neither dimmed nor lit a vow."""
+        hall = self.who("Ysmay").location
+        road = ObjectDB.objects.get(pk=self.road_pk)
+        for name, room, destination in (("road", hall, road), ("hall", road, hall)):
+            ObjectDBFactory(
+                db_key=name,
+                db_typeclass_path="typeclasses.exits.Exit",
+                location=room,
+                destination=destination,
+            )
+        others = [self.who(name) for name in ("Corvin", "Wren", "Dunmore")]
+        for who in others:
+            who.move_to(road, quiet=True, move_hooks=False)
+        hobb, ysmay = self.who("Hobb"), self.who("Ysmay")
+        self.telnet(hobb, "road")
+        self.telnet(hobb, "hall")
+        self.assertTrue(self.vow("Hobb").engaged, "walking in lights the vow")
+        self.telnet(ysmay, "road")
+        self.telnet(ysmay, "hall")
+        self.assertTrue(self.vow("Ysmay").engaged)
+
+        self.watch(ysmay)
+        self.telnet(hobb, "road")
+        self.assertEqual(hobb.location, road)
+        self.assertFalse(self.vow("Ysmay").engaged, "her covenant walked out")
+        self.assertTold(ysmay, "Your vow dims")
+
+    def gathered(self) -> tuple[Any, Any, Any, Any]:
+        """Ysmay and Hobb of the covenant in the hall, and the road, with exits both ways.
+
+        Dunmore, who has left the covenant, stays: an emptied room ends its scene.
+        """
+        hall = self.who("Ysmay").location
+        road = ObjectDB.objects.get(pk=self.road_pk)
+        for name, room, destination in (("road", hall, road), ("hall", road, hall)):
+            ObjectDBFactory(
+                db_key=name,
+                db_typeclass_path="typeclasses.exits.Exit",
+                location=room,
+                destination=destination,
+            )
+        for name in ("Corvin", "Wren"):
+            self.who(name).move_to(road, quiet=True, move_hooks=False)
+        return self.who("Ysmay"), self.who("Hobb"), hall, road
+
+    def assert_both_lit(self) -> None:
+        for name in ("Ysmay", "Hobb"):
+            self.assertTrue(self.vow(name).engaged, name)
+
+    @tag("regression")
+    def test_the_first_to_walk_in_is_lit_when_the_next_arrives(self) -> None:
+        """Regression for a vow left dark for whoever walked into a room first."""
+        ysmay, hobb, _hall, _road = self.gathered()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+        self.telnet(ysmay, "hall")
+        self.telnet(hobb, "hall")
+        self.assert_both_lit()
+
+    @tag("regression")
+    def test_a_hidden_leaver_dims_a_vow_without_a_word(self) -> None:
+        """Regression for a dim notice that told the room a hidden character had left."""
+        ysmay, hobb, _hall, road = self.gathered()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        category = ConditionCategoryFactory(name="Concealed", conceals_from_perception=True)
+        apply_condition(
+            target=hobb, condition=ConditionTemplateFactory(name="Veiled", category=category)
+        )
+
+        heard = len(self.said(ysmay))
+        self.telnet(hobb, "road")
+        self.assertEqual(hobb.location, road)
+        self.assertFalse(self.vow("Ysmay").engaged)
+        self.assertNotIn("Your vow dims", self.said(ysmay)[heard:])
+
+    @tag("regression")
+    def test_one_who_noticed_the_hidden_leaver_is_told_the_vow_dims(self) -> None:
+        """Regression for a dim notice sent without asking who could see the one who left."""
+        ysmay, hobb, _hall, road = self.gathered()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        category = ConditionCategoryFactory(name="Concealed", conceals_from_perception=True)
+        hidden = apply_condition(
+            target=hobb, condition=ConditionTemplateFactory(name="Veiled", category=category)
+        ).instance
+        hidden.detected_by.add(ysmay.sheet_data)
+
+        heard = len(self.said(ysmay))
+        self.telnet(hobb, "road")
+        self.assertEqual(hobb.location, road)
+        self.assertFalse(self.vow("Ysmay").engaged)
+        self.assertIn("Your vow dims", self.said(ysmay)[heard:])
+
+    def veil(self, who: Any, *noticed_by: Any) -> None:
+        """Hide ``who`` from everybody but ``noticed_by``."""
+        category = ConditionCategoryFactory(name="Concealed", conceals_from_perception=True)
+        hidden = apply_condition(
+            target=who, condition=ConditionTemplateFactory(name="Veiled", category=category)
+        ).instance
+        for one in noticed_by:
+            hidden.detected_by.add(one.sheet_data)
+
+    def heard_as(self, listener: Any, walker: Any, exit_name: str) -> list[str]:
+        """The messages ``listener`` gets while ``walker`` walks through an exit."""
+        had = set(self.messages(listener).values_list("pk", flat=True))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.telnet(walker, exit_name)
+        new = self.messages(listener).exclude(pk__in=had)
+        return list(new.values_list("message__body", flat=True))
+
+    def messages(self, who: Any) -> Any:
+        return NarrativeMessageDelivery.objects.filter(recipient_character_sheet_id=who.pk)
+
+    def lamplight(self, who: Any, role: CovenantRole | None = None) -> None:
+        """Let the vow of ``who`` give a capability."""
+        role = role or self.vow(who.key).covenant_role
+        ThreadFactory(
+            owner=who.sheet_data,
+            target_kind=TargetKind.COVENANT_ROLE,
+            target_trait=None,
+            target_covenant_role=role,
+            level=0,
+        )
+        role.granted_capabilities.add(CapabilityTypeFactory(name="Lamplight"))
+        who.threads.invalidate()
+
+    @tag("regression")
+    def test_one_who_walks_is_told_nothing_of_a_vow_that_a_hidden_mate_keeps(self) -> None:
+        """Regression for a vow that lit as its holder walked in, and dimmed as they walked out,
+        with lines that told them somebody of their covenant was hidden there."""
+        ysmay, hobb, _hall, _road = self.gathered()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        self.lamplight(ysmay)
+        gone = ["You can no longer use: Lamplight."]
+
+        for hidden, told in ((False, True), (True, False)):
+            with self.subTest(hidden=hidden):
+                if hidden:
+                    self.veil(hobb)
+                heard = len(self.said(ysmay))
+                self.assertEqual(self.heard_as(ysmay, ysmay, "road"), gone if told else [])
+                self.assertFalse(self.vow("Ysmay").engaged)
+                self.assertEqual("Your vow dims" in self.said(ysmay)[heard:], told)
+                back = self.heard_as(ysmay, ysmay, "hall")
+                self.assertTrue(self.vow("Ysmay").engaged)
+                self.assertEqual(any("Lamplight" in line for line in back), told)
+
+        heard = len(self.said(ysmay))
+        scene = get_active_scene(ysmay.location)
+        # The flush in ``setUpTestData`` leaves two copies of the hall, and the game has one.
+        invalidate_active_scene_cache(ysmay.location)
+        finish_scene_full(scene)
+        self.assertFalse(self.vow("Ysmay").engaged, "the scene is over")
+        self.assertNotIn("Your vow dims", self.said(ysmay)[heard:])
+
+    @tag("regression")
+    def test_what_a_vow_gives_comes_and_goes_unsaid_with_a_hidden_mate(self) -> None:
+        """Regression for a line about a capability that told a covenant mate when a hidden
+        character left, and when one arrived."""
+        ysmay, hobb, _hall, _road = self.gathered()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        self.lamplight(ysmay)
+
+        self.assertEqual(self.heard_as(ysmay, hobb, "road"), ["You can no longer use: Lamplight."])
+        (back,) = self.heard_as(ysmay, hobb, "hall")
+        self.assertIn("you can now use: Lamplight.", back)
+
+        self.veil(hobb)
+        for name, lit in (("road", False), ("hall", True)):
+            self.assertEqual(self.heard_as(ysmay, hobb, name), [])
+            self.assertEqual(self.vow("Ysmay").engaged, lit)
+
+    @tag("regression")
+    def test_a_rite_names_a_hidden_newcomer_only_to_one_who_noticed(self) -> None:
+        """Regression for a rite that named a hidden character to everybody in it."""
+        ysmay, hobb, hall, _road = self.gathered()
+        corvin = self.who("Corvin")
+        corvin.move_to(hall, quiet=True, move_hooks=False)
+        for who in (ysmay, corvin, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        self.telnet(hobb, "road")
+        rite = CovenantRiteInstance.objects.create(
+            rite=CovenantRiteFactory(),
+            covenant_id=self.covenant_pk,
+            combat_encounter=CombatEncounterFactory(room=hall),
+            scene=SceneFactory(room=hall),
+        )
+        for who in (ysmay, corvin):
+            CovenantRiteParticipant.objects.create(
+                instance=rite,
+                character_sheet=who.sheet_data,
+                granted_condition=rite.rite.granted_condition,
+            )
+        self.veil(hobb, corvin)
+
+        self.assertEqual(self.heard_as(ysmay, hobb, "hall"), [])
+
+        self.assertTrue(rite.participants.filter(pk=hobb.pk).exists(), "he joins the rite")
+        (told,) = self.messages(corvin).values_list("message__body", flat=True)
+        self.assertTrue(told.startswith("Hobb arrives"), told)
+
+    @tag("regression")
+    def test_a_court_vow_follows_the_person_the_court_has_an_opinion_of(self) -> None:
+        """Regression for a Court vow that stayed dark when that person came back, and that told
+        its holder of them when they were hidden there."""
+        ysmay, hobb, _hall, _road = self.gathered()
+        self.telnet(hobb, "road")
+        dunmore = self.who("Dunmore")
+        vesper = self.make_player("Vesper", room=self.make_room("The Quiet Court"))
+        role = CovenantRoleFactory(name="Whisperer", covenant_type=CovenantType.COURT)
+        court = create_covenant(
+            name="The Quiet Court",
+            covenant_type=CovenantType.COURT,
+            sworn_objective="Hear everything.",
+            leader=vesper.sheet_data,
+            founders=[
+                CovenantFounder(vesper.sheet_data, role, is_leader=True),
+                CovenantFounder(ysmay.sheet_data, role),
+            ],
+        )
+        NpcRegardFactory(
+            holder_persona=vesper.sheet_data.primary_persona,
+            target_persona=dunmore.sheet_data.primary_persona,
+            value=300,
+        )
+        self.lamplight(ysmay, role)
+        self.telnet(dunmore, "road")
+
+        for hidden in (False, True):
+            if hidden:
+                self.veil(dunmore)
+            for walker, exit_name, lit in (
+                (dunmore, "hall", True),
+                (ysmay, "road", False),
+                (ysmay, "hall", True),
+                (dunmore, "road", False),
+            ):
+                with self.subTest(hidden=hidden, walker=walker.key, exit_name=exit_name):
+                    before = len(self.said(ysmay))
+                    heard = self.heard_as(ysmay, walker, exit_name)
+                    self.assertEqual(
+                        court.memberships.get(character_sheet=ysmay.sheet_data).engaged, lit
+                    )
+                    told = not hidden
+                    self.assertEqual(any("Lamplight" in line for line in heard), told)
+                    self.assertEqual("Your vow dims" in self.said(ysmay)[before:], told and not lit)
+
+    @tag("regression")
+    def test_a_rite_does_not_name_one_who_was_hidden_there_before(self) -> None:
+        """Regression for a rite that named a hidden member when a mate they lit it with came."""
+        ysmay, hobb, hall, _road = self.gathered()
+        corvin = self.who("Corvin")
+        self.telnet(ysmay, "road")
+        rite = CovenantRiteInstance.objects.create(
+            rite=CovenantRiteFactory(),
+            covenant_id=self.covenant_pk,
+            combat_encounter=CombatEncounterFactory(room=hall),
+            scene=SceneFactory(room=hall),
+        )
+        CovenantRiteParticipant.objects.create(
+            instance=rite,
+            character_sheet=corvin.sheet_data,
+            granted_condition=rite.rite.granted_condition,
+        )
+        self.veil(hobb)
+        self.assertFalse(self.vow("Hobb").engaged)
+
+        told = self.heard_as(corvin, ysmay, "hall")
+
+        self.assertTrue(rite.participants.filter(pk=hobb.pk).exists(), "he joins the rite")
+        self.assertEqual([line.split(" arrives")[0] for line in told], ["Ysmay"])
+
+    @tag("regression")
+    def test_a_sneak_spotted_on_arrival_is_still_silent_to_those_left_behind(self) -> None:
+        """Regression for a dim notice after the arrival roll stripped the leaver's hiding."""
+        ysmay, hobb, _hall, road = self.gathered()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        CheckTypeFactory(name="Stealth")
+        category = ConditionCategoryFactory(name="Concealed", conceals_from_perception=True)
+        ConditionTemplateFactory(name="Concealed", category=category)
+        self.assertTrue(start_sneaking(hobb))
+        spotted = CheckOutcomeFactory(name="<Spotted>", success_level=-1)
+
+        heard = len(self.said(ysmay))
+        with self.captureOnCommitCallbacks(execute=True), force_check_outcome(spotted):
+            self.telnet(hobb, "road")
+        self.assertEqual(hobb.location, road)
+        self.assertFalse(is_sneaking(hobb), "spotted where he arrived")
+        self.assertFalse(self.vow("Ysmay").engaged)
+        self.assertNotIn("Your vow dims", self.said(ysmay)[heard:])
+
+    @tag("regression")
+    @override_settings(SEED_SAMPLE_CONTENT=True)
+    def test_a_hidden_carrier_and_the_body_leave_without_a_vow_notice(self) -> None:
+        """Regression for the carried body's own move telling those a hidden carrier left."""
+        ysmay, hobb, hall, road = self.gathered()
+        self.who("Wren").move_to(self.make_room("The Far Field"), quiet=True, move_hooks=False)
+        self.who("Corvin").move_to(hall, quiet=True, move_hooks=False)
+        corvin = self.who("Corvin")
+        for who in (ysmay, hobb, corvin):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        self.assertTrue(self.vow("Corvin").engaged)
+        ensure_foundational_capabilities()
+        ensure_sleeping_condition()
+        body_handling_category()
+        self.telnet(hobb, "consent whitelist add Ysmay to body-handling")
+        apply_condition(
+            target=hobb, condition=ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME)
+        )
+        self.telnet(ysmay, "carry Hobb")
+        category = ConditionCategoryFactory(name="Concealed", conceals_from_perception=True)
+        apply_condition(
+            target=ysmay, condition=ConditionTemplateFactory(name="Veiled", category=category)
+        )
+
+        heard = len(self.said(corvin))
+        self.telnet(ysmay, "road")
+        self.assertEqual((ysmay.location, hobb.location), (road, road))
+        self.assertFalse(self.vow("Corvin").engaged)
+        self.assertNotIn("Your vow dims", self.said(corvin)[heard:])
+
+    @tag("regression")
+    def test_walking_from_one_covenant_to_another_lights_the_second_vow(self) -> None:
+        """Regression for a walk that lit vows before dimming them and left both dark."""
+        ysmay, hobb, hall, road = self.gathered()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        self.assert_both_lit()
+        role = CovenantRole.objects.get(name="Lanternbearer")
+        other = CovenantFactory(name="The Ember Oath", covenant_type=CovenantType.DURANCE)
+        odo = self.make_player("Odo", room=road)
+        mine, _theirs = (
+            CharacterCovenantRoleFactory(
+                character_sheet=who.sheet_data, covenant=other, covenant_role=role
+            )
+            for who in (ysmay, odo)
+        )
+        SceneFactory(room=road, is_active=True)
+        for name in ("Corvin", "Wren"):
+            self.who(name).move_to(hall, quiet=True, move_hooks=False)
+
+        heard = len(self.said(ysmay))
+        self.telnet(ysmay, "road")
+        self.assertFalse(self.vow("Ysmay").engaged)
+        self.assertIn("Your vow dims", self.said(ysmay)[heard:])
+        self.assertTrue(CharacterCovenantRole.objects.get(pk=mine.pk).engaged)
+
+    @tag("regression")
+    @override_settings(SEED_SAMPLE_CONTENT=True)
+    def test_carrying_a_sworn_companion_along_never_dims_the_carriers_vow(self) -> None:
+        """Regression for vows settled before the carried body had arrived."""
+        ysmay, hobb, _hall, road = self.gathered()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        self.assert_both_lit()
+        SceneFactory(room=road, is_active=True)
+        for name in ("Corvin", "Wren"):
+            self.who(name).move_to(self.make_room("The Far Field"), quiet=True, move_hooks=False)
+        ensure_foundational_capabilities()
+        ensure_sleeping_condition()
+        body_handling_category()
+        self.telnet(hobb, "consent whitelist add Ysmay to body-handling")
+        apply_condition(
+            target=hobb, condition=ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME)
+        )
+        self.telnet(ysmay, "carry Hobb")
+
+        heard = len(self.said(ysmay))
+        self.telnet(ysmay, "road")
+        self.assertEqual((ysmay.location, hobb.location), (road, road))
+        self.assertNotIn("Your vow dims", self.said(ysmay)[heard:])
+        self.assertTrue(self.vow("Ysmay").engaged)
+
+    @override_settings(SEED_SAMPLE_CONTENT=True)
+    def test_going_down_into_a_dream_and_back_dims_and_lights(self) -> None:
+        ysmay, hobb, hall, _road = self.gathered()
+        deep = RoomProfileFactory(objectdb=self.make_room("The Deep"))
+        DreamReflection.objects.create(
+            waking_room=RoomProfile.objects.get_or_create(objectdb=hall)[0],
+            dream_room=RoomProfile.objects.get_or_create(objectdb=hall)[0],
+            descent_target=deep,
+        )
+        ensure_foundational_capabilities()
+        ensure_sleeping_condition()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        self.assert_both_lit()
+        apply_condition(
+            target=hobb, condition=ConditionTemplate.objects.get(name=SLEEPING_CONDITION_NAME)
+        )
+        grant_dreamside_opening(hobb)
+
+        self.watch(ysmay)
+        down = self.web(hobb, "descend")
+        self.assertTrue(down.detail.success, down.detail.message)
+        self.assertFalse(self.vow("Ysmay").engaged, "Hobb sank out of the hall")
+        self.assertTold(ysmay, "Your vow dims")
+        up = self.web(hobb, "ascend")
+        self.assertTrue(up.detail.success, up.detail.message)
+        self.assert_both_lit()
+
+    def test_setting_out_on_a_voyage_and_coming_back_dims_and_lights(self) -> None:
+        ysmay, hobb, hall, road = self.gathered()
+        for who in (ysmay, hobb):
+            self.telnet(who, "road")
+            self.telnet(who, "hall")
+        hubs = [
+            TravelHubFactory(
+                name=name,
+                travel_modes=[TravelMode.LAND.value],
+                room_profile=RoomProfile.objects.get_or_create(objectdb=room)[0],
+            )
+            for name, room in (("Hallgate", hall), ("Roadend", road))
+        ]
+        TravelMethodFactory(name="Walking", is_default=True, travel_mode=TravelMode.LAND)
+        TravelRouteFactory(
+            origin_hub=hubs[0],
+            destination_hub=hubs[1],
+            travel_mode=TravelMode.LAND,
+            is_bidirectional=True,
+            distance=1,
+        )
+        pool = ActionPointPool.get_or_create_for_character(hobb)
+        pool.current = 40
+        pool.save()
+
+        for destination in ("Roadend", "Hallgate"):
+            self.telnet(hobb, f"voyage {destination}")
+            self.telnet(hobb, "voyage depart")
+            self.telnet(hobb, "voyage arrive")
+            if destination == "Roadend":
+                self.assertEqual(hobb.location, road)
+                self.assertFalse(self.vow("Ysmay").engaged, "Hobb rode off")
+        self.assertEqual(hobb.location, hall)
+        self.assert_both_lit()
 
     @tag("regression")
     def test_a_guest_who_holds_the_same_role_twice_still_speaks(self) -> None:

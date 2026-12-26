@@ -908,11 +908,27 @@ emits a notice: "Your vow dims — the covenant is not with you." COURT vows
 re-validate by their own arm (master's business stays lit); BATTLE re-checks
 dormancy only.
 
-Wired into two departure seams:
-- **`move_object`** (`flows/service_functions/movement.py`): captures the origin
-  room before the move, then revalidates the mover at the destination AND each
-  remaining origin-room occupant with an engaged covenant role (hot-path
-  short-circuit: skips occupants with no engaged role — no DB query).
+Wired into two seams:
+- **`settle_vows(character, source_location)`** (`services.py`): every change of room
+  takes it, by walking through an exit, recall, a portal, a voyage or waking elsewhere,
+  because `Character.at_post_move` calls it once a carried body and the companions have
+  arrived, and `place_directly_in` calls it for a room written directly. It runs
+  `revalidate_engagements` and then `evaluate_scene_engagement` for the mover where they are
+  now, so a vow that no longer holds frees its lane before another is lit. It then runs
+  `evaluate_scene_engagement` for each occupant who has a dark vow of the mover's covenant,
+  so a party that walks in one by one is lit when the second arrives, and for each occupant
+  with a dark Court vow, because the mover may be somebody the Court has an opinion of. Last it revalidates
+  each occupant of the room they left who has an engaged covenant role. An occupant with
+  neither costs no query. A body being carried settles with its carrier and not on its own
+  move. A character in the room left behind who could not see the one leaving, by
+  `passes_concealment_check` as they left, has the vow dimmed with no message, also not of
+  what the vow no longer gives. That holds when the arrival roll then spots a sneak. A hidden
+  character lights vows and joins an active rite where they arrive, and whoever has not
+  noticed them is told nothing of it: `evaluate_scene_engagement` takes the `newcomer`, and
+  each message it leads to asks `_knows_of`. The one who walks in or out is told that a vow
+  lights or dims only when they have noticed one of its covenant in that room, or when nobody
+  of it is there (`_knows_company`), and so is everybody when a scene ends. For a Court vow
+  nobody in that room may be hidden from them.
 - **`finish_scene_full`** (`scenes/scene_admin_services.py`): invalidates the
   room's active-scene cache (the scene is no longer active) and revalidates
   remaining occupants — Durance vows dim when the scene they were tied to ends.
