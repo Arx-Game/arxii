@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { checkCardFixture } from '@/combat/__tests__/checkCardFixture';
+import { makeCheckCard } from '@/test/utils/checkFixtures';
 
 import {
   CompulsionBanner,
@@ -27,13 +27,13 @@ const COMPULSION = {
       action_key: 'flee',
       label: 'Flee',
       forbidden: true,
-      check_card: checkCardFixture({ difficulty_word: 'Daunting', rank_gap: -3 }),
+      check_card: makeCheckCard({ difficulty_word: 'Daunting', rank_gap: -3 }),
     },
     {
       action_key: 'technique_no_target',
       label: null,
       forbidden: false,
-      check_card: checkCardFixture(),
+      check_card: makeCheckCard(),
     },
   ],
 };

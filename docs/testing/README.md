@@ -39,23 +39,23 @@ of creating a second one, and deletes rows only when it is about a missing one.
 
 ## The files here
 
-| File | What it is | Who edits it |
-|---|---|---|
-| `journeys.md` | The curated list of stories the suite protects: seam, covering test, gaps | people, in tandem with the change (CLAUDE.md "Docs Are Directives") |
-| `journey-inventory.md` | Every surface the registries know (actions, commands, API routes, frontend routes) and the tests naming it | nobody: `uv run python tools/journey_inventory.py > docs/testing/journey-inventory.md` |
-| `ledger/<app>.csv` | The confirmed ledger for an app, written in its removal tranche: the tool's columns plus `confirmed` (the grade a person settled on) and `note` (why, and which journey covers a removal). These files record the hand grades made before ADR-4248; a removal is now shown by naming the journey or property test that replaces it (ADR-5471). A package ruled on over several tranches (`commands.csv`, `actions.csv`) carries every module; a row with an empty `confirmed` is still the tool's proposal, not a ruling | the tranche's PR |
-| `ledger/removed-tests-<group>.csv` | The removed tests of one cleanup pull request (#5697) whose list is too long for a pull request body: each old test, the assertion that replaces it and the value both expect. Line numbers are those of the day it was written | that pull request |
+| File                               | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Who edits it                                                                           |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| `journeys.md`                      | The curated list of stories the suite protects: seam, covering test, gaps                                                                                                                                                                                                                                                                                                                                                                                                                                                | people, in tandem with the change (CLAUDE.md "Docs Are Directives")                    |
+| `journey-inventory.md`             | Every surface the registries know (actions, commands, API routes, frontend routes) and the tests naming it                                                                                                                                                                                                                                                                                                                                                                                                               | nobody: `uv run python tools/journey_inventory.py > docs/testing/journey-inventory.md` |
+| `ledger/<app>.csv`                 | The confirmed ledger for an app, written in its removal tranche: the tool's columns plus `confirmed` (the grade a person settled on) and `note` (why, and which journey covers a removal). These files record the hand grades made before ADR-4248; a removal is now shown by naming the journey or property test that replaces it (ADR-5471). A package ruled on over several tranches (`commands.csv`, `actions.csv`) carries every module; a row with an empty `confirmed` is still the tool's proposal, not a ruling | the tranche's PR                                                                       |
+| `ledger/removed-tests-<group>.csv` | The removed tests of one cleanup pull request (#5697) whose list is too long for a pull request body: each old test, the assertion that replaces it and the value both expect. Line numbers are those of the day it was written                                                                                                                                                                                                                                                                                          | that pull request                                                                      |
 
 ## Where the browser specs run
 
 The Playwright specs in `frontend/e2e/` fall into four groups, and each runs in one place (#5156):
 
-| Group | What it is | Where it runs |
-|---|---|---|
-| Fixture-backed | The production build served by `vite preview`, with REST and the socket answered by each spec's own fixtures (`e2e/support/gameHarness.ts` for the play page) | CI's `frontend-e2e` job on every PR that changes `frontend/`, through `e2e.fixture.config.ts`; locally `pnpm build && pnpm test:e2e:fixtures` |
-| Live server | Specs that talk to a running server on :4001, listed one per line in `frontend/e2e/live-specs.txt` | `real-test.yml`, after it seeds a throwaway database; locally `--config e2e.backend.config.ts` |
-| Run by hand | Live-server specs whose seed the real-test workflow does not write, listed in `frontend/e2e/manual-specs.txt` | nowhere automatically |
-| Evidence | `frontend/e2e/evidence/`, one-off specs that take the pictures of a changed screen, each answering the API with its own fixtures; the older ones that need a server are listed in `manual-specs.txt` | CI's `frontend-e2e` job runs the ones a PR adds or changes, through `e2e.evidence.config.ts`, and links one page with their pictures in the job summary (#5745, ADR-5745) |
+| Group          | What it is                                                                                                                                                                                           | Where it runs                                                                                                                                                             |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fixture-backed | The production build served by `vite preview`, with REST and the socket answered by each spec's own fixtures (`e2e/support/gameHarness.ts` for the play page)                                        | CI's `frontend-e2e` job on every PR that changes `frontend/`, through `e2e.fixture.config.ts`; locally `pnpm build && pnpm test:e2e:fixtures`                             |
+| Live server    | Specs that talk to a running server on :4001, listed one per line in `frontend/e2e/live-specs.txt`                                                                                                   | `real-test.yml`, after it seeds a throwaway database; locally `--config e2e.backend.config.ts`                                                                            |
+| Run by hand    | Live-server specs whose seed the real-test workflow does not write, listed in `frontend/e2e/manual-specs.txt`                                                                                        | nowhere automatically                                                                                                                                                     |
+| Evidence       | `frontend/e2e/evidence/`, one-off specs that take the pictures of a changed screen, each answering the API with its own fixtures; the older ones that need a server are listed in `manual-specs.txt` | CI's `frontend-e2e` job runs the ones a PR adds or changes, through `e2e.evidence.config.ts`, and links one page with their pictures in the job summary (#5745, ADR-5745) |
 
 `tools/new-player-walk.sh <source-database>` runs one of the hand-run specs, the new player's whole road (`e2e/new-player-walk.spec.ts`). It copies a restored production database already on the dev Postgres, migrates the copy, presses every default row on it, starts the server and walks. The placeholder rooms and missions come from migration 0227 (#5747). The source is never written to, and the copy (`npwalk_<time>`) is left for you to drop. It is red until the road is whole: the failures listed at the end are what the game cannot do yet.
 
@@ -106,13 +106,13 @@ just mutate src/world/magic/services/primum.py --functions points_to_power \
 `tools/test_ledger.py` proposes one of these per module. A grade alone does not
 remove a test: the named replacement does.
 
-| Layer | Means | Kept |
-|---|---|---|
-| `J` | drives the real seam (`JourneyCase`, `execute_cmd`, `dispatch_player_action`) and asserts what the player saw; a pre-harness journey that calls `Cmd.func()` by hand is `J` too, with a note to move it | yes |
-| `F` | Hypothesis at a seam | yes |
-| `X` | reaches two or more other `world.*` packages' services | yes |
-| `U-keep` | a unit test no journey is known to cover; the default when the signals are quiet | until a journey or property that asserts the same rule and value is named |
-| `R` | `builtin` (Django or DRF behaviour), `shape` (dict, queryset or instance shape), `dup` (a named journey already asserts the outcome), `mock-pinned` (the assertion is that a mock was called), `smoke` (factory builds, `__str__`, `Meta`) | no, once the replacing test is named (`dup`) or the test is shown to check only Django, a shape, a mock or a factory |
+| Layer    | Means                                                                                                                                                                                                                                      | Kept                                                                                                                 |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `J`      | drives the real seam (`JourneyCase`, `execute_cmd`, `dispatch_player_action`) and asserts what the player saw; a pre-harness journey that calls `Cmd.func()` by hand is `J` too, with a note to move it                                    | yes                                                                                                                  |
+| `F`      | Hypothesis at a seam                                                                                                                                                                                                                       | yes                                                                                                                  |
+| `X`      | reaches two or more other `world.*` packages' services                                                                                                                                                                                     | yes                                                                                                                  |
+| `U-keep` | a unit test no journey is known to cover; the default when the signals are quiet                                                                                                                                                           | until a journey or property that asserts the same rule and value is named                                            |
+| `R`      | `builtin` (Django or DRF behaviour), `shape` (dict, queryset or instance shape), `dup` (a named journey already asserts the outcome), `mock-pinned` (the assertion is that a mock was called), `smoke` (factory builds, `__str__`, `Meta`) | no, once the replacing test is named (`dup`) or the test is shown to check only Django, a shape, a mock or a factory |
 
 A removal PR lists, for each removed test, the file and line of the journey or
 property test that asserts the same rule with the same expected value, and the
@@ -259,12 +259,18 @@ them, and a test starts from that builder and changes only what it is about.
   `self.new_fight(round_number=3)` and names only what differs from the class's fight.
   Call `make_fight` directly only when no fight is shared by the class's tests, or when
   the fight seats a character the test made first.
+- **Frontend: the `make*` builders** in `frontend/src/test/utils/*Fixtures.ts` (#5682).
+  Each builds one object the server sends: `makeEncounter`, `makeInteraction`,
+  `makePlayerAction` and so on. It returns a complete object and takes an `overrides`
+  argument, so a test writes `makeParticipant({ health: 4 })`. The default has the type the
+  page itself uses, so a new required field is one compile error in the builder's file.
+  `frontend/src/test/utils/README.md` says how to find them and how to add one.
 - **Do not copy the builder into a test file.** A private `_make_encounter` or
   `_make_vitals` helper is the sign: 41 combat test files each had one before #5584. When
   the builder cannot make what a test needs, add a keyword to the builder so the next test
   has it too.
 - **Do not restate a default.** `CombatEncounterFactory(status=RoundStatus.DECLARING,
-  round_number=1)` repeats what the builder already gives. A reader then cannot tell
+round_number=1)` repeats what the builder already gives. A reader then cannot tell
   which values the test depends on, and a change to the default has to edit every copy.
 - **Take an expected value from the rows the test built.** Compare with
   `fight.opponent.max_health` or with a constant the test names once, such as

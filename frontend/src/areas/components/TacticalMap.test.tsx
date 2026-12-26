@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import { TacticalMap } from './TacticalMap';
-import type { PositionEdgeLike, PositionNodeLike } from './TacticalMap';
+import type { PositionEdgeLike } from './TacticalMap';
 import type { PlayerAction } from '@/scenes/actionTypes';
+import { makePositionNode } from '@/test/utils/encounterFixtures';
+import { makeMoveAction, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 // React Flow's pane wires a d3-zoom `mousedown` listener for click-drag
 // panning. `@testing-library/user-event`'s `click()` dispatches a full
@@ -31,34 +33,6 @@ if (typeof SVGElement !== 'undefined') {
   }
 }
 
-const node = (
-  id: number,
-  kind = 'feature',
-  name = `Position ${id}`,
-  overrides: Partial<PositionNodeLike> = {}
-): PositionNodeLike => ({
-  id,
-  name,
-  kind,
-  elevation_anchor_id: null,
-  layout_x: null,
-  layout_y: null,
-  rampart_element: null,
-  rampart_integrity: null,
-  rampart_max_integrity: null,
-  rampart_crack_state: null,
-  is_roofed: false,
-  screens_ranged: false,
-  area_x: null,
-  area_y: null,
-  area_w: null,
-  area_h: null,
-  terrain_name: null,
-  terrain_art_url: null,
-  features: [],
-  ...overrides,
-});
-
 const edge = (
   a: number,
   b: number,
@@ -72,33 +46,14 @@ const edge = (
   ...overrides,
 });
 
-const moveAction = (positionId: number): PlayerAction => ({
-  backend: 'registry',
-  display_name: `Move to Position ${positionId}`,
-  description: '',
-  check_card: null,
-  prerequisite_met: true,
-  prerequisite_reasons: [],
-  check_type: { id: 1, name: 'Standard' },
-  action_template: null,
-  ref: {
-    backend: 'registry',
-    challenge_instance_id: null,
-    approach_id: null,
-    technique_id: null,
-    registry_key: 'move_to_position',
-    position_id: positionId,
-  },
-  target_spec: null,
-  enhancements: [],
-  action_category: 'physical',
-});
-
 describe('TacticalMap', () => {
   it('renders one node per position', () => {
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         moveActions={[]}
@@ -112,49 +67,63 @@ describe('TacticalMap', () => {
     const onDispatchMove = vi.fn();
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
-        moveActions={[moveAction(2)]}
+        moveActions={[makeMoveAction(2)]}
         onDispatchMove={onDispatchMove}
       />
     );
     fireEvent.click(screen.getByTestId('tactical-map-node-2'));
-    expect(onDispatchMove).toHaveBeenCalledWith(moveAction(2));
+    expect(onDispatchMove).toHaveBeenCalledWith(makeMoveAction(2));
   });
 
   it('a click on a held place takes the plain move, never the pass roll (#4663)', () => {
     const onDispatchMove = vi.fn();
-    const pass: PlayerAction = {
-      ...moveAction(2),
+    const pass: PlayerAction = makePlayerAction({
       display_name: 'Get past Bandit into Position 2',
-      ref: { ...moveAction(2).ref, registry_key: 'pass_held_ground' },
-    };
+      ref: { ...makeMoveAction(2).ref, registry_key: 'pass_held_ground' },
+    });
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
-        moveActions={[moveAction(2), pass]}
+        moveActions={[makeMoveAction(2), pass]}
         onDispatchMove={onDispatchMove}
       />
     );
     fireEvent.click(screen.getByTestId('tactical-map-node-2'));
-    expect(onDispatchMove).toHaveBeenCalledWith(moveAction(2));
+    expect(onDispatchMove).toHaveBeenCalledWith(makeMoveAction(2));
   });
 
   it('a place reachable only by a stunt or a pass is not clicked into a roll (#4675)', () => {
     const onDispatchMove = vi.fn();
-    const rolled = (key: string): PlayerAction => ({
-      ...moveAction(2),
-      ref: { ...moveAction(2).ref, registry_key: key, feature_id: 9 },
-    });
+
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
-        moveActions={[rolled('perform_stunt'), rolled('pass_held_ground')]}
+        moveActions={[
+          makePlayerAction({
+            display_name: 'Move to Position 2',
+            ref: { ...makeMoveAction(2).ref, registry_key: 'perform_stunt', feature_id: 9 },
+          }),
+          makePlayerAction({
+            display_name: 'Move to Position 2',
+            ref: { ...makeMoveAction(2).ref, registry_key: 'pass_held_ground', feature_id: 9 },
+          }),
+        ]}
         onDispatchMove={onDispatchMove}
       />
     );
@@ -164,28 +133,34 @@ describe('TacticalMap', () => {
 
   it('a place with a plain move and a stunt dispatches the plain move (#4675)', () => {
     const onDispatchMove = vi.fn();
-    const stunt: PlayerAction = {
-      ...moveAction(2),
-      ref: { ...moveAction(2).ref, registry_key: 'perform_stunt', feature_id: 9 },
-    };
+    const stunt: PlayerAction = makePlayerAction({
+      display_name: 'Move to Position 2',
+      ref: { ...makeMoveAction(2).ref, registry_key: 'perform_stunt', feature_id: 9 },
+    });
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
-        moveActions={[stunt, moveAction(2)]}
+        moveActions={[stunt, makeMoveAction(2)]}
         onDispatchMove={onDispatchMove}
       />
     );
     fireEvent.click(screen.getByTestId('tactical-map-node-2'));
-    expect(onDispatchMove).toHaveBeenCalledWith(moveAction(2));
+    expect(onDispatchMove).toHaveBeenCalledWith(makeMoveAction(2));
   });
 
   it('does not dispatch when clicking a node with no matching move action', () => {
     const onDispatchMove = vi.fn();
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         moveActions={[]}
@@ -199,7 +174,10 @@ describe('TacticalMap', () => {
   it('marks a gated edge with the challenge label', () => {
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[edge(1, 2, { gating_challenge_name: 'Cross the Chasm' })]}
         occupantsByPosition={new Map()}
         moveActions={[]}
@@ -212,7 +190,10 @@ describe('TacticalMap', () => {
   it("shows a conjured wall's strength beside its challenge (#4606)", () => {
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[
           edge(1, 2, {
             is_passable: false,
@@ -233,7 +214,8 @@ describe('TacticalMap', () => {
     render(
       <TacticalMap
         nodes={[
-          node(1, 'primary', 'Position 1', {
+          makePositionNode({
+            name: 'Position 1',
             rampart_element: 'Stone',
             rampart_integrity: 18,
             rampart_max_integrity: 24,
@@ -255,9 +237,9 @@ describe('TacticalMap', () => {
     render(
       <TacticalMap
         nodes={[
-          node(1, 'primary', 'Barn', { is_roofed: true }),
-          node(2, 'feature', 'Hedge', { screens_ranged: true }),
-          node(3, 'feature', 'Yard'),
+          makePositionNode({ name: 'Barn', is_roofed: true }),
+          makePositionNode({ id: 2, name: 'Hedge', kind: 'feature', screens_ranged: true }),
+          makePositionNode({ id: 3, name: 'Yard', kind: 'feature' }),
         ]}
         edges={[edge(1, 2), edge(2, 3)]}
         occupantsByPosition={new Map()}
@@ -285,10 +267,13 @@ describe('TacticalMap', () => {
     const onGMPlace = vi.fn().mockReturnValue(true);
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
-        moveActions={[moveAction(2)]}
+        moveActions={[makeMoveAction(2)]}
         onDispatchMove={onDispatchMove}
         onGMPlace={onGMPlace}
       />
@@ -303,17 +288,20 @@ describe('TacticalMap', () => {
     const onGMPlace = vi.fn().mockReturnValue(false);
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
-        moveActions={[moveAction(2)]}
+        moveActions={[makeMoveAction(2)]}
         onDispatchMove={onDispatchMove}
         onGMPlace={onGMPlace}
       />
     );
     fireEvent.click(screen.getByTestId('tactical-map-node-2'));
     expect(onGMPlace).toHaveBeenCalledWith(2);
-    expect(onDispatchMove).toHaveBeenCalledWith(moveAction(2));
+    expect(onDispatchMove).toHaveBeenCalledWith(makeMoveAction(2));
   });
 
   it('consumes the click via onPickPosition before onGMPlace ever runs (#2206 precedence)', () => {
@@ -322,10 +310,13 @@ describe('TacticalMap', () => {
     const onGMPlace = vi.fn().mockReturnValue(true);
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
-        moveActions={[moveAction(2)]}
+        moveActions={[makeMoveAction(2)]}
         onDispatchMove={onDispatchMove}
         onPickPosition={onPickPosition}
         onGMPlace={onGMPlace}
@@ -340,7 +331,7 @@ describe('TacticalMap', () => {
   it('renders no rampart ring on an uncovered node', () => {
     render(
       <TacticalMap
-        nodes={[node(1, 'primary')]}
+        nodes={[makePositionNode({ name: 'Position 1' })]}
         edges={[]}
         occupantsByPosition={new Map()}
         moveActions={[]}
@@ -358,7 +349,10 @@ describe('TacticalMap', () => {
   it('draws an engagement-lock edge between two locked occupants on different nodes', () => {
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         links={[
@@ -375,7 +369,10 @@ describe('TacticalMap', () => {
   it('draws no lock edge when the locked pair shares one node', () => {
     render(
       <TacticalMap
-        nodes={[node(1, 'primary'), node(2)]}
+        nodes={[
+          makePositionNode({ name: 'Position 1' }),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+        ]}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         links={[{ id: 'lock-5', positionAId: 1, positionBId: 1, label: 'same node' }]}
@@ -389,7 +386,7 @@ describe('TacticalMap', () => {
   it('renders each occupant mark as a titled glyph on the avatar', () => {
     render(
       <TacticalMap
-        nodes={[node(1, 'primary')]}
+        nodes={[makePositionNode({ name: 'Position 1' })]}
         edges={[]}
         occupantsByPosition={
           new Map([
@@ -435,13 +432,15 @@ describe('TacticalMap', () => {
     render(
       <TacticalMap
         nodes={[
-          node(1, 'feature', 'Wall', {
+          makePositionNode({
+            name: 'Wall',
+            kind: 'feature',
             rampart_element: 'Stone',
             rampart_integrity: 6,
             rampart_max_integrity: 24,
             rampart_crack_state: 'crumbling',
           }),
-          node(2),
+          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
         ]}
         edges={[edge(1, 2)]}
         occupantsByPosition={
@@ -465,7 +464,7 @@ describe('TacticalMap', () => {
   it('draws a bystander dimmed and titled, and a combatant untouched (#3557)', () => {
     render(
       <TacticalMap
-        nodes={[node(1, 'primary')]}
+        nodes={[makePositionNode({ name: 'Position 1' })]}
         edges={[]}
         occupantsByPosition={
           new Map([[1, [{ name: 'Aerande' }, { name: 'Onlooker', bystander: true }]]])
@@ -491,7 +490,7 @@ describe('TacticalMap', () => {
   it('renders the room art as a backdrop when artUrl is present', () => {
     render(
       <TacticalMap
-        nodes={[node(1, 'primary')]}
+        nodes={[makePositionNode({ name: 'Position 1' })]}
         edges={[]}
         occupantsByPosition={new Map()}
         moveActions={[]}
@@ -508,7 +507,7 @@ describe('TacticalMap', () => {
   it('renders no backdrop when the room has no art', () => {
     render(
       <TacticalMap
-        nodes={[node(1, 'primary')]}
+        nodes={[makePositionNode({ name: 'Position 1' })]}
         edges={[]}
         occupantsByPosition={new Map()}
         moveActions={[]}

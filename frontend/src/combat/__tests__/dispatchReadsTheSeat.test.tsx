@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import type { ActionRef } from '@/scenes/actionTypes';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { combatKeys, useDispatchPlayerAction } from '../queries';
+import { makeActionRef } from '@/test/utils/playerActionFixtures';
 
 vi.mock('../api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api')>()),
@@ -18,7 +18,7 @@ const readPlaces = vi.fn(() => Promise.resolve([]));
 function Page({ registryKey }: { registryKey: string }) {
   useQuery({ queryKey: ['scene-places', '55'], queryFn: readPlaces });
   const { mutate } = useDispatchPlayerAction(7);
-  const ref = { backend: 'registry', registry_key: registryKey } as ActionRef;
+  const ref = makeActionRef({ registry_key: registryKey });
   return <button onClick={() => mutate({ ref, kwargs: {} })}>go</button>;
 }
 

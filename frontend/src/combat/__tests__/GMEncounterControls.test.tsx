@@ -60,7 +60,13 @@ import { useMyRosterEntriesQuery } from '@/roster/queries';
 import { useAppSelector } from '@/store/hooks';
 import { GMEncounterControls } from '../sections/GMEncounterControls';
 import type { ThreatPool } from '../api';
-import type { EncounterDetail, Opponent, Participant, PositionNode } from '../types';
+import type { EncounterDetail } from '../types';
+import {
+  makeEncounter,
+  makeOpponent,
+  makeParticipant,
+  makePositionNode,
+} from '@/test/utils/encounterFixtures';
 
 // ---------------------------------------------------------------------------
 // Wrapper
@@ -79,29 +85,12 @@ function createWrapper() {
 // Fixtures
 // ---------------------------------------------------------------------------
 
-function makeEncounter(overrides: Partial<EncounterDetail> = {}): EncounterDetail {
-  return {
-    id: 1,
+function gmEncounter(overrides: Partial<EncounterDetail> = {}): EncounterDetail {
+  return makeEncounter({
     is_gm: true,
-    pace_mode: 'timed',
-    stakes_level: 'local',
-    risk_level: 'moderate',
-    pace_timer_minutes: 10,
     status: 'between_rounds',
-    is_paused: false,
-    participants: [],
-    opponents: [],
-    position_nodes: [],
     ...overrides,
-  } as unknown as EncounterDetail;
-}
-
-function makeParticipant(id: number, name: string): Participant {
-  return { id, character_name: name } as unknown as Participant;
-}
-
-function makeOpponent(id: number, name: string, status = 'active'): Opponent {
-  return { id, name, status } as unknown as Opponent;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -324,7 +313,7 @@ describe('GMEncounterControls — active-encounter GM gate', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ is_gm: true })}
+        encounter={gmEncounter({ is_gm: true })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -337,7 +326,7 @@ describe('GMEncounterControls — active-encounter GM gate', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ is_gm: false })}
+        encounter={gmEncounter({ is_gm: false })}
         viewerCanGm={true}
       />,
       { wrapper: createWrapper() }
@@ -354,7 +343,7 @@ describe('GMEncounterControls — active-encounter GM gate', () => {
 describe('GMEncounterControls — add opponent', () => {
   it('submits the right payload (no position)', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<GMEncounterControls sceneId={5} encounter={makeEncounter()} viewerCanGm={false} />, {
+    render(<GMEncounterControls sceneId={5} encounter={gmEncounter()} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
 
@@ -378,8 +367,8 @@ describe('GMEncounterControls — add opponent', () => {
 
   it('submits the selected tier and position', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const encounter = makeEncounter({
-      position_nodes: [{ id: 12, name: 'North Wall' } as unknown as PositionNode],
+    const encounter = gmEncounter({
+      position_nodes: [makePositionNode({ id: 12, name: 'North Wall' })],
     });
     render(<GMEncounterControls sceneId={5} encounter={encounter} viewerCanGm={false} />, {
       wrapper: createWrapper(),
@@ -421,7 +410,7 @@ describe('GMEncounterControls — add opponent', () => {
       },
     });
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<GMEncounterControls sceneId={5} encounter={makeEncounter()} viewerCanGm={false} />, {
+    render(<GMEncounterControls sceneId={5} encounter={gmEncounter()} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
 
@@ -435,7 +424,7 @@ describe('GMEncounterControls — add opponent', () => {
 
   it('keeps submit disabled until name and threat pool are set', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<GMEncounterControls sceneId={5} encounter={makeEncounter()} viewerCanGm={false} />, {
+    render(<GMEncounterControls sceneId={5} encounter={gmEncounter()} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
 
@@ -452,7 +441,7 @@ describe('GMEncounterControls — add opponent', () => {
 describe('GMEncounterControls — spawn from bestiary', () => {
   it('dispatches spawn_creature with the selected template', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<GMEncounterControls sceneId={5} encounter={makeEncounter()} viewerCanGm={false} />, {
+    render(<GMEncounterControls sceneId={5} encounter={gmEncounter()} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
 
@@ -473,8 +462,8 @@ describe('GMEncounterControls — spawn from bestiary', () => {
 
   it('includes the selected position', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const encounter = makeEncounter({
-      position_nodes: [{ id: 12, name: 'North Wall' } as unknown as PositionNode],
+    const encounter = gmEncounter({
+      position_nodes: [makePositionNode({ id: 12, name: 'North Wall' })],
     });
     render(<GMEncounterControls sceneId={5} encounter={encounter} viewerCanGm={false} />, {
       wrapper: createWrapper(),
@@ -496,7 +485,7 @@ describe('GMEncounterControls — spawn from bestiary', () => {
 
   it('keeps submit disabled until a template is chosen', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<GMEncounterControls sceneId={5} encounter={makeEncounter()} viewerCanGm={false} />, {
+    render(<GMEncounterControls sceneId={5} encounter={gmEncounter()} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
 
@@ -511,7 +500,7 @@ describe('GMEncounterControls — spawn from bestiary', () => {
       opts?.onSuccess?.({ backend: 'registry', deferred: false, success: false, message: 'No.' });
     });
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<GMEncounterControls sceneId={5} encounter={makeEncounter()} viewerCanGm={false} />, {
+    render(<GMEncounterControls sceneId={5} encounter={gmEncounter()} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
 
@@ -538,7 +527,7 @@ describe('GMEncounterControls — add participant', () => {
       isFetching: false,
     });
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<GMEncounterControls sceneId={5} encounter={makeEncounter()} viewerCanGm={false} />, {
+    render(<GMEncounterControls sceneId={5} encounter={gmEncounter()} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
 
@@ -555,7 +544,7 @@ describe('GMEncounterControls — add participant', () => {
 
   it('keeps submit disabled until a character is selected', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<GMEncounterControls sceneId={5} encounter={makeEncounter()} viewerCanGm={false} />, {
+    render(<GMEncounterControls sceneId={5} encounter={gmEncounter()} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
 
@@ -590,7 +579,7 @@ describe('GMEncounterControls — start lethal duel', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ is_gm: true })}
+        encounter={gmEncounter({ is_gm: true })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -603,7 +592,7 @@ describe('GMEncounterControls — start lethal duel', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ is_gm: false })}
+        encounter={gmEncounter({ is_gm: false })}
         viewerCanGm={true}
       />,
       { wrapper: createWrapper() }
@@ -686,7 +675,7 @@ describe('GMEncounterControls — start lethal duel', () => {
 describe('GMEncounterControls — remove participant', () => {
   it('calls the remove mutation with the participant id', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const encounter = makeEncounter({ participants: [makeParticipant(42, 'Aerande')] });
+    const encounter = gmEncounter({ participants: [makeParticipant({ id: 42 })] });
     render(<GMEncounterControls sceneId={5} encounter={encounter} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
@@ -707,7 +696,9 @@ describe('GMEncounterControls — remove participant', () => {
 describe('GMEncounterControls — remove opponent', () => {
   it('calls the remove mutation with the opponent id', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    const encounter = makeEncounter({ opponents: [makeOpponent(9, 'Goblin')] });
+    const encounter = gmEncounter({
+      opponents: [makeOpponent({ id: 9, name: 'Goblin', status: 'active' })],
+    });
     render(<GMEncounterControls sceneId={5} encounter={encounter} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
@@ -721,11 +712,11 @@ describe('GMEncounterControls — remove opponent', () => {
   });
 
   it('only lists ACTIVE opponents — a defeated/removed row has no control', () => {
-    const encounter = makeEncounter({
+    const encounter = gmEncounter({
       opponents: [
-        makeOpponent(9, 'Goblin', 'active'),
-        makeOpponent(10, 'Fallen Ogre', 'defeated'),
-        makeOpponent(11, 'Pulled Wolf', 'removed'),
+        makeOpponent({ id: 9, name: 'Goblin', status: 'active' }),
+        makeOpponent({ id: 10, name: 'Fallen Ogre', status: 'defeated' }),
+        makeOpponent({ id: 11, name: 'Pulled Wolf', status: 'removed' }),
       ],
     });
     render(<GMEncounterControls sceneId={5} encounter={encounter} viewerCanGm={false} />, {
@@ -751,7 +742,7 @@ describe('GMEncounterControls — manual round control', () => {
       render(
         <GMEncounterControls
           sceneId={5}
-          encounter={makeEncounter({ pace_mode, status: 'between_rounds' })}
+          encounter={gmEncounter({ pace_mode, status: 'between_rounds' })}
           viewerCanGm={false}
         />,
         { wrapper: createWrapper() }
@@ -766,7 +757,7 @@ describe('GMEncounterControls — manual round control', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ pace_mode: 'manual', status: 'declaring' })}
+        encounter={gmEncounter({ pace_mode: 'manual', status: 'declaring' })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -780,7 +771,7 @@ describe('GMEncounterControls — manual round control', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ pace_mode: 'timed', status: 'declaring' })}
+        encounter={gmEncounter({ pace_mode: 'timed', status: 'declaring' })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -795,7 +786,7 @@ describe('GMEncounterControls — manual round control', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ pace_mode: 'manual', status: 'between_rounds' })}
+        encounter={gmEncounter({ pace_mode: 'manual', status: 'between_rounds' })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -814,7 +805,7 @@ describe('GMEncounterControls — manual round control', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ pace_mode: 'manual', status: 'declaring' })}
+        encounter={gmEncounter({ pace_mode: 'manual', status: 'declaring' })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -839,7 +830,7 @@ describe('GMEncounterControls — pause toggle', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ is_paused: false })}
+        encounter={gmEncounter({ is_paused: false })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -858,7 +849,7 @@ describe('GMEncounterControls — pause toggle', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ is_paused: true })}
+        encounter={gmEncounter({ is_paused: true })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -877,7 +868,7 @@ describe('GMEncounterControls — settings row', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({
+        encounter={gmEncounter({
           stakes_level: 'regional',
           risk_level: 'high',
           pace_mode: 'manual',
@@ -894,7 +885,7 @@ describe('GMEncounterControls — settings row', () => {
 
   it('fires the settings mutation when stakes changes', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<GMEncounterControls sceneId={5} encounter={makeEncounter()} viewerCanGm={false} />, {
+    render(<GMEncounterControls sceneId={5} encounter={gmEncounter()} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
 
@@ -909,7 +900,7 @@ describe('GMEncounterControls — settings row', () => {
 
   it('fires the settings mutation when risk changes', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<GMEncounterControls sceneId={5} encounter={makeEncounter()} viewerCanGm={false} />, {
+    render(<GMEncounterControls sceneId={5} encounter={gmEncounter()} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
 
@@ -927,7 +918,7 @@ describe('GMEncounterControls — settings row', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ pace_mode: 'manual' })}
+        encounter={gmEncounter({ pace_mode: 'manual' })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -947,7 +938,7 @@ describe('GMEncounterControls — settings row', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ pace_mode: 'timed', pace_timer_minutes: 10 })}
+        encounter={gmEncounter({ pace_mode: 'timed', pace_timer_minutes: 10 })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -968,7 +959,7 @@ describe('GMEncounterControls — settings row', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ pace_mode: 'manual' })}
+        encounter={gmEncounter({ pace_mode: 'manual' })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -981,7 +972,7 @@ describe('GMEncounterControls — settings row', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ escalation_curve: 7, escalation_curve_name: 'Slow Burn' })}
+        encounter={gmEncounter({ escalation_curve: 7, escalation_curve_name: 'Slow Burn' })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -993,7 +984,7 @@ describe('GMEncounterControls — settings row', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ escalation_curve: null, escalation_curve_name: null })}
+        encounter={gmEncounter({ escalation_curve: null, escalation_curve_name: null })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
@@ -1003,7 +994,7 @@ describe('GMEncounterControls — settings row', () => {
 
   it('fires the settings mutation with the curve id when a curve is chosen', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
-    render(<GMEncounterControls sceneId={5} encounter={makeEncounter()} viewerCanGm={false} />, {
+    render(<GMEncounterControls sceneId={5} encounter={gmEncounter()} viewerCanGm={false} />, {
       wrapper: createWrapper(),
     });
     await user.click(screen.getByTestId('encounter-curve-select'));
@@ -1019,7 +1010,7 @@ describe('GMEncounterControls — settings row', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={makeEncounter({ escalation_curve: 7, escalation_curve_name: 'Slow Burn' })}
+        encounter={gmEncounter({ escalation_curve: 7, escalation_curve_name: 'Slow Burn' })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
