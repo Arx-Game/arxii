@@ -73,7 +73,9 @@ class AnApprovalThatFails(FinalizationTestMixin, JourneyCase):
         return self.staff.post(f"{CREATION}/applications/{application_id}/{step}/", format="json")
 
     def _assert_fails_then_succeeds(self, application_id: int, name: str) -> None:
-        self.assertEqual(self._staff_step(application_id, "approve").status_code, 500)
+        refused = self._staff_step(application_id, "approve")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("has no first step", str(refused.json()))
         self.assertFalse(CharacterSheet.objects.filter(character__db_key=name).exists())
         self.assertNotIn(name, self.telnet(self.hobb, "look"))
 
@@ -82,7 +84,9 @@ class AnApprovalThatFails(FinalizationTestMixin, JourneyCase):
         self.assertEqual(response.status_code, 200, response.content)
         application = DraftApplication.objects.get(pk=application_id)
         self.assertEqual(application.status, ApplicationStatus.APPROVED)
-        self.assertEqual([each.key for each in self.hall.contents].count(name), 1)
+        # One character, and out of the room until their player first enters the game.
+        self.assertEqual(CharacterSheet.objects.filter(character__db_key=name).count(), 1)
+        self.assertNotIn(name, [each.key for each in self.hall.contents])
 
     @tag("regression")
     def test_nobody_sees_the_character_that_was_not_made(self) -> None:
