@@ -307,6 +307,10 @@ class NewcomerFirstMission(ComesAndGoes):
         self.arrive(self.tamsin)
         kept = self.a_scene_in_the_yard()
         abandoned = SceneFactory(room=self.make_room("The Loft")).pk
+        # A server that was killed took nobody off the grid: nobody plays this one.
+        cellar = self.make_room("The Cellar")
+        self.make_player("Ash", room=cellar)
+        stranded = SceneFactory(room=cellar).pk
         self.leave(self.tamsin)
         for call in self.clock.getDelayedCalls():
             call.cancel()
@@ -317,6 +321,7 @@ class NewcomerFirstMission(ComesAndGoes):
         self.clock.advance(120)
         self.assertTrue(self.scene_runs(kept), "she came back to her scene, and lost it")
         self.assertFalse(self.scene_runs(abandoned), "an empty room's scene never ended")
+        self.assertFalse(Scene.objects.get(pk=stranded).is_active)
 
         # Walking out ends it at once, as before.
         self.walk(self.tamsin, "alley")

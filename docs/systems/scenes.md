@@ -1669,7 +1669,7 @@ from world.scenes.round_services import maybe_finish_empty_scene
 # such scenes lack the account/participant data finish_scene_full needs).
 # Called from Room.at_object_leave (walking out), which ends an empty scene at once,
 # and from finish_empty_scene_after_wait once its wait is over.
-maybe_finish_empty_scene(room, *, leaving=None) -> None
+maybe_finish_empty_scene(room, *, leaving=None, played_only=False) -> None
 ```
 
 ```python
@@ -1684,7 +1684,8 @@ from world.scenes.round_services import (
 # only the latest departure's timer counts. No table.
 finish_empty_scene_after_wait(room) -> None
 # Called from at_server_start: timers die with a server, so every running scene's room
-# gets the wait again. A scene nobody comes back to then ends.
+# gets the wait again, and only a character with a session holds it there (a killed server
+# leaves characters on the grid). A scene nobody comes back to then ends.
 wait_on_scenes_left_running() -> None
 ```
 

@@ -83,6 +83,7 @@ const RESOLVED: ResolvedBeat = {
 const resolveMutate = vi.fn();
 const useJournalMock = vi.fn();
 const useBeatMock = vi.fn();
+const useGroupBeatMock = vi.fn();
 
 vi.mock('../queries', async () => {
   const actual = await vi.importActual<typeof import('../queries')>('../queries');
@@ -90,11 +91,13 @@ vi.mock('../queries', async () => {
     ...actual,
     useJournal: () => useJournalMock(),
     useBeat: (...args: unknown[]) => useBeatMock(...args),
+    useGroupBeat: () => useGroupBeatMock(),
     useResolveBeat: () => ({ mutate: resolveMutate, isPending: false, error: null }),
   };
 });
 
 import { BeatCard } from '../components/BeatCard';
+import { GroupBeatCard } from '../components/GroupBeatCard';
 import { StoryTray } from '../components/StoryTray';
 import { JournalPage } from '../pages/JournalPage';
 
@@ -169,6 +172,31 @@ describe('a step that waits for an act and offers no choice', () => {
 
     expect(screen.queryByText(/another place/)).not.toBeInTheDocument();
     expect(screen.getByTestId('beat-not-here')).toHaveTextContent(
+      'This step ends when your character does what it asks.'
+    );
+  });
+
+  it('says the same on the card of a shared mission', () => {
+    const group_beat = {
+      instance_id: 7,
+      node_key: 'entry',
+      flavor_text: '',
+      conflict_mode: 'group_vote',
+      phase: 'pick',
+      options: [],
+      members: [],
+      asks_reader: true,
+      support_moves: [],
+      declared_supports: [],
+      expires_at: null,
+      is_paused: false,
+      track: null,
+      waits_for_act: true,
+    };
+    useGroupBeatMock.mockReturnValue({ data: { group_beat, resolved: null }, isLoading: false });
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Academy" />));
+
+    expect(screen.getByTestId('group-beat-not-here')).toHaveTextContent(
       'This step ends when your character does what it asks.'
     );
   });

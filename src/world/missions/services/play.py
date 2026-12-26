@@ -63,11 +63,12 @@ from world.missions.services.multiplayer import (
 )
 from world.missions.services.renown_emission import run_face
 from world.missions.services.resolution import (
+    _current_room_profile,
     build_option_list,
     lock_run,
     option_check_difficulty,
+    option_is_locally_live,
     resolve_option,
-    step_waits_for_act,
     teardown_spawned_room,
 )
 from world.missions.types import (
@@ -301,8 +302,24 @@ def beat_for(instance: MissionInstance, character: ObjectDB) -> BeatView | None:
         options=_beat_options(instance, presented, character),
         is_paused=instance.is_paused,
         track=_track_view(instance, node),
-        waits_for_act=step_waits_for_act(instance, node, participant),
+        waits_for_act=_step_waits_for_act(instance, node, participant),
     )
+
+
+def _step_waits_for_act(
+    instance: MissionInstance, node: MissionNode, viewer: MissionParticipant
+) -> bool:
+    """Whether ``node`` waits for an act (an EXTERNAL_ACT option) where ``viewer`` stands.
+
+    The one answer both clients read for a step with nothing to pick. It says where the step
+    is, and nothing about visibility: ``satisfy_external_act`` reads no visibility rule.
+    """
+    options = node.options.filter(option_kind=OptionKind.EXTERNAL_ACT).prefetch_related(
+        "locations"  # noqa: PREFETCH_STRING
+    )
+    here = _current_room_profile(viewer.character.character)
+    home_id = viewer.character.current_residence_id
+    return any(option_is_locally_live(opt, node, instance, here, home_id) for opt in options)
 
 
 def _paused_message(instance: MissionInstance) -> str:
@@ -932,7 +949,7 @@ def _group_beat_view(
         support_moves=support_moves,
         declared_supports=declared_supports,
         track=_track_view(instance, node),
-        waits_for_act=step_waits_for_act(instance, node, reader),
+        waits_for_act=_step_waits_for_act(instance, node, reader),
     )
 
 

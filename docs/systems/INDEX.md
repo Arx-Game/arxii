@@ -6619,7 +6619,7 @@ state is node position + snapshots + already-applied consequences, never a scrat
   (`THREAD_WOVEN`/`COVENANT_SWORN`/`ANIMA_RITUAL_LEARNED`) also fast-forward at `enter_node`; `TECHNIQUE_CAST` never
   does. The `THREAD_WOVEN` check at `enter_node` does not count a thread to a Gift, which every
   new character starts with. A beat's payload says `waits_for_act` when the step has such an
-  option where the reader stands (`resolution.step_waits_for_act`); the web beat cards and
+  option where the reader stands (`services/play.py`); the web beat cards and
   `mission beat` read it when there is nothing to pick. Powers the seeded Tutorial Chain (`world.seeds.game_content.tutorial`, `"tutorial"`
   seed cluster) — seven templates walking a new character through the level-1 loops.
 - **Story beats run on the scenario graph, GM-owned scenarios (#3565):** `StoryScenario`

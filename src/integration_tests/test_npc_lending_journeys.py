@@ -8,8 +8,10 @@ import uuid
 
 from django.utils import timezone
 import evennia
+from evennia.scripts.taskhandler import TASK_HANDLER
 from evennia.server.serversession import ServerSession
 from rest_framework import status
+from twisted.internet.task import Clock
 
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.models import RoomProfile
@@ -449,7 +451,13 @@ class AGuidePlaysALentNpc(JourneyCase):
         self.scene.refresh_from_db()
         self.assertTrue(self.scene.is_active)
 
-        session.account.unpuppet_object(session)
+        clock = Clock()
+        with patch.object(TASK_HANDLER, "clock", clock):
+            session.account.unpuppet_object(session)
+            # A scene waits two minutes for a connection that dropped.
+            self.scene.refresh_from_db()
+            self.assertTrue(self.scene.is_active)
+            clock.advance(120)
 
         self.scene.refresh_from_db()
         self.assertFalse(self.scene.is_active)

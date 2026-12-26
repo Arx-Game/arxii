@@ -195,22 +195,6 @@ def build_option_list(
     return present_options_for_character(viewer.character.character, local)
 
 
-def step_waits_for_act(
-    instance: MissionInstance, node: MissionNode, viewer: MissionParticipant
-) -> bool:
-    """Whether ``node`` waits for an act (an EXTERNAL_ACT option) where ``viewer`` stands.
-
-    The one answer both clients read for a step with nothing to pick. It takes the location
-    conjunct alone, as ``satisfy_external_act`` reads no visibility rule.
-    """
-    options = node.options.filter(option_kind=OptionKind.EXTERNAL_ACT).prefetch_related(
-        "locations"  # noqa: PREFETCH_STRING
-    )
-    here = _current_room_profile(viewer.character.character)
-    home_id = viewer.character.current_residence_id
-    return any(option_is_locally_live(opt, node, instance, here, home_id) for opt in options)
-
-
 def _current_room_profile(character: ObjectDB) -> RoomProfile | None:
     """The RoomProfile where ``character`` stands, or None."""
     location = character.location

@@ -3,6 +3,8 @@
 from unittest import mock
 
 from django.test import TestCase
+from evennia.scripts.taskhandler import TASK_HANDLER
+from twisted.internet.task import Clock
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -18,23 +20,25 @@ class UnpuppetFinishesEmptySceneTests(TestCase):
         self.scene = SceneFactory(room=self.room, is_active=True)
         self.character = CharacterFactory(db_key="Solo", location=self.room)
         CharacterSheetFactory(character=self.character)
+        self.clock = Clock()
+        clock_patch = mock.patch.object(TASK_HANDLER, "clock", self.clock)
+        clock_patch.start()
+        self.addCleanup(clock_patch.stop)
 
     def test_another_open_window_does_not_close_scene(self):
         """A character still played in another window stays on the grid (#3812),
         so the scene-close check must not run at all."""
         self.character.sessions.all = mock.Mock(return_value=[mock.Mock()])
 
-        with mock.patch(
-            "world.scenes.round_services.maybe_finish_empty_scene"
-        ) as mock_maybe_finish:
+        with mock.patch("world.scenes.round_services.finish_empty_scene_after_wait") as mock_wait:
             self.character.at_post_unpuppet(session=mock.Mock())
 
-        mock_maybe_finish.assert_not_called()
+        mock_wait.assert_not_called()
         assert self.character.location == self.room
         self.scene.refresh_from_db()
         assert self.scene.is_finished is False
 
-    def test_real_relocation_finishes_the_scene_end_to_end(self):
+    def test_real_relocation_finishes_the_scene_after_the_wait(self):
         """No mocking of the hook at all: a freshly-created CharacterFactory has
         zero attached sessions, so the last-session-out step (``_leave_the_grid``,
         #4336) relocates for real."""
@@ -43,6 +47,9 @@ class UnpuppetFinishesEmptySceneTests(TestCase):
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             self.character.at_post_unpuppet()
+            self.scene.refresh_from_db()
+            assert self.scene.is_finished is False
+            self.clock.advance(120)
 
         assert self.character.location is None
         assert self.character.db.prelogout_location.pk == self.room.pk
@@ -60,6 +67,7 @@ class UnpuppetFinishesEmptySceneTests(TestCase):
             mock.patch(f"{self._PATCH_BASE}.broadcast_scene_message"),
         ):
             self.character.at_post_unpuppet()
+            self.clock.advance(120)
 
         assert self.character.location is None  # this character still relocated
         self.scene.refresh_from_db()

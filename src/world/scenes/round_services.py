@@ -747,7 +747,7 @@ def resolve_solo_abandoned_victims(
 EMPTY_SCENE_WAIT_SECONDS = 120
 
 
-def finish_empty_scene_after_wait(room: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
+def finish_empty_scene_after_wait(room: ObjectDB, *, played_only: bool = False) -> None:  # noqa: OBJECTDB_PARAM
     """Ask ``maybe_finish_empty_scene`` about ``room`` once the wait is over.
 
     A lost connection or a page loaded again must not end the scene at once. The wait is
@@ -757,16 +757,19 @@ def finish_empty_scene_after_wait(room: ObjectDB) -> None:  # noqa: OBJECTDB_PAR
     """
     token = object()
     room.ndb.empty_scene_wait = token
-    delay(EMPTY_SCENE_WAIT_SECONDS, _finish_scene_still_empty, room, token)
+    delay(EMPTY_SCENE_WAIT_SECONDS, _finish_scene_still_empty, room, token, played_only)
 
 
-def _finish_scene_still_empty(room: ObjectDB, token: object) -> None:  # noqa: OBJECTDB_PARAM
+def _finish_scene_still_empty(room: ObjectDB, token: object, played_only: bool) -> None:  # noqa: OBJECTDB_PARAM
     if room.ndb.empty_scene_wait is not token:
         return
     del room.ndb.empty_scene_wait
     from world.player_submissions.services import run_safely  # noqa: PLC0415
 
-    run_safely("finish_empty_scene", lambda: maybe_finish_empty_scene(room))
+    run_safely(
+        "finish_empty_scene",
+        lambda: maybe_finish_empty_scene(room, played_only=played_only),
+    )
 
 
 def wait_on_scenes_left_running() -> None:
@@ -774,22 +777,26 @@ def wait_on_scenes_left_running() -> None:
 
     A server that stops takes its timers with it, so without this a scene nobody comes back
     to would run for ever. Players who do come back are in the room when the wait ends.
+
+    Only somebody with a session holds a scene here: a server that was killed took nobody
+    off the grid, so a character can stand in a room with nobody playing them.
     """
     from world.scenes.models import Scene  # noqa: PLC0415
 
     for scene in Scene.objects.filter(is_active=True, location__isnull=False):
-        finish_empty_scene_after_wait(scene.room)
+        finish_empty_scene_after_wait(scene.room, played_only=True)
 
 
 def maybe_finish_empty_scene(
     room: ObjectDB,  # noqa: OBJECTDB_PARAM
     *,
     leaving: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
+    played_only: bool = False,
 ) -> None:
     """Finish ``room``'s active scene if no PC other than ``leaving`` remains there.
 
     An unplayed story NPC standing in the room does not count (#4418); one somebody
-    is puppeting does.
+    is puppeting does. With ``played_only`` nobody without a session counts.
 
     Mirrors ``resolve_solo_abandoned_victims``'s early-return and
     exclude-the-departing-id pattern (#1361). Called from ``Room.at_object_leave``
@@ -832,7 +839,7 @@ def maybe_finish_empty_scene(
             continue
         # A story NPC stays in the room unplayed (#4418), so it keeps the scene open
         # only while someone is puppeting it; otherwise nobody is there to play.
-        if not obj.sessions.all() and is_story_npc(sheet):
+        if not obj.sessions.all() and (played_only or is_story_npc(sheet)):
             continue
         return  # someone with a player behind them remains: the scene stays active
 
