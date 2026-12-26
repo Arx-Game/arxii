@@ -214,13 +214,14 @@ reads it through `forms.services.appearance.face_kinds`, so a mask or kit that c
 gender reads "a person wearing ...", whatever the character's own gender is. A mask's name gets
 "a" or "an", and a name that begins with "the" keeps it and gets no other article.
 
-**`page` reaches only somebody who is in the game.** Online means a session is playing the
-character (`roster.services.presence.session_count`). Otherwise nothing is delivered and the
-sender reads "Character 'x' is not online.", the same line a hidden player gives. A block or a
-mute is still unnoticed by the sender. The person never learns of a page that one of them drops,
-so its answer tells the sender nothing new: while they are concealed from the sender
-(`is_concealed` and not `can_perceive`), or wear a face that the sender has not traced to them,
-the sender reads that they are not online. A hider the sender has detected is paged as usual.
+**`page` answers from what the sender can see.** The sender always reads their own line back.
+When the person does not seem to be online, a second line says so: "X does not seem to be online,
+so this may not reach them." That is so while no session plays the character
+(`roster.services.presence.session_count`), while they are concealed from the sender
+(`is_concealed` and not `can_perceive`), while they wear a face that the sender has not traced to
+them, and in quiet mode. The page still reaches somebody who is concealed or masked. The answer
+never depends on whether a block, a mute or quiet mode held the page back, so a page tells nobody
+of any of the three, nor that somebody hidden is here.
 
 ### Watching a transformation (#5403, ADR-5403-D)
 

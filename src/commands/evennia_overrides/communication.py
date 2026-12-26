@@ -206,11 +206,6 @@ class CmdWhisper(ArxCommand):
     forms = (Form("<target>=<text>", WhisperAction),)
 
 
-def _not_online(charname: str) -> str:
-    """The one line for a player who cannot be paged, whether away or hidden (#1463)."""
-    return f"Character '{charname}' is not online."
-
-
 class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noqa: COMMAND_FORMS - an account command with no action
     """Send a private message to the player of a character."""
 
@@ -249,53 +244,52 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
             return None
         return character
 
-    def _quiet_mode_refusal(
-        self, sender_char: object | None, character: Any, account: Any, charname: str
-    ) -> str | None:
-        """Quiet-mode (#1463) reach gating, both directions, keyed off the account↔account
-        allowlist. CmdPage sits in the AccountCmdSet, but a player typing it through a
-        puppet reaches here with the character as ``self.caller`` (only a session with no
-        puppet gives the account), so the allowlist is keyed off the caller's account either
-        way (#3657: compared by the character's pk, no allow-list ever matched, and a hidden
-        player was unreachable to the very people they had allowed). The per-character
-        hidden flag is read on the sender's puppet and on the resolved target.
+    def _quiet_mode_refusal(self, sender_char: object | None, account: Any) -> str | None:
+        """A hidden character can only page people on their own allowlist (#1463), so they
+        never strand a friend who then cannot reply. The refusal explains itself, since the
+        sender may have forgotten.
+
+        CmdPage sits in the AccountCmdSet, but a player typing it through a puppet reaches here
+        with the character as ``self.caller`` (only a session with no puppet gives the
+        account), so the allowlist is keyed off the caller's account either way (#3657).
         """
         from world.scenes.presence import (  # noqa: PLC0415
             account_on_allowlist,
             character_appears_offline,
         )
 
-        sender_account = self._sender_account()
-        # (a) A hidden character can only page people on their own allowlist — so they never
-        #     strand a non-whitelisted friend who then can't reply (the friend would just see
-        #     "offline"). Self-explaining refusal, since the sender may have forgotten.
         if (
             sender_char is not None
             and character_appears_offline(sender_char)
-            and not account_on_allowlist(owner_account=sender_account, viewer_account=account)
+            and not account_on_allowlist(
+                owner_account=self._sender_account(), viewer_account=account
+            )
         ):
             return (
                 "You're hidden (appearing offline), so you can only page people on your "
                 "allowlist. Use 'online' to come back online first."
             )
-        # (b) A hidden target is unreachable to anyone off their allowlist — the SAME message
-        #     as if they were simply offline, so quiet mode never leaks.
-        if character_appears_offline(character) and not account_on_allowlist(
-            owner_account=account, viewer_account=sender_account
-        ):
-            return _not_online(charname)
         return None
 
     def _sender_account(self) -> Any:
         return self.caller if isinstance(self.caller, AccountDB) else self.caller.account
 
-    def _reads_as_away(self, character: Any, sender_char: Any, *, dropped: bool) -> bool:
-        """Whether the sender is told that ``character`` is not online.
+    def _hides_in_quiet_mode(self, character: Any, account: Any) -> bool:
+        """Whether the target appears offline and has not allowed the sender (#1463)."""
+        from world.scenes.presence import (  # noqa: PLC0415
+            account_on_allowlist,
+            character_appears_offline,
+        )
 
-        So they are when no session plays them. A ``dropped`` page, one that a block or a mute
-        keeps from them, is one they never learn of, so its answer tells the sender nothing
-        new: they read as away while they are concealed from the sender, or wear a face that
-        the sender has not traced to them.
+        return character_appears_offline(character) and not account_on_allowlist(
+            owner_account=account, viewer_account=self._sender_account()
+        )
+
+    def _seems_online(self, character: Any, sender_char: Any) -> bool:
+        """Whether the sender can tell that ``character`` is in the game.
+
+        Not while no session plays them, while they are concealed from the sender, or while
+        they wear a face that the sender has not traced to them.
         """
         from world.conditions.services import can_perceive, is_concealed  # noqa: PLC0415
         from world.roster.services.presence import session_count  # noqa: PLC0415
@@ -303,12 +297,13 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
         if not session_count(character):
-            return True
-        if not dropped:
             return False
-        worn = active_persona_for_sheet(character.sheet_data)
-        unseen = is_concealed(character) and not can_perceive(sender_char, character)
-        return unseen or not identity_revealed_to_viewer(worn, viewer_sheet=sender_char.sheet_data)
+        if is_concealed(character) and not (sender_char and can_perceive(sender_char, character)):
+            return False
+        return identity_revealed_to_viewer(
+            active_persona_for_sheet(character.sheet_data),
+            viewer_sheet=sender_char.sheet_data if sender_char else None,
+        )
 
     def func(self) -> None:
         """Execute the page command."""
@@ -337,7 +332,7 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
             # Typed through a character with no session on the line (#3657): the
             # character is the sender, and the block and mute checks below need it.
             sender_char = self.caller
-        refusal = self._quiet_mode_refusal(sender_char, character, account, charname)
+        refusal = self._quiet_mode_refusal(sender_char, account)
         if refusal is not None:
             self.caller.msg(refusal)
             return
@@ -356,23 +351,24 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
             receiver_account=account, sender_char=sender_char
         )
 
-        if self._reads_as_away(character, sender_char, dropped=blocked or muted):
-            # Nothing is delivered, so nothing may read as sent. The same words as for a hidden
-            # player. The attempt still reaches staff as below.
-            self.caller.msg(_not_online(charname))
-            _flag_page_contact(sender_char, character)
-            return
+        appears_offline = self._hides_in_quiet_mode(character, account)
 
-        echo = _page_frame(
-            f"You page {character.key}: {text}", _page_persona(character), outgoing=True
-        )
-        if blocked or muted:
-            self.caller.msg(echo)
-        else:
+        if not (blocked or muted or appears_offline):
             character.msg(
                 _page_frame(f"{self.caller.key} pages: {text}", _page_persona(sender_char))
             )
-            self.caller.msg(echo)
+        self.caller.msg(
+            _page_frame(
+                f"You page {character.key}: {text}", _page_persona(character), outgoing=True
+            )
+        )
+        # Said from what the sender can see and from nothing else. One line serves whoever is
+        # away, hidden or in quiet mode, whether the page was delivered or held back: any
+        # difference would tell the sender which it was.
+        if appears_offline or not self._seems_online(character, sender_char):
+            self.caller.msg(
+                f"{character.key} does not seem to be online, so this may not reach them."
+            )
 
         # #1278/#2088 — flag circumvention: a blocked player paging the blocker via
         # another identity. OOC (no scene); the service no-ops when no active block
