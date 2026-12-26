@@ -18,7 +18,6 @@ import {
   createMockDraft,
   mockCGTechniqueOptionPool,
   mockCGTechniqueOptions,
-  mockCodexEntry,
   mockTradition,
 } from '../../fixtures';
 import {
@@ -26,6 +25,7 @@ import {
   renderWithCharacterCreationProviders,
   seedQueryData,
 } from '../../testUtils';
+import { makeCodexEntry } from '@/test/utils/codexFixtures';
 
 const updateDraftMock = vi.fn();
 
@@ -47,7 +47,7 @@ function renderSelector(
   // "Veil of Whispers" carries codex_entry_id 20 — CodexTerm/CodexModal mount
   // unconditionally and fetch on render, not just on open. Seed it so that
   // fetch never hits the (unmocked, real) codex API in tests.
-  seedQueryData(queryClient, codexKeys.entry(20), mockCodexEntry(20));
+  seedQueryData(queryClient, codexKeys.entry(20), makeCodexEntry({ id: 20 }));
   return renderWithCharacterCreationProviders(
     <TechniqueSelector draft={draft} giftId={GIFT_ID} />,
     { queryClient }
@@ -220,7 +220,7 @@ describe('TechniqueSelector', () => {
       characterCreationKeys.cgTechniqueOptions(draft.id, GIFT_ID),
       mockCGTechniqueOptions
     );
-    seedQueryData(queryClient, codexKeys.entry(20), mockCodexEntry(20));
+    seedQueryData(queryClient, codexKeys.entry(20), makeCodexEntry({ id: 20 }));
 
     renderWithCharacterCreationProviders(<TechniqueSelector draft={draft} giftId={GIFT_ID} />, {
       queryClient,

@@ -5,7 +5,8 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ThreadPullDialog } from '../ThreadPullDialog';
 import { previewPull } from '../../../api';
-import type { PayerOption, PullPreviewResponse } from '../../../types';
+import type { PayerOption } from '../../../types';
+import { makePayerOption, makePullPreview } from '@/test/utils/threadFixtures';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -278,48 +279,27 @@ describe('ThreadPullDialog', () => {
       capability_value: null,
       resistance_damage_type_name: null,
     });
-    const option = (
-      id: number,
-      name: string,
-      balance: number,
-      effects: PayerOption['effects']
-    ): PayerOption => ({
-      resonance_id: id,
-      resonance_name: name,
-      cost: 3,
-      balance,
-      affordable: balance >= 3,
-      effects,
-      level_read: 3,
-      place_hint: '',
-      place_hint_stage: null,
-      stronger: false,
-    });
-    const previewOf = (perThread: PullPreviewResponse['per_thread']): PullPreviewResponse => ({
-      resonance_cost: 3,
-      anima_cost: 1,
-      affordable: true,
-      capped_intensity: false,
-      resolved_effects: [],
-      burn: null,
-      safe: null,
-      power: null,
-      per_thread: perThread,
-    });
+
     const pyre = (flamevein: number) => ({
       thread_id: 8,
       options: [
-        option(7, 'Flamevein', flamevein, [effect('FLAT_BONUS', 4)]),
-        option(9, 'Tidecall', 5, []),
+        makePayerOption({
+          resonance_id: 7,
+          resonance_name: 'Flamevein',
+          balance: flamevein,
+          affordable: flamevein >= 3,
+          effects: [effect('FLAT_BONUS', 4)],
+        }),
+        makePayerOption({ resonance_id: 9, resonance_name: 'Tidecall', balance: 5 }),
       ],
     });
 
     beforeEach(() => {
-      vi.mocked(previewPull).mockResolvedValue(previewOf([pyre(20)]));
+      vi.mocked(previewPull).mockResolvedValue(makePullPreview({ per_thread: [pyre(20)] }));
     });
 
     afterEach(() => {
-      vi.mocked(previewPull).mockResolvedValue({ ...previewOf([]), resonance_cost: 6 });
+      vi.mocked(previewPull).mockResolvedValue(makePullPreview({ resonance_cost: 6 }));
     });
 
     it('shows each payer with its perks, starting on the leading resonance', async () => {
@@ -357,7 +337,7 @@ describe('ThreadPullDialog', () => {
     });
 
     it('starts on the first payer that can pay when the leader cannot, and sends it', async () => {
-      vi.mocked(previewPull).mockResolvedValue(previewOf([pyre(1)]));
+      vi.mocked(previewPull).mockResolvedValue(makePullPreview({ per_thread: [pyre(1)] }));
       const onSelect = vi.fn();
       render(<ThreadPullDialog {...defaultProps} onSelect={onSelect} />);
       fireEvent.click(within(screen.getByTestId('thread-checkbox-8')).getByRole('checkbox'));
@@ -373,12 +353,17 @@ describe('ThreadPullDialog', () => {
 
     it('lets a single-resonance thread whose own resonance cannot pay name another', async () => {
       vi.mocked(previewPull).mockResolvedValue(
-        previewOf([
-          {
-            thread_id: 7,
-            options: [option(8, 'Stoneheart', 0, []), option(7, 'Flamevein', 20, [])],
-          },
-        ])
+        makePullPreview({
+          per_thread: [
+            {
+              thread_id: 7,
+              options: [
+                makePayerOption({ resonance_id: 8, resonance_name: 'Stoneheart', balance: 0 }),
+                makePayerOption({ resonance_id: 7, resonance_name: 'Flamevein', balance: 20 }),
+              ],
+            },
+          ],
+        })
       );
       const onSelect = vi.fn();
       render(<ThreadPullDialog {...defaultProps} onSelect={onSelect} />);
@@ -407,7 +392,7 @@ describe('ThreadPullDialog', () => {
     it('drops a payer named at one tier when another tier shows no choice', async () => {
       // At tier 3 the leader cannot pay, so the list starts on Tidecall; at tier 1 it can.
       vi.mocked(previewPull).mockImplementation((body) =>
-        Promise.resolve(previewOf([pyre(body.tier === 3 ? 1 : 20)]))
+        Promise.resolve(makePullPreview({ per_thread: [pyre(body.tier === 3 ? 1 : 20)] }))
       );
       const onSelect = vi.fn();
       render(<ThreadPullDialog {...defaultProps} onSelect={onSelect} />);
@@ -479,7 +464,17 @@ describe('ThreadPullDialog', () => {
 
     it('sums the cost by the resonance that pays: "3 Flamevein, 3 Tidecall"', async () => {
       vi.mocked(previewPull).mockResolvedValue(
-        previewOf([{ thread_id: 1, options: [option(7, 'Flamevein', 20, [])] }, pyre(20)])
+        makePullPreview({
+          per_thread: [
+            {
+              thread_id: 1,
+              options: [
+                makePayerOption({ resonance_id: 7, resonance_name: 'Flamevein', balance: 20 }),
+              ],
+            },
+            pyre(20),
+          ],
+        })
       );
       render(<ThreadPullDialog {...defaultProps} />);
       fireEvent.click(within(screen.getByTestId('thread-checkbox-1')).getByRole('checkbox'));

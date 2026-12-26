@@ -15,6 +15,7 @@ import { MemoryRouter } from 'react-router-dom';
 
 import { RitualsListPage } from '../pages/RitualsListPage';
 import type { RitualWithSchema } from '../types';
+import { makeRitual } from '@/test/utils/ritualFixtures';
 
 // ---------------------------------------------------------------------------
 // Mock useRituals
@@ -78,7 +79,7 @@ vi.mock('@/roster/queries', async (importOriginal) => ({
 // Sample ritual data
 // ---------------------------------------------------------------------------
 
-const knownRitual: RitualWithSchema = {
+const knownRitual: RitualWithSchema = makeRitual({
   id: 1,
   name: 'Soul Tether',
   description: 'Binds a soul to this plane.',
@@ -87,10 +88,9 @@ const knownRitual: RitualWithSchema = {
   participation_rule: 'SINGLE_ACTOR',
   input_schema: null,
   client_hosted: false,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-} as any;
+});
 
-const authoredRitual: RitualWithSchema = {
+const authoredRitual: RitualWithSchema = makeRitual({
   id: 2,
   name: 'My Anima Ritual',
   description: 'A personal recovery rite.',
@@ -99,22 +99,20 @@ const authoredRitual: RitualWithSchema = {
   participation_rule: 'SINGLE_ACTOR',
   input_schema: null,
   client_hosted: false,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-} as any;
+});
 
-const knownRitual2: RitualWithSchema = {
+const knownRitual2: RitualWithSchema = makeRitual({
   id: 3,
   name: 'Blood Rite',
   description: 'A dangerous ritual.',
-  narrative_prose: null,
+  narrative_prose: null as unknown as string,
   execution_kind: 'FLOW',
   participation_rule: 'SINGLE_ACTOR',
   input_schema: null,
   client_hosted: false,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-} as any;
+});
 
-const clientHostedRitual: RitualWithSchema = {
+const clientHostedRitual: RitualWithSchema = makeRitual({
   id: 4,
   name: 'Imbuing',
   description: 'Hosted by Thread Detail page.',
@@ -123,8 +121,7 @@ const clientHostedRitual: RitualWithSchema = {
   participation_rule: 'SINGLE_ACTOR',
   input_schema: null,
   client_hosted: true,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-} as any;
+});
 
 // ---------------------------------------------------------------------------
 // Helpers
