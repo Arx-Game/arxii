@@ -1450,7 +1450,7 @@ returns a bare graded result with no consequences. Telnet: `gm check find
 <term>` / `gm check <character> for <check>=<band> [edge=<reason>] [setback=<reason>]`
 (`commands/gm_ops.py`). Sibling actions `GMAwardAction` (`gm_award_progression`) and
 `GMApplyConditionAction` (`gm_apply_condition`) round out the GM adjudication toolkit — see
-`docs/systems/INDEX.md` and `docs/roadmap/gm-system.md`.
+[gm.md](gm.md) and `docs/roadmap/gm-system.md`.
 
 **Catalog resolve/find/band-validation core (#3295):** the check-ref resolution,
 catalog search/listing, and band validation this action uses were extracted into

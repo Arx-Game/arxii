@@ -691,7 +691,7 @@ required); telnet play verbs only (`storyroom open`/`storyroom close`/`storyroom
 `StoryBuilderViewSet` (`/api/gm/story-areas/`, `IsGMOrStaff`). Story areas/rooms
 are excluded from the player-facing `AreaViewSet`/`RoomProfileViewSet` and never
 publicly listed regardless of a room's own `is_public` flag — see
-`docs/systems/INDEX.md`'s GM section ("Story areas & story rooms") for the full
+`docs/systems/gm.md`, "Story areas & story rooms", for the full
 model/service/action/API rundown. Clue/portal layers since built (#2451, see
 "Built" above). Player room-building constraints resolved (#2452 — dig_room
 stays instant; RoomEditAction opened to tenants).
