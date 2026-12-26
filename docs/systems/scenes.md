@@ -2178,10 +2178,8 @@ in the character's room (`get_active_scene`). A running scene that resolver leav
 battle's, or one with no location) takes poses only from those already in it: for a battle, the
 characters who enlisted in it and the GM's account, wherever they stand; for any other, its participants. A finished scene takes none. A retry of a pose
 that already landed skips the check and is answered as a replay. `PlaceSerializer.viewer_is_present`
-(`place_views.py`) is a `SerializerMethodField` reporting whether one of the
-seats at that place (`PlacePresence`) is held by the face worn now by the character the tab
-plays (`ActingPersonaMixin`, #5774), read from rows cached on the account
-so a places-list response never re-queries per row. Scene poses submitted from
+(`place_views.py`) says whether that place is where the character the tab plays sits
+(`ActingPersonaMixin`, `place_services.current_place_for`, #5774). Scene poses submitted from
 `/game` take the REST `submit-pose` path, keyed by `scene_id` — a pose belongs to
 a scene, not a room, so this is unrelated to room id.
 
