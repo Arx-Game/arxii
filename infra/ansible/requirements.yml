@@ -1,9 +1,12 @@
 ---
+# Installed from GitHub, never from galaxy.ansible.com: an outage there stopped a
+# deploy on 2026-12-26 before it reached the server. Each version is an exact release
+# tag; raise it deliberately, after reading that release's changelog.
 collections:
-  # Pinned to the 3.x major (open floor, capped ceiling); bump the ceiling
-  # deliberately after checking the 4.x changelog for breaking changes.
-  - name: community.postgresql
-    version: ">=3.0.0,<4.0.0"
-  # authorized_key module — provisions arxadmin's SSH keys (base role).
-  - name: ansible.posix
-    version: ">=1.5.0,<3.0.0"
+  - name: https://github.com/ansible-collections/community.postgresql.git
+    type: git
+    version: "3.14.3"
+  # authorized_key module: provisions arxadmin's SSH keys (base role).
+  - name: https://github.com/ansible-collections/ansible.posix.git
+    type: git
+    version: "2.2.2"
