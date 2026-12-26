@@ -52,9 +52,9 @@ class CmdRitual(ArxCommand):
 
     `ritual anima <partner>` asks someone in the scene to take part in your personal anima
     ritual, which is never done alone. `ritual attune primal=<name or none> outward=<name or
-    none>` changes the two resonances it grows after the free first setup. `ritual endorse
-    <performer>` or `ritual withhold <performer>` answers a ritual that reached for your
-    resonance.
+    none>` changes the two resonances that ritual grows. The first setup is free. `ritual
+    endorse <performer>` or `ritual withhold <performer>` says whether someone's ritual took
+    hold of you.
 
     `ritual sessions` lists the sessions you lead or are invited to. `ritual draft <name>
     invite=<person>,<person>` drafts one and takes the setup words its ritual asks for, such as
