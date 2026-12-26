@@ -22,7 +22,7 @@ from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from evennia_extensions.models import PlayerData
-from web.api.mixins import ActingPersonaMixin
+from web.api.mixins import ActingPersonaMixin, acting_sheet_ids
 from world.character_sheets.models import CharacterSheet
 from world.gm.services import played_sheet_ids
 from world.narrative.permissions import IsStoryLeadGMOrStaff
@@ -291,19 +291,6 @@ from world.stories.types import (
 
 if TYPE_CHECKING:
     from world.gm.models import GMProfile
-    from world.scenes.models import Persona
-
-
-def _acting_sheet_ids(persona: "Persona | None") -> list[int]:
-    """The sheet id of the character a request is acting as, or an empty list (#5288).
-
-    A list page shows the acting character's rows: the one the tab names, else the account's
-    saved selection (``ActingPersonaMixin.acting_persona``). A character nobody is logged in
-    as keeps its rows and a second character on the same account does not leak in. An empty
-    list matches nothing in an ``__in`` filter, which is the right answer when the request
-    plays no character.
-    """
-    return [] if persona is None else [persona.character_sheet_id]
 
 
 class StoryScopedMixin(ActingPersonaMixin):
@@ -328,7 +315,7 @@ class StoryScopedMixin(ActingPersonaMixin):
         stories = (
             stories_run_by(user)
             if self.run_by_viewer_only
-            else stories_readable_by(user, _acting_sheet_ids(self.acting_persona))
+            else stories_readable_by(user, acting_sheet_ids(self))
         )
         return rows.filter(
             models.Q(**{f"{self.story_path}__in": stories.values("pk")}) | self.rows_given_to(user)
@@ -1189,7 +1176,7 @@ class GroupStoryProgressViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             gm_profile = None
         # Active members: the persona's sheet is the character the user is acting as. The run of
         # a covenant's story is there for its members only.
-        sheet_ids = _acting_sheet_ids(self.acting_persona)
+        sheet_ids = acting_sheet_ids(self)
         member_q = models.Q(
             gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
             gm_table__memberships__left_at__isnull=True,
@@ -1246,7 +1233,7 @@ class AggregateBeatContributionViewSet(ActingPersonaMixin, viewsets.ReadOnlyMode
             return qs
         # Limit to contributions for characters this user owns, or stories they run
         return qs.filter(
-            models.Q(character_sheet_id__in=_acting_sheet_ids(self.acting_persona))
+            models.Q(character_sheet_id__in=acting_sheet_ids(self))
             | models.Q(
                 beat__episode__chapter__story__in=stories_run_by(self.request.user).values("pk")
             )
@@ -1450,7 +1437,7 @@ class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         user = self.request.user
         if user.is_staff:
             return qs
-        own = stories_of_characters(_acting_sheet_ids(self.acting_persona))
+        own = stories_of_characters(acting_sheet_ids(self))
         return qs.filter(
             models.Q(episode__chapter__story__in=own.values("pk"))
             | models.Q(episode__chapter__story__in=stories_run_by(user).values("pk"))
@@ -2338,7 +2325,7 @@ class MyActiveStoriesView(ActingPersonaMixin, APIView):
             active_stories_for_sheet_ids,
         )
 
-        return Response(active_stories_for_sheet_ids(_acting_sheet_ids(self.acting_persona)))
+        return Response(active_stories_for_sheet_ids(acting_sheet_ids(self)))
 
 
 def _serialize_eligible_transitions(
@@ -3339,16 +3326,14 @@ class TableBulletinPostViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
         # Active table member — sees table-wide posts (story=None).
         active_member_table_wide_q = models.Q(
-            table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(
-                self.acting_persona
-            ),
+            table__memberships__persona__character_sheet_id__in=acting_sheet_ids(self),
             table__memberships__left_at__isnull=True,
             story__isnull=True,
         )
 
         # Active story participant — sees story-scoped posts for their stories.
         active_participant_q = models.Q(
-            story__participants__character_id__in=_acting_sheet_ids(self.acting_persona),
+            story__participants__character_id__in=acting_sheet_ids(self),
             story__participants__is_active=True,
         )
 
@@ -3459,14 +3444,12 @@ class TableBulletinReplyViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             pass
 
         active_member_table_wide_q = models.Q(
-            post__table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(
-                self.acting_persona
-            ),
+            post__table__memberships__persona__character_sheet_id__in=acting_sheet_ids(self),
             post__table__memberships__left_at__isnull=True,
             post__story__isnull=True,
         )
         active_participant_q = models.Q(
-            post__story__participants__character_id__in=_acting_sheet_ids(self.acting_persona),
+            post__story__participants__character_id__in=acting_sheet_ids(self),
             post__story__participants__is_active=True,
         )
 

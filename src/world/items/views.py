@@ -26,7 +26,7 @@ from rest_framework.viewsets import GenericViewSet
 
 from core_management.permissions import PlayerOrStaffPermission
 from web.api.mixins import ActingPersonaMixin, acting_sheet
-from web.api.permissions import account_may_play
+from web.api.permissions import account_may_play, readable_sheet_ids
 from world.character_sheets.models import CharacterSheet
 from world.checks.serializers import rolled_check_line
 from world.conditions.services import can_perceive
@@ -548,7 +548,9 @@ class ItemInstanceViewSet(viewsets.ViewSet):
         except ObjectDB.DoesNotExist as exc:
             raise NotFound from exc
 
-        if not user.is_staff and not _user_plays_pk(user, character.pk):
+        # A borrower reads what a lent NPC carries too: the fight page asks, and fails
+        # whole on a refusal.
+        if not user.is_staff and character.pk not in readable_sheet_ids(user):
             raise NotFound
 
         # Exclude consumed/destroyed rows so used-up items leave the inventory.

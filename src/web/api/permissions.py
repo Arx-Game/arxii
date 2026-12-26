@@ -80,6 +80,20 @@ def acting_entry(user: Any, character_id: int | None) -> "RosterEntry | None":
     )
 
 
+def readable_sheet_ids(user: Any) -> "frozenset[int]":
+    """The character sheets whose side of a fight or group ritual ``user`` may read.
+
+    The characters the account plays (``played_character_sheet_ids``) and those it can act
+    as now (``acting_entries``), so the borrower of a lent NPC reads what they act on. Empty
+    for a signed-out user. What a request may DO is narrower: the acting character alone.
+    """
+    try:
+        played = user.played_character_sheet_ids
+    except AttributeError:
+        return frozenset()
+    return played | {entry.character_sheet_id for entry in acting_entries(user)}
+
+
 def query_character_sheet_id(request: Request) -> int:
     """The ``character_sheet`` query parameter as a pk, or a 400 when it is missing or malformed.
 

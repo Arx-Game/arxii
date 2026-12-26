@@ -3756,7 +3756,7 @@ _ERR_REFERENCE_SPEC_INVALID = (
     "'ref_covenant_role_id', or 'ref_organization_id'."
 )
 _ERR_EXPIRES_AT_IN_PAST = "expires_at must be in the future."
-_ERR_NO_ACTIVE_CHARACTER = "You must have an active character to draft a ritual session."
+_ERR_NO_ACTIVE_CHARACTER = "Choose a character before you begin this ritual."
 _ERR_REQUEST_CONTEXT_REQUIRED = "Request context is required."
 
 
@@ -3882,19 +3882,13 @@ class RitualSessionDraftSerializer(serializers.Serializer):
         request = self.context.get("request")
         if request is None:
             raise serializers.ValidationError(_ERR_REQUEST_CONTEXT_REQUIRED)
-        user = request.user
-        owned_ids = set(RosterEntry.objects.for_account(user).character_ids())
-        if not owned_ids:
-            raise serializers.ValidationError(_ERR_NO_ACTIVE_CHARACTER)
-        # The character the tab plays begins it: the form was drawn for that one (#5765).
-        # With none of the account's own selected, take the lowest pk.
+        # The character the request acts as begins it: the form was drawn for that one
+        # (#5765). With none, it is refused. Another character is never chosen.
         view = self.context.get("view")
         persona = None if view is None else view.acting_persona
-        if persona is not None and persona.character_sheet_id in owned_ids:
-            owned_ids = {persona.character_sheet_id}
-        initiator_sheet = CharacterSheet.objects.filter(pk__in=owned_ids).order_by("pk").first()
-        if initiator_sheet is None:
+        if persona is None:
             raise serializers.ValidationError(_ERR_NO_ACTIVE_CHARACTER)
+        initiator_sheet = persona.character_sheet
         if attrs.get("expires_at") is None:
             attrs["expires_at"] = timezone.now() + _dt.timedelta(hours=24)
         expires_at = attrs["expires_at"]

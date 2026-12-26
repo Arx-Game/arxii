@@ -31,13 +31,15 @@ _CHECK_PATH = "world.progression.services.spends.check_requirements_for_unlock"
 
 
 def _make_tenure_with_account():
-    """Return (tenure, account, sheet) with an active RosterTenure (mirrors magic tests)."""
+    """Return (tenure, account, sheet) with that character chosen (mirrors magic tests)."""
     from world.magic.services.gain import account_for_sheet
     from world.roster.factories import RosterTenureFactory
+    from world.roster.services.selection import set_selected_entry
 
     tenure = RosterTenureFactory()
     sheet = tenure.roster_entry.character_sheet
     account = account_for_sheet(sheet)
+    set_selected_entry(tenure.player_data, tenure.roster_entry)
     return tenure, account, sheet
 
 

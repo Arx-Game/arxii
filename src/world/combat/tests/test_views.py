@@ -55,6 +55,7 @@ from world.magic.factories import (
 )
 from world.mechanics.factories import CharacterEngagementFactory
 from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.traits.factories import CheckOutcomeFactory
@@ -85,6 +86,8 @@ class CombatEncounterViewSetTestBase(TestCase):
             roster_entry__character_sheet__character=cls.player_character,
             player_data__account=cls.player_account,
         )
+        # Logged in: the character is chosen, so a request with no tab header acts as her.
+        set_selected_entry(cls.player_tenure.player_data, cls.player_tenure.roster_entry)
 
         # Scene with GM participation
         cls.scene = SceneFactory()
