@@ -376,6 +376,13 @@ export function useDispatchPlayerAction(characterId: number) {
       if (SEAT_ACTIONS.has(body.ref.registry_key ?? '')) {
         void queryClient.invalidateQueries({ queryKey: ['scene-places'] });
       }
+      // A beat starts its fight in the scene. Read at once, or the GM's page goes on offering
+      // Start Encounter and a press opens a second fight.
+      if (body.ref.registry_key === 'run_beat') {
+        readAgain(queryClient, [...combatKeys.all, 'encounters-for-scene']);
+        readAgain(queryClient, ['scene']);
+        readAgain(queryClient, ['scene-gm-rail']);
+      }
     },
   });
 }
