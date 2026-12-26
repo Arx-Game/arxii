@@ -539,6 +539,7 @@ export function SceneDetailPage() {
                         onUndoDetach={handleUndoDetach}
                       />
                       <CommandInput
+                        key={activeCharacter}
                         character={activeCharacter}
                         characterSheetId={characterSheetId > 0 ? characterSheetId : null}
                         composerMode={composerMode}

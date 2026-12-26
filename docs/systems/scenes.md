@@ -2236,7 +2236,13 @@ inside it. The right sidebar keeps Here and History only. The composer's audienc
 `tabKeyToComposerMode` (in `threadToComposerMode.ts`) translates the selected key
 into a locked `ComposerMode` every render (a page row to `page <name>=`), which is
 the mis-send guard (a stale composer audience surviving a switch is the failure
-mode this closes). The find box at the rail's foot narrows what the session holds
+mode this closes). In a whisper, table talk, a page or a channel, a line that opens with a
+verb ("say nothing to her") is a sentence of that conversation, unless it is `page` or
+`whisper` with a name and `=`. A typed command is never posted to a channel and never posed
+by a companion: it goes as the character's own. A companion's pose is refused in a whisper,
+table talk and a page, since the room would read it. The composer is mounted anew for each character (`key`), and `useAttachedAction`
+lets go of its action, so nothing one character picked goes out with the next one's line.
+The find box at the rail's foot narrows what the session holds
 to lines containing the text, within the selection and chips, matches marked
 (`feedFind.ts`); History's search is untouched. All's
 own default is derived the same way (#3857): with no mode chosen it is Pose, so a

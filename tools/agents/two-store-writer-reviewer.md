@@ -1,6 +1,6 @@
 ---
 name: two-store-writer-reviewer
-description: Checks a diff that writes, or adds a writer for, a value this codebase keeps in two places (any pair where one copy is shown and the other is read by the engine, or two counters for one fact). Use when a diff adds a writer for a denormalised or mirrored value, adds a second model that mirrors an existing one, adds a screen that shows a value the client holds in two caches, or sends a request from the web client that changes a value a cached query shows, and when reviewing one. Catches the writer that updates one copy while the other goes stale, and the screen that reads the stale one.
+description: Checks a diff that writes, or adds a writer for, a value this codebase keeps in two places (any pair where one copy is shown and the other is read by the engine, or two counters for one fact). Use when a diff adds a writer for a denormalised or mirrored value, adds a second model that mirrors an existing one, adds a screen that shows a value the client holds in two caches, sends a request from the web client that changes a value a cached query shows, or keeps what one character picked in component or hook state on a page that outlives a character switch, and when reviewing one. Catches the writer that updates one copy while the other goes stale, and the screen that reads the stale one.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -73,6 +73,15 @@ named another tab's character, which arrived in its room and left again (#5844).
 diff is a finding when it changes a tab's character outside `switchTabCharacter`
 (`frontend/src/store/switchTabCharacter.ts`), or adds a way for a game socket to
 open without the saved character being the socket's own.
+
+A player's own pick is a copy too: a companion, a feeling or an attached action held
+in component or hook state belongs to the character who picked it. The composer kept
+them when its tab changed character, so the next line went to the first character's
+companion and failed, and a character with no companion had no control to undo it
+(#5875). A diff is a finding when it adds state for what one character picked in a
+component or hook that stays mounted across a switch, and neither a `key` on the
+character nor an effect on the character id resets it. The test switches the character
+on the mounted page, then sends.
 
 ## The writer side on the client: a request nobody reads again
 
