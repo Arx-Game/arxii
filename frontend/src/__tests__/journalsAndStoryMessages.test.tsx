@@ -541,6 +541,7 @@ describe('an unsent letter', () => {
       id: 41,
       sender_tenure: 8,
       recipient_tenure: 6,
+      sender_display: 'Cal',
       subject: 'The mill',
       message: 'Is it for sale?',
     } as never;
@@ -558,7 +559,8 @@ describe('an unsent letter', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reply to Cal' }));
 
     expect(value(/^Subject/)).toBe('Re: The mill');
-    expect(value(/^Search character/)).toBe('');
+    expect(screen.queryByPlaceholderText('Search character')).not.toBeInTheDocument();
+    expect(screen.getByText('To: Cal')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(value(/^Message/)).toBe('For Bea.'));
