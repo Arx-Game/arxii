@@ -7,6 +7,22 @@ import { toastAfterWheel } from './toastAfterWheel';
 import { EXPECTED_WHEEL_GIVE_UP_MS, WHEELS_HEADER, parseWheelsHeader } from './wheelExpectation';
 import { makeCheckWheel } from '@/test/utils/checkFixtures';
 
+function wheel(rollId: string) {
+  return makeCheckWheel({
+    roll_id: rollId,
+    levels: [
+      {
+        success_level: 1,
+        name: 'Success',
+        weight: 1000,
+        percent: 100,
+        can_kill: false,
+        outcomes: [],
+      },
+    ],
+  });
+}
+
 function respondWith(header: string | null) {
   const headers = new Headers();
   if (header !== null) headers.set(WHEELS_HEADER, header);
@@ -50,7 +66,7 @@ describe('a response that lists a wheel (#5373)', () => {
     toastAfterWheel(show);
     expect(show).not.toHaveBeenCalled();
 
-    store.dispatch(enqueueRoulette(makeCheckWheel({ roll_id: 'r1' })));
+    store.dispatch(enqueueRoulette(wheel('r1')));
     expect(show).not.toHaveBeenCalled();
 
     store.dispatch(dismissRoulette());
@@ -58,7 +74,7 @@ describe('a response that lists a wheel (#5373)', () => {
   });
 
   it('does not wait for a wheel whose frame arrived before the response', async () => {
-    store.dispatch(enqueueRoulette(makeCheckWheel({ roll_id: 'r2' })));
+    store.dispatch(enqueueRoulette(wheel('r2')));
     store.dispatch(dismissRoulette());
 
     respondWith('r2:');
