@@ -4,8 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { apiFetch } from '@/evennia_replacements/api';
 import { readErrorDetail } from '@/lib/errors';
+import { fetchAllPages } from '@/lib/pagination';
 import type {
   PersonHere,
+  PlayerAction,
   PlayerActionsResponse,
   ActionRequest,
   ActionRequestResponse,
@@ -39,21 +41,11 @@ import type { CheckContextFields } from '@/quirks/types';
  */
 export async function fetchAvailableActions(characterId: number): Promise<PlayerActionsResponse> {
   // Pages of 100, the most the server gives: a GM in a staged room is offered many (#4675).
-  const url = `/api/actions/characters/${characterId}/available/?page_size=100`;
-  const list = await fetchActionsPage(url);
-  let { next } = list;
-  for (let page = 2; next; page += 1) {
-    const further = await fetchActionsPage(`${url}&page=${page}`);
-    list.results.push(...further.results);
-    next = further.next;
-  }
-  return { ...list, next };
-}
-
-async function fetchActionsPage(url: string): Promise<PlayerActionsResponse> {
-  const res = await apiFetch(url);
-  if (!res.ok) throw new Error('Failed to load available actions');
-  return res.json() as Promise<PlayerActionsResponse>;
+  const results = await fetchAllPages<PlayerAction>(
+    `/api/actions/characters/${characterId}/available/?page_size=100`,
+    'Failed to load available actions'
+  );
+  return { count: results.length, next: null, previous: null, results };
 }
 
 /**
