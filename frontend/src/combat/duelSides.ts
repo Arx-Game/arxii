@@ -81,10 +81,11 @@ function share({ health, max_health }: Pool): number | null {
 }
 
 /**
- * The health the panel shows for a participant. A duel lowers the health on the body and never
- * the character's own. A player a cast struck can be beaten through either one, so the panel
- * shows the one with less left. The server hides the health of somebody else's character: then
- * nobody can say which is lower, and the row under Players shows none.
+ * The health the panel shows for a participant. Somebody with a body can be beaten through it or
+ * through the character: a blow in a duel lowers the body, and what a duelist's own blow costs
+ * them lowers the character. So the panel shows the one with less left. The server hides the
+ * health of somebody else's character, and then nobody can say which is lower. A duel shows the
+ * body's there. A player a cast struck shows none.
  */
 export function shownHealth(
   participant: Participant,
@@ -94,7 +95,8 @@ export function shownHealth(
   const body = opponents.find((o) => isBodyOf(o, participant, viewerId));
   const own = share(participant);
   const onBody = body ? share(body) : null;
-  const lowerOnBody = own !== null && onBody !== null && onBody < own;
-  const shown = body && (body.mirrors_participant_id != null || lowerOnBody) ? body : participant;
+  const useBody =
+    own === null ? body?.mirrors_participant_id != null : onBody !== null && onBody < own;
+  const shown = body && useBody ? body : participant;
   return { health: shown.health, max_health: shown.max_health };
 }

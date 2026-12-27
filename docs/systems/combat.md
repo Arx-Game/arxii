@@ -125,12 +125,14 @@ Completing a fight does the same work whichever way it ends:
 the encounter. Declining or withdrawing it creates nothing.
 
 - **Between two player characters.** `create_pvp_duel` seats both and gives each a passive
-  mirror opponent that the other attacks. It can never be lethal. The blows land on
+  mirror opponent that the other attacks. It can never be lethal. The rival's blows land on
   the mirror's health and never on the player's own. The server marks the viewer's own body
   (`is_viewer`), as it does for the body a cast at a player puts in a fight. The fight panel still
   shows that row, but offers it as no target, and does not offer the rival as somebody to
-  protect. In a duel both Health bars show the body's health, and the map draws each player
-  once. `duelSides.ts` answers which side every row is on.
+  protect. The rival's blows lower the body, and recoil or exhaustion lowers the character, so a
+  duelist's own Health bar shows the lower one. For the rival the page knows the body's health
+  alone and shows that. The map draws each player once. `duelSides.ts` answers which side every
+  row is on.
 - **A player a cast struck.** Once they join, they have a seat and a body too. The panel offers
   the body as a target and the seat as somebody to guard and heal, because their friends may
   join to help them. A cast's blows lower the body and an NPC's lower the character, and

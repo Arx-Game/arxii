@@ -55,6 +55,16 @@ describe('fight panel sides and health', () => {
     expect(screen.getByTestId('vital-health-bar')).toHaveTextContent('12 / 50');
   });
 
+  // Regression for #5991. A bare-handed blow at a tougher rival costs the character's own health.
+  it('shows a duelist the own health when that is the lower one', () => {
+    const [wynn, rival] = DUEL.participants;
+    const hurt = { ...DUEL, participants: [{ ...wynn, health: 7 }, rival] };
+    render(<VitalPools encounter={hurt} characterId={10} characterSheetId={10} />, {
+      wrapper: Wrapper,
+    });
+    expect(screen.getByTestId('vital-health-bar')).toHaveTextContent('7 / 50');
+  });
+
   // Regression for #5991.
   it('shows the health of the duel in each row under Players', () => {
     render(<CombatantsList encounter={DUEL} characterId={10} />, { wrapper: Wrapper });
