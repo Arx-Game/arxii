@@ -1335,9 +1335,12 @@ class GrantItemAction(Action):
             return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
 
         granted_by = actor.account
-        grant_touchstone_item_to_character(
+        item = grant_touchstone_item_to_character(
             character_sheet=sheet, template=template, granted_by=granted_by
         )
+        # The receiver is told what arrived, never who gave it. The ``item`` type makes
+        # an open inventory read again.
+        person.character.msg((f"You have a new item: {item.display_name}.", {"type": "item"}))
         return ActionResult(
             success=True, message=f"Granted '{template.name}' to {person.character.key}."
         )

@@ -81,6 +81,7 @@ import type { MyRosterEntry } from '@/roster/types';
 import type { AppDispatch } from '@/store/store';
 import { getWebSocketUrl } from '@/config';
 import { toast } from 'sonner';
+import { inventoryKeys } from '@/inventory/hooks/useInventory';
 import { fetchAccount } from '@/evennia_replacements/api';
 import { queryClient } from '@/queryClient';
 import { markTargetMenusStale } from '@/game/target-menu/targetMenuApi';
@@ -690,6 +691,10 @@ function dispatchLegacyText(
     if (kwargs?.console === true) {
       dispatch(addConsoleLine({ character, content: message.content }));
       return true;
+    }
+    // An item that arrived from somebody else: no action of this tab says so.
+    if (kwargs?.type === 'item') {
+      queryClient.invalidateQueries({ queryKey: inventoryKeys.all }).catch(() => {});
     }
     if (kwargs?.type === 'gemit') {
       queryClient.invalidateQueries({ queryKey: gemitKeys.all }).catch(() => {});
@@ -1337,9 +1342,8 @@ export function useGameSocket() {
    * backing service, and emits an `ACTION_RESULT` message. Listeners that
    * care about the outcome should subscribe via `useActionResult`.
    *
-   * Silently no-ops when the named character has no open socket — callers
-   * should disable buttons until the session is connected, but a missing
-   * socket should not blow up the page.
+   * With no open socket for the named character nothing is sent, and the player
+   * is told to enter the world first. A page needs no check of its own.
    */
   const executeAction = useCallback(
     (character: MyRosterEntry['name'], action: string, kwargs: Record<string, unknown> = {}) => {
@@ -1358,6 +1362,9 @@ export function useGameSocket() {
             if (sockets[character] === socket) resume(character);
           }, ANSWER_WAIT_MS)
         );
+      } else {
+        // One toast however often the button is pressed.
+        toast.error('You must enter the world first.', { id: 'not-in-world' });
       }
     },
     [resume]

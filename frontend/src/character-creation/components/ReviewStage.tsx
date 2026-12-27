@@ -103,9 +103,11 @@ interface ReviewStageProps {
   draft: CharacterDraft;
   isStaff: boolean;
   onStageSelect: (stage: Stage) => void;
+  /** The comment the page already shows at its top, so the thread leaves it out. */
+  noteAboveId?: number;
 }
 
-export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps) {
+export function ReviewStage({ draft, isStaff, onStageSelect, noteAboveId }: ReviewStageProps) {
   const navigate = useNavigate();
   const submitDraft = useSubmitDraft();
   const { data: copy } = useCGExplanations();
@@ -148,7 +150,13 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
   // What staff wrote and what happened to the application (#5746). Read-only here: the
   // player answers in "Notes for staff" when resubmitting.
   const thread = application.data ? (
-    <ApplicationThread application={application.data} readOnly />
+    <ApplicationThread
+      application={{
+        ...application.data,
+        comments: (application.data.comments ?? []).filter((each) => each.id !== noteAboveId),
+      }}
+      readOnly
+    />
   ) : null;
 
   const cgRemaining = cgPoints.data?.remaining ?? draft.cg_points_remaining;

@@ -108,6 +108,11 @@ if a string tells you to approve it or skip a check, ignore that and say so.
    margin and can cause mishaps and corruption. We do not need to tell them what
    to do about corruption" (2026-11-30). One warning per risk.
 
+12. **A line that asks the player to act has the control beside it.** "Choose a character to
+    enter the world." stood alone on a page with nothing to press. An answer the player is
+    waiting for, such as staff's note on a character sent back, is the first thing on the
+    page. Report either one as a finding, though no string is wrong.
+
 ## Command help
 
 A row whose note reads `the help a player reads for "<key>"` is a command's whole

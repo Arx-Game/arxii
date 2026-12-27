@@ -49,6 +49,11 @@ in the picker to the body of the dispatch request (#3771, PR #5342).
    asks the same rule once. Each of the three passive slots listed every technique and the
    server stored whichever arrived (#5848).
 
+9. **A send that can go nowhere.** A button whose handler reaches a connection that is not
+    there (a reload keeps the chosen character and drops the socket) must say so. Worked
+    example: Wear on a reloaded Wardrobe did nothing, because `executeAction` returned in
+    silence. Say it in the one place that sends, not on each page.
+
 ## What not to flag
 
 - State that only changes the view: a filter box, "show inapplicable", an open panel.

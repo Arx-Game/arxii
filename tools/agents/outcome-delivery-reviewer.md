@@ -159,6 +159,11 @@ different model entirely) repeats the same mistake outside the linter's reach.
     healing journeys wrote `SceneParticipation` rows themselves, so no test met the
     refusal).
 
+12. **Something that arrives from another person.** Worked example: a GM's Grant Item
+    wrote the item and told only the GM, and the receiver's open Items panel kept its old
+    list, because it read again only after its own actions. A write into somebody else's
+    inventory, sheet or queue tells that person, and their open page reads again.
+
 ## What to report
 
 - **Writes that reach a live audience**, each with `file:line`, the seam it

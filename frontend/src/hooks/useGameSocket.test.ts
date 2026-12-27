@@ -333,6 +333,34 @@ describe('useGameSocket wake resume (#3933)', () => {
     expect(MockWebSocket.instances).toHaveLength(2);
   });
 
+  it('says to enter the world first when an action has no connection', () => {
+    // Regression for #0. A reloaded Wardrobe page did nothing on Wear and said nothing.
+    const { result } = renderHook(() => useGameSocket());
+
+    act(() => result.current.executeAction('Never-Connected', 'equip', { target_id: 1 }));
+
+    expect(mockToast.error).toHaveBeenCalledWith('You must enter the world first.', {
+      id: 'not-in-world',
+    });
+  });
+
+  it('reads the inventory again when a line about an item arrives', async () => {
+    // Regression for #0. An open Items panel did not show what a GM had given.
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect('Given-To');
+    });
+    const socket = MockWebSocket.instances[0];
+    act(() => {
+      socket.dispatch('open');
+      socket.dispatch('message', {
+        data: JSON.stringify(['text', ['You have a new item: Ring.'], { type: 'item' }]),
+      });
+    });
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['inventory'] });
+  });
+
   it('still replaces the socket, and reports it, when close() throws', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { result } = renderHook(() => useGameSocket());

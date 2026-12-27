@@ -664,4 +664,39 @@ describe('CharacterCreationPage', () => {
       });
     });
   });
+
+  describe('A character that was sent back', () => {
+    it('shows what staff wrote before anything else on the page', async () => {
+      // Regression for #0. The note was far down the page.
+      vi.mocked(getDraftApplication).mockResolvedValue({
+        status: 'revisions_requested',
+        comments: [
+          {
+            id: 1,
+            author: 99,
+            author_name: 'Keeper',
+            text: 'Please give your character a home.',
+            comment_type: 'message',
+            created_at: '2026-12-27T17:00:00Z',
+          },
+        ],
+      } as never);
+      const queryClient = createTestQueryClient();
+      seedCharacterCreationQueries(queryClient, {
+        canCreate: mockCanCreateYes,
+        draft: mockDraftWithArea,
+        startingAreas: mockStartingAreas,
+        explanations: mockCGExplanations,
+      });
+
+      renderWithCharacterCreationProviders(<CharacterCreationPage />, {
+        queryClient,
+        account: mockPlayerAccount,
+      });
+
+      const note = await screen.findByText('Please give your character a home.');
+      const rail = screen.getByRole('navigation', { name: /character creation stages/i });
+      expect(note.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+  });
 });

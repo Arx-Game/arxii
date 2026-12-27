@@ -27,7 +27,7 @@ function StatusChangeEntry({ comment }: { comment: ApplicationComment }) {
   );
 }
 
-function MessageEntry({ comment }: { comment: ApplicationComment }) {
+export function MessageEntry({ comment }: { comment: ApplicationComment }) {
   return (
     <Card>
       <CardContent className="pt-4">
@@ -41,6 +41,16 @@ function MessageEntry({ comment }: { comment: ApplicationComment }) {
       </CardContent>
     </Card>
   );
+}
+
+/** What staff wrote when they sent the character back: the last message of the thread. */
+export function sentBackNote(
+  application: DraftApplicationDetail | null | undefined
+): ApplicationComment | undefined {
+  if (application?.status !== 'revisions_requested') return undefined;
+  return [...(application.comments ?? [])]
+    .reverse()
+    .find((comment) => comment.comment_type === 'message');
 }
 
 export function ApplicationThread({
