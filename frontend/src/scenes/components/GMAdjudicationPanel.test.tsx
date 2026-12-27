@@ -203,7 +203,7 @@ test('renders nothing when the viewer cannot GM the scene', () => {
   expect(container).toBeEmptyDOMElement();
 });
 
-// Regression for #PR.
+// Regression for #5996.
 test('shows only the tabs of the tools the server lists, and no panel for none', () => {
   listedTools = ['grant_item', 'list_room_traps'];
   const { rerender, container } = render(<GMAdjudicationPanel scene={makeScene()} />);

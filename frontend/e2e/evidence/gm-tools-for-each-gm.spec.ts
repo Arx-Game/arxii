@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { mockRestRoutes, reachReadySession } from '../support/gameHarness';
 
 /**
- * Review evidence for #PR: the GM tools of one running scene, as three people see them. The
+ * Review evidence for #5996: the GM tools of one running scene, as three people see them. The
  * lists are the ones `test_running_an_encounter_journeys` reads from the server for them.
  */
 

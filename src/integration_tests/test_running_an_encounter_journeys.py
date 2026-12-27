@@ -325,7 +325,7 @@ class CreatingAnEncounter(_TheHall):
 
     @tag("regression")
     def test_the_web_lists_a_gm_tool_only_for_somebody_it_would_accept(self) -> None:
-        """Regression for #PR. The panel offered every tool to whoever could run the scene."""
+        """Regression for #5996. The panel offered every tool to whoever could run the scene."""
         seed_default_gm_level_caps()
         gm = GMProfileFactory(account=self.account_of(self.orla), level=GMLevel.JUNIOR)
         starter = self.make_player("Vera", room=self.hall)

@@ -195,7 +195,7 @@ describe('CombatRail - GM tab (#3557)', () => {
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
   });
 
-  // Regression for #PR.
+  // Regression for #5996.
   it('has no GM tab for a player who started the scene and may use nothing in it', async () => {
     mockGmTools = [];
     fetchEncounter.mockResolvedValue(makeEncounter({ id: 7, is_gm: false }));
