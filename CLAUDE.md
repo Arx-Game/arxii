@@ -648,7 +648,7 @@ rule: see the `running-tests` skill.
 ## Completing a Unit of Work
 
 - **Update the docs in tandem** — per "Docs Are Directives," sync the
-  system/architecture/INDEX/MODEL_MAP docs (and their diagrams) your change affects
+  system/architecture/MODEL_MAP docs (and their diagrams) your change affects
   *in this PR*. A code change that leaves its docs stale is incomplete.
 - **Update the roadmap** — mark completed phases/items in the relevant
   `docs/roadmap/*.md`; document what was built, not just that it's done.
