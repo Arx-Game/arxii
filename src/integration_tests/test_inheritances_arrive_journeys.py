@@ -475,6 +475,7 @@ class WhatIsOwedArrives(JourneyCase):
         """Ysmay files her claim and follows the trail to its one hop, Rook."""
         filed = self.post("file/", item=self.keys[name])
         self.assertEqual(filed.status_code, 201, filed.data)
+        self.assertEqual(filed.data["status_display"], "Open")
         advanced = self.post(f"{filed.data['id']}/advance/")
         self.assertTrue(advanced.data["claim"]["trace_complete"], advanced.data)
         return filed.data["id"]
