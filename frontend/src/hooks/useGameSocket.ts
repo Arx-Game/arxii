@@ -889,6 +889,18 @@ function replaceSocket(
   return connect(character);
 }
 
+/**
+ * The character's open connection. With none nothing can be sent, and the player is told to
+ * enter the world first.
+ */
+function openSocketOrTell(character: MyRosterEntry['name']): WebSocket | null {
+  const socket = sockets[character];
+  if (socket && socket.readyState === WebSocket.OPEN) return socket;
+  // One toast however often the button is pressed.
+  toast.error(NOT_IN_WORLD, { id: 'not-in-world' });
+  return null;
+}
+
 export function useGameSocket() {
   const dispatch = useAppDispatch();
   const account = useAppSelector((state) => state.auth.account);
@@ -1304,34 +1316,35 @@ export function useGameSocket() {
     [connect, dropSocket]
   );
 
+  /** Send a typed line. Returns whether it was sent (`openSocketOrTell`). */
   const send = useCallback(
-    (character: MyRosterEntry['name'], command: string, clientRequestId?: string) => {
-      const socket = sockets[character];
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        const message: OutgoingMessage = [
-          WS_MESSAGE_TYPE.TEXT,
-          [command],
-          { client_request_id: clientRequestId ?? globalThis.crypto.randomUUID() },
-        ];
-        socket.send(JSON.stringify(message));
-      }
+    (character: MyRosterEntry['name'], command: string, clientRequestId?: string): boolean => {
+      const socket = openSocketOrTell(character);
+      if (!socket) return false;
+      const message: OutgoingMessage = [
+        WS_MESSAGE_TYPE.TEXT,
+        [command],
+        { client_request_id: clientRequestId ?? globalThis.crypto.randomUUID() },
+      ];
+      socket.send(JSON.stringify(message));
+      return true;
     },
     []
   );
 
   /**
    * Send a staff Commands-mode line (#3857): the same text frame, flagged so
-   * the server tags everything it says back for the console.
+   * the server tags everything it says back for the console. Returns whether it was sent.
    */
   const sendConsole = useCallback(
-    (character: MyRosterEntry['name'], command: string) => {
-      const socket = sockets[character];
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        // The console shows the line above what the server says back to it.
-        dispatch(addConsoleLine({ character, content: command, sent: true }));
-        const message: OutgoingMessage = [WS_MESSAGE_TYPE.TEXT, [command], { console: true }];
-        socket.send(JSON.stringify(message));
-      }
+    (character: MyRosterEntry['name'], command: string): boolean => {
+      const socket = openSocketOrTell(character);
+      if (!socket) return false;
+      // The console shows the line above what the server says back to it.
+      dispatch(addConsoleLine({ character, content: command, sent: true }));
+      const message: OutgoingMessage = [WS_MESSAGE_TYPE.TEXT, [command], { console: true }];
+      socket.send(JSON.stringify(message));
+      return true;
     },
     [dispatch]
   );
@@ -1343,9 +1356,8 @@ export function useGameSocket() {
    * backing service, and emits an `ACTION_RESULT` message. Listeners that
    * care about the outcome should subscribe via `useActionResult`.
    *
-   * With no open socket for the named character nothing is sent, and the player
-   * is told to enter the world first. Returns whether the action was sent: no
-   * answer comes for one that was not, so a caller that waits reads this first.
+   * Returns whether the action was sent (`openSocketOrTell`): no answer comes for one
+   * that was not, so a caller that waits reads this first.
    */
   const executeAction = useCallback(
     (
@@ -1353,26 +1365,22 @@ export function useGameSocket() {
       action: string,
       kwargs: Record<string, unknown> = {}
     ): boolean => {
-      const socket = sockets[character];
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        const message: OutgoingMessage = [WS_MESSAGE_TYPE.EXECUTE_ACTION, [], { action, kwargs }];
-        socket.send(JSON.stringify(message));
-        const requestId = kwargs.client_request_id;
-        if (typeof requestId !== 'string') return true;
-        settleAnswerWait(requestId);
-        unansweredActions.set(
-          requestId,
-          setTimeout(() => {
-            unansweredActions.delete(requestId);
-            // A socket that closed meanwhile has asked already, or will when it is back.
-            if (sockets[character] === socket) resume(character);
-          }, ANSWER_WAIT_MS)
-        );
-        return true;
-      }
-      // One toast however often the button is pressed.
-      toast.error(NOT_IN_WORLD, { id: 'not-in-world' });
-      return false;
+      const socket = openSocketOrTell(character);
+      if (!socket) return false;
+      const message: OutgoingMessage = [WS_MESSAGE_TYPE.EXECUTE_ACTION, [], { action, kwargs }];
+      socket.send(JSON.stringify(message));
+      const requestId = kwargs.client_request_id;
+      if (typeof requestId !== 'string') return true;
+      settleAnswerWait(requestId);
+      unansweredActions.set(
+        requestId,
+        setTimeout(() => {
+          unansweredActions.delete(requestId);
+          // A socket that closed meanwhile has asked already, or will when it is back.
+          if (sockets[character] === socket) resume(character);
+        }, ANSWER_WAIT_MS)
+      );
+      return true;
     },
     [resume]
   );

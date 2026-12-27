@@ -43,8 +43,8 @@ function expectScenelessPose(text: string, extra: Record<string, unknown> = {}) 
   });
 }
 
-const sendMock = vi.fn();
-const sendConsoleMock = vi.fn();
+const sendMock = vi.fn(() => true);
+const sendConsoleMock = vi.fn(() => true);
 // #3760 Task 10 — say/whisper now dispatch via executeAction instead of send().
 // Whether the action went out, as the socket answers.
 const executeActionMock = vi.fn((..._args: unknown[]) => true);
@@ -1370,6 +1370,32 @@ describe('CommandInput', () => {
       text: 'hello',
       client_request_id: expect.any(String),
     });
+  });
+
+  // Regression for #5995. A line without a structured answer emptied the box unsent.
+  it.each<[string, ComposerMode, string, typeof sendMock]>([
+    ['an emit', { command: 'emit', targets: [], label: 'Emit' }, 'Rain falls.', sendMock],
+    ['a typed command', { command: 'say', targets: [], label: 'Say' }, '/look', sendMock],
+    [
+      'a staff command',
+      { command: 'commands', targets: [], label: 'Commands' },
+      '@dig East',
+      sendConsoleMock,
+    ],
+  ])('keeps %s that could not be sent, and sends it on the next try', (_what, mode, text, sent) => {
+    sent.mockClear();
+    sent.mockReturnValueOnce(false);
+    render(<CommandInput character="Alice" composerMode={mode} />);
+    const textarea = screen.getByRole('textbox');
+
+    fireEvent.change(textarea, { target: { value: text } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(textarea).toBeEnabled();
+    expect(textarea).toHaveValue(text);
+
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(sent).toHaveBeenCalledTimes(2);
+    expect(textarea).toHaveValue('');
   });
 
   it('keeps a line that could not be sent, and lets the player go on typing', () => {

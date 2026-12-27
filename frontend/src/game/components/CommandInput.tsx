@@ -1054,7 +1054,7 @@ export function CommandInput({
     // no structured result to wait for, so it clears the way the plain
     // WebSocket path below does.
     if (composerMode?.command === COMMANDS_MODE) {
-      sendConsole(character, trimmed);
+      if (!sendConsole(character, trimmed)) return;
       discard();
       setHistory((prev) => [...prev, trimmed]);
       setHistoryIndex(-1);
@@ -1525,8 +1525,12 @@ export function CommandInput({
     if (submitEmitAnswer()) return;
 
     // WebSocket path: existing behavior. Server-side auto-link will attach
-    // any pending ACTION interactions when the POSE is created.
-    send(character, fullCommand);
+    // any pending ACTION interactions when the POSE is created. A line that was not sent stays
+    // in the box, and so does the action attached to it.
+    if (!send(character, fullCommand)) {
+      submittingRef.current = false;
+      return;
+    }
     // A legacy command socket has no structured acknowledgement. Treat the
     // command dispatch itself as prose acceptance and dispatch the attached
     // action after it, never before it. Structured REST poses use the

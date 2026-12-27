@@ -140,6 +140,26 @@ for (const size of SIZES) {
       await shot(page, info, `wear-${size.name}`);
     });
 
+    // An emit goes out as a typed line, and has no answer to wait for as a say has.
+    test('a line emitted on a reloaded scene page is kept', async ({ page }, info) => {
+      await mockRestRoutes(page);
+      for (const [path, json] of Object.entries(SCENE_PAGE)) {
+        await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
+      }
+      await page.goto('/scenes/1');
+      await page.getByRole('button', { name: 'Pose', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Emit' }).click();
+      const line = page.locator('.play-composer-safe textarea');
+      await line.fill('Rain falls on the stones.');
+      await line.press('Enter');
+      await expect(
+        page.getByText('You must enter the world first.', { exact: true })
+      ).toBeVisible();
+      await expect(line).toHaveValue('Rain falls on the stones.');
+      await expect(line).toBeEnabled();
+      await shot(page, info, `emit-${size.name}`);
+    });
+
     test('a line said on a reloaded scene page is kept', async ({ page }, info) => {
       await mockRestRoutes(page);
       for (const [path, json] of Object.entries(SCENE_PAGE)) {

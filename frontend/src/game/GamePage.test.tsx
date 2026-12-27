@@ -117,7 +117,7 @@ vi.mock('@/gm/npcs/queries', async (importOriginal) => ({
 // this file opens a real WebSocket; the dedicated describe block below
 // exercises the effect's own contract via `connectMock`.
 const connectMock = vi.fn(() => Promise.resolve());
-const sendMock = vi.fn();
+const sendMock = vi.fn(() => true);
 const executeActionMock = vi.fn();
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({

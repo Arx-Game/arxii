@@ -333,13 +333,19 @@ describe('useGameSocket wake resume (#3933)', () => {
     expect(MockWebSocket.instances).toHaveLength(2);
   });
 
-  it('says to enter the world first when an action has no connection', () => {
-    // Regression for #5995. A reloaded Wardrobe page did nothing on Wear and said nothing.
+  // Regression for #5995. A reloaded Wardrobe page did nothing on Wear and said nothing, and a
+  // reloaded scene page dropped a typed line.
+  it.each<[string, (socket: ReturnType<typeof useGameSocket>) => boolean]>([
+    ['an action', (socket) => socket.executeAction('Never-Connected', 'equip', { target_id: 1 })],
+    ['a typed line', (socket) => socket.send('Never-Connected', 'look')],
+    ['a staff command', (socket) => socket.sendConsole('Never-Connected', '@dig East')],
+  ])('says to enter the world first when %s has no connection', (_what, attempt) => {
     const { result } = renderHook(() => useGameSocket());
+    mockToast.error.mockClear();
 
     let sent = true;
     act(() => {
-      sent = result.current.executeAction('Never-Connected', 'equip', { target_id: 1 });
+      sent = attempt(result.current);
     });
 
     expect(sent).toBe(false);
