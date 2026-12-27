@@ -133,8 +133,12 @@ def put_feature_in_room(
     Every path that puts a feature into a room calls this. Raises the refusal
     ``feature_slot_refusal`` names.
     """
+    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
     from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
 
+    # One install at a time for each room: the row found below is deleted, so a second
+    # install waits here and then finds the first one's feature.
+    list(RoomProfile.objects.select_for_update().filter(pk=room_profile.pk))
     refusal = feature_slot_refusal(room_profile)
     if refusal is not None:
         raise refusal
