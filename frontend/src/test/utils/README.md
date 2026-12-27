@@ -7,13 +7,17 @@ This directory provides helpers for writing frontend tests.
 
 ## One builder for each server object
 
-Each builder below returns a complete object with defaults and takes one argument, the fields that differ: `makeThread({ level: 3 })`. Use the builder instead of writing one of these objects out by hand. A wrapper that sets the values one file shares (`relationshipThread`) calls the builder. When the server adds a required field, add it to the builder's default here.
+Each builder below returns a complete object with defaults and takes one argument, the fields that differ: `makeThread({ level: 3 })`. Use the builder instead of writing one of these objects out by hand. A wrapper that sets the values one file shares (`silverBrooch`, `ilsavetSheet`) calls the builder. When the server adds a required field, add it to the builder's default here.
 
-| File                 | Builders                                                                                             |
-| -------------------- | ---------------------------------------------------------------------------------------------------- |
-| `codexFixtures.ts`   | `makeCodexEntry`                                                                                     |
-| `journalFixtures.ts` | `makeJournalEntry`                                                                                   |
-| `ritualFixtures.ts`  | `makeRitual`                                                                                         |
-| `threadFixtures.ts`  | `makeThread`, `makeThreadHubSummary`, `makeCharacterResonance`, `makePayerOption`, `makePullPreview` |
+| File                           | Builders                                                                                             |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `characterCreationFixtures.ts` | `makeVisibleOffer`, `makeDraftDistinction`, `makeGlimpseTag`                                         |
+| `characterSheetFixtures.ts`    | `makeCharacterSheet`                                                                                 |
+| `codexFixtures.ts`             | `makeCodexEntry`                                                                                     |
+| `itemFixtures.ts`              | `makeItemInstance`, `makeOutfit`                                                                     |
+| `journalFixtures.ts`           | `makeJournalEntry`                                                                                   |
+| `quirkFixtures.ts`             | `makeQuirk`                                                                                          |
+| `ritualFixtures.ts`            | `makeRitual`                                                                                         |
+| `threadFixtures.ts`            | `makeThread`, `makeThreadHubSummary`, `makeCharacterResonance`, `makePayerOption`, `makePullPreview` |
 
 Add additional utilities here as needed and update this document when they are introduced or modified.

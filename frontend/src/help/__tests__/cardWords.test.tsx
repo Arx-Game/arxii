@@ -15,6 +15,7 @@ import { mockAccount, mockStaffAccount } from '@/test/mocks/account';
 import type { CardWords, TargetWords } from '../cardWordsApi';
 import { HelpEditSwitch, HelpPanelSlot } from '../HelpPanel';
 import { HelpProvider } from '../HelpProvider';
+import { makeVisibleOffer } from '@/test/utils/characterCreationFixtures';
 
 const account: { current: AccountData | null } = { current: mockAccount };
 vi.mock('@/store/hooks', () => ({ useAccount: () => account.current }));
@@ -64,28 +65,15 @@ const card: CardWords = {
   effects: [likeEffect],
 };
 
-const offer: VisibleOffer = {
+const offer: VisibleOffer = makeVisibleOffer({
   offer_id: 301,
   distinction_id: 7,
   name: 'Positive Reinforcement',
-  distinction_name: 'Positive Reinforcement',
   distinction_description: 'You learn fastest from what you enjoy.',
-  player_line: '',
   chapter: 'personality',
-  arrives_as: 'choice',
-  opener_label: '',
   cost_per_rank: 5,
-  max_rank: 1,
-  is_locked: false,
-  lock_reason: '',
-  opener_key: '',
-  first_look: false,
-  held: false,
-  effect_line: '',
-  group: '',
-  asks_figure_name: false,
   effects: [{ target: 'like', label: WORDS_IN_CODE, value: 1, immune: false, reads_as: 'number' }],
-};
+});
 
 const offersResponse: OffersResponse = {
   offers: [offer],

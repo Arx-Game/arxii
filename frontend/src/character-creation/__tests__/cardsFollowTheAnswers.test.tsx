@@ -39,6 +39,7 @@ import {
   mockTradition,
 } from './fixtures';
 import { renderWithCharacterCreationProviders } from './testUtils';
+import { makeDraftDistinction, makeVisibleOffer } from '@/test/utils/characterCreationFixtures';
 
 interface Card {
   id: number;
@@ -90,45 +91,26 @@ const CARDS: Card[] = [
 ];
 
 function offerOf(card: Card): VisibleOffer {
-  return {
+  return makeVisibleOffer({
     offer_id: card.id,
     distinction_id: card.id,
     name: card.name,
-    distinction_name: card.name,
-    distinction_description: '',
-    player_line: '',
     chapter: card.chapter,
-    arrives_as: 'choice',
-    opener_label: '',
-    cost_per_rank: 1,
-    max_rank: 1,
-    is_locked: false,
-    lock_reason: '',
     opener_key: card.openerKey,
-    first_look: false,
-    held: false,
-    effect_line: '',
-    group: '',
-    asks_figure_name: false,
-    effects: [],
-  };
+  });
 }
 
 function held(id: number): DraftDistinctionEntry {
   const name = CARDS.find((card) => card.id === id)!.name;
-  return {
+  return makeDraftDistinction({
     distinction_id: id,
     distinction_name: name,
     distinction_slug: name,
     category_slug: '',
-    rank: 1,
-    max_rank: 1,
     cost: 1,
-    notes: '',
     offer_ids: [id],
     sources: [''],
-    arrivals: ['choice'],
-  };
+  });
 }
 
 const TRADITIONS: Tradition[] = [
