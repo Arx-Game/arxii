@@ -372,8 +372,8 @@ cannot evict a tenant the owner installed; a system grant (`granted_by` NULL) en
 only by the owner or the holder. This is what `granted_by` is for.
 
 **The model default is GUEST**, the lowest rung -- a writer who forgets the kwarg
-fails closed. Rows written before the field existed were filled with TENANT, because that is what every row written before the field
-existed meant.
+fails closed. Rows written before the field existed were filled with TENANT, because
+that is what every such row meant.
 
 ### Standing rules
 
