@@ -185,6 +185,25 @@ An opponent's morale is a pool that the fight drains. A faltering opponent skips
 entries marked `requires_steady`, and a broken one retreats (ADR-4609). Some tiers have no
 morale of their own, and they resist rather than being immune.
 
+### Displays of power
+
+An earned display shakes the enemy opponents who witness it: their morale falls once per
+caster and move, and allied NPCs take heart (spectacle, ADR-4147, `combat/spectacle.py`).
+The kinds (`SpectacleKind`) are Audere entry, a Crossing, an ultimate, a critical technique
+and an action that removes a large share of the enemy side's health. A caster in Audere or
+Audere Majora counts extra levels (`check_level_bonus` on the threshold rows) when the hit
+is compared with the opponent's level, and an ultimate never fails
+(`floor_ultimate_check`).
+
+`SpectacleConfig` (one row, made with working defaults) holds the hits and thresholds,
+`SpectacleRecord` the once-per-move memory, and `SpectacleReactionLine` the staff-authored
+flavour that plays when no GM runs the scene (Required content entry
+`spectacle-reaction-lines`). All three have admin pages. Combat and Audere post the lines
+after commit (`deliver_spectacle`), only to those who saw the caster when the cast was
+concealed (#5618). A casting press in a standoff returns them with the press result (see
+[standoffs.md](standoffs.md#display-of-power-and-morale-4147)). Each opponent and standoff
+group shows a public `morale_state`.
+
 ### What players see
 
 The opponent payload gives GMs and staff the boss's phase count, damage multiplier, break bar,

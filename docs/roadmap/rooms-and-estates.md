@@ -242,7 +242,7 @@ defenses:
   `docs/roadmap/gm-system.md`), #2451 (discovery/portal authoring, since built —
   see `docs/roadmap/tooling.md`), #2452 (player room-building constraints,
   resolved — see docs/roadmap/tooling.md).
-- **Details:** see `docs/systems/INDEX.md`'s "Areas" entry,
+- **Details:** see `docs/systems/areas.md`'s "Staff world-builder" section,
   `docs/systems/content-authoring.md`, `docs/adr/0140-grid-content-exports-as-graph-aware-area-bundles.md`.
 
 ## Built (2026-08-15, #2989 — servant daily-life behaviors)
