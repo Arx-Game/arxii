@@ -82,8 +82,14 @@ def maybe_produce_insight(
 
 
 def _has_engaged_insight_role(caster_sheet: CharacterSheet) -> bool:
-    """True if the sheet holds a working vow (``working_memberships``) riding grants_insight."""
-    memberships = caster_sheet.character.covenant_roles.working_memberships
+    """True if the sheet holds an active engaged membership riding grants_insight."""
+    from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
+
+    memberships = CharacterCovenantRole.objects.filter(
+        character_sheet=caster_sheet,
+        engaged=True,
+        left_at__isnull=True,
+    ).select_related("covenant_role", "covenant_role__parent_role")
     return any(_role_grants_insight(membership.covenant_role) for membership in memberships)
 
 

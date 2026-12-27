@@ -2020,14 +2020,10 @@ def _probe_traditions_teach_a_style() -> ProbeResult:
     """Every active `Tradition` teaches at least one `CombatStyle` (#4884).
 
     Consumer: `CombatStyle.taught_by`, read by the creation style step (#4844 slice 5).
-    A Tradition that teaches no style gives its students no style to learn. One style marked
-    as taught by every Tradition is enough for all of them (#5961).
+    A Tradition that teaches no style gives its students no style to learn.
     """
-    from world.covenants.models import CombatStyle  # noqa: PLC0415
     from world.magic.models import Tradition  # noqa: PLC0415
 
-    if CombatStyle.objects.filter(taught_by_all=True).exists():
-        return ProbeResult(present=True)
     missing = tuple(
         Tradition.objects.filter(is_active=True, combat_styles__isnull=True)
         .order_by("name")

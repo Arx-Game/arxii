@@ -383,7 +383,7 @@ _WEAPON_CLASSES = (
     ("Balanced blade", 5, "", 5),
     ("Heavy blade", 7, "", 7),
     ("Hunting bow", 5, "", 4),
-    ("Light blade", 3, GearArchetype.MELEE_SMALL, 4),
+    ("Light blade", 3, GearArchetype.MELEE_ONE_HAND, 4),
     ("Great weapon", 9, GearArchetype.MELEE_TWO_HAND, 9),
     ("Polearm", 6, GearArchetype.MELEE_TWO_HAND, 7),
     ("Crossbow", 0, GearArchetype.RANGED, 6),

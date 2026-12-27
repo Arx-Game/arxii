@@ -61,22 +61,6 @@ const STYLE = {
   armor_kinds: [{ value: 'light', label: 'Light armor' }],
 };
 
-/** A style with no weapon kind and no hit stat fights with magic (#5961). */
-const MAGIC_STYLE = {
-  ...STYLE,
-  id: 2,
-  name: 'PLACEHOLDER fights with magic, barrier',
-  defense_style: 'barrier',
-  defense_style_display: 'Barrier',
-  armor_share_tenths: 4,
-  hit_stat_name: null,
-  weapon_kinds: [],
-  armor_kinds: [
-    { value: 'light_armor', label: 'Light Armor' },
-    { value: 'robe', label: 'Robe' },
-  ],
-};
-
 const EVERY_STAGE_DONE = Object.fromEntries(
   Array.from({ length: 11 }, (_, index) => [index + 1, true])
 ) as Draft['stage_completion'];
@@ -121,7 +105,7 @@ async function openStage(page: Page, draft: Draft, answers: Record<string, unkno
       ...technique,
       codex_entry_id: null,
     })),
-    [`${API}/combat-styles/`]: [STYLE, MAGIC_STYLE],
+    [`${API}/combat-styles/`]: [STYLE],
     [`${API}/drafts/${DRAFT_ID}/offers/`]: { offers: [], terms: [], glimpse_cards: [] },
     '/api/magic/resonances/': mockResonances,
     '/api/skills/path-skill-suggestions/': SUGGESTIONS,
@@ -181,9 +165,6 @@ test('the technique, resonance and style steps', async ({ page }, testInfo) => {
   await expect(page.getByText('Shadow Strike').first()).toBeVisible();
   await expect(page.getByText('one-handed melee (hits with Agility)')).toBeVisible();
   await expect(page.getByText('evasion (light armor, 3 of 10 counts)')).toBeVisible();
-  // The magic style names no weapon and no stat.
-  await expect(page.getByText('magic', { exact: true })).toBeVisible();
-  await expect(page.getByText('barrier (light armor or robe, 4 of 10 counts)')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('style.png'), fullPage: true });
 });
 

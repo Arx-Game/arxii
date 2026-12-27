@@ -61,11 +61,6 @@ magic." Each is a filed issue — work these, not micro-hardening tickets.
    adds the skill of a Path the technique belongs to; a `tradition-techniques-on-a-path`
    Required content row lists a Tradition technique no Path holds (ADR-4555-A).
 
-   **#5965 (2026-12-27): every Gift can be picked on every starting Path.** A superuser page
-   makes 240 PLACEHOLDER techniques (an offense, a defense and a utility per Path, on each of
-   sixteen Gifts) and clears the old generated ones. Still to do: staff write the names and
-   texts, each Gift gets variations of its own, and vows strengthen techniques.
-
 1. **✅ #1306 — RESOLVED: every technique minted through the builder is castable**
    (`priority:now` → done).
    `create_technique` defaults `action_template` to the shared **Technique Cast**

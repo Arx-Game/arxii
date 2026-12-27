@@ -79,25 +79,8 @@ class CharacterCovenantRoleHandler:
                 return r.covenant_role
         return None
 
-    @property
-    def working_memberships(self) -> list[CharacterCovenantRole]:
-        """The active, engaged memberships whose vow allows her fighting style (#5967).
-
-        A vow that does not list her style gives her nothing at all (owner ruling,
-        2026-12-27), so everything a vow gives is read from here or from one of the
-        ``currently_engaged_*`` views below. Who holds which seat, and who may engage, reads
-        ``active_memberships`` and each row's ``engaged`` flag instead.
-        """
-        from world.covenants.style_fit import vow_allows_style  # noqa: PLC0415
-
-        engaged = [r for r in self._rows if r.engaged and r.left_at is None]
-        if not engaged:
-            return []
-        style = self._character.sheet_data.combat_style
-        return [r for r in engaged if vow_allows_style(style, r.covenant_role)]
-
     def currently_engaged_roles(self) -> list[CovenantRole]:
-        """Return resolved (effective) roles for every membership in ``working_memberships``.
+        """Return resolved (effective) roles for every active+engaged membership row.
 
         Derives sub-role specialization on read: if the character's COVENANT_ROLE
         thread on a role qualifies for a resonance sub-role, the sub-role is returned
@@ -116,7 +99,9 @@ class CharacterCovenantRoleHandler:
 
         char = self._character
         roles: list[CovenantRole] = []
-        for r in self.working_memberships:
+        for r in self._rows:
+            if not (r.engaged and r.left_at is None):
+                continue
             if r.is_secondary:
                 roles.append(r.covenant_role)
             else:
@@ -124,8 +109,8 @@ class CharacterCovenantRoleHandler:
         return roles
 
     def currently_engaged_primary_roles(self) -> list[CovenantRole]:
-        """Resolved roles for the PRIMARY (``is_secondary=False``) memberships among
-        ``working_memberships`` only (#2641, #5967).
+        """Resolved roles for engaged PRIMARY (``is_secondary=False``) memberships
+        only (#2641).
 
         Chassis layers (Layer 1 combat-identity blend, Layer 3 defense/gear/
         stat scaling) key off primary vows exclusively — sub-role graduation
@@ -138,23 +123,12 @@ class CharacterCovenantRoleHandler:
         char = self._character
         return [
             resolve_effective_role(character=char, role=r.covenant_role)
-            for r in self.working_memberships
-            if not r.is_secondary
-        ]
-
-    def engaged_primary_roles_any_style(self) -> list[CovenantRole]:
-        """Resolved roles for every engaged PRIMARY membership, one her style shuts off
-        included: what the style's own fit is tested against."""
-        from world.covenants.services import resolve_effective_role  # noqa: PLC0415
-
-        return [
-            resolve_effective_role(character=self._character, role=r.covenant_role)
             for r in self._rows
             if r.engaged and r.left_at is None and not r.is_secondary
         ]
 
     def currently_engaged_roles_with_flags(self) -> list[tuple[CovenantRole, bool]]:
-        """``(role, is_secondary)`` pairs for every row of ``working_memberships`` (#2641).
+        """``(role, is_secondary)`` pairs for every active+engaged membership row (#2641).
 
         PRIMARY rows resolve the same way ``currently_engaged_primary_roles``
         does (sub-role graduation applies). SECONDARY rows resolve at their
@@ -168,7 +142,9 @@ class CharacterCovenantRoleHandler:
 
         char = self._character
         pairs: list[tuple[CovenantRole, bool]] = []
-        for r in self.working_memberships:
+        for r in self._rows:
+            if not (r.engaged and r.left_at is None):
+                continue
             if r.is_secondary:
                 pairs.append((r.covenant_role, True))
             else:
@@ -255,6 +231,31 @@ ENDED_MEMBERSHIP_REFUSAL = (
 DORMANT_COVENANT_REFUSAL = (
     "This battle covenant is dormant. It must be raised again before you can engage."
 )
+STYLE_REFUSAL = "This vow does not work with your fighting style."
+ARMOR_REFUSAL = "Your fighting style does not work with the armor you are wearing."
+
+
+def style_refusal(membership: CharacterCovenantRole) -> str | None:
+    """Why the member's fighting style keeps this vow dark, or None (#5967).
+
+    The style must list the vow and every kind of armor worn. Otherwise the vow does not
+    light, so it gives nothing at all (owner rulings, 2026-12-27). A character with no style
+    has none to break.
+    """
+    from world.covenants.style_fit import (  # noqa: PLC0415
+        lists_vow,
+        style_covers_armor,
+        style_vow_ids,
+        worn_armor_kinds,
+    )
+
+    sheet = membership.character_sheet
+    style = sheet.combat_style
+    if style is None:
+        return None
+    if not lists_vow(style_vow_ids(style), membership.covenant_role):
+        return STYLE_REFUSAL
+    return None if style_covers_armor(style, worn_armor_kinds(sheet.character)) else ARMOR_REFUSAL
 
 
 def engage_refusal(membership: CharacterCovenantRole) -> str | None:
@@ -269,6 +270,8 @@ def engage_refusal(membership: CharacterCovenantRole) -> str | None:
         return MinorStandingRequiresSecondaryEngageError.user_message
     if can_engage_membership(membership):
         return None
+    if (refusal := style_refusal(membership)) is not None:
+        return refusal
     if membership.covenant.covenant_type == CovenantType.BATTLE:
         return DORMANT_COVENANT_REFUSAL
     return CovenantEngagementPrerequisiteNotMetError.message_for(membership.covenant)
@@ -276,6 +279,9 @@ def engage_refusal(membership: CharacterCovenantRole) -> str | None:
 
 def can_engage_membership(membership: CharacterCovenantRole) -> bool:
     """Shared prerequisite check used by manual + auto engage paths.
+
+    A vow of any type is refused while the member's fighting style does not list it or the
+    armor worn (``style_refusal``, #5967). Otherwise:
 
     - BATTLE: engageable iff the covenant is risen (not dormant). A dormant
       battle covenant cannot be engaged — vows lie latent until a "call the
@@ -295,6 +301,8 @@ def can_engage_membership(membership: CharacterCovenantRole) -> bool:
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
     from world.societies.on_business import is_on_organization_business  # noqa: PLC0415
 
+    if style_refusal(membership) is not None:
+        return False
     covenant = membership.covenant
     if covenant.covenant_type == CovenantType.BATTLE:
         return not covenant.is_dormant

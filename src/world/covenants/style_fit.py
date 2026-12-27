@@ -4,22 +4,16 @@ A ``CombatStyle`` adds its own skill to the Strike, to a technique's hit roll an
 defense roll, but only while the character fights the way it teaches. The bonus lapses:
 
 - on an attack roll (a Strike or a technique), when the weapon used is not one of the
-  style's weapon kinds, or a held vow is not on the style's list. A technique cast with no
-  weapon in hand has no weapon to test; only the vow test applies;
-- on a defense roll, when any worn armor piece's kind is not one of the style's armor
-  kinds, or a held vow is not on the list.
+  style's weapon kinds. A technique cast with no weapon in hand has no weapon to test;
+- on either roll, when any worn armor piece's kind is not one of the style's armor kinds
+  (owner ruling, 2026-12-27), or a held vow is not on the list.
 
 Bare hands are the Unarmed weapon kind. A "held vow" is every engaged PRIMARY covenant
-role (``engaged_primary_roles_any_style``); a sub-role counts as listed when it or its
-anchor vow is. Holding no vow never lapses, and neither does any vow under a style marked
-as working with every vow (#5961). A lapse drops the style skill only: the hit stat and
-the defense type still apply, and the style's armor share is unchanged (owner rulings,
-2026-11-01). A character with no style, or a style with no skill, has no style term at all.
-
-A held vow the style does not list also gives her nothing (owner ruling, 2026-12-27, #5967):
-``vow_allows_style`` is the test, and the ``covenant_roles`` handler's working views leave such
-a vow out, so every reader of what a vow gives agrees. Armor the style does not list takes
-away only the vow's defense (``armor_fits_style``).
+role (``currently_engaged_primary_roles``); a sub-role counts as listed when it or its
+anchor vow is. Holding no vow never lapses. A lapse drops the style skill only: the hit
+stat and the defense type still apply, and the style's armor share is unchanged (owner
+rulings, 2026-11-01). A character with no style, or a style with no skill, has no style
+term at all.
 
 ``StyleFit`` is what a roll needs: the term to add (or none), the style's hit stat, and,
 when lapsed, the reason as the roll's breakdown says it.
@@ -31,13 +25,11 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from django.db.models import Q
-
 from world.covenants.constants import STYLE_LAPSE_GEAR_WORDS, StyleLapse
 from world.items.constants import ARMOR_ARCHETYPES, WEAPON_ARCHETYPES, GearArchetype
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Sequence
 
     from typeclasses.characters import Character
     from world.checks.models import CheckType
@@ -109,10 +101,10 @@ def _style_of(character: Character) -> CombatStyle | None:
 def _held_vows(character: Character) -> list[CovenantRole]:
     if not hasattr(character, "covenant_roles"):
         return []
-    return list(character.covenant_roles.engaged_primary_roles_any_style())
+    return list(character.covenant_roles.currently_engaged_primary_roles())
 
 
-def _lists(listed: Collection[int], role: CovenantRole) -> bool:
+def _lists(listed: set[int], role: CovenantRole) -> bool:
     return role.pk in listed or role.parent_role_id in listed
 
 
@@ -126,32 +118,18 @@ def styles_listing_vow(role: CovenantRole) -> set[int]:
 
     vow_ids = {role.pk} if role.parent_role_id is None else {role.pk, role.parent_role_id}
     return set(
-        CombatStyle.objects.filter(Q(works_with_all_vows=True) | Q(compatible_roles__in=vow_ids))
+        CombatStyle.objects.filter(compatible_roles__in=vow_ids)
         .values_list("pk", flat=True)
         .distinct()
     )
 
 
-def vow_allows_style(style: CombatStyle | None, role: CovenantRole) -> bool:
-    """Whether ``role``'s vow gives anything to a character who fights in ``style`` (#5967).
-
-    A character with no style has none for the vow to refuse, so her vow works.
-    """
-    if style is None or style.works_with_all_vows:
-        return True
-    return _lists(style.cached_vow_ids, role)
-
-
 def style_vow_ids(style: CombatStyle) -> set[int]:
-    """The pk of every vow ``style`` works with, in one query (#4932).
+    """The pk of every vow ``style`` lists, in one query (#4932).
 
     Read once, then ask ``lists_vow`` for each held vow, so a page checking one style
     against several vows costs one query.
     """
-    if style.works_with_all_vows:
-        from world.covenants.models import CovenantRole  # noqa: PLC0415
-
-        return set(CovenantRole.objects.values_list("pk", flat=True))
     return set(style.compatible_roles.values_list("pk", flat=True))
 
 
@@ -171,10 +149,12 @@ def style_lists_vow(style: CombatStyle, role: CovenantRole) -> bool:
 
 def _unlisted_vow(style: CombatStyle, character: Character) -> CovenantRole | None:
     """The first held vow the style does not list (a sub-role counts by its anchor)."""
-    if style.works_with_all_vows:
+    held = _held_vows(character)
+    if not held:
         return None
-    for role in _held_vows(character):
-        if not vow_allows_style(style, role):
+    listed = set(style.compatible_roles.values_list("pk", flat=True))
+    for role in held:
+        if not _lists(listed, role):
             return role
     return None
 
@@ -213,24 +193,19 @@ def style_gear_reach(character: Character) -> StyleGearReach:
     if style is None:
         return StyleGearReach()
     return StyleGearReach(
-        kinds=frozenset(style.gear.values_list("gear_archetype", flat=True)),
+        kinds=_gear_kinds(style),
         vow_ids=frozenset(style_vow_ids(style)),
     )
 
 
-def armor_fits_style(character: Character) -> bool:
-    """Whether her style lists every kind of armor she wears, so her vow's defense counts (#5967).
+def _gear_kinds(style: CombatStyle) -> frozenset[str]:
+    return frozenset(style.gear.values_list("gear_archetype", flat=True))
 
-    The armor test her style skill meets on a defense roll. True with no armor on, and for a
-    character with no style.
-    """
-    style = _style_of(character)
-    if style is None or not hasattr(character, "equipped_items"):
-        return True
-    worn = worn_armor_kinds(character)
-    if not worn:
-        return True
-    return set(style.gear.values_list("gear_archetype", flat=True)).issuperset(worn)
+
+def style_covers_armor(style: CombatStyle | None, kinds: Sequence[str]) -> bool:
+    """Whether ``style`` lists every armor kind in ``kinds``. Other gear fits every style."""
+    armor = ARMOR_ARCHETYPES.intersection(kinds)
+    return style is None or not armor or _gear_kinds(style).issuperset(armor)
 
 
 def _gear_note(archetype: str) -> str:
@@ -240,24 +215,18 @@ def _gear_note(archetype: str) -> str:
     return f"{words} not this style's"
 
 
-def _fit(
-    character: Character,
-    gear_test: frozenset[str],
-    kinds_used: list[str],
-    lapse_kind: StyleLapse,
-) -> StyleFit:
-    """The style fit when ``kinds_used`` must all be in the style's ``gear_test`` kinds."""
+def _fit(character: Character, weapon_archetype: str | None) -> StyleFit:
+    """The style fit in the armor worn now, with the weapon used when there is one."""
     style = _style_of(character)
     if style is None or style.skill is None or not style.skill.is_active:
         return StyleFit(style=style)
-    listed = (
-        {kind for kind in style.gear.values_list("gear_archetype", flat=True) if kind in gear_test}
-        if kinds_used
-        else set()
-    )
-    for kind in kinds_used:
+    used = [(StyleLapse.ARMOR, kind) for kind in worn_armor_kinds(character)]
+    if weapon_archetype is not None:
+        used.insert(0, (StyleLapse.WEAPON, weapon_archetype))
+    listed = _gear_kinds(style) if used else frozenset()
+    for lapse, kind in used:
         if kind not in listed:
-            return StyleFit(style=style, lapse=lapse_kind, lapse_note=_gear_note(kind))
+            return StyleFit(style=style, lapse=lapse, lapse_note=_gear_note(kind))
     vow = _unlisted_vow(style, character)
     if vow is not None:
         return StyleFit(
@@ -270,16 +239,16 @@ def style_fit_for_attack(character: Character, weapon_archetype: str | None) -> 
     """The style fit for an attack made with ``weapon_archetype``.
 
     A Strike always names its kind (bare hands are ``UNARMED``). ``None`` is a technique
-    cast with no weapon in hand: there is no weapon to test, so only the vow test applies
-    and a caster keeps the style skill on every spell.
+    cast with no weapon in hand: there is no weapon to test, only the armor and the vow.
     """
-    kinds = [weapon_archetype] if weapon_archetype is not None else []
-    return _fit(character, WEAPON_ARCHETYPES, kinds, StyleLapse.WEAPON)
+    return _fit(character, weapon_archetype)
 
 
 def worn_armor_kinds(character: Character) -> list[str]:
     """The gear kind of each armor piece ``character`` wears, in equipped order, once each."""
     kinds: list[str] = []
+    if not hasattr(character, "equipped_items"):
+        return kinds
     for equipped in character.equipped_items:
         kind = equipped.item_instance.template.gear_archetype
         if kind in ARMOR_ARCHETYPES and kind not in kinds:
@@ -289,6 +258,4 @@ def worn_armor_kinds(character: Character) -> list[str]:
 
 def style_fit_for_defense(character: Character) -> StyleFit:
     """The style fit for a defense roll in what ``character`` wears now."""
-    if not hasattr(character, "equipped_items"):
-        return _fit(character, ARMOR_ARCHETYPES, [], StyleLapse.ARMOR)
-    return _fit(character, ARMOR_ARCHETYPES, worn_armor_kinds(character), StyleLapse.ARMOR)
+    return _fit(character, None)

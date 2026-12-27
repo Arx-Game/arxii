@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.test import tag
 from evennia.utils.idmapper.models import flush_cache
 
 from integration_tests.test_boss_fight_scenario_journeys import BossFightScenarioCase
@@ -24,12 +23,7 @@ from world.checks.modifier_models import ModifierLevelBaseline
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.factories import wire_armor_soak_modifier_target
 from world.covenants.models import CharacterCovenantRole, CovenantLevelBonus, CovenantRoleBonus
-from world.items.constants import (
-    ARMOR_SOAK_TARGET_NAME,
-    BodyRegion,
-    EquipmentLayer,
-    GearArchetype,
-)
+from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import EquippedItemFactory, ItemInstanceFactory, ItemTemplateFactory
 from world.items.models import EquippedItem
 from world.magic.constants import PULL_TIER_SIZES, EffectKind, TargetKind
@@ -142,92 +136,25 @@ class BoostVariations(BossFightScenarioCase):
         )
         character.equipped_items.invalidate()
 
-    def vow_bonuses(self, character, *names: str) -> None:
-        """Give her vow a Full bonus on each named combat target."""
-        for name in names:
-            target = (
-                wire_armor_soak_modifier_target()
-                if name == ARMOR_SOAK_TARGET_NAME
-                else ModifierTargetFactory(
-                    name=name, category=ModifierCategoryFactory(name="combat")
-                )
-            )
-            CovenantRoleBonus.objects.create(
-                covenant_role=self.engaged_role(character),
-                modifier_target=target,
-                bonus_per_level=0,
-                size=ModifierSize.FULL,
-            )
-
-    def forbid_her_style(self, character) -> None:
-        """Take her vow off the list of vows her fighting style works with."""
-        style = character.sheet_data.combat_style
-        style.compatible_roles.clear()
-        style.drop_cached_vows()
-
-    @tag("regression")
-    def test_a_vow_that_does_not_allow_her_style_gives_nothing(self) -> None:
-        """Regression for #5967. With a style the vow does not allow she gets "no bonuses at
-        *all*. Like you can't get offense bonuses, healing bonuses, etc" (owner, 2026-12-27).
-        Her covenant's level bonus goes with it."""
-        tanks = [self.tank("mitigation"), self.tank("barrier")]
-        for tank in tanks:
-            self.vow_bonuses(tank, "defense", "toughness", "barrier", ARMOR_SOAK_TARGET_NAME)
-            self.vow_bonuses(tank, "attack", "damage", "healing")
-        CovenantLevelBonus.objects.create(
-            modifier_target=ModifierTargetFactory(name="attack"),
+    def test_vow_off_in_uncovered_gear(self) -> None:
+        """The mitigation tank's vow is a full level of toughness in the armor its style
+        covers. In armor it does not cover, only the part of the bonus above the armor's own
+        soak counts: 8 points less 4 soak is half."""
+        tank = self.tank("mitigation")
+        CovenantRoleBonus.objects.create(
+            covenant_role=self.engaged_role(tank),
+            modifier_target=wire_armor_soak_modifier_target(),
             bonus_per_level=1,
             size=ModifierSize.FULL,
         )
         self.open_fight()
 
-        for tank in tanks:
-            for target in LevelTarget.values:
-                self.assertGreaterEqual(self.total(tank, target), 1, target)
-            self.forbid_her_style(tank)
-            for target in LevelTarget.values:
-                self.assertEqual(self.levels(tank, target), [], target)
-
-    def test_a_character_with_no_style_keeps_her_vow(self) -> None:
-        """She has no style for the vow to refuse, so the vow works for her (#5967)."""
-        tank = self.tank("mitigation")
-        self.vow_bonuses(tank, "defense", "attack")
-        self.open_fight()
-        sheet = tank.sheet_data
-        sheet.combat_style = None
-        sheet.save(update_fields=["combat_style"])
-
-        self.assertEqual(self.total(tank, LevelTarget.DEFENSE), 1)
-
-    @tag("regression")
-    def test_a_vow_defends_her_with_nothing_on(self) -> None:
-        """Regression for #5967. Wearing nothing fits every style that lists light armor or
-        none, so the vow's defense counts. An armor bonus still needs armor."""
-        tank = self.tank("mitigation")
-        self.vow_bonuses(tank, "defense", "toughness", ARMOR_SOAK_TARGET_NAME)
-        self.open_fight()
-        EquippedItem.objects.filter(character=tank.sheet_data).delete()
-        tank.equipped_items.invalidate()
-
-        self.assertEqual(self.total(tank, LevelTarget.DEFENSE), 1)
-        self.assertEqual(self.total(tank, LevelTarget.TOUGHNESS), 1)
-
-    @tag("regression")
-    def test_vow_off_in_uncovered_gear(self) -> None:
-        """Regression for #5967. The mitigation tank's vow is a full level of toughness in the
-        armor her style covers. In armor it does not cover it is gone: "wearing heavy armor on
-        a vow that didn't support it got you nothing" (owner, 2026-10-29)."""
-        tank = self.tank("mitigation")
-        self.vow_bonuses(tank, "defense", "barrier", ARMOR_SOAK_TARGET_NAME)
-        self.open_fight()
-        targets = (LevelTarget.DEFENSE, LevelTarget.BARRIER, LevelTarget.TOUGHNESS)
-
-        covered = [self.total(tank, target) for target in targets]
+        covered = self.levels(tank, LevelTarget.TOUGHNESS)
         self.wear_heavy_armor(tank)
-        uncovered = [self.total(tank, target) for target in targets]
+        uncovered = self.levels(tank, LevelTarget.TOUGHNESS)
 
-        self.assertEqual(covered, [1, 1, 1])
-        self.assertEqual(uncovered, [0, 0, 0])
+        self.assertEqual([term.levels for term in covered], [Decimal(1)])
+        self.assertEqual([term.levels for term in uncovered], [Decimal("0.5")])
 
     # -- a covenant above its holder -------------------------------------------------
 

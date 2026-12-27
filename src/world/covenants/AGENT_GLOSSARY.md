@@ -126,9 +126,7 @@ the style's too: a weapon or armor kind works with a vow only when the style lis
 the vow, while clothing and jewelry always do.
 Since #4884 it also has a **style skill** (its own Magic skill), a **hit stat** (the stat a
 Strike hits with), the Traditions that teach it, the vows it works with and its weapon and
-armor kinds (`CombatStyleGear`). A style can be ticked as taught by every Tradition, or as
-working with every vow, instead of listing them (#5961). A vow it does not list gives her
-nothing (#5967). Since #4921 a player chooses it in character creation from
+armor kinds (`CombatStyleGear`). Since #4921 a player chooses it in character creation from
 the styles her Tradition teaches (`CharacterDraft.selected_combat_style`; the Gift stage's step
 reads "Fighting style", the demo's label), and the Sphinx says whether it suits a vow.
 _Avoid_: technique style (`TechniqueStyle` is how a Path or Gift casts, a different thing),
@@ -137,7 +135,7 @@ fighting stance, defense profile (the removed per-vow table).
 **Style lapse**:
 A combat style's skill not counting on one roll because the character is not fighting its
 way (`StyleLapse`, `world.covenants.style_fit`, #4884): an attack with a weapon kind the
-style does not list, a defense in armor it does not list, or a held vow it does not list.
+style does not list, any roll in armor it does not list, or a held vow it does not list.
 The hit stat, defense type and armor share still apply; the breakdown strikes the style
 through and says why. Never a refusal.
 _Avoid_: style penalty (nothing is subtracted), off-style block.

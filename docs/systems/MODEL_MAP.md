@@ -4301,8 +4301,10 @@
 - `set_member_rank(*, membership: 'CharacterCovenantRole', rank: 'CovenantRank') -> 'CharacterCovenantRole' - Put a member on a rank of their own covenant; the write behind ``assign_rank``.`
 - `set_rank_capabilities(*, rank: 'CovenantRank', actor: 'CharacterCovenantRole', can_invite: 'bool | None' = None, can_kick: 'bool | None' = None, can_manage_ranks: 'bool | None' = None, can_lead_rituals: 'bool | None' = None, can_request_gm: 'bool | None' = None, name: 'str | None' = None) -> 'CovenantRank' - Update the name and the capability flags of a rank. Requires can_manage_ranks.`
 - `settle_vows(character: 'Character', source_location: 'ObjectDB | None', *, carried: 'Character | None' = None, unseen_by: 'frozenset[int]' = frozenset()) -> 'None' - Light and dim vows after ``character`` has changed rooms (#2051).`
+- `settle_vows_after_armor(character_sheet: 'CharacterSheet', gear_archetype: 'str') -> 'None' - Settle the wearer's vows when armor their style does not list goes on or off (#5967).`
 - `stand_down_battle_covenant(*, covenant: 'Covenant') -> 'None' - Stand a STANDING battle covenant down to dormant; clear engagement.`
 - `step_back_to_minor(*, membership: 'CharacterCovenantRole') -> 'None' - A core member unilaterally steps back to MINOR standing (#2992).`
+- `style_refusal(membership: 'CharacterCovenantRole') -> 'str | None' - Why the member's fighting style keeps this vow dark, or None (#5967).`
 - `swear_core(*, membership: 'CharacterCovenantRole') -> 'None' - Upgrade a MINOR membership to CORE (#2992). Runs the level-band gate`
 - `swear_court_pact(*, covenant: 'Covenant', servant_sheet: 'CharacterSheet', granted_pull_cap: 'int') -> 'CourtPact' - Create an active CourtPact binding servant_sheet to covenant.`
 - `sworn_name(covenant: 'Covenant', sheet: 'CharacterSheet') -> 'str' - The name a covenant knows a member by: the face they swore as (#5403).`

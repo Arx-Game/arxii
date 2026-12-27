@@ -527,7 +527,6 @@ def _substances() -> list[DefaultSpec]:
     return specs
 
 
-MANCY_GROUP = "Gifts with -mancy names"
 #: The gifts that exist, each with the substance it works through.
 NAMED_GIFT_SUBSTANCES = (
     ("Pyromancy", "fire"),
@@ -552,9 +551,8 @@ MANCY_GIFTS = (
 )
 
 
-def mancy_gifts() -> list[DefaultSpec]:
-    """The sixteen major Gifts, each found by its substance."""
-    group = MANCY_GROUP
+def _mancy_gifts() -> list[DefaultSpec]:
+    group = "Gifts with -mancy names"
     specs: list[DefaultSpec] = [
         FillSpec(
             group=group,
@@ -873,7 +871,7 @@ def first_rows(facts: Facts) -> list[DefaultSpec]:
     rows += _feeling_properties()
     rows += _magic_skills()
     rows += _substances()
-    rows += mancy_gifts()
+    rows += _mancy_gifts()
     rows += _resonance_feelings()
     rows += _abyssal_kindling(facts)
     rows += _path_wiring()

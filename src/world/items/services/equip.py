@@ -78,6 +78,7 @@ def equip_item(
     # since stays off until the item comes off and goes back on (#5074 decision 4).
     _reconcile_worn_conditions(character_sheet, put_on=None if already_worn else item_instance)
     _close_opened_layers(character_sheet, body_region)
+    _settle_vows_for_armor(character_sheet, item_instance)
     return equipped
 
 
@@ -103,6 +104,14 @@ def unequip_item(*, equipped_item: EquippedItem) -> None:
     _recompute_body_persona_items_prestige(sheet)
     _reconcile_sun_exposure(sheet.character)
     _reconcile_worn_conditions(sheet)
+    _settle_vows_for_armor(sheet, equipped_item.item_instance)
+
+
+def _settle_vows_for_armor(sheet: CharacterSheet, item_instance: ItemInstance) -> None:
+    """Armor the wearer's fighting style does not list puts their vows out while worn (#5967)."""
+    from world.covenants.services import settle_vows_after_armor  # noqa: PLC0415
+
+    settle_vows_after_armor(sheet, item_instance.template.gear_archetype)
 
 
 def _close_opened_layers(character_sheet: object, body_region: str) -> None:

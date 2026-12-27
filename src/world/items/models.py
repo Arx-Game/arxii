@@ -43,7 +43,6 @@ from world.items.constants import (
     ARMOR_TEMPLATE_KINDS,
     PROVENANCE_EVENT_TYPES,
     SHIELD_TEMPLATE_KINDS,
-    THROWABLE_ARCHETYPES,
     WEAPON_TEMPLATE_KINDS,
     WORN_TEMPLATE_KINDS,
     BodyRegion,
@@ -629,8 +628,7 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         help_text=(
             "The wielder can throw this weapon as well as strike in melee, picking each "
             "Strike (#5026). Thrown, it uses the Thrown skill, reaches anywhere in the room "
-            "and deals the 'Strike: thrown damage' share. Small and one-handed melee "
-            "weapons only."
+            "and deals the 'Strike: thrown damage' share. One-handed melee weapons only."
         ),
     )
     base_armor_soak = models.PositiveIntegerField(
@@ -765,12 +763,15 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             models.CheckConstraint(
                 check=(
                     models.Q(can_be_thrown=False)
-                    | models.Q(gear_archetype__in=THROWABLE_ARCHETYPES)
+                    | models.Q(
+                        gear_archetype__in=[
+                            GearArchetype.MELEE_SMALL,
+                            GearArchetype.MELEE_ONE_HAND,
+                        ]
+                    )
                 ),
                 name="items_thrown_requires_one_handed_melee",
-                violation_error_message=(
-                    "Only small and one-handed melee weapons can also be thrown."
-                ),
+                violation_error_message="Only one-handed melee weapons can also be thrown.",
             ),
             models.CheckConstraint(
                 check=(

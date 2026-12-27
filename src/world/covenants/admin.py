@@ -577,20 +577,9 @@ class CombatStyleAdmin(admin.ModelAdmin):
     fieldsets = (
         (None, {"fields": ("name", "description")}),
         ("Attack", {"fields": ("skill", "hit_stat", "attack_shape")}),
-        (
-            "Defense",
-            {"fields": ("defense_style", "armor_share_tenths")},
-        ),
-        (
-            "Who learns it",
-            {"fields": ("taught_by_all", "taught_by", "works_with_all_vows", "compatible_roles")},
-        ),
+        ("Defense", {"fields": ("defense_style", "armor_share_tenths")}),
+        ("Who learns it", {"fields": ("taught_by", "compatible_roles")}),
     )
-
-    def save_related(self, request, form, formsets, change):
-        """Save the lists; the vows are read from a kept list, so it is dropped (#5967)."""
-        super().save_related(request, form, formsets, change)
-        form.instance.drop_cached_vows()
 
     def save_model(self, request, obj, form, change):
         """Save the style; a renamed one renames its skill and the skill's bonus row (#5669)."""

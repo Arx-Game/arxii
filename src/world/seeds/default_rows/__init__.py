@@ -18,9 +18,7 @@ ones of earlier presses in the admin log.
 
 **The press never deletes and never removes a link.** Staff delete junk rows in admin
 (owner ruling, 2026-12-21). It writes to a row that exists in two cases only: the column is
-blank, or it still holds the listed old value. Two pages of their own remove the old fighting
-styles (``world.seeds.fighting_styles``, #5961) and the old techniques
-(``world.seeds.starter_techniques``, #5965) once this list has made the new ones.
+blank, or it still holds the listed old value.
 
 Required text is the word ``PLACEHOLDER``, text that may be blank stays blank, and no prose
 is written. A row that needs a name takes ``PLACEHOLDER`` and a few words saying what it does.

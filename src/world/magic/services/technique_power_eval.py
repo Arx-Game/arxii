@@ -56,7 +56,7 @@ from world.magic.services.technique_effects import (
     technique_is_not_castable_standalone,
     technique_is_underspecified,
 )
-from world.magic.services.threads import sworn_vow_width
+from world.magic.services.threads import vow_thread_width
 from world.magic.types.technique_power import (
     FLAG_NOT_CASTABLE_STANDALONE,
     FLAG_NOT_COMBAT_POWER,
@@ -116,7 +116,7 @@ def amplified_power_delta(context: EvalContext) -> int:
     ledger total.
     """
     config = get_covenant_role_blend_config()
-    width = sworn_vow_width(context.thread_level)
+    width = vow_thread_width(context.thread_level)
     blend = int(blend_power_contribution(width, _ANCHOR_BLEND_WEIGHT, config.multiplier_tenths))
     specialty = int(specialty_power_contribution(width, _ANCHOR_SPECIALTY_MULTIPLIER_TENTHS))
     return blend + specialty

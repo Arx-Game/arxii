@@ -1,16 +1,15 @@
-"""Journeys for the placeholder techniques and the page that removes the old ones (#5965).
+"""Journeys for the starting fighting styles and techniques on the default rows page (#5961,
+#5965, #5967).
 
-A superuser ticks Starter techniques on the default rows page, and every Gift gets an offense,
-a defense and a utility on each Path. Then she opens the other page. It lists the old
-techniques of the Gifts a Path grants, and one press clears the ticked ones, unless a character
-still has them. Then a character casts the new ones in a fight.
+A superuser ticks Fighting styles, which makes the starting styles with the Traditions that
+teach them and the vows each one works with. She ticks Starter techniques, and every Gift gets
+an offense, a defense and a utility on each Path. Then a character casts the new ones in a fight.
 
-Expected values come from the owner's rulings on the issue: 16 Gifts, 5 Paths and 3 jobs make
-240 techniques, every name starts with PLACEHOLDER and says what the row is, a Path's three do
-the same thing on every Gift, and nothing a character holds is taken away.
+Expected values come from the owner's rulings on the issues: eleven styles that every Tradition
+teaches. 16 Gifts, 5 Paths and 3 jobs make 240 techniques, and a Path's three do the same thing
+on every Gift. Every name starts with PLACEHOLDER, and staff's edits stay.
 """
 
-from django.contrib.admin.models import DELETION, LogEntry
 from django.test import TestCase, tag
 from django.urls import reverse
 from evennia.utils.create import create_object
@@ -18,7 +17,6 @@ from evennia.utils.idmapper.models import flush_cache
 
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import AccountFactory
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome
 from world.classes.factories import PathFactory
@@ -34,16 +32,20 @@ from world.conditions.factories import (
 )
 from world.conditions.models import ConditionInstance
 from world.conditions.services import process_round_end
+from world.covenants.factories import CombatStyleFactory, CovenantRoleFactory
+from world.covenants.models import CombatStyle
+from world.items.constants import GearArchetype
+from world.items.crafting.models import AccentArchetypeAllowance
 from world.magic.factories import (
-    CharacterTechniqueFactory,
     GiftFactory,
     PathGiftGrantFactory,
     SubstanceFactory,
-    TechniqueFactory,
+    TraditionFactory,
 )
-from world.magic.models import CharacterTechnique, Gift, PathGiftGrant, Technique
+from world.magic.models import Gift, PathGiftGrant, Technique
 from world.magic.services.cg_catalog import cg_takeable_techniques
 from world.magic.services.technique_effects import technique_is_underspecified
+from world.mechanics.factories import ModifierTargetFactory
 from world.npc_services.allegiance_outcomes import attempt_allegiance_break
 from world.scenes.factories import SceneFactory
 from world.seeds.default_rows import create_missing_default_rows
@@ -59,12 +61,25 @@ from world.seeds.default_rows.starter_technique_rows import (
     WARD,
     lingering_harm,
 )
+from world.traits.factories import StatTraitFactory
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.constants import WoundKind
 from world.vitals.models import Wound
 
-PAGE = "admin_starter_techniques"
 ROWS_PAGE = "admin_default_rows"
+#: The vows the list suggests styles for, by the first word of their slug.
+SLUGS = (
+    "warden",
+    "front-line",
+    "ambuscade",
+    "fulmination",
+    "lifeward",
+    "cynosure",
+    "sage",
+    "pathfinder",
+)
+OLD = "PLACEHOLDER Evasion Style 2"
+NEW = "PLACEHOLDER small or thrown weapons, evasion"
 GROUPS = ("Gifts with -mancy names", "Starter techniques")
 PATHS = ("Path of Steel", "Path of Whispers", "Path of the Voice", "Path of Tomes")
 CHOSEN = "Path of the Chosen"
@@ -72,8 +87,8 @@ SHADOW_GIFT = "Shadowcraft"
 MADE = 16 * 5 * 3
 
 
-class AGameWithOldTechniques(TestCase):
-    """The rows staff wrote before: Paths, a few Gifts, checks, and two old techniques."""
+class AGameWithGifts(TestCase):
+    """The rows staff wrote before: Paths, a few Gifts and checks."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -110,13 +125,7 @@ class AGameWithOldTechniques(TestCase):
         for name in ("Pyromancy", "Cryomancy", "Geomancy", "Necromancy"):
             GiftFactory(name=name)
         shadow = GiftFactory(name=SHADOW_GIFT, substance=SubstanceFactory(name="shadow"))
-        unused, held = (TechniqueFactory(name=name, gift=blood) for name in ("Slop", "Known"))
-        grant = PathGiftGrantFactory(path=PathFactory(name=PATHS[0]), gift=blood)
-        grant.starter_techniques.add(unused, held)
-        CharacterTechniqueFactory(character=CharacterSheetFactory(), technique=held)
-        # A Gift no Path grants keeps its own technique, as a species Gift does.
-        elsewhere = TechniqueFactory(name="Tail Swipe", gift=GiftFactory(name="Scales"))
-        cls.unused_pk, cls.held_pk, cls.elsewhere_pk = unused.pk, held.pk, elsewhere.pk
+        PathGiftGrantFactory(path=PathFactory(name=PATHS[0]), gift=blood)
         cls.shadow_pk = shadow.pk
         flush_cache()
 
@@ -128,21 +137,11 @@ class AGameWithOldTechniques(TestCase):
         page = self.client.post(reverse(ROWS_PAGE), {"group": list(groups or GROUPS)}, follow=True)
         return [str(message) for message in page.context["messages"]]
 
-    def press(self, *ticked: int) -> list[str]:
-        page = self.client.post(reverse(PAGE), {"remove": [str(pk) for pk in ticked]}, follow=True)
-        return [str(message) for message in page.context["messages"]]
 
-    def listed(self) -> dict[str, tuple[str, ...]]:
-        page = self.client.get(reverse(PAGE))
-        return {old.technique.name: old.used_by for old in page.context["old_techniques"]}
-
-
-class ReplacingTheOldTechniques(AGameWithOldTechniques):
-    def test_the_page_lists_the_old_ones_with_who_uses_them_and_writes_nothing(self) -> None:
-        self.assertEqual(self.listed(), {"Known": ("character technique",), "Slop": ()})
-        self.assertEqual(Technique.objects.count(), 3)
-
+class MakingTheTechniques(AGameWithGifts):
     def test_the_default_rows_give_every_gift_three_techniques_on_each_path(self) -> None:
+        # A Gift is found by its substance, and four have none until the first press.
+        self.assertIn("Not done", " ".join(self.make()))
         said = self.make()
 
         self.assertEqual(len(said), 1, said)
@@ -157,37 +156,8 @@ class ReplacingTheOldTechniques(AGameWithOldTechniques):
         # Every one can be taken in character creation, and does something.
         self.assertEqual(cg_takeable_techniques().filter(pk__in=made).count(), MADE)
         self.assertFalse([row.name for row in made if technique_is_underspecified(row)])
-        for grant in PathGiftGrant.objects.exclude(gift__name="Hemomancy"):
+        for grant in PathGiftGrant.objects.all():
             self.assertEqual(grant.starter_techniques.count(), 3, grant)
-
-    def test_a_ticked_one_goes_and_one_a_character_has_is_only_no_longer_offered(self) -> None:
-        self.make()
-
-        said = self.press(self.unused_pk, self.held_pk, self.elsewhere_pk)
-
-        self.assertEqual(said[0], "Deleted 1 old technique.")
-        self.assertIn("Kept 1 old technique that something still uses.", said[1])
-        self.assertFalse(Technique.objects.filter(pk=self.unused_pk).exists())
-        self.assertTrue(CharacterTechnique.objects.filter(technique=self.held_pk).exists())
-        self.assertFalse(PathGiftGrant.objects.filter(starter_techniques=self.held_pk).exists())
-        self.assertTrue(Technique.objects.filter(pk=self.elsewhere_pk).exists())
-        self.assertTrue(
-            LogEntry.objects.filter(action_flag=DELETION, object_id=str(self.unused_pk)).exists()
-        )
-
-    def test_no_old_one_goes_while_a_new_one_cannot_be_made(self) -> None:
-        PathFactory(name=CHOSEN).delete()
-        self.assertIn(f"needs the Path {CHOSEN} row first", " ".join(self.make()))
-
-        said = self.press(self.unused_pk)
-
-        self.assertEqual(
-            said, ["No old technique was touched, because some of the new ones are not made yet."]
-        )
-        page = self.client.get(reverse(PAGE))
-        self.assertContains(page, "Make the new techniques first")
-        self.assertNotContains(page, "Remove the ticked techniques")
-        self.assertTrue(Technique.objects.filter(pk=self.unused_pk).exists())
 
     def test_techniques_ticked_without_their_gifts_say_which_group_they_wait_for(self) -> None:
         page = self.client.get(reverse(ROWS_PAGE))
@@ -196,9 +166,10 @@ class ReplacingTheOldTechniques(AGameWithOldTechniques):
 
         said = " ".join(self.make(GROUPS[1]))
 
-        self.assertIn(f"from the group {GROUPS[0]}", said)
+        self.assertIn("needs the gift fire row first", said)
 
     def test_a_renamed_or_deleted_new_one_is_not_made_again(self) -> None:
+        self.make()
         self.make()
         renamed, deleted = Technique.objects.filter(name__startswith="PLACEHOLDER ")[:2]
         renamed.name = "Written by staff"
@@ -207,26 +178,18 @@ class ReplacingTheOldTechniques(AGameWithOldTechniques):
 
         self.make()
 
-        self.assertNotIn("Written by staff", self.listed())
         self.assertEqual(
             Technique.objects.filter(name__startswith="PLACEHOLDER ").count(), MADE - 2
         )
 
-    def test_only_a_superuser_may_open_or_press_it(self) -> None:
-        self.client.force_login(AccountFactory(is_staff=True))
 
-        self.assertNotEqual(self.client.get(reverse(PAGE)).status_code, 200)
-        self.client.post(reverse(PAGE), {"remove": [str(self.unused_pk)]})
-
-        self.assertEqual(Technique.objects.count(), 3)
-
-
-class CastingTheNewTechniques(AGameWithOldTechniques):
+class CastingTheNewTechniques(AGameWithGifts):
     """The Pyromancy ones in a fight, each cast landing as a plain Success."""
 
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
+        create_missing_default_rows(GROUPS)
         done = create_missing_default_rows(GROUPS)
         reasons = {row.blocked_by for row in done.blocked}
         reasons |= {f"{row.label}: {row.reason}" for row in done.refused}
@@ -371,3 +334,108 @@ class CastingTheNewTechniques(AGameWithOldTechniques):
 
     def mended(self, wound: Wound) -> int:
         return Wound.objects.get(pk=wound.pk).health_mended_total
+
+
+class MakingTheStyles(TestCase):
+    """A game with an old placeholder style, a Tradition and the vows."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.warden = AccountFactory(is_staff=True, is_superuser=True)
+        for stat in ("strength", "agility"):
+            StatTraitFactory(name=stat)
+        cls.tradition = TraditionFactory(name="The Vigil")
+        CombatStyleFactory(name=OLD)
+        for vow in SLUGS:
+            CovenantRoleFactory(name=vow, slug=f"{vow}-vow")
+        cls.other_vow_pk = CovenantRoleFactory(name="A vow of her own").pk
+
+    def setUp(self) -> None:
+        self.client.force_login(self.warden)
+
+    def make(self) -> None:
+        """Make the starting styles from the default rows page."""
+        self.client.post(
+            reverse(ROWS_PAGE), {"group": ["Fighting styles", "Small weapon crafting"]}, follow=True
+        )
+
+    def vows_of(self, name: str) -> set[str]:
+        style = CombatStyle.objects.get(name=f"PLACEHOLDER {name}")
+        return set(style.compatible_roles.values_list("name", flat=True))
+
+    def test_each_style_starts_with_its_suggested_vows_and_every_vow_with_no_suggestion(
+        self,
+    ) -> None:
+        self.make()
+
+        own = {"A vow of her own"}
+        everyone = {*SLUGS, *own}
+        armored = {"warden", "front-line", "lifeward", *own}
+        for name, vows in (
+            ("small or thrown weapons, evasion", everyone - {"warden"}),
+            ("larger one-handed weapon, evasion", everyone - {"fulmination"}),
+            ("larger one-handed weapon, mitigation", armored),
+            ("weapon and shield, mitigation", armored),
+            ("big two-handed weapon, mitigation", armored),
+            ("lance, mitigation", armored),
+            ("unarmed or claws, evasion", everyone - {"fulmination"}),
+            ("light or no armor, mitigation", everyone - {"fulmination"}),
+            ("bow or crossbow, evasion", everyone - {"warden", "front-line"}),
+            ("fights with magic, barrier", everyone - {"front-line", "ambuscade", "pathfinder"}),
+            ("fights with magic, evasion", everyone - {"front-line"}),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.vows_of(name), vows)
+
+    def test_a_vow_staff_untick_stays_unticked_and_a_later_vow_is_added(self) -> None:
+        self.make()
+        style = CombatStyle.objects.get(name=NEW)
+        style.compatible_roles.remove(self.other_vow_pk)
+        CovenantRoleFactory(name="A later vow")
+
+        self.make()
+
+        vows = set(style.compatible_roles.values_list("name", flat=True))
+        self.assertNotIn("A vow of her own", vows)
+        self.assertIn("A later vow", vows)
+
+    def test_the_default_rows_make_the_eleven_styles_for_every_tradition(self) -> None:
+        self.make()
+
+        made = CombatStyle.objects.exclude(name=OLD)
+        self.assertEqual(made.count(), 11)
+        self.assertTrue(all(style.name.startswith("PLACEHOLDER ") for style in made))
+        for style in made:
+            self.assertEqual([row.name for row in style.taught_by.all()], ["The Vigil"])
+
+    def test_a_tradition_staff_untick_stays_unticked_and_a_later_one_is_added(self) -> None:
+        self.make()
+        unticked = CombatStyle.objects.get(name=NEW)
+        unticked.taught_by.remove(self.tradition)
+        late = TraditionFactory(name="A later Tradition")
+        # Until the next press, no style lists it.
+        self.assertFalse(late.combat_styles.exists())
+
+        self.make()
+        self.make()
+
+        self.assertEqual(set(unticked.taught_by.all()), {late})
+        others = CombatStyle.objects.exclude(name__in=[OLD, NEW])
+        self.assertEqual(others.count(), 10)
+        for style in others:
+            self.assertEqual(set(style.taught_by.all()), {self.tradition, late})
+
+    def test_small_weapons_take_an_accent_only_where_one_handed_weapons_do(self) -> None:
+        # An accent with no list goes on anything, so a first row would narrow it.
+        listed, free = (ModifierTargetFactory(name=name) for name in ("menace", "majesty"))
+        AccentArchetypeAllowance.objects.create(
+            target=listed, gear_archetype=GearArchetype.MELEE_ONE_HAND
+        )
+
+        self.make()
+
+        small = GearArchetype.MELEE_SMALL
+        self.assertTrue(
+            AccentArchetypeAllowance.objects.filter(target=listed, gear_archetype=small).exists()
+        )
+        self.assertFalse(AccentArchetypeAllowance.objects.filter(target=free).exists())

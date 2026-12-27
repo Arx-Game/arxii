@@ -5,7 +5,8 @@ defense (owner ruling, 2026-12-26). Two of them can be learned with either of tw
 defenses. A ``CombatStyle`` holds one defense and one skill, so those two take two rows.
 
 Every Tradition teaches every style. That is a ruling for the start, and staff may add
-styles only one Tradition teaches later.
+styles only one Tradition teaches later. A press ticks each Tradition on each style once, so
+one that staff untick stays unticked, and one added later is ticked by the next press.
 
 Which vows a style can be used with is a suggestion and not a ruling (#5967). A vow a style
 does not list gives a character who fights that way nothing at all, so a vow this list has no
@@ -24,6 +25,7 @@ from world.covenants.constants import DefenseStyle
 from world.covenants.models import CombatStyle, CombatStyleGear, CovenantRole
 from world.items.constants import GearArchetype
 from world.items.crafting.models import AccentArchetypeAllowance
+from world.magic.models import Tradition
 from world.mechanics.models import ModifierTarget
 from world.seeds.default_rows.building import skill_row
 from world.seeds.default_rows.facts import Facts
@@ -216,7 +218,6 @@ def _works_with(style: FightingStyle, label: str, vow: Relation) -> LinkSpec:
         model=CombatStyle,
         lookup=style.lookup,
         target=vow,
-        on_link=CombatStyle.drop_cached_vows,
     )
 
 
@@ -231,6 +232,20 @@ def _vow_ticks(style: FightingStyle, facts: Facts) -> list[DefaultSpec]:
             for vow in facts.vows
             if vow.slug not in SUGGESTED_VOWS
         ),
+    ]
+
+
+def _tradition_ticks(style: FightingStyle, facts: Facts) -> list[DefaultSpec]:
+    """Every Tradition in play, each ticked once: one that staff untick stays so."""
+    return [
+        LinkSpec(
+            group=STYLE_GROUP,
+            label=f"{style.name}: taught by {tradition.name}",
+            model=CombatStyle,
+            lookup=style.lookup,
+            target=Relation("taught_by", Tradition, {"pk": tradition.pk}),
+        )
+        for tradition in facts.traditions
     ]
 
 
@@ -251,8 +266,6 @@ def _style(style: FightingStyle, facts: Facts) -> list[DefaultSpec]:
                 **style.lookup,
                 "defense_style": style.defense,
                 "armor_share_tenths": style.armor_share_tenths,
-                "taught_by_all": True,
-                "works_with_all_vows": False,
             },
             relations=(Relation("skill", Skill, {"name": style.name}), *hits),
         ),
@@ -267,6 +280,7 @@ def _style(style: FightingStyle, facts: Facts) -> list[DefaultSpec]:
             )
             for kind in style.gear
         ),
+        *_tradition_ticks(style, facts),
         *_vow_ticks(style, facts),
     ]
 

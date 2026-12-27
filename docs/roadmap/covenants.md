@@ -979,13 +979,6 @@ dropped), and `CharacterVowFocusPick` was removed. The combat style work stays. 
   (`defense_style_for`; no style: no defense style, all armor counts). `style_gear_reach`
   takes the character: clothing, jewelry and other kinds always fit, a weapon or armor kind
   fits when the style lists the kind and the held vow. See ADR-4975.
-- Built in #5961: eleven starting styles that a player can picture, taught by every Tradition,
-  made by the default rows button. A page of its own removes the old placeholder styles. Small
-  weapons are a gear kind of their own. A mitigation style in light or no armor relies on its vow
-  and techniques for its toughness. See ADR-5961.
-- Built in #5967: a vow her style does not list gives her nothing, a vow's strengths count from the
-  day it is sworn, and the default rows button makes each vow's defense, offense and healing sizes
-  and the vows each starting style works with. Both are suggestions still to be tuned. See ADR-5967.
 - Not built: a cap on how much mitigation worn sources give per style (additive-source
   tuning).
 

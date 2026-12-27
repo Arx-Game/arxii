@@ -1524,7 +1524,7 @@ class TheSettingsStaffStillTypedIn(BeforeTheSettingsStaffTypedIn):
         self.assertFalse(laid.condition.is_negative)
 
     def test_the_press_leaves_the_old_placeholder_styles_alone(self) -> None:
-        """Removing them is the other page's (#5961), and the old links do not come back."""
+        """Staff delete them in admin (#5961), and the old links do not come back."""
         evasion = self.style("Evasion Style 2")
         self.assertEqual((evasion.armor_share_tenths, evasion.taught_by.count()), (4, 0))
         self.assertIsNone(CombatStyle.objects.get(pk=self.dance_pk).hit_stat)

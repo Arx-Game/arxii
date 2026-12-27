@@ -227,12 +227,10 @@ drift apart.
   authored inherited techniques is already included.
 
 **Every Gift starts with the same three techniques on a Path** (#5965). The group "Starter
-techniques" on the default rows page makes an offense, a defense and a utility for each of the five starting Paths
-on each of the sixteen Gifts, 240 in all, each named PLACEHOLDER and what it is. The fifteen effects
-are the rows of `STARTER_EFFECTS` in `world.seeds.default_rows.starter_technique_rows`; only the
-damage type changes with the Gift. The superuser page `_starter_techniques/` then clears the old
-techniques staff tick
-(`world.seeds.starter_techniques`; see `src/web/admin/REFERENCE.md`).
+techniques" on the default rows page makes an offense, a defense and a utility for each of the
+five starting Paths on each of the sixteen Gifts, 240 in all, each named PLACEHOLDER and what it
+is. The fifteen effects are `STARTER_EFFECTS` in `world.seeds.default_rows.starter_technique_rows`;
+only the damage type changes with the Gift.
 
 **A technique is offered only on its Paths; a Tradition's list restricts** (#4555,
 ADR-4555-A). `PathGiftGrant.starter_techniques` is the list of techniques for that Path and
@@ -1170,7 +1168,7 @@ The Required content dashboard has these rows (`required_content.py`; all TUNING
 | `schooling-magic-skill-floors` | Schooling ranks 1 and above that give no training points: no granted distinction, no `magic_training_points` effect, or one worth 0 or less at the rank, read through `schooling_training_points()` (key kept so the dashboard row is stable) | `schooling_training_points()` |
 | `magic-skill-courses` | Active Magic skills with no `SKILL_COURSE` offer on an active role that has a `faction_affiliation` (an inactive role's offers are never shown). Its consequence now reads that without a course characters raise those skills only through a mentor whose Tradition teaches them and who holds a rating, unless a distinction lets them teach themselves | `run_skill_course_offer()` |
 | `affinity-skills-taught` | Heroism and Villainy (the skills of the Celestial and Abyssal affinities, when linked) that no Tradition creation can reach ticks on `taught_skills`: a tick counts only when the Tradition is active and on some Beginning's slate (`traditions_offered_in_creation()`) and the skill is active (#5326) | `tradition_teaches()` |
-| `governed-skills-taught` | Governed skills (an affinity's skill, a fighting style's skill) that no active Tradition teaches: a style not taught by all with no active Tradition in `taught_by`, an unticked Heroism or Villainy, an affinity skill whose affinity is not one of the three names; with no active Tradition at all every governed skill, Reflection included (#5326) | `TeachingContext.teaches()` |
+| `governed-skills-taught` | Governed skills (an affinity's skill, a fighting style's skill) that no active Tradition teaches: a style with no active Tradition in `taught_by`, an unticked Heroism or Villainy, an affinity skill whose affinity is not one of the three names; with no active Tradition at all every governed skill, Reflection included (#5326) | `TeachingContext.teaches()` |
 | `courses-taught-by-their-tradition` | `SKILL_COURSE` offers on an active role whose Tradition does not teach the course's skill, each row `offer: role, skill`; it also finds a course whose Tradition's ticks staff later removed (#5326) | `_refuse_closed_course()` |
 | `anima-ritual-teacher` | That no NPC who teaches the first anima ritual stands in a published room, and each offer or outcome that breaks the lesson's rules (it is free, open to everyone the sheet sends, and nothing it does lasts) (#5603) | `teacher_for()` |
 | `path-suggestions-name-magic-skills` | `PathSkillSuggestion` rows naming a Magic skill (CG cannot take them) | `PathSkillSuggestionViewSet` |
@@ -1200,7 +1198,7 @@ skill (Occult and its kind) is taught by every Tradition.
 |----------------|----------------|
 | Reflection (the Primal affinity's skill, found by `AFFINITY_PRIMAL`, never by name) | Every Tradition, with no tick |
 | Heroism (Celestial) and Villainy (Abyssal) | A Tradition whose staff ticked the skill on `Tradition.taught_skills`: Heroism for a clearly Good Tradition, Villainy for a clearly Evil one, both for a neutral one |
-| A fighting style's own skill | Every Tradition when the style is ticked `taught_by_all` (#5961), otherwise the Traditions in that style's `CombatStyle.taught_by` |
+| A fighting style's own skill | The Traditions in that style's `CombatStyle.taught_by` |
 
 The Tradition's state (self-taught, teachers gone, living) is never read: the Unbound row teaches what its
 ticks say, Reflection included. A character with no active Tradition (`active_tradition_row` finds no row
@@ -1411,11 +1409,9 @@ character has no engaged role. `level_width` is one CHECK level's width at the r
 (`thread_rung`) of **that role's own vow thread** (#5093, ADR-0149 amendment):
 `vow_thread_level(sheet, role)` reads the character's live COVENANT_ROLE thread on the role's
 anchor from the cached `character.threads` handler (0 when she has none), and
-`sworn_vow_width(thread_level, table=None)` (both in `world.magic.services.threads`) turns its
-stored level into the width, never below rung 1: a vow's strengths count from the day it is sworn
-(#5967). It is 0 on a database with no CHECK baseline rows. Perks read `vow_thread_width`, which
-is 0 below rung 1. A vow the character's fighting style does not list gives nothing here or in any
-other term (ADR-5967).
+`vow_thread_width(thread_level, table=None)` (both in `world.magic.services.threads`) turns that
+level, or the first rung when it is lower, into the width: a vow's strengths count from the day it
+is sworn (#5967). It is 0 on a database with no CHECK baseline rows.
 Her other threads (TECHNIQUE, GIFT, SANCTUM, ...) add nothing to vow power; they still feed
 thread survivability through its own flattening sum, which is unchanged. `CovenantRoleBlendConfig` (pk=1 singleton,
 `get_covenant_role_blend_config()`, lazy-created) holds the tunable

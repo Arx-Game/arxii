@@ -236,8 +236,14 @@ def _role_enhances_assessment(role: CovenantRole) -> bool:
 
 
 def _has_engaged_assessment_role(sheet: CharacterSheet) -> bool:
-    """True if a vow that works for the sheet (``working_memberships``) enhances assessment."""
-    memberships = sheet.character.covenant_roles.working_memberships
+    """True if the sheet holds an active engaged membership riding enhances_assessment."""
+    from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
+
+    memberships = CharacterCovenantRole.objects.filter(
+        character_sheet=sheet,
+        engaged=True,
+        left_at__isnull=True,
+    ).select_related("covenant_role", "covenant_role__parent_role")
     return any(_role_enhances_assessment(membership.covenant_role) for membership in memberships)
 
 

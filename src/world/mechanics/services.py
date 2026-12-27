@@ -64,7 +64,6 @@ from world.mechanics.constants import (
 from world.mechanics.derived_amounts import DerivedInputs, derived_amount
 from world.mechanics.level_terms import (
     COVENANT_LEVEL_TARGETS,
-    VOW_DEFENSE_TARGETS,
     holder_level_of,
     size_is_readable,
     try_level_share,
@@ -111,7 +110,7 @@ if TYPE_CHECKING:
     )
     from world.classes.models import Aspect
     from world.conditions.models import DamageType
-    from world.covenants.models import CovenantRole, CovenantRoleBonus
+    from world.covenants.models import CovenantRole
     from world.covenants.style_fit import StyleGearReach
     from world.items.models import EquippedItem, ItemCapabilityGrant, ItemInstance
     from world.mechanics.challenge_resolution import BreakdownKey
@@ -1133,23 +1132,6 @@ def _carries_gear_stat(item: ItemInstance, target: ModifierTarget) -> bool:
     return True
 
 
-def _vows_reaching(
-    character: ObjectDB,  # noqa: OBJECTDB_PARAM - the typeclass whose handlers are read
-    roles: Sequence[CovenantRole],
-    target_name: str,
-) -> Sequence[CovenantRole]:
-    """The engaged ``roles`` whose bonuses on ``target_name`` count now.
-
-    All of them, except on a target that is a vow's defense while she wears armor her style
-    does not list: there none do (``armor_fits_style``, #5967).
-    """
-    if COVENANT_LEVEL_TARGETS.get(target_name) not in VOW_DEFENSE_TARGETS or not roles:
-        return roles
-    from world.covenants.style_fit import armor_fits_style  # noqa: PLC0415
-
-    return roles if armor_fits_style(character) else []
-
-
 def covenant_role_bonus(
     sheet: object, target: ModifierTarget, level_override: int | None = None
 ) -> int:
@@ -1167,9 +1149,6 @@ def covenant_role_bonus(
     - Incompatible gear (a weapon or armor kind the style or vow does not cover, or no
       style): max(0, role_bonus - gear_stat) — only the role's
       surplus beyond what the gear already provides; never negative.
-    - A target that is the vow's defense, such as armor soak, counts nothing at all while she
-      wears armor the style does not list (``_vows_reaching``, #5967).
-    A vow the style does not list is not among the engaged roles at all.
 
     At low character levels an incompatible item may fully suppress the role bonus;
     at high levels role_bonus dominates and the incompatibility cost shrinks.
@@ -1196,9 +1175,7 @@ def covenant_role_bonus(
     # Character typeclass handlers. Skip the walk gracefully.
     if not hasattr(char, "covenant_roles") or not hasattr(char, "equipped_items"):
         return 0
-    engaged_roles = _vows_reaching(
-        char, char.covenant_roles.currently_engaged_primary_roles(), target.name
-    )
+    engaged_roles = char.covenant_roles.currently_engaged_primary_roles()
     if not engaged_roles:
         return 0
 
@@ -1273,9 +1250,7 @@ def covenant_role_base_total(sheet: object, target: ModifierTarget) -> int:
     char = sheet.character
     if not hasattr(char, "covenant_roles"):
         return 0
-    engaged_roles = _vows_reaching(
-        char, char.covenant_roles.currently_engaged_primary_roles(), target.name
-    )
+    engaged_roles = char.covenant_roles.currently_engaged_primary_roles()
     if not engaged_roles:
         return 0
     return sum(
@@ -1313,8 +1288,8 @@ def covenant_level_bonus(sheet: object, target: ModifierTarget) -> int:
     ``covenant_role_bonus`` (spec 2026-05-09 §3.6). No CharacterModifier rows are
     persisted. Most targets have no row → returns 0.
 
-    PRIMARY-only (#2641, conservative — flagged): the memberships below
-    leave secondaries out alongside the existing engagement gate. This
+    PRIMARY-only (#2641, conservative — flagged): the membership query below
+    filters ``is_secondary=False`` alongside the existing engagement gate. This
     bonus isn't one of the four vow-power layers proper (it keys on covenant
     LEVEL, not covenant ROLE), but it is chassis-shaped (a flat passive that
     stacks with gear/stat scaling), so it stays primary-only rather than open
@@ -1339,14 +1314,22 @@ def covenant_level_bonus(sheet: object, target: ModifierTarget) -> int:
     if not char.covenant_roles.currently_engaged_primary_roles():
         return 0
 
-    from world.covenants.models import CovenantLevelBonus  # noqa: PLC0415
+    from world.covenants.models import (  # noqa: PLC0415
+        CharacterCovenantRole,
+        CovenantLevelBonus,
+    )
 
     config = CovenantLevelBonus.objects.filter(modifier_target=target).first()
     if config is None:
         return 0
 
-    # A vow that does not list her style brings no covenant bonus either (#5967).
-    memberships = [m for m in char.covenant_roles.working_memberships if not m.is_secondary]
+    # Batched query — no per-membership round trips (no-queries-in-loops standard).
+    memberships = CharacterCovenantRole.objects.filter(
+        character_sheet=sheet,
+        engaged=True,
+        is_secondary=False,
+        left_at__isnull=True,
+    ).select_related("covenant")
     if config.size is not None:
         # A sized bonus is a share of a level at the covenant's level (#5424), worth less to
         # a holder above it. One on a combat target is a level term, not points.
@@ -1364,55 +1347,28 @@ def covenant_level_bonus(sheet: object, target: ModifierTarget) -> int:
     return sum(m.covenant.level * config.bonus_per_level for m in memberships)
 
 
-def _blended_levels(
-    row: CovenantRoleBonus,
-    share: Decimal,
-    points: int,
-    counted: Sequence[ItemInstance],
-    reach: StyleGearReach,
-) -> Decimal:
-    """``share`` averaged over what counts of it on each piece of the ``counted`` gear."""
-    if points > 0:
-        counted_points = sum(
-            _role_gear_share(row.covenant_role, points, item, row.modifier_target, reach)
-            for item in counted
-        )
-        return share * Decimal(counted_points) / Decimal(points * len(counted))
-    # A share too small to be a whole point still counts in gear the vow covers.
-    covered = sum(reach.allows(row.covenant_role, item.template.gear_archetype) for item in counted)
-    return share * Decimal(covered) / Decimal(len(counted))
-
-
 def covenant_role_level_terms(sheet: CharacterSheet, *, target: str) -> list[LevelTerm]:
     """The engaged vow's role bonuses on ``target`` as level terms (#5424).
 
     One term for each sized ``CovenantRoleBonus`` of an engaged PRIMARY role whose modifier
     target is a combat target (``COVENANT_LEVEL_TARGETS``) reaching ``target``. The bonus is a
-    share of a level at the holder's own level.
-
-    A target that is the vow's defense (``VOW_DEFENSE_TARGETS``) counts the whole share while
-    her style lists all the armor she wears, with no armor on too, and nothing otherwise
-    (#5967). An ``armor_soak`` bonus also needs a worn piece with soak.
-
-    Every other target is scaled by the gear blend: the average over the worn gear of what
-    ``covenant_role_bonus`` counts of the bonus on each piece (all of it on gear the vow and
-    style cover, only the surplus over the piece's own stat on gear they do not). Naked, a
-    character has no gear to blend and no such term. Empty for a character who is not engaged.
+    share of a level at the holder's own level, scaled by the existing gear blend: the average
+    over the worn gear of what ``covenant_role_bonus`` counts of the bonus on each piece (all
+    of it on gear the vow and style cover, only the surplus over the piece's own stat on
+    gear they do not). Naked, a character has no gear to blend and no term. Empty for a
+    character who is not engaged.
     """
     from world.covenants.models import CovenantRoleBonus  # noqa: PLC0415
     from world.covenants.style_fit import style_gear_reach  # noqa: PLC0415
-    from world.items.constants import ARMOR_SOAK_TARGET_NAME  # noqa: PLC0415
 
     char = sheet.character
     if not hasattr(char, "covenant_roles") or not hasattr(char, "equipped_items"):
         return []
+    engaged_roles = char.covenant_roles.currently_engaged_primary_roles()
+    if not engaged_roles:
+        return []
     names = [name for name, reaches in COVENANT_LEVEL_TARGETS.items() if reaches == target]
     if not names:
-        return []
-    engaged_roles = _vows_reaching(
-        char, char.covenant_roles.currently_engaged_primary_roles(), names[0]
-    )
-    if not engaged_roles:
         return []
     rows = list(
         CovenantRoleBonus.objects.filter(
@@ -1429,17 +1385,21 @@ def covenant_role_level_terms(sheet: CharacterSheet, *, target: str) -> list[Lev
     for row in rows:
         share = try_level_share(row.size, modifier_level=holder_level, holder_level=holder_level)
         counted = _role_bonus_gear(char.equipped_items, row.modifier_target)
-        defends = target in VOW_DEFENSE_TARGETS
-        needs_gear = not defends or row.modifier_target.name == ARMOR_SOAK_TARGET_NAME
-        if share is None or (needs_gear and not counted):
+        if share is None or not counted:
             continue
-        levels = (
-            share
-            if defends
-            else _blended_levels(
-                row, share, levels_to_points(share, holder_level=holder_level), counted, reach
+        points = levels_to_points(share, holder_level=holder_level)
+        if points > 0:
+            counted_points = sum(
+                _role_gear_share(row.covenant_role, points, item, row.modifier_target, reach)
+                for item in counted
             )
-        )
+            levels = share * Decimal(counted_points) / Decimal(points * len(counted))
+        else:
+            # A share too small to be a whole point still counts in gear the vow covers.
+            covered = sum(
+                reach.allows(row.covenant_role, item.template.gear_archetype) for item in counted
+            )
+            levels = share * Decimal(covered) / Decimal(len(counted))
         if levels:
             terms.append(
                 LevelTerm(
@@ -1459,7 +1419,10 @@ def covenant_level_level_terms(sheet: CharacterSheet, *, target: str) -> list[Le
     above its holder is worth more than its fraction and one below is worth less. Empty for a
     character who is not engaged.
     """
-    from world.covenants.models import CovenantLevelBonus  # noqa: PLC0415
+    from world.covenants.models import (  # noqa: PLC0415
+        CharacterCovenantRole,
+        CovenantLevelBonus,
+    )
 
     char = sheet.character
     if not hasattr(char, "covenant_roles"):
@@ -1476,7 +1439,11 @@ def covenant_level_level_terms(sheet: CharacterSheet, *, target: str) -> list[Le
     )
     if not bonuses:
         return []
-    memberships = [m for m in char.covenant_roles.working_memberships if not m.is_secondary]
+    memberships = list(
+        CharacterCovenantRole.objects.filter(
+            character_sheet=sheet, engaged=True, is_secondary=False, left_at__isnull=True
+        ).select_related("covenant")
+    )
     holder_level = holder_level_of(sheet)
     terms: list[LevelTerm] = []
     for bonus in bonuses:
@@ -1557,9 +1524,7 @@ def vow_stat_scaling_bonus(sheet: object, target: ModifierTarget) -> int:
     char = sheet.character
     if not hasattr(char, "covenant_roles"):
         return 0
-    engaged_roles = _vows_reaching(
-        char, char.covenant_roles.currently_engaged_primary_roles(), target.name
-    )
+    engaged_roles = char.covenant_roles.currently_engaged_primary_roles()
     if not engaged_roles:
         return 0
 

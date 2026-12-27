@@ -306,12 +306,6 @@ ARMOR_ARCHETYPES = frozenset(
     }
 )
 
-# The melee kinds light enough that a weapon of the kind may also be marked as throwable.
-THROWABLE_ARCHETYPES: tuple[GearArchetype, ...] = (
-    GearArchetype.MELEE_SMALL,
-    GearArchetype.MELEE_ONE_HAND,
-)
-
 # Item template families (#5041): each family has its own admin authoring page that
 # offers only these gear archetypes, in declaration order. Shield counts as both weapon
 # and armor, so it is a family of its own; Other stays on the all-kinds page only.

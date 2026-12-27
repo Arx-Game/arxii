@@ -21,35 +21,6 @@ class Migration(migrations.Migration):
             model_name="itemtemplate",
             name="items_item_level_requires_weapon_or_armor_archetype",
         ),
-        migrations.AddField(
-            model_name="combatstyle",
-            name="taught_by_all",
-            field=models.BooleanField(
-                default=False,
-                help_text="Every Tradition teaches this style, one added later included (#5961). Untick it to choose the Traditions below.",
-                verbose_name="Taught by every Tradition",
-            ),
-        ),
-        migrations.AddField(
-            model_name="combatstyle",
-            name="works_with_all_vows",
-            field=models.BooleanField(
-                default=False,
-                help_text="Every vow suits this style, one added later included (#5961). Untick it to choose the vows below.",
-                verbose_name="Works with every vow",
-            ),
-        ),
-        migrations.AlterField(
-            model_name="combatstyle",
-            name="compatible_roles",
-            field=models.ManyToManyField(
-                blank=True,
-                help_text="The vows this style can be used with. A vow not listed gives a character with this style nothing at all, and the style's skill stops counting while that vow is active. Not read while 'Works with every vow' is ticked.",
-                related_name="combat_styles",
-                to="arxii.covenantrole",
-                verbose_name="Works with vows",
-            ),
-        ),
         migrations.AddConstraint(
             model_name="itemtemplate",
             constraint=models.CheckConstraint(
@@ -105,11 +76,11 @@ class Migration(migrations.Migration):
             constraint=models.CheckConstraint(
                 condition=models.Q(
                     ("can_be_thrown", False),
-                    ("gear_archetype__in", ("melee_small", "melee_one_hand")),
+                    ("gear_archetype__in", ["melee_small", "melee_one_hand"]),
                     _connector="OR",
                 ),
                 name="items_thrown_requires_one_handed_melee",
-                violation_error_message="Only small and one-handed melee weapons can also be thrown.",
+                violation_error_message="Only one-handed melee weapons can also be thrown.",
             ),
         ),
     ]

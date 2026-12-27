@@ -308,15 +308,15 @@ class CombatStyleArmorShareTests(TestCase):
 
     def test_a_style_that_does_not_list_the_vow_leaves_the_armor_incompatible(self) -> None:
         """The style fights with light armor but lists no vow the character holds: the
-        armor is incompatible, and the vow gives no resonant soak at all (#5967).
+        armor is incompatible, so it competes with the resonant pool instead of adding.
 
-        Light armor 3 -> 3 (share 10); resonant = 0. soak = max(3, 0) = 3.
-        damage 20 -> 17 (a listed vow would give 3 + 4 = 7 -> 13).
+        Light armor 3 -> 3 (share 10); resonant = 2 * 2 = 4. soak = max(3, 4) = 4.
+        damage 20 -> 16 (the armor adding to resonant would give 7 -> 13).
         """
         char, sheet, _ = self._covenant_char(level=2, bonus_per_level=2, db_key="NoVowChar")
         give_combat_style(sheet, kinds=[GearArchetype.LIGHT_ARMOR])
         self._equip(char, GearArchetype.LIGHT_ARMOR, 3, "NoVowArmor")
-        self.assertEqual(20 - equipped_armor_soak(char), 17)
+        self.assertEqual(20 - equipped_armor_soak(char), 16)
 
     def test_durability_attribution_unchanged_with_style_share(self) -> None:
         """A compatible piece still wears when a style scales its soak down (#2533).

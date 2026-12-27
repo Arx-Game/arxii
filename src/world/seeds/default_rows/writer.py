@@ -180,11 +180,6 @@ class _Press:
         self.done.refused.append(RefusedRow(spec.group, spec.label, reason))
 
     def _create(self, spec: RowSpec) -> bool:
-        found = self.held.find_listed(spec)
-        if found is not None:
-            # A blank this press filled is what the row is found by, a Gift's substance say.
-            self.held.note_done(spec, found)
-            return True
         targets = self._resolve(spec.relations)
         copied = self._copied(spec.copies)
         if targets is None or copied is None or self._resolve(spec.needs) is None:

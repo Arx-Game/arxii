@@ -5,9 +5,6 @@ fifteen effects make 240 techniques (owner rulings, 2026-12-26 and 2026-12-27). 
 between Gifts is the damage type and the name. Staff write the names, the text and each
 Gift's own variations over them.
 
-The page that removes the old techniques (``world.seeds.starter_techniques``) waits until
-every one of these rows is there.
-
 Every row is found by what this list first called it, so a technique staff renamed is still
 the listed one, and one they deleted stays deleted.
 """
@@ -740,7 +737,7 @@ def _shared_rows() -> list[DefaultSpec]:
 
 def starter_technique_rows(facts: Facts) -> list[DefaultSpec]:
     """Every row, in the order a press makes them. A technique shows what the database calls
-    its Gift; a Gift it lacks takes the name ``first_rows.mancy_gifts`` makes it with."""
+    its Gift; a Gift it lacks takes the name ``first_rows`` makes it with."""
     return [
         *_shared_rows(),
         *_conditions(),

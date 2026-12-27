@@ -336,7 +336,7 @@ thing's toughness.
 
 ### Thrown and enchanted Strikes
 
-A small or one-handed melee weapon marked `can_be_thrown` is offered twice: held and thrown. A thrown
+A one-handed melee weapon marked `can_be_thrown` is offered twice: held and thrown. A thrown
 Strike uses the Thrown Attack check, the thrown stat, ranged reach and the wind penalty, and
 deals only the "Strike: thrown damage" share of the weapon's part.
 

@@ -53,9 +53,8 @@ if TYPE_CHECKING:
     from world.scenes.models import Scene
 
 #: The modifier target names whose covenant bonuses are level terms, and the combat target each
-#: reaches. ``weapon_damage`` is the gear stat the vow's gear blend reads, so a bonus authored
-#: there shrinks with a weapon the vow does not cover. One that reaches a target of
-#: ``VOW_DEFENSE_TARGETS`` counts whole or not at all.
+#: reaches. ``weapon_damage`` and ``armor_soak`` are the gear stats the vow's gear blend reads, so
+#: a bonus authored there shrinks in gear the vow does not cover; the others have no gear stat.
 #: A sized covenant bonus on any other target stays a points modifier on that target.
 COVENANT_LEVEL_TARGETS: dict[str, str] = {
     "weapon_damage": LevelTarget.DAMAGE,
@@ -67,12 +66,6 @@ COVENANT_LEVEL_TARGETS: dict[str, str] = {
     "healing": LevelTarget.HEALING,
     "barrier": LevelTarget.BARRIER,
 }
-
-#: The combat targets that are a vow's defense. They count only while her style lists
-#: the armor she wears (``world.covenants.style_fit.armor_fits_style``, #5967).
-VOW_DEFENSE_TARGETS: frozenset[str] = frozenset(
-    {LevelTarget.DEFENSE, LevelTarget.TOUGHNESS, LevelTarget.BARRIER}
-)
 
 #: The combat targets a committed pull's levels reach (see the module note).
 PULL_LEVEL_TARGETS: frozenset[str] = frozenset(

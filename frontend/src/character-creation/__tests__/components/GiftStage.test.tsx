@@ -513,15 +513,6 @@ describe('GiftStage (folio)', () => {
       expect(steps[5]).toHaveTextContent('Choose a style first');
     });
 
-    it('says a style with no weapon kind attacks with magic (#5961)', () => {
-      combatStyles = [{ ...dance, hit_stat_name: null, weapon_kinds: [] }];
-      renderWithCharacterCreationProviders(
-        <GiftStage draft={styledDraft(null)} onRegisterBeforeLeave={vi.fn()} />
-      );
-      const list = screen.getByRole('list', { name: 'Fighting styles' });
-      expect(list).toHaveTextContent(/attacks\s*magic/i);
-    });
-
     it('saves the chosen style', async () => {
       combatStyles = [dance, mask];
       renderWithCharacterCreationProviders(

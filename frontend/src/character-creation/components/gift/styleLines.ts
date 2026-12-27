@@ -19,15 +19,12 @@ function capitalized(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-/**
- * "one-handed melee, thrown (hits with Agility)". A style that lists no weapon kind fights
- * with magic alone, so it reads "magic".
- */
-export function attacksLine(style: StyleProfileFields): string {
+/** "one-handed melee, thrown (hits with Agility)", or undefined with nothing to say. */
+export function attacksLine(style: StyleProfileFields): string | undefined {
   const weapons = lower(style.weapon_kinds).join(', ');
-  if (!weapons) return 'magic';
-  const hits = style.hit_stat_name ? ` (hits with ${capitalized(style.hit_stat_name)})` : '';
-  return `${weapons}${hits}`;
+  const hits = style.hit_stat_name ? `hits with ${capitalized(style.hit_stat_name)}` : '';
+  if (weapons && hits) return `${weapons} (${hits})`;
+  return weapons || hits || undefined;
 }
 
 /** "evasion (light armor or robe, 3 of 10 counts)" ("all of it counts" at 10). */

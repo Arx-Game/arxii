@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
+    CombatStyleFactory,
     CovenantFactory,
     CovenantRoleFactory,
 )
+from world.covenants.models import CharacterCovenantRole
+from world.covenants.services import set_engaged_membership, settle_vows
 from world.scenes.factories import SceneFactory
 
 
@@ -68,6 +71,29 @@ class EngagementPrerequisiteBranchesTests(TestCase):
         from world.covenants.handlers import can_engage_membership
 
         self.assertTrue(can_engage_membership(self.mem_a_battle))
+
+    @tag("regression")
+    def test_a_vow_her_style_does_not_list_never_lights(self) -> None:
+        """Regression for #5967. With a style the vow does not list she gets "no bonuses at
+        *all*" (owner, 2026-12-27), so the vow stays dark, and a lit one goes dark when she
+        next changes rooms. With no style, or once the style lists it, it lights."""
+        from world.covenants.handlers import STYLE_REFUSAL, can_engage_membership, engage_refusal
+
+        vow = self.mem_a_battle
+        set_engaged_membership(membership=vow)
+        style = CombatStyleFactory()
+        self.sheet_a.combat_style = style
+        self.sheet_a.save(update_fields=["combat_style"])
+
+        self.assertEqual(engage_refusal(vow), STYLE_REFUSAL)
+        self.sheet_a.character.location = _make_room("Yard")
+        settle_vows(self.sheet_a.character, None)
+        self.assertFalse(CharacterCovenantRole.objects.get(pk=vow.pk).engaged)
+        self.assertEqual(self.sheet_a.character.covenant_roles.currently_engaged_roles(), [])
+
+        style.compatible_roles.add(self.role_battle)
+        self.assertTrue(can_engage_membership(vow))
+        self.assertIsNone(engage_refusal(vow))
 
     def test_no_location_returns_false(self) -> None:
         """Character has no location: returns False."""

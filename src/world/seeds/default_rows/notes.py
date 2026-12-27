@@ -146,7 +146,8 @@ GROUP_NOTES: dict[str, str] = {
     "Fighting styles": (
         "Eleven fighting styles that every Tradition teaches. New characters can pick them in "
         "creation at once. A vow gives nothing at all to a character whose style does not list "
-        "it. Which vows each style starts with is a suggestion, so check the ticks."
+        "it. Which vows each style starts with is a suggestion, so check the ticks. A tick you "
+        "take off stays off, and a Tradition or vow added later is ticked by the next press."
     ),
     "Vow bonuses": (
         "Eight vows get their strength in defense and offense, and the Lifeward in healing. It "

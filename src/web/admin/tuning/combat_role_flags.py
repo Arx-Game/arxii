@@ -207,7 +207,7 @@ def _probe_combat_style_unused() -> ProbeResult:
             taught=Exists(through_taught.objects.filter(combatstyle_id=OuterRef("pk"))),
             with_vow=Exists(through_vows.objects.filter(combatstyle_id=OuterRef("pk"))),
         )
-        .filter(Q(taught=False, taught_by_all=False) | Q(with_vow=False, works_with_all_vows=False))
+        .filter(Q(taught=False) | Q(with_vow=False))
         .order_by("name")
     )
     rows: list[FlaggedRow] = []
@@ -215,8 +215,8 @@ def _probe_combat_style_unused() -> ProbeResult:
         gaps = [
             gap
             for gap, missing in (
-                ("taught by no Tradition", not (style.taught or style.taught_by_all)),
-                ("works with no vow", not (style.with_vow or style.works_with_all_vows)),
+                ("taught by no Tradition", not style.taught),
+                ("works with no vow", not style.with_vow),
             )
             if missing
         ]

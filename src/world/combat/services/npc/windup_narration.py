@@ -14,7 +14,6 @@ from world.combat.constants import (
     ParticipantStatus,
 )
 from world.combat.models import CombatEncounter, CombatParticipant, PendingOpponentAttack
-from world.covenants.style_fit import vow_allows_style
 from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
@@ -45,7 +44,7 @@ def _find_windup_caller(encounter: CombatEncounter) -> CombatParticipant | None:
         return None
 
     sheet_ids = [p.character_sheet_id for p in participants]
-    flagged = (
+    flagged_sheet_ids = set(
         CharacterCovenantRole.objects.filter(
             character_sheet_id__in=sheet_ids,
             engaged=True,
@@ -55,14 +54,8 @@ def _find_windup_caller(encounter: CombatEncounter) -> CombatParticipant | None:
             Q(covenant_role__calls_out_windups=True)
             | Q(covenant_role__parent_role__calls_out_windups=True)
         )
-        .select_related("covenant_role", "character_sheet__combat_style")
+        .values_list("character_sheet_id", flat=True)
     )
-    # A vow that does not list its holder's fighting style gives them nothing (#5967).
-    flagged_sheet_ids = {
-        row.character_sheet_id
-        for row in flagged
-        if vow_allows_style(row.character_sheet.combat_style, row.covenant_role)
-    }
     for participant in participants:
         if participant.character_sheet_id in flagged_sheet_ids:
             return participant

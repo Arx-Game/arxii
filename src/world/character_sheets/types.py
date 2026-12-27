@@ -782,9 +782,8 @@ class CombatStyleSection(TypedDict):
     ``GearKindLabel`` rows (``world.covenants.style_profile``). ``skill_name`` is the
     style's own skill, blank when it has none; ``skill_value`` is the character's value in
     it, 0 when untrained. ``tradition_name`` is the character's active Tradition when it
-    teaches the style, else the first Tradition listed on it, None when there is neither;
-    ``vows`` are the names of the style's ``compatible_roles`` in name order, or the one entry
-    "Every vow" when it is ticked ``works_with_all_vows`` (the sheet, unlike
+    teaches the style, else the first Tradition that does, None when none does; ``vows``
+    are the names of the style's ``compatible_roles`` in name order (the sheet, unlike
     character creation, shows them, as the approved demo's screen 6 does).
     """
 

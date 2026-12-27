@@ -14,7 +14,7 @@ from world.checks.models import CheckType
 from world.classes.models import Path
 from world.conditions.models import DamageType
 from world.covenants.models import CovenantRole
-from world.magic.models import Gift, PathGiftGrant, Resonance
+from world.magic.models import Gift, PathGiftGrant, Resonance, Tradition
 from world.npc_services.constants import OfferKind
 from world.npc_services.models import NPCServiceOffer, TrainOfferDetails
 from world.npc_services.seeds import ACADEMY_GENERALIST_TRAINER_ROLE_NAME
@@ -72,6 +72,8 @@ class Facts:
     moon_check: int | None = None
     #: Every vow that is not a sub-role: a sub-role counts by the vow it is under.
     vows: tuple[VowFact, ...] = ()
+    #: Every Tradition in play. A press after one is added lists it too.
+    traditions: tuple[NamedRow, ...] = ()
     #: What the database calls the Gift of each substance.
     gift_names: Mapping[str, str] = field(default_factory=dict)
 
@@ -128,6 +130,12 @@ def read_facts() -> Facts:
             for row in CovenantRole.objects.filter(parent_role=None)
             .order_by("name", "pk")
             .values_list("pk", "name", "slug")
+        ),
+        traditions=tuple(
+            NamedRow(*row)
+            for row in Tradition.objects.filter(is_active=True)
+            .order_by("name", "pk")
+            .values_list("pk", "name")
         ),
         # Where two Gifts share a substance the first one made is the one the list finds.
         gift_names=dict(

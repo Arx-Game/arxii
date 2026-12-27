@@ -2290,12 +2290,8 @@ def _natural_weapons(plan: _Plan) -> list[NaturalWeaponEntry]:
 def _combat_style(plan: _Plan) -> CombatStyleSection | None:
     """Mirrors ``_build_combat_style`` for the style ``_finalize_combat_style`` sets."""
     from world.covenants.models import CombatStyleGear  # noqa: PLC0415
-    from world.covenants.style_profile import (  # noqa: PLC0415
-        armor_kinds,
-        teaching_tradition_name,
-        vow_names,
-        weapon_kinds,
-    )
+    from world.covenants.style_profile import armor_kinds, weapon_kinds  # noqa: PLC0415
+    from world.magic.models import Tradition  # noqa: PLC0415
 
     style = plan.draft.selected_combat_style
     if style is None:
@@ -2305,6 +2301,12 @@ def _combat_style(plan: _Plan) -> CombatStyleSection | None:
     )
     skill = style.skill
     skill_value = _skill_allocation(plan).get(skill.pk, 0) if skill is not None else 0
+    traditions = list(Tradition.objects.filter(combat_styles=style).order_by("sort_order", "name"))
+    own = plan.draft.selected_tradition
+    tradition = next(
+        (t.name for t in traditions if own is not None and t.pk == own.pk),
+        traditions[0].name if traditions else None,
+    )
     return CombatStyleSection(
         id=style.pk,
         name=style.name,
@@ -2317,6 +2319,6 @@ def _combat_style(plan: _Plan) -> CombatStyleSection | None:
         armor_kinds=armor_kinds(held),
         skill_name=skill.name if skill is not None else "",
         skill_value=skill_value,
-        tradition_name=teaching_tradition_name(style, plan.draft.selected_tradition),
-        vows=vow_names(style),
+        tradition_name=tradition,
+        vows=list(style.compatible_roles.order_by("name").values_list("name", flat=True)),
     )

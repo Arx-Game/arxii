@@ -18,7 +18,6 @@
 
 {% block content %}
 <div id="content-main">
-    <p>Nothing here deletes a row. To clear old ones afterwards, use <a href="{% url 'admin_fighting_styles' %}">Remove the old fighting styles</a> and <a href="{% url 'admin_starter_techniques' %}">Remove the old techniques</a>.</p>
     {% if missing %}
     <form method="post">
         {% csrf_token %}
