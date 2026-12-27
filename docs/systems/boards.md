@@ -51,7 +51,7 @@ call it (mirrors `world.covenants`) - every mutator raises a typed
 | Board kind | Post | Remove own | Remove another's |
 |---|---|---|---|
 | LOCATION | present in the board's room | present in the board's room | staff only |
-| ORG | active membership with `can_post_to_board` | active membership (no presence check) | `can_moderate_board` rank, or staff |
+| ORG | active membership with `can_post_to_board` | the author (no presence check) | `can_moderate_board` rank, or staff |
 
 Editing your own post (`edit_board_post`) is author-only on both board
 kinds - presence is **not** required to edit, only to post or remove-own on

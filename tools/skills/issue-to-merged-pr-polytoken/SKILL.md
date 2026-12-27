@@ -280,10 +280,11 @@ collaborative PRD or explicit lightweight non-applicability and selected/skipped
 reviewer dispositions. `open-pr.sh` rejects missing or placeholder values.
 
 **Keep docs in tandem.** Before opening the PR, update the docs your change
-affects *in the same PR* — system doc + `docs/systems/INDEX.md`,
-`docs/systems/MODEL_MAP.md` (regen after model/signature changes), the relevant
-`docs/architecture/*.md` and its diagrams, and the roadmap. A code change that
-leaves its docs stale is incomplete.
+affects *in the same PR* — system doc, `docs/systems/MODEL_MAP.md` (regen after
+model/signature changes), the relevant `docs/architecture/*.md` and its
+diagrams, and the roadmap. Edit `docs/systems/INDEX.md` only when a system or one
+of its main entry points is added, renamed or removed. A code change that leaves
+its docs stale is incomplete.
 
 **Prove it for real before the PR (`tools/skills/real-testing/`).** Unit tests
 alone are not proof that a change works (ADR-4246). Run the `real-testing` pass

@@ -8484,8 +8484,8 @@ execute_flow("cast_power", context={
   (Personal + Covenant) carry seeded `RitualComponentRequirement` rows (a touchstone tied to the
   founding Resonance + three generic reagents; see "Touchstones + reagents" above).
   `sanctum_install` validates/consumes them via `resolve_and_consume_ritual_components` before
-  calling `perform_sanctification`. `CmdSanctum`'s `install` subverb auto-gathers everything the
-  caller is carrying (`_gather_components`, mirrors `CmdRitual`); the web `install` endpoint takes
+  calling `perform_sanctification`. Telnet `sanctum install` runs `SanctumInstallHereAction`, which
+  offers everything the caller is carrying; the web `install` endpoint takes
   an explicit `components` list of the caller's own `ItemInstance` pks
   (`SanctifyActionSerializer.components`).
 - **Currency has no cap** - `CharacterResonance.balance` grows freely; the strategic tension is over allocation, not over a ceiling.
