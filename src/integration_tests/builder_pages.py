@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 from django.contrib.auth import get_user_model
 from django.templatetags.static import static
 from django.utils.html import strip_tags
+from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase, form_fields, new_row_fields
@@ -62,6 +63,11 @@ class StaffPage:
         self.html = html
         self.text = page_text(html)
         self.form_id = form_id
+
+    @property
+    def has_form(self) -> bool:
+        """Whether this page draws the builder's form."""
+        return self.form_id is None or f'id="{self.form_id}"' in self.html
 
     @property
     def fields(self) -> dict[str, list[str]]:
@@ -105,6 +111,11 @@ class StaffPage:
                 return found.group(1)
         msg = f"no {prefix!r} row on the page has {field} = {value!r}"
         raise AssertionError(msg)
+
+
+def _filled(page: StaffPage) -> dict[str, list[str]]:
+    """What the page's form holds, without the token every request draws anew."""
+    return {name: value for name, value in page.fields.items() if name != "csrfmiddlewaretoken"}
 
 
 class BuilderPageCase(JourneyCase):
@@ -154,11 +165,23 @@ class BuilderPageCase(JourneyCase):
         return self.client.post(page.url, {**page.fields, **pressed})
 
     def save(self, page: StaffPage, **pressed: str) -> StaffPage:
-        """Save, and return the page the save lands on."""
+        """Save, and return the page the save lands on.
+
+        The form writes the posted values onto the one shared copy of a row before they are
+        stored, and that copy outlives the request. A page can therefore show a value the
+        database never got. So the page is read twice: as the save left it, and again with
+        every shared copy dropped, and both must show the same form. What a journey reads
+        after a save also comes from the database. A plain Save may land on Django's own
+        change page, which has no builder form to compare.
+        """
         response = self.submit(page, **pressed)
         if response.status_code != 302:
             self.fail(f"the save was refused: {page_text(response.content.decode())}")
-        return self.open(response.url)
+        saved = self.open(response.url)
+        flush_cache()
+        if saved.has_form:
+            self.assertEqual(self._shown(response.url), _filled(saved))
+        return saved
 
     def refuse(self, page: StaffPage, **pressed: str) -> StaffPage:
         """Save a form the page must turn down, and return the page it shows again."""
@@ -183,9 +206,7 @@ class BuilderPageCase(JourneyCase):
         self.assertEqual(self._shown(page.url), shown)
 
     def _shown(self, url: str) -> dict[str, list[str]]:
-        fields = dict(self.open(url).fields)
-        del fields["csrfmiddlewaretoken"]
-        return fields
+        return _filled(self.open(url))
 
     def stored(self, models: Iterable[type[Model]]) -> dict[str, list[dict[str, Any]]]:
         """Every row the database holds for ``models``, without the credit columns."""

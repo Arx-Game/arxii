@@ -68,7 +68,8 @@ if TYPE_CHECKING:
 
     from world.magic.models import Technique
 
-BLEND = {"sword_weight": "0.2", "shield_weight": "0.3", "crown_weight": "0.5"}
+# Three places, as the column stores them, so the page reads the same before and after a reload.
+BLEND = {"sword_weight": "0.200", "shield_weight": "0.300", "crown_weight": "0.500"}
 
 
 class VowPage(ReviewedPageRules, BuilderPageCase):
