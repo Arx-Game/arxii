@@ -48,7 +48,8 @@ compared the diff with an issue and a PR body that the same agent had written.
 Do this pass first. Group every changed file by what it is for, with a file count
 and at most ten files to a group, so that nothing hides in a large one. Trace each
 group to words in the ask. A group is **asked**, **needed** (name what the ask loses
-without it), or **not asked**. Convenience, completeness, "while I was
+without it, or quote the repo rule, permission check or data safeguard that requires
+it), or **not asked**. Convenience, completeness, "while I was
 there" and a later case nobody raised are all "not asked". A diff over 50 files needs
 cuts that bring it under, or the words in the ask that make it impossible. Never
 propose splitting it into more PRs (ADR-5804). Then check these by name:
@@ -60,13 +61,14 @@ propose splitting it into more PRs (ADR-5804). Then check these by name:
    If it cannot, say what breaks. Judge each operation in a migration separately.
 2. **New page, endpoint, control or button.** Name the admin page, button or screen
    that already does it, and what the person would lose by using that one.
-3. **The same check added at several call sites.** Read `git diff --numstat` for the
-   files with only a few changed lines: they are usually these. Follow the value they
+3. **The same check added at several call sites.** Run the diff from step 2 of
+   "What to read" with `--numstat` and read the files with only a few changed lines:
+   they are usually these. Follow the value they
    check back to where it is first decided, name the one place where the check could be
    made once, and count the files that then drop out.
 4. **Refactors, renames and tests** for behavior the ask did not change.
-5. **Docs.** Needed only where the diff made an existing sentence false, or for a
-   decision that is hard to reverse. Name each doc file that is neither.
+5. **Docs.** Needed where `CLAUDE.md` "Docs Are Directives" calls for them. Name each
+   doc file that section does not call for.
 
 Cutting something that was asked for is never a finding. A cut that costs the
 requester something real goes under Questions, with the file count for each choice.
