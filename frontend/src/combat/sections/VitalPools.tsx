@@ -75,7 +75,8 @@ export function VitalPools({
 
   // Health derived from the viewer's own participant row (exact sheet match).
   const viewerParticipant = findOwnParticipant(encounter.participants, characterSheetId);
-  const shown = viewerParticipant && shownHealth(viewerParticipant, encounter.opponents);
+  const shown =
+    viewerParticipant && shownHealth(viewerParticipant, encounter.opponents, viewerParticipant.id);
   const health = shown?.health ?? null;
   const maxHealth = shown?.max_health ?? null;
   const healthPct =

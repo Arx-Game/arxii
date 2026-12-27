@@ -735,7 +735,7 @@ export function CombatantsList({
               {participants.map((p) => (
                 <ParticipantRow
                   key={p.id}
-                  participant={{ ...p, ...shownHealth(p, opponents) }}
+                  participant={{ ...p, ...shownHealth(p, opponents, viewerParticipantId) }}
                   encounterId={encounter.id}
                   characterId={characterId}
                   isViewer={p.id === viewerParticipantId}
@@ -749,9 +749,7 @@ export function CombatantsList({
 
           {/* NPC section: those who fight for the players, then those who fight them */}
           {(['ally', 'enemy'] as const).map((side) => {
-            const rows = opponents.filter(
-              (o) => sideOfOpponent(o, opponents, participants) === side
-            );
+            const rows = opponents.filter((o) => sideOfOpponent(o, opponents) === side);
             if (rows.length === 0) return null;
             return (
               <div key={side} className="space-y-1">

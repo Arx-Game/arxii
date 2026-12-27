@@ -122,4 +122,44 @@ describe('fight panel sides and health', () => {
     });
     expect(screen.getByTestId('vital-health-bar')).toHaveTextContent(shown);
   });
+
+  // Regression for #5991. The server stops sending the face on a body after a change of face.
+  it('still knows the body of a struck viewer who has changed face', () => {
+    const fight = makeEncounter({
+      participants: [
+        makeParticipant({
+          id: 5,
+          character_sheet_id: 10,
+          persona_id: 91,
+          health: 40,
+          max_health: 50,
+        }),
+      ],
+      opponents: [
+        makeOpponent({ id: 11, persona_id: null, health: 8, max_health: 50, is_viewer: true }),
+      ],
+    });
+    render(<VitalPools encounter={fight} characterId={10} characterSheetId={10} />, {
+      wrapper: Wrapper,
+    });
+    expect(screen.getByTestId('vital-health-bar')).toHaveTextContent('8 / 50');
+  });
+
+  // Regression for #5991. A cast at one player says nothing about the companion of another.
+  it('leaves the companion of a third player under Allies after a cast at a friend', () => {
+    const fight = makeEncounter({
+      participants: [
+        makeParticipant({ id: 5, character_sheet_id: 10, character_name: 'Aerande' }),
+        makeParticipant({ id: 6, character_sheet_id: null, persona_id: 90 }),
+      ],
+      opponents: [
+        makeOpponent({ id: 11, name: 'Brute' }),
+        makeOpponent({ id: 12, name: 'Tobias', persona_id: 90 }),
+        makeOpponent({ id: 13, name: 'Ash', allegiance: 'ally' }),
+      ],
+    });
+    render(<CombatantsList encounter={fight} characterId={10} />, { wrapper: Wrapper });
+    const allies = screen.getByText('Allies', { selector: 'p' }).parentElement as HTMLElement;
+    expect(within(allies).getByText('Ash')).toBeInTheDocument();
+  });
 });

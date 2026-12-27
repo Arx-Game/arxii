@@ -11,11 +11,13 @@ import type { Opponent, Participant } from './types';
 export type Side = 'ally' | 'enemy';
 
 /**
- * Whether an opponent row is this participant's body. A duel names the participant. A cast
- * does not, so its body is known by the face the server shows on both rows.
+ * Whether an opponent row is this participant's body. The server marks the viewer's own. A
+ * duel names the participant. A cast does not, so the body of anybody else is known by the
+ * face the server shows on both rows.
  */
-function isBodyOf(opponent: Opponent, participant: Participant): boolean {
+function isBodyOf(opponent: Opponent, participant: Participant, viewerId: number | null): boolean {
   if (opponent.status === 'removed') return false;
+  if (opponent.is_viewer) return participant.id === viewerId;
   return (
     opponent.mirrors_participant_id === participant.id ||
     (participant.persona_id != null && opponent.persona_id === participant.persona_id)
@@ -25,23 +27,20 @@ function isBodyOf(opponent: Opponent, participant: Participant): boolean {
 /** The participant this opponent row is the body of, if it is one. */
 export function fighterOf(
   opponent: Opponent,
-  participants: Participant[]
+  participants: Participant[],
+  viewerId: number | null
 ): Participant | undefined {
-  return participants.find((p) => isBodyOf(opponent, p));
+  return participants.find((p) => isBodyOf(opponent, p, viewerId));
 }
 
 /**
- * A companion or a summon is stored as an ally, whoever it belongs to. Where players fight each
- * other, only the viewer's own is on the viewer's side.
+ * A companion or a summon is stored as an ally, whoever it belongs to. In a duel only the
+ * viewer's own is on the viewer's side.
  */
-export function sideOfOpponent(
-  opponent: Opponent,
-  opponents: Opponent[],
-  participants: Participant[]
-): Side {
+export function sideOfOpponent(opponent: Opponent, opponents: Opponent[]): Side {
   if (opponent.allegiance !== 'ally') return 'enemy';
-  const playersFight = opponents.some((o) => fighterOf(o, participants));
-  return opponent.belongs_to_viewer || !playersFight ? 'ally' : 'enemy';
+  const isDuel = opponents.some((o) => o.mirrors_participant_id != null);
+  return opponent.belongs_to_viewer || !isDuel ? 'ally' : 'enemy';
 }
 
 /** The colour on the map: a player with a body is an enemy, unless that player is the viewer. */
@@ -51,7 +50,7 @@ export function sideOfParticipant(
   viewerId: number | null
 ): Side {
   if (participant.id === viewerId) return 'ally';
-  return opponents.some((o) => isBodyOf(o, participant)) ? 'enemy' : 'ally';
+  return opponents.some((o) => isBodyOf(o, participant, viewerId)) ? 'enemy' : 'ally';
 }
 
 /**
@@ -86,8 +85,12 @@ function share({ health, max_health }: Pool): number | null {
  * the character's own. A player a cast struck can be beaten through either one, so the panel
  * shows the one with less left.
  */
-export function shownHealth(participant: Participant, opponents: Opponent[]): Pool {
-  const body = opponents.find((o) => isBodyOf(o, participant));
+export function shownHealth(
+  participant: Participant,
+  opponents: Opponent[],
+  viewerId: number | null
+): Pool {
+  const body = opponents.find((o) => isBodyOf(o, participant, viewerId));
   const own = share(participant);
   const onBody = body ? share(body) : null;
   const lowerOnBody = own === null || (onBody !== null && onBody < own);

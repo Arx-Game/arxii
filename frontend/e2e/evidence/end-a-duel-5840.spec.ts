@@ -180,23 +180,28 @@ function duel(here: Here) {
   };
 }
 
-/** Not a duel: a cast at `struck` began this fight, and they joined it. A brute is in it too. */
-function fightACastBegan(struck: 'Wynn' | 'Tobias', healthOnTheBody: number) {
+/**
+ * Not a duel: a cast at `struck` began this fight, and they joined it. A brute is in it too.
+ * After a change of face the server sends no face for the body any more.
+ */
+function fightACastBegan(struck: 'Wynn' | 'Tobias', healthOnTheBody: number, newFace = false) {
   const face = struck === 'Wynn' ? 89 : 90;
+  const here = newFace ? { current_position: CENTER } : {};
   return {
-    ...duel({ other_duelist_away: false }),
+    ...duel({ other_duelist_away: false, onTheMap: newFace }),
     encounter_type: 'open_encounter',
     participants: [
-      { ...duelist(501, CHARACTER.character_id, 'Wynn'), persona_id: 89 },
-      { ...duelist(502, null, 'Tobias'), persona_id: 90 },
+      { ...duelist(501, CHARACTER.character_id, 'Wynn'), persona_id: 89, ...here },
+      { ...duelist(502, null, 'Tobias'), persona_id: 90, ...here },
     ],
     opponents: [
       {
         ...body(601, null, struck, healthOnTheBody),
-        persona_id: face,
+        persona_id: newFace ? null : face,
         is_viewer: struck === 'Wynn',
+        ...here,
       },
-      body(605, null, 'Brute', 50),
+      { ...body(605, null, 'Brute', 50), ...here },
     ],
   };
 }
@@ -419,6 +424,10 @@ test('a player whom a cast struck can be aimed at, guarded and healed', async ({
   await expect(targets.getByRole('button', { name: 'Tobias' })).toHaveCount(2);
   await targets.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('struck-as-a-target.png') });
+  // Nobody struck Wynn herself, so her bar reads her own health.
+  await expect(page.getByTestId('vital-health-bar')).toContainText('40 / 50');
+  await page.getByTestId('vital-health-bar').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('not-struck-herself.png') });
   await offers(
     page,
     'guard-ally-select',
@@ -438,5 +447,25 @@ for (const [onTheBody, shown] of [
     await expect(page.getByTestId('vital-health-bar')).toContainText(shown);
     await page.getByTestId('vital-health-bar').scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`struck-${onTheBody}.png`) });
+  });
+}
+
+// The server ties an old face to a new one for nobody but the player who wears both.
+for (const [struck, tokens] of [
+  ['Wynn', ['Wynn', 'Tobias', 'Brute']],
+  ['Tobias', ['Wynn', 'Tobias', 'Tobias', 'Brute']],
+] as const) {
+  test(`after a change of face, ${struck} struck, the map draws ${tokens.length}`, async ({
+    page,
+  }, testInfo) => {
+    await openTheDuel(page, { other_duelist_away: false }, fightACastBegan(struck, 15, true));
+    await openCombat(page);
+
+    await expect(page.getByTestId('occupant-token')).toHaveCount(tokens.length);
+    await expect(page.getByTestId('vital-health-bar')).toContainText(
+      struck === 'Wynn' ? '15 / 50' : '40 / 50'
+    );
+    await page.getByTestId('vital-health-bar').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(`new-face-${struck}.png`) });
   });
 }

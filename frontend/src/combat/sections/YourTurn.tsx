@@ -2502,7 +2502,7 @@ export function YourTurn({
       objectId: o.objectdb_id,
       personaId: o.persona_id,
       positionId: o.current_position?.id ?? null,
-      ...(sideOfOpponent(o, encounter?.opponents ?? [], participants) === 'ally' && {
+      ...(sideOfOpponent(o, encounter?.opponents ?? []) === 'ally' && {
         allied: true,
       }),
     })),

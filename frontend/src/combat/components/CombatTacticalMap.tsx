@@ -237,13 +237,13 @@ export function CombatTacticalMap({
       .catch(() => {});
   };
 
+  const viewerId = findOwnParticipant(encounter?.participants ?? [], characterId)?.id ?? null;
   const occupantsByPosition = useMemo(() => {
     const map = new Map<number, BattleOccupant[]>();
     if (!encounter) return map;
     const marks = buildOccupantMarks(encounter);
     const participants = encounter.participants ?? [];
     const opponents = encounter.opponents ?? [];
-    const viewerId = findOwnParticipant(participants, characterId)?.id ?? null;
     for (const participant of participants) {
       if (participant.current_position) {
         const occupants = map.get(participant.current_position.id) ?? [];
@@ -255,7 +255,7 @@ export function CombatTacticalMap({
           marks: [
             ...(marks.get(`p-${participant.id}`) ?? []),
             ...opponents
-              .filter((o) => fighterOf(o, [participant]))
+              .filter((o) => fighterOf(o, [participant], viewerId))
               .flatMap((o) => marks.get(`o-${o.id}`) ?? []),
           ],
           side: sideOfParticipant(participant, opponents, viewerId),
@@ -267,14 +267,14 @@ export function CombatTacticalMap({
     }
     for (const opponent of opponents) {
       // A player's body is the player: drawn once, above.
-      if (opponent.current_position && !fighterOf(opponent, participants)) {
+      if (opponent.current_position && !fighterOf(opponent, participants, viewerId)) {
         const occupants = map.get(opponent.current_position.id) ?? [];
         occupants.push({
           name: opponent.name,
           thumbnailUrl: opponent.thumbnail_url,
           thumbnailMediaUrl: opponent.thumbnail_media_url,
           marks: marks.get(`o-${opponent.id}`),
-          side: sideOfOpponent(opponent, opponents, participants),
+          side: sideOfOpponent(opponent, opponents),
           square: opponent.current_square,
         });
         map.set(opponent.current_position.id, occupants);
@@ -284,7 +284,7 @@ export function CombatTacticalMap({
       map.set(positionId, [...(map.get(positionId) ?? []), ...bystanders]);
     }
     return map;
-  }, [encounter, scene, characterId]);
+  }, [encounter, scene, characterId, viewerId]);
 
   // The viewer's own place: a click on one of its squares is a free step.
   const ownPositionId = useMemo(() => {
@@ -342,7 +342,7 @@ export function CombatTacticalMap({
       .filter((p) => p.character_sheet_id != null)
       .map((p) => ({ id: p.character_sheet_id as number, name: p.character_name })),
     ...(encounter.opponents ?? [])
-      .filter((o) => o.objectdb_id != null && !fighterOf(o, encounter.participants ?? []))
+      .filter((o) => o.objectdb_id != null && !fighterOf(o, encounter.participants ?? [], viewerId))
       .map((o) => ({ id: o.objectdb_id as number, name: o.name })),
   ];
 
