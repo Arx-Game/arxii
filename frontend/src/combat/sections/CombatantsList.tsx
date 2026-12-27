@@ -169,7 +169,9 @@ function HpBar({ health, maxHealth, className }: HpBarProps) {
   );
 }
 
-/** One ally-targeted maneuver offered by a participant row's click-menu (#4737). */
+/** What a participant row's click-menu offers against another player (#4737). It stays on the
+ * rival's row in a duel: a taunted player rolls Composure, and the Taunt on an opponent row
+ * would treat the rival as an NPC. */
 const ALLY_MANEUVERS: { key: 'taunt'; label: string }[] = [{ key: 'taunt', label: 'Taunt' }];
 
 interface AllyMenuProps {

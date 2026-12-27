@@ -60,8 +60,10 @@ A fight can hold one player twice as well: as a participant, and as an opponent 
 else strikes. A duel does it to both players, and a cast at a player does it to that player.
 Every picker read the raw opponents and offered a player their own body. The first repair hid
 that row, which is the only place the health of a duel is shown (#5987). When a diff reads
-`encounter.opponents` or `encounter.participants`, a picker goes through `targetsFor` and
-`ownSide` (`frontend/src/combat/duelSides.ts`), and a display keeps both rows.
+`encounter.opponents` or `encounter.participants`, a picker of targets goes through
+`targetsFor` and a picker of somebody to protect through `ownSide`
+(`frontend/src/combat/duelSides.ts`). A display keeps both rows. The Taunt on the rival's
+participant row stays too, because that is the rule for taunting a player.
 
 A kept answer is a second copy too, and the tab's character is a writer of every one
 of them: `apiFetch` sends it on each request, so an answer kept under a key without it
