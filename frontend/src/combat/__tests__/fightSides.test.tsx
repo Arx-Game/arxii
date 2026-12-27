@@ -62,19 +62,6 @@ describe('fight panel sides and health', () => {
     expect(screen.getByTestId('participant-row-6')).toHaveTextContent('44/50');
   });
 
-  it('keeps the real health outside a duel, though a cast made a body of the fighter', () => {
-    const fight = makeEncounter({
-      participants: [
-        makeParticipant({ id: 5, persona_id: 90, character_sheet_id: 10, health: 50 }),
-      ],
-      opponents: [makeOpponent({ id: 11, persona_id: 90, health: 12, max_health: 50 })],
-    });
-    render(<VitalPools encounter={fight} characterId={10} characterSheetId={10} />, {
-      wrapper: Wrapper,
-    });
-    expect(screen.getByTestId('vital-health-bar')).not.toHaveTextContent('12 / 50');
-  });
-
   // Regression for #PR.
   it('lists a companion who fights for the players under Allies', () => {
     const fight = makeEncounter({

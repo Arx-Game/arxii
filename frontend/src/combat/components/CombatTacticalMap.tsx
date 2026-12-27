@@ -14,6 +14,7 @@
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { findOwnParticipant } from '../sections/VitalPools';
 import { fighterOf, sideOfOpponent, sideOfParticipant } from '../duelSides';
 import { combatKeys, useCombatEncounter, useDispatchPlayerAction } from '../queries';
 import { isDispatchFailure } from '../types';
@@ -242,7 +243,7 @@ export function CombatTacticalMap({
     const marks = buildOccupantMarks(encounter);
     const participants = encounter.participants ?? [];
     const opponents = encounter.opponents ?? [];
-    const viewerId = participants.find((p) => p.character_sheet_id === characterId)?.id ?? null;
+    const viewerId = findOwnParticipant(participants, characterId)?.id ?? null;
     for (const participant of participants) {
       if (participant.current_position) {
         const occupants = map.get(participant.current_position.id) ?? [];
@@ -266,7 +267,7 @@ export function CombatTacticalMap({
     }
     for (const opponent of opponents) {
       // A player's body is the player: drawn once, above.
-      if (opponent.current_position && !fighterOf(opponent, participants)?.current_position) {
+      if (opponent.current_position && !fighterOf(opponent, participants)) {
         const occupants = map.get(opponent.current_position.id) ?? [];
         occupants.push({
           name: opponent.name,
