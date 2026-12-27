@@ -155,19 +155,6 @@ class PathGiftGrant(NaturalKeyMixin, models.Model):  # noqa: SHARED_MEMORY
     def __str__(self) -> str:
         return f"{self.path} grants {self.gift}"
 
-    def clean(self) -> None:
-        super().clean()
-        # M2M rows are only queryable once the grant row exists (admin / test
-        # save-then-validate). Every starter technique must belong to this gift.
-        if self.pk:
-            mismatched = [t for t in self.starter_techniques.all() if t.gift_id != self.gift_id]
-            if mismatched:
-                from django.core.exceptions import ValidationError  # noqa: PLC0415
-
-                raise ValidationError(
-                    {"starter_techniques": ("Every starter technique must belong to this gift.")}
-                )
-
 
 class TraditionGiftGrant(NaturalKeyMixin, SharedMemoryModel):
     """A Gift a Tradition favors + the techniques it keeps for its members (#2426, #4555).
@@ -227,19 +214,6 @@ class TraditionGiftGrant(NaturalKeyMixin, SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.tradition} grants {self.gift}"
-
-    def clean(self) -> None:
-        super().clean()
-        # M2M rows are only queryable once the grant row exists (admin / test
-        # save-then-validate). Every special technique must belong to this gift.
-        if self.pk:
-            mismatched = [t for t in self.special_techniques.all() if t.gift_id != self.gift_id]
-            if mismatched:
-                from django.core.exceptions import ValidationError  # noqa: PLC0415
-
-                raise ValidationError(
-                    {"special_techniques": ("Every special technique must belong to this gift.")}
-                )
 
 
 class DistinctionRitualGrant(SharedMemoryModel):
