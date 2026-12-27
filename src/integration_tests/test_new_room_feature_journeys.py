@@ -23,10 +23,12 @@ from world.agriculture.models import CropType, FieldDetails
 from world.buildings.factories import BuildingFactory, BuildingKindFactory
 from world.currency.services import get_or_create_purse, transfer
 from world.items.crafting.models import LabStationDetails
+from world.items.crafting.station import _max_durability_for_level
 from world.locations.constants import HolderType
 from world.locations.factories import LocationOwnershipFactory
 from world.magic.factories import ResonanceFactory
 from world.magic.models.sanctum import SanctumDetails, SanctumOwnerMode
+from world.projects.constants import ProjectStatus
 from world.projects.models import Project
 from world.projects.services import scan_active_projects
 from world.room_features.constants import (
@@ -111,7 +113,7 @@ class ARoomTakesANewFeature(JourneyCase):
         ).detail.message
 
     def hobb_pays_and_the_work_ends(self) -> None:
-        project = Project.objects.order_by("-pk").first()
+        project = Project.objects.exclude(status=ProjectStatus.COMPLETED).order_by("-pk").first()
         coppers = project.threshold_target * 100
         transfer(
             amount=coppers,
@@ -185,6 +187,20 @@ class ARoomTakesANewFeature(JourneyCase):
         self.assertEqual(self.standing(), (self.lab.pk, 2))
         station = LabStationDetails.objects.get(feature_instance_id=self.room.pk)
         self.assertEqual(station.durability, station.max_durability)
+
+    def test_a_lab_that_returns_at_its_higher_level_has_that_levels_station(self) -> None:
+        """Two upgrades were open. The higher one ended before staff removed the Lab."""
+        self.staff("staff_install_room_feature", kind="Lab")
+        self.assertEqual(self.start(self.lab, level=2), BEGINS.format("Lab", 2))
+        self.staff("staff_install_room_feature", kind="Lab", target_level=3)
+        self.staff("staff_remove_room_feature")
+
+        self.hobb_pays_and_the_work_ends()
+
+        self.assertEqual(self.standing(), (self.lab.pk, 3))
+        station = LabStationDetails.objects.get(feature_instance_id=self.room.pk)
+        self.assertEqual(station.durability, station.max_durability)
+        self.assertEqual(station.max_durability, _max_durability_for_level(3))
 
     def test_a_vault_an_upgrade_brings_back_keeps_its_founder_and_its_access_list(self) -> None:
         kind = RoomFeatureKindFactory(

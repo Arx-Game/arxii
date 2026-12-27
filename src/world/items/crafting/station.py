@@ -53,8 +53,6 @@ def handle_lab_progression(
         .active()
         .first()
     )
-    new_max = _max_durability_for_level(target_level)
-
     if instance is None:
         instance = put_feature_in_room(
             details.target_room_profile,
@@ -62,13 +60,15 @@ def handle_lab_progression(
             level=max(1, target_level),
             begun_at=project.started_at,
         )
+        full = _max_durability_for_level(instance.level)
         LabStationDetails.objects.update_or_create(
             feature_instance=instance,
-            defaults={"durability": new_max, "max_durability": new_max},
+            defaults={"durability": full, "max_durability": full},
         )
         return
 
     if target_level > instance.level:
+        new_max = _max_durability_for_level(target_level)
         instance.level = target_level
         instance.last_upgraded_at = timezone.now()
         instance.save(update_fields=["level", "last_upgraded_at"])
