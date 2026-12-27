@@ -10,6 +10,7 @@ import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { useRoomTrapsQuery } from '@/room_features/queries';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { TrapsBlock } from './TrapsBlock';
+import { makeCheckWheel } from '@/test/utils/checkFixtures';
 
 vi.mock('@/room_features/queries', () => ({
   useRoomTrapsQuery: vi.fn(),
@@ -160,28 +161,7 @@ describe('TrapsBlock', () => {
   });
 
   describe('while a wheel spins', () => {
-    const WHEEL: CheckWheelPayload = {
-      title: '<Wheel>',
-      roller_name: '<Roller>',
-      roller_persona_id: 1,
-      check_name: '<Check>',
-      difficulty_word: null,
-      rank_gap: null,
-      levels: [
-        {
-          success_level: 1,
-          name: '<Good>',
-          weight: 1000,
-          percent: 100,
-          can_kill: false,
-          outcomes: [],
-        },
-      ],
-      landed_level: 1,
-      landed_outcome_index: null,
-      revealed_label: null,
-      discovery: null,
-    };
+    const WHEEL: CheckWheelPayload = makeCheckWheel();
 
     afterEach(() => {
       act(() => {

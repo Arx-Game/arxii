@@ -30,33 +30,10 @@ import { writeTabIdentity } from '@/store/browsingIdentity';
 import { resetGame, startSession } from '@/store/gameSlice';
 import { store } from '@/store/store';
 import { switchTabCharacter } from '@/store/switchTabCharacter';
+import { makeAccount, makeRosterEntry } from '@/test/utils/accountFixtures';
 
 function entry(id: number, characterId: number, name: string): MyRosterEntry {
-  return {
-    id,
-    name,
-    character_id: characterId,
-    profile_picture_url: null,
-    loan: null,
-    npc_notes: null,
-    is_crowd_voice: false,
-    is_story_npc: false,
-    primary_persona_id: id * 10,
-    active_persona_id: id * 10,
-    unread_narrative_count: 0,
-    unread_direct: 0,
-    has_ambient_unread: false,
-    attention_as_of_id: 0,
-    lifecycle_state: 'ALIVE',
-    roster_type: 'Active',
-    character_type: 'PC',
-    activity_state: 'ACTIVE',
-    activity_requirement: 'NONE',
-    creation_provenance: 'player',
-    thaw_available_at: null,
-    session_count: 0,
-    room_name: null,
-  };
+  return makeRosterEntry({ id, name, character_id: characterId, primary_persona_id: id * 10 });
 }
 
 const ASTER = entry(1, 42, 'Aster');
@@ -110,20 +87,22 @@ class FakeSocket {
 }
 
 function account(): AccountData {
-  return {
+  return makeAccount({
     id: 7,
     username: 'two-characters',
-    is_staff: false,
-    is_gm: false,
     available_characters: roster.map((each) => ({
       id: each.character_id,
       roster_entry_id: each.id,
       name: each.name,
       personas: [],
+      portrait_url: null,
+      character_type: 'PC',
+      roster_status: 'Active',
+      last_location: null,
+      currently_puppeted_in_session: false,
     })),
-    pending_applications: [],
-    selected_entry: { id: saved.id, name: saved.name, character_id: saved.character_id },
-  } as unknown as AccountData;
+    selected_entry: saved,
+  });
 }
 
 function json(body: unknown): Response {

@@ -42,59 +42,12 @@ import type { InteractionWsPayload } from '../types';
 import type { MyRosterEntry } from '@/roster/types';
 import type { NavigateFunction } from 'react-router-dom';
 import type { AppDispatch } from '@/store/store';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 function makeRosterEntries(): MyRosterEntry[] {
   return [
-    {
-      id: 1,
-      name: 'Alice',
-      character_id: 101,
-      profile_picture_url: null,
-      loan: null,
-      npc_notes: null,
-      is_crowd_voice: false,
-      is_story_npc: false,
-      primary_persona_id: 11,
-      active_persona_id: 11,
-      unread_narrative_count: 0,
-      unread_direct: 0,
-      has_ambient_unread: false,
-      attention_as_of_id: 0,
-      lifecycle_state: 'ALIVE',
-      roster_type: 'Active',
-      character_type: 'PC',
-      activity_state: 'ACTIVE',
-      activity_requirement: 'NONE',
-      creation_provenance: 'player',
-      thaw_available_at: null,
-      session_count: 0,
-      room_name: null,
-    },
-    {
-      id: 2,
-      name: 'Bob',
-      character_id: 102,
-      profile_picture_url: null,
-      loan: null,
-      npc_notes: null,
-      is_crowd_voice: false,
-      is_story_npc: false,
-      primary_persona_id: 22,
-      active_persona_id: 22,
-      unread_narrative_count: 0,
-      unread_direct: 0,
-      has_ambient_unread: false,
-      attention_as_of_id: 0,
-      lifecycle_state: 'ALIVE',
-      roster_type: 'Active',
-      character_type: 'PC',
-      activity_state: 'ACTIVE',
-      activity_requirement: 'NONE',
-      creation_provenance: 'player',
-      thaw_available_at: null,
-      session_count: 0,
-      room_name: null,
-    },
+    makeRosterEntry({ name: 'Alice', character_id: 101, primary_persona_id: 11 }),
+    makeRosterEntry({ id: 2, name: 'Bob', character_id: 102, primary_persona_id: 22 }),
   ];
 }
 

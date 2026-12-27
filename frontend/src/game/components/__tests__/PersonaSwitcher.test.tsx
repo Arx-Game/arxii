@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { SwitchablePersona } from '../../personaQueries';
 import { PersonaSwitcher } from '../PersonaSwitcher';
+import { makeSwitchablePersona } from '@/test/utils/accountFixtures';
 
 const { state, mutate } = vi.hoisted(() => ({
   state: { personas: [] as SwitchablePersona[] },
@@ -33,38 +34,18 @@ vi.mock('../../detailsBoxQueries', () => ({
 }));
 vi.mock('@/magic/queries', () => ({ useHeldPerks: () => ({ data: [] }) }));
 
-function persona(
-  id: number,
-  name: string,
-  type: SwitchablePersona['persona_type']
-): SwitchablePersona {
-  return {
-    id,
-    name,
-    persona_type: type,
-    is_fake_name: type === 'temporary',
-    thumbnail_url: null,
-    thumbnail_media_url: null,
-    guise_concept: '',
-    guise_quote: '',
-    guise_background: '',
-    description: '',
-    has_portrait: false,
-  };
-}
-
 describe('PersonaSwitcher', () => {
   it('shows the worn face when more than one identity exists', () => {
     state.personas = [
-      persona(1, 'Bob the Great', 'primary'),
-      persona(2, 'Robert DVile', 'established'),
+      makeSwitchablePersona({ id: 1, name: 'Bob the Great' }),
+      makeSwitchablePersona({ id: 2, name: 'Robert DVile', persona_type: 'established' }),
     ];
     render(<PersonaSwitcher characterSheetId={1} activePersonaId={2} />);
     expect(screen.getByText('Robert DVile')).toBeInTheDocument();
   });
 
   it('renders just the name (no switcher) for a single identity', () => {
-    state.personas = [persona(1, 'Bob the Great', 'primary')];
+    state.personas = [makeSwitchablePersona({ id: 1, name: 'Bob the Great' })];
     render(<PersonaSwitcher characterSheetId={1} activePersonaId={1} />);
     expect(screen.getByText('Bob the Great')).toBeInTheDocument();
     expect(screen.queryByTitle(/Switch which identity/)).not.toBeInTheDocument();

@@ -20,6 +20,7 @@ import {
 } from '@/store/gameSlice';
 import type { MyRosterEntry } from '@/roster/types';
 import type { InteractionWsPayload } from '@/hooks/types';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 // GameTopBar reads `sessions`/`active` from Redux (via useAppSelector) and calls
 // useGameSocket() — both are safe to exercise for real here, mirroring
@@ -36,59 +37,16 @@ vi.mock('@/home/hall/queries', () => ({
   useClockQuery: () => mockUseClockQuery(),
 }));
 
-const rosterEntry: MyRosterEntry = {
-  id: 1,
-  name: 'Aria',
-  character_id: 42,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+const rosterEntry: MyRosterEntry = makeRosterEntry();
 
 // A second, background puppet (#2166) — Aria stays active; Bianca's session
 // carries whatever attention state each test sets up.
-const rosterEntry2: MyRosterEntry = {
+const rosterEntry2: MyRosterEntry = makeRosterEntry({
   id: 2,
   name: 'Bianca',
   character_id: 43,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
   primary_persona_id: 8,
-  active_persona_id: 8,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+});
 
 function makeWhisperInteraction(
   overrides: Partial<InteractionWsPayload> = {}
