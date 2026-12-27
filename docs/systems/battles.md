@@ -75,7 +75,7 @@ A named front or zone within a battle (e.g. "The Main Gates", "Eastern Flank").
 | `battle` | FK → `Battle` (`related_name="places"`) | |
 | `name` | CharField(120) | Human-readable front name |
 | `combat_encounter` | FK → `combat.CombatEncounter` (null) | Bridge seam: a discrete tactical combat at this front |
-| `terrain_type` | CharField | `TerrainType` — OPEN / DIFFICULT / FORTIFIED / ELEVATED / FLOODED / URBAN (#1711); default OPEN. See ADR-0081 for why terrain lives here rather than on the room `Position`/`PositionEdge` graph. |
+| `terrain_type` | CharField | `TerrainType` — OPEN / DIFFICULT / FORTIFIED / ELEVATED / FLOODED / URBAN (#1711) / WATER / AERIAL (vehicle places); default OPEN. See ADR-0081 for why terrain lives here rather than on the room `Position`/`PositionEdge` graph. |
 | `movement_cost` | PositiveSmallIntegerField | Default 1 (#1711). Modifies the MOVE technique check's difficulty (#2007, `MOVE_COST_DIFFICULTY_PER_POINT`) — its first real consumer. Does not bound distance; MOVEMENT capability does that. |
 | `controlled_by` | FK → `BattleSide` (null, `related_name="controlled_places"`) | Which side holds this front as an objective (#1712); set by a successful HOLD declaration. `None` means uncontrolled/contested. |
 | `weather_override` | FK → `WeatherType` (null, `related_name="overriding_battle_places"`) | Local weather exception at this front (#1715); beats the Battle-level ambient weather here only. Cleared at round-boundary expiry. |
@@ -145,7 +145,7 @@ participants embed on) (#1714). See ADR-0085 for the `BattlePlace` `(x, y)`/
 |---|---|---|
 | `unit` | OneToOne → `BattleUnit` (`related_name="vehicle"`) | The vehicle's own fighting stats (strength/morale/status) |
 | `place` | OneToOne → `BattlePlace` (`related_name="vehicle"`) | What other units/participants embed onto |
-| `vehicle_kind` | CharField | `VehicleKind` — SHIP / AIRSHIP / DRAGON / KRAKEN; default SHIP |
+| `vehicle_kind` | CharField | `VehicleKind` — SHIP / AIRSHIP / DRAGON / KRAKEN / COMPANION; default SHIP |
 | `is_structural` | BooleanField | Default True. True for constructed vessels (ship/airship) — destruction goes through a hull `Fortification` breach. False for living mounts (dragon/kraken) — destruction reuses `BattleUnitStatus.DESTROYED`. Authored, not derived from `vehicle_kind`, so a future design can still model a "living hull" if needed. |
 
 **`unit.place` stays `None`:** the vehicle's own `BattleUnit` is not "at" a front —
@@ -591,6 +591,20 @@ writes `status` directly, so ROUT dropping morale to zero and STRIKE dropping st
 30 can both independently flip a unit to ROUTED without either handler needing to know
 about the other's resource.
 
+## Environmental weather (#1715, ADR-0084)
+
+`resolution.effective_weather(place)` picks the weather a front fights under: the place's own
+`weather_override`, else the battle's, else the ambient weather of `Battle.region`
+(`world.weather.services.get_effective_weather`, read only; battles never write
+`RegionWeatherState`), else none. A successful SET_ENVIRONMENT cast writes
+`technique.target_weather_type` as the override: `BATTLE` scope on the battle, `PLACE` scope
+on one front, lasting `SET_ENVIRONMENT_BASE_ROUNDS + success_level` rounds, and awards
+`SET_ENVIRONMENT_VP`. Expired overrides are cleared at the start of round resolution, and
+REPEL and SET_ENVIRONMENT resolve before the other kinds. `BATTLE` scope needs the same
+command tier as `SIDE`. The modifiers come from two staff-authored catalogs,
+`WeatherTypePropertyEffect` (weather, property) and `WeatherTypeCapabilityChallenge`
+(weather, capability below a threshold); see [Modifier Stack](#modifier-stack-1711).
+
 ## Move (#2007)
 
 Reassigns `BattleParticipant.place`/`BattleUnit.place` to a different, already-
@@ -694,23 +708,21 @@ Registered in `world.battles.apps.ready()` (`world/battles/apps.py`), called fro
 `"Battle"` `LegendSourceType` already exists for `battle.scene` — covers a
 second `conclude_battle`/hook run without a duplicate-check flag.
 
-**Win-gated victory event:** `battle.outcome` maps to a winning
-`BattleSideRole` (`ATTACKER_DECISIVE`/`ATTACKER_MARGINAL` → attacker,
-`DEFENDER_DECISIVE`/`DEFENDER_MARGINAL` → defender; `UNRESOLVED` mints
-nothing). Every winning-side `BattleParticipant.character_sheet` plus every
-winning-side `BattleUnit.commander` (deduped by sheet, resolved to
-`active_persona_for_sheet(sheet)`) shares one `create_legend_event` titled
-`"Victory at {battle.name}"`, `base_value` `BATTLE_LEGEND_DECISIVE_VALUE` (25)
-or `BATTLE_LEGEND_MARGINAL_VALUE` (12), scoped to `battle.scene` and
-`battle.campaign_story`. The losing side earns nothing from the event.
+**What it pays (#3467):** the hook names who earned (`legend_wiring`); what they earn is
+settled by `world.battles.legend_settlement.settle_legend_for_battle` through the shared
+`world.societies.legend_settlement` seam, priced from the staked beat's declared risk, each
+earner's station and personal risk. There is no flat per-outcome value. A battle with no
+stakes activation on its scene mints nothing.
 
-**Standout deeds (both sides):** independent of who won, any resolved
-`BattleActionDeclaration` with `success_level >= STANDOUT_SUCCESS_LEVEL` (2 —
-clearly above bare success) on a `DRAMATIC_KINDS` action
-(RESCUE/ROUT/BREACH) earns its actor a `create_solo_deed` worth
-`BATTLE_LEGEND_STANDOUT_VALUE` (15), scoped to `battle.scene`. A losing-side
-rescue is still legend-worthy; standout deeds stack with the victory event by
-design — see **ADR-0122**.
+**Victory deed:** `battle.outcome` maps to a winning `BattleSideRole` (`UNRESOLVED` mints
+nothing). When the activation holds stakes, the winning side's participants and unit
+commanders (`military_unit.commander`, deduped by sheet) share one deed titled
+`"Victory at {battle.name}"`, scoped to `battle.scene` and `battle.campaign_story`.
+
+**Standout deeds (both sides):** any resolved `BattleActionDeclaration` with
+`success_level >= STANDOUT_SUCCESS_LEVEL` (2) on a `DRAMATIC_KINDS` action
+(RESCUE/ROUT/BREACH) puts its actor in a second claim, won or lost, stacking with the
+victory deed. See **ADR-0122** and ADR-0249.
 
 ## Services (`src/world/battles/services.py`)
 
@@ -822,10 +834,11 @@ list-filtered on `kind`/`breached`; `place`/`defending_side`/`integrity`/`max_in
 | `BattleActionKind` | TextChoices | STRIKE / SUPPORT / RESCUE (#1733) / ROUT / RALLY / REPEL / HOLD (#1712) / BREACH / FORTIFY (#1713) / SET_ENVIRONMENT (#1715) / REPOSITION (#1714) / MOVE (#2007) |
 | `BattleOutcome` | TextChoices | UNRESOLVED / ATTACKER_DECISIVE / ATTACKER_MARGINAL / DEFENDER_MARGINAL / DEFENDER_DECISIVE |
 | `UnitQuality` | TextChoices | MILITIA / LEVY / TRAINED / VETERAN / ELITE (#1711) |
-| `TerrainType` | TextChoices | OPEN / DIFFICULT / FORTIFIED / ELEVATED / FLOODED / URBAN (#1711) |
+| `TerrainType` | TextChoices | OPEN / DIFFICULT / FORTIFIED / ELEVATED / FLOODED / URBAN (#1711) / WATER / AERIAL |
 | `BattlePosture` | TextChoices | BALANCED / AGGRESSIVE / DEFENSIVE (#1711) |
 | `FortificationKind` | TextChoices | WALL / GATE / BATTLEMENT (#1713) / HULL (#1714) |
-| `VehicleKind` | TextChoices | SHIP / AIRSHIP / DRAGON / KRAKEN (#1714) |
+| `VehicleKind` | TextChoices | SHIP / AIRSHIP / DRAGON / KRAKEN (#1714) / COMPANION |
+| `BattleActionScope` | TextChoices | UNIT / PLACE / SIDE (#1710) / BATTLE (#1715) |
 
 **Tuning constants:**
 - `DEFAULT_VICTORY_THRESHOLD = 100`
@@ -873,9 +886,6 @@ list-filtered on `kind`/`breached`; `place`/`defending_side`/`integrity`/`max_in
   mirrors `RALLY_MORALE_PER_LEVEL`'s scaling
 - `BREACH_VP_PER_LEVEL = 5` — BREACH's VP award per success level (#1713)
 - `FORTIFY_VP = 3` — FORTIFY's flat VP award (#1713)
-- `BATTLE_LEGEND_DECISIVE_VALUE = 25` / `BATTLE_LEGEND_MARGINAL_VALUE = 12` — win-gated
-  victory `LegendEvent` base value (#2184), decisive vs. marginal
-- `BATTLE_LEGEND_STANDOUT_VALUE = 15` — standout solo-deed base value (#2184), both sides
 - `STANDOUT_SUCCESS_LEVEL = 2` — success-level floor for a standout deed (#2184), clearly
   above bare success (`success_level > 0`)
 - `DRAMATIC_KINDS` — tuple (#2184): the `BattleActionKind`s eligible for a standout deed —
@@ -919,6 +929,10 @@ list-filtered on `kind`/`breached`; `place`/`defending_side`/`integrity`/`max_in
     stays room-scoped) — the mechanism that makes "boarding" mean something: close
     range with REPOSITION before you can strike units aboard, or breach the hull of,
     another vehicle (#1714)
+  - `InvalidMoveScopeError` / `MoveOrderRequiresTargetUnitError` — a MOVE with a scope
+    other than UNIT or PLACE, or a PLACE-scope order with no `target_unit` (#2007)
+  - `InvalidEnvironmentScopeError` / `MissingEnvironmentTargetError` — SET_ENVIRONMENT
+    outside BATTLE or PLACE scope, or with a technique that sets no weather (#1715)
   - `BattleStagingError` — a GM staging operation can't safely proceed: restaging a
     battle that already has a map without `replace=True`, restaging once the battle
     has gone live (a round has opened, or a unit/participant is already stationed),
@@ -934,7 +948,7 @@ metadata only, not used for beat resolution (see below). `conclude_battle` delib
 one battle's conclusion would foreclose a war arc prematurely.
 
 Campaign-stakes propagation (battle outcome → Story beat resolution) is wired via
-`world.battles.beat_wiring` (#1785) — see [Stakes / Beat Wiring](#stakes--beat-wiring-1785)
+`world.battles.beat_wiring` (#1785) — see [Stakes / Beat Wiring](#stakes--beat-wiring-1785-3559)
 below. Win-gated Legend propagation (battle outcome → `societies.LegendEntry`) is a
 separate seam, `world.battles.legend_wiring` (#2184) — see
 [Legend Wiring](#legend-wiring-2184) below.
@@ -1000,7 +1014,7 @@ Peril / rescue and the AFK knob are no longer deferred — see
 [Peril / Rescue (#1733)](#peril--rescue-1733) below. Rich unit type-matchups and terrain
 effects are no longer deferred — see [Modifier Stack (#1711)](#modifier-stack-1711) above.
 Campaign propagation (battle outcome → Story + win-gated Legend) is no longer deferred — see
-[Stakes / Beat Wiring (#1785)](#stakes--beat-wiring-1785) below. Command hierarchy and the
+[Stakes / Beat Wiring (#1785)](#stakes--beat-wiring-1785-3559) below. Command hierarchy and the
 Champion are no longer deferred — see
 [Command Hierarchy & the Champion (#1710)](#command-hierarchy--the-champion-1710) below.
 Siege variants are no longer deferred — see [Sieges (#1713)](#sieges-1713) below. The
@@ -1584,6 +1598,10 @@ data already on the page:
 - **Combat** — `BattlePlace.combat_encounter` bridge seam, now wired for Champion duels
   (`open_champion_duel`, #1710) and siege-engine skirmishes (`open_siege_engine_encounter`,
   #1713); `RoundStatus` and `AbstractRound` shared from `world.scenes`
+- **Weather and areas** — `Battle.region` FK → `areas.Area`; read-only
+  `get_effective_weather` (see [Environmental weather](#environmental-weather-1715-adr-0084))
+- **Societies** — `legend_wiring`/`legend_settlement` mint battle Legend; `battles` imports
+  `societies`, not the reverse (see [Legend Wiring](#legend-wiring-2184))
 - **Buildings** — `Fortification.building` FK (optional; #1713) — a persistent
   `Building.fortification_level`, raised via a `FORTIFICATION_UPGRADE` Project
   (`world.buildings.fortification_services`), is snapshotted once into a new
