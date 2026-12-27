@@ -495,7 +495,7 @@ is `world/areas/grid_services.py`, shared with the owner's Room Builder
   kwarg of `edit_area` / `staff_edit_room`.
 - **Export:** the grid bundle carries `clues`, `clue_triggers` and `portal_anchors` sections.
 
-GMs build story areas on the same substrate; see [Story areas & story rooms](#story-areas--story-rooms) above.
+GMs build story areas on the same substrate; see [gm.md](gm.md#story-areas--story-rooms).
 
 ## AreaClosure Materialized View
 
