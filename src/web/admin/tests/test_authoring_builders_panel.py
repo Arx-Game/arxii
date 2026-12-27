@@ -3,10 +3,7 @@
 Every builder (Distinction Builder, tradition slate, Upbringing Builder,
 Glimpse tags) is one click from the workbench (Decision 11 of the #3675
 spec): a small picker row per builder, each backed by a plain GET redirect
-view (`*_pick`), plus the Glimpse tag changelist link. The cross-links each
-builder page draws to the others are tested alongside that builder's own
-suite (`test_distinction_builder.py`, `test_tradition_slate.py`,
-`test_upbringing_builder.py`), not here.
+view (`*_pick`), plus the Glimpse tag changelist link.
 """
 
 from pathlib import Path
@@ -183,8 +180,7 @@ class UpbringingBuilderPickTest(BuildersPanelTestCase):
 class BuildersPanelStylingTest(BuildersPanelTestCase):
     """Every class the panel emits must have a rule reaching the dashboard page.
 
-    Mirrors `BuilderStylingTest`'s shape (`test_upbringing_builder.py`):
-    asserting a class name appears in the body proves nothing on its own -
+    Asserting a class name appears in the body proves nothing on its own -
     the dashboard has to actually carry a rule for it, not just admin's
     unrelated `responsive.css` mentioning the same name in a media query.
     """
