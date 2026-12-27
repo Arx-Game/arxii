@@ -11,9 +11,10 @@ walks an authored transition graph)
 
 ## Models
 
-- **`Climate`** — the regional band a `RegionWeatherState` rolls within.
+- **`Climate`** — the regional band a `RegionWeatherState` rolls within, set on
+  `Area.climate`. It also adds to felt exposure (see [locations.md](locations.md)).
 - **`WeatherType`** — one authored condition (clear, overcast, storm…) with its
-  season/phase eligibility.
+  climate temperature band and whether the ambient roll may pick it.
 - **`WeatherTypeExposure`** — `(weather_type, stat_key) → value`: how a condition
   pushes a location's comfort-relevant stats (COLD/HEAT/WET/WIND, and LIGHTING for a dark
   night, #5018). Materialized as decaying `LocationValueModifier` rows on the STAT axis,
@@ -55,6 +56,13 @@ rather than drifting on wall-clock time. Clockless worlds fall back to a legacy
   here rather than on the clock endpoint. It reads the request's acting persona (#5593,
   ADR-5593), so the Hall's docked-room weather follows the tab's browsing identity;
   with no tab identity, the account's durable selection.
+
+Battles read a region's weather (`get_effective_weather(battle.region)`) as their ambient
+weather; `Battle.weather_override` and `BattlePlace.weather_override` belong to the battle
+and never write into `world.weather` (#1715, [battles.md](battles.md)).
+
+Fields, services and the comfort integration are described in
+[the weather folder guide](../../src/world/weather/CLAUDE.md).
 
 ## Moon
 
