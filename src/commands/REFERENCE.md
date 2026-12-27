@@ -63,6 +63,7 @@ read it when working on a specific command. The traps that apply to every comman
   narrator the same way (`You narrate to Ysmay, Hobb: ...`). `CmdPage` takes its
   `integration_tests/test_faces_silences_and_the_floor_journeys.py`; `tests/test_cmd_page.py`
   keeps only the web form descriptor.
+  Also typed: `page`.
 - **`language.py`**: `CmdSpeak` (`speak [<language>]`, #2993) and `CmdTrainLanguage`
   (`train language <language> [=<teacher>]`) read their lines through forms (#5350):
   `SetLanguageAction` sets (or, with no argument, resets to the universal default) the
@@ -84,6 +85,7 @@ read it when working on a specific command. The traps that apply to every comman
   and of `grant_item` is typed through the handler in
   `integration_tests/test_handling_your_things_journeys.py` (#3657 tranche 8; the hand-built
   `tests/test_use_command.py` is gone); a new item verb gets its lines there.
+  Also typed: `put`, `wear outfit`.
 - **`currency.py`**: `CmdDeposit` (`deposit <item>`), `CmdSteal` (`steal <item>` /
   `steal <item> from <container>`, mirrors `CmdGet`'s two grammars but always
   dispatches `StealAction` — no plain-take fallback), `CmdSecure`
@@ -230,12 +232,13 @@ read it when working on a specific command. The traps that apply to every comman
   are gone (#3657 tranche 5, ledger `docs/testing/ledger/commands.csv`), as are the
   hand-built tests for `react`, `places`, `event`, `persona` and the block/mute commands,
   whose lines live in the scene, faces and gathering journeys.
+  Also typed: `scene capture`, `scene decisive cancel`, `scene decisive status`, `scene decisive`.
 - **`scene_checks.py`**: `CmdCheck` (`check`, #3295) and `CmdCallCheck` (`check call`), thin over
   the five Actions in `actions/definitions/scene_checks.py`. `check` / `check find <term>`
-  browse the catalog (a read, no Action); `check <name> [at <band>]` rolls `SceneSelfCheckAction`
+  browse the catalog (a read, no Action); `check <name> [band=<band>]` rolls `SceneSelfCheckAction`
   and the narration reaches the room; `check answer <id>` / `check decline <id>` answer a GM's
   call; `check propose <name>=<intent>` sends a proposal to staff. `check call
-  <name>=<a>,<b> [at <band>]` (Junior GM or higher, `MinimumGMLevelPrerequisite`) runs
+  <name>=<a>,<b> [band=<band>]` (Junior GM or higher, `MinimumGMLevelPrerequisite`) runs
   `CallForCheckAction`, which tells each target the call and the two lines to type
   (#3657: the web feed got the call and the narration carried no id, so a telnet target was
   never prompted) and echoes the narration to telnet bystanders on commit. No business logic
@@ -262,7 +265,11 @@ read it when working on a specific command. The traps that apply to every comman
   found only for the one who runs the fight: anyone else is told `'<typed>' not found.`, so a
   typed name tells them nothing about who is in it. Typed in
   `integration_tests/test_running_an_encounter_journeys.py`.
-- **`consent.py`**: `CmdIntimidate`, `CmdTaunt` (`taunt <name> [aim=<what for>]`; while the caller or the target is in a fight it dispatches the `taunt` action, which declares the round's taunt, #5328), `CmdPersuade`, `CmdDeceive`, `CmdFlirt`, `CmdSeduce`, `CmdPerform`, `CmdEntrance` (`enthrall`), `CmdRestoreSense` — telnet shells for social consent-flow actions (#1337/#1338/#1695). `CmdRestoreSense` is typed `calm <character>` (#5381: the action reads Calm; its registry key stays `restore_sense`, which is not a typed word). Every one takes `aim=<what for>` (#5381), the tail of the sentence the target reads on their prompt (`seduce Aldric aim=into leaving with her`). Its text runs to the next clause word (`pull=`, `burn=`) or the end of the line, and `feed`/`drain` also take the mode as `<character>=<mode>`. The answer is in the action's own phrase, "You try to calm Hobb down. Awaiting their response (request #N)." (`world.scenes.pending_actions.own_attempt_line`), and "Whom do you want to calm?" names the typed word. An NPC nobody plays has answered already, so the actor reads the result instead (#5777). A telnet request is sent with no pose, so the room reads nothing until its result; the target reads one line with the words to type (`world.scenes.request_prompts`). `CmdAccept` (extended to check offer registry first; consent
+  Also typed: `encounter start`, `encounter begin`, `encounter resolve`, `encounter spawn`,
+  `encounter default`, `encounter addpc`, `encounter removepc`, `encounter removenpc`,
+  `encounter pause`, `encounter end`, `encounter stakes`, `encounter risk`, `encounter pace`,
+  `encounter timer`, `encounter curve`.
+- **`consent.py`**: `CmdIntimidate`, `CmdTaunt` (`taunt <name> [aim=<what for>]`; while the caller or the target is in a fight it dispatches the `taunt` action, which declares the round's taunt, #5328), `CmdPersuade`, `CmdDeceive`, `CmdFlirt`, `CmdSeduce`, `CmdPerform`, `CmdEntrance` (`enthrall`), `CmdRestoreSense` — telnet shells for social consent-flow actions (#1337/#1338/#1695). `CmdRestoreSense` is typed `calm <character>` (#5381: the action reads Calm; its registry key stays `restore_sense`, which is not a typed word). Every one takes `aim=<what for>` (#5381), the tail of the sentence the target reads on their prompt (`seduce Aldric aim=into leaving with her`). Its text runs to the next clause word (`invoke=`, `line=`, `pull=`, `burn=`, `tier=`) or the end of the line, and `feed`/`drain` also take the mode as `<character>=<mode>`. The answer is in the action's own phrase, "You try to calm Hobb down. Awaiting their response (request #N)." (`world.scenes.pending_actions.own_attempt_line`), and "Whom do you want to calm?" names the typed word. An NPC nobody plays has answered already, so the actor reads the result instead (#5777). A telnet request is sent with no pose, so the room reads nothing until its result; the target reads one line with the words to type (`world.scenes.request_prompts`). `CmdAccept` (extended to check offer registry first; consent
   fall-through unchanged), `CmdDecline` (`decline`, alias `deny`) — target responses. All call `create_action_request` / `respond_to_action_request` — the same service the web viewset calls.
   Every player path (the verb in and out of a scene, no target, an absent name, `accept`,
   `deny`, `accept/<band> <id>`, `deny/blacklist`, nothing pending) is typed through the
@@ -273,11 +280,13 @@ read it when working on a specific command. The traps that apply to every comman
   gap, that `create_action_request` consulted no consent rule so a telnet `intimidate <name>`
   still opened the request, is fixed by #5412: a closed action reads `<name> is not receptive.`
   and writes nothing (`journeys.md`, "Consent settings bind social actions").
+  Also typed: `deceive`, `flirt`, `perform`, `persuade`.
 - **`social/friends.py`**: `CmdFriend` (`friend <name>`, `friend/all <name>`), `CmdUnfriend`,
   `CmdFriends` — the OOC friends list, per character or across every character of the
   account; a character who has blocked the caller is "not available" with the block never
   named. Typed through the handler in the faces journey (`KeepingAFriendsList`, #3657
   tranche 9; the hand-built `tests/test_friends_commands.py` is gone).
+  Also typed: `+friends`, `+unfriend`.
 - **`allegiance.py`**: After-fight allegiance choices for a charmed, turned, or calmed NPC
   (#4091, ADR-4091). `CmdSettle` (`sway settle <character>`) dispatches the
   one `settles_allegiance` `ActionTemplate` through the ordinary scene social-action pipeline
@@ -307,6 +316,8 @@ read it when working on a specific command. The traps that apply to every comman
   `integration_tests/test_keeping_the_faith_journeys.py` (`ConductingACeremony`; the
   hand-built `tests/test_ceremony_command.py`, whose caller was a `MagicMock`, is gone).
   Wedding and coronation keep their world-level tests (`world/ceremonies/tests`).
+  Also typed: `ceremony show`, `ceremony blessing`, `ceremony sermon`, `ceremony wedding`,
+  `ceremony coronation`, `ceremony rite`, `ceremony speech`, `ceremony abandon`.
 - **`conversion.py`**: `CmdConversion` (`accept conversion`/`decline conversion`, #2361) — the convert's inbox: bare
   `accept conversion` lists PENDING offers whose rite is still open
   (`pending_conversion_offers_for_account`, the web inbox's own read; tranche 16: it had
@@ -595,6 +606,11 @@ read it when working on a specific command. The traps that apply to every comman
   An attack, a plan, a mark, a secondary passive cast or a clash contribution prints nothing
   (`_declares_a_round_action`), and the resist and steadying roll lines arrive with the round
   output. Nothing is refused: the warning is information, and the roll happens at the round lock.
+  Also typed: `combat combos`, `combat cover`, `combat interpose`, `combat succor`, `combat use`,
+  `combat demoralize`, `combat taunt`, `combat parley`, `combat mark`, `combat dodge`,
+  `combat dodgewith`, `combat dodgedefault`, `combat autopull`, `combat charge`, `combat strike`,
+  `combat joust`, `combat await`, `combat engage`, `combat disengage`, `combat join`,
+  `combat leave`, `combat ready`, `combat combo`, `combat revert`, `combat yield`.
 - **`battle.py`**: `CmdBattle` (`battle`, #1592/#1710/#1712/#1713/#1715/#2010/#2007) — the
   large-scale-battle namespace. One `ArxCommand` routes a leading subverb (`battle declare
   strike/support/rescue/rout/rally/repel/hold/breach/fortify/set_environment/move/reposition
@@ -627,6 +643,8 @@ read it when working on a specific command. The traps that apply to every comman
   closed by #2007). Subverbs are namespaced — not bare top-level keys — to avoid
   exit/channel/alias collisions (mirrors `CmdCombat`/`CmdDuel`). No business logic in the
   command.
+  Also typed: `battle join`, `battle encounters`, `battle round`, `battle resolve`,
+  `battle conclude`, `battle encounter open`.
 - **`duels.py`**: `CmdDuel` (`duel`, #1492) — the PC-vs-PC duel-lifecycle namespace. One command
   routes a leading subverb (`duel challenge <name>` / `accept [id]` / `decline [id]` /
   `withdraw [id]` / `risk`) to a REGISTRY `ActionRef` and dispatches through `dispatch_player_action` —
@@ -638,6 +656,7 @@ read it when working on a specific command. The traps that apply to every comman
   code path — `world.combat.duels.accept_challenge` branches on `DuelChallenge.is_lethal` to
   call `create_lethal_duel` instead of `create_pvp_duel` — so no new player-facing verb exists
   for the lethal case, only a new challenge *shape* the existing one already carries.
+  Also typed: `duel decline`, `duel withdraw`, `duel risk`.
 - **`consent_preferences.py`**: `CmdConsent` (`consent`, #1487) — the social-consent preference
   namespace. Routes a leading subverb (`consent on|off`, `consent category <key>=<mode>`,
   `consent whitelist add <name> to <category>`, `consent whitelist remove <name> from <category>`,
@@ -654,6 +673,7 @@ read it when working on a specific command. The traps that apply to every comman
   `integration_tests/test_minding_your_own_affairs_journeys.py` (`SettingHerTerms`); the
   modes' effect on a carry is `test_membership_and_consent_journeys.py`'s. The hand-built
   `tests/test_consent_preferences.py` is gone.
+  Also typed: `consent off`.
 - **`endorse.py`** (#5350): `CmdPoses` (`endorse poses`) and `CmdEndorse` (`endorse`) are forms of
   the endorsement actions: `ListEndorseablePosesAction`, `PoseEndorseAction`,
   `SceneEntryEndorseAction`, `StylePresentationEndorseAction`, `AnswerPoseProposalAction`,
@@ -667,6 +687,7 @@ read it when working on a specific command. The traps that apply to every comman
   committed with the `/confirm` switch (`endorse/confirm pose <char>`). The actions find the active
   scene from the caller's room (`get_active_scene`, #1340). The REST create views still name the pose,
   or the sheet and scene, by row, which the same actions read. 
+  Also typed: `endorse decline`.
 - **`fashion.py`**: `CmdJudgePresentation` (`showcase judge`) — telnet face of
   `JudgePresentationAction`; parses `showcase judge <presentation_id>` (#1340).
 - **`missions.py`**: `CmdMission` (`mission`, #1349, #5350) — the mission play namespace. Every
@@ -696,12 +717,14 @@ read it when working on a specific command. The traps that apply to every comman
   `react emoji <face> emoji=<emoji> [pose=<n>]` → `EmojiPoseAction`; `react entrance|kudos|spread|witness
   <face> [choice=<choice>] [pose=<n>]` → one action each; bare `react` lists open reactable events in
   the current scene. Shared by telnet + the web viewsets; no business logic in the command.
+  Also typed: `react kudos`, `react spread`, `react witness`.
 - **`gemit.py`**: `CmdGemit` (`gemit`, staff-only `perm(Admin)`, #1450) — the *push* face of the
   public-reaction center. Thin over `world.narrative.services.broadcast_gemit` (the same service the
   web gemit endpoint calls). Broadcasts a **hand-authored, verbatim** message (colour codes and all)
   to a *reach*: `gemit <msg>` (game-wide), `gemit society <a>,<b>=<msg>`, or `gemit org <a>,<b>=<msg>`
   (the slash spellings work too) (members of those societies/orgs, by active persona). No body is ever generated. Player/
   covenant-targeted story emits are a separate, non-public tool — not this command.
+  Also typed: `gemit organization`.
 - **`gm_ops.py`**: `CmdGMDashboard` (`gm`, alias `gmdashboard`) reads every sub-verb through a
   form (#5350) and reaches a thin action: `gm`/`gm dashboard` (`GMDashboardAction`, #2004, the
   GM's queue/tables/evidence read-out), `gm claim <request_id>`, and the GM adjudication
@@ -768,6 +791,9 @@ read it when working on a specific command. The traps that apply to every comman
   `perm(Admin)`) — idle GM tables. No business logic in the command; permission
   gating (`IsSceneGMPrerequisite` + `MinimumGMLevelPrerequisite` where applicable)
   lives entirely in the Actions.
+  Also typed: `standoff press`, `standoff display`, `standoff terms`, `standoff fight`,
+  `standoff share`, `standoff profile`, `standoff profile optin`, `standoff profile optout`,
+  `standoff profile cause`, `standoff profile drive`, `standoff profile drop`.
 - **`gm_tables.py`**: `CmdGMTable` (`gm table`, #1505) — basic telnet parity for GM-table admin
   (the React `frontend/src/tables/` module is the primary surface). Thin over `world.gm.services`,
   subverb-dispatched: `gm table [list]`, `gm table create <name> [description=<words>]`, `gm table members <id>`,
@@ -783,6 +809,7 @@ read it when working on a specific command. The traps that apply to every comman
   `tests/test_gm_prompt_commands.py` gone), `moment` (`SuggestingADramaticMoment`;
   `tests/test_moment_command.py` gone) and `gemit` (`ProclaimingToTheRealm`;
   `tests/test_gemit_command.py` gone). A new GM desk verb gets its lines there.
+  Also typed: `gm table list`.
 - **`gmtrust.py`**: `CmdGMTrust` (`gm trust`, #2000) — the GM trust-ladder namespace. Subverb-dispatched:
   `gm trust show [account]` (self-service; naming another account is staff-only), `gm trust evidence
   <account>` (staff-only aggregate track record), `gm trust promote <account>=<level> reason=<why>`
@@ -794,8 +821,10 @@ read it when working on a specific command. The traps that apply to every comman
 - **`locations.py`**: `CmdRoom` (`room`, aliases `build` + legacy `manageroom`; #1470 editor +
   #670 Room Builder) — the room family, read through forms (#5350): one small verb per
   switch, each a thin action. `room/name <name>` → `RenameRoomAction`, `room/desc <text>` (or `room/description`) →
-  `DescribeRoomAction`, `room/restore` brings a dropped room back, `room/public public|private` → `SetRoomListingAction` (all
+  `DescribeRoomAction`,  `room/public public|private` → `SetRoomListingAction` (all
   `RoomEditAction` narrowed to one required field; the web keeps sending `edit_room`);
+  `room/restore` →
+  `RestoreRoomTemplateAction` puts your own apartment room's first name and description back;
   `room/dig <direction>=<name> [like=<room>] [size=<size>]` → `DigRoomAction`; `room/size
   <size>` → `ResizeRoomAction`; `room/drop` shows what dropping does and `room/drop/confirm`
   → `DropRoomAction` over `RemoveRoomAction`; `room/addexit <room> there=<name>
@@ -869,6 +898,7 @@ read it when working on a specific command. The traps that apply to every comman
   `integration_tests/test_sineating_journeys.py` and, for forming,
   `integration_tests/test_soul_tether_consent_journeys.py`; brace, rescue and dissolve by hand in
   `commands/tests/test_soul_tether_e2e.py`.
+  Also typed: `tether bear`.
 - **Reaching** (#5308; `evennia_overrides/communication.py`). `pose/reach <resonance>=<text>` poses and
   names the resonance the pose reaches for, in her aura or not (a resonance found by name or the start of
   one; a name that matches none is `'<typed>' not found.` and nothing posts). It stands alone: a form takes
@@ -918,6 +948,7 @@ read it when working on a specific command. The traps that apply to every comman
   offers the one character who learned the technique, graded on the real result charts;
   the hand-built `tests/test_gm_props_command.py`, which mocked the dispatch and the
   difficulty preview, is gone.
+  Also typed: `stage present`, `stage absent`.
 - **`projects.py`**: `CmdProject` (`project`, alias `+project`, #1574) — project status +
   contribution surface. `+project <id>` shows a project's status (progress/target, remaining
   coin to fund); `project/donate <id>=<amount>` dispatches `DonateToProjectAction` (key
@@ -929,6 +960,7 @@ read it when working on a specific command. The traps that apply to every comman
   no check path). `project/story <id>=<text>` (`StoryContributeAction`, key `project_story`)
   records the narrative on the caller's latest contribution. The ransom flow reuses
   `donate` — a Ransom is a money-threshold Project (#1500).
+  Also typed: `project launch`.
 - **`captivity.py`**: `CmdDemandRansom` (`gm ransom`, staff-only `perm(Admin)`, #1500) — the
   GM demand surface for the crowdfundable ransom. `gm ransom <captive>` (default amount) or
   `gm ransom <captive> = <coppers>` finds the captive's held `Captivity` and calls
@@ -972,7 +1004,7 @@ read it when working on a specific command. The traps that apply to every comman
   `SetTheStageAction` (key `set_the_stage`, REGISTRY backend). A STARTING-tier-or-higher GM (or
   staff) caller instantiates a `PositionBlueprint` into their current room: `stage positions` shows this
   room's positions + default blueprint, `stage positions list` lists all blueprints by pk, `stage positions
-  <name|id>` instantiates one, `stage positions <name|id> replace` replaces the room's existing position
+  <name|id>` instantiates one, `stage positions/replace <name|id>` replaces the room's existing position
   grid. Thin `ArxCommand` over `action.run()` (same seam as the web quick-action
   `_set_the_stage_actions`); gated by `MinimumGMLevelPrerequisite(GMLevel.STARTING)` (staff bypass
   preserved). No business logic in the command. The action now names what it staged ("You set
@@ -1118,6 +1150,7 @@ read it when working on a specific command. The traps that apply to every comman
   `motif bindfacet <facet>=<resonance>` / `motif unbindfacet <facet>=<resonance>` reach
   `actions/definitions/motif_facet.py`; the facet resolves through `find_facet`, so an
   alias or plural ("Wolves") reaches its facet. Bare `motif` lists styles and facets.
+  Also typed: `motif list`.
 - **`companion.py`**: `CmdCompanion` (`companion`, #1918, #5350) — the companion lifecycle
   namespace, read through forms. Each sub-verb is a form that reaches an action in
   `actions/definitions/companions.py`; the inputs (`OwnCompanion`, `ARCHETYPE`, `OWNED_GIFT`,
@@ -1207,6 +1240,8 @@ read it when working on a specific command. The traps that apply to every comman
   `world.societies.houses.pact_services` (leadership authorization re-checked there).
   The WEDDING ceremony (`ceremony` command, WEDDING type) solemnizes an active
   betrothal — no separate wedding verb. No business logic in the command.
+  Also typed: `pact list`, `pact renounce`, `pact propose`, `pact ratify`, `pact dissolve`,
+  `pact betroth`, `pact breakvow`, `pact divorce`.
 - **`defenses.py`**: `CmdDefense` (`defense`, #2177) — the exit/room defense
   (bars/ward/alarm) namespace. One `DispatchCommand` routes a leading subverb
   (`defense install <bars|ward|alarm> [level=<n>]` / `defense upgrade
@@ -1241,6 +1276,7 @@ read it when working on a specific command. The traps that apply to every comman
   `INTERACTION_ENDED`, `ALREADY_IN_INTERACTION`). Every subverb, a real mission issued, the
   risk prompt and a directed summons are typed in
   `integration_tests/test_working_the_town_journeys.py` (`HiringAnNPC`).
+  Also typed: `hire decline`.
 - **`network.py`**: `CmdNetwork` (`network`, alias `spynet`, #2820) — the org-tasking and
   spy-network namespace, thin over the REGISTRY actions in `actions/definitions/tasking.py`:
   bare `network`/`board` (`list_org_tasks`), `issue <template> org=<org>` (`issue_org_task`,
@@ -1258,6 +1294,9 @@ read it when working on a specific command. The traps that apply to every comman
   tranche 14; the hand-built `tests/test_network_command.py`, whose caller was a
   `MagicMock`, is gone). Agents are named by `persona.name` on every line and in the
   API's `agent_name`: `str(persona)` reads "Wren (Established)".
+  Also typed: `network board`, `network issue`, `network assign`, `network accept`, `network post`,
+  `network collect`, `network sweep`, `network clear`, `network suppress`, `network flip`,
+  `network plant`.
 - **`study.py`**: `CmdStudy` (`study`, aliases `identify` and `sense`, #5423) - an
   `ArxCommand` that dispatches `StudyAction`, or `StudyItemAction` for `study <name>'s <item>` or
   a thing on the floor (`actions/definitions/study.py`), as a REGISTRY ref through
@@ -1300,13 +1339,11 @@ read it when working on a specific command. The traps that apply to every comman
   functions `TreasuredSignoffViewSet` calls. No business logic in the command.
   `story protect`/`story clearance` (#2001 Task 7) are the telnet face of GM-authorable
   custody protection — thin ORM + service calls over `world.stories.services.custody_clearance`
-  (there is no dedicated Action here; Task 6 built plain permission functions, not a
-  permission-class-gated Action, so authorization is replicated inline to match the API's
-  permission classes exactly, never looser): `story protect <story> add subject=<subject> kind=<kind>
+  (`StoryProtectAddAction`, `StoryProtectRemoveAction` and
+  `StoryProtectListAction` in `actions/definitions/story_commands.py`): `story protect <story> add subject=<subject> kind=<kind>
   [beat=<beat>] [notes=<text>]` (`kind` one of `npc_fate`/`personal_jeopardy` — character by name,
   global search — `item` — id — `faction` — Organization name, falling back to Society name (a
-  name matching both raises a disambiguation error asking for `org=<name>` or `society=<name>`,
-  the two accepted alias kind-keys — mirrors `gemit.py`'s explicit-switch spirit) —
+  name matching both raises a disambiguation error asking for `kind=org` or `kind=society` — mirrors `gemit.py`'s explicit-switch spirit) —
   `location`/`custom` — freeform label) creates a `StoryProtectedSubject`; `story protect
   <story-id> remove <protected-id>` soft-deactivates (`is_active=False`, never a hard delete —
   its `CustodyClearance` decision trail CASCADEs from it); `story protect <story-id> list` shows
@@ -1326,7 +1363,8 @@ read it when working on a specific command. The traps that apply to every comman
   Disclosure in every line of output follows the same rule as the API (custodian GM username,
   subject label via the shared `subject_display_label` helper, and scope only — never another
   story's title/notes). `story crossover invite <event-id> story=<id> [episode=<id>] [message=<text>]`
-  (inviting GM), `story crossover accept|decline <invite-id> [episode=<id>] [note=<text>]` (invited
+  (inviting GM), `story crossover accept <invite-id> [episode=<id>] [note=<text>]`, `story crossover
+  decline <invite-id> [note=<text>]` (invited
   story's Lead GM), `story crossover withdraw <invite-id>` (inviter), `story crossover list [pending]` (#2002) — thin over
   `world.stories.services.crossover` (the same service the web `CrossoverInviteViewSet` calls);
   authorization replicated inline (sender-only withdraw, recipient-only accept/decline) so telnet
@@ -1401,6 +1439,7 @@ read it when working on a specific command. The traps that apply to every comman
   training budget is the real shared weekly purse, and an unknown skill, mentor, allocation
   or unlock id is the action's own sentence (it used to be the ORM's "matching query does not
   exist" line).
+  Also typed: `progression list`, `train skill list`.
 - **`gift_learning.py`**: `CmdLearn` (`learn`, #2116) — the gift/technique/thread-weaving
   acquisition namespace. One `DispatchCommand` routes a leading subverb (`gift <id>` /
   `technique <id>` / `thread <id>`) through `dispatch_player_action` — the same seam the web
@@ -1417,6 +1456,7 @@ read it when working on a specific command. The traps that apply to every comman
   "Technique Training" check named); the hand-built `tests/test_gift_learning_command.py` and
   `tests/test_training_command.py` are gone. The training session itself (the check, the
   meter fill) stays with `actions/tests/test_technique_training_action`.
+  Also typed: `learn gift`, `learn technique`, `learn thread`.
 - **`journals.py`**: `CmdJournal` (`journal`, #1350) — the journal authoring namespace, read
   through forms (#5350): `journal` / `journal list` → `ListJournalEntriesAction`; `journal write
   title=<text> body=<text> [about=<face>] [tags=a,b,c]` → `CreateJournalEntryAction` (add the
@@ -1455,6 +1495,7 @@ read it when working on a specific command. The traps that apply to every comman
   [body=..]` are forms over the actions in `actions/definitions/missives.py` (#5350). The
   recipient is a listed face, never a temporary mask; a missive is found by its number among
   those the character may see.
+  Also typed: `missive accept`, `missive refuse`.
 - **`goals.py`**: `CmdGoal` (`goal`, #1350, reworked by #5381: goals have no domain and no
   weekly limit). One `ArxCommand` routes a leading subverb (`goal add title=<text> points=<n>
   [description=<text>]` / `set <goal> [title=] [points=]
@@ -1477,6 +1518,8 @@ read it when working on a specific command. The traps that apply to every comman
   both call the helpers `quirks.py` holds (`record_lines`, `write_record_note`). The verbs
   are routed through a table in `func`, and the three visibility verbs through
   `_visibility`. The usage line keeps spaces around its separators.
+  Also typed: `goal list`, `goal drop`, `goal complete`, `goal private`, `goal rumor`,
+  `goal wellknown`.
 - **`quirks.py`**: `CmdQuirk` (`quirk`, aliases `quirks`, `like`, `likes`, `struggle`,
   `struggles`, #5381): a character's likes and struggles. The two words, their plurals,
   every line that names a kind and the command's help (`quirk_help`, set as `__doc__`) are
@@ -1500,6 +1543,8 @@ read it when working on a specific command. The traps that apply to every comman
   note and none clears it. No business logic in the command. Typed through the handler in
   `integration_tests/test_likes_struggles_and_rumors_journeys.py` and, for `record` and
   `note`, `integration_tests/test_tagged_check_journeys.py`.
+  Also typed: `quirk list`, `quirk set`, `quirk drop`, `quirk inactive`, `quirk hide`,
+  `quirk active`, `quirk private`, `quirk rumor`, `quirk wellknown`, `quirk record`, `quirk note`.
 - **`progression_rewards.py`**: `CmdKudos` (`kudos`) / `CmdNominate` (`nominate`, #3738) / `CmdRandomScene` (`rscene`, alias `randomscene`) (#1348) — telnet faces of the progression-reward
   Actions. The path intent is `durance intent`.  `kudos claim
   <category> amount=<n>` dispatches `ClaimKudosAction` (a claim too small to pay any XP is
@@ -1514,6 +1559,8 @@ read it when working on a specific command. The traps that apply to every comman
   (`ClaimingRewards`, #3657 tranche 12: a nomination off a pose Hobb really posed, a random
   scene claimed on real shared-scene evidence); the hand-built
   `tests/test_progression_rewards_commands.py` and `test_progression_rewards_e2e.py` are gone.
+  Also typed: `kudos balance`, `kudos death`, `nominate list`, `nominate remove`, `rscene list`,
+  `rscene claim`, `rscene reroll`.
 - **`relationships.py`**: `CmdRelationship` (`relationship`, #3957, was #1485) — the tie
   namespace. One `ArxCommand` routes a leading subverb (`declare <name>=<type> [awareness=<level>]` /
   `shift <name>=<type> to=<type> [note=<text>]` / `end <name>=<type>` /
@@ -1532,6 +1579,8 @@ read it when working on a specific command. The traps that apply to every comman
   handler in `integration_tests/test_keeping_ties_journeys.py` (`KeepingTies`); the
   hand-built `tests/test_relationships_command.py` is gone, and a new tie verb gets its
   lines there.
+  Also typed: `relationship neg`, `relationship declare`, `relationship shift`, `relationship end`,
+  `relationship reveal`, `relationship ap`, `relationship advance`, `relationship summary`.
 - **`covenant.py`**: `CmdCovenant` (`covenant`, #1346, #5350) — covenant membership lifecycle
   namespace, read through forms. Each sub-verb is a form that reaches its own action (the same
   actions the web dispatches; both converge on `world.covenants.services`). Grammar:
@@ -1556,6 +1605,7 @@ read it when working on a specific command. The traps that apply to every comman
   the hand-built `tests/test_covenant_command.py` is gone), as are `gm dashboard`, `gm claim`
   and `gm idle` (`tests/test_gm_ops_command.py` gone) and, in the staging journey, `gm suggest`
   (`tests/test_gm_ops_catalog.py` gone). A new covenant or `gm` subverb gets its lines there.
+  Also typed: `covenant list`, `covenant disengage`, `covenant leave`, `covenant standdown`.
 - **`events.py`**: `CmdEvent` (`event`, alias `events`, #1499, #5350) — the event lifecycle + invitee RSVP
   namespace, every verb a form of its own event action (`actions/definitions/events.py`, inputs in
   `events_inputs.py`, what each is also written as for the web in `events_wires.py`). `event create
@@ -1571,6 +1621,7 @@ read it when working on a specific command. The traps that apply to every comman
   `ListEventsAction` and `event show <event>` → `ShowEventAction`. `when=` accepts ISO 8601 or
   `YYYY-MM-DD HH:MM`; `name=`, `desc=` and `when=` may hold spaces (they run to the next clause word). No
   consent gate (ADR-0024 — events are calendaring; an invitation does not compel behavior).
+  Also typed: `event start`, `event complete`, `event cancel`.
 - **`vault.py`**: `CmdVault` (`vault`, #2179) — the room vault's access list, a `DispatchCommand`
   over `vault_access_add`/`vault_access_remove`/`vault_access_list` (`actions/definitions/vault.py`,
   gated on TENANT-or-above standing in the room). `vault status` is a read; `vault access add
@@ -1580,7 +1631,7 @@ read it when working on a specific command. The traps that apply to every comman
   vault and treasury (`vault_deposit`, `vault_withdraw`, `treasury_withdraw`, `deliver_collection`,
   `actions/definitions/org_vault.py`) have no telnet verb; the web dispatches them.
 - **`evennia_overrides/builder.py`**: `CmdDesc` (`@desc`), `CmdDig` (`@dig`), `CmdOpen` (`@open`), `CmdLink`
-  (`@link`), `CmdUnlink` (`@unlink`) and the three below. `@desc` writes through
+  (`@link`), `CmdUnlink` (`unlink`) and the three below. `@desc` writes through
   `write_description` (#4329).
   - `CmdName` (`@name`/`@rename`) renames through `write_name`: a character through
     `rename_character` (key, primary persona name, particled-name aliases), a room through
@@ -1646,6 +1697,7 @@ generated usage lines.
   sessions, the same screen on telnet).
 - **`character_switching.py`**: `CmdIC` (`@ic <character>`, the whole name or the start of one) and
   `CmdCharacters` — character switching, both over `PuppetCharacterAction` and `CharacterListAction`
+  Also typed: `@characters`.
 - **`reboot.py`**: `CmdReboot` (`@reboot`, `perm(reboot) or perm(Developer)`, #4001) — stop
   and restart BOTH Evennia daemons from inside the game. Thin over
   `evennia_extensions.reboot.request_reboot`: announce, write
@@ -1706,6 +1758,7 @@ generated usage lines.
   whole account unless the caller passes the `/persona` switch, which opts into the narrower
   advanced shape (only the exact face named) — see `world/scenes/CLAUDE.md`'s Block/Mute
   entries and ADR-0204.
+  Also typed: `block lift`, `block list`, `block share`, `mute lift`.
 - **`tidings.py`**: `CmdTidings` (`tidings`, #1450) — the pull/browse face of the public-reaction
   tidings feed; thin over `world.tidings.services.public_feed_for` (the same service the web
   `/api/tidings/feed/` endpoint calls). Lists recent deeds + scandals the active character's
@@ -1714,12 +1767,15 @@ generated usage lines.
   Both scopes, the mask and the established face are typed through the handler in
   `integration_tests/test_earning_your_keep_journeys.py` (`CatchingUpOnTidings`, #3657 tranche
   12; the hand-built `tests/test_tidings_command.py` is gone).
+  Also typed: `tidings local`.
 - **`evidence.py` (social/)** (#1825): `CmdEvidence` (`evidence <subverb>`) — the
   physical-evidence namespace: bare `evidence` lists at-scene leavings of your own
   deeds + held evidence; `gather [<id>]` / `dispose <id>` / `examine <id>` dispatch the
   matching evidence Actions by plain-int id; `produce <#>` indexes your known
   frame-anchored accusations and dispatches `ProduceCaseEvidenceAction`
   (authority-gated in the service). No business logic in the command.
+  Also typed: `evidence list`, `evidence gather`, `evidence dispose`, `evidence produce`,
+  `evidence examine`.
 - **`accusations.py` (social/)** additions (#1825): `CmdAccuse` gains `/refute [<#>]`
   (list + dispatch `RefuteAccusationAction` — the consentless defense) and
   `/denounce [<#>]` (list proven-fabrication authorship facts + dispatch
@@ -1732,6 +1788,7 @@ generated usage lines.
   (`ManufacturingAScandal`, #3657 tranche 18; the hand-built
   `tests/test_accuse_command.py`, four parse checks, is gone). The accusation actions
   name the target by `persona.name` (they had read "Hobb (Primary)").
+  Also typed: `accuse refute`, `accuse denounce`.
 - **`gossip.py`**: `CmdGossip` (`gossip`, #1572) — work the rumor mill at a **social hub**. Thin over
   `world.secrets.gossip`: `gossip` (list your gossipable Level-1 secrets + their heat here), `gossip
   seek` (roll to overhear a hot secret you don't know), `gossip plant <#>` (spread it — raises
@@ -1739,6 +1796,7 @@ generated usage lines.
   (#1825 — dispatch `SmearAction`: the one-move L1 accusation through the rumor mill). Gated on Gossip ≥ 1 + standing in an
   `is_social_hub` room (the services enforce both; the command surfaces the skill gate). The reserved
   `gossip` verb the tidings note above set aside.
+  Also typed: `gossip list`.
 - **`entrance_flourish.py`** (#1140/#2183): `CmdEnter` (`entry [<technique>[=<target>]]`) — a
   thin `ArxCommand` (`action = EntranceAction()`) that dispatches through `action.run()`.
   Bare `entry` runs the pre-existing ActionTemplate social-check path unchanged; with a
@@ -1788,9 +1846,6 @@ generated usage lines.
 Each entry gives the key, any alias, a lock other than `cmd:all()`, and the lines the forms read
 (the same ones help prints). Behaviour is in the class docstring.
 
-- **`social/friends.py`**: `CmdFriends` (`+friends`, also `friends`)
-- **`social/friends.py`**: `CmdUnfriend` (`+unfriend`, also `unfriend`):
-  - `+unfriend <friend>`
 - **`evennia_overrides/system.py`**: `CmdAccounts` (`@accounts`), lock `cmd:perm(listaccounts) or perm(Admin)`
 - **`organizations.py`**: `CmdAppeal` (`appeal`):
   - `appeal <organization> title=<title> body=<body>`
@@ -1801,11 +1856,6 @@ Each entry gives the key, any alias, a lock other than `cmd:all()`, and the line
 - **`set_off.py`**: `CmdSetOff` (`apply`): `apply <capability> to <object>`, built at run time without forms
 - **`assets.py`**: `CmdIntroduce` (`asset introduce`):
   - `asset introduce <asset>=<ally>`
-- **`social/blocking.py`**: `CmdUnblock` (`block lift`):
-  - `block lift <blocked>`
-- **`social/blocking.py`**: `CmdBlockList` (`block list`)
-- **`social/blocking.py`**: `CmdShareBlock` (`block share`):
-  - `block share <blocked>`
 - **`boards.py`**: `CmdBoardPost` (`board post`):
   - `board post <title> body=<body>`
 - **`conditions.py`**: `CmdBreakFree` (`breakfree`):
@@ -1825,8 +1875,6 @@ Each entry gives the key, any alias, a lock other than `cmd:all()`, and the line
 - **`crown.py`**: `CmdCrown` (`crown`):
   - `crown bid <organization>`
   - `crown vote <for|against>`
-- **`consent.py`**: `CmdDeceive` (`deceive`):
-  - `deceive <target> [aim=<aim>] [invoke=<invoke>] [line=<line>] [pull=<pull>] [burn=<burn>] [tier=<number>]`
 - **`doorman.py`**: `CmdDoorman` (`doorman`, also `doormen`):
   - `doorman list`
   - `doorman status`
@@ -1843,8 +1891,6 @@ Each entry gives the key, any alias, a lock other than `cmd:all()`, and the line
   - `feel <mood>`
   - `feel <mood> because <reason>`
   - `feel <mood> depth <depth> because <reason>`
-- **`consent.py`**: `CmdFlirt` (`flirt`):
-  - `flirt <target> [aim=<aim>] [invoke=<invoke>] [line=<line>] [pull=<pull>] [burn=<burn>] [tier=<number>]`
 - **`evennia_overrides/perception.py`**: `CmdGlance` (`glance`):
   - `glance <target>`
 - **`species_gm.py`**: `CmdMakeShade` (`gm shade`):
@@ -1875,19 +1921,11 @@ Each entry gives the key, any alias, a lock other than `cmd:all()`, and the line
 - **`hazard.py`**: `CmdEndure` (`hazard endure`)
 - **`hazard.py`**: `CmdRetreat` (`hazard retreat`)
 - **`evennia_overrides/help.py`**: `CmdHelp` (`help`, also `?`)
-- **`social/blocking.py`**: `CmdUnmute` (`mute lift`):
-  - `mute lift <muted>`
 - **`conditions.py`**: `CmdNudge` (`nudge`):
   - `nudge accept <nudge>`
   - `nudge accept`
   - `nudge decline <nudge>`
   - `nudge decline`
-- **`consent.py`**: `CmdPerform` (`perform`):
-  - `perform <target> [aim=<aim>] [invoke=<invoke>] [line=<line>] [pull=<pull>] [burn=<burn>] [tier=<number>]`
-- **`consent.py`**: `CmdPersuade` (`persuade`):
-  - `persuade <target> [aim=<aim>] [invoke=<invoke>] [line=<line>] [pull=<pull>] [burn=<burn>] [tier=<number>]`
-- **`evennia_overrides/items.py`**: `CmdPut` (`put`):
-  - `put <target> in <container>`
 - **`speaker_queue.py`**: `CmdLine` (`queue`):
   - `queue status`
   - `queue open`
@@ -1919,7 +1957,6 @@ Each entry gives the key, any alias, a lock other than `cmd:all()`, and the line
   - `tt <text>`
 - **`turf.py`**: `CmdTurf` (`turf`):
   - `turf push <crew>`
-- **`evennia_overrides/builder.py`**: `CmdUnlink` (`unlink`), lock `cmd:perm(unlink) or perm(Builder)`
 - **`stealth.py`**: `CmdUnsneak` (`unsneak`)
 - **`voyages.py`**: `CmdVoyage` (`voyage`, also `voyages`):
   - `voyage method <method>`
@@ -1933,9 +1970,11 @@ Each entry gives the key, any alias, a lock other than `cmd:all()`, and the line
   - `voyage status`
   - `voyage <destination>`
 - **`wake.py`**: `CmdWake` (`wake`)
+- **`showcase.py`**: `CmdCover` (`cover`, also `conceal`): `cover <body part, item or marking>`
+- **`showcase.py`**: `CmdReveal` (`reveal`, also `show`): `reveal <body part, item or marking>`
+- **`repair.py`**: `CmdRepair` (`repair`): `repair <thing>`
 - **`conditions.py`**: `CmdWounds` (`wounds`):
   - `wounds <target>`
-- **`account/character_switching.py`**: `CmdCharacters` (`@characters`, also `characters`, `chars`)
 - **`seance.py`**: `CmdSeance` (`accept seance`, also `decline seance`):
   - `accept seance` lists the offers
   - `accept seance <id>`
@@ -1944,288 +1983,21 @@ Each entry gives the key, any alias, a lock other than `cmd:all()`, and the line
   - `accept wedding` lists the offers
   - `accept wedding <id>`
   - `decline wedding <id>`
-- **`evennia_overrides/communication.py`**: `CmdPage` (`page`), described with `CmdSay` above
 - **`channels.py`**: `CmdChannel` (`channel`, also `chan`, `channels`):
   - `channel list`, `channel join <name>`, `channel leave <name>`, `channel mute <name>`, `channel unmute <name>`
   - `channel as <name>` lists who you can speak as, and `channel as <name>=<number>` picks one
   - `channel <name>=<message>`
 - **`account/staff_contact.py`**: `CmdPetition` (`petition`):
   - `petition status`
-
-### Lines left out of a description above
-
-- **`social/accusations.py`**: `CmdAccuse` (`accuse`):
-  - `accuse refute`
-  - `accuse refute <secret>`
-  - `accuse denounce`
-  - `accuse denounce <secret>`
-- **`battle.py`**: `CmdBattle` (`battle`):
-  - `battle join <place>`
-  - `battle encounters`
-  - `battle round`
-  - `battle resolve`
-  - `battle conclude`
-  - `battle encounter open <place>`
-- **`boards.py`**: `CmdBoard` (`board`):
-  - `board read <post>`
-  - `board remove <post>`
-- **`ceremonies.py`**: `CmdCeremony` (`ceremony`, also `ceremonies`):
-  - `ceremony show`
-  - `ceremony blessing <honorees> [=<being>]`
-  - `ceremony blessing [=<being>]`
-  - `ceremony sermon <honorees> [=<being>]`
-  - `ceremony sermon [=<being>]`
-  - `ceremony wedding <honorees> [=<being>]`
-  - `ceremony wedding [=<being>]`
-  - `ceremony coronation <honorees>=<title>`
-  - `ceremony rite <rite>[,<honorees>] [=<being>]`
-  - `ceremony speech <speaker> [=<honoree>]`
-  - `ceremony abandon`
-- **`combat_maneuvers.py`**: `CmdCombat` (`combat`):
-  - `combat combos`
-  - `combat cover <ally>`
-  - `combat[/soulfray] interpose <ally> [with <technique>] [into <destination>]`
-  - `combat[/soulfray] interpose [with <technique>] [into <destination>]`
-  - `combat succor <ally>`
-  - `combat use <item> [on <who>]`
-  - `combat demoralize <opponent>`
-  - `combat taunt <who>`
-  - `combat parley <opponent>`
-  - `combat mark <opponent>`
-  - `combat dodge`
-  - `combat dodge <place>`
-  - `combat dodgewith <technique> [tier=<number>] [autopull=<off>]`
-  - `combat dodgedefault <technique> [tier=<number>] [autopull=<off>]`
-  - `combat autopull <off> [tier=<number>]`
-  - `combat autopull <tier> [autopull=<off>]`
-  - `combat charge <opponent> with <technique>`
-  - `combat[/thrown][/soulfray] strike <opponent> [with <weapon>] [using <technique>]`
-  - `combat strike <thing> [with <weapon>]`
-  - `combat joust with <technique>`
-  - `combat joust <technique>`
-  - `combat[/soulfray] await <technique>`
-  - `combat engage <opponent>`
-  - `combat disengage`
-  - `combat join`
-  - `combat leave`
-  - `combat ready`
-  - `combat combo <combo>`
-  - `combat revert`
-  - `combat yield`
-- **`consent_preferences.py`**: `CmdConsent` (`consent`):
-  - `consent off`
-- **`covenant.py`**: `CmdCovenant` (`covenant`):
-  - `covenant list`
-  - `covenant disengage`
-  - `covenant disengage <covenant>`
-  - `covenant leave`
-  - `covenant leave <covenant>`
-  - `covenant standdown`
-  - `covenant standdown <covenant>`
-- **`duels.py`**: `CmdDuel` (`duel`):
-  - `duel decline <challenge>`
-  - `duel decline`
-  - `duel withdraw <challenge>`
-  - `duel withdraw`
-  - `duel risk`
-- **`encounter.py`**: `CmdEncounter` (`encounter`):
-  - `encounter start <timed|ready|manual>`
-  - `encounter begin`
-  - `encounter resolve`
-  - `encounter spawn <template> [at <position>] [level=<number>]`
-  - `encounter default <swarm|mook|elite|boss|hero_killer>`
-  - `encounter addpc <character>`
-  - `encounter removepc <participant>`
-  - `encounter removenpc <opponent>`
-  - `encounter pause`
-  - `encounter end`
-  - `encounter stakes <local|regional|national|continental|world>`
-  - `encounter risk <low|moderate|high|extreme|lethal>`
-  - `encounter pace <timed|ready|manual>`
-  - `encounter timer <timer>`
-  - `encounter curve <curve>`
-- **`endorse.py`**: `CmdEndorse` (`endorse`):
-  - `endorse decline <face> [pose=<number>]`
-- **`events.py`**: `CmdEvent` (`event`, also `events`):
-  - `event start <event>`
-  - `event complete <event>`
-  - `event cancel <event>`
-- **`social/evidence.py`**: `CmdEvidence` (`evidence`):
-  - `evidence list`
-  - `evidence gather`
-  - `evidence gather <evidence>`
-  - `evidence dispose <evidence>`
-  - `evidence produce`
-  - `evidence produce <case>`
-  - `evidence examine <evidence>`
-- **`gemit.py`**: `CmdGemit` (`gemit`), lock `cmd:perm(Admin)`:
-  - `gemit organization <organizations>=<message>`
-- **`gm_tables.py`**: `CmdGMTable` (`gm table`):
-  - `gm table list`
-- **`goals.py`**: `CmdGoal` (`goal`):
-  - `goal list`
-  - `goal drop <goal>`
-  - `goal complete <goal>`
-  - `goal[/shareable] private <goal>`
-  - `goal rumor <goal> [level=<number>]`
-  - `goal wellknown <goal>`
-- **`social/gossip.py`**: `CmdGossip` (`gossip`):
-  - `gossip list`
-- **`hire.py`**: `CmdHire` (`hire`):
-  - `hire decline <summons>`
-- **`progression_rewards.py`**: `CmdKudos` (`kudos`):
-  - `kudos balance`
-  - `kudos death <target>`
-- **`gift_learning.py`**: `CmdLearn` (`learn`):
-  - `learn gift <gift>`
-  - `learn technique <offer>`
-  - `learn thread <offer>`
-- **`quirks.py`**: `CmdLike` (`like`, also `likes`):
-  - `like[/all] list`
-  - `like set <quirk> [name=<name>] [description=<description>]`
-  - `like drop <quirk>`
-  - `like inactive <quirk>`
-  - `like hide <quirk>`
-  - `like active <quirk>`
-  - `like[/shareable] private <quirk>`
-  - `like rumor <quirk> [level=<number>]`
-  - `like wellknown <quirk>`
-  - `like record`
-  - `like record <quirk>`
-  - `like note <record>=<note>`
-- **`missives.py`**: `CmdMissive` (`missive`):
-  - `missive accept <missive>`
-  - `missive refuse <missive>`
-- **`motif.py`**: `CmdMotif` (`motif`):
-  - `motif list`
-- **`network.py`**: `CmdNetwork` (`network`, also `spynet`):
-  - `network board`
-  - `network issue <template> org=<organization>`
-  - `network assign <task>=<agent>`
-  - `network accept <task>`
-  - `network post <agent>`
-  - `network collect`
-  - `network sweep`
-  - `network clear`
-  - `network suppress`
-  - `network flip`
-  - `network plant <post> about <subject>=<content>`
-- **`progression_rewards.py`**: `CmdNominate` (`nominate`):
-  - `nominate list`
-  - `nominate remove <pose|journal|interaction>=<entry>`
-- **`organizations.py`**: `CmdOrg` (`org`):
-  - `org invite <target> in <organization>`
-  - `org apply <organization>`
-  - `org join <organization>`
-  - `org leave <organization>`
-  - `org promote <target> in <organization>`
-  - `org demote <target> in <organization>`
-  - `org expel <target> in <organization>`
-  - `org favor <target> in <organization>=<citation>`
-  - `org disfavor <target> in <organization>=<citation>`
-- **`pacts.py`**: `CmdPact` (`pact`):
-  - `pact list`
-  - `pact renounce <being>`
-  - `pact propose <mine> to <theirs> kind=<kind>`
-  - `pact ratify <pact>`
-  - `pact dissolve <pact>`
-  - `pact betroth a=<first> b=<second> senior=<senior> junior=<junior>`
-  - `pact breakvow <vow> house=<house>`
-  - `pact divorce <union>`
-- **`progression.py`**: `CmdProgressionUnlock` (`progression`):
-  - `progression list`
-- **`projects.py`**: `CmdProject` (`project`, also `+project`):
-  - `project launch`
-  - `project launch <scale>=<campaign>`
-- **`quirks.py`**: `CmdQuirk` (`quirk`, also `quirks`):
-  - `quirk[/all] list`
-  - `quirk set <quirk> [name=<name>] [description=<description>]`
-  - `quirk drop <quirk>`
-  - `quirk inactive <quirk>`
-  - `quirk hide <quirk>`
-  - `quirk active <quirk>`
-  - `quirk[/shareable] private <quirk>`
-  - `quirk rumor <quirk> [level=<number>]`
-  - `quirk wellknown <quirk>`
-  - `quirk record`
-  - `quirk record <quirk>`
-  - `quirk note <record>=<note>`
-- **`react.py`**: `CmdReact` (`react`):
-  - `react kudos <face> [choice=<choice>] [pose=<number>]`
-  - `react spread <face> [choice=<choice>] [pose=<number>]`
-  - `react witness <face> [choice=<choice>] [pose=<number>]`
-- **`relationships.py`**: `CmdRelationship` (`relationship`, also `rel`, `relation`):
-  - `relationship neg <who>`
-  - `relationship declare <who>=<type> [awareness=<private|clandestine|public>]`
-  - `relationship shift <who>=<type> to=<to> [note=<note>]`
-  - `relationship end <who>=<type>`
-  - `relationship reveal <who>=<type> awareness=<private|clandestine|public>`
-  - `relationship ap <who>=<ap>`
-  - `relationship advance <who>=<entry>`
-  - `relationship summary <who>=<summary>`
-- **`progression_rewards.py`**: `CmdRandomScene` (`rscene`, also `randomscene`):
-  - `rscene list`
-  - `rscene claim <target>`
-  - `rscene reroll <target>`
-- **`scene.py`**: `CmdScene` (`scene`):
-  - `scene capture`
-  - `scene capture <position>`
-  - `scene decisive cancel`
-  - `scene decisive status`
-  - `scene decisive <beat>`
-- **`showcase.py`**: `CmdShowcase` (`showcase`):
-  - `showcase[/off] outfit <outfit>`
-- **`gm_props.py`**: `CmdStage` (`stage`):
-  - `stage present <substance>`
-  - `stage absent <substance>`
-- **`standoff.py`**: `CmdStandoff` (`standoff`):
-  - `standoff[/soulfray] press <approach> on <group>`
-  - `standoff[/soulfray] display <technique> on <group>`
-  - `standoff terms <terms> to <group>`
-  - `standoff fight`
-  - `standoff share <angle> about <group>`
-  - `standoff profile`
-  - `standoff profile optin`
-  - `standoff profile optout`
-  - `standoff profile cause <none|predation|orders|hunger|hatred|territory>`
-  - `standoff profile drive <drive> [strength=<number>]`
-  - `standoff profile drop <drive>`
-- **`quirks.py`**: `CmdStruggle` (`struggle`, also `struggles`):
-  - `struggle[/all] list`
-  - `struggle add [name=<name>] [description=<description>]`
-  - `struggle set <quirk> [name=<name>] [description=<description>]`
-  - `struggle drop <quirk>`
-  - `struggle inactive <quirk>`
-  - `struggle hide <quirk>`
-  - `struggle active <quirk>`
-  - `struggle[/shareable] private <quirk>`
-  - `struggle rumor <quirk> [level=<number>]`
-  - `struggle wellknown <quirk>`
-  - `struggle record`
-  - `struggle record <quirk>`
-  - `struggle note <record>=<note>`
-- **`social/soul_tether.py`**: `CmdTether` (`tether`):
-  - `tether bear <partner> resonance=<resonance> [channel=<channel>]`
-- **`social/tidings.py`**: `CmdTidings` (`tidings`):
-  - `tidings local`
-- **`progression.py`**: `CmdTraining` (`train skill`):
-  - `train skill list`
-- **`evennia_overrides/items.py`**: `CmdWear` (`wear`):
-  - `wear outfit <outfit>`
-- **`account/sheet.py`**: `CmdSheet` (`@sheet`, also `sheet`):
-  - `@sheet secrets <character>`
-  - `@sheet relationships <character>`
-  - `@sheet standings <character>`
-  - `@sheet crime <character>`
-  - `@sheet crimes <character>`
-  - `@sheet distinctions <character>`
-  - `@sheet family <character>`
-  - `@sheet kin <character>`
-  - `@sheet house <character>`
-  - `@sheet request <character>`
+- **`boards.py`**: `CmdBoard` (`board`): `board read`, `board remove`
+- **`quirks.py`**: `CmdLike` (`like`, also `likes`): `like list`, `like set`, `like drop`, `like inactive`, `like hide`, `like active`, `like private`, `like rumor`, `like wellknown`, `like record`, `like note`
+- **`organizations.py`**: `CmdOrg` (`org`): `org invite`, `org apply`, `org join`, `org leave`, `org promote`, `org demote`, `org expel`, `org favor`, `org disfavor`
+- **`showcase.py`**: `CmdShowcase` (`showcase`): `showcase outfit`
+- **`quirks.py`**: `CmdStruggle` (`struggle`, also `struggles`): `struggle list`, `struggle add`, `struggle set`, `struggle drop`, `struggle inactive`, `struggle hide`, `struggle active`, `struggle private`, `struggle rumor`, `struggle wellknown`, `struggle record`, `struggle note`
+- **`account/sheet.py`**: `CmdSheet` (`@sheet`, also `sheet`): `@sheet secrets`, `@sheet relationships`, `@sheet standings`, `@sheet crime`, `@sheet crimes`, `@sheet distinctions`, `@sheet family`, `@sheet kin`, `@sheet house`, `@sheet request`
 
 ### Evennia's own commands that players have
-`access` (also `groups`, `hierarchy`), `color`, `password`, `quell` and `unquell`, `quit`, `sessions`,
+`@about` (also `@version`), `access` (also `groups`, `hierarchy`), `color`, `password`, `quell` and `unquell`, `quit`, `sessions`,
 `style`, `@time` (also `@uptime`), and `look` on the account when no character is puppeted. Before
 login: `connect`, `create`, `quit`, `help`, `look`, `info`, `encoding` and `screenreader`. Builder and
 staff commands of Evennia that Arx does not override are not listed here.

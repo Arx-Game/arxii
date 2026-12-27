@@ -124,11 +124,11 @@ An `OfferSummons` (`world.npc_services.models`, #2050) — a master/NPC-role's w
 _Avoid_: quest referral, follow-up mission, forced summons (accepting still goes through the normal offer/consent path).
 
 **Legend-Risk Floor**:
-The `LEGEND_REWARD_MIN_TIER` (2 = LOW, `world.missions.constants`) gate: any `MissionOptionRouteReward` with `sink=LEGEND_POINTS`, or `MissionRenownAward` with legend-paying risk, requires its parent `MissionTemplate.risk_tier` to be at or above the floor — enforced at `clean()`/save time, not just convention. Any real chance of death qualifies; a routine job pays no Legend (#4599). The tutorial chain's final template (risk_tier=4) is its only rung that pays Legend Points. The solo darkness warning is separate and starts at `SOLO_WARNING_RISK_TIER` (4 = HIGH). See ADR-0107.
+The `LEGEND_REWARD_MIN_TIER` (2 = LOW, `world.missions.constants`) gate: any `MissionOptionRouteReward` with `sink=LEGEND_POINTS`, or `MissionRenownAward` with legend-paying risk, requires its parent `MissionTemplate.risk_tier` to be at or above the floor — enforced in `clean()`, not just convention (reward lines call it on `save()` too; `MissionRenownAward` does not). Any real chance of death qualifies; a routine job pays no Legend (#4599). The tutorial chain's final template (risk_tier=4) is its only rung that pays Legend Points. The solo darkness warning is separate and starts at `SOLO_WARNING_RISK_TIER` (4 = HIGH). See ADR-0107.
 _Avoid_: legend gate, high-risk requirement, legend minimum (it's a hard floor, not a soft recommendation).
 
 **Co-Presence (Solo-Darkness) Guard**:
-The structural warning-not-lockout stance for legend-tier content (ADR-0107): a solo character can always attempt legend-risk work, but the system is honest that it is "warned-lethal solo" — no party-size gate blocks the attempt, but covenant vow power stays continuously co-presence-enforced (`revalidate_engagements`/`can_engage_membership` dim a vow the instant a covenant-mate leaves the room or the scene ends, `world.covenants`) and from `SOLO_WARNING_RISK_TIER` the risk acknowledgement warns a solo character with no engaged vow. Not a mission-specific mechanism — the missions system is one of its consumers.
+The structural warning-not-lockout stance for legend-tier content (ADR-0107): a solo character can always attempt legend-risk work, but the system is honest that it is "warned-lethal solo" — no party-size gate blocks the attempt, but Durance vow power stays co-presence-enforced (`revalidate_engagements`/`can_engage_membership` dim a Durance vow when no other member of the covenant is in the room with an active scene, `world.covenants`; Court and Battle vows follow their own rules) and from `SOLO_WARNING_RISK_TIER` the risk acknowledgement warns a solo character with no engaged vow. Not a mission-specific mechanism — the missions system is one of its consumers.
 _Avoid_: solo lockout, party-size gate, solo penalty (there is no penalty or lockout — only honest lethality and a lit-vow requirement).
 
 **GM-Owned Scenario**:
@@ -144,7 +144,7 @@ _Avoid_: staff template, catalog scenario (a GM-owned scenario is deliberately o
 catalog - it never appears on boards or in `opportunities_for_character`).
 
 **Graph Problem**:
-Something the Mission Studio's graph check (#4558, `GET /api/missions/templates/<id>/graph-check/`) finds wrong with a mission's node graph, each problem carrying a `GraphProblemKind`: no entry node, unreachable node, missing tiers, a joint node missing a success or failure route (which a branch option on a joint node also raises), encounter without a risk level, random route without candidates. It warns and never blocks a save; a BRANCH or EXTERNAL_ACT option with no route is an ending, not a problem.
+Something the Mission Studio's graph check (#4558, `GET /api/missions/templates/<id>/graph-check/`) finds wrong with a mission's node graph, each problem carrying a `GraphProblemKind`: no entry node, unreachable node, missing tiers, a joint check with no chart tier and no success or failure route (a branch option on a joint node raises the same kind), encounter without a risk level, random route without candidates. It warns and never blocks a save; a BRANCH or EXTERNAL_ACT option with no route is an ending, not a problem.
 _Avoid_: validation error, lint (a problem is advice shown beside the graph, not a refusal).
 
 **MissionTheme** (#5124):

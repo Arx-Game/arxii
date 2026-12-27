@@ -27,7 +27,7 @@ still read them.
 without bonus against zero soak, shift signed resistance toward vulnerability per
 hit, and bypass a ward for the whole technique including its conditions. NPC and
 PC damage seams accept the hit controls; existing targeting and combo probing
-rules remain in force. See [defense composition](../systems/COMBAT_DEFENSES.md).
+rules remain in force. See [defense piercing](../systems/magic.md).
 
 **Status:** core party and duel combat ship end-to-end, on both telnet and web — the GM lifecycle
 (start an encounter, spawn an NPC opponent, add/remove a PC, manual round control) got its web

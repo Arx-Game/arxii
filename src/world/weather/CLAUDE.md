@@ -163,4 +163,5 @@ Services (`world.weather.services`):
 - `SharedMemoryModel` for all concrete models; absolute imports; no JSON fields; 100-char lines.
 - This app depends on `world.locations.constants` (StatKey), `world.game_clock` (IC time),
   and `codex`. The `Area.climate` FK lives on `areas` pointing at `weather.Climate`
-  (mirrors `Area.realm`); only `weather/tasks.py` imports `areas` at runtime.
+  (mirrors `Area.realm`); only `weather/tasks.py` (and the test
+  factories) import `areas` at runtime.
