@@ -663,8 +663,8 @@ for the old "park it and let a GM review" path, all deleted along with
 ### StoryScenario (#3565)
 
 A story beat's body is the mission scenario graph (`MissionNode` /
-`MissionOption` / `MissionOptionRoute` / route candidates - see the
-Missions & Living Grid section of [INDEX.md](INDEX.md)) - not a second,
+`MissionOption` / `MissionOptionRoute` / route candidates - see
+[missions.md](missions.md)) - not a second,
 story-local option engine.
 `StoryScenario` is the thin ownership link on the stories side that says
 which story a scenario belongs to, so `world.missions` never imports `Story`
@@ -681,8 +681,8 @@ A story-owned template is created RESTRICTED with an empty `availability_rule`
 and `base_weight=0`; the board and opportunity querysets exclude any
 template with `story_scenario__isnull=False`, so a GM's scenario never
 appears as a public quest offer. The link is immutable after creation - a
-scenario is never re-parented to another story. See the Missions & Living
-Grid section of [INDEX.md](INDEX.md) for the authoring gate, permission
+scenario is never re-parented to another story. See
+[missions.md](missions.md) for the authoring gate, permission
 class, and the ENCOUNTER option kind.
 
 `Beat.required_mission` (FK → missions.MissionTemplate, nullable) is the
