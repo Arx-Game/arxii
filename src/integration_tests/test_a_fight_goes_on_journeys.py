@@ -137,7 +137,7 @@ from world.combat.services.damage_level import npc_blow_damage
 from world.combat.services.encounter.failed_try import FightInMemory
 from world.combat.services.thing_damage import damage_thing
 from world.combat.tasks import check_and_resolve_timed_encounters
-from world.combat.test_helpers import seed_damage_levels
+from world.combat.test_helpers import make_fight, seed_damage_levels
 from world.conditions.constants import (
     UNCONSCIOUS_CONDITION_NAME,
     CompulsionResult,
@@ -195,7 +195,11 @@ from world.missions.factories import (
     MissionTemplateFactory,
 )
 from world.missions.services.run import staff_assign_mission
-from world.roster.factories import RosterTenureFactory
+from world.roster.factories import (
+    PlayerDataFactory,
+    RosterEntryFactory,
+    RosterTenureFactory,
+)
 from world.roster.services.selection import set_selected_entry
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.constants import RoundStatus, SceneAction
@@ -3434,3 +3438,39 @@ class ADissolvedBondEndsItsCondition(_TwoWillingSouls):
         self.assertFalse(ConditionInstance.objects.filter(pk=held.pk).exists())
         vitals.refresh_from_db()
         self.assertEqual(vitals.life_state, CharacterLifeState.DEAD)
+
+
+class AFightShowsWhoIsReady(JourneyCase):
+    """A fighter's page is told who has made their choice, and not what they chose."""
+
+    def play_a_round(self, pace_mode: str) -> list[dict]:
+        """Three fighters, two of whom declare. What the third reads about all three."""
+        fight = make_fight(pcs=3, pace_mode=pace_mode)
+        characters = []
+        for sheet in fight.sheets:
+            RosterTenureFactory(
+                roster_entry=RosterEntryFactory(character_sheet=sheet),
+                player_data=PlayerDataFactory(),
+                end_date=None,
+            )
+            characters.append(sheet.character)
+        url = f"/api/combat/{fight.encounter.pk}/"
+        for character in characters[:2]:
+            fled = self.api_as(character).post(f"{url}flee/", {}, format="json")
+            self.assertEqual(fled.status_code, 200, fled.data)
+
+        read = self.api_as(characters[2]).get(url)
+
+        self.assertEqual(read.status_code, 200, read.data)
+        self.assertEqual(read.data["current_round_actions"], [])
+        by_id = {row["id"]: row for row in read.data["participants"]}
+        return [by_id[participant.pk] for participant in fight.participants]
+
+    @tag("regression")
+    def test_every_fighter_who_is_ready_is_counted(self) -> None:
+        """Regression for #0: a fight page counted only the viewer's own choice."""
+        for pace_mode in (PaceMode.READY, PaceMode.MANUAL):
+            with self.subTest(pace_mode=pace_mode):
+                rows = self.play_a_round(pace_mode)
+
+                self.assertEqual([row.get("is_ready") for row in rows], [True, True, False])

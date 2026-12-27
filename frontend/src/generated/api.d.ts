@@ -48469,6 +48469,8 @@ export interface components {
       readonly character_name: string;
       /** @description The persona the fighter presents now (a mask when disguised), or null. */
       readonly persona_id: number | null;
+      /** @description Whether the fighter has made their choice this round. It says nothing about what they chose. */
+      readonly is_ready: boolean;
       status?: components['schemas']['ParticipantStatusEnum'];
       /** @description Return current health — only if viewer has permission. */
       readonly health: number | null;

@@ -17,6 +17,11 @@ column with its own scroll container. At the end of that scroll the button still
 covered part of the Actions grid. Component tests render in jsdom, which has no
 layout, so every one passed.
 
+Padding under one pane is not enough for a button that every page width puts over something.
+The same button still covered Send on a phone and the fight panel's controls on a desktop, so
+it now has a row of its own (`.play-action-fab`). Prefer that to a new offset: check the
+composer and the sidebar of each size, not only the pane the last fix was written for.
+
 ## The second shape: a fixed-height column that starves its scroller
 
 The game's story column has the window's height and clips what overflows. In a

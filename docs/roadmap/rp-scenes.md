@@ -577,8 +577,8 @@ could name a goal or a quirk, and the feed had nothing to show for it.
   what the server lets the character do to the first persona the line is addressed to (the
   persona menu's own list) and attaches it on them, so it reaches the same set-up as the
   persona menu's "Attach to Pose". The pull picker leaves out its line about changing the
-  focused action on a scene action, which has none to change. On a phone the composer's
-  Context keeps its chevron and its reverie count clear of the floating actions button.
+  focused action on a scene action, which has none to change. The actions button has a row of
+  its own under the composer, so it covers nothing.
 - **Open for the owner's review of the pages.** The crashout's fatigue line arrives as its
   own narrative line. The persona menu's direct actions send no Context. The pages were
   checked against mocked API responses and not against a live server.

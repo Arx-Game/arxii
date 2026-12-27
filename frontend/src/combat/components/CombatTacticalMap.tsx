@@ -294,6 +294,9 @@ export function CombatTacticalMap({
     );
   }
 
+  // Without positions there is nothing to draw, move to or place anybody on.
+  if ((encounter.position_nodes ?? []).length === 0) return null;
+
   const dispatchMove = (ref: ActionRef, square: Square | null) => {
     dispatchAction({ ref, kwargs: squareKwargs(square) })
       .then((result) => {

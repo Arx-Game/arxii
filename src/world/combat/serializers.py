@@ -781,7 +781,21 @@ class _ParticipantListSerializer(serializers.ListSerializer):
         self.context["participant_personas"] = personas_for_sheets(
             [participant.character_sheet_id for participant in participants]
         )
+        self.context["chosen_participant_ids"] = _chosen_ids(participants)
         return super().to_representation(participants)
+
+
+def _chosen_ids(participants: list[CombatParticipant]) -> set[int]:
+    """Which of one fight's participants have made their choice this round."""
+    from world.combat.services.encounter.readiness import (  # noqa: PLC0415
+        participants_who_have_chosen,
+    )
+
+    if not participants:
+        return set()
+    return participants_who_have_chosen(
+        participants[0].encounter, [participant.pk for participant in participants]
+    )
 
 
 class ParticipantSerializer(serializers.ModelSerializer):
@@ -803,6 +817,12 @@ class ParticipantSerializer(serializers.ModelSerializer):
     )
     persona_id = serializers.SerializerMethodField(
         help_text="The persona the fighter presents now (a mask when disguised), or null.",
+    )
+    is_ready = serializers.SerializerMethodField(
+        help_text=(
+            "Whether the fighter has made their choice this round. It says nothing about "
+            "what they chose."
+        ),
     )
     health = serializers.SerializerMethodField()
     max_health = serializers.SerializerMethodField()
@@ -840,6 +860,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
             "character_sheet_id",
             "character_name",
             "persona_id",
+            "is_ready",
             "status",
             "health",
             "max_health",
@@ -930,6 +951,13 @@ class ParticipantSerializer(serializers.ModelSerializer):
         every other viewer gets None; the same viewers who see the vitals see this.
         """
         return obj.character_sheet_id if self._can_view_vitals(obj) else None
+
+    def get_is_ready(self, obj: CombatParticipant) -> bool:
+        """Whether the fighter has made their choice this round; public, like the roster."""
+        chosen = self.context.get("chosen_participant_ids")
+        if chosen is None:
+            chosen = _chosen_ids([obj])
+        return obj.pk in chosen
 
     def get_persona_id(self, obj: CombatParticipant) -> int | None:
         """The presented persona's id: the face the room already sees, never the sheet."""

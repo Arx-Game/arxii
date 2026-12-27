@@ -5,7 +5,7 @@
  * Data sources: EncounterDetail
  * - round_number
  * - participants[]
- * - current_round_actions[] — participants with an action entry have acted
+ * - participants[].is_ready, and current_round_actions[] (the viewer's own), for who has acted
  *
  * Chips are ordered by `resolution_order` (the server's PC initiative order).
  * Initiative chip states:
@@ -56,12 +56,15 @@ export interface RoundFlowProps {
 /**
  * Build a set of participant IDs that have acted this round.
  *
+ * `is_ready` covers everybody and says nothing of the choice. current_round_actions holds
+ * only what this viewer may read, so on its own it counts the viewer alone.
+ *
  * current_round_actions has shape {[key: string]: unknown}[]. The backend's
  * RoundActionSerializer includes `participant` (the CombatParticipant PK).
  * We read it safely with a type guard.
  */
-function buildActedSet(roundActions: RoundAction[]): Set<number> {
-  const acted = new Set<number>();
+function buildActedSet(participants: Participant[], roundActions: RoundAction[]): Set<number> {
+  const acted = new Set<number>(participants.filter((p) => p.is_ready).map((p) => p.id));
   for (const action of roundActions) {
     const pid = action['participant'];
     if (typeof pid === 'number') {
@@ -195,7 +198,7 @@ export function RoundFlow({ encounter, collapsed = false, onToggleCollapse }: Ro
     current_round_actions: roundActions,
   } = encounter;
 
-  const actedSet = buildActedSet(roundActions);
+  const actedSet = buildActedSet(participants, roundActions);
   const actedCount = participants.filter((p) => actedSet.has(p.id)).length;
   const totalCount = participants.length;
 

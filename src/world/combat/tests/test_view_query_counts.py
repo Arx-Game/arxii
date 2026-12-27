@@ -179,7 +179,10 @@ class EncounterRetrieveQueryCountTests(_SharedSetupMixin, TestCase):
         # Each opponent's morale state (#5495) reads its morale meter: the state row, the
         # definition catalog and the published rules are kept after the first read, so the
         # warm call adds none.
-        with self.assertNumQueries(23):
+        # Who is ready, for every participant, adds five flat queries: this round's
+        # rows, its clash contributions (only off Ready pace), object actions, rituals and
+        # held commitments.
+        with self.assertNumQueries(28):
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
 

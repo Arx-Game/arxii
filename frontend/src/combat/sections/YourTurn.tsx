@@ -57,7 +57,7 @@ import { availableActionsKeys } from '@/scenes/actionQueries';
 import { WaitingStrikeControl } from '../components/WaitingStrikeControl';
 import {
   StrikeControl,
-  type StrikeChoice,
+  type StrikeDraft,
   type StrikeWeaponOption,
 } from '../components/StrikeControl';
 import { ownSide, targetsFor } from '../duelSides';
@@ -431,6 +431,37 @@ function pullKwargsFor(
   }
   if (pull.burn.length > 0) pullKwargs.pull_burn = pull.burn;
   return pullKwargs;
+}
+
+/**
+ * The focused job of a picked Strike (#4858), or the sentence that says what it still needs.
+ */
+function buildStrikeJob(
+  draft: StrikeDraft | null,
+  context: ActionContext,
+  opponentName: (id: number) => string | undefined,
+  dispatchManeuver: (params: {
+    registryKey: string;
+    kwargs: Record<string, unknown>;
+  }) => Promise<DispatchResult>
+): DispatchJob | string | null {
+  if (draft?.choice == null) return null;
+  const { itemInstanceId, thrown, techniqueId, confirmSoulfrayRisk } = draft.choice;
+  const opponentId = focusedOpponentId(context);
+  if (opponentId === null) return 'Choose a target for the Strike.';
+  if (draft.needsSoulfrayAccept) return 'Accept the Soulfray risk to proceed.';
+  const kwargs: Record<string, unknown> = { opponent_id: opponentId };
+  if (itemInstanceId !== null) kwargs.weapon_id = itemInstanceId;
+  if (thrown) kwargs.thrown = true;
+  if (techniqueId !== null) {
+    kwargs.technique_id = techniqueId;
+    kwargs.confirm_soulfray_risk = confirmSoulfrayRisk;
+  }
+  return () =>
+    dispatchManeuver({
+      registryKey: 'combat_strike',
+      kwargs: { ...kwargs, ...shownLabel('opponent_id', opponentName(opponentId)) },
+    });
 }
 
 /**
@@ -1977,11 +2008,9 @@ interface StrikePickArgs {
   declaredStrike: RoundActionTyped | null;
   focusedContext: ActionContext;
   activeOpponents: { id: number; name: string }[];
-  error: string | null;
   disabled: boolean;
-  pending: boolean;
   onPick: () => void;
-  onStrike: (opponentId: number, choice: StrikeChoice) => void;
+  onDraftChange: (draft: StrikeDraft) => void;
 }
 
 /** The weapon a declared Strike used (null: bare hands); undefined when none is declared. */
@@ -2037,13 +2066,10 @@ function buildStrikePick(args: StrikePickArgs): LeadingPick | undefined {
         declaredItemInstanceId={declaredStrikeWeapon(args.declaredStrike)}
         declaredThrown={args.declaredStrike?.strike_thrown ?? false}
         declaredTechniqueId={args.declaredStrike?.focused_action ?? null}
-        targetOpponentId={focusedOpponentId(args.focusedContext)}
         targetSummary={args.targetSummary}
         declaredTargetName={declaredStrikeTargetName(args.declaredStrike, args.activeOpponents)}
-        error={args.error}
         disabled={args.disabled}
-        pending={args.pending}
-        onStrike={args.onStrike}
+        onDraftChange={args.onDraftChange}
       />
     ),
   };
@@ -2300,7 +2326,11 @@ export function YourTurn({
   // NOT part of RoundScopedState — stays lifted/controlled exactly as before.
   const [localCastPosition, setLocalCastPosition] = useState<CastPosition>({});
   const [awaitError, setAwaitError] = useState<string | null>(null);
-  const [strikeError, setStrikeError] = useState<string | null>(null);
+  // What the Strike rows have picked, for the Submit button to declare.
+  const strikeDraftRef = useRef<StrikeDraft | null>(null);
+  const setStrikeDraft = useCallback((draft: StrikeDraft) => {
+    strikeDraftRef.current = draft;
+  }, []);
   const [setOffError, setSetOffError] = useState<string | null>(null);
   const castPosition = castPositionProp ?? localCastPosition;
   const setCastPosition = onCastPositionChangeProp ?? setLocalCastPosition;
@@ -2348,7 +2378,8 @@ export function YourTurn({
   // ---------------------------------------------------------------------------
 
   const focusedCategory = resolveFocusedCategory(focusedContext, availableActions);
-  const visiblePassiveSlots = passiveSlotsToRender(focusedCategory);
+  // A Strike is the round's one action: a passive declared after it would replace it.
+  const visiblePassiveSlots = strikePicked ? [] : passiveSlotsToRender(focusedCategory);
 
   // ---------------------------------------------------------------------------
   // Clash actions from availableActions (COMBAT backend + clash_id set)
@@ -2581,6 +2612,12 @@ export function YourTurn({
 
   // Current declared maneuver (from own round action).
   const declaredManeuver = ownRoundAction?.maneuver ?? null;
+
+  // Another declared maneuver is the round's action now, so Submit must not put a
+  // Strike back over it.
+  useEffect(() => {
+    if (declaredManeuver !== null && declaredManeuver !== 'strike') setStrikePicked(false);
+  }, [declaredManeuver, setStrikePicked]);
   const chosenCompulsionKey = chosenActionKey(compulsion, declaredManeuver, focusedNoTargetKey);
 
   // A declared Rally sits beside the round's action as its own ally target (#3771).
@@ -2780,6 +2817,22 @@ export function YourTurn({
       focusedTechniquePositionShape,
       isWardBearingCast
     );
+    // A declared Strike at a thing has no opponent to name, so it stands as it is.
+    const thingStrikeStands =
+      declaredStrike !== null &&
+      declaredStrike.focused_opponent_target == null &&
+      focusedOpponentId(focusedContext) === null;
+    const strikeJob =
+      strikePicked &&
+      !thingStrikeStands &&
+      focusedContext.techniqueId === undefined &&
+      (myParticipantSelf?.strike_weapons?.length ?? 0) > 0
+        ? buildStrikeJob(strikeDraftRef.current, focusedContext, opponentName, dispatchManeuver)
+        : null;
+    if (typeof strikeJob === 'string') {
+      setSubmitError(strikeJob);
+      return;
+    }
     const passiveJobs = buildPassiveJobs(
       visiblePassiveSlots,
       passiveContexts,
@@ -2795,7 +2848,7 @@ export function YourTurn({
     let pullJob: DispatchJob | null = null;
     if (pull !== null) pullJob = pullRidesClash ? clashJob : focusedJob;
 
-    const dispatchJobs = [focusedJob, ...passiveJobs, clashJob].filter(
+    const dispatchJobs = [focusedJob, strikeJob, ...passiveJobs, clashJob].filter(
       (job): job is DispatchJob => job !== null
     );
 
@@ -2932,6 +2985,9 @@ export function YourTurn({
       });
       if (isDispatchFailure(result)) {
         setRallyError(result.message ?? 'Failed to declare rally.');
+      } else {
+        // A Rally takes the place of a Strike, so Submit must not put the Strike back.
+        setStrikePicked(false);
       }
       refreshPlaceState(queryClient);
     } catch (err) {
@@ -3023,33 +3079,12 @@ export function YourTurn({
       });
       if (isDispatchFailure(result)) {
         setChargeError(result.message ?? 'Failed to charge.');
+      } else {
+        setStrikePicked(false);
       }
       refreshPlaceState(queryClient);
     } catch (err) {
       setChargeError(err instanceof Error ? err.message : 'Failed to charge.');
-    }
-  }
-
-  async function handleStrike(opponentId: number, choice: StrikeChoice) {
-    setStrikeError(null);
-    const kwargs: Record<string, number | boolean> = { opponent_id: opponentId };
-    if (choice.itemInstanceId !== null) kwargs.weapon_id = choice.itemInstanceId;
-    if (choice.thrown) kwargs.thrown = true;
-    if (choice.techniqueId !== null) {
-      kwargs.technique_id = choice.techniqueId;
-      kwargs.confirm_soulfray_risk = choice.confirmSoulfrayRisk;
-    }
-    try {
-      const result = await dispatchManeuver({
-        registryKey: 'combat_strike',
-        kwargs: { ...kwargs, ...shownLabel('opponent_id', opponentName(opponentId)) },
-      });
-      if (isDispatchFailure(result)) {
-        setStrikeError(result.message ?? 'Failed to strike.');
-      }
-      refreshPlaceState(queryClient);
-    } catch (err) {
-      setStrikeError(err instanceof Error ? err.message : 'Failed to strike.');
     }
   }
 
@@ -3062,6 +3097,7 @@ export function YourTurn({
         setSetOffError(result.message ?? setOffFailureLine(objectName));
         return;
       }
+      setStrikePicked(false);
       queryClient
         .invalidateQueries({ queryKey: availableActionsKeys.forCharacter(characterId) })
         .catch(() => {});
@@ -3082,6 +3118,8 @@ export function YourTurn({
       });
       if (isDispatchFailure(result)) {
         setAwaitError(result.message ?? 'Failed to wait for an opening.');
+      } else {
+        setStrikePicked(false);
       }
     } catch (err) {
       setAwaitError(err instanceof Error ? err.message : 'Failed to wait for an opening.');
@@ -3102,6 +3140,8 @@ export function YourTurn({
       });
       if (isDispatchFailure(result)) {
         setJoustError(result.message ?? 'Failed to joust.');
+      } else {
+        setStrikePicked(false);
       }
       refreshPlaceState(queryClient);
     } catch (err) {
@@ -3198,17 +3238,13 @@ export function YourTurn({
               declaredStrike,
               focusedContext,
               activeOpponents,
-              error: strikeError,
               disabled: isLocked || !isDeclaringPhase || maneuverDispatchPending,
-              pending: maneuverDispatchPending,
               onPick: () => {
                 setSubmitError(null);
                 setStrikePicked(true);
                 setFocusedContext({ ...focusedContext, techniqueId: undefined });
               },
-              onStrike: (opponentId, choice) => {
-                handleStrike(opponentId, choice).catch(() => {});
-              },
+              onDraftChange: setStrikeDraft,
             })}
             rowPicks={setOffRowPicks}
             targetExtra={

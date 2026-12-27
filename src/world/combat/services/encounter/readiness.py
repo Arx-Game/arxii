@@ -16,6 +16,7 @@ from world.combat.constants import (
     SustainedKind,
 )
 from world.combat.models import (
+    ClashContributionDeclaration,
     CombatEncounter,
     CombatOpponent,
     CombatParticipant,
@@ -173,6 +174,37 @@ def _fighters_who_can_act(encounter: CombatEncounter) -> list[CombatParticipant]
     return [fighter for fighter in seated if can_act(fighter.character_sheet)]
 
 
+def participants_who_have_chosen(encounter: CombatEncounter, ids: list[int]) -> set[int]:
+    """Which of these participants have made their choice for this round.
+
+    A fight that waits for ready counts a ready declaration. Any other pace never asks for
+    ready, so there a declaration of any kind counts. A declared object action and a
+    commitment from an earlier round count in both.
+    """
+    rows = CombatRoundAction.objects.filter(
+        participant_id__in=ids, round_number=encounter.round_number
+    )
+    if encounter.pace_mode == PaceMode.READY:
+        rows = rows.filter(is_ready=True)
+    chosen = set(rows.values_list("participant_id", flat=True))
+    if encounter.pace_mode != PaceMode.READY:
+        # A clash has no round row and no ready flag.
+        chosen |= set(
+            ClashContributionDeclaration.objects.filter(
+                participant_id__in=ids, round_number=encounter.round_number
+            ).values_list("participant_id", flat=True)
+        )
+    chosen |= object_action_participant_ids(ids, encounter.round_number)
+    chosen |= set(
+        SustainedAction.objects.filter(
+            participant_id__in=ids,
+            declared_round__lt=encounter.round_number,
+            resolves_round__gte=encounter.round_number,
+        ).values_list("participant_id", flat=True)
+    )
+    return chosen
+
+
 def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatParticipant]) -> bool:
     """Whether every fighter who has a choice to make this round has made it.
 
@@ -197,19 +229,7 @@ def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatPartic
     )
 
     able_ids = [fighter.pk for fighter in able]
-    settled = set(
-        CombatRoundAction.objects.filter(
-            participant_id__in=able_ids, round_number=encounter.round_number, is_ready=True
-        ).values_list("participant_id", flat=True)
-    )
-    settled |= object_action_participant_ids(able_ids, encounter.round_number)
-    settled |= set(
-        SustainedAction.objects.filter(
-            participant_id__in=able_ids,
-            declared_round__lt=encounter.round_number,
-            resolves_round__gte=encounter.round_number,
-        ).values_list("participant_id", flat=True)
-    )
+    settled = participants_who_have_chosen(encounter, able_ids)
     if settled != set(able_ids):
         return False
     if opponent_yet_to_join(encounter) is not None and not _nobody_strikes(encounter, able_ids):

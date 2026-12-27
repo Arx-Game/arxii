@@ -85935,6 +85935,11 @@ components:
           description: The persona the fighter presents now (a mask when disguised),
             or null.
           readOnly: true
+        is_ready:
+          type: boolean
+          description: Whether the fighter has made their choice this round. It says
+            nothing about what they chose.
+          readOnly: true
         status:
           $ref: '#/components/schemas/ParticipantStatusEnum'
         health:
@@ -86112,6 +86117,7 @@ components:
       - health
       - id
       - intensity_modifier
+      - is_ready
       - max_health
       - persona_id
       - rally_eases

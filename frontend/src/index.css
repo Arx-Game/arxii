@@ -463,17 +463,15 @@
 .play-sidebar-resize {
   display: none;
 }
-/* The floating actions button (#5363). Below 960px the pane switcher fills the bottom edge, so
-   the button sits above it; drawn at the corner it covered the Sidebar tab. */
+/* A scene's actions button (the swords). It has a row of its own under the composer: floating
+   in a corner it covered Send on a phone and the fight panel's controls on a desktop. */
 .play-action-fab {
-  position: fixed;
-  right: 1.5rem;
-  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  padding: 0.25rem 0.5rem;
 }
 @media (min-width: 960px) {
-  .play-action-fab {
-    bottom: 1.5rem;
-  }
   /* The handle is a 12px strip so it never sits over the pane's content (the
      battle map's zoom buttons, #4641). A touch screen also gets a 44px grip at
      the strip's middle, reaching into the pane from that edge only. */
@@ -541,29 +539,23 @@
 /* A fight on a phone (#3771): the map, the feed and the composer do not fit one screen, so
    the story column scrolls and the feed keeps 10rem instead of giving up all its height. */
 @media (max-width: 767px) {
-  .play-story-pane:has(> .play-fight-map) {
+  .play-story-pane:has(> .play-fight-map:not(:empty)) {
     overflow-y: auto;
   }
-  .play-fight-map ~ .play-game-window {
+  .play-fight-map:not(:empty) ~ .play-game-window {
     flex: 1 0 auto;
   }
-  .play-fight-map ~ .play-game-window > .play-feed-body {
+  .play-fight-map:not(:empty) ~ .play-game-window > .play-feed-body {
     flex: 1 0 auto;
     height: 10rem;
   }
 }
 
+/* A room with no positions has no map, so its box takes no room either. */
+[data-testid='combat-main-map']:empty {
+  display: none;
+}
+
 .play-composer-safe {
   padding-bottom: env(safe-area-inset-bottom);
-}
-/* The composer's Context under the floating actions button (#5381). Below 960px the button
-   floats over the composer's right end, where it covered the chevron that opens the
-   Context and the reverie count at the end of its last row. The Context keeps that end
-   clear there, so both are drawn beside the button: the button is 3rem wide and 1.5rem
-   from the edge, and the Context starts 0.5rem from it. */
-@media (max-width: 959px) {
-  body:has(.play-action-fab) .play-composer-safe .check-context-toggle,
-  body:has(.play-action-fab) .play-composer-safe .check-context-body {
-    padding-right: 5rem;
-  }
 }

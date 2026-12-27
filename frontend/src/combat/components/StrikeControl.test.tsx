@@ -55,15 +55,15 @@ function enchantment(overrides: Partial<PlayerAction> = {}): PlayerAction {
 describe('StrikeControl', () => {
   const baseProps = {
     weapons: [rapier, bareHands],
-    targetOpponentId: 5,
     declaredTargetName: null,
-    error: null,
     disabled: false,
-    pending: false,
   };
 
+  /** What the rows report now, for the turn's Submit button to declare. */
+  const picked = (onDraftChange: ReturnType<typeof vi.fn>) => onDraftChange.mock.lastCall?.[0];
+
   it('names each weapon with its gear kind in sentence case and its strike skill', () => {
-    render(<StrikeControl {...baseProps} onStrike={vi.fn()} />);
+    render(<StrikeControl {...baseProps} onDraftChange={vi.fn()} />);
     expect(screen.getByTestId('strike-weapon-11')).toHaveTextContent(
       'Rapierone-handed melee (Melee Combat)'
     );
@@ -73,13 +73,13 @@ describe('StrikeControl', () => {
     expect(screen.getByTestId('strike-weapon-11')).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('strikes the shared target with the chosen weapon', async () => {
-    const onStrike = vi.fn();
+  it('reports the chosen weapon and has no button of its own', async () => {
+    const onDraftChange = vi.fn();
     const user = userEvent.setup();
-    render(<StrikeControl {...baseProps} onStrike={onStrike} />);
+    render(<StrikeControl {...baseProps} onDraftChange={onDraftChange} />);
+    expect(screen.queryByRole('button', { name: 'Strike' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByTestId('strike-confirm-btn'));
-    expect(onStrike).toHaveBeenLastCalledWith(5, {
+    expect(picked(onDraftChange).choice).toEqual({
       itemInstanceId: 11,
       thrown: false,
       techniqueId: null,
@@ -87,8 +87,7 @@ describe('StrikeControl', () => {
     });
 
     await user.click(screen.getByTestId('strike-weapon-bare'));
-    await user.click(screen.getByTestId('strike-confirm-btn'));
-    expect(onStrike).toHaveBeenLastCalledWith(5, {
+    expect(picked(onDraftChange).choice).toEqual({
       itemInstanceId: null,
       thrown: false,
       techniqueId: null,
@@ -97,13 +96,13 @@ describe('StrikeControl', () => {
   });
 
   it('offers a throwable dagger twice and throws it at its share', async () => {
-    const onStrike = vi.fn();
+    const onDraftChange = vi.fn();
     const user = userEvent.setup();
     render(
       <StrikeControl
         {...baseProps}
         weapons={[dagger, daggerThrown, bareHands]}
-        onStrike={onStrike}
+        onDraftChange={onDraftChange}
       />
     );
     expect(screen.getByTestId('strike-weapon-12-thrown')).toHaveTextContent(
@@ -111,8 +110,7 @@ describe('StrikeControl', () => {
     );
 
     await user.click(screen.getByTestId('strike-weapon-12-thrown'));
-    await user.click(screen.getByTestId('strike-confirm-btn'));
-    expect(onStrike).toHaveBeenLastCalledWith(5, {
+    expect(picked(onDraftChange).choice).toEqual({
       itemInstanceId: 12,
       thrown: true,
       techniqueId: null,
@@ -121,17 +119,18 @@ describe('StrikeControl', () => {
   });
 
   it('casts a weapon technique into the Strike, its cost on the chip', async () => {
-    const onStrike = vi.fn();
+    const onDraftChange = vi.fn();
     const user = userEvent.setup();
-    render(<StrikeControl {...baseProps} enchantments={[enchantment()]} onStrike={onStrike} />);
+    render(
+      <StrikeControl {...baseProps} enchantments={[enchantment()]} onDraftChange={onDraftChange} />
+    );
     expect(screen.getByTestId('strike-enchant-none')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('strike-enchant-40')).toHaveTextContent(
       'Wreathe the bladefire (4 anima)'
     );
 
     await user.click(screen.getByTestId('strike-enchant-40'));
-    await user.click(screen.getByTestId('strike-confirm-btn'));
-    expect(onStrike).toHaveBeenLastCalledWith(5, {
+    expect(picked(onDraftChange).choice).toEqual({
       itemInstanceId: 11,
       thrown: false,
       techniqueId: 40,
@@ -140,7 +139,7 @@ describe('StrikeControl', () => {
   });
 
   it('waits for the soulfray accept box before an enchantment that carries a warning', async () => {
-    const onStrike = vi.fn();
+    const onDraftChange = vi.fn();
     const user = userEvent.setup();
     const risky = enchantment({
       soulfray_warning: {
@@ -149,15 +148,14 @@ describe('StrikeControl', () => {
         has_death_risk: false,
       },
     });
-    render(<StrikeControl {...baseProps} enchantments={[risky]} onStrike={onStrike} />);
+    render(<StrikeControl {...baseProps} enchantments={[risky]} onDraftChange={onDraftChange} />);
 
     await user.click(screen.getByTestId('strike-enchant-40'));
     expect(screen.getByTestId('soulfray-accept-gate')).toBeInTheDocument();
-    expect(screen.getByTestId('strike-confirm-btn')).toBeDisabled();
+    expect(picked(onDraftChange).needsSoulfrayAccept).toBe(true);
 
     await user.click(screen.getByTestId('soulfray-accept-checkbox'));
-    await user.click(screen.getByTestId('strike-confirm-btn'));
-    expect(onStrike).toHaveBeenLastCalledWith(5, {
+    expect(picked(onDraftChange).choice).toEqual({
       itemInstanceId: 11,
       thrown: false,
       techniqueId: 40,
@@ -170,7 +168,7 @@ describe('StrikeControl', () => {
       <StrikeControl
         {...baseProps}
         targetSummary="Bandit archer (2 positions away)"
-        onStrike={vi.fn()}
+        onDraftChange={vi.fn()}
       />
     );
     expect(screen.getByTestId('strike-target')).toHaveTextContent(
@@ -178,31 +176,22 @@ describe('StrikeControl', () => {
     );
   });
 
-  it('waits for a target before it can strike', () => {
-    render(<StrikeControl {...baseProps} targetOpponentId={null} onStrike={vi.fn()} />);
-    expect(screen.getByTestId('strike-confirm-btn')).toBeDisabled();
-  });
-
   it('re-seeds the weapon when the list arrives late or the chosen one goes away', () => {
-    const { rerender } = render(<StrikeControl {...baseProps} weapons={[]} onStrike={vi.fn()} />);
-    rerender(<StrikeControl {...baseProps} weapons={[rapier, bareHands]} onStrike={vi.fn()} />);
+    const { rerender } = render(
+      <StrikeControl {...baseProps} weapons={[]} onDraftChange={vi.fn()} />
+    );
+    rerender(
+      <StrikeControl {...baseProps} weapons={[rapier, bareHands]} onDraftChange={vi.fn()} />
+    );
     expect(screen.getByTestId('strike-weapon-11')).toHaveAttribute('aria-checked', 'true');
 
-    rerender(<StrikeControl {...baseProps} weapons={[bareHands]} onStrike={vi.fn()} />);
+    rerender(<StrikeControl {...baseProps} weapons={[bareHands]} onDraftChange={vi.fn()} />);
     expect(screen.getByTestId('strike-weapon-bare')).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('shows the declared strike and the server refusal', () => {
-    render(
-      <StrikeControl
-        {...baseProps}
-        declaredTargetName="Bandit"
-        error="Cannot strike: Bandit is out of reach of your Rapier."
-        onStrike={vi.fn()}
-      />
-    );
+  it('shows the declared strike', () => {
+    render(<StrikeControl {...baseProps} declaredTargetName="Bandit" onDraftChange={vi.fn()} />);
     expect(screen.getByTestId('strike-declared-badge')).toHaveTextContent('Striking Bandit');
-    expect(screen.getByRole('alert')).toHaveTextContent('out of reach');
   });
 
   it("starts on the weapon, use and enchantment this round's Strike was declared with", () => {
@@ -214,7 +203,7 @@ describe('StrikeControl', () => {
         declaredItemInstanceId={12}
         declaredThrown
         declaredTechniqueId={40}
-        onStrike={vi.fn()}
+        onDraftChange={vi.fn()}
       />
     );
     expect(screen.getByTestId('strike-weapon-12-thrown')).toHaveAttribute('aria-checked', 'true');

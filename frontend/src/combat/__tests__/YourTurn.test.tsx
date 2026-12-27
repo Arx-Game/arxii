@@ -3193,6 +3193,7 @@ describe('YourTurn: Strike as the first focused pick (#4858)', () => {
     leadingPick?: { label: string; selected: boolean; onSelect: () => void; panel: ReactNode };
   };
 
+  // Regression for #0: a Strike took a second button, and Submit alone declared nothing.
   it('offers Strike in the focused card and strikes the focused target', async () => {
     setupMocks();
     mockActionDeclarationCard.mockImplementation((props: LeadingPickProps) => (
@@ -3253,7 +3254,7 @@ describe('YourTurn: Strike as the first focused pick (#4858)', () => {
     await userEvent.click(screen.getByTestId('pick-strike'));
     expect(screen.getByTestId('strike-control')).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('pick-target-focused'));
-    await userEvent.click(screen.getByTestId('strike-confirm-btn'));
+    await userEvent.click(screen.getByTestId('submit-declarations-btn'));
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'combat_strike',
@@ -3316,5 +3317,62 @@ describe('YourTurn: Strike as the first focused pick (#4858)', () => {
     expect(screen.getByTestId('card-target-focused')).toHaveTextContent('opponent:20');
     expect(screen.getByTestId('strike-weapon-bare')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('strike-declared-badge')).toHaveTextContent('Striking Bandit');
+  });
+
+  it('leaves a declared Strike at a thing as it is when she submits', async () => {
+    setupMocks();
+    mockActionDeclarationCard.mockImplementation((props: LeadingPickProps) => (
+      <div data-testid={`action-card-${props.actionContext.slot}`}>
+        {props.leadingPick?.selected && props.leadingPick.panel}
+        <span data-testid={`card-target-${props.actionContext.slot}`}>
+          {props.actionContext.targetKind ?? ''}:{props.actionContext.targetId ?? ''}
+        </span>
+      </div>
+    ));
+    const self = {
+      ...makeSelfParticipant(5),
+      strike_weapons: [
+        {
+          item_instance_id: 9,
+          name: 'Rapier',
+          gear_kind: 'One-Handed Melee',
+          strike_skill: 'Melee Combat',
+          thrown: false,
+          damage_share: null,
+        },
+        {
+          item_instance_id: null,
+          name: 'bare hands',
+          gear_kind: 'Unarmed',
+          strike_skill: 'Unarmed Combat',
+          thrown: false,
+          damage_share: null,
+        },
+      ],
+    };
+    const encounter = makeEncounter({
+      participants: [self],
+      opponents: [bandit({ id: 20, name: 'Bandit' })],
+      current_round_actions: [
+        {
+          id: 77,
+          participant: 5,
+          participant_name: 'Hero',
+          is_ready: false,
+          maneuver: 'strike',
+          focused_ally_target: null,
+          focused_opponent_target: null,
+          item_instance: null,
+          combo_upgrade: null,
+        } as unknown as NonNullable<EncounterDetail['current_round_actions']>[number],
+      ],
+    });
+
+    render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
+
+    await userEvent.click(screen.getByTestId('submit-declarations-btn'));
+
+    expect(screen.queryByText('Choose a target for the Strike.')).not.toBeInTheDocument();
+    expect(mockManeuverMutateAsync).not.toHaveBeenCalled();
   });
 });
