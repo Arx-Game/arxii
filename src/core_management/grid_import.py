@@ -1248,7 +1248,8 @@ def _upsert_room_feature_row(
             put_feature_in_room(room_profile, kind, level=row_data["level"])
         except RoomFeatureError as exc:
             result.reports.append(
-                f"room {row_data['room']}: {exc.user_message} bundle {row_data['kind']!r} skipped"
+                f"room {row_data['room']}: bundle {row_data['kind']!r} was skipped. "
+                f"{exc.user_message}"
             )
     elif existing.level != row_data["level"]:
         existing.level = row_data["level"]

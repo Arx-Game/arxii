@@ -167,7 +167,7 @@ class ARoomTakesANewFeature(JourneyCase):
     def test_a_limit_on_building_kinds_stops_an_install(self) -> None:
         tower = BuildingKindFactory(name="Tower")
         self.board.allowed_building_kinds.add(tower)
-        refused = "The Notice Board can only be built in these kinds of building: Tower."
+        refused = "The Notice Board can only be built in a building of this kind: Tower."
 
         self.assertEqual(self.start(self.board), refused)  # no building at all
         building = BuildingFactory(kind=BuildingKindFactory(name="Cottage"))
@@ -190,7 +190,7 @@ class ARoomTakesANewFeature(JourneyCase):
         )
         self.assertEqual(
             self.start(self.board),
-            "The Notice Board can only be built where the owner is a noble house or a covenant.",
+            "The Notice Board can only be built in a room owned by a noble house or a covenant.",
         )
         self.assertFalse(Project.objects.exists())
 

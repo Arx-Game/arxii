@@ -162,7 +162,7 @@ def building_rules_refusal(room_profile: RoomProfile, feature_kind: RoomFeatureK
         building = building_for_room(room_profile.objectdb)
         if building is None or building.kind not in allowed_kinds:
             names = " or ".join(kind.name for kind in allowed_kinds)
-            return f"The {feature_kind.name} can only be built in these kinds of building: {names}."
+            return f"The {feature_kind.name} can only be built in a building of this kind: {names}."
     allowed_owners = list(
         RoomFeatureKindOwnerType.objects.filter(feature_kind=feature_kind).values_list(
             "owner_type", flat=True
@@ -180,7 +180,7 @@ def building_rules_refusal(room_profile: RoomProfile, feature_kind: RoomFeatureK
         }:
             return None
     words = " or ".join(word for owner, word in OWNER_TYPE_WORDS.items() if owner in allowed_owners)
-    return f"The {feature_kind.name} can only be built where the owner is {words}."
+    return f"The {feature_kind.name} can only be built in a room owned by {words}."
 
 
 # ---------------------------------------------------------------------------
