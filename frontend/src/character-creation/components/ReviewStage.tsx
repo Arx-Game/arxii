@@ -103,11 +103,16 @@ interface ReviewStageProps {
   draft: CharacterDraft;
   isStaff: boolean;
   onStageSelect: (stage: Stage) => void;
-  /** The comment the page already shows at its top, so the thread leaves it out. */
-  noteAboveId?: number;
+  /** The comments the page already shows at its top, so the thread leaves them out. */
+  shownAboveIds?: number[];
 }
 
-export function ReviewStage({ draft, isStaff, onStageSelect, noteAboveId }: ReviewStageProps) {
+export function ReviewStage({
+  draft,
+  isStaff,
+  onStageSelect,
+  shownAboveIds = [],
+}: ReviewStageProps) {
   const navigate = useNavigate();
   const submitDraft = useSubmitDraft();
   const { data: copy } = useCGExplanations();
@@ -153,7 +158,9 @@ export function ReviewStage({ draft, isStaff, onStageSelect, noteAboveId }: Revi
     <ApplicationThread
       application={{
         ...application.data,
-        comments: (application.data.comments ?? []).filter((each) => each.id !== noteAboveId),
+        comments: (application.data.comments ?? []).filter(
+          (each) => !shownAboveIds.includes(each.id)
+        ),
       }}
       readOnly
     />

@@ -43,14 +43,20 @@ export function MessageEntry({ comment }: { comment: ApplicationComment }) {
   );
 }
 
-/** What staff wrote when they sent the character back: the last message of the thread. */
-export function sentBackNote(
+/**
+ * What staff wrote when they sent the character back: the message that came with the request,
+ * and any they added after it.
+ */
+export function sentBackNotes(
   application: DraftApplicationDetail | null | undefined
-): ApplicationComment | undefined {
-  if (application?.status !== 'revisions_requested') return undefined;
-  return [...(application.comments ?? [])]
-    .reverse()
-    .find((comment) => comment.comment_type === 'message');
+): ApplicationComment[] {
+  if (application?.status !== 'revisions_requested') return [];
+  const thread = application.comments ?? [];
+  // The request is written as its message and then its change of status.
+  const request = thread.map((comment) => comment.comment_type).lastIndexOf('status_change');
+  return thread
+    .slice(Math.max(request - 1, 0))
+    .filter((comment) => comment.comment_type === 'message');
 }
 
 export function ApplicationThread({

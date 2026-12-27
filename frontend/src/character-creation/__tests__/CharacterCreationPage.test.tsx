@@ -698,5 +698,43 @@ describe('CharacterCreationPage', () => {
       const rail = screen.getByRole('navigation', { name: /character creation stages/i });
       expect(note.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
+
+    it('keeps the request at the top when staff add to it, and shows each once', async () => {
+      const comment = (id: number, text: string, comment_type = 'message') => ({
+        id,
+        author: 99,
+        author_name: 'Keeper',
+        text,
+        comment_type,
+        created_at: '2026-12-27T17:00:00Z',
+      });
+      vi.mocked(getDraftApplication).mockResolvedValue({
+        status: 'revisions_requested',
+        comments: [
+          comment(1, 'Please give your character a home.'),
+          comment(2, 'Revisions requested by Keeper.', 'status_change'),
+          comment(3, 'A village is enough.'),
+        ],
+      } as never);
+      const queryClient = createTestQueryClient();
+      seedCharacterCreationQueries(queryClient, {
+        canCreate: mockCanCreateYes,
+        draft: mockCompleteDraft, // Stage.REVIEW
+        startingAreas: mockStartingAreas,
+        explanations: mockCGExplanations,
+      });
+
+      renderWithCharacterCreationProviders(<CharacterCreationPage />, {
+        queryClient,
+        account: mockPlayerAccount,
+      });
+
+      const top = await screen.findByRole('region', { name: 'Staff note' });
+      expect(within(top).getByText('Please give your character a home.')).toBeInTheDocument();
+      expect(within(top).getByText('A village is enough.')).toBeInTheDocument();
+      await screen.findByText('Revisions requested by Keeper.');
+      expect(screen.getAllByText('Please give your character a home.')).toHaveLength(1);
+      expect(screen.getAllByText('A village is enough.')).toHaveLength(1);
+    });
   });
 });

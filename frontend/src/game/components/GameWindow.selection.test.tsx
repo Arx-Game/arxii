@@ -177,7 +177,7 @@ describe('GameWindow before a character is in the world', () => {
     expect(mutateMock).toHaveBeenCalledWith(aria.id);
   });
 
-  it('offers one button for each character, under the sentence that asks', () => {
+  it('offers one button for each character', () => {
     renderGameWindow();
 
     expect(screen.getByText('Choose a character to enter the world.')).toBeInTheDocument();

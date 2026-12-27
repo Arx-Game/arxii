@@ -857,9 +857,7 @@ export function GameWindow({
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <div className="flex max-w-md flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center">
-          {characters.length > 1 && (
-            <p className="text-sm">Choose a character to enter the world.</p>
-          )}
+          <p className="text-sm">Choose a character to enter the world.</p>
           {characters.map((character) => (
             <Button key={character.id} onClick={() => void handleTabClick(character.name)}>
               Enter the world as {character.name}
