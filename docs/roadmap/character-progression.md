@@ -82,7 +82,7 @@ The central spine connecting every system in the game. Characters develop throug
   play-time-provenance rows; CG/authoring provenance IS the baseline — and the future GM
   story-reward surface (#3055 slice 1c, `GM_GRANT` origin values already reserved) will
   write into. See `docs/systems/magic.md`'s "Acquisition provenance" section and
-  `docs/systems/INDEX.md`'s Traits entry.
+  `docs/systems/traits.md`.
 - **Advancement on web (#3045) — BUILT.** Every SPEND/advance path a level-1 player used
   had to be reached over telnet, while every EARN path (journals, kudos, nominations,
   endorsements, technique training meters) already had web UI — this closed that half. A
