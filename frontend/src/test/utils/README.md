@@ -11,9 +11,12 @@ Each builder below returns a complete object with defaults and takes one argumen
 
 | File                           | Builders                                                                                             |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `accountFixtures.ts`           | `makeAccount`, `makeRosterEntry`, `makeSwitchablePersona`                                            |
 | `characterCreationFixtures.ts` | `makeVisibleOffer`, `makeDraftDistinction`, `makeGlimpseTag`                                         |
 | `characterSheetFixtures.ts`    | `makeCharacterSheet`                                                                                 |
+| `checkFixtures.ts`             | `makeCheckCard`, `makeCheckLine`, `makeCheckWheel`                                                   |
 | `codexFixtures.ts`             | `makeCodexEntry`                                                                                     |
+| `interactionFixtures.ts`       | `makeInteraction`                                                                                    |
 | `itemFixtures.ts`              | `makeItemInstance`, `makeOutfit`                                                                     |
 | `journalFixtures.ts`           | `makeJournalEntry`                                                                                   |
 | `quirkFixtures.ts`             | `makeQuirk`                                                                                          |

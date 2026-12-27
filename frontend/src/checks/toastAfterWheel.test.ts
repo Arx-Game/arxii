@@ -4,7 +4,18 @@ import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rou
 import { toastAfterWheel } from './toastAfterWheel';
 import { makeCheckWheel } from '@/test/utils/checkFixtures';
 
-const WHEEL = makeCheckWheel();
+const WHEEL = makeCheckWheel({
+  levels: [
+    {
+      success_level: 1,
+      name: 'Success',
+      weight: 1000,
+      percent: 100,
+      can_kill: false,
+      outcomes: [],
+    },
+  ],
+});
 
 describe('toastAfterWheel', () => {
   afterEach(() => {
