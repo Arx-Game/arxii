@@ -463,15 +463,32 @@
 .play-sidebar-resize {
   display: none;
 }
-/* A scene's actions button (the swords). It has a row of its own under the composer: floating
-   in a corner it covered Send on a phone and the fight panel's controls on a desktop. */
+/* The floating actions button (#5363). Below 960px the pane switcher fills the bottom edge, so
+   the button sits above it; drawn at the corner it covered the Sidebar tab. */
 .play-action-fab {
+  position: fixed;
+  right: 1.5rem;
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+}
+/* On the game page the story column has the window's height, so the button takes a row of its
+   own under the composer. Floating, it covered Send on a phone and the sidebar's fight panel. */
+.play-story-pane > .play-action-fab {
+  position: static;
   display: flex;
   flex-shrink: 0;
   justify-content: flex-end;
   padding: 0.25rem 0.5rem;
 }
+/* The scene page scrolls as a whole, so the button stays in the corner there. Its columns end
+   with room enough to scroll their last control clear of it. */
+body:has(.play-action-fab) [data-testid='scene-detail-left'],
+body:has(.play-action-fab) [data-testid='scene-detail-combat-rail'] {
+  padding-bottom: 5rem;
+}
 @media (min-width: 960px) {
+  .play-action-fab {
+    bottom: 1.5rem;
+  }
   /* The handle is a 12px strip so it never sits over the pane's content (the
      battle map's zoom buttons, #4641). A touch screen also gets a 44px grip at
      the strip's middle, reaching into the pane from that edge only. */
@@ -558,4 +575,15 @@
 
 .play-composer-safe {
   padding-bottom: env(safe-area-inset-bottom);
+}
+/* The composer's Context under the floating actions button (#5381). Below 960px the button
+   floats over the composer's right end, where it covered the chevron that opens the
+   Context and the reverie count at the end of its last row. The Context keeps that end
+   clear there, so both are drawn beside the button: the button is 3rem wide and 1.5rem
+   from the edge, and the Context starts 0.5rem from it. */
+@media (max-width: 959px) {
+  body:has(:not(.play-story-pane) > .play-action-fab) .play-composer-safe .check-context-toggle,
+  body:has(:not(.play-story-pane) > .play-action-fab) .play-composer-safe .check-context-body {
+    padding-right: 5rem;
+  }
 }

@@ -19,8 +19,10 @@ layout, so every one passed.
 
 Padding under one pane is not enough for a button that every page width puts over something.
 The same button still covered Send on a phone and the fight panel's controls on a desktop, so
-it now has a row of its own (`.play-action-fab`). Prefer that to a new offset: check the
-composer and the sidebar of each size, not only the pane the last fix was written for.
+on the game page it now has a row of its own (`.play-action-fab`). A row in the page's flow is
+right only where the column has the window's height. On the scene page, which scrolls as a
+whole, the same row sat below the fold and carried its open menu out of the window, so the
+button floats there. Check every page that mounts a control, at both sizes.
 
 ## The second shape: a fixed-height column that starves its scroller
 
