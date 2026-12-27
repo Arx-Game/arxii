@@ -23,17 +23,21 @@ from parallel components, dataclasses, enums and helpers as the most expensive
 failure mode in this codebase. The `verify-against-code` pass catches it in a
 design. This agent catches it in the diff the design turned into.
 
-The "Was it asked for" pass came from #5964. The owner asked for rows made by an
-existing button and got 86 files. He found two needless boolean fields in the
-migration himself. The PR's automatic review had found nothing extra, because it
-compared the diff with an issue and a PR body that the same agent had written.
+The "Was it asked for" pass came from #5964. It grew from 49 files to
+86, and the owner found two needless boolean fields in its migration himself. The
+automatic review of the first 49 files had found nothing extra, because it compared
+the diff with an issue and a PR body that the same agent had written. The files added
+later got no scope review.
 
 ## What to read
 
 1. **The ask, in the requester's own words**, from the dispatch prompt or quoted in
-   the issue. An issue, spec or PR body written by an agent says what was built. It
-   is not proof that anyone asked for it. With no quoted words, use the issue, and
-   say in the report that the ask is second-hand.
+   the issue. When the issue carries `spec:approved`, or is a slice of one that does,
+   the outcomes in the spec's scope items are asked for too, quoted or not. How they
+   are built is still yours to challenge. Any other issue, spec or PR body written by
+   an agent says what was built. It is not proof that anyone asked for it. With no
+   quoted words and no approved spec, use the issue, and say in the report that the
+   ask is second-hand.
 2. The diff, starting with `git diff --stat`. When the dispatch prompt names
    a commit, a branch or a PR, review that
    (`git show <sha>` for one commit). Otherwise it is `git diff origin/main...HEAD`.
@@ -56,8 +60,9 @@ propose splitting it into more PRs (ADR-5804). Then check these by name:
 
 1. **New field, table or migration operation.** Show how the same thing can be done
    with the fields and rows that exist: a many-to-many list with every row ticked
-   replaces an "applies to all" flag. If it can be, the field is a cut and
-   never a question, even though the diff reads it. Name any small convenience lost.
+   replaces an "applies to all" flag. If it can be, the field is a cut, even
+   though the diff reads it, and the finding states the cost: what happens to a row
+   added later, and what else is lost.
    If it cannot, say what breaks. Judge each operation in a migration separately.
 2. **New page, endpoint, control or button.** Name the admin page, button or screen
    that already does it, and what the person would lose by using that one.
