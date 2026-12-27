@@ -111,6 +111,7 @@ import { combatKeys } from '@/combat/queries';
 import type { EncounterDetail } from '@/combat/types';
 import { CombatRail } from '../CombatRail';
 import { CombatPickProvider } from '@/combat/CombatPickContext';
+import { makeEncounter } from '@/test/utils/encounterFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -210,8 +211,8 @@ describe('CombatRail: the anima bar follows the round (#5664)', () => {
     return { current, maximum: 10 } as Awaited<ReturnType<typeof magicApi.getCharacterAnima>>;
   }
 
-  function encounterAt(round: number, status: string) {
-    return { id: 7, round_number: round, status } as EncounterDetail;
+  function encounterAt(round: number, status: EncounterDetail['status']) {
+    return makeEncounter({ id: 7, round_number: round, status });
   }
 
   /** A client that keeps queries after their readers unmount, as the app's does. */
@@ -225,7 +226,7 @@ describe('CombatRail: the anima bar follows the round (#5664)', () => {
       </QueryClientProvider>
     );
     /** What a poll brings back. */
-    const poll = (round: number, status: string) =>
+    const poll = (round: number, status: EncounterDetail['status']) =>
       act(async () => {
         client.setQueryData(combatKeys.encounter(7), encounterAt(round, status));
         // React Query tells its readers on the next macrotask.

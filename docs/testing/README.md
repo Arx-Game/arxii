@@ -297,6 +297,12 @@ them, and a test starts from that builder and changes only what it is about.
     a character the account does not play, an unknown id, or a signed-out request. Before
     #5683 each test file wrote it by hand, in one of three spellings, so #5643 had to edit
     105 test setups when it changed how a request names its character.
+- **Frontend: the `make*` builders** in `frontend/src/test/utils/*Fixtures.ts` (#5682).
+  Each builds one object the server sends: `makeEncounter`, `makeInteraction`,
+  `makePlayerAction` and so on. It returns a complete object and takes an `overrides`
+  argument, so a test writes `makeParticipant({ health: 4 })`. The default has the type the
+  page itself uses, so a new required field is one compile error in the builder's file.
+  `frontend/src/test/utils/README.md` says how to find them and how to add one.
 
 Two kinds of test are not written. A test that pins a query count fails whenever a
 feature adds a query, and performance is tracked by audits instead. A test that only

@@ -29,14 +29,9 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { toast } from 'sonner';
 import { GMFeatureControls } from '../GMFeatureControls';
+import { makeActionRef } from '@/test/utils/playerActionFixtures';
 
-const ATTACH_REF = {
-  backend: 'registry',
-  challenge_instance_id: null,
-  approach_id: null,
-  technique_id: null,
-  registry_key: 'gm_attach_feature',
-};
+const ATTACH_REF = makeActionRef({ registry_key: 'gm_attach_feature' });
 
 function withActions(keys: string[]) {
   mockUseAvailableActions.mockReturnValue({

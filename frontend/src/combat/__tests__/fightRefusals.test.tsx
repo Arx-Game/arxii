@@ -16,39 +16,23 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { apiFetch } from '@/evennia_replacements/api';
 import { store } from '@/store/store';
+import { makeEncounter, makeParticipant } from '@/test/utils/encounterFixtures';
 import { CombatTurnPanel } from '../CombatTurnPanel';
+import type { EncounterDetail } from '../types';
 
 vi.mock('@/evennia_replacements/api', () => ({ apiFetch: vi.fn() }));
 
-const seat = (id: number, sheet: number, name: string) => ({
-  id,
-  character_sheet_id: sheet,
-  character_name: name,
-  status: 'active',
-  active_conditions: [],
-});
+const seat = (id: number, sheet: number, name: string) =>
+  makeParticipant({ id, character_sheet_id: sheet, character_name: name });
 
-const fight = (status: string, joined: boolean) => ({
-  id: 7,
-  scene: 1,
-  encounter_type: 'open_encounter',
-  status,
-  round_number: 1,
-  is_participant: joined,
-  participants: joined ? [seat(1, 100, 'Mira'), seat(2, 101, 'Tomas')] : [seat(2, 101, 'Tomas')],
-  opponents: [],
-  current_round_actions: [],
-  clashes: [],
-  engagement_locks: [],
-  marks: [],
-  pending_attacks: [],
-  waiting_for: [],
-  position_adjacency: [],
-  position_nodes: [],
-  position_edges: [],
-  held_positions: [],
-  volatile_objects: [],
-});
+const fight = (status: EncounterDetail['status'], joined: boolean) =>
+  makeEncounter({
+    id: 7,
+    encounter_type: 'open_encounter',
+    status,
+    is_participant: joined,
+    participants: joined ? [seat(1, 100, 'Mira'), seat(2, 101, 'Tomas')] : [seat(2, 101, 'Tomas')],
+  });
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -93,7 +77,12 @@ function posted(): Record<string, unknown> {
 }
 
 /** Show the panel for one fight; every POST is refused with `sentence`, in its route's way. */
-function showPanel(status: string, joined: boolean, sentence: string, extra: object = {}) {
+function showPanel(
+  status: EncounterDetail['status'],
+  joined: boolean,
+  sentence: string,
+  extra: object = {}
+) {
   vi.mocked(apiFetch).mockClear();
   vi.mocked(apiFetch).mockImplementation(async (url, options) => {
     if (url.endsWith('/dispatch/')) return json({ success: false, message: sentence });

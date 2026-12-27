@@ -63,7 +63,8 @@ import { CommitmentPanel } from '../CommitmentPanel';
 import { DodgePlanPanel } from '../DodgePlanPanel';
 import { RoundThreadPull } from '../RoundThreadPull';
 import type { components } from '@/generated/api';
-import type { EncounterDetail, PendingAttack } from '../../types';
+import type { PendingAttack } from '../../types';
+import { makeEncounter, makeParticipant, makePendingAttack } from '@/test/utils/encounterFixtures';
 
 type DodgePlan = components['schemas']['DodgePlan'];
 
@@ -110,24 +111,16 @@ function ok() {
 }
 
 function fire(overrides: Partial<PendingAttack> = {}): PendingAttack {
-  return {
-    id: 1,
-    opponent_id: 10,
+  return makePendingAttack({
     opponent_name: 'Harrow',
-    target_participant_id: null,
-    target_name: null,
     declared_round: 2,
     resolves_round: 3,
     rounds_until_landing: 0,
-    downgrades: 0,
-    called_out: false,
-    damage_scale: 1,
-    cancelled: false,
     attack_name: 'Holy fire',
     covered_position_id: 12,
     covered_position_name: 'Floor',
     ...overrides,
-  };
+  });
 }
 
 describe('DodgePlanPanel', () => {
@@ -391,14 +384,12 @@ describe('AreaTelegraphLayer', () => {
 
 describe('CommitmentPanel reactions', () => {
   it('counts reactions made this round, with no cap', () => {
-    const encounter = {
-      sustained_actions: [],
-      protection_commitments: [],
+    const encounter = makeEncounter({
       participants: [
-        { id: 1, character_name: 'Ondrelle', reactions_used: 3 },
-        { id: 2, character_name: 'Bram', reactions_used: 0 },
+        makeParticipant({ character_name: 'Ondrelle', reactions_used: 3 }),
+        makeParticipant({ id: 2, character_name: 'Bram', reactions_used: 0 }),
       ],
-    } as unknown as EncounterDetail;
+    });
     render(<CommitmentPanel encounter={encounter} />);
     expect(screen.getByText('Ondrelle: 3 reactions this round')).toBeInTheDocument();
     expect(screen.queryByText(/Bram/)).not.toBeInTheDocument();

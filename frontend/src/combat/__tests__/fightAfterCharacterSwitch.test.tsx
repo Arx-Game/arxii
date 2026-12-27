@@ -20,6 +20,8 @@ import { setAccount } from '@/store/authSlice';
 import { setActiveSession, startSession } from '@/store/gameSlice';
 import { store } from '@/store/store';
 import { mockAccount } from '@/test/mocks/account';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
+import { makeEncounter, makeParticipant } from '@/test/utils/encounterFixtures';
 import { CombatPickProvider } from '../CombatPickContext';
 import { CombatRail } from '../components/CombatRail';
 import { useCombatPick } from '../combatPick';
@@ -29,8 +31,8 @@ vi.mock('@/evennia_replacements/api', async (importOriginal) => ({
   apiFetch: vi.fn(),
 }));
 
-const MIRA = { id: 1, name: 'Mira', character_id: 100, primary_persona_id: 11 };
-const TOMAS = { id: 2, name: 'Tomas', character_id: 101, primary_persona_id: 12 };
+const MIRA = makeRosterEntry({ name: 'Mira', character_id: 100, primary_persona_id: 11 });
+const TOMAS = makeRosterEntry({ id: 2, name: 'Tomas', character_id: 101, primary_persona_id: 12 });
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -38,35 +40,15 @@ const json = (body: unknown) =>
     headers: { 'Content-Type': 'application/json' },
   });
 
-const seat = (id: number, who: typeof MIRA) => ({
-  id,
-  character_sheet_id: who.character_id,
-  character_name: who.name,
-  status: 'active',
-  active_conditions: [],
-});
+const seat = (id: number, who: typeof MIRA) =>
+  makeParticipant({ id, character_sheet_id: who.character_id, character_name: who.name });
 
-const fight = {
+const fight = makeEncounter({
   id: 7,
-  scene: 1,
   encounter_type: 'open_encounter',
-  status: 'declaring',
   pace_mode: 'ready',
-  round_number: 1,
-  is_participant: true,
   participants: [seat(1, MIRA), seat(2, TOMAS)],
-  opponents: [],
-  current_round_actions: [],
-  clashes: [],
-  engagement_locks: [],
-  marks: [],
-  pending_attacks: [],
-  position_adjacency: [],
-  position_nodes: [],
-  position_edges: [],
-  held_positions: [],
-  volatile_objects: [],
-};
+});
 
 function answer(encounter: object) {
   vi.mocked(apiFetch).mockImplementation(async (url, options) => {

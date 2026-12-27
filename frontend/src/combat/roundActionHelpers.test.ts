@@ -1,27 +1,14 @@
 import { hopsLeftLine, isMoveAction } from './roundActionHelpers';
 import type { PlayerAction } from '@/scenes/actionTypes';
+import { makeActionRef, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 function entry(registryKey: string, description: string, met = true): PlayerAction {
-  return {
-    backend: 'registry',
+  return makePlayerAction({
     display_name: registryKey,
     description,
-    check_card: null,
     prerequisite_met: met,
-    prerequisite_reasons: [],
-    check_type: { id: 1, name: 'Standard' },
-    action_template: null,
-    ref: {
-      backend: 'registry',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: registryKey,
-      position_id: null,
-    },
-    target_spec: null,
-    enhancements: [],
-  };
+    ref: makeActionRef({ registry_key: registryKey, position_id: null }),
+  });
 }
 
 describe('isMoveAction (#4663)', () => {

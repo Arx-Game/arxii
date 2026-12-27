@@ -53,9 +53,9 @@ vi.mock('@/combat/components/GMFeatureControls', () => ({
 }));
 
 import { CombatGMTab } from '../CombatGMTab';
-import type { SceneDetail } from '@/scenes/types';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
 
-const scene = { id: 1, viewer_can_gm: true, personas: [] } as unknown as SceneDetail;
+const scene = makeSceneDetail({ viewer_can_gm: true, personas: [] });
 
 beforeEach(() => {
   vi.clearAllMocks();
