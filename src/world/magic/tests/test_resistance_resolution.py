@@ -17,7 +17,6 @@ from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionResistanceModifierFactory,
     ConditionTemplateFactory,
@@ -171,7 +170,6 @@ class GiftResistanceNettingTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_damage_levels()
         cls.encounter = CombatEncounterFactory()
         cls.sheet = CharacterSheetFactory()
         cls.participant = CombatParticipantFactory(

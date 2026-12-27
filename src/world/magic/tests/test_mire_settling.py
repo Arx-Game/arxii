@@ -59,7 +59,6 @@ from world.narrative.models import NarrativeMessageDelivery
 from world.relationships.factories import CharacterRelationshipFactory, RelationshipTypeFactory
 from world.relationships.models import CharacterRelationship
 from world.roster.factories import RosterTenureFactory
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS
 from world.traits.services import ensure_canonical_check_outcome
 
@@ -83,7 +82,6 @@ class MireSettlingCase(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        seed_pool_and_cap_lanes()
         wire_soul_tether_content()
         self.celestial, self.primal_affinity, self.abyssal = ensure_conversion_pairs()
         self.ruin = ResonanceFactory(name="Ruin", affinity=self.abyssal)

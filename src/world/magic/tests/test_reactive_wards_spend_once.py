@@ -19,7 +19,6 @@ from world.combat.damage_source import classify_source
 from world.combat.factories import CombatOpponentFactory
 from world.combat.interpose_content import MELEE_DEFENSE_CHECK_TYPE_NAME
 from world.combat.services import apply_damage_to_participant
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions import services as condition_services
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
@@ -58,7 +57,6 @@ class ReactiveWardsSpendOnceTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_damage_levels()  # a bounced blow is flat, and a hazard has a level (#5424)
         CheckTypeFactory(name=MELEE_DEFENSE_CHECK_TYPE_NAME)
 
     def test_a_once_only_reflect_ward_ends_after_one_bounce(self) -> None:

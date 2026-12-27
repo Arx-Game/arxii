@@ -102,7 +102,6 @@ from world.scenes.action_services import create_action_request, respond_to_actio
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.types import EnhancedSceneActionResult
-from world.seeds.modifier_values import seed_anima_cost_multipliers
 from world.traits.factories import CheckOutcomeFactory
 
 
@@ -871,7 +870,6 @@ class TechniqueUseFlowTests(PipelineTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_anima_cost_multipliers()
 
         # Dedicated technique for anima flow tests (don't mutate shared mixin
         # technique — SharedMemoryModel cache would poison other test classes)
@@ -1289,7 +1287,6 @@ class SoulfrayProgressionTests(PipelineTestMixin, TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_anima_cost_multipliers()
 
         # === 1. Soulfray condition template with 3 severity-driven stages ===
         cls.soulfray_template = SoulfrayTemplateFactory()
