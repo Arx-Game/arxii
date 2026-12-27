@@ -76,7 +76,8 @@ Reward lines are routed by `services/rewards.py`. The `RUMOR` sink is not built.
 **Legend-risk floor (ADR-0107):** a `LEGEND_POINTS` reward or a renown award with any risk
 needs a template `risk_tier` of at least `LEGEND_REWARD_MIN_TIER` (2), checked in `clean()`.
 `SOLO_WARNING_RISK_TIER` (4) adds a warning for a solo character, and
-`MISSION_RISK_ACK_TIER` (3) requires an on-record risk acknowledgement on an NPC offer.
+An NPC offer requires an on-record risk acknowledgement when the template is at
+`MISSION_RISK_ACK_TIER` (3) or higher, or when its source beat is staked.
 
 ## Ways in and player surfaces
 

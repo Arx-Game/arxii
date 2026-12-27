@@ -7,8 +7,9 @@ shelter against a damage type), plus who holds the deed to a place and who may u
 helpers are described in [the folder guide](../../src/world/locations/CLAUDE.md). The
 damage-type axis is ADR-0069.
 
-Enclosure keeps the weather out: it cancels only `weather:` rows and the climate base, so a
-room's own rows still count indoors (#5018, `felt_exposure`).
+Enclosure keeps the weather out of WET (a roof) and of WET, WIND and LIGHTING (walls). It
+cancels only the `weather:` rows and, for WET and WIND, the climate base. A room's own rows
+still count indoors, and COLD and HEAT are always felt in full (#5018, `felt_exposure`).
 
 ## Home and residence
 
