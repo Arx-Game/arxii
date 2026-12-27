@@ -396,9 +396,13 @@ for (const watching of [false, true]) {
   }, testInfo) => {
     await openTheDuel(page, { other_duelist_away: false, onTheMap: true, watching });
 
-    const place = page.getByTestId('tactical-map-node-101');
-    await expect(place.getByTestId('occupant-avatar')).toHaveCount(2);
-    await place.scrollIntoViewIfNeeded();
+    const tokens = page.getByTestId('occupant-token');
+    await expect(tokens).toHaveCount(2);
+    await expect(tokens.filter({ hasText: 'Wynn' })).toHaveAttribute(
+      'data-side',
+      watching ? 'enemy' : 'ally'
+    );
+    await expect(tokens.filter({ hasText: 'Tobias' })).toHaveAttribute('data-side', 'enemy');
     await page.screenshot({
       path: testInfo.outputPath(`map-${watching ? 'watcher' : 'duelist'}.png`),
     });
