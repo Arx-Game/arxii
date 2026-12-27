@@ -111,7 +111,7 @@ every character that account plays counts as a member's character (`played_sheet
   email address can be claimed only from an account with that address. Any other invite can be
   claimed by whoever holds the code. An invite lasts 30 days unless set otherwise. Claiming it
   (`POST /api/gm/invites/claim/`) creates a roster application, or adds a note to the one that
-  player already has for that character.
+  player already has pending for that character.
 - In the web client these are the table page's Recruitment tab and `/invites/claim`. A GM can
   also finish a character for their table from character creation (see
   [character_creation.md](character_creation.md)).
@@ -136,7 +136,8 @@ routed through a table membership, so a player with no table cannot make one.
 
 - `GET /api/gm/dashboard/` (`/gm/dashboard`, GMs only) composes the story GM queue, the GM's
   tables, pending story offers, the GM's own evidence summary, pending applications and open
-  invites. Both also show open group requests; telnet claims one with `gm claim <id>`.
+  invites. The page and telnet `gm dashboard` both show open group requests. Telnet claims one
+  with `gm claim <id>`.
 - `GET /api/gm/attention/` (`gm_attention`) counts everything waiting on the GM. One payload
   feeds both the header's GMing badge and the dashboard's "Needs attention" strip (ADR-4188).
 
@@ -157,7 +158,8 @@ still completes.
   the GM's own; for a group story, the characters seated at the table that the story is about (a
   covenant story counts only its members and participants), without the GM's own, up to
   `MAX_GROUP_PLAYERS_SERVED`; 0 for a global story.
-- Every value is a column on the `GMRewardConfig` singleton, edited in the admin.
+- The XP values and the weekly cap are columns on the `GMRewardConfig` singleton, edited in the
+  admin. `MAX_GROUP_PLAYERS_SERVED` (8) is a constant in `world.stories.services.gm_rewards`.
 - The XP goes to the account and is not attributed to a character.
 
 ## Adjudication Toolkit
