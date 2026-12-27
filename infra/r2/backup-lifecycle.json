@@ -7,6 +7,12 @@
       "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 1209600 } }
     },
     {
+      "id": "expire-recent-dumps",
+      "enabled": true,
+      "conditions": { "prefix": "recent/" },
+      "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 259200 } }
+    },
+    {
       "id": "expire-weekly-dumps",
       "enabled": true,
       "conditions": { "prefix": "weekly/" },

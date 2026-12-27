@@ -644,14 +644,15 @@ chk   "offbox_alerting heartbeat watches arxii-media-mirror.service" \
 echo "== #3152 backup retention: nothing expires the only copy =="
 # The lifecycle rules are the ONLY thing that deletes a dump. These checks pin
 # the shape that keeps the monthly/ archive and the rest of the bucket out of
-# their reach, and keep both switches off until a person turns them on.
+# their reach. The switches govern db/ and weekly/. recent/ (#2236) always has its
+# rule, or the extra dumps of a day would be kept forever.
 RET_TF=infra/terraform/modules/object_storage
 RET_PLANNER=infra/ansible/roles/backups/files/arxii_backup_retention.py
 RET_R2=infra/r2/backup-lifecycle.json
-chk   "Linode retention rules only accept the prefixes db/ and weekly/" \
-  "grep -qF 'contains([\"db/\", \"weekly/\"], r.prefix)' ${RET_TF}/variables.tf"
-chk   "Linode retention rule defaults name exactly db/ and weekly/" \
-  "[[ \"\$(nc ${RET_TF}/variables.tf | grep -oE 'prefix = \"[^\"]*\"' | sort | tr '\n' ' ')\" == 'prefix = \"db/\" prefix = \"weekly/\" ' ]]"
+chk   "Linode retention rules only accept the prefixes db/, recent/ and weekly/" \
+  "grep -qF 'contains([\"db/\", \"recent/\", \"weekly/\"], r.prefix)' ${RET_TF}/variables.tf"
+chk   "Linode retention rule defaults name exactly db/, recent/ and weekly/" \
+  "[[ \"\$(nc ${RET_TF}/variables.tf | grep -oE 'prefix = \"[^\"]*\"' | sort | tr '\n' ' ')\" == 'prefix = \"db/\" prefix = \"recent/\" prefix = \"weekly/\" ' ]]"
 chkno "no expiry rule anywhere names monthly/" \
   "nc ${RET_TF}/variables.tf | grep -E 'prefix *= *\"monthly' || jq -e '[.rules[].conditions.prefix | select(startswith(\"monthly\"))] | length > 0' ${RET_R2}"
 chk   "the backups bucket keeps versioning on (lifecycle rules live only beside it)" \
@@ -660,10 +661,20 @@ chk   "old versions of an expired dump stay recoverable for at least 30 days" \
   "grep -qF 'var.retention_noncurrent_days >= 30' ${RET_TF}/variables.tf"
 # The switches themselves are flipped by a one-line PR, so their values are
 # not pinned here; what is pinned is that each one gates its rules.
-chk   "Linode expiry rules exist only while backup_retention_expiry_enabled is on" \
-  "grep -qF 'for_each = var.retention_expiry_enabled ? var.retention_rules : {}' ${RET_TF}/main.tf"
-chk   "with backup_retention_r2_enabled false, R2 is only ever sent the file minus its delete rules" \
-  "grep -qF 'select(has(\"deleteObjectsTransition\") | not)' infra/scripts/r2_backup_lifecycle.sh"
+# modules/object_storage/tests/retention.tftest.hcl evaluates the Linode rule in
+# CI's terraform job; tools/tests/test_r2_backup_lifecycle.py runs the R2 script.
+chk   "Linode: recent/ always has its expiry rule, db/ and weekly/ only with the switch on" \
+  "has_code 'if var.retention_expiry_enabled \|\| rule.prefix == \"recent/\"' ${RET_TF}/main.tf"
+r2_wanted_deletes() { # <switch>: the prefixes a deploy wants R2 to delete from
+  bash infra/scripts/r2_backup_lifecycle.sh --wanted "$1" \
+    | jq -r '[.[] | select(has("deleteObjectsTransition")) | .conditions.prefix] | sort | join(" ")'
+}
+chk   "R2: with the switch off (also the emergency stop) the one delete rule is for recent/" \
+  "[[ \"\$(r2_wanted_deletes false)\" == 'recent/' ]]"
+chk   "R2: with the switch on there are three delete rules, for db/, recent/ and weekly/" \
+  "[[ \"\$(r2_wanted_deletes true)\" == 'db/ recent/ weekly/' ]]"
+chk   "the offsite and backup jobs report recent/ dumps that outlived their rule" \
+  "[[ \$(nc ${RET_PLANNER} | grep -cE 'problems \+= overdue_recent_problems\(') -eq 2 ]]"
 chk   "R2 is sent jq's re-encoding of what was validated, never the raw file" \
   "has_code 'cf_api PUT \"\\\$\\{url\\}\" <\\(jq -c' infra/scripts/r2_backup_lifecycle.sh && \
    ! has_code 'cf_api PUT .*RULES_FILE' infra/scripts/r2_backup_lifecycle.sh"
@@ -675,7 +686,7 @@ chk   "the backups bucket has exactly one lifecycle_rule block (the gated dynami
   "[[ \$(nc ${RET_TF}/main.tf | grep -cE 'lifecycle_rule\"? *\\{|lifecycle_rule\" *\\{') -eq 1 ]]"
 chkno "no literal prefix is written in the object storage module" \
   "nc ${RET_TF}/main.tf | grep -E 'prefix *= *\"'"
-chk   "the R2 rules file passes its own validator (db/ and weekly/ only, 14 days or more)" \
+chk   "the R2 rules file passes its own validator (db/ and weekly/ 14 days or more, recent/ 3 days or more)" \
   "bash infra/scripts/r2_backup_lifecycle.sh --validate-only"
 chk   "the R2 rules file keeps the default multipart-abort rule (a PUT replaces every rule)" \
   "jq -e '[.rules[] | select(.conditions.prefix == \"\" and has(\"abortMultipartUploadsTransition\"))] | length == 1' ${RET_R2}"
@@ -683,12 +694,38 @@ chkno "the copy planner never deletes or removes an object" \
   "grep -inE 's3 rm|s3 mv|delete-object|s3api delete|delete_object|\"rm\"|\"mv\"' ${RET_PLANNER}"
 chk   "the copy planner never overwrites an existing key (it reports a mismatch instead)" \
   "grep -q 'not overwriting it' ${RET_PLANNER}"
-chk   "the nightly backup runs the planner only after the dump and its latest link" \
+chk   "the backup runs the planner only after the dump and its latest link" \
   "[[ \$(line_no 'arxii-backup-retention sync' infra/ansible/roles/backups/templates/arxii-backup.sh.j2) -gt \
       \$(line_no 'latest.sql.gz' infra/ansible/roles/backups/templates/arxii-backup.sh.j2) ]]"
 chk   "the offsite job runs the planner only after its copy to R2" \
   "[[ \$(line_no 'arxii-backup-retention sync' infra/ansible/roles/offsite_replication/templates/arxii-offsite.sh.j2) -gt \
       \$(line_no 's3 cp \"\\\$real\"' infra/ansible/roles/offsite_replication/templates/arxii-offsite.sh.j2) ]]"
+# #2236: four dumps a day, with the kept copies unchanged. The planner's tests
+# (tools/tests/test_backup_retention.py) prove the counts; these pin the wiring.
+BACKUP_SH=infra/ansible/roles/backups/templates/arxii-backup.sh.j2
+OFFSITE_SH=infra/ansible/roles/offsite_replication/templates/arxii-offsite.sh.j2
+chk   "both jobs ask the planner where a dump goes before they upload it" \
+  "( for f in ${BACKUP_SH} ${OFFSITE_SH}; do \
+     p=\$(line_no 'arxii-backup-retention place' \"\$f\"); u=\$(line_no '^ *s3 cp ' \"\$f\"); \
+     [[ -n \"\$p\" && -n \"\$u\" && \$p -lt \$u ]] || exit 1; done )"
+chk   "both jobs upload to the place the planner named" \
+  "has_code 's3 cp .* \"s3://\{\{ backups_bucket \}\}/\\\$\{prefix\}arxii-' ${BACKUP_SH} && \
+   has_code 's3 cp .* \"s3://\{\{ offsite_r2_bucket \}\}/\\\$\{prefix\}\\\$\{file\}\"' ${OFFSITE_SH}"
+backup_minute="$(sed -nE 's/^backups_window: "[0-9,]+:([0-9]+)".*/\1/p' infra/ansible/roles/backups/defaults/main.yml)"
+offsite_minute="$(sed -nE 's/^offsite_window: "[0-9,]+:([0-9]+)".*/\1/p' infra/ansible/roles/offsite_replication/defaults/main.yml)"
+backup_hours="$(sed -nE 's/^backups_window: "([0-9,]+):[0-9]+".*/\1/p' infra/ansible/roles/backups/defaults/main.yml)"
+offsite_hours="$(sed -nE 's/^offsite_window: "([0-9,]+):[0-9]+".*/\1/p' infra/ansible/roles/offsite_replication/defaults/main.yml)"
+chk   "there are four dumps a day and the offsite copy follows each one" \
+  "[[ 10#${backup_minute:-99} -lt 10#${offsite_minute:-0} && '${backup_hours}' == '${offsite_hours}' && \$(tr ',' '\n' <<<'${backup_hours}' | grep -c .) -eq 4 ]]"
+chk   "the heartbeat's age limit equals the planner's, and allows one missed dump and no more" \
+  "h=\$(sed -nE 's/^offbox_backup_stamp_max_age_hours: ([0-9]+)\$/\1/p' infra/ansible/roles/offbox_alerting/defaults/main.yml); \
+   p=\$(sed -nE 's/^MAX_NEWEST_AGE_HOURS = ([0-9]+)\$/\1/p' ${RET_PLANNER}); \
+   [[ -n \"\$h\" && \"\$h\" == \"\$p\" && \$h -gt 6 && \$h -lt 12 ]]"
+chk   "Linode and R2 expire the same prefixes after the same number of days" \
+  "[[ \"\$(nc ${RET_TF}/variables.tf | sed -nE 's/.*prefix = \"([^\"]+)\", days = ([0-9]+).*/\1 \2/p' | sort)\" == \
+      \"\$(jq -r '.rules[] | select(has(\"deleteObjectsTransition\")) | \"\(.conditions.prefix) \(.deleteObjectsTransition.condition.maxAge / 86400)\"' ${RET_R2} | sort)\" ]]"
+chk   "restore.sh looks for the newest dump under both db/ and recent/" \
+  "has_code 'for prefix in db/ recent/' infra/scripts/restore.sh"
 chk   "the heartbeat alerts on a stale dump stamp and a stale retention stamp, in both jobs" \
   "( for st in backup-ok backup-retention-ok offsite-ok offsite-retention-ok; do \
      grep -q \"service:\${st}\\\"\" infra/ansible/roles/offbox_alerting/templates/arxii-heartbeat.sh.j2 || exit 1; done )"

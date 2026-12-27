@@ -35,15 +35,26 @@ CONFIRMED=0
 SOURCE="linode"
 KEY=""
 VERSION_ID=""
+# With no --key, the newest dump must have at least this much of the size of the
+# largest one under db/ and recent/.
+readonly MIN_NEWEST_PERCENT=50
 
 usage() {
   cat <<'EOF'
 Usage: restore.sh --i-understand-this-overwrites [--source linode|r2] [--key KEY]
   --i-understand-this-overwrites   REQUIRED — restoring OVERWRITES live data.
   --source linode|r2               Which 3-2-1 copy (default: linode primary).
-  --key KEY                        Restore this object instead of the newest db/
-                                   dump: db/, weekly/<GGGG-Www>/ or
-                                   monthly/<YYYY-MM>/ + arxii-<ts>.sql.gz (#3152).
+  --key KEY                        Restore this object instead of the newest dump
+                                   (db/ or recent/): db/, recent/,
+                                   weekly/<GGGG-Www>/ or monthly/<YYYY-MM>/ +
+                                   arxii-<ts>.sql.gz (#3152, #2236).
+                                   Without it, a newest dump smaller than half
+                                   of the largest one under db/ and recent/ is
+                                   refused, before anything is stopped or
+                                   dropped: it can be the empty game of a server
+                                   that was built again. A named key is always
+                                   taken. After a loss, name the last dump from
+                                   before it.
   --version-id ID                  With --key on the linode source: restore this
                                    old version of the key (a dump that expiry or
                                    a delete hid behind a delete marker). Read-only.
@@ -71,8 +82,8 @@ done
   || fail "--source must be 'linode' or 'r2' (got: ${SOURCE})"
 # A named key is checked here, before anything is stopped or dropped.
 if [[ -n "${KEY}" ]]; then
-  [[ "${KEY}" =~ ^(db/|weekly/[0-9]{4}-W[0-9]{2}/|monthly/[0-9]{4}-[0-9]{2}/)arxii-[0-9]{8}T[0-9]{6}Z\.sql\.gz$ ]] \
-    || fail "--key '${KEY}' is not a dump key (db/, weekly/<GGGG-Www>/ or monthly/<YYYY-MM>/ + arxii-<ts>.sql.gz)"
+  [[ "${KEY}" =~ ^(db/|recent/|weekly/[0-9]{4}-W[0-9]{2}/|monthly/[0-9]{4}-[0-9]{2}/)arxii-[0-9]{8}T[0-9]{6}Z\.sql\.gz$ ]] \
+    || fail "--key '${KEY}' is not a dump key (db/, recent/, weekly/<GGGG-Www>/ or monthly/<YYYY-MM>/ + arxii-<ts>.sql.gz)"
 fi
 if [[ -n "${VERSION_ID}" ]]; then
   [[ -n "${KEY}" ]] || fail "--version-id needs --key"
@@ -97,6 +108,42 @@ if [[ "${SOURCE}" == "linode" ]]; then
 else
   ep="${RESTORE_R2_ENDPOINT:?}"; region="auto"; bucket="${RESTORE_R2_BUCKET:?}"
   ak="${RESTORE_R2_ACCESS_KEY:?}"; sk="${RESTORE_R2_SECRET_KEY:?}"
+fi
+
+if [[ -n "${KEY}" ]]; then
+  object_key="${KEY}"
+else
+  # The newest dump is under db/ (the first of a day) or recent/ (a later one,
+  # #2236). Both are listed before anything is chosen, and a listing that fails
+  # stops here: it must not quietly restore an older dump. An empty prefix is
+  # not a failure. The newest is the highest file name, arxii-<UTC ts>.sql.gz.
+  listing=""
+  for prefix in db/ recent/; do
+    listed="$(AWS_ACCESS_KEY_ID="${ak}" AWS_SECRET_ACCESS_KEY="${sk}" \
+      aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "${ep}" --region "${region}" \
+      s3api list-objects-v2 --bucket "${bucket}" --prefix "${prefix}arxii-" \
+      --query 'Contents[].[Key,Size]' --output text)" \
+      || fail "could not list s3://${bucket}/${prefix}; nothing was stopped or dropped"
+    listing+="${listed}"$'\n'
+  done
+  # One "<file name> <key> <bytes>" line per dump, oldest first.
+  dumps="$(awk '{n = split($1, part, "/")}
+    n == 2 && part[2] ~ /^arxii-[0-9]+T[0-9]+Z\.sql\.gz$/ {print part[2], $1, $2}' <<<"${listing}" | sort)"
+  [[ -n "${dumps}" ]] \
+    || fail "no backup object found under db/ or recent/ in s3://${bucket}/ (name an older copy with --key)"
+  read -r _ object_key newest_size <<<"$(tail -n 1 <<<"${dumps}")"
+  read -r _ largest_key largest_size <<<"$(sort -k3,3n -s <<<"${dumps}" | tail -n 1)"
+  # A server that was built again dumps its new, empty game into this same
+  # bucket within hours, and that dump would pass every check below. A real dump
+  # is close in size to the ones before it, so a much smaller one is not taken
+  # without a person naming it.
+  if (( newest_size * 100 < largest_size * MIN_NEWEST_PERCENT )); then
+    fail "the newest dump is less than ${MIN_NEWEST_PERCENT}% of the size of the largest one," \
+      "so it can be the empty game of a server that was built again." \
+      "Newest: ${object_key} (${newest_size} bytes). Largest: ${largest_key} (${largest_size} bytes)." \
+      "Nothing was stopped or dropped. Name the dump to restore with --key:" \
+      "after a loss, the last one from before it"
+  fi
 fi
 
 log "!!! OVERWRITING live DB '${RESTORE_DB}' on ${RESTORE_TARGET_HOST}" \
@@ -129,16 +176,6 @@ if [[ "${RESTORE_TARGET_HOST}" == "127.0.0.1" || "${RESTORE_TARGET_HOST}" == "lo
   service_was_active=1
 fi
 
-if [[ -n "${KEY}" ]]; then
-  object_key="${KEY}"
-else
-  # Latest dump under db/ (lexicographic = chronological: arxii-<UTC ts>.sql.gz)
-  latest="$(AWS_ACCESS_KEY_ID="${ak}" AWS_SECRET_ACCESS_KEY="${sk}" \
-    aws --ca-bundle /etc/ssl/certs/ca-certificates.crt --endpoint-url "${ep}" --region "${region}" \
-    s3 ls "s3://${bucket}/db/" | awk '{print $4}' | sort | tail -1)"
-  [[ -n "${latest}" ]] || fail "no backup object found in s3://${bucket}/db/ (name an older copy with --key)"
-  object_key="db/${latest}"
-fi
 if [[ -n "${VERSION_ID}" ]]; then
   log "restoring object: ${object_key} (version ${VERSION_ID})"
   # AWS CLI v2 validates a response checksum by default, and S3-compatible
