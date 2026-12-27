@@ -217,10 +217,11 @@ class RoomFeatureInstance(PopsParentRowsMixin, SharedMemoryModel):
 
     ``dissolved_at`` is set when the feature is dissolved; null means active.
     A dissolved row stays only until ``services.put_feature_in_room`` puts a new
-    feature in the room. That deletes the row and its details, unless it is a paid
-    upgrade of the same feature, which brings the row back. A kind whose row must
-    outlive its removal belongs in ``constants.STRATEGIES_THAT_KEEP_THEIR_ROW``, as
-    Sanctum does. Use ``.active()`` on the queryset to exclude dissolved instances.
+    feature in the room. That deletes the row and its details, unless an upgrade of
+    the same feature had begun before staff removed it. That brings the row back. A
+    kind whose row must outlive its removal belongs in
+    ``constants.STRATEGIES_THAT_KEEP_THEIR_ROW``, as Sanctum does. Use
+    ``.active()`` on the queryset to exclude dissolved instances.
     """
 
     # The list its room keeps (``world.room_features.row_lists``, #5557).

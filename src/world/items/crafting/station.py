@@ -60,6 +60,7 @@ def handle_lab_progression(
             details.target_room_profile,
             details.target_feature_kind,
             level=max(1, target_level),
+            begun_at=project.started_at,
         )
         LabStationDetails.objects.update_or_create(
             feature_instance=instance,

@@ -10305,7 +10305,7 @@
 - `handle_town_crier_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - TOWN_CRIER strategy (#1450): install the row AND place the crier NPC.`
 - `handle_training_room_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - TRAINING_ROOM strategy (#675): row-only install/level.`
 - `handle_workshop_of_iniquity_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - WORKSHOP_OF_INIQUITY strategy (#1825): row-only install/level.`
-- `put_feature_in_room(room_profile: 'RoomProfile', feature_kind: 'RoomFeatureKind', *, level: 'int' = 1) -> 'RoomFeatureInstance' - Create the room's feature row, replacing a dissolved one that holds no history.`
+- `put_feature_in_room(room_profile: 'RoomProfile', feature_kind: 'RoomFeatureKind', *, level: 'int' = 1, begun_at: 'datetime | None' = None) -> 'RoomFeatureInstance' - Create the room's feature row, replacing a dissolved one that holds no history.`
 - `react_to_unauthorized_entry(actor, room) -> 'None' - React to `actor` entering `room` when an active ward/alarm is present`
 - `register_room_feature_strategy(strategy_key: 'str', handler: 'RoomFeatureStrategyHandler', *, as_default: 'bool' = False) -> 'None' - Register/override the strategy handler for ``strategy_key``.`
 - `reset_room_feature_strategies() -> 'None' - Restore the at-ready baseline registrations. Test-only escape hatch.`

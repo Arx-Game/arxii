@@ -210,6 +210,25 @@ class ARoomTakesANewFeature(JourneyCase):
         self.assertEqual(details.max_items, 2 * VAULT_MAX_ITEMS_PER_LEVEL)
         self.assertTrue(VaultAccessEntry.objects.filter(pk=entry.pk).exists())
 
+    def test_a_new_vault_begun_at_level_two_is_the_new_founders(self) -> None:
+        kind = RoomFeatureKindFactory(
+            name="Vault",
+            service_strategy=RoomFeatureServiceStrategy.VAULT,
+            install_mechanism=RoomFeatureInstallMechanism.PROJECT,
+        )
+        vault = RoomFeatureInstanceFactory(room_profile=self.profile, feature_kind=kind)
+        VaultDetails.objects.create(
+            feature_instance=vault, founder_persona=self.hobb.sheet_data.primary_persona
+        )
+        self.staff("staff_remove_room_feature")
+        self.assertEqual(self.start(kind, level=2), BEGINS.format("Vault", 2))
+
+        self.hobb_pays_and_the_work_ends()
+
+        self.assertEqual(self.standing(), (kind.pk, 2))
+        details = VaultDetails.objects.get(feature_instance_id=self.room.pk)
+        self.assertEqual(details.founder_persona, self.ysmay.sheet_data.primary_persona)
+
     def test_a_removed_vault_or_field_loses_its_details_when_replaced(self) -> None:
         vault = RoomFeatureInstanceFactory(
             room_profile=self.profile,

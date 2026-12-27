@@ -34,6 +34,8 @@ from world.room_features.exceptions import (
 )
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from evennia.objects.models import ObjectDB
     from evennia.objects.objects import DefaultObject
 
@@ -127,14 +129,19 @@ def feature_slot_refusal(room_profile: RoomProfile) -> RoomFeatureError | None:
 
 @transaction.atomic
 def put_feature_in_room(
-    room_profile: RoomProfile, feature_kind: RoomFeatureKind, *, level: int = 1
+    room_profile: RoomProfile,
+    feature_kind: RoomFeatureKind,
+    *,
+    level: int = 1,
+    begun_at: datetime | None = None,
 ) -> RoomFeatureInstance:
     """Create the room's feature row, replacing a dissolved one that holds no history.
 
     Every path that puts a feature into a room calls this. Raises the refusal
-    ``feature_slot_refusal`` names. A dissolved feature of the same kind comes back with
-    its details when ``level`` is above 1: that is an upgrade which was paid for before
-    staff removed the feature, so a vault keeps its founder and its access list.
+    ``feature_slot_refusal`` names. ``begun_at`` is when the project that ends here began.
+    If the dissolved feature, of the same kind, stood in the room then, the project was an
+    upgrade of it. The feature comes back with its details, so a vault keeps its founder
+    and its access list.
     """
     from evennia_extensions.models import RoomProfile  # noqa: PLC0415
     from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
@@ -147,9 +154,13 @@ def put_feature_in_room(
         raise refusal
     dissolved = RoomFeatureInstance.objects.filter(room_profile=room_profile).first()
     if dissolved is not None:
-        if level > 1 and dissolved.feature_kind_id == feature_kind.pk:
+        if (
+            begun_at is not None
+            and dissolved.feature_kind_id == feature_kind.pk
+            and dissolved.installed_at <= begun_at < dissolved.dissolved_at
+        ):
             dissolved.dissolved_at = None
-            dissolved.level = level
+            dissolved.level = max(level, dissolved.level)
             dissolved.last_upgraded_at = timezone.now()
             dissolved.save(update_fields=["dissolved_at", "level", "last_upgraded_at"])
             return dissolved
@@ -389,6 +400,7 @@ def _install_or_level_feature(project: Project, target_level: int) -> RoomFeatur
             details.target_room_profile,
             details.target_feature_kind,
             level=max(1, target_level),
+            begun_at=project.started_at,
         )
         return details
     if target_level > instance.level:
