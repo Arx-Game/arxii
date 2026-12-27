@@ -557,6 +557,8 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
             "Warn: this stage has no consequences; a caster here gains severity and nothing "
             "happens.",
             "First stage that can kill none",
+            "Non-lethal casts stop at no cap",
+            "Crossings that need this stage none",
         ):
             self.assertIn(line, empty.text)
 
