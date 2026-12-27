@@ -15,7 +15,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from web.admin.tests.test_distinction_builder import emitted_classes, reachable_css
+from web.admin.tests.support import emitted_classes, reachable_css
 from world.covenants.factories import (
     CombatStyleFactory,
     CovenantRoleFactory,
