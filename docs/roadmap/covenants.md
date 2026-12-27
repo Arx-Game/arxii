@@ -964,7 +964,7 @@ dropped), and `CharacterVowFocusPick` was removed. The combat style work stays. 
   its own stat. The Strike breakdown shows the style skill, or the style struck through with
   the reason. The PC defense roll is recorded too and shows on the
   defender's Last Outcome card: "Defense against <attacker>", the defense skill, the style
-  skill or its lapse, "Armor, N of 10". Journeys:
+  skill or its lapse, "Armor, N% effective". Journeys:
   `src/integration_tests/test_combat_style_journeys.py`.
 
 ### Vow tables retired (#4975, slice 3 of #4844) - SHIPPED

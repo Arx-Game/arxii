@@ -854,7 +854,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   style skill or strikes it through with the reason (`test_combat_style_journeys.py`). The
   PC defense roll against an NPC blow is recorded on the NPC action's Narrator interaction
   and shown to the defender as "Defense against <attacker>" with the defense skill, the style
-  skill or its lapse, and "Armor, N of 10".
+  skill or its lapse, and "Armor, N% effective".
   **Natural weapons (#4898, slice 4) SHIPPED:** a gift names an Unarmed item template
   (`Gift.natural_weapon_template`); gaining the gift (creation finalize, a species, path,
   training or role grant) makes and equips it once at the skin layer; every removal path
