@@ -14,9 +14,11 @@ code's output:
   skill like the strike skill) while the weapon and every held vow are on the style;
 - a technique's hit roll adds the style skill only and keeps its own stat;
 - the PC defense roll adds the style skill while the worn armor and vows are on the style;
-- the bonus lapses on an unlisted weapon, armor or vow: the style skill stops counting,
+- the bonus lapses on an unlisted weapon or vow: the style skill stops counting,
   the hit stat and the defense type still apply, and the style's armor share is
   unchanged (the roll still reads "Armor, 50% effective", and the same blow lands either way);
+- armor the style does not list ends the style skill on every roll and dims the vow
+  (2026-12-27);
 - the breakdown names the reason, the style struck through, and keeps the style's name
   as it was when the roll was made.
 """
@@ -33,6 +35,7 @@ from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from integration_tests.harness import JourneyCase
 from integration_tests.test_defense_style_journeys import _TheYard
+from integration_tests.test_handling_your_things_journeys import wearable
 from integration_tests.test_strike_journeys import _StrikeField
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.services import perform_check
@@ -51,14 +54,18 @@ from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon
 from world.covenants.constants import CovenantType, DefenseStyle
 from world.covenants.factories import (
+    CharacterCovenantRoleFactory,
     CombatStyleFactory,
     CombatStyleGearFactory,
     CovenantFactory,
     CovenantRoleFactory,
     engage_vow_with_thread,
 )
+from world.covenants.handlers import ARMOR_REFUSAL, STYLE_REFUSAL, engage_refusal
+from world.covenants.models import CharacterCovenantRole
 from world.fatigue.constants import EffortLevel
 from world.items.constants import GearArchetype
+from world.items.models import EquippedItem
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
@@ -183,6 +190,66 @@ class StrikingInStyle(_StyledStriker):
                 "lapsed": True,
             },
         )
+
+    def test_a_small_weapon_style_keeps_its_skill_with_a_dagger_and_not_a_sword(self) -> None:
+        """Small one-handed weapons are a kind of their own (#5961)."""
+        style = self.styled(GearArchetype.MELEE_SMALL)
+        dagger = self.equip_leveled(GearArchetype.MELEE_SMALL)
+
+        _damage, rolled = self.strike_and_resolve("Success", "Success", weapon_id=dagger.pk)
+
+        self.assertEqual(tuple(rolled[0]["extra_traits"]), (self.style_term(style),))
+        self.assertEqual(self.hit_lines()[0]["label"], "Melee Combat")
+
+        self.next_round()
+        EquippedItem.objects.get(item_instance=dagger).delete()
+        self.hobb.equipped_items.invalidate()
+        sword = self.equip_sword()
+        _damage, rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
+
+        self.assertEqual(tuple(rolled[0]["extra_traits"]), ())
+
+    def test_a_vow_burns_only_while_the_style_lists_it_and_the_armor_worn(self) -> None:
+        """The owner's two rules of 2026-12-27, in the middle of a fight (#5967)."""
+        style = self.styled(GearArchetype.UNARMED, GearArchetype.LIGHT_ARMOR)
+        role = CovenantRoleFactory(name="Bulwark", covenant_type=CovenantType.DURANCE)
+        style.compatible_roles.add(role)
+        _swear(self.sheet, role)
+        vow = CharacterCovenantRole.objects.get(character_sheet=self.sheet)
+        CharacterCovenantRoleFactory(
+            character_sheet=self.make_player("Ysolde", room=self.steading).sheet_data,
+            covenant=vow.covenant,
+            covenant_role=role,
+        )
+        coat, plate = wearable(self.hobb, "Coat"), wearable(self.hobb, "Plate")
+        for item, kind in ((coat, "light_armor"), (plate, "heavy_armor")):
+            item.template.gear_archetype = kind
+            item.template.save(update_fields=["gear_archetype"])
+
+        def fights_in(*orders: str) -> tuple[bool, tuple, str]:
+            said = "".join(self.telnet(self.hobb, order) for order in orders)
+            _damage, rolled = self.strike_and_resolve("Success", "Success")
+            self.next_round()
+            vow.refresh_from_db()
+            return vow.engaged, tuple(rolled[0]["extra_traits"]), said
+
+        lit, terms, _said = fights_in("wear Coat")
+        self.assertEqual((lit, terms), (True, (self.style_term(style),)))
+
+        lit, terms, said = fights_in("remove Coat", "wear Plate")
+        self.assertEqual((lit, terms), (False, ()))
+        self.assertIn(f"Your vow dims. {ARMOR_REFUSAL}", said)
+        self.assertEqual(engage_refusal(vow), ARMOR_REFUSAL)
+
+        lit, terms, _said = fights_in("remove Plate")
+        self.assertEqual((lit, terms), (True, (self.style_term(style),)))
+
+        # A vow the style does not list gives "no bonuses at *all*": it stays dark in any armor.
+        style.compatible_roles.remove(role)
+        lit, terms, said = fights_in("wear Plate", "remove Plate")
+        self.assertEqual((lit, terms), (False, (self.style_term(style),)))
+        self.assertIn(f"Your vow dims. {STYLE_REFUSAL}", said)
+        self.assertEqual(engage_refusal(vow), STYLE_REFUSAL)
 
     def test_bare_hands_count_only_when_the_style_lists_unarmed(self) -> None:
         self.styled(GearArchetype.MELEE_ONE_HAND)

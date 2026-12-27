@@ -244,8 +244,12 @@ _Avoid_: bound item, innate weapon, body weapon, soulbound
 The damage types a piece of armor's soak stands against besides Physical (`ItemTemplate.also_protects_against`). Every piece stops Physical; most list nothing. A hit of a type the piece does not list passes it.
 _Avoid_: armor resistance (resistance lives on conditions), elemental armor, ward
 
+**Small melee weapon** (#5961):
+A one-handed weapon as small as a dagger (`GearArchetype.MELEE_SMALL`), a gear kind apart from the larger one-handed ones, so a fighting style can list one without the other. It strikes on Melee Combat like any melee weapon.
+_Avoid_: light weapon, finesse weapon
+
 **Can be thrown** (#5026):
-A one-handed melee weapon template's mark that its wielder may throw it as well as strike with it, picking each Strike (`ItemTemplate.can_be_thrown`). See the combat glossary's Thrown Strike.
+A small or one-handed melee weapon template's mark that its wielder may throw it as well as strike with it, picking each Strike (`ItemTemplate.can_be_thrown`). See the combat glossary's Thrown Strike.
 _Avoid_: throwable item, returning weapon
 
 **Primum item** (#5125, ADR-5125):

@@ -231,6 +231,31 @@ ENDED_MEMBERSHIP_REFUSAL = (
 DORMANT_COVENANT_REFUSAL = (
     "This battle covenant is dormant. It must be raised again before you can engage."
 )
+STYLE_REFUSAL = "This vow does not work with your fighting style."
+ARMOR_REFUSAL = "Your fighting style does not work with the armor you are wearing."
+
+
+def style_refusal(membership: CharacterCovenantRole) -> str | None:
+    """Why the member's fighting style keeps this vow dark, or None (#5967).
+
+    The style must list the vow and every kind of armor worn. Otherwise the vow does not
+    light, so it gives nothing at all (owner rulings, 2026-12-27). A character with no style
+    has none to break.
+    """
+    from world.covenants.style_fit import (  # noqa: PLC0415
+        lists_vow,
+        style_covers_armor,
+        style_vow_ids,
+        worn_armor_kinds,
+    )
+
+    sheet = membership.character_sheet
+    style = sheet.combat_style
+    if style is None:
+        return None
+    if not lists_vow(style_vow_ids(style), membership.covenant_role):
+        return STYLE_REFUSAL
+    return None if style_covers_armor(style, worn_armor_kinds(sheet.character)) else ARMOR_REFUSAL
 
 
 def engage_refusal(membership: CharacterCovenantRole) -> str | None:
@@ -245,6 +270,8 @@ def engage_refusal(membership: CharacterCovenantRole) -> str | None:
         return MinorStandingRequiresSecondaryEngageError.user_message
     if can_engage_membership(membership):
         return None
+    if (refusal := style_refusal(membership)) is not None:
+        return refusal
     if membership.covenant.covenant_type == CovenantType.BATTLE:
         return DORMANT_COVENANT_REFUSAL
     return CovenantEngagementPrerequisiteNotMetError.message_for(membership.covenant)
@@ -252,6 +279,9 @@ def engage_refusal(membership: CharacterCovenantRole) -> str | None:
 
 def can_engage_membership(membership: CharacterCovenantRole) -> bool:
     """Shared prerequisite check used by manual + auto engage paths.
+
+    A vow of any type is refused while the member's fighting style does not list it or the
+    armor worn (``style_refusal``, #5967). Otherwise:
 
     - BATTLE: engageable iff the covenant is risen (not dormant). A dormant
       battle covenant cannot be engaged — vows lie latent until a "call the
@@ -271,6 +301,8 @@ def can_engage_membership(membership: CharacterCovenantRole) -> bool:
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
     from world.societies.on_business import is_on_organization_business  # noqa: PLC0415
 
+    if style_refusal(membership) is not None:
+        return False
     covenant = membership.covenant
     if covenant.covenant_type == CovenantType.BATTLE:
         return not covenant.is_dormant

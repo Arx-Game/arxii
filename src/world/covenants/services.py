@@ -42,6 +42,7 @@ from world.covenants.exceptions import (
     SecondaryVowThreadExceedsPrimaryError,
     SupremeCommanderEngagedError,
 )
+from world.covenants.handlers import style_refusal
 from world.covenants.models import (
     CharacterCovenantRole,
     CourtGrantConfig,
@@ -1503,7 +1504,8 @@ def rise_battle_covenant_via_session(*, session: RitualSession) -> Covenant:
     covenant.is_dormant = False
     covenant.save(update_fields=["is_dormant"])
     for membership in rising:
-        set_engaged_membership(membership=membership)
+        if style_refusal(membership) is None:
+            set_engaged_membership(membership=membership)
     _emit_rise_message(covenant)
     from world.agriculture.services.provisioning import provision_army  # noqa: PLC0415
 
@@ -1674,6 +1676,21 @@ def settle_vows(
             )
 
 
+def settle_vows_after_armor(character_sheet: CharacterSheet, gear_archetype: str) -> None:
+    """Settle the wearer's vows when armor their style does not list goes on or off (#5967).
+
+    They dim at once. When the last such piece is off, a Durance or Court vow lights again by
+    itself, as on arriving in a room. A battle vow waits for its holder to engage it.
+    """
+    from world.covenants.style_fit import style_covers_armor  # noqa: PLC0415
+
+    room = character_sheet.character.location
+    if room is None or style_covers_armor(character_sheet.combat_style, [gear_archetype]):
+        return
+    revalidate_engagements(character_sheet=character_sheet, room=room)
+    evaluate_scene_engagement(character_sheet=character_sheet, room=room)
+
+
 def _settle_where_they_arrived(
     movers: list[Character], room: ObjectDB, *, left: ObjectDB | None
 ) -> None:
@@ -1713,7 +1730,8 @@ def _emit_vow_dim_notice(membership: CharacterCovenantRole) -> None:
 
     Goes to the affected character only; the room sees at most ambient flavor.
     """
-    membership.character_sheet.character.msg("Your vow dims. The covenant is not with you.")
+    why = style_refusal(membership) or "The covenant is not with you."
+    membership.character_sheet.character.msg(f"Your vow dims. {why}")
 
 
 def _durance_lane_engaged(

@@ -291,7 +291,8 @@ check). Both size a fired perk as a buff (#5093, ADR-0149 amendment):
 thread on the perk's role (`sum_potency_scaled_magnitudes(fired)`; the holder is `FiredPerk.holder`,
 so a covenant mate's perk helping someone else is sized by the mate). Only that vow thread counts:
 a holder's other threads and the helped character's threads add nothing, and a holder with no vow
-thread (or one under rung 1) adds 0 without raising. Layers 1-2 read the vow thread the same way.
+thread (or one under rung 1) adds 0 without raising. Layers 1-2 read the vow thread as at least
+rung 1 (#5967): a vow's strengths count from the day it is sworn, and its perks grow with it.
 A 1.0 perk on a rung-11 vow thread adds one level's width at that rung (8 on the example ladder). The
 arithmetic truncates as before (`Decimal` sum, `int()` truncation). As of slice 3 (ADR-0153), both also
 filter their fired set through `perk_scope_matches` before scaling — a `mission_category`/
@@ -731,8 +732,8 @@ vow the Sphinx warned about).
     `suits` is `style_fit.style_lists_vow(style, role)`: the style's `compatible_roles` hold
     the role or, for a sub-role, its anchor (the same rule the roll's vow lapse uses). The
     endpoint returns it as `style`; the `sphinx` verb adds "Your style suits it." or "Your
-    style does not suit it: no style benefits while it is active." after the tier line. It
-    never blocks the vow.
+    style does not suit it, so the vow gives you nothing." after the tier line. She may still
+    swear the vow, but it does not light (`can_engage_membership`, ADR-5967).
 - **`SITUATION_CREATOR_FUNCTIONS: dict[str, frozenset[str]]`** (`world.covenants.perks.constants`)
   — code-defined: which `TechniqueFunction` casts can CREATE each DB-state `Situation` (the
   `TARGET_DISTRACTED`/`TARGET_SWAYED_BY_ALLY` provenance mapping run in reverse). v1 rows:
@@ -1465,14 +1466,18 @@ under Combat Seams).
   weapon kinds (`WEAPON_ARCHETYPES`) are its attack profile, armor kinds
   (`ARMOR_ARCHETYPES`) its defense profile; its choices are those two sets only
   (`COMBAT_STYLE_GEAR_CHOICES`), never jewelry, clothing or other gear. The style admin page edits them all (gear kinds
-  as an inline). Required content (TUNING): a style with no skill, no hit stat or no weapon
-  kind, and an active Tradition that teaches no style. Since #4921 (slice 5) a player chooses
+  as an inline). Required content (TUNING): a style with no skill, one that lists a weapon kind
+  and has no hit stat, one with no gear kind, and an active Tradition that teaches no style. Since #4921 (slice 5) a player chooses
   the style in character creation from the styles her Tradition teaches
   (`CharacterDraft.selected_combat_style`, see `character_creation.md`), and
   `CombatStyle.clean()` refuses a skill a magic skill picker (Path, Gift, technique or
-  magical activity) already adds. In production the default-rows button sets the gear, hit
-  stat, armor share, Traditions and vows of the twelve styles (group "Fighting style
-  settings", #5669). It finds a style by its skill, so a style staff have named is still found.
+  magical activity) already adds. The default-rows button makes eleven starting styles
+  (`world.seeds.default_rows.fighting_style_rows`, group "Fighting styles", #5961), ticked for
+  every active Tradition and for their suggested vows. A vow with no suggestion is ticked on
+  every style, since a style that does not list a vow gets nothing from it. Each tick is made
+  once: one that staff untick stays unticked, and a Tradition or vow added later is ticked by
+  the next press. The group "Vow bonuses" (`vow_bonus_rows`, #5967) makes each vow's defense,
+  offense and healing sizes.
 
 ### Price and perk rules (`world.covenants.focus_picks`, `world.magic.services.perks`)
 
@@ -1645,7 +1650,7 @@ The behavior is documented in `docs/systems/COMBAT_DEFENSES.md`, "Defense styles
 
 - `style_fit_for_attack(character, weapon_archetype) -> StyleFit` (a Strike always names
   its kind, bare hands being `UNARMED`; None is a technique cast with no weapon in hand,
-  which skips the weapon test and keeps only the vow test) and
+  which skips the weapon test) and
   `style_fit_for_defense(character) -> StyleFit` (every worn armor kind,
   `worn_armor_kinds`). `StyleFit(style, lapse: StyleLapse | None, lapse_note)` with
   `counts`, `hit_stat_name` and `extra_traits(check_type, counted)` (the style skill as an
@@ -1653,10 +1658,15 @@ The behavior is documented in `docs/systems/COMBAT_DEFENSES.md`, "Defense styles
   trait through the check type's rows or another term, such as a technique skill that is
   also a style's skill).
 - The bonus lapses on an attack when the weapon kind is not one of the style's weapon
-  kinds, on a defense when any worn armor kind is not one of its armor kinds, and on both
+  kinds, and on every roll when any worn armor kind is not one of its armor kinds or
   when a held vow (each engaged PRIMARY role; a sub-role counts by itself or its anchor) is
   not in `compatible_roles`. No vow held never lapses. `StyleLapse` (WEAPON, ARMOR, VOW)
   and `STYLE_LAPSE_GEAR_WORDS` live in `world.covenants.constants`.
+- Armor the style does not list also puts out every vow (#5967). `style_refusal(membership)` in
+  `handlers.py` is the one test, for the vow and the armor, and `can_engage_membership` asks it.
+  `equip_item` and `unequip_item` call `settle_vows_after_armor` when such a piece goes on or
+  comes off, so it counts from the next roll. With the last piece off, a Durance or Court vow
+  lights again by itself and a battle vow waits for its holder to engage it.
 - A lapse drops the style skill only: the hit stat and the defense type still apply, and
   the style's armor share is unchanged (owner rulings, 2026-11-01). No style, or a style
   with no active skill, adds no style term and no lapse line.

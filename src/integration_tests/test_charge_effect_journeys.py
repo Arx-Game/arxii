@@ -218,7 +218,8 @@ class _ChargeField(SeededLevelLadderMixin, JourneyCase):
             name="Charge damage vow",
             scope_maneuver_effect=get_maneuver_effect(ManeuverEffectKey.CHARGE_DAMAGE),
         )
-        role = CovenantRoleFactory(covenant_type=CovenantType.DURANCE)
+        # No blend weight: the vow helps the charge alone, never the technique it rides on.
+        role = CovenantRoleFactory(covenant_type=CovenantType.DURANCE, crown_weight=0)
         engage_vow_with_thread(
             self.sheet,
             role,

@@ -197,8 +197,8 @@ class DefenseStyle(models.TextChoices):
 class StyleLapse(models.TextChoices):
     """Why a combat style's skill stopped counting on a roll (#4884).
 
-    An attack roll lapses on the weapon or a held vow; a defense roll on worn armor or a
-    held vow. The hit stat and the defense type still apply while lapsed.
+    Any roll lapses on worn armor or a held vow; an attack roll also on the weapon. The hit
+    stat and the defense type still apply while lapsed.
     """
 
     WEAPON = "weapon", "Weapon"
@@ -213,6 +213,7 @@ STYLE_LAPSE_GEAR_WORDS: dict[str, str] = {
     "medium_armor": "medium armor is",
     "heavy_armor": "heavy armor is",
     "robe": "robes are",
+    "melee_small": "small weapons are",
     "melee_one_hand": "one-handed weapons are",
     "melee_two_hand": "two-handed weapons are",
     "ranged": "ranged weapons are",

@@ -351,7 +351,7 @@ class AskingTheSphinxAboutAStyle(JourneyCase):
 
         self.assertIn("Your style suits it.", self.telnet(self.ysmay, "sphinx Quicksilver"))
         self.assertIn(
-            "Your style does not suit it: no style benefits while it is active.",
+            "Your style does not suit it, so the vow gives you nothing.",
             self.telnet(self.ysmay, "sphinx Bulwark"),
         )
 

@@ -3,7 +3,7 @@
 The calling system determines which stat a combat check rolls from the
 equipped weapon. ``None`` means "use the check's default stat" (no override).
 
-Two mappings. ``GearArchetype`` only distinguishes one-handed from two-handed,
+Two mappings. ``GearArchetype`` only distinguishes small, one-handed and two-handed,
 so a rapier and a warhammer both read as ``MELEE_ONE_HAND`` and both roll
 agility — the warhammer-wielder gets no mechanical credit for their strength.
 ``WeaponClass`` (#2879) adds the missing granularity: a weighted
@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 
 # GearArchetype → stat name. None = use the check's default stat.
 WEAPON_ARCHETYPE_STAT_MAP: dict[str, str | None] = {
+    GearArchetype.MELEE_SMALL: "agility",
     GearArchetype.MELEE_ONE_HAND: "agility",
     GearArchetype.MELEE_TWO_HAND: "strength",
     GearArchetype.RANGED: "agility",

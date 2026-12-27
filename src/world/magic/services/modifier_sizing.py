@@ -134,9 +134,10 @@ def caster_vow_step(
       by ``SecondaryVowConfig.potency_tenths / 10``, rounded half up, as the
       specialty layer scales a secondary everywhere else. Its level stays whole.
 
-    None when there is no caster or engaged vow, no matching row, no thread, the
-    level is 0, or the share comes to 0. Called once per cast, only when a row is
-    sized.
+    A thread below its first rung, or none at all, reads as the first (#5967).
+
+    None when there is no caster or engaged vow, no matching row, or the share comes to 0.
+    Called once per cast, only when a row is sized.
     """
     if caster is None:
         return None
@@ -175,9 +176,8 @@ def caster_vow_step(
         .values_list("level", flat=True)
         .first()
     )
-    level = thread_rung(stored) if stored else 0
-    if not level:
-        return None
+    # A vow's own strengths act at the first rung from the day it is sworn (#5967).
+    level = max(1, thread_rung(stored or 0))
     if is_secondary:
         from world.covenants.services import secondary_vow_config  # noqa: PLC0415
 

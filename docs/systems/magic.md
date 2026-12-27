@@ -226,6 +226,12 @@ drift apart.
   at *technique* granularity, never from `gift.techniques`, so a child gift whose pool is
   authored inherited techniques is already included.
 
+**Every Gift starts with the same three techniques on a Path** (#5965). The group "Starter
+techniques" on the default rows page makes an offense, a defense and a utility for each of the
+five starting Paths on each of the sixteen Gifts, 240 in all, each named PLACEHOLDER and what it
+is. The fifteen effects are `STARTER_EFFECTS` in `world.seeds.default_rows.starter_technique_rows`;
+only the damage type changes with the Gift.
+
 **A technique is offered only on its Paths; a Tradition's list restricts** (#4555,
 ADR-4555-A). `PathGiftGrant.starter_techniques` is the list of techniques for that Path and
 Gift. `TraditionGiftGrant.special_techniques` no longer adds to a pool: a technique no
@@ -1409,8 +1415,9 @@ character has no engaged role. `level_width` is one CHECK level's width at the r
 (`thread_rung`) of **that role's own vow thread** (#5093, ADR-0149 amendment):
 `vow_thread_level(sheet, role)` reads the character's live COVENANT_ROLE thread on the role's
 anchor from the cached `character.threads` handler (0 when she has none), and
-`vow_thread_width(thread_level, table=None)` (both in `world.magic.services.threads`) turns its
-stored level into the width (0 below rung 1, and 0 on a database with no CHECK baseline rows).
+`vow_thread_width(thread_level, table=None)` (both in `world.magic.services.threads`) turns that
+level, or the first rung when it is lower, into the width: a vow's strengths count from the day it
+is sworn (#5967). It is 0 on a database with no CHECK baseline rows.
 Her other threads (TECHNIQUE, GIFT, SANCTUM, ...) add nothing to vow power; they still feed
 thread survivability through its own flattening sum, which is unchanged. `CovenantRoleBlendConfig` (pk=1 singleton,
 `get_covenant_role_blend_config()`, lazy-created) holds the tunable
