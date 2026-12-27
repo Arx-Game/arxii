@@ -2875,15 +2875,22 @@ registering a service strategy + per-kind details model.
     (Sanctification of own home vs. Covenant Sanctification).
   - `RoomFeatureKindOwnerType` — M2M-shape: which `RoomFeatureOwnerType` values
     (PERSONA / ORG_NOBLE / ORG_TRADE / ORG_CRIMINAL / ORG_COVENANT / ORG_DEVOTIONAL)
-    may own this kind. Consulted by Covenant Sanctification's leader gate
+    may own this kind. No rows means no limit. Read with the kind's
+    `allowed_building_kinds` by `room_features.services.building_rules_refusal` when a
+    player's project installs a feature (not on an upgrade, not for staff; a room in no
+    building fails a building-kind limit), and by Covenant Sanctification's leader gate
     (`world.magic.services.sanctum_install._covenant_ownership_allowed_for_sanctum`,
-    #708); no other install path (e.g. the generic `StartRoomFeatureProjectAction`
-    Project flow) checks it yet.
+    #708). The other rituals do not read them. No organization type is a devotional
+    order yet (`constants.OWNER_TYPE_ORG_TYPE_NAMES`).
   - `RoomFeatureInstance` — per-(room, kind) decoration. OneToOne to
     `RoomProfile`; `level` field mutable via upgrade projects. One
     instance per room (unique constraint). `dissolved_at` (nullable
     `DateTimeField`) marks soft-deleted instances; `.active()` queryset
-    excludes them.
+    excludes them. A dissolved row still holds the room's key, so every path that
+    puts a feature into a room calls `services.put_feature_in_room`. It replaces a
+    dissolved row, except of a kind in `constants.STRATEGIES_THAT_KEEP_THEIR_ROW`
+    (SANCTUM), whose threads and payouts hang off it. `services.feature_slot_refusal`
+    answers the same question before anybody pays.
   - `RoomFeatureProgressionDetails` — Project per-kind payload for
     `ROOM_FEATURE_PROGRESSION` projects (install + upgrade). Carries the
     `feature_kind` + `target_level` + `existing_instance` (null for
@@ -3205,7 +3212,8 @@ drain the well by physically visiting and performing an absorb action.
   threads are soft-retired (`Thread.retired_at`) on dissolution; the
   `one_personal_per_character_sheet` DB `UniqueConstraint` on `SanctumDetails` was
   removed — one-personal-per-founder is enforced in the service layer (excluding
-  dissolved). Re-sanctifying the same room is a deferred follow-up.
+  dissolved). A room with a dissolved Sanctum takes no new feature; re-sanctifying
+  the same room is a deferred follow-up.
 - **TELNET+WEB** (#1497): 7 REGISTRY Actions in `actions/definitions/sanctum.py`
   (keys `sanctum_install` / `sanctum_homecoming` / `sanctum_purging` / `sanctum_weave`
   / `sanctum_dissolve` / `sanctum_absorb` / `sanctum_sever`). `CmdSanctum`

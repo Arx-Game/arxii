@@ -15,7 +15,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from django.test import override_settings
+from django.test import override_settings, tag
+from django.utils import timezone
 
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
@@ -43,6 +44,8 @@ from world.magic.seeds_sanctum import ensure_sanctum_rituals
 from world.magic.seeds_touchstone_content import ensure_touchstone_content
 from world.magic.services.sanctum_lvm import sum_homecoming_value
 from world.magic.tests.test_sanctum_rituals import _grant_sanctum_unlock
+from world.room_features.constants import RoomFeatureServiceStrategy
+from world.room_features.factories import RoomFeatureInstanceFactory, RoomFeatureKindFactory
 from world.room_features.models import RoomFeatureInstance
 from world.room_features.seeds import ensure_sanctum_kind
 from world.traits.factories import CheckOutcomeFactory
@@ -146,6 +149,19 @@ class SanctifyingARoom(JourneyCase):
         ):
             with self.subTest(line=line):
                 self.assertIn(NO_SANCTUM, self.telnet(self.ysmay, line))
+
+    @tag("regression")
+    def test_a_room_whose_old_library_is_gone_can_be_sanctified(self) -> None:
+        """Regression for #PR. A removed feature of another kind gives the room to the rite."""
+        RoomFeatureInstanceFactory(
+            room_profile=self.profile,
+            feature_kind=RoomFeatureKindFactory(
+                service_strategy=RoomFeatureServiceStrategy.LIBRARY
+            ),
+            dissolved_at=timezone.now(),
+        )
+
+        self.assertEqual(self.found_it().feature_instance.room_profile, self.profile)
 
     def test_an_install_line_that_leaves_out_or_misnames_a_word_is_refused(self) -> None:
         self.assertIn(

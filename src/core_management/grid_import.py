@@ -1225,7 +1225,9 @@ def _upsert_room_feature_row(
     row_data: dict, room_by_fixture_key: dict[str, RoomProfile], result: GridImportResult
 ) -> None:
     """Upsert one RoomFeatureInstance bundle row (one active feature per room)."""
+    from world.room_features.exceptions import RoomFeatureError  # noqa: PLC0415
     from world.room_features.models import RoomFeatureInstance, RoomFeatureKind  # noqa: PLC0415
+    from world.room_features.services import put_feature_in_room  # noqa: PLC0415
 
     room_profile = room_by_fixture_key[row_data["room"]]
     kind = RoomFeatureKind.objects.filter(name=row_data["kind"]).first()
@@ -1242,9 +1244,12 @@ def _upsert_room_feature_row(
         )
         return
     if existing is None:
-        RoomFeatureInstance.objects.create(
-            room_profile=room_profile, feature_kind=kind, level=row_data["level"]
-        )
+        try:
+            put_feature_in_room(room_profile, kind, level=row_data["level"])
+        except RoomFeatureError as exc:
+            result.reports.append(
+                f"room {row_data['room']}: {exc.user_message} bundle {row_data['kind']!r} skipped"
+            )
     elif existing.level != row_data["level"]:
         existing.level = row_data["level"]
         existing.save(update_fields=["level"])
