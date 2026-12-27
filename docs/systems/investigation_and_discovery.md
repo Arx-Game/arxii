@@ -59,7 +59,8 @@ A `Clue` is a pointer defined by three orthogonal things:
 
 `GET /api/clues/held/?character_sheet=<id>` (`MyHeldCluesView`, `HeldClueSerializer`) lists held
 clues, newest first, only for characters the requester plays. The web `CluesTab` shows it on the
-character sheet. There is no telnet listing.
+character sheet. Telnet has no full journal. `search start` lists only the held leads that want
+research at a lab.
 
 ## Acquisition surfaces
 

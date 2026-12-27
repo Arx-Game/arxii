@@ -61,9 +61,11 @@ from world.traits.models import (
 | `CharacterTraitValue` | Character's actual trait value | `character` (FK CharacterSheet), `trait` (FK Trait), `value` (int, any value) |
 | `CharacterTraitChange` | Provenance ledger of each change to a `CharacterTraitValue.value` (#3055) | `character_sheet`, `trait`, `old_value`, `new_value`, `source` (`TraitChangeSource`), `granting_tenure` (FK RosterTenure, PROTECT, set on a GM grant) |
 
-Every writer of a trait value records a `CharacterTraitChange` in the same transaction: character
+The game's writers of a trait value record a `CharacterTraitChange` in the same transaction: character
 creation, development level-ups, maturation and level stat points, GM stat raises (`GM_GRANT`),
-XP breakthroughs, staff edit, NPC copies and staff-character presets. The record lives in
+XP breakthroughs, staff edit, NPC copies and staff-character presets.
+`TraitHandler.set_trait_value` and `StatHandler.set_stat` record nothing, so game code must not
+use them to change a value. The record lives in
 `world/traits` rather than `world/progression` because `progression` and `character_creation`
 both already depend on `traits`, and "this value changed" is a traits question whoever drove it.
 

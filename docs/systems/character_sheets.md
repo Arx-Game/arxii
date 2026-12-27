@@ -630,8 +630,9 @@ sheet reads the real body. Staff may remove any persona that has no history
 ## Age on the sheet
 
 The three age axes are in the `CharacterSheet` row under "Character Data". The identity section
-gives the owner and staff `chronological_age`, `biological_age` and `withered_years` beside
-`age` and `birthday`. Any other viewer gets the age the face claims and no birthday. Maturation
+gives `age` (apparent) and `birthday` to anyone who reads the real character. The owner and
+staff also get `chronological_age`, `biological_age` and `withered_years`. A viewer who does not
+read the real character (a masked or cover face) gets the age the face claims and no birthday. Maturation
 points are in [progression.md](progression.md#stat-points-after-character-creation), decline,
 Frailty and the dying window are in vitals, and the birthday digest is in tidings.
 
