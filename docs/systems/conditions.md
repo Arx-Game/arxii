@@ -134,7 +134,7 @@ That is a **settled round**. Then:
   `expires_at`, `last_settled_tick_at` and `lapse_warned_at` clear and `rounds_remaining` takes the
   incoming rounds.
 - **Never lethal.** Settled damage goes only through `apply_clamped_chronic_damage`, never
-  `process_damage_consequences`: health stays strictly above the knockout floor, so a settled
+  `deal_harm`: health stays strictly above the knockout floor, so a settled
   effect cannot wound, down or kill, present or AFK. The clamp is unconditional; no `is_afk`
   helper exists because nothing consumes one. Acute perils (Bleeding Out, Plummeting) are not
   part of this lane and keep their scene-round hand-off.
@@ -702,7 +702,7 @@ carries a reactive trigger on `TECHNIQUE_CAST` filtered `{"path": "caster", "op"
   `VitalsConsequenceConfig.physical_damage_type` when it is empty (set by migration 0311 and the
   survivability seeder; code never looks Physical up by name). Every damage seam calls it at
   entry: `apply_damage_to_participant`, `apply_damage_to_opponent`, `apply_resolved_damage`,
-  `process_damage_consequences` and
+  `deal_harm` and
   `CombatTechniqueResolver.plan_profile`. So Physical and all-types resistance rows, cover,
   property bonuses, damage interactions and Physical's consequence pools all meet weapon hits.
   With no Physical row configured (an empty database) untyped damage stays untyped.
