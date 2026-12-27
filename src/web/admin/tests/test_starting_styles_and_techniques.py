@@ -269,6 +269,19 @@ class CastingTheNewTechniques(AGameWithGifts):
                 self.assertEqual(self.caster.character_sheet.vitals.health, before)
                 ward.delete()
 
+    @tag("regression")
+    def test_only_the_ward_soaks_while_she_holds_one(self) -> None:
+        """Regression for #5964. While she held a ward, every other condition that landed on
+        her, a foe's among them, became a second full ward."""
+        self.cast("Path of Tomes", "Defense")
+        self.cast("Path of Steel", "Defense")
+
+        self.assertEqual(self.held(self.caster_od), {WARD, STACKING_RAGE})
+        pools = ConditionInstance.objects.filter(
+            target=self.caster_od, absorb_remaining__isnull=False
+        )
+        self.assertEqual([pool.condition.name for pool in pools], [WARD])
+
     def test_heals_mend_up_to_half_a_wound(self) -> None:
         for path, target in (
             ("Path of Steel", {}),

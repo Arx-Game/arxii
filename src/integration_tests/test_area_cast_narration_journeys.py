@@ -14,9 +14,11 @@ strike keeps the one-figure line.
 from __future__ import annotations
 
 from django.db import connection
+from django.test import tag
 from django.test.utils import CaptureQueriesContext
 
 from actions.constants import ActionBackend, ActionTargetType
+from actions.errors import ActionDispatchError
 from actions.factories import ActionTemplateFactory
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
@@ -24,6 +26,7 @@ from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.constants import ActionCategory, OpponentTier, ParticipantStatus
+from world.combat.duels import create_pvp_duel
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentActionFactory,
@@ -35,13 +38,16 @@ from world.combat.models import CombatOpponent, CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.damage_level import npc_blow_damage
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageTypeFactory
+from world.companions.mount_content import MOUNTED_CONDITION_NAME
+from world.conditions.factories import ConditionTemplateFactory, DamageTypeFactory
+from world.conditions.services import apply_condition, has_condition
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
     EffectTypeFactory,
     GiftFactory,
+    TechniqueAppliedConditionFactory,
     TechniqueDamageProfileFactory,
     TechniqueFactory,
     TechniqueStyleFactory,
@@ -289,3 +295,86 @@ class AreaCastNarration(JourneyCase):
         self.assertGreater(lost, 0)
         self.assertEqual(lost, blow, "the blow, less Hobb's toughness, as the opponent deals it")
         self.assertEqual(line, f"Hound’s Maul strikes Hobb for {lost} damage.")
+
+    def duel_with_wren(self) -> tuple[CombatOpponent, CombatOpponent]:
+        """Hobb leaves the three for a duel. Returns his own body in it, and Wren's."""
+        wren = self.make_player("Wren", room=self.yard)
+        CharacterVitals.objects.create(
+            character_sheet=wren.sheet_data, health=100, max_health=100, base_max_health=100
+        )
+        self.encounter.delete()
+        self.encounter = create_pvp_duel(self.sheet, wren.sheet_data, self.yard)
+        bodies = self.encounter.opponents
+        return bodies.get(objectdb=self.hobb), bodies.get(objectdb=wren)
+
+    @tag("regression")
+    def test_an_area_cast_in_a_duel_spares_the_caster(self) -> None:
+        """Regression for #5964. In a duel each fighter's body is one of the opponents, so a
+        sweep at every foe around her struck the caster too, and could beat her."""
+        hobb, wren = self.duel_with_wren()
+
+        line = self.cast_at(self.technique(ActionTargetType.AREA), wren)
+
+        self.assertGreater(self.lost(wren, started_with=100), 0)
+        self.assertEqual(self.lost(hobb, started_with=100), 0)
+        self.assertNotIn("Hobb for", line)
+
+    @tag("regression")
+    def test_a_group_cast_in_a_duel_spares_the_caster(self) -> None:
+        """Regression for #5964. A duelist who picked the group herself could put her own body
+        in it behind the rival."""
+        hobb, wren = self.duel_with_wren()
+        technique = self.technique(ActionTargetType.FILTERED_GROUP)
+        ref = ActionRef(
+            backend=ActionBackend.COMBAT, technique_id=technique.pk, action_slot="focused"
+        )
+        dispatch_player_action(
+            self.hobb,
+            ref,
+            {
+                "effort_level": EffortLevel.MEDIUM,
+                "focused_opponent_target_ids": [wren.pk, hobb.pk],
+            },
+        )
+
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Success")):
+            resolve_round(self.encounter)
+
+        self.assertGreater(self.lost(wren, started_with=100), 0)
+        self.assertEqual(self.lost(hobb, started_with=100), 0)
+
+    @tag("regression")
+    def test_a_passive_against_enemies_spares_the_duelist_who_uses_it(self) -> None:
+        """Regression for #5964. A passive that weakens every enemy also landed on the
+        duelist who used it, since her own body is one of the opponents."""
+        _hobb, wren = self.duel_with_wren()
+        technique = self.technique(ActionTargetType.SINGLE)
+        shaken = ConditionTemplateFactory(name="Shaken")
+        TechniqueAppliedConditionFactory(technique=technique, condition=shaken)
+        self.telnet(self.hobb, f"cast/secondary {technique.name}")
+
+        resolve_round(self.encounter)
+
+        self.assertTrue(has_condition(wren.objectdb, shaken))
+        self.assertFalse(has_condition(self.hobb, shaken))
+
+    @tag("regression")
+    def test_nobody_can_attack_her_own_body(self) -> None:
+        """Regression for #5964. A duelist could aim a strike or a technique at herself, and
+        so could a player who joined the fight that a cast at her began."""
+        hobb, _wren = self.duel_with_wren()
+        technique = self.technique(ActionTargetType.SINGLE)
+        CheckTypeFactory(name="Unarmed Attack")
+
+        with self.assertRaises(ActionDispatchError) as refused:
+            self.declare_and_resolve(technique, hobb)
+        self.assertEqual(refused.exception.user_message, "You cannot be your own opponent.")
+        self.assertIn("You cannot be your own opponent.", self.telnet(self.hobb, "strike Hobb"))
+        apply_condition(self.hobb, ConditionTemplateFactory(name=MOUNTED_CONDITION_NAME))
+        charge = self.telnet(self.hobb, f"combat charge Hobb with {technique.name}")
+        self.assertIn("You cannot be your own opponent.", charge)
+        # The body that a cast at a player puts in the fight mirrors nobody.
+        hobb.mirrors_participant = None
+        hobb.save(update_fields=["mirrors_participant"])
+        self.assertIn("You cannot be your own opponent.", self.telnet(self.hobb, "strike Hobb"))
+        self.assertFalse(CombatRoundAction.objects.filter(participant__encounter=self.encounter))

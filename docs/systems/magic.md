@@ -6300,7 +6300,7 @@ grammar is what #2206 made actually reach validation/persistence in combat.
 | `move_position_on_condition(*, payload, destination_position_id)` | CONDITION_APPLIED adapter | Thin wrapper → `move_position` |
 | `create_obstacle_on_condition(*, payload, ...)` | CONDITION_APPLIED adapter | Thin wrapper → `create_obstacle` |
 | `summon_ally_on_condition(*, payload, threat_pool_name, ...)` | CONDITION_APPLIED adapter | Bridges `ConditionAppliedPayload` (`.target` as bearer/caster) → `summon_ally` |
-| `init_absorb_buffer(*, payload, buffer)` | CONDITION_APPLIED handler | Seeds `ConditionInstance.absorb_remaining` on Aegis Field application |
+| `init_absorb_buffer(*, payload, buffer)` | CONDITION_APPLIED handler | Seeds `ConditionInstance.absorb_remaining` when a barrier lands. The trigger stands on the bearer and fires for every condition she takes, so the handler fills only a condition whose own `reactive_triggers` run it |
 
 **Once-only wards and markers end after a successful fire (#4584).** An `UNTIL_USED`
 condition is spent through `spend_condition_use` (`world/conditions/services.py`): `reflect_damage`,

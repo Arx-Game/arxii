@@ -177,10 +177,9 @@ class CharacterState(BaseState):
         visible = visible_worn_items_for(self.obj, observer=observer)
         if not visible:
             return ""
-        names = iter_to_str(
-            [v.item_instance.display_name for v in visible],
-            endsep=", and",
-        )
+        # A robe covers the torso and both arms: one row for each, one item to name.
+        worn = {v.item_instance.pk: v.item_instance.display_name for v in visible}
+        names = iter_to_str(list(worn.values()), endsep=", and")
         return f"|wWearing:|n {names}."
 
     def marking_lines(
