@@ -53,7 +53,6 @@ from world.mechanics.models import ModifierCategory
 from world.scenes.constants import RoundStatus
 from world.scenes.models import SceneRound
 from world.scenes.round_services import ensure_round_for_acute_condition
-from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.factories import CheckSystemSetupFactory
 from world.vitals.models import CharacterVitals
 
@@ -86,7 +85,6 @@ class _SuccorField(JourneyCase):
             )
         # Mara can shelter an ally through telekinesis, a seeded Succor capability.
         gift = ConditionTemplateFactory(name="Telekinetic shelter")
-        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(
             condition=gift,
             capability=CapabilityType.objects.get(name="telekinesis"),

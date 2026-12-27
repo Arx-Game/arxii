@@ -64,7 +64,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent, CombatRoundAction, RoundChallengeDeclaration
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon, _mount
 from world.conditions.berserk_content import ensure_berserk_content
 from world.conditions.factories import (
@@ -539,11 +538,6 @@ class _FireballAtTheOil(_OilOnTheLanding):
 
 
 class CastingAtTheOil(_FireballAtTheOil):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_cast_at_oil_hits_enemy_for_amplified_damage(self) -> None:
         # The twin: the same Fireball at the hunter itself, to read what the cast deals.
         direct = self.plain_fireball_damage()
@@ -789,11 +783,6 @@ class CastingAtTheOil(_FireballAtTheOil):
 
 
 class TheOilAsACastTarget(_FireballAtTheOil):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_reachable_oil_is_listed_under_the_technique_that_can_set_it_off(self) -> None:
         (option,) = self.fireball_options()
 
@@ -826,11 +815,6 @@ class TheOilAsACastTarget(_FireballAtTheOil):
 
 
 class CastingAtTheOilByTyping(_FireballAtTheOil):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_telnet_cast_at_object(self) -> None:
         told = self.telnet(self.ysmay, "cast Fireball at Spilled lamp oil")
 
@@ -886,11 +870,6 @@ class CastingAtTheOilByTyping(_FireballAtTheOil):
 
 
 class TheBlastCountsForSpectacle(_FireballAtTheOil):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_cast_blast_counts_for_spectacle(self) -> None:
         # The hunter is the only enemy with health. Any blast of at least 1 of its 100 health
         # is over a 1 percent threshold.
@@ -925,11 +904,6 @@ class ADeclarationAfterTheCastForgetsTheOil(_FireballAtTheOil):
     The new declaration replaces the whole action, so the oil is not set off: the hunter is
     hit by what she declared last, the oil stands, and the room hears no set-off.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -1136,11 +1110,6 @@ class AMaskedFighterSoakedInOil(_FireballAtTheOil):
     not seen through the mask: everything she is sent names the face, and only the face is
     taken back.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -1383,11 +1352,6 @@ class TheSetterIsToldWhyNothingWentOff(_OilOnTheLanding):
 
 
 class OneActionARound(_OilOnTheLanding):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     @tag("regression")
     def test_a_strike_declared_after_a_set_off_replaces_it(self) -> None:
         """Regression for #4154: a declared set-off survived a later Strike, so the

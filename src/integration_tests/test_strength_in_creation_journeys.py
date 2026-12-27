@@ -42,7 +42,6 @@ from world.magic.models import Resonance
 from world.magic.services.drift import drift_for
 from world.magic.services.resonance import grant_resonance
 from world.roster.models import RosterEntry
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 
 DRAFTS = "/api/character-creation/drafts/"
 RESONANCES = "/api/magic/resonances/"
@@ -57,7 +56,6 @@ class ChoosingWhatGivesACharacterStrength(FinalizationTestMixin, JourneyCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_pool_and_cap_lanes()
         cls._setup_finalization_base(cls, prefix="Strength", height_min=700, height_max=800)
         cls.staff = AccountFactory(is_staff=True)
         cls.celestial, cls.primal, cls.abyssal = ensure_canonical_affinities()

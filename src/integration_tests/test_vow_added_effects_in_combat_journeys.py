@@ -38,7 +38,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent, VowAddedEffectFiring
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionTemplateFactory,
 )
@@ -68,7 +67,6 @@ from world.magic.factories import (
 from world.magic.models import Technique
 from world.magic.models.techniques import ConditionTargetKind
 from world.scenes.constants import RoundStatus
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
@@ -99,15 +97,9 @@ def every_check_succeeds() -> AbstractContextManager[None]:
 class VowAddedEffectsInAFight(JourneyCase):
     """Ysmay holds the vow; Hobb and Wren are engaged covenant allies in the same fight."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
-        seed_pool_and_cap_lanes()
         self.yard = self.make_room("The Yard")
         self.check_type = CheckTypeFactory()
         CheckTypeTraitFactory(check_type=self.check_type, trait=StatTraitFactory(), weight=1)
