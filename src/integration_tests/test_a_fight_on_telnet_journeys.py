@@ -91,17 +91,23 @@ class AFightOnTelnet(_TheYard):
     @tag("regression")
     def test_each_fighter_on_telnet_reads_that_a_round_has_opened(self) -> None:
         """Regression for #5998. No line said that the fight or a round had begun."""
-        self.open_fight()
+        fight = self.open_fight()
 
         self.assertEqual(self.said(self.wynn).count(FIGHT_BEGINS), 1)
         # Tobias has no telnet session: a browser's page shows the round itself. Orla watches.
         for other in (self.tobias, self.orla):
             self.assertNotTold(other, FIGHT_BEGINS)
 
+        # Struck by a cast in a fight that was already running, Orla has not joined it.
+        self.connect_telnet(self.orla)
+        CombatOpponentFactory(
+            encounter=fight, name="Orla", objectdb_id=self.orla.pk, objectdb_is_ephemeral=False
+        )
         self.type(self.orla, "encounter resolve")
         self.type(self.orla, "encounter begin")
 
         self.assertEqual(self.said(self.wynn).count(ROUND_TWO), 1)
+        self.assertNotTold(self.orla, ROUND_TWO)
         self.assertEqual(self.said(self.wynn).count(FIGHT_BEGINS), 1)
 
     @tag("regression")
