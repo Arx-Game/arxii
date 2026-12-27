@@ -7,6 +7,7 @@ import {
   threadToComposerMode,
 } from '../threadToComposerMode';
 import { groupThreads, type Thread, type ThreadPersona } from '../useThreading';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 const ALISE = { id: 1, name: 'Alise' };
 const BEN = { id: 2, name: 'Ben' };
@@ -19,18 +20,12 @@ const ROOM = 'The Grand Ballroom';
 const OWN_FACES: ReadonlySet<number> = new Set([ALISE.id, GREY_MASK.id]);
 
 function line(overrides: Partial<Interaction> & { id: number }): Interaction {
-  return {
+  return makeInteraction({
     persona: { ...ALISE, thumbnail_url: '' },
     content: 'A word with you.',
-    mode: 'pose',
     timestamp: `2026-07-11T00:00:0${overrides.id}Z`,
-    scene: 1,
-    place: null,
-    place_name: null,
-    receiver_persona_ids: [],
-    target_persona_ids: [],
     ...overrides,
-  } as Interaction;
+  });
 }
 
 function by(persona: { id: number; name: string }): Interaction['persona'] {

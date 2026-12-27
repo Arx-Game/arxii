@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, it, expect, vi } from 'vitest';
 import { RoundSettingsDialog } from './RoundSettingsDialog';
 import type { SceneDetail, SceneRoundState } from '../types';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
 
 // Mock the queries module so no real network calls happen
 vi.mock('../queries', async (importOriginal) => {
@@ -23,20 +24,12 @@ function renderWith(scene: SceneDetail) {
   );
 }
 
-const base: SceneDetail = {
-  id: 1,
+const base: SceneDetail = makeSceneDetail({
   name: 'S',
-  description: '',
   date_started: '',
-  participants: [],
-  is_active: true,
   is_owner: true,
   viewer_can_gm: true,
-  positions: [],
-  position_adjacency: [],
-  persona_positions: [],
-  active_round: null,
-} as unknown as SceneDetail;
+});
 
 const activeRound: SceneRoundState = {
   mode: 'pose_order',

@@ -182,6 +182,8 @@ import { throwApiError } from '@/lib/errors';
 import { ActionPanel } from './ActionPanel';
 import { makePullPreview, makeThread } from '@/test/utils/threadFixtures';
 import { makeQuirk } from '@/test/utils/quirkFixtures';
+import { makeCheckCard } from '@/test/utils/checkFixtures';
+import { makeActionRef, makeMoveAction, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -189,32 +191,6 @@ function createWrapper() {
   });
   return function Wrapper({ children }: { children: ReactNode }) {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
-  };
-}
-
-// Minimal PlayerAction factory
-function makeAction(
-  overrides: Partial<PlayerActionsResponse['results'][0]> = {}
-): PlayerActionsResponse['results'][0] {
-  return {
-    backend: 'registry',
-    display_name: 'Test Action',
-    description: '',
-    check_card: null,
-    prerequisite_met: true,
-    prerequisite_reasons: [],
-    check_type: { id: 1, name: 'Standard' },
-    action_template: null,
-    ref: {
-      backend: 'registry',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: 'test_action',
-    },
-    target_spec: null,
-    enhancements: [],
-    ...overrides,
   };
 }
 
@@ -262,38 +238,20 @@ const MOCK_ACTIONS: PlayerActionsResponse = {
   next: null,
   previous: null,
   results: [
-    makeAction({
+    makePlayerAction({
       display_name: 'Perform',
       target_spec: AT_ONE_PERSON,
-      ref: {
-        backend: 'registry',
-        challenge_instance_id: null,
-        approach_id: null,
-        technique_id: null,
-        registry_key: 'perform',
-      },
+      ref: makeActionRef({ registry_key: 'perform' }),
     }),
-    makeAction({
+    makePlayerAction({
       display_name: 'Entrance',
       target_spec: AT_ONE_PERSON,
-      ref: {
-        backend: 'registry',
-        challenge_instance_id: null,
-        approach_id: null,
-        technique_id: 1,
-        registry_key: 'entrance',
-      },
+      ref: makeActionRef({ technique_id: 1, registry_key: 'entrance' }),
     }),
-    makeAction({
+    makePlayerAction({
       display_name: 'Intimidate',
       target_spec: AT_ONE_PERSON,
-      ref: {
-        backend: 'registry',
-        challenge_instance_id: null,
-        approach_id: null,
-        technique_id: null,
-        registry_key: 'intimidate',
-      },
+      ref: makeActionRef({ registry_key: 'intimidate' }),
     }),
   ],
 };
@@ -745,16 +703,9 @@ describe('ActionPanel', () => {
   it("shows an action's difficulty as the word pill and no bracketed text", async () => {
     vi.mocked(fetchAvailableActions).mockResolvedValue({
       results: [
-        makeAction({
+        makePlayerAction({
           display_name: 'Persuade',
-          check_card: {
-            check_name: 'Persuasion',
-            difficulty_word: 'Hard',
-            rank_gap: -1,
-            can_kill: false,
-            results: [],
-            modifiers: [],
-          },
+          check_card: makeCheckCard({ check_name: 'Persuasion', results: [] }),
         }),
       ],
     } as PlayerActionsResponse);
@@ -769,37 +720,43 @@ describe('ActionPanel', () => {
   });
 
   it('leaves out moves, stunts and the GM entries with forms of their own (#4675, #5777)', async () => {
-    const ref = (registry_key: string, extra: Record<string, number> = {}) => ({
-      backend: 'registry' as const,
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key,
-      ...extra,
-    });
     vi.mocked(fetchAvailableActions).mockResolvedValue({
       ...MOCK_ACTIONS,
       results: [
         ...MOCK_ACTIONS.results,
-        makeAction({
-          display_name: 'Move to Stage',
-          ref: ref('move_to_position', { position_id: 2 }),
-        }),
-        makeAction({
+        makeMoveAction(2, { display_name: 'Move to Stage' }),
+        makePlayerAction({
           display_name: 'Chandelier to Stage',
-          ref: ref('perform_stunt', { position_id: 2, feature_id: 11, approach_id: 5 }),
+          ref: makeActionRef({
+            registry_key: 'perform_stunt',
+            position_id: 2,
+            feature_id: 11,
+            approach_id: 5,
+          }),
         }),
-        makeAction({
+        makePlayerAction({
           display_name: 'Place Ash in Stage',
-          ref: ref('gm_place_in_position', { position_id: 2 }),
+          ref: makeActionRef({ registry_key: 'gm_place_in_position', position_id: 2 }),
         }),
-        makeAction({ display_name: 'Add feature', ref: ref('gm_attach_feature') }),
-        makeAction({ display_name: 'Create Battle', ref: ref('create_battle') }),
-        makeAction({ display_name: 'Stage Battle Map', ref: ref('stage_battle_map') }),
-        makeAction({ display_name: 'Spawn Battle Units', ref: ref('spawn_battle_units') }),
-        makeAction({
+        makePlayerAction({
+          display_name: 'Add feature',
+          ref: makeActionRef({ registry_key: 'gm_attach_feature' }),
+        }),
+        makePlayerAction({
+          display_name: 'Create Battle',
+          ref: makeActionRef({ registry_key: 'create_battle' }),
+        }),
+        makePlayerAction({
+          display_name: 'Stage Battle Map',
+          ref: makeActionRef({ registry_key: 'stage_battle_map' }),
+        }),
+        makePlayerAction({
+          display_name: 'Spawn Battle Units',
+          ref: makeActionRef({ registry_key: 'spawn_battle_units' }),
+        }),
+        makePlayerAction({
           display_name: 'Enlist Battle Participant',
-          ref: ref('enlist_battle_participant'),
+          ref: makeActionRef({ registry_key: 'enlist_battle_participant' }),
         }),
       ],
     });
@@ -831,19 +788,7 @@ describe('ActionPanel', () => {
       count: 1,
       next: null,
       previous: null,
-      results: [
-        makeAction({
-          display_name: 'Move to Stage',
-          ref: {
-            backend: 'registry',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: 'move_to_position',
-            position_id: 2,
-          },
-        }),
-      ],
+      results: [makeMoveAction(2, { display_name: 'Move to Stage' })],
     });
     const user = userEvent.setup();
 
@@ -936,18 +881,18 @@ describe('ActionPanel', () => {
 
   it('a challenge approach dispatches the challenge instead of asking anyone (#4606)', async () => {
     const { postDispatchAction } = await import('@/combat/api');
-    const climbRef = {
+    const climbRef = makeActionRef({
       backend: 'challenge',
       challenge_instance_id: 9,
       approach_id: 3,
-      technique_id: null,
-      registry_key: null,
-    };
+    });
     vi.mocked(fetchAvailableActions).mockResolvedValue({
       count: 1,
       next: null,
       previous: null,
-      results: [makeAction({ backend: 'challenge', display_name: 'Climb Over', ref: climbRef })],
+      results: [
+        makePlayerAction({ backend: 'challenge', display_name: 'Climb Over', ref: climbRef }),
+      ],
     });
     vi.mocked(postDispatchAction).mockResolvedValue({
       backend: 'challenge',
@@ -968,10 +913,8 @@ describe('ActionPanel', () => {
     expect(createActionRequest).not.toHaveBeenCalled();
   });
 
-  const LETHAL_CARD = {
+  const LETHAL_CARD = makeCheckCard({
     check_name: '<Climbing>',
-    difficulty_word: 'Hard',
-    rank_gap: -1,
     can_kill: true,
     results: [
       {
@@ -989,24 +932,21 @@ describe('ActionPanel', () => {
         outcomes: [{ label: '<Fall>', hidden: false, can_kill: true, weight_percent: 100 }],
       },
     ],
-    modifiers: [],
-  };
+  });
 
   it('shows the check card before a challenge rolls, and rolls only on the click after it', async () => {
     const { postDispatchAction } = await import('@/combat/api');
-    const climbRef = {
+    const climbRef = makeActionRef({
       backend: 'challenge',
       challenge_instance_id: 9,
       approach_id: 3,
-      technique_id: null,
-      registry_key: null,
-    };
+    });
     vi.mocked(fetchAvailableActions).mockResolvedValue({
       count: 1,
       next: null,
       previous: null,
       results: [
-        makeAction({
+        makePlayerAction({
           backend: 'challenge',
           display_name: 'Climb Over',
           ref: climbRef,
@@ -1050,7 +990,7 @@ describe('ActionPanel', () => {
       next: null,
       previous: null,
       results: [
-        makeAction({
+        makePlayerAction({
           display_name: 'Persuade',
           check_card: { ...LETHAL_CARD, difficulty_word: null, rank_gap: null },
           target_spec: {
@@ -1112,16 +1052,10 @@ describe('ActionPanel', () => {
       next: null,
       previous: null,
       results: [
-        makeAction({
+        makePlayerAction({
           display_name: 'Grand Entry',
           target_spec: AT_ONE_PERSON,
-          ref: {
-            backend: 'registry',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: techniqueId,
-            registry_key: 'grand_entry',
-          },
+          ref: makeActionRef({ technique_id: techniqueId, registry_key: 'grand_entry' }),
         }),
       ],
     };
@@ -1160,17 +1094,11 @@ describe('ActionPanel', () => {
       next: null,
       previous: null,
       results: [
-        makeAction({
+        makePlayerAction({
           display_name: 'Intimidate',
           prerequisite_met: false,
           prerequisite_reasons: ['Must be in combat'],
-          ref: {
-            backend: 'registry',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: 'intimidate',
-          },
+          ref: makeActionRef({ registry_key: 'intimidate' }),
         }),
       ],
     };
@@ -1236,7 +1164,7 @@ describe('ActionPanel', () => {
       next: null,
       previous: null,
       results: [
-        makeAction({
+        makePlayerAction({
           display_name: 'Cast Light',
           target_spec: AT_ONE_PERSON,
           enhancements: [
@@ -1247,13 +1175,7 @@ describe('ActionPanel', () => {
               soulfray_warning: null,
             },
           ],
-          ref: {
-            backend: 'registry',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: 'cast_light',
-          },
+          ref: makeActionRef({ registry_key: 'cast_light' }),
         }),
       ],
     };
@@ -1889,19 +1811,13 @@ describe('ActionPanel', () => {
       next: null,
       previous: null,
       results: [
-        makeAction({
+        makePlayerAction({
           display_name: 'Charm',
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
           },
-          ref: {
-            backend: 'registry',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: 'charm',
-          },
+          ref: makeActionRef({ registry_key: 'charm' }),
         }),
       ],
     };
@@ -1943,19 +1859,13 @@ describe('ActionPanel', () => {
       next: null,
       previous: null,
       results: [
-        makeAction({
+        makePlayerAction({
           display_name: 'Area Sweep',
           target_spec: {
             kind: 'persona',
             cardinality: 'area',
           },
-          ref: {
-            backend: 'registry',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: 'area_sweep',
-          },
+          ref: makeActionRef({ registry_key: 'area_sweep' }),
         }),
       ],
     };
@@ -2010,19 +1920,13 @@ describe('ActionPanel', () => {
       next: null,
       previous: null,
       results: [
-        makeAction({
+        makePlayerAction({
           display_name: 'Charm',
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
           },
-          ref: {
-            backend: 'registry',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: 'charm',
-          },
+          ref: makeActionRef({ registry_key: 'charm' }),
         }),
       ],
     };
@@ -2142,15 +2046,11 @@ describe('ActionPanel', () => {
   });
 
   function shutterRef(objectId: number) {
-    return {
+    return makeActionRef({
       backend: 'world_interaction',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: null,
       application_id: 5,
       target_object_id: objectId,
-    };
+    });
   }
 
   // Regression for #5777.
@@ -2162,7 +2062,7 @@ describe('ActionPanel', () => {
       next: null,
       previous: null,
       results: [61, 62].map((id) =>
-        makeAction({
+        makePlayerAction({
           backend: 'world_interaction',
           display_name: 'Force it open',
           ref: shutterRef(id),
@@ -2202,7 +2102,7 @@ describe('ActionPanel', () => {
       next: null,
       previous: null,
       results: [
-        makeAction({
+        makePlayerAction({
           backend: 'world_interaction',
           display_name: 'Force it open',
           ref: shutterRef(61),
@@ -2229,19 +2129,12 @@ describe('ActionPanel', () => {
   // Regression for #5777.
   it("runs a GM's action on the room at once, and shows what it says", async () => {
     const { postDispatchAction } = await import('@/combat/api');
-    const ref = {
-      backend: 'registry',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: 'set_the_stage',
-      blueprint_id: 3,
-    };
+    const ref = makeActionRef({ registry_key: 'set_the_stage', blueprint_id: 3 });
     vi.mocked(fetchAvailableActions).mockResolvedValue({
       count: 1,
       next: null,
       previous: null,
-      results: [makeAction({ display_name: 'Set the stage: Tavern', ref })],
+      results: [makePlayerAction({ display_name: 'Set the stage: Tavern', ref })],
     });
     vi.mocked(postDispatchAction).mockResolvedValue({
       backend: 'registry',
@@ -2264,17 +2157,11 @@ describe('ActionPanel', () => {
   it("leaves a fight's techniques to the turn panel", async () => {
     const actions = intimidateActions();
     actions.results.push(
-      makeAction({
+      makePlayerAction({
         backend: 'combat',
         display_name: 'Cinder Lash',
         target_spec: AT_ONE_PERSON,
-        ref: {
-          backend: 'combat',
-          challenge_instance_id: null,
-          approach_id: null,
-          technique_id: 12,
-          registry_key: null,
-        },
+        ref: makeActionRef({ backend: 'combat', technique_id: 12 }),
       })
     );
     vi.mocked(fetchAvailableActions).mockResolvedValue(actions);
@@ -2296,20 +2183,14 @@ describe('ActionPanel', () => {
       next: null,
       previous: null,
       results: [
-        makeAction({
+        makePlayerAction({
           display_name: 'Intimidate',
           action_template: { id: 4, name: 'Intimidate', default_delivery: 'pose' },
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
           },
-          ref: {
-            backend: 'registry',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: 'intimidate',
-          },
+          ref: makeActionRef({ registry_key: 'intimidate' }),
         }),
       ],
     };
@@ -2413,19 +2294,13 @@ describe('ActionPanel', () => {
       next: null,
       previous: null,
       results: [
-        makeAction({
+        makePlayerAction({
           display_name: 'Boon',
           target_spec: {
             kind: 'persona',
             cardinality: 'area',
           },
-          ref: {
-            backend: 'registry',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: 'boon',
-          },
+          ref: makeActionRef({ registry_key: 'boon' }),
         }),
       ],
     };
@@ -2472,19 +2347,13 @@ describe('ActionPanel', () => {
       next: null,
       previous: null,
       results: [
-        makeAction({
+        makePlayerAction({
           display_name: 'Boon',
           target_spec: {
             kind: 'persona',
             cardinality: 'single',
           },
-          ref: {
-            backend: 'registry',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: 'boon',
-          },
+          ref: makeActionRef({ registry_key: 'boon' }),
         }),
       ],
     };

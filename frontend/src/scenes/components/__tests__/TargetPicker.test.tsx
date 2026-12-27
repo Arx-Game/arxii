@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { TargetPicker, type TargetCandidate } from '../TargetPicker';
 import type { TargetSpec } from '../../actionTypes';
+import { makeCheckCard } from '@/test/utils/checkFixtures';
 
 function makeSpec(overrides: Partial<TargetSpec> = {}): TargetSpec {
   return {
@@ -91,14 +92,12 @@ describe('TargetPicker', () => {
     render(
       <TargetPicker
         spec={makeSpec({ cardinality: 'area' })}
-        card={{
+        card={makeCheckCard({
           check_name: '<Check>',
           difficulty_word: 'Normal',
           rank_gap: 1,
-          can_kill: false,
           results: [],
-          modifiers: [],
-        }}
+        })}
         actionName="<Persuade>"
         candidates={CANDIDATES}
         onConfirm={onConfirm}
