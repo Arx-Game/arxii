@@ -1349,9 +1349,13 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
   field it lists and `page.html` does not draw is posted absent and saved as off, 0 or
   blank. The page shipped without `final_touches_prompt` and two fields since removed
   (#5283): none could be authored here, and every save cleared them.
-  Every page whose journey takes its rules from `builder_pages.py` is held to this:
-  `SuperuserPageRules.test_saving_the_page_untouched_changes_nothing` saves a page as it was
-  drawn and compares every stored column.
+  `test_every_field_the_card_saves_is_on_the_page`
+  (`src/integration_tests/test_distinction_builder_journeys.py`) looks for each of the
+  form's fields on the page. The journeys that use `builder_pages.py` also save a page as it
+  was drawn and compare every stored column
+  (`SuperuserPageRules.test_saving_the_page_untouched_changes_nothing`). That comparison
+  misses a text field with a model default, which keeps its stored value when it is not
+  posted.
   The slug is not required: blank means "made from the name" (`clean_slug`, as the table
   paste makes it), because a required field under the folded "More" cannot be focused and
   the browser then stops Save with no message.

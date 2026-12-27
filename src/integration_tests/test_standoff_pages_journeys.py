@@ -259,6 +259,7 @@ class FactionRulesPage(SuperuserPageRules, StandoffPageCase):
         page = self.open(self.url)
 
         self.assertIn('<div class="pred-host" data-target="id_rules-0-rule"', page.html)
+        self.assertIn("admin/css/widgets.css", page.html)
 
     def test_a_society_holds_its_own_rules(self) -> None:
         page = self.open(reverse("admin_faction_rules_society", args=[self.riverland_pk]))
@@ -319,6 +320,7 @@ class PlacementPage(SuperuserPageRules, StandoffPageCase):
         before = self.stored(templates)
         society_rule = FactionRule.objects.get(society=self.riverland_pk).pk
         page = self.open(reverse("admin_placement_beat", args=[self.plain_pk]))
+        self.assertIn("admin/css/widgets.css", page.html)
         for line in (
             "(template: Orders)",
             "(same: Major)",
