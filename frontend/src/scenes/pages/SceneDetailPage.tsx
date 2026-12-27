@@ -384,17 +384,18 @@ export function SceneDetailPage() {
   const sceneTools = (
     <>
       {scene && <SceneLinesAndVeilsCard sceneId={id} />}
-      {placesRoomId && <PlaceBar sceneId={placesRoomId} />}
-      {placesRoomId && <TavernGameWidget roomId={placesRoomId} />}
-      {placesRoomId && <SpeakerQueueBar roomId={placesRoomId} />}
+      {/* A finished scene is read here, not played: no seats, no line of speakers, no fight. */}
+      {isActive && placesRoomId && <PlaceBar sceneId={placesRoomId} />}
+      {isActive && placesRoomId && <TavernGameWidget roomId={placesRoomId} />}
+      {isActive && placesRoomId && <SpeakerQueueBar roomId={placesRoomId} />}
       {/* One map during a fight: the rail's CombatTacticalMap draws the room
           with bystanders, so the header map unmounts (Set the Stage rides on
           it and is unavailable mid-fight by design; it returns with the map). */}
-      {!hasActiveEncounter && !showCombatRail && <SceneTacticalMap sceneId={id} />}
+      {isActive && !hasActiveEncounter && !showCombatRail && <SceneTacticalMap sceneId={id} />}
       <HighlightReel sceneId={id} canGm={scene?.viewer_can_gm} />
       {/* GM "Start Encounter" affordance (#3067), only while no encounter is
           active; the active-encounter controls live in the rail's GM tab. */}
-      {!encounterLoading && !hasActiveEncounter && (
+      {isActive && !encounterLoading && !hasActiveEncounter && (
         <GMEncounterControls
           sceneId={sceneIdNum}
           encounter={null}

@@ -43,7 +43,11 @@ feed keeps a readable height and every other control can be scrolled into view
    both bounding boxes (the pattern is
    `frontend/e2e/sidebar-action-button.spec.ts`). An assertion that a padding
    class is in the markup proves nothing.
-5. **Report** each covered region with file:line, the viewport, and whether
+5. **A scroll box inside a scroll box.** An inner box with a height of its own (`70vh`) can
+   be taller than the box around it. The inner one is then at its end while its newest lines
+   are under the edge of the outer one. The inner box fills the outer one instead. Check it
+   at 1366 by 850 with every optional row showing (found on 2026-12-27).
+6. **Report** each covered region with file:line, the viewport, and whether
    scrolling clears it.
 
 ## What not to flag

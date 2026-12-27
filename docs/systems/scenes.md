@@ -2169,6 +2169,8 @@ composer modes) was built but mounted only on the `/scenes/:id` record page; the
 live `/game` view rendered a flat monospace log with no threading. `/game` is now
 the one play surface — the full toolset composes there, and `/scenes/:id` remains
 the unchanged record/detail page (`SceneInteractionPanel`).
+Once a scene has ended that page offers nothing to play with: no map, seats, tavern games,
+speaker line or Start Encounter. The GM tools stay, because awards are also given afterwards.
 
 **`GamePage`** (`frontend/src/game/GamePage.tsx`) is the composition root: it
 derives the active session's `sceneId`/`roomName`, calls `useSceneInteractions` +

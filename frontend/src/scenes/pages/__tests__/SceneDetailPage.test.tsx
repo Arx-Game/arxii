@@ -626,6 +626,37 @@ describe('SceneDetailPage', () => {
     expect(fetchPlaces).toHaveBeenCalledWith('777');
   });
 
+  // Regression for #PRNUM. Whoever ran a scene could still press Start Encounter on its page
+  // after it had ended.
+  it('offers nothing to play with once the scene has ended', () => {
+    mockSceneData = {
+      id: '5',
+      name: 'Test Scene',
+      is_active: false,
+      description: '',
+      location: { id: 777, name: 'The Hall' },
+      viewer_can_gm: true,
+    };
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/scenes/:id" element={<SceneDetailPage />} />
+      </Routes>,
+      { initialEntries: ['/scenes/5'] }
+    );
+
+    for (const control of [
+      'gm-encounter-controls-stub',
+      'place-bar',
+      'speaker-queue-bar',
+      'scene-tactical-map-stub',
+    ]) {
+      expect(screen.queryByTestId(control)).not.toBeInTheDocument();
+    }
+    // Awards for a scene are given after it, too.
+    expect(screen.getByTestId('gm-adjudication-panel-stub')).toBeInTheDocument();
+  });
+
   it('shows a Battle Writeup link when a concluded battle exists for the scene (#1735)', () => {
     mockUseBattleForSceneQuery.mockReturnValue({
       data: { id: 42, outcome: 'attacker_decisive' },
