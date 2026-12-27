@@ -2502,7 +2502,9 @@ export function YourTurn({
       objectId: o.objectdb_id,
       personaId: o.persona_id,
       positionId: o.current_position?.id ?? null,
-      ...(sideOfOpponent(o) === 'ally' && { allied: true }),
+      ...(sideOfOpponent(o, encounter?.opponents ?? [], participants) === 'ally' && {
+        allied: true,
+      }),
     })),
     ...coverableAllies.map((p) => ({
       id: p.id,

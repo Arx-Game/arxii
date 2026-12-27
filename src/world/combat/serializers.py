@@ -335,6 +335,9 @@ class OpponentSerializer(serializers.ModelSerializer):
     # Viewer-relative: this row is the body of the character the request acts as. A duel or a
     # cast at them put it here so that somebody can strike it.
     is_viewer = serializers.SerializerMethodField()
+    # Viewer-relative: a companion or a summon of that same character. Each one is stored as an
+    # ally, whoever it belongs to, so in a fight between players this tells whose it is.
+    belongs_to_viewer = serializers.SerializerMethodField()
     current_position = PositionSummarySerializer(read_only=True, allow_null=True)
     current_square = serializers.SerializerMethodField()
     # The in-world ObjectDB pk, distinct from this opponent's own pk (``id``).
@@ -389,12 +392,17 @@ class OpponentSerializer(serializers.ModelSerializer):
             "current_square",
             "mirrors_participant_id",
             "is_viewer",
+            "belongs_to_viewer",
         ]
 
     def get_is_viewer(self, obj: CombatOpponent) -> bool:
         # A sheet and its game object share a key.
         persona = _acting_persona(self.context)
         return persona is not None and persona.character_sheet_id == obj.objectdb_id
+
+    def get_belongs_to_viewer(self, obj: CombatOpponent) -> bool:
+        persona = _acting_persona(self.context)
+        return persona is not None and persona.character_sheet_id == obj.summoned_by_id
 
     @extend_schema_field(SquareSerializer(allow_null=True))
     def get_current_square(self, obj: CombatOpponent) -> dict[str, int] | None:

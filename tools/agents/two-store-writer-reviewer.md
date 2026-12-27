@@ -69,7 +69,8 @@ The other readers of the pair went wrong in the same way. The Health bars read t
 whose health a duel never lowers. The map drew both rows. A diff is a finding when it shows a
 duelist's health without `shownHealth`, draws or counts people from both lists without
 `fighterOf`, or tests a row's side by `allegiance` or `mirrors_participant_id` in place of
-`sideOfOpponent` or `sideOfParticipant`.
+`sideOfOpponent` or `sideOfParticipant`. `allegiance` says `ally` for the companion of a duel
+rival too: whose it is, only the server knows (`belongs_to_viewer`).
 
 A kept answer is a second copy too, and the tab's character is a writer of every one
 of them: `apiFetch` sends it on each request, so an answer kept under a key without it

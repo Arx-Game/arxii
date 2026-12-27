@@ -129,10 +129,14 @@ the encounter. Declining or withdrawing it creates nothing.
   once. `duelSides.ts` answers which side every row is on.
 - **A player a cast struck.** Once they join, they have a seat and a body too. The panel offers
   the body as a target and the seat as somebody to guard and heal, because their friends may
-  join to help them. The map draws one token, an enemy to everybody else. The panel knows the
-  body by the `persona_id` on both rows, so a player who changes face mid-fight shows as two
-  rows again rather than tying the faces together.
-- **A companion** (`allegiance` `ally`) is listed under Allies.
+  join to help them. A cast's blows lower the body and an NPC's lower the character, and
+  either can beat them, so the Health bars show the lower one. The map draws one token, an
+  enemy to everybody else. The panel knows the body by the `persona_id` on both rows, so a
+  player who changes face mid-fight shows as two rows again rather than tying the faces
+  together.
+- **A companion or a summon** is stored as an ally (`allegiance`), whoever it belongs to. The
+  panel lists it under Allies, but where players fight each other only the viewer's own
+  (`belongs_to_viewer`, from the server).
 - **Against a significant NPC.** A GM proposes it (`create_lethal_duel_challenge`), and only the
   targeted player's own accept opens the lethal fight. A GM can never force a lethal fight on a
   character. The opponent must be Elite, Boss or Hero Killer tier

@@ -78,4 +78,48 @@ describe('fight panel sides and health', () => {
     expect(under('Opponents').queryByText('Ash')).not.toBeInTheDocument();
     expect(under('Opponents').getByText('Bog Knight')).toBeInTheDocument();
   });
+
+  // Regression for #5991.
+  it('lists the companion of a duel rival under Opponents, and the own one under Allies', () => {
+    const fight = {
+      ...DUEL,
+      opponents: [
+        ...DUEL.opponents,
+        makeOpponent({ id: 13, name: 'Ash', allegiance: 'ally', belongs_to_viewer: true }),
+        makeOpponent({ id: 14, name: 'Fang', allegiance: 'ally' }),
+      ],
+    };
+    render(<CombatantsList encounter={fight} characterId={10} />, { wrapper: Wrapper });
+    const under = (heading: string) =>
+      within(screen.getByText(heading, { selector: 'p' }).parentElement as HTMLElement);
+    expect(under('Allies').getByText('Ash')).toBeInTheDocument();
+    expect(under('Allies').queryByText('Fang')).not.toBeInTheDocument();
+    expect(under('Opponents').getByText('Fang')).toBeInTheDocument();
+  });
+
+  // Regression for #5991. Blows at a player whom a cast struck lower the body, and those of an
+  // NPC lower the character. Either one beats them.
+  it.each([
+    ['the body', 8, 50, '8 / 50'],
+    ['the character', 40, 12, '12 / 50'],
+  ])('shows a struck player the lower health, on %s', (_where, onBody, own, shown) => {
+    const fight = makeEncounter({
+      participants: [
+        makeParticipant({
+          id: 5,
+          character_sheet_id: 10,
+          persona_id: 90,
+          health: own,
+          max_health: 50,
+        }),
+      ],
+      opponents: [
+        makeOpponent({ id: 11, persona_id: 90, health: onBody, max_health: 50, is_viewer: true }),
+      ],
+    });
+    render(<VitalPools encounter={fight} characterId={10} characterSheetId={10} />, {
+      wrapper: Wrapper,
+    });
+    expect(screen.getByTestId('vital-health-bar')).toHaveTextContent(shown);
+  });
 });

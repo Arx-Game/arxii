@@ -749,7 +749,9 @@ export function CombatantsList({
 
           {/* NPC section: those who fight for the players, then those who fight them */}
           {(['ally', 'enemy'] as const).map((side) => {
-            const rows = opponents.filter((o) => sideOfOpponent(o) === side);
+            const rows = opponents.filter(
+              (o) => sideOfOpponent(o, opponents, participants) === side
+            );
             if (rows.length === 0) return null;
             return (
               <div key={side} className="space-y-1">

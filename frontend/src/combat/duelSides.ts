@@ -30,8 +30,18 @@ export function fighterOf(
   return participants.find((p) => isBodyOf(opponent, p));
 }
 
-export function sideOfOpponent(opponent: Opponent): Side {
-  return opponent.allegiance === 'ally' ? 'ally' : 'enemy';
+/**
+ * A companion or a summon is stored as an ally, whoever it belongs to. Where players fight each
+ * other, only the viewer's own is on the viewer's side.
+ */
+export function sideOfOpponent(
+  opponent: Opponent,
+  opponents: Opponent[],
+  participants: Participant[]
+): Side {
+  if (opponent.allegiance !== 'ally') return 'enemy';
+  const playersFight = opponents.some((o) => fighterOf(o, participants));
+  return opponent.belongs_to_viewer || !playersFight ? 'ally' : 'enemy';
 }
 
 /** The colour on the map: a player with a body is an enemy, unless that player is the viewer. */
@@ -62,15 +72,25 @@ export function targetsFor(opponents: Opponent[]): Opponent[] {
   return opponents.filter((o) => !o.is_viewer);
 }
 
+interface Pool {
+  health: number | null;
+  max_health: number | null;
+}
+
+function share({ health, max_health }: Pool): number | null {
+  return health === null || !max_health ? null : health / max_health;
+}
+
 /**
  * The health the panel shows for a participant. A duel lowers the health on the body and never
- * the character's own.
+ * the character's own. A player a cast struck can be beaten through either one, so the panel
+ * shows the one with less left.
  */
-export function shownHealth(
-  participant: Participant,
-  opponents: Opponent[]
-): { health: number | null; max_health: number | null } {
-  const duelBody = opponents.find((o) => o.mirrors_participant_id === participant.id);
-  const { health, max_health } = duelBody ?? participant;
-  return { health, max_health };
+export function shownHealth(participant: Participant, opponents: Opponent[]): Pool {
+  const body = opponents.find((o) => isBodyOf(o, participant));
+  const own = share(participant);
+  const onBody = body ? share(body) : null;
+  const lowerOnBody = own === null || (onBody !== null && onBody < own);
+  const shown = body && (body.mirrors_participant_id != null || lowerOnBody) ? body : participant;
+  return { health: shown.health, max_health: shown.max_health };
 }

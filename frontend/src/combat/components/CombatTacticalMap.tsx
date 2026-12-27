@@ -274,7 +274,7 @@ export function CombatTacticalMap({
           thumbnailUrl: opponent.thumbnail_url,
           thumbnailMediaUrl: opponent.thumbnail_media_url,
           marks: marks.get(`o-${opponent.id}`),
-          side: sideOfOpponent(opponent),
+          side: sideOfOpponent(opponent, opponents, participants),
           square: opponent.current_square,
         });
         map.set(opponent.current_position.id, occupants);

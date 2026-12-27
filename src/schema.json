@@ -77699,8 +77699,12 @@ components:
         is_viewer:
           type: boolean
           readOnly: true
+        belongs_to_viewer:
+          type: boolean
+          readOnly: true
       required:
       - active_conditions
+      - belongs_to_viewer
       - break_bar_current
       - break_bar_threshold
       - current_position

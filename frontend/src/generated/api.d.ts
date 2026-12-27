@@ -43582,6 +43582,7 @@ export interface components {
       readonly current_square: components['schemas']['Square'] | null;
       readonly mirrors_participant_id: number | null;
       readonly is_viewer: boolean;
+      readonly belongs_to_viewer: boolean;
     };
     /**
      * @description Read-only response serializer for the opponent-defaults preview endpoint.

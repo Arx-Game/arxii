@@ -1435,7 +1435,13 @@ describe('YourTurn — #1001a focused target', () => {
       participants: [makeSelfParticipant(5), { ...combatant(6, 'Tobias'), persona_id: 90 }],
       opponents: [
         makeOpponent({ id: 12, name: 'Tobias', persona_id: 90 }),
-        makeOpponent({ id: 13, name: 'Ash', persona_id: undefined, allegiance: 'ally' }),
+        makeOpponent({
+          id: 13,
+          name: 'Ash',
+          persona_id: undefined,
+          allegiance: 'ally',
+          belongs_to_viewer: true,
+        }),
       ],
     });
 
