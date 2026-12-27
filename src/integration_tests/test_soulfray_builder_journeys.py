@@ -257,6 +257,7 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         page.fill(kept, weight=5).fill(dropped, remove="on")
         pk = Consequence.objects.get(label="common Success").pk
         self.assertNotIn(f"e{pk}-TOTAL_FORMS", page.fields)
+        self.assertIn("<td>common Success</td>", page.html)
         self.assertNotIn('value="common Success"', page.html)
         for box in ("character_loss", "theater"):
             self.assertRegex(page.html, rf'<input[^>]*name="{kept}-{box}"[^>]*disabled')
@@ -355,6 +356,7 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         self.assertIn(f'href="{copy_from}">Copy rows from Fraying', empty.html)
         page = self.open(f"{empty.url}{copy_from}")
         self.assertIn("copies 1 effect from Fraying", page.text)
+        self.assertIn('value="Save and open Ripping"', page.html)
 
         landed = self.save(page, save_next="Save and open Ripping")
 
@@ -539,7 +541,7 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
             "OK: a stage can kill (Unravelling).",
             "Warn: 1 stage has no consequences yet.",
             "Warn: Sundering can be reached by a non-lethal cast and is one stage below a death "
-            "stage.",
+            "stage. Check its warning text says so.",
         ):
             self.assertIn(line, page.text)
         # Each stage's bar is its threshold against the top one.
