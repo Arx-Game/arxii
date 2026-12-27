@@ -234,7 +234,7 @@ unlocks, never grants" makes XP scarce, so this is the pull). Built:
   with the same trust-gated scene-GM carve-out - matching the parity combat already
   grants (`CombatParticipantSerializer._can_view_vitals`) - while
   `CharacterAnimaViewSet` deliberately keeps the #3071 staff-or-own-tenure-only gate
-  (see `docs/systems/INDEX.md`'s "Pool opacity" entry). Frontend: `GMStoryRail`
+  (see `docs/systems/gm.md`, "Pool opacity"). Frontend: `GMStoryRail`
   (`frontend/src/scenes/components/GMStoryRail.tsx`), a `CombatRail`-pattern sibling
   in `SceneDetailPage`'s right rail.
 - **Scene clock: time pressure inside a session ✅ (#3567, ADR-0264)** - the story-prep
@@ -511,7 +511,7 @@ personal like `ComfortViewSet`, armed traps that are `is_hidden=False` or alread
 detected by the viewer, `id`/`name`/`is_armed` only. `Trap.is_hidden=False` now means
 "no roll needed" on both detection paths (entry and search) — its first readers. Web:
 `TrapsBlock` in the room panel. Telnet: `trap disarm <trap name>`. See
-`docs/systems/INDEX.md`'s Traps entry for the full wiring.
+the Traps entry in `docs/systems/INDEX.md` for the full wiring.
 
 GM half ✅ web (#3431): the three GM management actions above were telnet-only until
 `GMAdjudicationPanel` gained a Traps tab dispatching `list_room_traps`/`arm_trap`/
@@ -553,12 +553,12 @@ Delivered this slice:
   grant, dispatching the same `join_story_room`/`leave_story_room` REGISTRY
   actions telnet uses.
 
-See `docs/systems/INDEX.md`'s GM section ("Story areas & story rooms") for the full
+See `docs/systems/gm.md`, "Story areas & story rooms", for the full
 model/service/action/API rundown, and ADR-0141 for why access is a consent-first
 player-side join rather than a GM summon.
 
 **Not superseded by #3071's GM summon.** #3071 built a *separate*, narrower
-mechanic (`SummonPlayerAction` / `GMSummonOffer`, see INDEX.md's "GM summon"
+mechanic (`SummonPlayerAction` / `GMSummonOffer`, see `docs/systems/gm.md`, "GM summon"
 entry) — an already-in-play character's mid-session relocation into a live
 scene the GM runs, still gated on the target's own accept/decline. It does not
 touch story-room access, which stays the ADR-0141 self-service grant-and-join

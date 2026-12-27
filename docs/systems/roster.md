@@ -64,7 +64,7 @@ not change for a staff-held NPC.
   account is shown (a GM or Staff character's name, else the Guide's `display_name`,
   else the role: "Guide", "GM" or "Staff"), used by the roster rows, the NPC detail,
   offers, `mine`'s loan line and the cast list.
-- `GuideProfile` lives in `world.gm` (see `docs/systems/INDEX.md`, GM system).
+- `GuideProfile` lives in `world.gm` (see [gm.md](gm.md#guides)).
 
 **Services:**
 

@@ -38,7 +38,7 @@ class CharacterVitalsView(APIView):
     the GM of the character's active (non-battle) scene at JUNIOR+ trust
     (#3434). Everyone else receives 404 (same queryset rule as
     CharacterAnimaViewSet, which deliberately does NOT gain this carve-out -
-    see docs/systems/INDEX.md's "Pool opacity" subsection).
+    see docs/systems/gm.md, "Pool opacity").
 
     Hot path rides the SharedMemoryModel identity map: the sheet is resolved
     by pk and vitals/fatigue are read via the instance-cached reverse
