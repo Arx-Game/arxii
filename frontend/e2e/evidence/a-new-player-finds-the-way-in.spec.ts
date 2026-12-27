@@ -19,6 +19,18 @@ async function shot(page: Page, info: TestInfo, name: string) {
 
 const empty = { count: 0, next: null, previous: null, results: [] };
 
+const carried = (id: number, name: string) => ({
+  id,
+  display_name: name,
+  display_image_url: null,
+  game_object_id: id * 10,
+  quality_tier: null,
+  quantity: 1,
+  charges: 0,
+  is_open: false,
+  template: { id, name, is_container: false },
+});
+
 // What the page of a running scene reads.
 const SCENE_PAGE: Record<string, unknown> = {
   'magic/soul-tether/stage-advance/pending/**': empty,
@@ -149,7 +161,8 @@ for (const size of SIZES) {
     });
 
     test('an open Items panel shows what a GM gave', async ({ page }, info) => {
-      let items: object[] = [];
+      const lantern = carried(4, 'Old Lantern');
+      let items: object[] = [lantern];
       await mockRestRoutes(page);
       await page.route('**/api/items/inventory/**', (route) =>
         route.fulfill({ json: { ...empty, count: items.length, results: items } })
@@ -163,28 +176,15 @@ for (const size of SIZES) {
       if (size.name === 'phone')
         await page.getByRole('button', { name: 'Sidebar', exact: true }).click();
       await page.getByRole('button', { name: 'Items', exact: true }).click();
-      await expect(page.getByText("You aren't carrying anything.")).toBeVisible();
+      const row = (name: string) => page.getByText(name, { exact: true }).filter({ visible: true });
+      // The panel has read what she carries. Until then it looks empty too.
+      await expect(row('Old Lantern')).toBeVisible();
 
-      items = [
-        {
-          id: 5,
-          display_name: 'Silver Ring',
-          display_image_url: null,
-          game_object_id: 50,
-          quality_tier: null,
-          quantity: 1,
-          charges: 0,
-          is_open: false,
-          template: { id: 1, name: 'Silver Ring', is_container: false },
-        },
-      ];
+      items = [lantern, carried(5, 'Silver Ring')];
       connection.route.send(
         JSON.stringify(['text', ['You have a new item: Silver Ring.'], { type: 'item' }])
       );
-      await expect(
-        page.getByText('Silver Ring', { exact: true }).filter({ visible: true })
-      ).toBeVisible();
-      await expect(page.getByText("You aren't carrying anything.")).toBeHidden();
+      await expect(row('Silver Ring')).toBeVisible();
       await shot(page, info, `items-${size.name}`);
       if (size.name === 'phone') {
         await page.getByRole('button', { name: 'Story', exact: true }).click();
