@@ -487,6 +487,7 @@ class WhatIsOwedArrives(JourneyCase):
             response = self.post(f"{self.traced_claim(name)}/take-back/")
             self.assertEqual(response.status_code, 200, response.data)
             self.assertEqual(response.data["status"], ClaimStatus.RECOVERED_TAKEN)
+            self.assertEqual(response.data["status_display"], "Recovered (Taken Back)")
             self.assertHeldBy(name, self.ysmay)
         self.assertEqual(self.pack(self.rook), [])
         self.assertFalse(EquippedItem.objects.filter(character=sheet_of(self.rook)).exists())
