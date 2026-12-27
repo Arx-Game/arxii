@@ -3,8 +3,8 @@
 One scenario, built once: Garrick, a guard with 80 health, stands in a fight that has just
 reached round 1 (a bandit's arrow and a thrown knife, an ogre's club, a cut). Each test moves
 the fight to a round, lands the hits the walkthrough names and reads the wounds back. A hit is
-landed the way every damage source lands it, through ``deal_harm`` after the
-health is taken; the heal side (the wound picker and the cast) is covered by the later journeys
+landed the way every damage source lands it, through ``deal_harm``, which takes the
+health itself; the heal side (the wound picker and the cast) is covered by the later journeys
 of this issue, so here the healable amount is read from ``healable_left`` and tried with
 ``mend_wound``.
 
