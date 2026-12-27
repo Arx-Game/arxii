@@ -245,9 +245,9 @@ file `src/.env`; Django commands run from `src/`.
   (status, design principles, per-domain constraints, MVP gaps; domain stubs like
   `docs/roadmap/combat.md` go deeper).
 - **Systems index** — `docs/systems/INDEX.md` before features touching multiple
-  systems (existing models, key functions, integration points, reusable patterns;
-  per-system docs like `docs/systems/magic.md` go deeper). Prevents reinventing
-  existing functionality.
+  systems (what each system is for and its main entry points). Follow its link to
+  the system's own document, such as `docs/systems/magic.md`, for models,
+  signatures and rules. Prevents reinventing existing functionality.
 - **Model map** — `docs/systems/MODEL_MAP.md` for cross-app FK relationships and
   service-function signatures. Auto-generated; regenerate after major model changes
   via `uv run python tools/introspect_models.py > docs/systems/MODEL_MAP.md` (the
@@ -283,9 +283,10 @@ A change's description goes in the system doc (`docs/systems/`), never in a fold
 guide (a `CLAUDE.md` beside the code): a folder guide changes only when a rule for
 that folder changes.
 
-- **System doc + index** — update `docs/systems/<system>.md` and
-  `docs/systems/INDEX.md` when you add/rename/remove models, services, enums,
-  exceptions, or endpoints.
+- **System doc + index** — update `docs/systems/<system>.md` when you
+  add/rename/remove models, services, enums, exceptions, or endpoints, and edit
+  `docs/systems/INDEX.md` only when a system or one of its main entry points is
+  added, renamed or removed.
 - **Model map** — regenerate `docs/systems/MODEL_MAP.md`
   (`uv run python tools/introspect_models.py > docs/systems/MODEL_MAP.md`) after
   model/FK or service-signature changes.
@@ -647,7 +648,7 @@ rule: see the `running-tests` skill.
 ## Completing a Unit of Work
 
 - **Update the docs in tandem** — per "Docs Are Directives," sync the
-  system/architecture/INDEX/MODEL_MAP docs (and their diagrams) your change affects
+  system/architecture/MODEL_MAP docs (and their diagrams) your change affects
   *in this PR*. A code change that leaves its docs stale is incomplete.
 - **Update the roadmap** — mark completed phases/items in the relevant
   `docs/roadmap/*.md`; document what was built, not just that it's done.

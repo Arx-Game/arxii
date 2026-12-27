@@ -137,7 +137,6 @@ from world.combat.services.damage_level import npc_blow_damage
 from world.combat.services.encounter.failed_try import FightInMemory
 from world.combat.services.thing_damage import damage_thing
 from world.combat.tasks import check_and_resolve_timed_encounters
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import (
     UNCONSCIOUS_CONDITION_NAME,
     CompulsionResult,
@@ -211,7 +210,7 @@ from world.scenes.tests.cast_test_helpers import (
     make_benign_castable_technique,
     make_hostile_castable_technique,
 )
-from world.seeds.modifier_values import seed_level_seam_tables
+from world.seeds.modifier_values import seed_modifier_value_tables
 from world.species.factories import SpeciesFactory
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
@@ -276,7 +275,6 @@ class _TheYard(JourneyCase):
         super().setUpTestData()
         CheckSystemSetupFactory.create()
         ensure_maneuver_effects()
-        seed_damage_levels()
         seed_scaling_defaults()
         for check_type in ("Unarmed Attack", "Melee Attack"):
             CheckTypeFactory(name=check_type)
@@ -1130,7 +1128,6 @@ class AFightWithAGmStaysWithTheGm(_AFightWithAGm):
     def test_a_ritual_can_be_the_last_choice(self) -> None:
         """Regression for #5753. The web performs a ritual without the dispatcher, which would
         ask whether the round can resolve."""
-        seed_level_seam_tables()
         CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
         ritual = RitualFactory(
             execution_kind=RitualExecutionKind.SERVICE,
@@ -1394,13 +1391,24 @@ class AFightACastBegan(_TheYard):
         self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
         return CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
 
-    def told_of_an_attack(self, character: ObjectDB) -> bool:
-        """Whether the character's page says "You were attacked." and offers Join Encounter."""
+    def fight_page(self, character: ObjectDB) -> dict[str, Any]:
         fight = self.api(self.account_of(character)).get(
             f"/api/combat/{self.fight_now().pk}/", HTTP_X_CHARACTER_ID=str(character.pk)
         )
         self.assertEqual(fight.status_code, 200, fight.content)
-        return fight.json()["may_join_after_attack"]
+        return fight.json()
+
+    def told_of_an_attack(self, character: ObjectDB) -> bool:
+        """Whether the character's page says "You were attacked." and offers Join Encounter."""
+        return self.fight_page(character)["may_join_after_attack"]
+
+    @tag("regression")
+    def test_who_joins_after_a_cast_at_them_is_marked_as_themself(self) -> None:
+        """Regression for #5987. His page offered Tobias his own body as a target."""
+        body = self.tobias_joins_and_the_fight_has_a_brute()
+        for viewer, own in ((self.tobias, [body.pk]), (self.wynn, [])):
+            opponents = self.fight_page(viewer)["opponents"]
+            self.assertEqual([o["id"] for o in opponents if o["is_viewer"]], own)
 
     @tag("regression")
     def test_only_a_player_who_was_struck_and_may_join_is_told_of_an_attack(self) -> None:
@@ -2782,6 +2790,8 @@ class AFailedRoundAndAChoiceAtTheSameMoment(TransactionTestCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A TransactionTestCase that ran before this one has emptied every table.
+        seed_modifier_value_tables()
         AFightWithAGmStaysWithTheGm.setUpTestData()
         self.yard = AFightWithAGmStaysWithTheGm()
         self.yard.setUp()

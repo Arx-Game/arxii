@@ -13,9 +13,9 @@ loop.
 > The **#1269 distinction migration** is built (see *Originating systems* below). The
 > **act-anchor cross-link** (#1573 — a secret references the recorded act it is the truth behind:
 > legend deed / mission deed / scene) is built (see *The act anchor* below).
-> Action-anchored minting (blackmail/murder/affair/crime → Secret + Evidence), the **blackmail
-> loop** (the consent-gated raw-`Interaction` link + leverage mechanic), the PersonaDiscovery
-> subsumption, and the CG nudge are **later slices** of #1334.
+> The **blackmail → leverage loop** (#1680) and scandal-driven minting (#1464) are built.
+> Evidence clues for minted secrets, the consent-gated raw-`Interaction` link, the
+> PersonaDiscovery subsumption, and the CG nudge are **later slices** of #1334.
 
 ---
 
@@ -131,6 +131,25 @@ one. See "Rumors of likes, struggles and goals" below.
   direction (#1573): the secrets a viewer **already knows** that are the truth behind a given
   record. Gated by `SecretKnowledge`, so the backlink never leaks an unearned secret's existence.
 
+## Blackmail and leverage (#1680)
+
+`Leverage` is a standing coercive hold, `holder_sheet → subject_sheet`, `founded_on` a `Secret`.
+The `blackmail` social action (`BlackmailAction`) mints it on success (`mint_leverage`). It needs
+ammunition: a secret the blackmailer knows about the target (`BlackmailAmmoPrerequisite`). Its
+consent group is `blackmail`, under All Antagonism, open to everyone except the blacklist by
+default. The hold is spent two ways:
+
+- **`coerce`** (`CoerceAssetAction`, `assets.services.coerce_into_asset`) makes an NPC a
+  `COERCION` `NPCAsset` of a chosen kind (informant, contact, personal favor). It refuses a target
+  that answers for itself: a player character, or an NPC a staff account plays (#5439). An NPC a
+  GM or Guide plays can be coerced (#4418). A played character is pressed with blackmail instead,
+  where they answer.
+- **`reveal_leveraged_secret`** exposes the secret to the societies of the face it is about and
+  clears every `Leverage` founded on it.
+
+A criminal accusation also raises pursuit heat, through the justice side
+(`file_criminal_accusation`, see [justice.md](justice.md)).
+
 ## Staff authoring (#3266)
 
 An omniscient staff surface, kept separate from the knowledge-scoped player read
@@ -152,6 +171,9 @@ An omniscient staff surface, kept separate from the knowledge-scoped player read
   `ValidationError` surfaces as a 400, not a silent write.
 - `GET /api/secrets/authored/categories/`: the active `SecretCategory` lookup, for the authoring
   dialog's category picker.
+
+The web surface is `StaffSecretsPanel` with `AuthorSecretDialog`, mounted for staff only on the
+character sheet page.
 
 **No delete, deliberately.** A secret is story data, potentially already partially known via
 `SecretKnowledge`, gossiped, or cross-linked to an act anchor. Removing the row out from under
@@ -479,10 +501,10 @@ FK into `Secret`; `Secret` stays uniform):
   `legend_deed` / `mission_deed` (and `scene`) — one act, two tellings (public embellished deed
   vs. private true secret); earning the secret recontextualizes the legend. See *The act anchor*
   above. The FK reverses the back-reference pattern (ADR-0062).
-- **Blackmail loop (follow-up):** the act anchor's `scene` link carries a blackmailer-authored
+- **Blackmail scene link (follow-up):** the act anchor's `scene` link carries a blackmailer-authored
   summary (in `content`) for comfort/context; a **direct raw-`Interaction` link** is the next
   slice and is **gated by the blackmailee's OOC approval** (out-of-context raw RP is uncomfortable
-  and would push players to over-flag private scenes), alongside the leverage mechanic.
+  and would push players to over-flag private scenes). The leverage mechanic itself is built.
 - **Scenes:** `PersonaDiscovery` (a wired persona-link system) folds into a Secret it points at —
   reconciling its two-identity shape with the single-owner invariant is its own design slice, and
   it overlaps TehomCD's appearance/identity work (#1107).

@@ -12,7 +12,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponentAction
 from world.combat.services import _resolve_npc_action
-from world.combat.test_helpers import FightSetup, seed_damage_levels
+from world.combat.test_helpers import FightSetup
 from world.vitals.models import CharacterVitals
 
 
@@ -22,11 +22,6 @@ class DefenseCheckSourcingTests(FightSetup, TestCase):
     """
 
     fight_options = {"pc_health": 200, "opponents": 0}
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         from world.checks.models import CheckCategory, CheckType

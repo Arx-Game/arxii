@@ -135,12 +135,10 @@ class RenamedBerserkTest(TestCase):
 class LycanBattleFormProvisioningTest(TestCase):
     @classmethod
     def setUpTestData(cls):
-        from world.seeds.modifier_values import seed_pool_and_cap_lanes
         from world.species.moon_provisioning import BATTLE_FORM_STAT_SUITE
         from world.traits.factories import TraitFactory
         from world.traits.models import TraitType
 
-        seed_pool_and_cap_lanes()
         for trait_name, _value in BATTLE_FORM_STAT_SUITE:
             TraitFactory(name=trait_name, trait_type=TraitType.STAT)
 

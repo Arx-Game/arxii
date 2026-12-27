@@ -43,7 +43,6 @@ from world.fatigue.services import apply_exhaustion_damage
 from world.magic.factories import wire_audere_power_multipliers
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.models import ModifierTarget
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
@@ -67,7 +66,6 @@ class FixVariations(BossFightScenarioCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_modifier_value_tables()
         strength = StatTraitFactory(name="strength")
         for pk in (cls.unthreaded_pk, *cls.tank_pks.values()):
             sheet = ObjectDB.objects.get(pk=pk).sheet_data

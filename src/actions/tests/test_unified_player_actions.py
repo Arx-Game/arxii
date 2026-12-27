@@ -28,7 +28,6 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
-from world.seeds.modifier_values import seed_anima_cost_multipliers
 
 
 def _make_social_template(name: str) -> object:
@@ -108,24 +107,19 @@ class UnifiedPlayerActionsEndpointShapeTests(TestCase):
 class UnifiedPlayerActionsQueryBudgetTests(TestCase):
     """The endpoint stays within the documented relaxed query budget."""
 
-    # 3 techniques + 5 enhancements + anima + 2 templates → at the
-    # endpoint level the budget includes auth/permission lookups beyond
-    # the service-layer-only budget of 12 documented for
-    # get_player_actions (test_get_player_actions_enhancements.py).
+    # The set-up holds 3 techniques, 5 enhancements, anima and 2 templates. One listing makes 20
+    # reads, the session and permission lookups included, and 2 are spare.
     #
     # The listing gives each social action a check card (#5373). The cards read nothing per
     # card: the character's active conditions, the worn items' modifiers on every card's check
-    # type, the taper rules and the value table are each read once for the listing. On this
-    # test database the taper and value tables are empty, and an empty table is read again on
-    # every call, so those reads show here: 28 reads before cards, plus 3 for the value table,
-    # 1 for the item modifiers and 1 for the taper rules, with 2 spare. Tighten only with a
-    # documented justification.
-    QUERY_BUDGET = 35
+    # type and the value table are each read once for the listing. The value table is empty
+    # here, and an empty table is read again on every call. The taper rules and the check scale
+    # have their rows in every test database (#5680), so the first request keeps them in memory
+    # and the counted one does not read them. Loosen only with a documented justification.
+    QUERY_BUDGET = 22
 
     @classmethod
     def setUpTestData(cls) -> None:
-        # Production has the anima cost table; once it has a row the reads are cached.
-        seed_anima_cost_multipliers()
         cls.owner_account = AccountFactory()
         cls.owner_player_data = PlayerDataFactory(account=cls.owner_account)
 

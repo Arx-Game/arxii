@@ -260,10 +260,12 @@ def aoe_opponent_candidates(
 ) -> list[CombatOpponent]:
     """Opponents an AREA or FILTERED_GROUP technique would act on, before the reach filter.
 
-    - AREA: every non-DEFEATED opponent in the encounter (one query), minus any whose
-      effective allegiance is ALLY_OF_CASTER (a summon or charmed NPC; Decision 4, #4091).
+    - AREA: every non-DEFEATED opponent in the encounter (one query), minus the caster's own
+      body (a duel, or a cast at her, makes it an opponent) and any whose effective
+      allegiance is ALLY_OF_CASTER (a summon or charmed NPC; Decision 4, #4091).
     - FILTERED_GROUP: the opponents stored in ``CombatRoundActionTarget``, falling back
-      to the single ``focused_opponent_target`` when no join rows exist.
+      to the single ``focused_opponent_target`` when no join rows exist, minus the caster's
+      own body.
 
     Both then run through the silent target_prerequisites filter (#1793). Any other
     target type returns an empty list.
@@ -275,6 +277,7 @@ def aoe_opponent_candidates(
         opponents = list(
             CombatOpponent.objects.filter(encounter=participant.encounter)
             .exclude(status=OpponentStatus.DEFEATED)
+            .exclude(objectdb=caster_od)
             .order_by("pk")
         )
         allegiances = effective_allegiances(opponents)
@@ -283,6 +286,7 @@ def aoe_opponent_candidates(
     if technique.target_type == ActionTargetType.FILTERED_GROUP:
         join_opponents = list(
             CombatRoundActionTarget.objects.filter(action=action, opponent__isnull=False)
+            .exclude(opponent__objectdb=caster_od)
             .select_related("opponent")
             .order_by("pk")
         )

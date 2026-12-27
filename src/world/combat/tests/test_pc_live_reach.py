@@ -20,7 +20,7 @@ from world.combat.constants import ActionCategory
 from world.combat.factories import CombatOpponentFactory
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import declare_action, resolve_round
-from world.combat.test_helpers import FightSetup, seed_damage_levels
+from world.combat.test_helpers import FightSetup
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
 from world.magic.constants import TechniqueReach
@@ -48,11 +48,6 @@ class PcLiveReachTests(FightSetup, TestCase):
     Uses setUp: factories create Evennia objects, which setUpTestData cannot deepcopy."""
 
     fight_options = {"opponents": 0, "pc_anima": 20}
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

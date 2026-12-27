@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from evennia.utils.utils import iter_to_str
@@ -177,10 +178,9 @@ class CharacterState(BaseState):
         visible = visible_worn_items_for(self.obj, observer=observer)
         if not visible:
             return ""
-        names = iter_to_str(
-            [v.item_instance.display_name for v in visible],
-            endsep=", and",
-        )
+        # A robe covers the torso and both arms: one row for each, one item to name.
+        worn = {v.item_instance.pk: v.item_instance.display_name for v in visible}
+        names = iter_to_str(list(worn.values()), endsep=", and")
         return f"|wWearing:|n {names}."
 
     def marking_lines(
@@ -472,10 +472,17 @@ class CharacterState(BaseState):
         body to describe: it reads as its name, description and the sections that need no
         sheet, and a glance reads its name alone.
         """
+        from world.combat.services.encounter.participant import (  # noqa: PLC0415
+            FALLEN_MARK,
+            fallen_opponents,
+        )
+
+        mark = FALLEN_MARK if fallen_opponents([self.obj]) else ""
         parts = self.appearance_parts(kwargs.get("looker"), mode=mode)
         if parts is not None:
+            parts = replace(parts, name=f"{parts.name}{mark}")
             return self.format_appearance(format_character_look(parts), **kwargs)
-        sections = [self.get_display_name(**kwargs)]
+        sections = [f"{self.get_display_name(**kwargs)}{mark}"]
         if mode != GLANCE_MODE:
             sections += [
                 self.get_display_desc(mode=mode, **kwargs),

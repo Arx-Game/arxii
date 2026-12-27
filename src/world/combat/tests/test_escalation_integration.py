@@ -49,7 +49,6 @@ from world.relationships.factories import (
     RelationshipTypeFactory,
 )
 from world.scenes.constants import RoundStatus
-from world.seeds.modifier_values import seed_anima_cost_multipliers
 from world.vitals.models import CharacterVitals
 
 
@@ -88,7 +87,6 @@ class BuildToClimaxTests(TestCase):
     """
 
     def setUp(self) -> None:
-        seed_anima_cost_multipliers()
         self.gate = build_audere_gate_fixture(tier_suffix="climax")
         self._seed_soulfray_severity_thresholds()
         SoulfrayConfigFactory()

@@ -1279,8 +1279,8 @@ The underlying check infrastructure (`perform_check()` in `world/checks`,
 - `display_order` (PositiveIntegerField)
 - (a `depends_on` FK to self was authored here for stage-gating one Challenge behind another,
   but never had a runtime reader; removed in #3568/ADR-0265 - multi-stage sequencing is
-  authored on the missions scenario graph instead, see `docs/systems/INDEX.md`'s "CONTEST
-  option and track nodes" entry)
+  authored on the missions scenario graph instead, see `docs/systems/missions.md`'s "Option
+  kinds" section)
 
 **`SituationInstance`** — a Situation placed in the world:
 - `template` FK to `SituationTemplate`

@@ -41,10 +41,7 @@ from world.scenes.action_services import create_action_request
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.seeds.consent import seed_social_consent_categories
 from world.seeds.modifier_values import (
-    seed_check_level_baselines,
     seed_check_scale_config,
-    seed_level_seam_tables,
-    seed_level_tiers,
 )
 from world.seeds.social_actions import ensure_social_action_templates
 
@@ -172,11 +169,7 @@ class AStaffHeldNpcAnswersForItself(JourneyCase):
         Galleron and Tam are built alike. The staff member accepts with no difficulty and no
         resist effort, so Hobb's Flirt meets the difficulty it meets against Tam.
         """
-        # A level opposes with nothing until its baseline rows exist, as on a seeded game.
-        seed_level_seam_tables()
         seed_check_scale_config()
-        seed_check_level_baselines()
-        seed_level_tiers()
         self.telnet(self.hobb, "flirt Tam")
         self.telnet(self.hobb, "flirt Galleron")
         self.telnet(self.galleron, "accept")

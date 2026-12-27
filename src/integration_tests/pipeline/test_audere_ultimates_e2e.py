@@ -83,7 +83,6 @@ from world.combat.services import (
     complete_encounter,
     resolve_round,
 )
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
 )
@@ -276,11 +275,6 @@ class _AudereCombatFixture(ApiClientMixin, APITestCase):
 class AudereUltimateJourneyTests(_AudereCombatFixture):
     """Reach Audere, choose an undiscovered ultimate, cast it; next time it is known."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         self.ultimate = UltimateTechniqueFactory(
@@ -455,11 +449,6 @@ class _LethalAudereFixture(_AudereCombatFixture):
 class DeferredDeathJourneyTests(_LethalAudereFixture):
     """A certain Soulfray death under Audere waits for the lethal encounter's end."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_lethal_soulfray_in_audere_waits_for_encounter_end(self) -> None:
         self.assertTrue(self.encounter.is_lethal)
 
@@ -510,11 +499,6 @@ class DeferredDeathJourneyTests(_LethalAudereFixture):
 class BoundBeingTurnsBattleTests(_LethalAudereFixture):
     """The #4076 replay: Audere, a patron's ultimate, the being arrives and fights, the
     martyr dies at the end, and the scene's GM is prompted for each moment."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     tier_suffix = "ult_e2e_being"
 

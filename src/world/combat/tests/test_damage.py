@@ -29,7 +29,7 @@ from world.combat.services import (
     apply_damage_to_participant,
     resolve_round,
 )
-from world.combat.test_helpers import FightSetup, seed_damage_levels
+from world.combat.test_helpers import FightSetup
 from world.conditions.factories import (
     UnconsciousConditionFactory,
 )
@@ -167,7 +167,6 @@ class KnockoutDeathProcessingTest(FightSetup, TestCase):
     def setUpTestData(cls) -> None:
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
-        seed_damage_levels()
 
     def _setup_encounter(
         self,
@@ -373,7 +372,6 @@ class NpcActionInteractionLazyCreationTests(FightSetup, SeededLevelLadderMixin, 
         super().setUpTestData()
         cls.effect_attack = EffectTypeFactory(name="LazyNPCAttack", base_power=20)
         cls.gift = GiftFactory()
-        seed_damage_levels()
 
     def _seed_knockout_pool(self):
         """Seed a knockout pool with an Unconscious-applying consequence.

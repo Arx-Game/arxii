@@ -252,7 +252,11 @@ class StartRoomFeatureProjectAction(Action):
             RoomFeatureInstance,
             RoomFeatureProgressionDetails,
         )
-        from world.room_features.services import can_modify_room_features  # noqa: PLC0415
+        from world.room_features.services import (  # noqa: PLC0415
+            building_rules_refusal,
+            can_modify_room_features,
+            feature_slot_refusal,
+        )
 
         room_profile = kwargs["room_profile"]
         feature_kind = kwargs["feature_kind"]
@@ -267,6 +271,14 @@ class StartRoomFeatureProjectAction(Action):
 
         existing = RoomFeatureInstance.objects.filter(room_profile=room_profile).active().first()
         rejection = self._reject_install_or_upgrade(existing, feature_kind, target_level)
+        if rejection is None and existing is None:
+            # An install, not an upgrade: is the room free, and may this kind stand here.
+            taken = feature_slot_refusal(room_profile)
+            rejection = (
+                taken.user_message
+                if taken is not None
+                else building_rules_refusal(room_profile, feature_kind)
+            )
         if rejection is not None:
             return ActionResult(success=False, message=rejection)
 

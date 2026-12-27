@@ -26,7 +26,6 @@ from django.utils import timezone
 
 from evennia_extensions.models import RoomProfile
 from integration_tests.harness import JourneyCase
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.distinctions.models import CharacterDistinction
 from world.distinctions.services import grant_distinction
@@ -95,7 +94,6 @@ class _UnderTheSky(JourneyCase):
 class TheSunFindsHerWhereSheStands(_UnderTheSky):
     def setUp(self) -> None:
         super().setUp()
-        seed_damage_levels()
         self.exposure = ensure_sunlight_exposure_content()
         self.bane, self.allergy = ensure_sunlight_distinctions()
         self.sabine = self.make_player("Sabine", room=self.field)

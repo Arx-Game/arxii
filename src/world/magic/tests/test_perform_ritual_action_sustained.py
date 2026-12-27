@@ -40,7 +40,6 @@ from world.magic.factories import (
 )
 from world.magic.models import PendingRitualEffect
 from world.scenes.constants import RoundStatus
-from world.seeds.modifier_values import seed_level_seam_tables
 from world.vitals.models import CharacterVitals
 
 
@@ -58,7 +57,6 @@ class PerformRitualActionSustainedDeferralTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_level_seam_tables()  # the pool reads the barrier-pool lane (#5424)
         # Concentration is authored ONLY in the lore repo (see
         # test_sustained_declaration.py) — built here with factories since
         # the fire-path test rolls it via roll_sustained_absorption_budget.
@@ -143,7 +141,6 @@ class PerformRitualActionSustainedComponentsSpentTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_level_seam_tables()  # the pool reads the barrier-pool lane (#5424)
         cls.concentration_category = CheckCategoryFactory(
             name="perform-ritual-sustained-spent-composure-checks"
         )

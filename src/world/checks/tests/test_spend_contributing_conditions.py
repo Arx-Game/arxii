@@ -26,7 +26,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponentAction
 from world.combat.services import resolve_npc_attack
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import (
     ConditionInteractionOutcome,
     ConditionInteractionTrigger,
@@ -58,11 +57,6 @@ _EMIT = "world.conditions.services.emit_event"
 
 
 class SpendContributingConditionsTests(TestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         CheckSystemSetupFactory.create()
         self.sheet = CharacterSheetFactory()

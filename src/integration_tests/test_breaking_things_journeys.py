@@ -35,7 +35,6 @@ from world.combat.services.thing_damage import (
     thing_pool,
     thing_toughness_level,
 )
-from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon
 from world.conditions.factories import (
     ConditionResistanceModifierFactory,
@@ -160,7 +159,6 @@ class StrikingAThing(JourneyCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         seed_check_resolution_tables()  # the outcome tiers a blow with no roll lands as
-        seed_damage_levels()
         strength = StatTraitFactory(name="strength")
         for attack in ("Unarmed Attack", "Melee Attack"):
             CheckTypeTraitFactory(
@@ -271,7 +269,6 @@ class AnOpponentWeakToAreaStrikes(JourneyCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_damage_levels()
         profile = ResistanceProfile.objects.create(name="Thin hide", area_extra_levels=-1)
         template = CreatureTemplateFactory(resistance_profile=profile)
         encounter = CombatEncounterFactory()

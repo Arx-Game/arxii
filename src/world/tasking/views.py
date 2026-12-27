@@ -275,6 +275,7 @@ class OrgTaskViewSet(
 
         from world.societies.models import OrganizationMembership  # noqa: PLC0415
         from world.societies.office_services import overseen_org_ids  # noqa: PLC0415
+        from world.tasking.services import tasks_on_board  # noqa: PLC0415
 
         member_org_ids = OrganizationMembership.objects.filter(
             persona=persona,
@@ -287,7 +288,12 @@ class OrgTaskViewSet(
         # No Prefetch onto SharedMemoryModel parents (identity-map instances are
         # shared across requests); the list path hands the serializer a
         # fulfillment map via context instead.
-        return OrgTask.objects.filter(visible).select_related("template", "issued_by")
+        tasks = OrgTask.objects.filter(visible).select_related("template", "issued_by")
+        # Only the board's reads leave a task out: ``accept`` and ``assign`` answer a
+        # refused member in words.
+        if self.action in ("list", "retrieve"):
+            return tasks_on_board(tasks, persona)
+        return tasks
 
     def list(self, request: Request, *args, **kwargs) -> Response:
         from world.tasking.models import TaskFulfillment  # noqa: PLC0415

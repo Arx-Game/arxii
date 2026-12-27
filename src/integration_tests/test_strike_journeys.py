@@ -35,7 +35,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent, CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon
 from world.covenants.constants import CovenantType
 from world.covenants.factories import CovenantFactory, CovenantRoleFactory, engage_vow_with_thread
@@ -170,11 +169,6 @@ class _StrikeField(JourneyCase):
 
 
 class StrikeWithAWeapon(_StrikeField):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_a_landed_strike_rolls_to_hit_then_for_damage(self) -> None:
         sword = self.equip_sword()
 
@@ -367,11 +361,6 @@ class StrikeWithAWeapon(_StrikeField):
 
 
 class StrikeBareHanded(_StrikeField):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_bare_hands_hit_for_the_bare_hands_damage(self) -> None:
         damage, rolled = self.strike_and_resolve("Success", "Success")
 
@@ -412,11 +401,6 @@ class StrikeBareHanded(_StrikeField):
 
 
 class MissesBuildIntensity(_StrikeField):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_a_miss_raises_intensity_and_it_adds_to_the_next_hit_roll(self) -> None:
         sword = self.equip_sword()
         self.assertEqual(self.intensity(), 0)
@@ -465,11 +449,6 @@ class MissesBuildIntensity(_StrikeField):
 
 
 class StrikeThroughTelnet(_StrikeField):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_strike_with_a_named_weapon(self) -> None:
         sword = self.equip_sword()
 
@@ -548,11 +527,6 @@ class StrikeThroughTelnet(_StrikeField):
 
 
 class StrikeRecordsWhatWasRolled(_StrikeField):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_a_renamed_weapon_does_not_rewrite_the_damage_row(self) -> None:
         sword = self.equip_sword()
         shown = sword.display_name
@@ -591,11 +565,6 @@ class StrikeRecordsWhatWasRolled(_StrikeField):
 
 
 class StrikeWithUnarmedGear(_StrikeField):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_equipped_wraps_are_offered_and_their_damage_is_used(self) -> None:
         wraps = self.equip_leveled(GearArchetype.UNARMED)
 

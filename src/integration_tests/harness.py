@@ -57,7 +57,6 @@ from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
-from world.seeds.modifier_values import seed_anima_cost_multipliers
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -277,14 +276,6 @@ class JourneyCase(ApiClientMixin, TestCase):
 
     The REST seam, ``api_as(character)`` and ``api(account)``, comes from ``ApiClientMixin``.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        # A cast's anima cost is its base times the multiplier at the gap of intensity over
-        # control (#5424), so every journey plays under the game's seeded table. Seeded once
-        # for the class; a subclass that defines its own ``setUpTestData`` calls ``super()``.
-        seed_anima_cost_multipliers()
 
     def setUp(self) -> None:
         super().setUp()

@@ -49,6 +49,7 @@ import { ScenarioCard } from '../components/ScenarioCard';
 import { LinkedStoriesPanel } from '@/crossover/components/LinkedStoriesPanel';
 import {
   GMAdjudicationPanel,
+  ENDED_SCENE_GM_TOOL_TABS,
   GM_TOOL_TABS,
   NON_COMBAT_GM_TOOL_TABS,
 } from '../components/GMAdjudicationPanel';
@@ -271,7 +272,7 @@ export function SceneDetailPage() {
   // The cast panel lends NPCs and lists Guides: for staff and GMs only. A player who
   // co-owns the scene because they were in the room when it started does not get it.
   const account = useAccount();
-  const showCastPanel = showStoryRail && Boolean(account?.is_staff || account?.is_gm);
+  const showCastPanel = isActive && showStoryRail && Boolean(account?.is_staff || account?.is_gm);
 
   // Scroll the rail into view the moment an encounter first appears
   // (none -> active transition) so a player mid-pose notices combat starting.
@@ -376,6 +377,12 @@ export function SceneDetailPage() {
     isInSceneRoom && isConnected ? (liveRoom.viewer_place_id ?? null) : listedPlaceId;
   const isAtPlace = currentPlaceId !== null;
 
+  let gmToolTabs = hasActiveEncounter ? NON_COMBAT_GM_TOOL_TABS : GM_TOOL_TABS;
+  if (!isActive) {
+    // An award needs a running scene unless staff make it, so only they are offered it here.
+    gmToolTabs = ENDED_SCENE_GM_TOOL_TABS.filter((tab) => tab !== 'award' || account?.is_staff);
+  }
+
   // The foldable part of the header (#3557): rendered inline when idle, inside
   // the "Scene tools" accordion during an encounter. Same order as before.
   // Folding remounts the subtree, so a local draft in SelfCheckPanel or
@@ -384,17 +391,18 @@ export function SceneDetailPage() {
   const sceneTools = (
     <>
       {scene && <SceneLinesAndVeilsCard sceneId={id} />}
-      {placesRoomId && <PlaceBar sceneId={placesRoomId} />}
-      {placesRoomId && <TavernGameWidget roomId={placesRoomId} />}
-      {placesRoomId && <SpeakerQueueBar roomId={placesRoomId} />}
+      {/* A finished scene is read here, not played: no seats, no line of speakers, no fight. */}
+      {isActive && placesRoomId && <PlaceBar sceneId={placesRoomId} />}
+      {isActive && placesRoomId && <TavernGameWidget roomId={placesRoomId} />}
+      {isActive && placesRoomId && <SpeakerQueueBar roomId={placesRoomId} />}
       {/* One map during a fight: the rail's CombatTacticalMap draws the room
           with bystanders, so the header map unmounts (Set the Stage rides on
           it and is unavailable mid-fight by design; it returns with the map). */}
-      {!hasActiveEncounter && !showCombatRail && <SceneTacticalMap sceneId={id} />}
+      {isActive && !hasActiveEncounter && !showCombatRail && <SceneTacticalMap sceneId={id} />}
       <HighlightReel sceneId={id} canGm={scene?.viewer_can_gm} />
       {/* GM "Start Encounter" affordance (#3067), only while no encounter is
           active; the active-encounter controls live in the rail's GM tab. */}
-      {!encounterLoading && !hasActiveEncounter && (
+      {isActive && !encounterLoading && !hasActiveEncounter && (
         <GMEncounterControls
           sceneId={sceneIdNum}
           encounter={null}
@@ -428,10 +436,7 @@ export function SceneDetailPage() {
       )}
       {scene?.viewer_can_gm && (
         <div className="mt-2">
-          <GMAdjudicationPanel
-            scene={scene}
-            tabs={hasActiveEncounter ? NON_COMBAT_GM_TOOL_TABS : GM_TOOL_TABS}
-          />
+          <GMAdjudicationPanel scene={scene} tabs={gmToolTabs} />
         </div>
       )}
     </>

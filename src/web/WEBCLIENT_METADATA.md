@@ -1,6 +1,6 @@
 # Websocket Metadata Submission for Visual Novel UI
 
-> **Status:** Basic OOB messaging is now in place and tasks can send command descriptors and room context. The remaining notes capture exploratory work and may be partially stale. See [docs/frontend/game_client_plan.md](../docs/frontend/game_client_plan.md) for current goals.
+> **Status:** Basic OOB messaging is now in place and tasks can send command descriptors and room context. The remaining notes capture exploratory work and may be partially stale. See [docs/frontend/game_client_plan.md](../../docs/frontend/game_client_plan.md) for current goals.
 
 ## Overview
 

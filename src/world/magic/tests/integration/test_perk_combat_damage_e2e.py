@@ -17,7 +17,6 @@ from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory
 from world.combat.services import resolve_combat_technique
-from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_combat_magic_integration import _setup_pc_attacking_mook
 from world.magic.constants import TargetKind
 from world.magic.factories import (
@@ -35,10 +34,6 @@ from world.scenes.models import Interaction
 
 class PerkCombatDamageE2ETests(TestCase):
     """Differential: a technique with a held perk deals strictly more combat damage (#1728)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
 
     def _resolve_total_damage(self, *, hold_perk: bool) -> int:
         """Build a fresh combat-cast fixture and return total opponent damage dealt.
@@ -106,10 +101,6 @@ class PerkCombatDamageE2ETests(TestCase):
 
 class PerkCombatNarrationE2ETests(TestCase):
     """The combat OUTCOME narration carries no perk text (#5403)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
 
     def test_held_perk_adds_no_text_to_combat_narration(self) -> None:
         """A cast with a held perk has a combat OUTCOME broadcast without its sight text."""

@@ -30,7 +30,7 @@ class CmdNetwork(ArxCommand):
 
     Bare `network` shows your board. When you send an agent, you roll your handling check at
     once. The agent rolls when the deadline comes. To collect the result, you go to your agent
-    in person.
+    in person. Some tasks have requirements for who may issue them and who may take them.
     """
 
     key = "network"

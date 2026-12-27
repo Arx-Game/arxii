@@ -194,8 +194,7 @@ defenses:
   (`DefenseProgressionDetails`) via `StartDefenseInstallationAction` /
   `FundRoomWardAction`; surfaced on both the web (`DefenseInstallViewSet`) and telnet
   (`CmdDefense`, `defense install/upgrade/fund`).
-- See "Room Features" → "Installable exit/room defenses" in `docs/systems/INDEX.md`
-  for the full model/dispatch writeup.
+- See "Bars, wards and alarms" in `docs/systems/room-features.md`.
 - **Not built here (remaining #1515 scope):** windows-as-egress, and any
   ownership-role-gated *installation rights* beyond the existing owner/tenant Project
   gate (see "Ownership design notes" below).
@@ -242,7 +241,7 @@ defenses:
   `docs/roadmap/gm-system.md`), #2451 (discovery/portal authoring, since built —
   see `docs/roadmap/tooling.md`), #2452 (player room-building constraints,
   resolved — see docs/roadmap/tooling.md).
-- **Details:** see `docs/systems/INDEX.md`'s "Areas" entry,
+- **Details:** see `docs/systems/areas.md`'s "Staff world-builder" section,
   `docs/systems/content-authoring.md`, `docs/adr/0140-grid-content-exports-as-graph-aware-area-bundles.md`.
 
 ## Built (2026-08-15, #2989 — servant daily-life behaviors)

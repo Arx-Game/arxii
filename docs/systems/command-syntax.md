@@ -66,6 +66,13 @@ A **shape** (`src/actions/inputs/shapes.py`) is the one rule for what a `Target`
 - `web_suffixes` lists the id suffixes the web may send, one per kind of thing the shape
   covers (`id`, `persona_id`, `game_object_id`).
 
+A shape that cannot be read for the actor at this moment says why (`closed_to`), and
+`bind_inputs` refuses with that line before looking anything up, so a closed moment never reads
+as a name not found. An optional input with no default that was left out is not asked, so
+`rally` outside a fight still works. The fight's ally and foe shapes use it: with no round
+taking declarations the line is the maneuvers' own (`not_in_round_message`). `AnyFighter`
+(`taunt`, `use ... on`) says it only to somebody in a fight.
+
 Shared shapes:
 
 - `Here`: the actor's own room.

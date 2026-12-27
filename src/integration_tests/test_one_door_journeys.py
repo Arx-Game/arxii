@@ -25,7 +25,6 @@ from world.buildings.factories import BuildingFactory, BuildingListingFactory
 from world.buildings.models import BuildingPolish, PolishCategory, RoomPolish
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome, seed_doubling_ladder
-from world.combat.test_helpers import seed_damage_levels
 from world.currency.services import get_or_create_purse
 from world.locations.constants import LocationRole
 from world.locations.factories import LocationTenancyFactory
@@ -122,7 +121,6 @@ class OneDoorCase(JourneyCase):
     def seed_a_blow(self, character) -> None:
         """The rows a blow at a door needs: a strike check, an arm and the durability."""
         seed_check_resolution_tables()
-        seed_damage_levels()
         strength = StatTraitFactory(name="strength")
         CheckTypeTraitFactory(
             check_type=CheckTypeFactory(name="Unarmed Attack"), trait=strength, weight=1

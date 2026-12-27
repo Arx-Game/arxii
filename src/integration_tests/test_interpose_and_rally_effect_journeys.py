@@ -45,7 +45,6 @@ from world.combat.factories import (
 from world.combat.interpose_content import ensure_interpose_content
 from world.combat.services import resolve_round
 from world.combat.services.damage_level import npc_blow_damage
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionCapabilityEffectFactory, ConditionTemplateFactory
 from world.conditions.models import CapabilityType
 from world.conditions.services import apply_condition
@@ -58,7 +57,6 @@ from world.mechanics.maneuver_effects import ensure_maneuver_effects, get_maneuv
 from world.mechanics.models import ModifierCategory
 from world.scenes.constants import RoundStatus
 from world.seeds.combat_checks import seed_combat_check_content
-from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.traits.models import (
     CharacterTraitValue,
@@ -117,11 +115,6 @@ def _no_offense(*_args: object, **_kwargs: object) -> CheckResult:
 class InterposeReadsTheCatalog(JourneyCase):
     """Mara steps into the brute's swing at Hobb, and her block is a partial."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         seed_combat_check_content()
         ensure_interpose_content()
@@ -177,7 +170,6 @@ class InterposeReadsTheCatalog(JourneyCase):
         # Mara can interpose through telekinesis, a seeded Interpose capability, and is built
         # for Reflexes.
         telekinetic = ConditionTemplateFactory(name="Telekinetic Reach")
-        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(
             condition=telekinetic,
             capability=CapabilityType.objects.get(name="telekinesis"),

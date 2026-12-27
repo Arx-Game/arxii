@@ -619,10 +619,10 @@ def vow_situational_power_term(ctx: PowerTermContext) -> int:
     up now would be speculative; a future clash target concept can extend
     this the same way the round path was extended here.
 
-    ATTRIBUTABILITY (ruling 1): this provider's ledger TERM-stage label is the
-    static ``_power_term_label``-derived string ("vow situational power"),
+    ATTRIBUTABILITY (ruling 1): this provider's ledger TERM-stage label is its
+    ``VOW_TERM_NAMES`` entry, which names the engaged vow and not the perk,
     the SAME limitation every other multi-source provider in this file has
-    (the TERM loop in ``_derive_power`` calls ``_power_term_label(provider)``
+    (the TERM loop in ``_derive_power`` calls ``power_term_name``
     once per provider function, not per return value — there is no channel
     for a provider to report which of its several internal contributions
     produced the total). The per-perk NAME the player sees comes from the
@@ -1114,3 +1114,46 @@ PROVIDERS_COUNTED_IN_LEVELS: frozenset[PowerTermProvider] = frozenset(
 
 def get_power_term_providers() -> list[PowerTermProvider]:
     return list(_PROVIDERS)
+
+
+#: The name a player reads for each term.
+POWER_TERM_NAMES: dict[PowerTermProvider, str] = {
+    level_power_term: "level power",
+    aura_power_term: "aura power",
+    thread_power_term: "thread power",
+    touchstone_power_term: "touchstone power",
+    enhancement_overlap_term: "matching technique",
+    covenant_role_blend_power_term: "vow power",
+    covenant_role_specialty_power_term: "vow specialty",
+    vow_situational_power_term: "vow perks",
+    price_power_term: "price power",
+    kindled_cast_power_term: "kindled cast power",
+}
+
+#: The vow terms' names once a vow is engaged. A perk may come from a covenant mate, so the
+#: perk line says which vow is engaged and not whose perk it is.
+VOW_TERM_NAMES: dict[PowerTermProvider, str] = {
+    covenant_role_blend_power_term: "{vow} vow power",
+    covenant_role_specialty_power_term: "{vow} vow specialty",
+    vow_situational_power_term: "vow perks with {vow} engaged",
+}
+
+
+def power_term_name(provider: PowerTermProvider, sheet: CharacterSheet | None = None) -> str:
+    """The written name of ``provider``'s line on a cast's power, cut to what the row holds."""
+    from world.scenes.models import InteractionPowerLedgerEntry  # noqa: PLC0415
+
+    if provider not in VOW_TERM_NAMES or sheet is None:
+        return POWER_TERM_NAMES[provider]
+    if not hasattr(sheet.character, "covenant_roles"):
+        return POWER_TERM_NAMES[provider]
+    vows = sheet.character.covenant_roles
+    roles = (
+        vows.currently_engaged_primary_roles()
+        if provider is covenant_role_blend_power_term
+        else vows.currently_engaged_roles()
+    )
+    if not roles:
+        return POWER_TERM_NAMES[provider]
+    name = VOW_TERM_NAMES[provider].format(vow=" and ".join(role.name for role in roles))
+    return name[: InteractionPowerLedgerEntry._meta.get_field("source_label").max_length]  # noqa: SLF001

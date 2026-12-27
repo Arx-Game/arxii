@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.text import capfirst
 
 from world.combat.beat_wiring import activate_stakes_for_scene
 from world.combat.cast_seed import _opponent_kwargs_from_sheet
@@ -51,7 +52,7 @@ if TYPE_CHECKING:
 
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import DuelChallenge, ThreatPool
-    from world.scenes.models import Scene
+    from world.scenes.models import Persona, Scene
 
 
 _PVP_PARTICIPANT_COUNT = 2  # two PC participants = PvP
@@ -482,6 +483,32 @@ def yield_duel(participant: CombatParticipant) -> CombatEncounter:
 # ---------------------------------------------------------------------------
 
 
+def duellist_name(
+    viewer: ObjectDB,  # noqa: OBJECTDB_PARAM - the character who reads the name
+    sheet: CharacterSheet,
+    face: Persona | None,
+) -> str:
+    """The face a challenge was made with, as ``viewer`` sees it (#5403).
+
+    A row with no stored face reads the face worn now.
+    """
+    if face is None:
+        return sheet.character.get_display_name(viewer)
+    from world.scenes.persona_display import resolve_display_for_viewer  # noqa: PLC0415
+
+    name, _ = resolve_display_for_viewer(face, viewer_sheet=viewer.character_sheet)
+    return name
+
+
+def _tell_challenger(challenge: DuelChallenge) -> None:
+    """Tell the challenger's telnet client that the duel was accepted. A browser shows it."""
+    from world.scenes.interaction_services import send_text_to_non_web  # noqa: PLC0415
+
+    challenger = challenge.challenger_sheet.character
+    name = duellist_name(challenger, challenge.challenged_sheet, challenge.challenged_persona)
+    send_text_to_non_web(challenger, f"{capfirst(name)} accepts your duel challenge.")
+
+
 @transaction.atomic
 def accept_challenge(challenge: DuelChallenge) -> CombatEncounter:
     """Accept a PENDING duel challenge.
@@ -520,6 +547,8 @@ def accept_challenge(challenge: DuelChallenge) -> CombatEncounter:
             tier=challenge.opponent_tier,
         )
     else:
+        # Before the duel opens, so this line comes ahead of the fight's first one.
+        transaction.on_commit(lambda: _tell_challenger(challenge))
         encounter = create_pvp_duel(
             challenge.challenger_sheet,
             challenge.challenged_sheet,

@@ -664,7 +664,7 @@ stays a separate, still-unbuilt question. Backend substrate
 (`world.areas.grid_services`) and frontend canvas primitives (`map-canvas/`) were
 both extracted from the pre-existing building Room Builder (#670) so all three
 canvas consumers (buildings, battles, this one) share one implementation — see
-`docs/systems/INDEX.md`'s "Areas" section for the full surface and
+`docs/systems/areas.md`'s "Staff world-builder" section for the surface and
 `src/world/areas/tests/test_world_builder_journey.py` for the create-area →
 dig → link → place → promote → export journey proving the canvas actually feeds
 slice 1's `export_grid_bundles()` pipeline. Not built this slice: an `edit_area`

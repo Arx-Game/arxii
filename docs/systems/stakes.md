@@ -445,12 +445,11 @@ on, not by a GM picking among the stake's branches after the fact.
   `beats._fire_pool_with_context`), then applies the writer payloads.
   **Deliberate asymmetry:** the machine path is tier-filtered (a branch pool
   with no consequence at the completion's tier fires nothing — the
-  `StakeOutcome` is still recorded), while the GM-pick and withdrawal paths
-  apply deterministically (there is no graded tier to filter on).
+  `StakeOutcome` is still recorded), while the withdrawal path
+  applies deterministically (there is no graded tier to filter on).
 - A missing branch still writes a `StakeOutcome` with `resolution=None` (an
   unready contract that ran anyway is auditable, not invisible).
-- Idempotent: stakes that already carry a `StakeOutcome` (e.g. an earlier GM
-  pick) are skipped. Participant resolution happens inside the resolver,
+- Idempotent: stakes that already carry a `StakeOutcome` are skipped. Participant resolution happens inside the resolver,
   after the no-stakes early return - an unstaked completion never pays its
   cost.
 - The aggregate-crossing tail (`_finalize_aggregate_crossing`) resolves stakes
@@ -689,7 +688,7 @@ Pillar 9 (what is wagered is visible; branch contents stay hidden) and pillar
 
 `stakes_summary_for_beat(beat)` (`world.stories.serializers`) builds the one
 player-visible payload — `{declared_risk, effective_risk, is_ready, stakes:
-[{id, player_summary, severity, severity_label}]}` — via
+[{id, player_summary, severity, severity_label, reward_kinds}]}` — via
 `StakesSummarySerializer`/`StakeSummarySerializer`. `StakeResolution` branch
 contents (pools, escalations, narrative) are deliberately never fields here.
 Exposed at:
@@ -742,8 +741,8 @@ declare a subject (`StoryProtectedSubject`, same typed-subject-FK shape as `Stak
 load-bearing, blocking every *other* story's actors from appearing-with/harming/removing it
 absent an active `CustodyClearance` at sufficient scope (APPEAR < HARM < REMOVE).
 `check_subject_custody(subject_identity, scope, actor_account, acting_story) -> CustodyVerdict`
-is the single seam every enforcement point funnels through (death guard, `StakeSerializer`
-staking validation, `StakeResolution` writer fire-time recheck, `add_opponent` spawning) —
+is the seam the account-based enforcement points funnel through (`StakeSerializer`
+staking validation, `StakeResolution` writer fire-time recheck, `add_opponent` spawning; the death guard is character-based, see [custody.md](custody.md)) —
 reuses the same `_subject_identity` comparison the boundary seam uses, so the two never drift
 on subject-matching logic even though they answer different questions. A blocked verdict
 discloses only `custodian_gm_username` (to route a clearance request) — never the protecting
@@ -870,6 +869,7 @@ All six ViewSets live in `world.stories.views`, registered in
 | `StakeRewardLineViewSet` (PR3) | `/api/stake-reward-lines/` | `IsStakeRewardLineBeatStoryOwnerOrStaff` (delegates via `obj.resolution.stake.beat`); serializer enforces the create-path ownership walk, the open-activation lock, and resonance-required-iff-`RESONANCE` |
 | `StakeContractActivationViewSet` | `/api/stake-activations/` | Read-only; `IsStakeBeatStoryOwnerOrStaff` |
 | `BeatViewSet.stakes_summary` (#1770 PR4) | `GET /api/beats/{id}/stakes-summary/` | `CanViewBeatStakesSummary` (staff / story owner / linked-scene participant); leaks only `player_summary`/severity + risk/readiness by design |
+| `BeatViewSet.assign_mission` | `POST /api/beats/{id}/assign-mission/` | `CanAssignMissionToBeat` (Lead GM / staff): a GM drops the beat's `required_mission` on a character with no accept step; stakes arm on the player's first beat action, not at assignment ([ADR-0104](../adr/0104-gm-mission-assignment-direct-drop-engagement-armed-stakes.md)) |
 | `BeatViewSet.readiness` (#3562) | `GET /api/beats/{id}/readiness/` | `CanAssignMissionToBeat` (Lead GM / staff, object-level); GM-facing - includes the raw `problems` list |
 | `SceneViewSet.stakes_summary` (#3561) | `GET /api/scenes/{id}/stakes-summary/` | `IsAuthenticated` + `ReadOnlyOrSceneParticipant` (same participant/staff floor as `scenario`/`gm-rail`) - the scene-scoped sibling of the beat-scoped endpoint above, for a player who was never handed the running beat's id (`SceneListSerializer`/`SceneDetailSerializer` deliberately omit `running_beat`). Resolves `scene.running_beat` server-side and delegates to the same `stakes_summary_for_beat` builder; a scene with no running beat returns the same shape with null declared/effective risk and an empty `stakes` list |
 
@@ -1027,7 +1027,9 @@ issues:
 - **Scenes (#3561)** - the GM story rail (`rail_services.py`) carries the
   running beat's `stakes`/`activation` sections, gated the same as
   `internal_description`; `SceneViewSet.stakes_summary` is the scene-scoped
-  sibling of `BeatViewSet.stakes_summary` for the player opt-in moment
+  sibling of `BeatViewSet.stakes_summary` for the player opt-in moment. On the web the
+  scene header's declared-risk badge is a toggle that opens the "What is wagered" panel
+  from it (`SceneHeader.tsx`)
 - **Custody (#2001)** — `StakeSerializer.validate` and `StakeResolution` writer
   fire-time recheck both funnel through `check_subject_custody`
   (`world.stories.services.custody`) before staking/resolving a subject another

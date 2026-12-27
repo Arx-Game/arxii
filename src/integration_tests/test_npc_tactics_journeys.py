@@ -105,7 +105,6 @@ from world.combat.models import (
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
 from world.combat.services.damage_level import npc_blow_damage
-from world.combat.test_helpers import seed_damage_levels
 from world.companions.mount_content import MOUNTED_CONDITION_NAME, ensure_mount_conditions
 from world.conditions.models import ConditionTemplate
 from world.conditions.services import apply_condition
@@ -314,11 +313,6 @@ class _TheField(JourneyCase):
 class AWallSplitsAPack(_TheField):
     """Scenario 1: West - Middle - East, Hobb at West, the pack at East, a wall at Middle-East."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         self.west, self.middle, self.east = self.places("West", "Middle", "East")
@@ -389,11 +383,6 @@ class AWallSplitsAPack(_TheField):
 class AWallTooStrongWithNoWayRound(_TheField):
     """West - Middle - East and a 100-strength wall at Middle-East, the only way to Hobb."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         self.west, self.middle, self.east = self.places("West", "Middle", "East")
@@ -441,11 +430,6 @@ class TheFirstChoiceIsWalledOff(_TheField):
     Field, beside her). One enemy chips 13 or 14 a round: 39 or 42 in three rounds, short of
     100, so nobody could break it in time.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -496,11 +480,6 @@ class TheFirstChoiceIsWalledOff(_TheField):
 
 class AnArcherThatCannotBeAnswered(_TheField):
     """Scenario 5: Lane - Yard - Field - Meadow - Moor, a roofed Barn off the Yard."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -585,11 +564,6 @@ class AnArcherThatCannotBeAnswered(_TheField):
 class BringingDownAFlier(_TheField):
     """A net that knocks fliers down is a cunning ogre's answer and never a construct's."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         self.lane, self.yard, self.field, self.meadow, self.moor = self.places(
@@ -643,11 +617,6 @@ class BringingDownAFlier(_TheField):
 class ShutAwayBehindAWall(_TheField):
     """A Pen joined to the Yard only by a staff-built wall nothing can break."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         (self.yard,) = self.places("Yard")
@@ -684,11 +653,6 @@ class ShutAwayBehindAWall(_TheField):
 class AWaitingWolfMeetsACharge(_TheField):
     """Yard - Ledge - Pen. The Pen's edge has a climb on it: a rider can charge across,
     a walking wolf cannot climb out."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -731,11 +695,6 @@ class AWaitingWolfMeetsACharge(_TheField):
 
 class AStandoffAtTheScreenedGate(_TheField):
     """Scenario 7: Lane - Gate - Yard - Hall - Tower; the Gate breaks line of sight."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -787,11 +746,6 @@ class AStandoffAtTheScreenedGate(_TheField):
 
 class ABrokenBandit(_TheField):
     """Lane - Gate - Yard - Hall - Tower; a bandit at the end of its nerve."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

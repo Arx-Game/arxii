@@ -10289,10 +10289,12 @@
 - `active_siege_deck_in(room_profile: 'RoomProfile') -> 'RoomFeatureInstance | None' - The room's active Siege Deck feature, or None.`
 - `active_social_hub_in(room_profile: 'RoomProfile') -> 'RoomFeatureInstance | None' - The room's active Social Hub feature, or None (#1694).`
 - `active_training_room_in(room_profile: 'RoomProfile') -> 'RoomFeatureInstance | None' - The room's active Training Room feature, or None.`
+- `building_rules_refusal(room_profile: 'RoomProfile', feature_kind: 'RoomFeatureKind') -> 'str | None' - Why this kind may not be installed here by a player, or None when it may.`
 - `can_modify_room_features(persona: 'Persona', room: 'DefaultObject') -> 'bool' - Standing required to install or upgrade a feature in this room.`
 - `complete_defense_installation(project: 'Project', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - Handle resolution of a ROOM_DEFENSE_INSTALLATION project (#2177).`
 - `complete_room_feature_progression(project: 'Project', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - Handle resolution of a ROOM_FEATURE_PROGRESSION project.`
 - `complete_structure_repair(project: 'Project', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - Kind handler: empty the repaired thing's damage and clear its broken stamp, once.`
+- `feature_slot_refusal(room_profile: 'RoomProfile') -> 'RoomFeatureError | None' - Why no new feature can go into this room, or None when one can.`
 - `handle_bank_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - BANK strategy (#2540 Layer 4): row-only install.`
 - `handle_captains_quarters_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - CAPTAINS_QUARTERS strategy (#675): row-only install.`
 - `handle_command_center_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - COMMAND_CENTER strategy (#930): install or level the feature instance.`
@@ -10303,6 +10305,7 @@
 - `handle_town_crier_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - TOWN_CRIER strategy (#1450): install the row AND place the crier NPC.`
 - `handle_training_room_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - TRAINING_ROOM strategy (#675): row-only install/level.`
 - `handle_workshop_of_iniquity_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - WORKSHOP_OF_INIQUITY strategy (#1825): row-only install/level.`
+- `put_feature_in_room(room_profile: 'RoomProfile', feature_kind: 'RoomFeatureKind', *, level: 'int' = 1, begun_at: 'datetime | None' = None) -> 'RoomFeatureInstance' - Create the room's feature row, replacing a dissolved one that holds no history.`
 - `react_to_unauthorized_entry(actor, room) -> 'None' - React to `actor` entering `room` when an active ward/alarm is present`
 - `register_room_feature_strategy(strategy_key: 'str', handler: 'RoomFeatureStrategyHandler', *, as_default: 'bool' = False) -> 'None' - Register/override the strategy handler for ``strategy_key``.`
 - `reset_room_feature_strategies() -> 'None' - Restore the at-ready baseline registrations. Test-only escape hatch.`
@@ -12978,6 +12981,8 @@
 - `resolve_task_for_mission(instance, route=None) -> 'None' - Terminal-completion seam (#2820 phase 5) — mirrors the crisis seam.`
 - `target_label(task: 'OrgTask') -> 'str' - What a reader calls the job's target: its name, where it has one (#5709).`
 - `task_difficulty(task: 'OrgTask') -> 'int' - The target difficulty every roll on ``task`` uses (#696 gap 8).`
+- `tasks_on_board(tasks: 'QuerySet[OrgTask]', persona: 'Persona') -> 'QuerySet[OrgTask]' - ``tasks`` without the open ones ``persona`` may not take (ADR-0027).`
+- `validate_predicate_tree(rule: 'object') -> 'list[str]' - Validate a rule tree's well-formedness; return error strings (empty == valid).`
 
 
 ## world.tavern_games

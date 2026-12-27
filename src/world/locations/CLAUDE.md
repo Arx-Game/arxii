@@ -13,7 +13,7 @@ hierarchy. Carries three axis types in one cascade:
   environmental hazard (e.g. sunlight/radiant). Generic across any hazard the
   `conditions` catalog defines; adding a new one needs zero new discriminator
   code, only new rows. `hazard_is_covered` is the read-side "does this room
-  shelter me" gate; wiring specific hazard callers to it is a later slice.
+  shelter me" gate; sun exposure reads the axis through `effective_value` instead.
 
 A single read service (`effective_value`) resolves all three axes — stat,
 resonance, and damage-type. `hazard_is_covered(room, damage_type, *,
@@ -47,20 +47,19 @@ and a cooling fixture's negative HEAT modifier combine *before* the 0-floor (bui
 `effective_value` itself stays climate-free (authored cascade only) — climate is a comfort-read
 concern. See `world/weather/CLAUDE.md`.
 
-**Enclosure** gates the *weather* axes (`WEATHER_EXPOSURE_AXES` = WET, WIND) but never
-temperature: `RoomProfile.enclosure` (`evennia_extensions.constants.RoomEnclosure` —
-OPEN_AIR/ROOFED/WALLED/SEALED) sets which weather a room shelters from
-(`ENCLOSURE_SHELTERED_AXES`: a roof stops rain, walls stop wind). `felt_exposure(room, stat_key=…)`
-returns 0 for a sheltered weather axis, else the cascade value; COLD/HEAT always seep (insulation
-is fixtures/style, a later slice). `room_discomfort(room)` sums *felt* exposures (≥0).
+**Enclosure** keeps the *weather* out of a room: `RoomProfile.enclosure`
+(`evennia_extensions.constants.RoomEnclosure` — OPEN_AIR/ROOFED/WALLED/SEALED) sets which axes it
+shelters (`ENCLOSURE_SHELTERED_AXES`: a roof stops WET; walls also stop WIND and the sky's
+LIGHTING). A sheltered axis drops the climate base and the `weather:` rows, while the room's own
+rows still count indoors (#5018). COLD/HEAT always seep. `room_discomfort(room)` sums *felt*
+exposures (≥0).
 
 **Comfort level (1–10).** `comfort_points(room)` = `effective_value(room, AMENITY)` − `room_discomfort`
 — a wide pool (amenities push up, discomfort down). `comfort_level(room, *, comfort_offset=0)` maps
 it via `COMFORT_LEVEL_FLOORS` to a 1–10 level (5 = "Fine" neutral; bands are PLACEHOLDER, anchored
-to ±10k ends); `comfort_offset` is the occupant's per-character contribution (condition penalties/
-buffs — wounds, fatigue, chilled, protection magic — supplied by the consumer, e.g. the AP-regen
-hook, since the room sets the base and the character's conditions adjust it). `ap_regen_multiplier_pct(level)`
-gives the regen % adjustment. `AMENITY` (positive comfort) is how you *add* comfort toward 6–10
+to ±10k ends); `comfort_offset` is for a consumer's per-character contribution. The AP-regen hook
+(`comfort_effect.py`) writes `level − 5` as a flat modifier on the resident's AP regen, after
+shifting the level by the character's comfort lever. `AMENITY` (positive comfort) is how you *add* comfort toward 6–10
 (luxury/magic), distinct from mitigation (which only cancels discomfort, floored).
 
 **Per-character comfort readout (#1522 — `character_comfort.py`).** "How uncomfortable am *I*, and
@@ -141,7 +140,7 @@ For any `(room, axis_key)`:
    most-specific Override's value (clamped for stats only). All Modifiers ignored.
 3. **Otherwise** → sum every Modifier's `current_value()` across the
    chain for the matching axis. Stats add `STAT_DEFAULTS[stat_key]` and
-   clamp to `STAT_CLAMPS[stat_key]`; resonance starts from 0 and is not
+   clamp to the stat's `LocationStatBound` row (`stat_bounds`); resonance starts from 0 and is not
    clamped.
 
 The walk starts at the room's own area, so that area is in the set.
@@ -213,24 +212,22 @@ resonances = effective_values_for_rooms(rooms, resonances=[copperi, predari])
 ## Adding a new stat
 
 1. Add a member to `StatKey` in `constants.py`.
-2. Add entries to `STAT_DEFAULTS`, `STAT_CLAMPS`, `SUGGESTED_CHANGE_PER_DAY`.
-3. Run `echo "yes" | uv run arx manage makemigrations locations` —
-   TextChoices changes emit a Django migration that's a no-op at the DB
-   level (the `choices=` kwarg lives in Python, not the column).
-4. Run `arx manage migrate locations`.
+2. Add entries to `STAT_DEFAULTS` and `SUGGESTED_CHANGE_PER_DAY`.
+3. Give the stat a `LocationStatBound` row (admin); a stat without one raises
+   `ModifierConfigError`.
+4. Run `uv run arx manage makemigrations arxii` — TextChoices changes emit a
+   migration that's a no-op at the DB level (`choices=` lives in Python).
 
 ## Integration notes
 
 - Stats live separately from `world.mechanics` modifier targets (which
   apply to character traits, not locations). Same conceptual pattern,
   parallel implementation.
-- The cascade reads use `select_related("area")` so a single override
-  resolution stays at 2 queries (closure + override fetch). Modifier path
-  is also 2 queries (closure + modifier fetch); modifier `current_value()`
-  is in-memory math.
+- Single-room cascade reads fold the in-memory row lists (see "The rows are
+  kept in memory"); modifier `current_value()` is in-memory math.
 - Trust the SharedMemoryModel identity map. Do NOT build resolve_/batch_
   helpers around stats — repeated reads within a request reuse cached
-  instances. See the project's auto-memory note on identity-map discipline.
+  instances. See the `sharedmemory-model` skill.
 
 ## Authoring caveats
 
@@ -287,11 +284,8 @@ clock, checked on every call.
 
 - Use `ended_at` to retire an Ownership row (transfer, abandonment); do not
   delete. The audit trail is the history.
-- **Until a `transfer_ownership` helper exists**, wrap ownership transfers
-  in `transaction.atomic`: set `ended_at = now()` on the old row, save it,
-  then create the new row. The partial-unique constraint requires the
-  old row's commit to land first, and an atomic block prevents a
-  concurrent reader from seeing "no active owner."
+- Transfer ownership with `transfer_ownership` (below), which ends the old
+  row and creates the new one in one transaction.
 - For Tenancy, set `ends_at` (planned end OR moment of eviction) to
   retire a row. Keep the row.
 - The partial-unique constraint enforces only ONE active Ownership per
@@ -303,7 +297,7 @@ clock, checked on every call.
 
 ## Relationship lookups (added 2026-05-11)
 
-Four helpers answer "does this persona have owner / tenant standing at
+These helpers answer "does this persona have owner / tenant standing at
 this room?" — the canonical first consumer of the Ownership and Tenancy
 substrate. Specific permission checks (`can_decorate`, `can_evict`,
 `can_install`, etc.) live in their consuming systems where the rules
@@ -326,7 +320,7 @@ row = ownership_for(persona, room)
 if is_owner(persona, room):
     ...
 
-# QuerySet of currently-active grants that give this persona standing, any rung
+# List of currently-active grants that give this persona standing, any rung
 for tenancy in tenancies_for(persona, room):
     ...
 
@@ -378,9 +372,8 @@ cannot evict a tenant the owner installed; a system grant (`granted_by` NULL) en
 only by the owner or the holder. This is what `granted_by` is for.
 
 **The model default is GUEST**, the lowest rung -- a writer who forgets the kwarg
-fails closed. Existing rows were filled with TENANT by migration 0147
-(`preserve_default=False`), because that is what every row written before the field
-existed meant.
+fails closed. Rows written before the field existed were filled with TENANT, because
+that is what every such row meant.
 
 ### Standing rules
 
@@ -423,8 +416,7 @@ are a separate concern.
   (`Persona.cached_organization_memberships`).
 - Every later read of the same room is **0 queries**, until a write drops a list.
 
-Both are locked via `assertNumQueries` tests, and the journeys in
-`integration_tests/test_repeat_reads_location_journeys.py` show a write
+The journeys in `integration_tests/test_repeat_reads_location_journeys.py` show a write
 reaching the next read.
 
 ## Lifecycle write helpers (added 2026-05-11)
@@ -443,7 +435,8 @@ from world.locations.services import (
 transfer_ownership(area=ward, to_organization=house_stark, notes="conquest")
 
 # Single-insert new tenancy — no conflict check
-grant_tenancy(room_profile=apartment, tenant_persona=traveler, ends_at=next_week)
+grant_tenancy(kind=LocationRole.GUEST, room_profile=apartment, tenant_persona=traveler,
+              ends_at=next_week)
 
 # Single-update setting ends_at — covers eviction and voluntary departure
 end_tenancy(tenancy)
@@ -457,10 +450,9 @@ T1's commit). Concurrent *claims* of a never-owned location still race
 at the INSERT and rely on the partial-unique constraint to surface
 `IntegrityError` to the loser — rare contention in practice.
 
-**Permission gating is the caller's concern.** These helpers do not
-call `is_owner` or check authority. Consumers must gate access first
-(via `is_owner`, `OrganizationMembership.rank`, etc.) before invoking
-them.
+**Permission gating is mostly the caller's concern.** `transfer_ownership` and
+`end_tenancy` check no authority, and `grant_tenancy` checks it only when
+`granted_by` is a persona (see the access ladder above).
 
 ## Bulk read helpers (added 2026-05-12)
 
@@ -496,7 +488,7 @@ in memory. Per-room resolution happens in Python.
 - `tenancies_for_rooms`: **2 queries** (profiles + active tenancy rows)
 
 All budgets are independent of room count (one bulk SQL query per kind
-of row) and locked via `assertNumQueries` tests.
+of row).
 
 ### Why `tenancies_for_rooms` returns a list, not a QuerySet
 
@@ -542,8 +534,8 @@ Prints the count of deleted rows.
 
 ### Cron / scheduling
 
-Not wired in v1. Run manually, via `just`, or hook up a scheduled job
-later. The function is idempotent.
+The `locations.decayed_modifier_cleanup` task runs it daily (`world.game_clock.tasks`,
+`world.locations.tasks`).
 
 ## Audit history helpers (added 2026-05-12)
 
@@ -592,7 +584,7 @@ bypass mode. It:
   `user_message` — never surface `str(exc)`);
 - refuses to flip `is_public`→True while a non-public scene is live in the room
   (`_has_active_non_public_scene`, the inverse of the #1287 scene-privacy invariant);
-- writes name → `ObjectDisplayData.longname`, description → `permanent_description`,
+- writes name → `ObjectDisplayData.longname` and the object's key, description → `permanent_description`,
   listing → `RoomProfile.is_public`; idempotent, only supplied fields change.
 
 Callers: `actions.definitions.locations.RoomEditAction` (key `edit_room`), gated by
