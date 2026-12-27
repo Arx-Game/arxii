@@ -152,7 +152,7 @@ class SanctifyingARoom(JourneyCase):
 
     @tag("regression")
     def test_a_room_whose_old_library_is_gone_can_be_sanctified(self) -> None:
-        """Regression for #PR. A removed feature of another kind gives the room to the rite."""
+        """Regression for #5988. A removed feature of another kind gives the room to the rite."""
         RoomFeatureInstanceFactory(
             room_profile=self.profile,
             feature_kind=RoomFeatureKindFactory(

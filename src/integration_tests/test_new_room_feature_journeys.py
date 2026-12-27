@@ -42,7 +42,7 @@ BEGINS = "A project to raise the {} to level {} begins."
 
 @tag("regression")
 class ARoomTakesANewFeature(JourneyCase):
-    """Regression for #PR. A removed feature no longer blocks the room for good."""
+    """Regression for #5988. A removed feature no longer blocks the room for good."""
 
     def setUp(self) -> None:
         super().setUp()
