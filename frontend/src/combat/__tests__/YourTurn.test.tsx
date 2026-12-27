@@ -1428,7 +1428,7 @@ describe('YourTurn — #1001a focused target', () => {
   });
 
   // Regression for #5991.
-  it('offers a player a cast struck only as an opponent, and marks an allied companion', () => {
+  it('offers a player a cast struck as a target and as a friend, and marks an allied companion', () => {
     setupMocks();
     const encounter = makeEncounter({
       // The cast made an opponent of Tobias, and he has since joined.
@@ -1450,6 +1450,7 @@ describe('YourTurn — #1001a focused target', () => {
     expect(targets?.map((t) => [t.kind, t.id, t.allied ?? false])).toEqual([
       ['opponent', 12, false],
       ['opponent', 13, true],
+      ['ally', 6, false],
     ]);
   });
 

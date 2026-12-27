@@ -2431,7 +2431,7 @@ export function YourTurn({
   const participants: Participant[] = encounter?.participants ?? [];
 
   // All other active participants count as allies until covenant sides land (mirrors backend
-  // serializers.py note), except one with a body to strike (a duel, or a cast at them).
+  // serializers.py note), except the two of a duel.
   const coverableAllies = ownSide(participants, encounter?.opponents ?? [], myParticipantId).filter(
     (p) => p.status === 'active' && p.id !== myParticipantId
   );

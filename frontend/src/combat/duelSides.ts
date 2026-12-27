@@ -34,7 +34,7 @@ export function sideOfOpponent(opponent: Opponent): Side {
   return opponent.allegiance === 'ally' ? 'ally' : 'enemy';
 }
 
-/** A player with a body is the viewer's enemy, unless that player is the viewer. */
+/** The colour on the map: a player with a body is an enemy, unless that player is the viewer. */
 export function sideOfParticipant(
   participant: Participant,
   opponents: Opponent[],
@@ -44,13 +44,17 @@ export function sideOfParticipant(
   return opponents.some((o) => isBodyOf(o, participant)) ? 'enemy' : 'ally';
 }
 
-/** The participants on the viewer's side, the viewer included. */
+/**
+ * The participants a fighter may guard and heal, the viewer included: everybody but a duel's
+ * rival. A player a cast struck is one of them, for the friends who join to help.
+ */
 export function ownSide(
   participants: Participant[],
   opponents: Opponent[],
   viewerId: number | null
 ): Participant[] {
-  return participants.filter((p) => sideOfParticipant(p, opponents, viewerId) === 'ally');
+  const duelists = new Set(opponents.map((o) => o.mirrors_participant_id));
+  return participants.filter((p) => p.id === viewerId || !duelists.has(p.id));
 }
 
 /** The opponents a fighter may aim at: every one but their own body. */
