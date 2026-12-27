@@ -115,6 +115,9 @@ def message_location(  # noqa: PLR0913 - all keyword, optional, and each indepen
         resolved_mapping.update(mapping)
 
     excluded = resolve_broadcast_exclusions(location)
+    if echo_of is not None:
+        # The caller wrote this line, so they read it even while unconscious.
+        excluded.discard(caller.obj)
     if echo_of is None or echo_to is None:
         lines = [(echo_of, excluded)]
     else:

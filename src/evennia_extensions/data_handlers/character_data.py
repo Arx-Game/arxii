@@ -334,6 +334,10 @@ class CharacterItemDataHandler(BaseItemDataHandler):
     # Additional sheet properties that may be accessed directly
     @property
     def additional_desc(self) -> str:
-        """Character's additional description from sheet."""
-        sheet = self._get_sheet()
-        return sheet.additional_desc or ""
+        """Character's additional description from sheet, empty for one with no sheet.
+
+        ``look`` reads this for every character, so it never creates a sheet. A fight keeps
+        the body of an opponent that has one, as it keeps anybody's (``delete_ephemeral_npc``).
+        """
+        sheet = self.obj.character_sheet
+        return sheet.additional_desc or "" if sheet is not None else ""
