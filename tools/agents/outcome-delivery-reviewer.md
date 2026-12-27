@@ -160,7 +160,7 @@ different model entirely) repeats the same mistake outside the linter's reach.
     refusal).
 
 12. **An event that only a page hears, and a writer left out of their own line.** Worked
-    example (#PRNUM): a round opening sent `combat_encounter_state` and an accepted duel sent
+    example (#5998): a round opening sent `combat_encounter_state` and an accepted duel sent
     nothing, so a player on telnet was never told of either. For each new ping that tells a
     page to refetch, name the line telnet gets (`send_text_to_non_web`, on commit) or why it
     needs none. In the same report, the exclusions for a room line

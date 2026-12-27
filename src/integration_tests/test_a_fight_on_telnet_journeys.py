@@ -78,7 +78,7 @@ class AFightOnTelnet(_TheYard):
 
     @tag("regression")
     def test_each_fighter_on_telnet_reads_that_a_round_has_opened(self) -> None:
-        """Regression for #PRNUM. No line said that the fight or a round had begun."""
+        """Regression for #5998. No line said that the fight or a round had begun."""
         self.open_fight()
 
         self.assertEqual(self.said(self.wynn).count(FIGHT_BEGINS), 1)
@@ -94,7 +94,7 @@ class AFightOnTelnet(_TheYard):
 
     @tag("regression")
     def test_a_player_whom_a_cast_struck_reads_how_to_join(self) -> None:
-        """Regression for #PRNUM. The fight waited for the target, who was told nothing of it."""
+        """Regression for #5998. The fight waited for the target, who was told nothing of it."""
         self.connect_telnet(self.tobias)
         SceneFactory(room=self.yard, is_active=True)
         technique = make_hostile_castable_technique()
@@ -113,7 +113,7 @@ class AFightOnTelnet(_TheYard):
 
     @tag("regression")
     def test_a_challenger_on_telnet_reads_that_the_duel_was_accepted(self) -> None:
-        """Regression for #PRNUM. The challenger was told nothing when the duel was accepted.
+        """Regression for #5998. The challenger was told nothing when the duel was accepted.
 
         The line names the face that was challenged, never the character behind it."""
         mask = PersonaFactory(
@@ -136,7 +136,7 @@ class AFightOnTelnet(_TheYard):
 
     @tag("regression")
     def test_somebody_unconscious_reads_the_line_they_wrote(self) -> None:
-        """Regression for #PRNUM. The room heard the line and its writer saw nothing."""
+        """Regression for #5998. The room heard the line and its writer saw nothing."""
         with override_settings(SEED_SAMPLE_CONTENT=True):
             apply_condition(self.wynn, ensure_unconscious_condition())
 
@@ -155,7 +155,7 @@ class AFightOnTelnet(_TheYard):
 
     @tag("regression")
     def test_a_beaten_opponent_has_fallen_and_is_gone_after_the_fight(self) -> None:
-        """Regression for #PRNUM. ``look`` listed a beaten opponent as if it still stood. Looking
+        """Regression for #5998. ``look`` listed a beaten opponent as if it still stood. Looking
         at an opponent also gave it a sheet, and the fight's end keeps a body that has one."""
         fight = self.open_fight()
         self.assertIn("Grunt", self.type(self.wynn, "look"))

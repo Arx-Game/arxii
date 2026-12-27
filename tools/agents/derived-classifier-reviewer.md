@@ -163,7 +163,7 @@ of the thing and one unrelated sibling (here, a summon that is nobody's companio
 `has_persistent_identity_references` answers "is this somebody the game must keep" by
 whether a character sheet exists. `look` read its description through a `get_or_create`,
 so looking at an opponent gave it a sheet, and its body stayed in the room after the fight
-(#PRNUM). For a predicate that asks whether a row exists, find every `get_or_create` of that
+(#5998). For a predicate that asks whether a row exists, find every `get_or_create` of that
 row and ask whether a plain read reaches it.
 
 If the diff has no derived classifier, sentinel, readiness count or one-of-many
