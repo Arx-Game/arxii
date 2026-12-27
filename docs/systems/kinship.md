@@ -253,6 +253,12 @@ person.
   (ADR-5130) a claimed family needs one of the two (or a kin Vacancy): there is no
   free entry, and the self-serve fallback is reached on the claim path only when a
   picked seat was lost before finalize.
+- CG invented parents (#2815): only on the path where the player names their own
+  family. `_bind_invented_parents` reads `draft_data` names and genders and
+  `second_parent_species`; approval then pins what the child took
+  (`_pin_heredity_back_inference`). FE: `InventedParentsCard`. The form options
+  endpoint `form-options/<species_id>/?draft=` adds the options the draft's parents
+  unlock (`inherited`) and marks required traits (`is_required`).
 - (#3003) FE: `frontend/src/kinship/components/KinshipPanel.tsx` — a Kinship
   tab on the character sheet, rendering the family tree via `KinTreeGraph`
   and the pairwise relationship label for the selected node. Each node dict
