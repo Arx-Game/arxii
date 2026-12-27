@@ -36,7 +36,6 @@ from world.combat.factories import (
 )
 from world.combat.interpose_content import MELEE_DEFENSE_CHECK_TYPE_NAME
 from world.combat.services import apply_damage_to_participant
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import (
     BLINK_CONDITION_NAME,
     FORCE_FIELD_CONDITION_NAME,
@@ -70,8 +69,6 @@ class BlinkDodgeReactiveE2ETests(TestCase):
 
         # Seed the Phase Step bundle (idempotent)
         ensure_blink_content()
-        # Outside an NPC attack the paid ward rolls a defense at the hit's level (#5424).
-        seed_damage_levels()
         CheckTypeFactory(name=MELEE_DEFENSE_CHECK_TYPE_NAME)
 
         # Encounter + bearer participant

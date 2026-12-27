@@ -58,7 +58,6 @@ from world.combat.factories import (
 from world.combat.models import CombatOpponent, CombatOpponentAction, CombatParticipant
 from world.combat.services import resolve_round
 from world.combat.services.damage_level import npc_blow_damage
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionInstanceFactory,
@@ -168,11 +167,6 @@ class _TheYard(JourneyCase):
 class TheBruteChooses(_TheYard):
     """Concealment and a bound oath both take a fighter out of the brute's choice."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         self.shadowed = ConditionTemplateFactory(
@@ -254,11 +248,6 @@ class TheBruteChooses(_TheYard):
 
 class ACryForTheBleeding(_TheYard):
     """Ilse's area cry, limited to bleeding enemies, shakes only the guards that bleed."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

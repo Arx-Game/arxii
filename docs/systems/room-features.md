@@ -12,10 +12,13 @@ bars, wards and alarms.
   there is one kind per strategy, and `max_level` caps the level.
 - `RoomFeatureInstance` is the installed feature. Its primary key is the room, so a room holds
   one. Dissolving sets `dissolved_at` and keeps the row; `.active()` leaves it out.
-  Because the key is the room, a room that holds a dissolved row takes no new feature. The one
-  exception is a dissolved shrine: `found_shrine` deletes its row and founds a new one. The
-  project and staff install checks look only at active rows, so they accept the request and the
-  create then fails.
+  Because the key is the room, a dissolved row still holds the room. So every path that puts a
+  feature into a room calls `services.put_feature_in_room`, which replaces a dissolved row. It
+  keeps the row of a kind in `constants.STRATEGIES_THAT_KEEP_THEIR_ROW` (Sanctum), because
+  threads and payouts hang off it. A room with a dissolved Sanctum therefore takes no new
+  feature. `services.feature_slot_refusal` answers the same question before anybody pays.
+- A project that began while the feature stood in the room is an upgrade. If staff removed the
+  feature before the project ended, the same row comes back with its details.
 - A kind's home app registers a strategy handler (`register_room_feature_strategy`). Resolving a
   `ROOM_FEATURE_PROGRESSION` project runs it, for an install or an upgrade. A kind whose
   `install_mechanism` is `RITUAL` is first installed by its ritual instead.
@@ -23,9 +26,12 @@ bars, wards and alarms.
   better in the room. For a project, the Lab is the only kind with its own command and endpoint.
 - Staff install and remove features from the world builder (`staff_install_feature`,
   `staff_dissolve_feature`). The install refuses Sanctum and Vault.
-- `RoomFeatureKindOwnerType` rows and `RoomFeatureKind.allowed_building_kinds` are authored, but
-  the install project checks neither. The one reader of the owner types is Covenant
-  Sanctification.
+- `RoomFeatureKindOwnerType` rows say who may own a kind, and
+  `RoomFeatureKind.allowed_building_kinds` says which buildings may hold it. No rows means no
+  limit. `services.building_rules_refusal` reads both when a player's project installs a feature.
+  It is not asked for an upgrade or for staff. A room in no building fails a building limit.
+  Covenant Sanctification reads the owner types too; the other rituals read neither. No
+  organization type is a devotional order yet (`constants.OWNER_TYPE_ORG_TYPE_NAMES`).
 
 ## Kinds
 

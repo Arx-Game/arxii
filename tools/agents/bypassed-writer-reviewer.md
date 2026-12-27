@@ -29,6 +29,12 @@ surfaced only when #4394's live pass created a character in a level-6
 starting residence and read the modifier back (#4404). Every green creation
 test before it had asked about the home, never about the regen modifier.
 
+A second shape creates the row. `RoomFeatureInstance` is one row for each room,
+and removing a feature only dissolves it. The install checks read active rows,
+so four places created a second row and the database refused it after players
+had paid. A create on a row that a soft delete keeps goes through the one
+function that knows the dissolved row (`put_feature_in_room`).
+
 The rule this enforces: **a field with an owning writer is written through
 it, and a diff that writes it directly says why the owner's side effects do
 not apply here.**
@@ -52,6 +58,10 @@ not apply here.**
    table), a notification, a ledger row, a reactivity hook
    (`on_character_state_changed`). Each of these is state the direct write
    now leaves missing or stale.
+
+   A new `.create()` on a model with a unique key and a soft delete
+   (`dissolved_at`, `ended_at`) is the same finding when a function already
+   handles the dead row.
 
 4. **Check the "already set" guards.** The commonest escape is a later call
    that would have done the right thing but is guarded by "unless already

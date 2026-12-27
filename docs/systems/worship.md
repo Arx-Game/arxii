@@ -414,10 +414,10 @@ the rite consecrates the site in turn.
   what applied. A site of another being neither boosts nor grows.
 - Founding gates on holding the place, never on payment: `found_shrine(room_profile,
   being, founder)` requires the founder's persona to be the room's
-  `effective_owner` (`SiteNotHeld`), refuses a room whose one feature slot is taken
-  by an active feature or a dissolved feature of another kind (`SiteAlreadyTaken`;
-  Sanctum keeps its dissolved rows as history), and creates the `RoomFeatureInstance`
-  through `ensure_shrine_kind()`; `dissolve_shrine(shrine, persona)` soft-deletes it.
+  `effective_owner` (`SiteNotHeld`), refuses a room with an active feature or a
+  dissolved Sanctum (`SiteAlreadyTaken`), and creates the `RoomFeatureInstance` for
+  `ensure_shrine_kind()` (`room_features.services.put_feature_in_room` decides and
+  creates); `dissolve_shrine(shrine, persona)` soft-deletes it.
   `dedicate_temple(building, being, founder)` requires the persona to hold the
   building: its credited `owner_persona`, the holder of the building's area through
   `effective_owner_for_area`, or a leader of the holding org (`is_org_leader`); one

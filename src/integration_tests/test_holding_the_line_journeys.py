@@ -83,7 +83,6 @@ from world.combat.interpose_content import ensure_interpose_content
 from world.combat.models import CombatOpponentAction
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.damage_level import npc_blow_damage
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionCapabilityEffectFactory,
@@ -107,7 +106,6 @@ from world.magic.factories import (
 from world.magic.models.anima import CharacterAnima
 from world.scenes.constants import RoundStatus
 from world.seeds.combat_checks import seed_combat_check_content
-from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import (
     CharacterTraitValue,
@@ -295,11 +293,6 @@ class _TheYard(JourneyCase):
 
 class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
     """A challenge, a thorn ward, a blessing and a grace, each through the combat round."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     # -- a challenge ----------------------------------------------------------
 
@@ -516,7 +509,6 @@ class _TheGuardedYard(_TheYard):
             )
 
         telekinetic = ConditionTemplateFactory(name="Telekinetic Reach")
-        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(
             condition=telekinetic,
             capability=CapabilityType.objects.get(name="telekinesis"),
@@ -549,11 +541,6 @@ class _TheGuardedYard(_TheYard):
 
 class BrennaStandsGuard(_TheGuardedYard):
     """Brenna's standing guard over Cassian: she steps into the brute's swing without declaring."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def test_brenna_guards_cassian_and_still_takes_her_turn(self) -> None:
         self._brenna_declares(self.plain)

@@ -81,7 +81,6 @@ from world.projects.services import scan_active_projects
 from world.room_features.factories import TrapFactory
 from world.scenes.models import PendingSuddenHarm, SceneRound
 from world.scenes.round_services import resolve_scene_round
-from world.seeds.modifier_values import seed_check_level_baselines, seed_level_seam_tables
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
 from world.traits.services import ensure_canonical_check_outcome
@@ -97,8 +96,6 @@ BLOW = 40
 def seed_dying() -> None:
     """The tables and pools that turn a lethal blow into Bleeding Out."""
     CheckSystemSetupFactory.create()
-    seed_check_level_baselines()
-    seed_level_seam_tables()
     seed_survivability_content()
 
 

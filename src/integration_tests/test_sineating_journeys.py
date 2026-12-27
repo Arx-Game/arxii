@@ -63,7 +63,6 @@ from world.scenes.factories import SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Interaction
 from world.scenes.tests.cast_test_helpers import grant_technique
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.services import ensure_canonical_check_outcome
@@ -103,7 +102,6 @@ class SineatingJourneyCase(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        seed_pool_and_cap_lanes()
         wire_soul_tether_content()
         Affinity.objects.clear_cache()
         AffinityInteraction.objects.clear_cache()

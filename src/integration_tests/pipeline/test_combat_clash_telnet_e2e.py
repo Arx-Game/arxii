@@ -45,7 +45,6 @@ from world.combat.factories import (
 )
 from world.combat.models import ClashContribution, ClashContributionDeclaration
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.magic.factories import (
     CharacterAnimaFactory,
     EffectTypeFactory,
@@ -79,11 +78,6 @@ class CombatClashTelnetE2ETests(TestCase):
     SQLite tier: passes cleanly.  No DISTINCT ON or AreaClosure materialized view
     on this hot path, so no @tag("postgres") is required.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         # Flush SharedMemoryModel identity-map cache to prevent PK recycling
