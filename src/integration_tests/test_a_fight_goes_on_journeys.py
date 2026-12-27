@@ -1412,6 +1412,30 @@ class AFightACastBegan(_TheYard):
             opponents = self.fight_page(viewer)["opponents"]
             self.assertEqual([o["id"] for o in opponents if o["is_viewer"]], own)
 
+    def test_a_struck_player_who_changes_face_still_finds_their_own_body(self) -> None:
+        """His page knows the body by the server's mark, and hers no longer ties it to his seat."""
+        body = self.tobias_joins_and_the_fight_has_a_brute()
+        vitals = CharacterVitals.objects.get(character_sheet=self.tobias.sheet_data)
+        for row, health in ((body, 15), (vitals, 40)):
+            row.health = health
+            row.save(update_fields=["health"])
+        self.telnet(self.tobias, "persona mask Grey Fox")
+
+        rows = {}
+        for viewer in (self.tobias, self.wynn):
+            page = self.fight_page(viewer)
+            [row] = [o for o in page["opponents"] if o["id"] == body.pk]
+            seats = [p for p in page["participants"] if p["character_name"] != "Wynn"]
+            rows[viewer.key] = (row, seats[0])
+
+        own_body, own_seat = rows["Tobias"]
+        self.assertTrue(own_body["is_viewer"])
+        self.assertEqual((own_body["health"], own_seat["health"]), (15, 40))
+        her_body, her_seat = rows["Wynn"]
+        self.assertFalse(her_body["is_viewer"])
+        self.assertIsNone(her_body["persona_id"])
+        self.assertIsNotNone(her_seat["persona_id"])
+
     def test_the_seat_and_the_struck_body_show_the_same_face(self) -> None:
         """The panel knows that the two rows are one player by the face on both."""
         body = self.tobias_joins_and_the_fight_has_a_brute()
