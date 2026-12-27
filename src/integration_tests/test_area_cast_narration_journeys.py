@@ -34,7 +34,6 @@ from world.combat.factories import (
 from world.combat.models import CombatOpponent, CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.damage_level import npc_blow_damage
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
@@ -56,11 +55,6 @@ from world.vitals.models import CharacterVitals
 
 class AreaCastNarration(JourneyCase):
     """Hobb in the Yard, sweeping three opponents with an area technique."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

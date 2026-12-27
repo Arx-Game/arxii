@@ -28,7 +28,6 @@ from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.exceptions import ModifierConfigError
 from world.checks.modifier_models import ModifierLevelBaseline, ModifierSizeFraction, ModifierValue
 from world.checks.modifier_values import BaselineTable, ValueTable, load_value_table
-from world.seeds.modifier_values import seed_modifier_value_tables
 
 WIDTH = 8
 WIDTH_BELOW_LEVEL_ONE = 18
@@ -225,10 +224,6 @@ LARGE_LADDERS = {
 
 
 class TheSeededLanesKeepTheirLadders(HypothesisTestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_modifier_value_tables()
-
     def test_a_large_modifier_lands_within_a_point_of_its_ladder(self) -> None:
         for lane, ladder in LARGE_LADDERS.items():
             table = load_value_table(lane)

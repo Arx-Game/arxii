@@ -63,7 +63,6 @@ from world.mechanics.factories import (
 )
 from world.mechanics.models import ObjectProperty
 from world.mechanics.services import get_capability_sources_for_character, item_capability_values
-from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.models import CharacterTraitValue
 
 TORCH_FIRE = 6
@@ -214,7 +213,6 @@ class SettingOffTheOilWithACarriedTorch(_ATorchInHerPack):
 
     def test_a_soaking_lowers_her_torch_in_both_oracles(self) -> None:
         soaked = ConditionTemplateFactory(name="Soaked to the bone")
-        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(
             condition=soaked, capability=self.fire, level_tenths=-SOAKED_TENTHS
         )
@@ -309,7 +307,6 @@ class AStaffMemberGivesTheCrowbarForce(_ATorchInHerPack):
         """A capability a condition gives is the condition's: gear may give such a
         condition, and the grant on the item is a different thing (#4445)."""
         mighty = ConditionTemplateFactory(name="Mighty")
-        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(condition=mighty, capability=self.force, level_tenths=3)
         url = reverse("admin:arxii_iteminstance_change", args=[self.crowbar.pk])
 

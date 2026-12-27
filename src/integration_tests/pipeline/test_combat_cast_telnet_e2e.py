@@ -46,7 +46,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.magic.factories import (
     BuffPassiveTechniqueFactory,
     CharacterAnimaFactory,
@@ -97,11 +96,6 @@ class CombatCastTelnetE2ETests(TestCase):
     materialized view in this scenario (no apply_condition calls on the
     DECLARING-phase hot path), so no @tag("postgres") is required.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         # Flush SharedMemoryModel identity-map cache to prevent PK recycling

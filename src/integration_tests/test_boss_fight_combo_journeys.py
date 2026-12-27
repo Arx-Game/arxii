@@ -35,7 +35,6 @@ from world.magic.factories import (
 from world.magic.models import CharacterTechnique, Technique
 from world.magic.models.techniques import TechniqueAppliedCondition
 from world.mechanics.models import ModifierTarget
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.models import CheckOutcome
 
 
@@ -43,7 +42,6 @@ class ComboBossVariations(BossFightScenarioCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_modifier_value_tables()
         flush_cache()
 
     # -- what a player does, through the seams a player reaches -----------------

@@ -6,9 +6,9 @@ fight (a hard pull, a vow worn in gear it does not cover, a covenant above its h
 the level terms the boost gives, through the seam the damage level will read them by
 (``collect_level_terms``).
 
-The expected numbers come from the placeholder ladder this test seeds. The check lane's level
-width is 8 points at every level, so a modifier of size S is worth S percent of 8 points to a
-holder of level 1, and a level 1 character reads as 8 points per level.
+The expected numbers come from the placeholder ladder every test database has. The check lane's
+level width is 8 points at every level, so a modifier of size S is worth S percent of 8 points to
+a holder of level 1, and a level 1 character reads as 8 points per level.
 """
 
 from __future__ import annotations
@@ -31,7 +31,6 @@ from world.magic.factories import ThreadPullCostFactory, ThreadPullEffectFactory
 from world.magic.models import CharacterAnima
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.level_terms import LevelTermContext, collect_level_terms
-from world.seeds.modifier_values import seed_modifier_value_tables
 
 #: One level's width on the seeded check lane, in points.
 LEVEL_WIDTH = 8
@@ -41,7 +40,6 @@ class BoostVariations(BossFightScenarioCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_modifier_value_tables()
         flush_cache()
 
     def levels(self, character, target: str) -> list:

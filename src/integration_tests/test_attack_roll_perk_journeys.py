@@ -60,7 +60,6 @@ from world.combat.factories import (
 )
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import CapabilityTypeFactory
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
@@ -191,11 +190,6 @@ class _AttackRollPerkField(_ThrowingField):
 
 
 class AStrikeTakesTheBoostOnce(_AttackRollPerkField):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_a_plain_strike_hit_roll_takes_it(self) -> None:
         added = self.added(self.throw)
 
@@ -224,11 +218,6 @@ class AStrikeTakesTheBoostOnce(_AttackRollPerkField):
 
 class AnAttackTechniqueTakesItAndADodgeDoesNot(_AttackRollPerkField):
     """Hobb casts a bolt at a blade beside him while the blade swings at him."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

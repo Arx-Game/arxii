@@ -83,7 +83,6 @@ from world.magic.models import (
 from world.magic.models.techniques import ConditionTargetKind
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.skills.factories import MagicSkillFactory
 from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.traits.models import CharacterTraitValue, CheckOutcome, Trait
@@ -117,7 +116,6 @@ class ReviewVariations(BossFightScenarioCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_modifier_value_tables()
         strength = StatTraitFactory(name="strength")
         CheckTypeTraitFactory(check_type=CheckTypeFactory(name="Melee Attack"), trait=strength)
         for pk in (cls.caster_pk, cls.unthreaded_pk, *cls.tank_pks.values()):

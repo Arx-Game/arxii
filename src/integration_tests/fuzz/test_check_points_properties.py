@@ -74,7 +74,6 @@ from world.fatigue.constants import EffortLevel
 from world.mechanics.factories import CharacterModifierFactory, ModifierTargetFactory
 from world.progression.factories import CharacterPathHistoryFactory
 from world.progression.models import DevelopmentPoints, WeeklySkillUsage
-from world.seeds.modifier_values import seed_effort_check_modifiers
 from world.skills.factories import CharacterSpecializationValueFactory, SpecializationFactory
 from world.skills.services import get_specialization_value, has_specialization
 from world.traits.factories import (
@@ -134,7 +133,6 @@ class _CheckWorld(HypothesisTestCase):
                 min_value=1,
                 defaults={"max_value": 100, "points_per_level": 1},
             )
-        seed_effort_check_modifiers()
         cls.trait_pks = {name: StatTraitFactory(name=name).pk for name in STATS}
         cls.trait_pks |= {name: SkillTraitFactory(name=name).pk for name in SKILLS}
         flush_cache()

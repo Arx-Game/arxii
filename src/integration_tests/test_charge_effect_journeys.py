@@ -45,7 +45,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon, _mount
 from world.companions.mount_content import ensure_mount_conditions
 from world.covenants.constants import CovenantType
@@ -92,11 +91,6 @@ NOT_REACHABLE = "Cannot charge: the target is not reachable."
 
 class _ChargeField(SeededLevelLadderMixin, JourneyCase):
     """Hobb, mounted at the Lane, and a bandit in the Barn with a Yard behind it."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

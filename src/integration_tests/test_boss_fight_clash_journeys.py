@@ -33,7 +33,6 @@ from world.covenants.models import CombatStyle
 from world.magic.factories import TechniqueFactory
 from world.magic.models import CharacterAnima
 from world.npc_services.allegiance_outcomes import attempt_allegiance_break
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import SkillTraitFactory
 from world.traits.models import CheckOutcome
 
@@ -60,7 +59,6 @@ class ClashVariations(BossFightScenarioCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_modifier_value_tables()
         for pk in (cls.caster_pk, *cls.tank_pks.values()):
             sheet = ObjectDB.objects.get(pk=pk).sheet_data
             CharacterClassLevelFactory(character=sheet, level=CASTER_LEVEL)
