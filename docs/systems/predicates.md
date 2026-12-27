@@ -12,6 +12,8 @@ persona rules are in the docstrings of `predicates.py` and `types.py`.
 - Clues: the `eligibility_rule` of clue placements and triggers
   ([investigation_and_discovery.md](investigation_and_discovery.md)).
 - Standoffs: `FactionRule.rule` ([standoffs.md](standoffs.md)).
+- Tasking: `TaskTemplate.eligibility_rule`, who may issue and take a task
+  ([tasking.md](tasking.md)).
 
 ## Leaves
 

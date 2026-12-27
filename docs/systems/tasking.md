@@ -57,6 +57,16 @@ Deliberately NOT here: standing "stay here until recalled" postings — those ar
   dispatch check, the agent's resolution check, and a PC pickup's AUTHORED CHECKs
   (`missions.services.resolution._authored_check_difficulty`, replacing the
   option's difficulty word at the mission's level for that run).
+- **What may be issued.** Only a template with `is_active` set. The issue action does not find
+  another one. A task that is already out goes on.
+- **Who may.** `create_task`, `assign_agent` and `accept_task` read the template's
+  `eligibility_rule` ([predicates.md](predicates.md)) for the persona who acts, the issuer or
+  the one who takes the task, and raise `TaskNotEligibleError`. An empty rule stops nobody.
+  `TaskTemplate.clean` and the staff API refuse a malformed rule, and one saved before that
+  lets nobody through.
+- `tasks_on_board(tasks, persona)` — the board (`network`, the list and detail API) leaves out
+  an open task whose rule the persona does not meet (ADR-0027). The issuer and whoever
+  oversees the organization still see it. Once somebody takes it, every member does.
 - `assign_agent(task, npc_asset, handler)` — validates OPEN task, ACTIVE asset,
   handler owns the asset (phase 1; org-owned rows arrive phase 2), handler is an
   active org member. Rolls the handler's **dispatch check**
