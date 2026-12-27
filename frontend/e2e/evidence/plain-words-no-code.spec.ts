@@ -100,11 +100,12 @@ test('the mission journal numbers its steps', async ({ page }, testInfo) => {
   await expect(page.getByText('Step 1')).toBeVisible();
   await expect(page.getByText('Step 2')).toBeVisible();
   await expect(page.getByText('ledger_office')).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath('plain-words-journal.png') });
+  await page.screenshot({ path: testInfo.outputPath('plain-words-journal.png'), fullPage: true });
 });
 
 test('a treasured subject names its kind', async ({ page }, testInfo) => {
   await openSheet(page, '/profile/boundaries', {
+    '/api/boundaries/content-themes/': listOf([]),
     '/api/boundaries/player-boundaries/': listOf([]),
     '/api/boundaries/treasured-subjects/': listOf([TREASURED]),
     '/api/roster/tenures/mine/': [{ id: 12, display_name: 'Ilsavet du Verane' }],
