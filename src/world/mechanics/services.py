@@ -111,7 +111,7 @@ if TYPE_CHECKING:
     )
     from world.classes.models import Aspect
     from world.conditions.models import DamageType
-    from world.covenants.models import CovenantRole
+    from world.covenants.models import CovenantRole, CovenantRoleBonus
     from world.covenants.style_fit import StyleGearReach
     from world.items.models import EquippedItem, ItemCapabilityGrant, ItemInstance
     from world.mechanics.challenge_resolution import BreakdownKey
@@ -1364,6 +1364,25 @@ def covenant_level_bonus(sheet: object, target: ModifierTarget) -> int:
     return sum(m.covenant.level * config.bonus_per_level for m in memberships)
 
 
+def _blended_levels(
+    row: CovenantRoleBonus,
+    share: Decimal,
+    points: int,
+    counted: Sequence[ItemInstance],
+    reach: StyleGearReach,
+) -> Decimal:
+    """``share`` averaged over what counts of it on each piece of the ``counted`` gear."""
+    if points > 0:
+        counted_points = sum(
+            _role_gear_share(row.covenant_role, points, item, row.modifier_target, reach)
+            for item in counted
+        )
+        return share * Decimal(counted_points) / Decimal(points * len(counted))
+    # A share too small to be a whole point still counts in gear the vow covers.
+    covered = sum(reach.allows(row.covenant_role, item.template.gear_archetype) for item in counted)
+    return share * Decimal(covered) / Decimal(len(counted))
+
+
 def covenant_role_level_terms(sheet: CharacterSheet, *, target: str) -> list[LevelTerm]:
     """The engaged vow's role bonuses on ``target`` as level terms (#5424).
 
@@ -1414,21 +1433,13 @@ def covenant_role_level_terms(sheet: CharacterSheet, *, target: str) -> list[Lev
         needs_gear = not defends or row.modifier_target.name == ARMOR_SOAK_TARGET_NAME
         if share is None or (needs_gear and not counted):
             continue
-        points = levels_to_points(share, holder_level=holder_level)
-        if defends:
-            levels = share
-        elif points > 0:
-            counted_points = sum(
-                _role_gear_share(row.covenant_role, points, item, row.modifier_target, reach)
-                for item in counted
+        levels = (
+            share
+            if defends
+            else _blended_levels(
+                row, share, levels_to_points(share, holder_level=holder_level), counted, reach
             )
-            levels = share * Decimal(counted_points) / Decimal(points * len(counted))
-        else:
-            # A share too small to be a whole point still counts in gear the vow covers.
-            covered = sum(
-                reach.allows(row.covenant_role, item.template.gear_archetype) for item in counted
-            )
-            levels = share * Decimal(covered) / Decimal(len(counted))
+        )
         if levels:
             terms.append(
                 LevelTerm(
