@@ -886,6 +886,13 @@ chk   "the request file name is the same in the watchdog and in the Python servi
 chkno "arxii.service does not Restart=always (a deliberate @shutdown must stay down)" \
   "has_code 'Restart=always' infra/ansible/roles/app_deploy/templates/arxii.service.j2"
 
+echo "== #2236 disk warning =="
+HEARTBEAT=infra/ansible/roles/offbox_alerting/templates/arxii-heartbeat.sh.j2
+chk   "heartbeat checks how full the disks and their inodes are" \
+  "has_code 'df -P -k' ${HEARTBEAT} && has_code 'df -P -i' ${HEARTBEAT}"
+chkno "no heartbeat check ends the run before the others" \
+  "nc ${HEARTBEAT} | grep -c 'exit 0' | grep -qv '^1$'"
+
 echo
 if [[ "${fails}" -gt 0 ]]; then
   echo "ACCEPTANCE: ${fails} FAILED"; exit 1

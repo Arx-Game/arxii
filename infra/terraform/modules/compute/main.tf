@@ -1,7 +1,9 @@
 # Prod host + a persistent data volume.
 #
-# prevent_destroy on BOTH (per the plan's stateful set): the volume holds
-# Postgres data / backup staging; the instance is the live host. A change to
+# prevent_destroy on BOTH (per the plan's stateful set): the instance is the
+# live host, and the volume is meant for Postgres data and backup staging. No
+# role formats or mounts the volume yet, so both are on the instance's root disk
+# unless the volume was mounted by hand. A change to
 # a ForceNew attribute (region/image/type) therefore HARD-FAILS the apply
 # rather than silently replacing — fail-closed, manual intervention required.
 # That is the intended "the button never obliterates prod" behaviour.
