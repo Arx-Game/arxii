@@ -12,11 +12,14 @@ bars, wards and alarms.
   there is one kind per strategy, and `max_level` caps the level.
 - `RoomFeatureInstance` is the installed feature. Its primary key is the room, so a room holds
   one. Dissolving sets `dissolved_at` and keeps the row; `.active()` leaves it out.
+  Because the key is the room, no new feature can be created in a room that holds a dissolved
+  row. The project and staff install checks look only at active rows, so they accept the request
+  and the create then fails.
 - A kind's home app registers a strategy handler (`register_room_feature_strategy`). Resolving a
   `ROOM_FEATURE_PROGRESSION` project runs it, for an install or an upgrade. A kind whose
   `install_mechanism` is `RITUAL` is first installed by its ritual instead.
 - `StartRoomFeatureProjectAction` starts such a project for someone with tenant standing or
-  better in the room. The Lab is the only kind with its own command and endpoint.
+  better in the room. For a project, the Lab is the only kind with its own command and endpoint.
 - Staff install and remove features from the world builder (`staff_install_feature`,
   `staff_dissolve_feature`). The install refuses Sanctum and Vault.
 - `RoomFeatureKindOwnerType` rows and `RoomFeatureKind.allowed_building_kinds` are authored, but
@@ -75,8 +78,8 @@ Entry and disarming resolve through the shared check and consequence pool
 
 `PreparedGround` marks a room a character readied before a fight, one per character. A
 perception technique cast outside combat records it for a character whose engaged covenant role
-has `prepares_ground`. A new encounter in that room is stamped `on_chosen_ground` while the
-preparer is there ([combat.md](combat.md#how-a-fight-starts)).
+has `prepares_ground`. A new player-against-NPC encounter in that room is stamped `on_chosen_ground` while the
+preparer is there. A PvP duel never is ([combat.md](combat.md#how-a-fight-starts)).
 
 ## Bars, wards and alarms (#2177)
 
