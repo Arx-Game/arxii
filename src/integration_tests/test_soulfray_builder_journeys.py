@@ -257,6 +257,13 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         page.fill(kept, weight=5).fill(dropped, remove="on")
         pk = Consequence.objects.get(label="common Success").pk
         self.assertNotIn(f"e{pk}-TOTAL_FORMS", page.fields)
+        self.assertNotIn('value="common Success"', page.html)
+        for box in ("character_loss", "theater"):
+            self.assertRegex(page.html, rf'<input[^>]*name="{kept}-{box}"[^>]*disabled')
+        own_row = self.row(page, "Fraying Failure")
+        for row, source in ((kept, "Soulfray - common"), (own_row, "this stage")):
+            drawn = page.html.split(f'name="{row}-weight"')[1].split("</tr>")[0]
+            self.assertIn(f"<td>{source}</td>", drawn)
         page.fields.update(
             {
                 f"{kept}-label": ["Rewritten from here"],
@@ -343,7 +350,10 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         self.assertFalse(ConsequenceEffect.objects.filter(consequence=row).exists())
 
     def test_copied_rows_are_this_stages_own_with_their_effects(self) -> None:
-        page = self.open(f"{self.stage_url('Tearing')}?copy_from={self.stage('Fraying').pk}")
+        copy_from = f"?copy_from={self.stage('Fraying').pk}"
+        empty = self.open(self.stage_url("Tearing"))
+        self.assertIn(f'href="{copy_from}">Copy rows from Fraying', empty.html)
+        page = self.open(f"{empty.url}{copy_from}")
         self.assertIn("copies 1 effect from Fraying", page.text)
 
         landed = self.save(page, save_next="Save and open Ripping")
@@ -521,6 +531,8 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
             "Chance a Critical Failure here kills: 1 in 4 by weight. Non-lethal casts never "
             "draw it.",
             "6 consequences reachable here; 1 can kill.",
+            "Consequences 6 From the shared pool 0 Effects fired 0 Can kill Yes, 1 row",
+            "Magical Endurance",
             "Spin the wheel: if any option for a roll result is ticked or can kill, a roll "
             "with that result spins the outcome wheel instead of just showing the result.",
             "OK: every roll result draws something here.",
@@ -534,6 +546,9 @@ class SoulfrayStageBuilder(ReviewedPageRules, BuilderPageCase):
         widths = re.findall(r'sf-bar-fill[^"]*" style="width:(\d+)%"', page.html)
         self.assertEqual(widths, ["2", "9", "24", "55", "100"])
         self.assertIn("Unravelling (open)", page.text)
+        # Only one stage is open, only one is a step below a death, and only one result kills.
+        for once in ("(open)", "can be reached by a non-lethal cast", "here kills:"):
+            self.assertEqual(page.text.count(once), 1, once)
         self.assertIn(
             "Crossings that need this stage level 10 threshold",
             self.open(self.stage_url("Sundering")).text,

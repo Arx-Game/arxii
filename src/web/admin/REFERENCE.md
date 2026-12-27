@@ -1598,8 +1598,8 @@ slice 7 (#4932).
   for the function tags, the priced techniques with their payload prefetches, one for the
   rank peers (`TechniqueFunctionTag` by function and level, `_peer_figures`), then the
   evaluator's own reads. The count is the same with one shown technique or three, and a
-  fourth, unshown one adds none (`VowPowerPreviewTests`); the first load on a new catalog
-  revision also evaluates the catalog once.
+  fourth, unshown one adds none; the first load on a new catalog revision also evaluates
+  the catalog once.
 - **Combat styles that work with this vow (#4932)** - a main-column module after the focus
   picks, read only: Style (linked to its change page) / Works with this vow (a "works" or
   "does not work" chip, `.vb-fit`) / Skill / Holders using it (this vow's live primary

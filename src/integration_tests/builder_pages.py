@@ -263,6 +263,8 @@ class CreditedPageRules(SuperuserPageRules):
 
         for told in (page_text(opened), refused.text):
             self.assertIn("Link a contributor first.", told)
+        # It is not shown a form that it could not save.
+        self.assertEqual([name for name in _filled(page) if f'name="{name}"' in opened], [])
         self.assertEqual(self.stored(self.tables), before)
 
 
