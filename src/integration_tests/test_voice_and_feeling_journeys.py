@@ -803,7 +803,7 @@ class SpeakingATongue(JourneyCase):
 
     @tag("regression")
     def test_a_listener_who_wrote_nothing_reads_the_line_again_as_it_was_heard(self) -> None:
-        """Regression for #PRNUM. Hobb is fluent and only listened, so the page read "..." where
+        """Regression for #5992. Hobb is fluent and only listened, so the page read "..." where
         the live line had been clear. Bram has no Khatic and reads no more than before."""
         for in_a_scene in (False, True):
             with self.subTest(in_a_scene=in_a_scene):

@@ -709,7 +709,7 @@ class NewcomerFirstMission(ComesAndGoes):
 
     @tag("regression")
     def test_an_opponent_added_where_a_place_gives_a_mission_is_no_error(self) -> None:
-        """Regression for #PRNUM. Each opponent a GM added in such a room was offered the
+        """Regression for #5992. Each opponent a GM added in such a room was offered the
         mission, and staff got a system error for it."""
         alley = MissionGiver.objects.get(name="alley").target
         fight = CombatEncounterFactory(room=alley)
