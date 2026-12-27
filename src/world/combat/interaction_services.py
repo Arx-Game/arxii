@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, NamedTuple
 
+from world.checks.text import outcome_words
 from world.combat.constants import ClashResolution, EncounterOutcome
 from world.magic.narration import (
     fill_narration_placeholders,
@@ -742,9 +743,12 @@ def render_clash_outcome_narration(
     """
     clause = _CLASH_TIER_CLAUSES.get(resolution_tier, "resolves").format(opponent=opponent_label)
     head = f"The {flavor_label} with {opponent_label} {clause}"
-    if consequence_label:
-        return f"{head}, leaving {consequence_label}."
-    return f"{head}."
+    words = outcome_words(consequence_label or "")
+    if not words:
+        return f"{head}."
+    if words.endswith("."):
+        return f"{head}. {words}"
+    return f"{head}, leaving {words}."
 
 
 _ENCOUNTER_OUTCOME_HEADLINES: dict[str, str] = {

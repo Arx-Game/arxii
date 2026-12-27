@@ -811,14 +811,18 @@ class InteractionListSerializer(serializers.ModelSerializer):
             return ""
         if obj.attributed_companion_id is not None:
             name = obj.attributed_companion.name
+            actor_name = name
         else:
             name = self.get_persona(obj)["name"]
+            # The face worn, which telnet matches too; ``name`` can be its description.
+            actor_name = obj.persona.name
         return render_line(
             name,
             obj.mode,
             content,
             language_name=self.get_language_name(obj),
             place_name=self.get_place_name(obj),
+            actor_name=actor_name,
         )
 
     def get_attributed_companion(self, obj: Interaction) -> dict | None:

@@ -15,8 +15,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from evennia.utils.utils import iter_to_str
+
 from actions.base import Action
-from actions.errors import TARGET_INVALID_MESSAGE
+from actions.errors import RefusalReason
 from actions.inputs.kinds import InputKind, Record, Target
 from actions.inputs.requirements import Miss, Requirement
 from actions.inputs.shapes import NamedRow, PersonSeen
@@ -43,7 +45,7 @@ class KnownTongue(Requirement):
     """The actor already knows the language (fluency 1 or more): speaking switches a sticky
     default and never teaches."""
 
-    line: ClassVar[str] = TARGET_INVALID_MESSAGE
+    line: ClassVar[str] = "You do not know that language."
 
     def check(
         self,
@@ -55,7 +57,16 @@ class KnownTongue(Requirement):
         sheet = actor.character_sheet
         if sheet is not None and isinstance(value, Language) and fluency_value(sheet, value) >= 1:
             return None
-        return (None, {})
+        known = list(
+            Language.objects.filter(
+                trait__character_values__character=sheet, trait__character_values__value__gte=1
+            )
+            .order_by("name")
+            .values_list("name", flat=True)
+        )
+        if not known:
+            return (None, {})
+        return (RefusalReason.CHOICES, {"choices": iter_to_str(known, endsep=", and")})
 
 
 def _fluent_teacher(language: Language, teacher: PersonInput | ObjectDB | None) -> ObjectDB | None:

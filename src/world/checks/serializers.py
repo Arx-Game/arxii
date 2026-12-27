@@ -27,6 +27,7 @@ from world.checks.gm_words import gm_word_difficulty
 from world.checks.models import CheckCallTarget, CheckType
 from world.checks.modifier_values import ValueTable, load_value_table
 from world.checks.outcome_models import ConsequenceOutcome
+from world.checks.text import outcome_words
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.action_constants import DifficultyChoice
 from world.scenes.level_services import scene_level
@@ -404,7 +405,8 @@ class CheckLineSerializer(serializers.ModelSerializer):
 
     @extend_schema_field(serializers.CharField())
     def get_outcome_label(self, obj: ConsequenceOutcome) -> str:
-        return "" if obj.selected_consequence is None else str(obj.selected_consequence.label)
+        selected = obj.selected_consequence
+        return "" if selected is None else outcome_words(selected.label)
 
     @extend_schema_field(serializers.BooleanField())
     def get_can_kill(self, obj: ConsequenceOutcome) -> bool:

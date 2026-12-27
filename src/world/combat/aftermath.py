@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, cast
 
+from world.checks.text import outcome_words
 from world.combat.constants import (
     AFTERMATH_ATTRIBUTION_WINDOW,
     CombatAllegiance,
@@ -287,7 +288,9 @@ def render_aftermath_digest(digest: AftermathDigest, *, include_secret_beat: boo
 
     if digest.consequence is not None and digest.consequence.selected_consequence is not None:
         selected = digest.consequence.selected_consequence
-        lines.append(f"Consequence: {selected.label} ({selected.outcome_tier.name}).")
+        words = outcome_words(selected.label).rstrip(".")
+        if words:
+            lines.append(f"Consequence: {words} ({selected.outcome_tier.name}).")
 
     # The text goes to the fighter, so it leaves out what they do not know they carry.
     known = [c for c in digest.conditions if c.is_aware]

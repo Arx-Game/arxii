@@ -26,23 +26,32 @@ _SPEECH_VERBS: dict[str, str] = {
 # renders ``Apostate's cloak``, ``, tired, sits`` renders ``Apostate, tired, sits``.
 _SEMIPOSE_OPENERS = ("'", "’", ",")
 
+_ARTICLES = ("a", "an", "the")
+
 # A whisper whose content opens with this is an emote, not speech.
 _EMOTE_MARK = ":"
 _WHISPER_EMOTE_LEAD_IN = "Quietly, "
 
 
 def _already_named(name: str, content: str) -> bool:
-    """Whether ``content`` already opens with ``name`` as a whole word.
+    """Whether ``content`` already opens with ``name``, or its first name, as a whole word.
 
     A pose typed as ``Apostate looks up.`` keeps its author's own placement of
-    the name instead of gaining a second one (spec decision 6). A bare name with
-    nothing after it, or a longer name sharing the prefix (``Rose`` vs
-    ``Rosemary``), does not count.
+    the name instead of gaining a second one (spec decision 6), and so does
+    ``Brenna leans.`` from Brenna Fatui (#PRNUM). An article is not a first name
+    ("the Stag", "a man wearing an owl mask"). A bare name with nothing after it,
+    or a longer name sharing the prefix (``Rose`` vs ``Rosemary``), does not count.
+    ``name`` is the face worn, so the name behind a mask is never matched.
     """
-    if not name or not content.startswith(name):
+    if not name:
         return False
-    rest = content[len(name) :]
-    return bool(rest) and (rest[0].isspace() or rest[0] in _SEMIPOSE_OPENERS)
+    first = name.split()[0]
+    openings = (name,) if first.lower() in _ARTICLES else (name, first)
+    for opening in openings:
+        rest = content.removeprefix(opening)
+        if rest != content and rest and (rest[0].isspace() or rest[0] in _SEMIPOSE_OPENERS):
+            return True
+    return False
 
 
 def _pose_line(name: str, content: str, actor_name: str) -> str:

@@ -1057,7 +1057,9 @@ recorded rolls, so the next read reloads it.
 
 - **`CheckLineSerializer`** is the public part of a stored roll: `outcome_id`,
   `roller_persona_id`, `roller_name`, `check_name`, `difficulty_word` (the chart's name at `rank_gap`), `rank_gap`, `success_level`,
-  `success_level_name`, `outcome_label` (the selected consequence's label), `can_kill` (the
+  `success_level_name`, `outcome_label` (the selected consequence's label as `outcome_words` in
+  `world/checks/text.py` reads it: the code's own seeded keys become sentences, `no_effect` becomes
+  empty, staff's words are unchanged; `Consequence.label` itself is a lookup key and stays), `can_kill` (the
   selected consequence is ticked) and `is_critical` (the level is at or above
   `CRITICAL_SUCCESS_TIER_MIN_LEVEL` or at or below `BOTCH_SUCCESS_LEVEL_MAX`). It carries no
   modifier field and no character sheet id, so it is the same for everyone who receives it. A
