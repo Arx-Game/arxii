@@ -36,6 +36,7 @@ from world.tasking.exceptions import (
     HandlerNotMemberError,
     NoActiveFulfillmentError,
     TargetConsentError,
+    TaskNotEligibleError,
     TaskNotOpenError,
     TaskResolutionError,
 )
@@ -161,6 +162,17 @@ def _is_active_member(persona: Persona, org: Organization) -> bool:
     ).exists()
 
 
+def _assert_eligible(template: TaskTemplate, persona: Persona) -> None:
+    """``template.eligibility_rule`` says who may issue and who may take; empty stops nobody."""
+    from world.predicates.predicates import CharacterPredicateContext, evaluate  # noqa: PLC0415
+
+    context = CharacterPredicateContext(
+        persona.character_sheet.character, presented_persona=persona
+    )
+    if not evaluate(template.eligibility_rule or {}, context):
+        raise TaskNotEligibleError
+
+
 def create_task(  # noqa: PLR0913 - the six target kwargs are co-equal discriminator legs
     template: TaskTemplate,
     org: Organization,
@@ -174,6 +186,7 @@ def create_task(  # noqa: PLR0913 - the six target kwargs are co-equal discrimin
     target_band=None,
 ) -> OrgTask:
     """Create an OPEN task instance. Caller (view/action) gates leadership."""
+    _assert_eligible(template, issued_by)
     task = OrgTask(
         template=template,
         org=org,
@@ -272,6 +285,7 @@ def assign_agent(task: OrgTask, npc_asset: NPCAsset, handler: Persona) -> TaskFu
         raise ForeignAgentError
     if not _is_active_member(handler, task.org):
         raise HandlerNotMemberError
+    _assert_eligible(task.template, handler)
 
     handler_character = handler.character_sheet.character
     dispatch_result = perform_check_with_modifiers(
@@ -550,6 +564,7 @@ def accept_task(task: OrgTask, handler: Persona) -> TaskFulfillment:
         raise TaskResolutionError
     if not _is_active_member(handler, task.org):
         raise HandlerNotMemberError
+    _assert_eligible(task.template, handler)
 
     character = handler.character_sheet.character
     instance = staff_assign_mission(

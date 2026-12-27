@@ -23,6 +23,7 @@ from django.db import models
 from core.mixins import DiscriminatorMixin
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from world.predicates.validation import validate_predicate_tree
 from world.tasking.constants import TaskCategory, TaskStatus, TaskTargetKind
 
 _PERSONA_FK = "arxii.Persona"
@@ -100,6 +101,12 @@ class TaskTemplate(NaturalKeyMixin, SharedMemoryModel):
 
     class Meta:
         ordering = ["category", "name"]
+
+    def clean(self) -> None:
+        super().clean()
+        errors = validate_predicate_tree(self.eligibility_rule)
+        if errors:
+            raise ValidationError({"eligibility_rule": errors})
 
     def __str__(self) -> str:
         return f"TaskTemplate({self.name})"

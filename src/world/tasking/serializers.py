@@ -5,6 +5,7 @@ from __future__ import annotations
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from world.predicates.validation import validate_predicate_tree
 from world.tasking.models import (
     ListenerPost,
     OrgTask,
@@ -33,6 +34,12 @@ class TaskTemplateSerializer(serializers.ModelSerializer):
             "consequence_pool",
             "is_active",
         ]
+
+    def validate_eligibility_rule(self, value: object) -> object:
+        errors = validate_predicate_tree(value)
+        if errors:
+            raise serializers.ValidationError(errors)
+        return value
 
 
 class TaskOutcomeRouteSerializer(serializers.ModelSerializer):
