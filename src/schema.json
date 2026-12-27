@@ -57342,7 +57342,9 @@ components:
           maxLength: 200
         summary:
           type: string
-          description: Short summary for tooltips/modals (1-2 sentences).
+          description: 'One or two neutral sentences, shown in lists and searches
+            and above the lore in the pop-up. Do not copy them from the lore: a reader
+            sees both together.'
           maxLength: 300
         quote:
           type: string
@@ -57486,7 +57488,9 @@ components:
           maxLength: 200
         summary:
           type: string
-          description: Short summary for tooltips/modals (1-2 sentences).
+          description: 'One or two neutral sentences, shown in lists and searches
+            and above the lore in the pop-up. Do not copy them from the lore: a reader
+            sees both together.'
           maxLength: 300
         is_public:
           type: boolean
@@ -106408,8 +106412,10 @@ components:
         description:
           type: string
           readOnly: true
-          description: Player-facing description of this tradition's philosophy and
-            practices.
+          description: 'The pitch a new player reads on this Tradition''s card in
+            character creation: why someone would want to join, in the Tradition''s
+            own voice. Do not copy the codex entry here; a member learns that after
+            joining.'
         is_active:
           type: boolean
           readOnly: true

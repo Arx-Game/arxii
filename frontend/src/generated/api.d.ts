@@ -33986,7 +33986,7 @@ export interface components {
       readonly id: number;
       /** @description Title of this entry. */
       name: string;
-      /** @description Short summary for tooltips/modals (1-2 sentences). */
+      /** @description One or two neutral sentences, shown in lists and searches and above the lore in the pop-up. Do not copy them from the lore: a reader sees both together. */
       summary?: string;
       /** @description An italic intro line shown at the top of this entry's Codex page (e.g. a quote attributed to the subject). Optional; blank hides it. */
       quote?: string;
@@ -34051,7 +34051,7 @@ export interface components {
       readonly id: number;
       /** @description Title of this entry. */
       name: string;
-      /** @description Short summary for tooltips/modals (1-2 sentences). */
+      /** @description One or two neutral sentences, shown in lists and searches and above the lore in the pop-up. Do not copy them from the lore: a reader sees both together. */
       summary?: string;
       /** @description If True, visible to everyone including logged-out visitors. If False, only visible to characters who have learned it. */
       is_public?: boolean;
@@ -58479,7 +58479,7 @@ export interface components {
       readonly id: number;
       /** @description Display name for this tradition. */
       readonly name: string;
-      /** @description Player-facing description of this tradition's philosophy and practices. */
+      /** @description The pitch a new player reads on this Tradition's card in character creation: why someone would want to join, in the Tradition's own voice. Do not copy the codex entry here; a member learns that after joining. */
       readonly description: string;
       /** @description Whether this tradition is currently available for selection. */
       readonly is_active: boolean;

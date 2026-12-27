@@ -65,6 +65,11 @@ its own `<form>` and cannot nest inside this one.
     width: 100%;
     min-height: 6rem;
   }
+  #authoring-editor .prose-field .help {
+    color: var(--body-quiet-color);
+    font-size: 0.9rem;
+    margin-top: 0.25rem;
+  }
   #authoring-editor table.tuning-table th,
   #authoring-editor table.tuning-table td {
     border-bottom: 1px solid var(--hairline-color);
@@ -202,7 +207,10 @@ its own `<form>` and cannot nest inside this one.
   {% for field in prose_fields %}
   <div class="prose-field">
     <label for="id_{{ field.name }}">{{ field.name }}</label>
-    <textarea name="{{ field.name }}" id="id_{{ field.name }}"{% if forloop.first %} autofocus{% endif %}>{{ field.value }}</textarea>
+    <textarea name="{{ field.name }}" id="id_{{ field.name }}"{% if field.help %} aria-describedby="id_{{ field.name }}_help"{% endif %}{% if forloop.first %} autofocus{% endif %}>{{ field.value }}</textarea>
+    {% if field.help %}
+    <span class="help" id="id_{{ field.name }}_help">{{ field.help }}</span>
+    {% endif %}
     {% if field.errors %}
     <span class="errornote">{{ field.errors|join:" " }}</span>
     {% endif %}
