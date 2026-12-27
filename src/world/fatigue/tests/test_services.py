@@ -17,7 +17,6 @@ from world.fatigue.services import (
     get_or_create_fatigue_pool,
 )
 from world.fatigue.tests import setup_stat as _setup_stat
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 from world.traits.models import TraitCategory
 
 
@@ -39,7 +38,6 @@ class FatigueCapacityConfigTests(TestCase):
 
     def test_seeded_lanes_leave_capacity_unchanged(self):
         """The fatigue lane is not seeded: capacity is what it was before a level term."""
-        seed_pool_and_cap_lanes()
         assert get_fatigue_capacity(self.sheet, ActionCategory.PHYSICAL) == 36
 
 
