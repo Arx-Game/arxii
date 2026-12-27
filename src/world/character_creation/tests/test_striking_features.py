@@ -7,7 +7,7 @@ take any option the trait carries, and finalize turns each row into the modifier
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia.accounts.models import AccountDB
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -340,8 +340,9 @@ class StrikingFeaturePaletteTests(TestCase):
         left_over = "Pick your character's hair color, or remove the striking feature"
         assert left_over in _get_form_trait_errors(draft)
 
+    @tag("regression")
     def test_a_missing_required_feature_reads_right_in_the_plural(self):
-        """Regression for the stage list that said "Select a Ears"."""
+        """Regression for #5962. The stage list said "Select a Ears"."""
         ears = FormTraitFactory(name="ears", display_name="Ears")
         SpeciesFormTrait.objects.create(
             species=self.species, trait=ears, is_available_in_cg=True, is_required=True
