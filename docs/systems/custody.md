@@ -71,7 +71,8 @@ the same requester against the same protection at the same scope.
 
 ## Custody verdict (`check_subject_custody`, `world.stories.services.custody`)
 
-**THE single seam every enforcement point calls** — never a bespoke check per call
+**The seam every account-based enforcement point calls** (the death guard is the one
+exception, below) — never a bespoke check per call
 site, so the participation/staff/clearance rule can never drift:
 
 ```python
@@ -97,6 +98,9 @@ independently protect the same identity, the verdict reports the **oldest-declar
 blocking protection (`created_at` ascending) as the custodian to route a request to —
 not whichever story most recently added an overlapping protection.
 
+`_subject_identity` does not compare `subject_asset`, so ASSET-kind subjects are matched by
+`subject_label` alone.
+
 ### `CustodyVerdict` (`world.stories.types`)
 
 `allowed`, `requires_scope` (the scope the actor lacks), `custodian_gm_username` (for
@@ -110,7 +114,7 @@ privacy posture, ADR-0033/ADR-0086).
 
 | Point | Location | Scope checked |
 |---|---|---|
-| Death guard (NPC flee at 1 HP) | `is_death_prevented_by_story` (`world.stories.services.custody`, thin re-export shim at `npc_protection.py`) | character-based, not account-based — `StoryParticipation.character` may be an NPC ally with no `AccountDB` |
+| Death guard (NPC flee at 1 HP and the other death paths) | `is_death_prevented_by_story` (`world.stories.services.custody`, thin re-export shim at `npc_protection.py`), called from combat defeat, `vitals.services`, `vitals.peril_resolution` and `magic.services.feeding`; it does not call `check_subject_custody` | character-based, not account-based — `StoryParticipation.character` may be an NPC ally with no `AccountDB`; no scope and no clearance |
 | Stake authoring | `StakeSerializer._check_custody` (`world.stories.serializers`) | APPEAR (the weakest guarantee — merely wagering the subject) |
 | Stake resolution writer fire-time recheck | `_custody_allows_fire_time_write` (`world.stories.services.stake_resolution`) | HARM/REMOVE per the specific writer about to fire; acting account is the completing beat's own story's Lead GM (staff bypass applies identically at fire time) |
 | Opponent spawning | `_enforce_opponent_custody_gate` (`world.combat.services`, `add_opponent`) | APPEAR; gated only for an *existing* `CharacterSheet` resolution (`existing_objectdb`/`persona`), never a freshly-created ephemeral `CombatNPC`; `acting_account=None` (system-initiated spawns — duels, cast-seed, magic-summon, companion-materialize) skips the gate entirely rather than calling with a null actor (which would mean "no clearance possible") |

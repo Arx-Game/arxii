@@ -6,11 +6,12 @@ Every test is a variation of ``BossFightScenarioCase``: one piece changes (the t
 intensity, a second technique, a scene instead of a fight, a burn) and the anima spent, or the
 damage dealt, is read back.
 
-Expected numbers come from the table the test seeds (``world.seeds.modifier_values``), never
-from the code's output. The table is gap -4 to 4 with multipliers 0, 0.25, 0.5, 0.75, 1, 1.5,
-2.25, 3.5 and 5; a gap past either end reads that end's row. A base cost of 4 therefore costs
-4 at a gap of 0, 6 at 1 (4 x 1.5), 9 at 2 (4 x 2.25), 14 at 3 (4 x 3.5), 20 at 4 (4 x 5), and
-the same 20 at any gap above 4. At a gap of -4 or below the cast is free (x 0).
+Expected numbers come from the seeded table every test database has
+(``world.seeds.modifier_values``), never from the code's output. The table is gap -4 to 4 with
+multipliers 0, 0.25, 0.5, 0.75, 1, 1.5, 2.25, 3.5 and 5; a gap past either end reads that end's
+row. A base cost of 4 therefore costs 4 at a gap of 0, 6 at 1 (4 x 1.5), 9 at 2 (4 x 2.25), 14 at
+3 (4 x 3.5), 20 at 4 (4 x 5), and the same 20 at any gap above 4. At a gap of -4 or below the cast
+is free (x 0).
 """
 
 from __future__ import annotations
@@ -37,7 +38,6 @@ from world.magic.models import CharacterAnima, CharacterTechnique, PullBurnPart,
 from world.magic.services.techniques import get_runtime_technique_stats
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
@@ -54,7 +54,6 @@ class AnimaVariations(BossFightScenarioCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_modifier_value_tables()
         strength = StatTraitFactory(name="strength")
         for pk in (cls.caster_pk, cls.unthreaded_pk, *cls.tank_pks.values()):
             sheet = ObjectDB.objects.get(pk=pk).sheet_data

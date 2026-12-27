@@ -75,7 +75,6 @@ from world.scenes.admin import PersonaAdmin
 from world.scenes.constants import PersonaType
 from world.scenes.factories import PersonaFactory
 from world.scenes.models import Persona
-from world.seeds.modifier_values import seed_check_level_baselines
 
 PRY = "Pry the gate"
 FIRE_BONUS = 10
@@ -102,7 +101,6 @@ class _OnePropertyReaderScenes:
         )
         hauling.save()
         mighty = ConditionTemplateFactory(name="Mighty")
-        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(condition=mighty, capability=hauling, level_tenths=5)
         apply_condition(cls.ysmay, mighty)
 

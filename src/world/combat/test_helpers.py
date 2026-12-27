@@ -190,16 +190,6 @@ def _hold_fight(holder: FightSetup | type[FightSetup], fight: Fight) -> None:
         holder.opponent = fight.opponent
 
 
-def seed_damage_levels() -> None:
-    """The level tables a hit's damage is read from (#5424), which a test database lacks."""
-    from evennia.utils.idmapper.models import flush_cache
-
-    from world.seeds.modifier_values import seed_modifier_value_tables
-
-    seed_modifier_value_tables()
-    flush_cache()
-
-
 def damage_dealt_by(resolver: CombatTechniqueResolver, outcome: str = "Success") -> list:
     """The damage results of the resolver's cast with every roll landing as ``outcome``.
 

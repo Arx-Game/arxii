@@ -62,7 +62,6 @@ from world.magic.factories import (
 from world.magic.models import CharacterGift, CharacterTechnique, TechniqueGrant, Thread
 from world.mechanics.factories import ObjectPropertyFactory, PropertyFactory
 from world.progression.models import TechniqueKnownRequirement
-from world.seeds.modifier_values import seed_check_level_baselines, seed_pool_and_cap_lanes
 
 NOT_FOUND = "'{}' not found."
 
@@ -400,11 +399,6 @@ class DressingAndPacking(JourneyCase):
 
 class UsingWhatSheCarries(JourneyCase):
     """Ysmay drinks a draught, salves a friend, and studies a grimoire."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_pool_and_cap_lanes()
 
     def setUp(self) -> None:
         super().setUp()
@@ -1165,7 +1159,6 @@ class LiftingThingsThatMustBeMovable(JourneyCase):
     def _strong(self) -> None:
         force = CapabilityTypeFactory(name="force", innate_level_tenths=0)
         grip = ConditionTemplateFactory(name="<grip>")
-        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(condition=grip, capability=force, level_tenths=3)
         apply_condition(self.ysmay, grip)
 

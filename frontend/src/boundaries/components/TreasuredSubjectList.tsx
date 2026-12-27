@@ -3,6 +3,7 @@
  * Per-tenure (owner = RosterTenure): pass the selected character's tenure id.
  */
 
+import { SUBJECT_KIND_LABELS } from '@/shared/subjectKinds';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -73,7 +74,9 @@ export function TreasuredSubjectList({ tenureId }: Props) {
             >
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
-                  <Badge variant="secondary">{s.subject_kind}</Badge>
+                  <Badge variant="secondary">
+                    {SUBJECT_KIND_LABELS[s.subject_kind] ?? s.subject_kind}
+                  </Badge>
                   <span className="text-sm font-medium">{s.subject_label}</span>
                 </div>
                 {s.detail && (

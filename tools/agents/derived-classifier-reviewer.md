@@ -158,5 +158,13 @@ For a lookup in the diff (`.get(owner=...)`, `.filter(owner=...).first()`, a
 identifies the row, check that one function reads it, and ask for a test with two
 of the thing and one unrelated sibling (here, a summon that is nobody's companion).
 
+## Fourth shape: a row that exists because somebody read it
+
+`has_persistent_identity_references` answers "is this somebody the game must keep" by
+whether a character sheet exists. `look` read its description through a `get_or_create`,
+so looking at an opponent gave it a sheet, and its body stayed in the room after the fight
+(#5998). For a predicate that asks whether a row exists, find every `get_or_create` of that
+row and ask whether a plain read reaches it.
+
 If the diff has no derived classifier, sentinel, readiness count or one-of-many
 lookup in it, say so and stop.

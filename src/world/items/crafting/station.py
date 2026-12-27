@@ -40,6 +40,7 @@ def handle_lab_progression(
         RoomFeatureInstance,
         RoomFeatureProgressionDetails,
     )
+    from world.room_features.services import put_feature_in_room  # noqa: PLC0415
 
     details = RoomFeatureProgressionDetails.objects.select_related(
         "target_room_profile", "target_feature_kind"
@@ -52,20 +53,22 @@ def handle_lab_progression(
         .active()
         .first()
     )
-    new_max = _max_durability_for_level(target_level)
-
     if instance is None:
-        instance = RoomFeatureInstance.objects.create(
-            room_profile=details.target_room_profile,
-            feature_kind=details.target_feature_kind,
+        instance = put_feature_in_room(
+            details.target_room_profile,
+            details.target_feature_kind,
             level=max(1, target_level),
+            begun_at=project.started_at,
         )
-        LabStationDetails.objects.create(
-            feature_instance=instance, durability=new_max, max_durability=new_max
+        full = _max_durability_for_level(instance.level)
+        LabStationDetails.objects.update_or_create(
+            feature_instance=instance,
+            defaults={"durability": full, "max_durability": full},
         )
         return
 
     if target_level > instance.level:
+        new_max = _max_durability_for_level(target_level)
         instance.level = target_level
         instance.last_upgraded_at = timezone.now()
         instance.save(update_fields=["level", "last_upgraded_at"])

@@ -33,7 +33,7 @@ from world.combat.services import (
     resolve_round,
     select_npc_actions,
 )
-from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight
 from world.combat.types import ActionOutcome, OpponentDamageResult
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
@@ -249,11 +249,6 @@ class WindupCooldownBookkeepingTests(TestCase):
 
 class WindupMaturationTests(FightSetup, TestCase):
     fight_options = {"round_number": 2, "pc_health": 1000, "pc_max_health": 1000}
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         pool = ThreatPoolFactory()

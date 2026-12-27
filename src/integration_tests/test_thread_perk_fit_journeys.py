@@ -70,7 +70,6 @@ from world.relationships.factories import (
     RelationshipLabelFactory,
     RelationshipTypeFactory,
 )
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -199,7 +198,6 @@ class ASineaterPerkIsOfferedOnlyOnTheSineatersThreadTests(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        seed_pool_and_cap_lanes()
         write_perk_points()
         wire_soul_tether_content()
         Affinity.objects.clear_cache()

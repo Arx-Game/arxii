@@ -5,7 +5,6 @@ from django.test import TestCase, tag
 from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.factories import CombatParticipantFactory
 from world.combat.services import apply_damage_to_participant
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionResistanceModifierFactory,
     ConditionStageFactory,
@@ -35,10 +34,6 @@ def _pc_target():
 
 
 class SeverityScaledResistanceTests(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        seed_damage_levels()
-
     # An opponent's conditions are part of its toughness since #5424, and resistance counts as
     # extra levels of toughness for a player character too, so a flat blow loses a share of
     # its amount to the mitigation those levels set. The rule under test is how many points of

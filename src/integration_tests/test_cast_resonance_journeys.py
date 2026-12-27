@@ -41,7 +41,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatPull, CombatRoundAction
 from world.combat.services import add_participant, begin_declaration_phase, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionStageFactory,
@@ -393,11 +392,6 @@ class WorkingACombatCastInAChosenResonance(_AYsmayWithATwoResonanceGift):
     resonance she named. Worked in Ruin it adds corruption to Ruin, worked in Warmth it adds
     none, the same as a cast outside a fight.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

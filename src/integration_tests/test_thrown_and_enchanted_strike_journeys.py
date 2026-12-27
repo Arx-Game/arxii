@@ -67,7 +67,6 @@ from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
 from world.combat.services.damage_level import npc_blow_damage, toughness_level
 from world.combat.services.thing_damage import recoil_damage
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     DamageTypeFactory,
 )
@@ -218,11 +217,6 @@ class _ThrowingField(_StrikeField):
 
 
 class ThrowingTheDagger(_ThrowingField):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_the_dagger_is_offered_to_slash_and_to_throw(self) -> None:
         response = self.api(self.account_of(self.hobb)).get(f"/api/combat/{self.encounter.pk}/")
         own = next(
@@ -294,11 +288,6 @@ class ThrowingTheDagger(_ThrowingField):
 
 
 class EnchantingTheStrike(_ThrowingField):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_the_enchantment_adds_a_fire_part_to_the_throw_and_pays(self) -> None:
         technique = self.wreathe_the_blade()
 
@@ -443,11 +432,6 @@ class APullReachesTheEnchantmentThroughItsThread(_ThrowingField):
     technique roll the turn panel shows.
     """
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def pull_on_a_thread_for(self, technique) -> None:
         from world.combat.models import CombatParticipant
         from world.combat.pull_helpers import commit_combat_pull
@@ -521,11 +505,6 @@ class APullReachesTheEnchantmentThroughItsThread(_ThrowingField):
 class AKnifeStyleCountsOnAThrow(_ThrowingField):
     """A style that lists one-handed melee fits the dagger thrown too (owner ruling)."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_the_style_skill_counts_on_the_throw(self) -> None:
         style = _style(GearArchetype.MELEE_ONE_HAND)
         CharacterTraitValue.objects.create(character=self.sheet, trait=style.skill, value=20)
@@ -544,11 +523,6 @@ class FireOnNPCsBeyondTheStrike(_DamageField):
     """A player's fire technique (not a weapon technique) through the round: a boss and a
     hero-killer are harder to hurt than an ordinary bandit, a boss until its break window
     opens (#5424: the tier is part of the opponent's toughness)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -614,11 +588,6 @@ class ArmorOnAPlayer(_TheYard):
     at a plain failure, so the whole blow arrives. Armor with a level of its own is part of her
     toughness (#5424), so what lands is the blow's worth against that toughness."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         config = get_vitals_consequence_config()
@@ -669,11 +638,6 @@ class StrikingSomeoneToughCostsTheStriker(_ThrowingField):
     """Recoil reaches strikes at people (#5350, owner ruling 2026-12-16): a mundane blow at an
     opponent tougher than the striker costs her as a blow at a wall does, a bare hand health
     and a weapon wear; a strike made with a technique costs nothing."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

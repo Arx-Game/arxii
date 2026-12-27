@@ -40,7 +40,6 @@ from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.models import SceneActionRequest
 from world.scenes.tests.cast_test_helpers import grant_technique
-from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory, ensure_level_ladder
 from world.traits.models import CheckOutcome
 from world.vitals.constants import WoundKind
@@ -56,9 +55,7 @@ class _AldoHealsIlseByCasting(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        # A heal reads its amount from the healing range at its level (#5424).
-        seed_level_seam_tables()
-        ensure_level_ladder()  # and its level is its rating read on the check ladder
+        ensure_level_ladder()  # a heal's level is its rating on the check ladder
         CheckSystemSetupFactory.create()
         self.room = self.make_room("The Field Hospital")
         SceneFactory(room=self.room)

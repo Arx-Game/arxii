@@ -94,7 +94,6 @@ from world.scenes.models import Scene
 from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.game_content.items import seed_consumable_catalog
 from world.seeds.investigation_checks import seed_investigation_check_content
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.seeds.security_checks import seed_security_check_content
 from world.societies.factories import LegendEntryFactory
 from world.stealth.services import is_sneaking
@@ -130,7 +129,6 @@ class ASceneHasALevel(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         ResultChart.clear_cache()
         seed_default_gm_level_caps()
         self.check = CheckTypeFactory(name="<Test check>", description="<Test check text>")
@@ -403,7 +401,6 @@ class ThingsThatHappenInAScene(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         ResultChart.clear_cache()
         self.addCleanup(ResultChart.clear_cache)
 
@@ -583,7 +580,6 @@ class AMissionCheckIsReadFromItsMissionsLevel(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         ResultChart.clear_cache()
         self.addCleanup(ResultChart.clear_cache)
         room = self.make_room("The Quarry")

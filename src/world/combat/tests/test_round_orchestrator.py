@@ -34,7 +34,7 @@ from world.combat.models import (
     RoundChallengeDeclaration,
 )
 from world.combat.services import resolve_round, upgrade_action_to_combo
-from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight
 from world.covenants.factories import CovenantRoleFactory
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import FatiguePool
@@ -64,8 +64,6 @@ class ResolveRoundBasicTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_damage_levels()
-
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
 
@@ -303,8 +301,6 @@ class ResolveRoundDefenseCheckTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_damage_levels()
-
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
 
@@ -374,8 +370,6 @@ class ResolveRoundBossPhaseTests(FightSetup, TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_damage_levels()
-
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=200)
         cls.gift = GiftFactory()
 
@@ -553,7 +547,6 @@ class ResolveDeclaredChallengesTests(FightSetup, TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_damage_levels()
         cls.check_outcome = CheckOutcomeFactory(name="ChallengeSuccess", success_level=2)
 
     def _make_mock_check_result(self) -> CheckResult:
@@ -1020,8 +1013,6 @@ class OffenseCheckSourceTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_damage_levels()
-
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
 

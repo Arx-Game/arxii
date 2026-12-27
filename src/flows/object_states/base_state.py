@@ -417,8 +417,17 @@ class BaseState:
             characters = [
                 ch for ch in characters if ch.obj == looker_obj or can_perceive(looker_obj, ch.obj)
             ]
+        from world.combat.services.encounter.participant import (  # noqa: PLC0415
+            FALLEN_MARK,
+            fallen_opponents,
+        )
+
+        fallen = fallen_opponents([ch.obj for ch in characters])
         names = iter_to_str(
-            (ch.get_display_name(**kwargs) for ch in characters),
+            (
+                f"{ch.get_display_name(**kwargs)}{FALLEN_MARK if ch.obj.pk in fallen else ''}"
+                for ch in characters
+            ),
             endsep=", and",
         )
         return f"|wCharacters:|n {names}" if names else ""

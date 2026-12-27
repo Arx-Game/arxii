@@ -56,7 +56,6 @@ from world.combat.factories import (
 from world.combat.models import CombatParticipant, CombatRoundAction, FleeConfig, MovementConfig
 from world.combat.services import leave_encounter, resolve_round
 from world.combat.services.damage.damage import apply_damage_to_participant
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.berserk_content import ensure_berserk_content, outcome_at_level
 from world.conditions.constants import (
     UNCONSCIOUS_CONDITION_NAME,
@@ -122,7 +121,6 @@ from world.relationships.factories import (
 )
 from world.scenes.constants import PersonaType, RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
-from world.seeds.modifier_values import seed_level_tiers, seed_modifier_value_tables
 from world.species.factories import SpeciesFactory, SpeciesGiftGrantFactory
 from world.species.moon_provisioning import (
     SEED_LYCAN_GIFT_NAME,
@@ -223,11 +221,6 @@ CURSE_DEEPENS = "<the curse deepens>"
 
 
 class _ControlLossCase(JourneyCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()  # a landed swing is read off the level tables (#5424)
-
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
@@ -2010,8 +2003,6 @@ class TheDeclarePanelPayload(_SteadyingAllies):
         # A deployed database holds the fatigue row, the level tiers and the modifier tables,
         # which are then served from memory; an empty one is read again on every request.
         FatigueConfig.objects.get_or_create(pk=FATIGUE_SINGLETON_PK)
-        seed_level_tiers()
-        seed_modifier_value_tables()
         client = self.api(self.account_of(self.mira))
         url = f"/api/combat/{self.encounter.pk}/"
         client.get(url)  # warm the caches

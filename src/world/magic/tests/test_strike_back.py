@@ -24,7 +24,6 @@ from world.combat.factories import (
 )
 from world.combat.models import ThreatRecord
 from world.combat.services import apply_damage_to_participant
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
@@ -42,11 +41,6 @@ RETALIATING_PATH = "world.conditions.services.retaliating_instances"
 
 class _StrikeBackFixture(TestCase):
     """A knight and a caster in a fight with one brute; the caster wards the knight."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()  # a strike-back is flat: its level is read back (#5424)
 
     def setUp(self) -> None:
         self.room = create_object("typeclasses.rooms.Room", key="BriarRoom4584", nohome=True)

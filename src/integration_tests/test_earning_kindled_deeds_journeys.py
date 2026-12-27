@@ -29,7 +29,6 @@ from world.combat.constants import OpponentStatus, ParticipantStatus, SurgeTrigg
 from world.combat.factories import CombatParticipantFactory, SocialManeuverConfigFactory
 from world.combat.models import CombatOpponent
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon
 from world.conditions.factories import ConditionTemplateFactory
 from world.covenants.perks.constants import Situation
@@ -324,11 +323,6 @@ class AStrikeIsRecordedNotPaid(_StrikeField):
     """Hobb's Wrath is kindled by a feeling he carries; a Strike writes the act down with Wrath
     as a suggestion and pays nothing, because a situation only suggests (#5327)."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         self.watch(self.hobb)
@@ -364,11 +358,6 @@ class AnOutcomeNoActOfHersWasAimedAt(_StrikeField):
     Hobb declares nothing: the bandit's death is an outcome, not an act of his, so it earns him
     nothing and leaves no act of his to mark, however kindled his Cruelty is.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

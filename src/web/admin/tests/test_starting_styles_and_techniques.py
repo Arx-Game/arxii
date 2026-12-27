@@ -24,7 +24,7 @@ from world.combat.factories import CombatRoundActionFactory
 from world.combat.models import CombatOpponent, CombatRoundAction
 from world.combat.services import apply_damage_to_participant
 from world.combat.services.techniques.pc_action import resolve_pc_technique
-from world.combat.test_helpers import Fight, make_fight, seed_damage_levels
+from world.combat.test_helpers import Fight, make_fight
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionTemplateFactory,
@@ -92,7 +92,6 @@ class AGameWithGifts(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_damage_levels()
         cls.warden_pk = AccountFactory(is_staff=True, is_superuser=True).pk
         for path in (*PATHS, CHOSEN):
             PathFactory(name=path, stage=1)
@@ -268,6 +267,19 @@ class CastingTheNewTechniques(AGameWithGifts):
                 apply_damage_to_participant(self.caster, 5, damage_type=None)
                 self.assertEqual(self.caster.character_sheet.vitals.health, before)
                 ward.delete()
+
+    @tag("regression")
+    def test_only_the_ward_soaks_while_she_holds_one(self) -> None:
+        """Regression for #5964. While she held a ward, every other condition that landed on
+        her, a foe's among them, became a second full ward."""
+        self.cast("Path of Tomes", "Defense")
+        self.cast("Path of Steel", "Defense")
+
+        self.assertEqual(self.held(self.caster_od), {WARD, STACKING_RAGE})
+        pools = ConditionInstance.objects.filter(
+            target=self.caster_od, absorb_remaining__isnull=False
+        )
+        self.assertEqual([pool.condition.name for pool in pools], [WARD])
 
     def test_heals_mend_up_to_half_a_wound(self) -> None:
         for path, target in (

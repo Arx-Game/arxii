@@ -200,30 +200,21 @@ def found_shrine(
 ) -> ShrineDetails:
     """Found a shrine of ``being`` in a room ``founder`` directly owns.
 
-    One feature per room (Sanctum's rule): a room already carrying an active
-    feature refuses. Installs immediately, like Sanctification, no project.
+    One feature per room (Sanctum's rule): ``put_feature_in_room`` decides whether
+    the room is free. Installs immediately, like Sanctification, no project.
     """
-    from world.room_features.constants import RoomFeatureServiceStrategy  # noqa: PLC0415
-    from world.room_features.models import RoomFeatureInstance, RoomFeatureKind  # noqa: PLC0415
+    from world.room_features.exceptions import RoomFeatureError  # noqa: PLC0415
+    from world.room_features.models import RoomFeatureKind  # noqa: PLC0415
+    from world.room_features.services import put_feature_in_room  # noqa: PLC0415
     from world.seeds.worship_content import ensure_shrine_kind  # noqa: PLC0415
 
     if not _holds_room(room_profile.objectdb, founder):
         raise SiteNotHeld
-    # The room's one feature slot (a OneToOne). A dissolved shrine gives it
-    # back; a dissolved feature of any other kind keeps it, since that row is
-    # story-significant history (Sanctum preserves its details on dissolution).
-    occupant = RoomFeatureInstance.objects.filter(room_profile=room_profile).first()
-    if occupant is not None:
-        if (
-            occupant.dissolved_at is None
-            or occupant.feature_kind.service_strategy != RoomFeatureServiceStrategy.SHRINE
-        ):
-            raise SiteAlreadyTaken
-        occupant.delete()
     kind: RoomFeatureKind = ensure_shrine_kind()
-    instance = RoomFeatureInstance.objects.create(
-        room_profile=room_profile, feature_kind=kind, level=1
-    )
+    try:
+        instance = put_feature_in_room(room_profile, kind)
+    except RoomFeatureError as exc:
+        raise SiteAlreadyTaken from exc
     return ShrineDetails.objects.create(
         feature_instance=instance,
         being=being,

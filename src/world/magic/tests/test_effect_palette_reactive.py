@@ -258,8 +258,10 @@ class InitAbsorbBufferTests(TestCase):
     """init_absorb_buffer seeds the force-field instance's absorb buffer on CONDITION_APPLIED."""
 
     def test_sets_absorb_remaining_when_null(self) -> None:
-        """When absorb_remaining is None, it is set to buffer and saved."""
-        inst = ConditionInstanceFactory(absorb_remaining=None)
+        """When a barrier's absorb_remaining is None, it is set to buffer and saved."""
+        ensure_force_field_content()
+        barrier = ConditionTemplate.objects.get(name=FORCE_FIELD_CONDITION_NAME)
+        inst = ConditionInstanceFactory(condition=barrier, absorb_remaining=None)
         payload = SimpleNamespace(instance=inst)
         init_absorb_buffer(payload=payload, buffer=20)
         inst.refresh_from_db()

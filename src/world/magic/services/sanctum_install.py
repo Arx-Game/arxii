@@ -216,11 +216,12 @@ def perform_sanctification(
     vestigial (unused; no caller passes it) and may be removed in a future
     cleanup.
     """
-    from world.room_features.models import (  # noqa: PLC0415
-        RoomFeatureInstance,
-        RoomFeatureKind,
-    )
+    from world.room_features.models import RoomFeatureKind  # noqa: PLC0415
     from world.room_features.seeds import SANCTUM_KIND_NAME  # noqa: PLC0415
+    from world.room_features.services import (  # noqa: PLC0415
+        feature_slot_refusal,
+        put_feature_in_room,
+    )
 
     ownership = effective_owner(room_profile.objectdb)
     if ownership is None:
@@ -238,7 +239,7 @@ def perform_sanctification(
         )
         raise SanctificationLeaderNotPresentError(msg)
 
-    if RoomFeatureInstance.objects.filter(room_profile=room_profile).exists():
+    if feature_slot_refusal(room_profile) is not None:
         msg = f"Room {room_profile.pk} already has a feature installed."
         raise SanctificationRoomAlreadyHasFeatureError(msg)
 
@@ -297,11 +298,7 @@ def perform_sanctification(
         )
 
     sanctum_kind = RoomFeatureKind.objects.get(name=SANCTUM_KIND_NAME)
-    instance = RoomFeatureInstance.objects.create(
-        room_profile=room_profile,
-        feature_kind=sanctum_kind,
-        level=1,
-    )
+    instance = put_feature_in_room(room_profile, sanctum_kind)
     details = SanctumDetails.objects.create(
         feature_instance=instance,
         resonance_type=resonance_type,

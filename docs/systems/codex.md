@@ -25,15 +25,13 @@ from world.codex.constants import CodexKnowledgeStatus
 |-------|---------|------------|
 | `CodexCategory` | Top-level lore category (e.g., "Arx Lore", "Umbral Lore") | `name`, `description`, `display_order` |
 | `CodexSubject` | Nestable subject within a category | `category`, `parent` (self-FK, nullable), `name`, `description`, `display_order` |
-| `CodexEntry` | Individual lore entry that can be learned/taught | `subject`, `name`, `summary`, `quote` (#3776 Task 10 — optional italic intro line atop the entry's page, blank hides it; general-purpose, not worship-specific; not yet exposed by `CodexEntryListSerializer`/`CodexEntryDetailSerializer`), `lore_content`, `mechanics_content`, `prerequisites` (M2M self), `share_cost`, `learn_cost`, `learn_difficulty_level`, `learn_threshold`, `is_public`, `modifier_target` (OneToOne to `mechanics.ModifierTarget`), `subject_item_template`/`subject_item_instance` (nullable FKs → `items.ItemTemplate`/`ItemInstance`, #2540 exact-pointer ruling — optional "this entry is about an item" pointer, instance narrows template) |
+| `CodexEntry` | Individual lore entry that can be learned/taught | `subject`, `name`, `summary`, `quote` (#3776 Task 10 — optional italic intro line atop the entry's page, blank hides it; general-purpose, not worship-specific; sent by `CodexEntryDetailSerializer` only and drawn atop the entry page, `EntryDetail.tsx`), `art` (#2408, nullable FK → `evennia_extensions.Media`, SET_NULL; both entry serializers send `art_url`, and `CodexModal.tsx` shows the image), `lore_content`, `mechanics_content`, `prerequisites` (M2M self), `share_cost`, `learn_cost`, `learn_difficulty_level`, `learn_threshold`, `is_public`, `modifier_target` (OneToOne to `mechanics.ModifierTarget`), `subject_item_template`/`subject_item_instance` (nullable FKs → `items.ItemTemplate`/`ItemInstance`, #2540 exact-pointer ruling — optional "this entry is about an item" pointer, instance narrows template) |
 
 ### Character Knowledge (models.Model - per-character instances)
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `CharacterCodexKnowledge` | Tracks what a character knows or is learning | `roster_entry`, `entry`, `status` (CodexKnowledgeStatus), `learning_progress`, `learned_from` (RosterTenure), `learned_at` |
-| `CodexClue` | A clue that hints at a codex entry and grants research progress | `entry`, `name`, `description`, `research_value` |
-| `CharacterClueKnowledge` | Tracks which clues a character has found | `roster_entry`, `clue`, `found_at` |
 
 ### Teaching (models.Model)
 
@@ -423,6 +421,4 @@ All models registered with filters, search, and inline editing:
   (`apply_organization_codex_grants`), the same as the `join_organization` service. See
   `docs/systems/societies.md`'s Membership Lifecycle section.
 - `CharacterCodexKnowledgeAdmin` - Read-only debugging with status/progress fields
-- `CodexClueAdmin` - Clue management with autocomplete to entries
-- `CharacterClueKnowledgeAdmin` - Read-only debugging for found clues
 - `CodexTeachingOfferAdmin` - Teaching offer management with visibility controls

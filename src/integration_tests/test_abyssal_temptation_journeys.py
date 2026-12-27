@@ -65,7 +65,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatPull, CombatRoundAction
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import EffectKind, PowerStage, TargetKind
@@ -473,11 +472,6 @@ class TheKindledPullInAScene(_AnAbyssalCasterInAScene):
 
 class TheAbyssalTemptationInAFight(JourneyCase):
     """Ysmay declares Shadow Step in a round, worked in her kindled Praedari."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

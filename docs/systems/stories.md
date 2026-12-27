@@ -4,11 +4,12 @@ Structured narrative campaign management: task-gated episode progression, multi-
 
 **Phase 3 complete.** All backend models, services, reactivity hooks, and API endpoints are implemented. Phase 4 is the React frontend (including the narrative message UI).
 
-**Authoring backbone + authoring API/UI shipped.** The non-linear maturity sketchpad (per-node `maturity`, `StoryOwner.UNASSIGNED`, `Episode.resting_conclusion`/`is_ending`, `Beat.kind`/`advances`/`risk`, the WAITING_FOR_GM/RESTING frontier, the per-story `StoryNote` ledger) and the authoring/run-control API + minimal UI are in: `Story.summary` ("The Story So Far"), the GM↔player visibility contract, `POST /api/episodes/{id}/promote/`, `POST /api/stories/{id}/assign-to-scope/`, query-bounded `gm-queue`/`staff-workload`, and the `StoryAuthorPage` run-control surface (promote/assign dialogs, GM Notes panel, inline progress-state banner, nimble +Beat/+Branch). See the Visibility Contract and API sections below.
+**Authoring backbone + authoring API/UI shipped.** The non-linear maturity sketchpad (per-node `maturity`, `StoryOwner.UNASSIGNED`, `Episode.resting_conclusion`/`is_ending`, `Beat.kind`/`advances`/`risk`, the WAITING_FOR_GM/RESTING frontier, the per-story `StoryNote` ledger) and the authoring/run-control API + minimal UI are in: `Story.summary` ("The Story So Far"), the GM↔player visibility contract, `POST /api/episodes/{id}/promote/`, `POST /api/stories/{id}/assign-to-owner/`, query-bounded `gm-queue`/`staff-workload`, and the `StoryAuthorPage` run-control surface (promote/assign dialogs, GM Notes panel, inline progress-state banner, nimble +Beat/+Branch). See the Visibility Contract and API sections below. The page is `/stories/author`
+(`/stories/author/<id>` for a chosen story); the controls are `PromoteMaturityButton`,
+`OwnerAssignDialog`, `GMNotesPanel` and `ProgressStateBanner`.
 
 **`BeatFormDialog` reached parity with `BeatSerializer` (#3562).** Every
-field `BeatSerializer` accepts is now on the form: all nine predicate types
-(`faction_standing_at_least` included), `target_level`, the three
+field `BeatSerializer` accepts is now on the form: every predicate type, `target_level`, the three
 consequence pools via `ConsequencePoolPicker` (with a resolved-entries
 preview), `required_mission` (SITUATION/TASK, kind-gated), and `risk` up to
 the caller's own `GMLevelCap.max_beat_risk` rather than staff-only. Edit
@@ -88,7 +89,7 @@ from world.stories.constants import (
     BeatPredicateType,      # OUTCOME_TIER (default, #3565), GM_MARKED,
                             # CHARACTER_LEVEL_AT_LEAST, ACHIEVEMENT_HELD, CONDITION_HELD,
                             # CODEX_ENTRY_UNLOCKED, STORY_AT_MILESTONE, AGGREGATE_THRESHOLD,
-                            # FACTION_STANDING_AT_LEAST
+                            # FACTION_STANDING_AT_LEAST, NPC_REGARD_AT_LEAST
     StoryMilestoneType,     # STORY_RESOLVED, CHAPTER_REACHED, EPISODE_REACHED
     BeatOutcome,            # UNSATISFIED, SUCCESS, FAILURE, EXPIRED
     BeatVisibility,         # HINTED, SECRET, VISIBLE
@@ -424,7 +425,7 @@ once, a covenant's story without outsiders), not whoever satisfied the predicate
 
 **Owner behaviour for auto-evaluation (`evaluate_auto_beats`):**
 - CHARACTER owner: all predicate types evaluated against `progress.character_sheet`.
-- GROUP / GLOBAL owner: predicates that require a CharacterSheet (ACHIEVEMENT_HELD, CONDITION_HELD, CODEX_ENTRY_UNLOCKED, CHARACTER_LEVEL_AT_LEAST) are skipped — the GM must mark these manually. STORY_AT_MILESTONE is evaluated without a sheet.
+- GROUP / GLOBAL owner: the sheet predicates (ACHIEVEMENT_HELD, CONDITION_HELD, CODEX_ENTRY_UNLOCKED, CHARACTER_LEVEL_AT_LEAST, FACTION_STANDING_AT_LEAST, NPC_REGARD_AT_LEAST) succeed when **any** member matches: the characters seated at the run's table for GROUP (`characters_seated_for`), active `StoryParticipation` rows for GLOBAL. A success stays even if that member later leaves. STORY_AT_MILESTONE is evaluated without a sheet.
 - AGGREGATE_THRESHOLD is write-path triggered (via `record_aggregate_contribution`), not evaluated by `evaluate_auto_beats`.
 
 #### Session prep: `BeatOpponentLine` / `BeatStagedTemplate` / `BeatStagedBattle` (#3425, #3569)
@@ -663,8 +664,8 @@ for the old "park it and let a GM review" path, all deleted along with
 ### StoryScenario (#3565)
 
 A story beat's body is the mission scenario graph (`MissionNode` /
-`MissionOption` / `MissionOptionRoute` / route candidates - see the
-Missions & Living Grid section of [INDEX.md](INDEX.md)) - not a second,
+`MissionOption` / `MissionOptionRoute` / route candidates - see
+[missions.md](missions.md)) - not a second,
 story-local option engine.
 `StoryScenario` is the thin ownership link on the stories side that says
 which story a scenario belongs to, so `world.missions` never imports `Story`
@@ -681,8 +682,8 @@ A story-owned template is created RESTRICTED with an empty `availability_rule`
 and `base_weight=0`; the board and opportunity querysets exclude any
 template with `story_scenario__isnull=False`, so a GM's scenario never
 appears as a public quest offer. The link is immutable after creation - a
-scenario is never re-parented to another story. See the Missions & Living
-Grid section of [INDEX.md](INDEX.md) for the authoring gate, permission
+scenario is never re-parented to another story. See
+[missions.md](missions.md) for the authoring gate, permission
 class, and the ENCOUNTER option kind.
 
 `Beat.required_mission` (FK → missions.MissionTemplate, nullable) is the

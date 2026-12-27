@@ -15,21 +15,21 @@ Classes, levels, tiers, development points, XP, and "Crossing the Threshold" mec
 
 ## System Integration *(Many Details TBD)*
 
-### [Magic and Resonance](magic-integration.md) *(Mostly Undesigned)*
+### Magic and Resonance *(Mostly Undesigned)*
 How magical systems interact with traits, resonance generation, and spell mechanics.
 
-### [Connections and Relationships](connections-integration.md) *(Architecture Open)*
+### Connections and Relationships *(Architecture Open)*
 Character bonds, location ties, object connections, and their role in advancement/abilities.
 
-### [Character Creation](character-creation.md) *(Interface Unclear)*
+### Character Creation *(Interface Unclear)*
 How players select traits, whether via descriptions or numbers, and initial character setup.
 
 ## Implementation Planning
 
-### [Migration Strategy](migration-plan.md)
+### Migration Strategy
 Step-by-step plan for implementing the new systems while preserving what worked in Arx I.
 
-### [Open Questions](open-questions.md)
+### Open Questions
 Major design decisions that need resolution before full implementation.
 
 ---

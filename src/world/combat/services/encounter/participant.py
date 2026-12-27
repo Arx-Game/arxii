@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from evennia_extensions.cached_property import fill_cold_lists
 from world.combat.constants import (
     EncounterOutcome,
     EncounterType,
@@ -22,6 +23,11 @@ from world.magic.exceptions import CasterBeaten, DuelTakesNobodyElse
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from django.db.models import QuerySet
+    from evennia.objects.models import ObjectDB
+
     from world.character_sheets.models import CharacterSheet
     from world.covenants.models import CovenantRole
 
@@ -33,6 +39,8 @@ LEAVE_RESISTED_MESSAGE = "You cannot break away."
 ALREADY_LEFT_MESSAGE = "You have already left this fight."
 NOT_A_LEAVABLE_FIGHT_MESSAGE = "You can only leave an open fight."
 NOT_IN_A_FIGHT_TO_LEAVE_MESSAGE = "You are not in a fight that you can leave."
+#: What ``look`` puts after the name of a beaten opponent.
+FALLEN_MARK = " (fallen)"
 _SIDES_OF_A_DUEL = 2
 
 
@@ -108,6 +116,46 @@ def is_beaten(encounter: CombatEncounter, sheet: CharacterSheet) -> bool:
         body.objectdb_id == sheet.pk and body.status == OpponentStatus.DEFEATED
         for body in encounter.opponents_cached
     )
+
+
+def fallen_opponents(characters: Iterable[ObjectDB]) -> set[int]:  # noqa: OBJECTDB_PARAM
+    """The pks of those among ``characters`` who are beaten opponents in a fight still going on.
+
+    Any character may stand as an opponent, so this takes game objects. A player's own body
+    is left out: how a player is doing shows on the character. Every look asks, so the rows
+    are kept on the bodies, and those that have none yet are filled in one query.
+    """
+    bodies = list(characters)
+    fill_cold_lists(
+        bodies,
+        "cached_opponent_rows",
+        lambda pks: ((row.objectdb_id, row) for row in open_opponent_rows(pks)),
+    )
+    return {
+        body.pk
+        for body in bodies
+        for row in body.cached_opponent_rows
+        if row.status == OpponentStatus.DEFEATED
+        and row.encounter.completed_at is None
+        and not stands_for_a_player(row)
+    }
+
+
+def open_opponent_rows(object_ids: Iterable[int]) -> QuerySet[CombatOpponent]:
+    """The rows of open fights in which these bodies stand as opponents."""
+    return CombatOpponent.objects.filter(
+        objectdb_id__in=object_ids, encounter__completed_at__isnull=True
+    ).select_related("encounter")
+
+
+def stands_for_a_player(opponent: CombatOpponent) -> bool:
+    """Whether this opponent is a player's own body, which another player may strike."""
+    from world.roster.services.activity import is_player_character  # noqa: PLC0415
+
+    if opponent.objectdb is None or opponent.objectdb_is_ephemeral:
+        return False
+    sheet = opponent.objectdb.character_sheet
+    return sheet is not None and is_player_character(sheet)
 
 
 def take_the_beaten_out(encounter: CombatEncounter) -> None:

@@ -161,6 +161,18 @@ class ObjectParent:
             .order_by("pk")
         )
 
+    @PrunedCachedProperty
+    def cached_opponent_rows(self: Union[Self, "DefaultObject"]) -> list:
+        """Where this body stands as an opponent in an open fight, loaded once (#5998).
+
+        Every look asks whether it has fallen. ``CombatOpponent`` saves and deletes drop the
+        list (``PopsParentRowsMixin``). A fight that ends saves no opponent, so a reader asks
+        the row's encounter as well.
+        """
+        from world.combat.services.encounter.participant import open_opponent_rows
+
+        return list(open_opponent_rows([self.pk]))
+
     def active_mission_giver(self: Union[Self, "DefaultObject"], giver_kind: str):
         """The first active giver of ``giver_kind`` bound to this object, or None."""
         return next(

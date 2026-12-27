@@ -17,7 +17,7 @@ The after-action step that pays out a mission (#1753). A run that has someone to
 _Avoid_: turn-in, hand-in, mission payout.
 
 **Report Style**:
-How the reporter frames the account when reporting (`ReportStyle`), modulating the payout — legend stays flat; only money and fame/prestige move. **Humble** (understate): +1 Bene resonance, lower fame/prestige, baseline money. **Accurate** (neutral): the promised money + fame/prestige. **Embellished** (aggrandize): a manipulation check against the giver (charm + Persuasion, +Manipulation specialization if held) — success doubles the money, raises fame/prestige, grants +1 Insidia; only offered to a reporter with Persuasion. **Mostly-accurate** (omit incriminating): dodges criminal/society consequences; inert until heat lands (#1765), so not offered yet.
+How the reporter frames the account when reporting (`ReportStyle`), modulating the payout — legend stays flat. **Humble** (understate): +1 Bene resonance, lower fame/prestige, baseline money. **Accurate** (neutral): the promised money + fame/prestige. **Embellished** (aggrandize): a manipulation check against the giver (charm + Persuasion, +Manipulation specialization if held) — success doubles the money, raises fame/prestige, grants +1 Insidia; only offered to a reporter with Persuasion. **Mostly-accurate** (omit incriminating): a Con check; success dodges the heat and society sting a criminal reward line would mint, failure applies them, and fame/prestige never move (#1765).
 _Avoid_: spin, brag, framing.
 
 **Trial**:
@@ -116,7 +116,7 @@ The seven-`MissionTemplate` new-player arc (`world.seeds.game_content.tutorial.s
 _Avoid_: quest chain, onboarding engine, tutorial system.
 
 **Notice Board**:
-A `MissionGiver` with `giver_kind=GiverKind.BOARD` (#2044) — an examinable object (physically placed in a room; the giver's `target` is the board object, not the room) that lists every eligible posting for the viewer at once (preview-then-take), rather than rolling or auto-granting a single offer. `mission take <n>` (telnet, `CmdMission._handle_take`) and `POST /api/missions/boards/<pk>/take/` re-run eligibility before granting. On web (#3044), a room object flagged `is_mission_board` in the room-state payload opens `MissionBoardDialog` (`frontend/src/missions/components/MissionBoardDialog.tsx`) over the same take endpoint.
+A `MissionGiver` with `giver_kind=GiverKind.BOARD` (#2044) — an examinable object (physically placed in a room; the giver's `target` is the board object, not the room) that lists every eligible posting for the viewer at once (preview-then-take), rather than rolling or auto-granting a single offer. `mission take <n>` (telnet, `MissionTakeAction`) and `POST /api/missions/boards/<pk>/take/` re-run eligibility before granting. On web (#3044), a room object flagged `is_mission_board` in the room-state payload opens `MissionBoardDialog` (`frontend/src/missions/components/MissionBoardDialog.tsx`) over the same take endpoint.
 _Avoid_: bulletin board, job board, quest board.
 
 **Directed Summons**:
@@ -124,11 +124,11 @@ An `OfferSummons` (`world.npc_services.models`, #2050) — a master/NPC-role's w
 _Avoid_: quest referral, follow-up mission, forced summons (accepting still goes through the normal offer/consent path).
 
 **Legend-Risk Floor**:
-The `LEGEND_RISK_FLOOR_TIER` (4 = HIGH, `world.missions.constants`) gate: any `MissionOptionRouteReward` with `sink=LEGEND_POINTS`, or `MissionRenownAward` with legend-paying risk, requires its parent `MissionTemplate.risk_tier` to be at or above the floor — enforced at `clean()`/save time, not just convention. Keeps Legend rare and earned rather than a routine payout on a low-stakes job; the tutorial chain's final template (risk_tier=4) is the only rung that pays Legend Points. See ADR-0107.
+The `LEGEND_REWARD_MIN_TIER` (2 = LOW, `world.missions.constants`) gate: any `MissionOptionRouteReward` with `sink=LEGEND_POINTS`, or `MissionRenownAward` with legend-paying risk, requires its parent `MissionTemplate.risk_tier` to be at or above the floor — enforced in `clean()`, not just convention (reward lines call it on `save()` too; `MissionRenownAward` does not). Any real chance of death qualifies; a routine job pays no Legend (#4599). The tutorial chain's final template (risk_tier=4) is its only rung that pays Legend Points. The solo darkness warning is separate and starts at `SOLO_WARNING_RISK_TIER` (4 = HIGH). See ADR-0107.
 _Avoid_: legend gate, high-risk requirement, legend minimum (it's a hard floor, not a soft recommendation).
 
 **Co-Presence (Solo-Darkness) Guard**:
-The structural warning-not-lockout stance for legend-tier content (ADR-0107): a solo character can always attempt legend-risk work, but the system is honest that it is "warned-lethal solo" — no party-size gate blocks the attempt, but covenant vow power stays continuously co-presence-enforced (`revalidate_engagements`/`can_engage_membership` dim a vow the instant a covenant-mate leaves the room or the scene ends, `world.covenants`) and the mission surface's `Legend-Risk Floor` keeps the highest payouts tied to the tier where the game is upfront about the danger. Not a mission-specific mechanism — the missions system is one of its consumers via the risk-tier floor.
+The structural warning-not-lockout stance for legend-tier content (ADR-0107): a solo character can always attempt legend-risk work, but the system is honest that it is "warned-lethal solo" — no party-size gate blocks the attempt, but Durance vow power stays co-presence-enforced (`revalidate_engagements`/`can_engage_membership` dim a Durance vow when no other member of the covenant is in the room with an active scene, `world.covenants`; Court and Battle vows follow their own rules) and from `SOLO_WARNING_RISK_TIER` the risk acknowledgement warns a solo character with no engaged vow. Not a mission-specific mechanism — the missions system is one of its consumers.
 _Avoid_: solo lockout, party-size gate, solo penalty (there is no penalty or lockout — only honest lethality and a lit-vow requirement).
 
 **GM-Owned Scenario**:
@@ -144,7 +144,7 @@ _Avoid_: staff template, catalog scenario (a GM-owned scenario is deliberately o
 catalog - it never appears on boards or in `opportunities_for_character`).
 
 **Graph Problem**:
-Something the Mission Studio's graph check (#4558, `GET /api/missions/templates/<id>/graph-check/`) finds wrong with a mission's node graph, one `GraphProblemKind` each: no entry node, unreachable node, missing tiers, a branch on a joint node, joint check with no chart tier and no success or failure route, encounter without a risk level, random route without candidates. It warns and never blocks a save; a BRANCH or EXTERNAL_ACT option with no route is an ending, not a problem.
+Something the Mission Studio's graph check (#4558, `GET /api/missions/templates/<id>/graph-check/`) finds wrong with a mission's node graph, each problem carrying a `GraphProblemKind`: no entry node, unreachable node, missing tiers, a joint check with no chart tier and no success or failure route (a branch option on a joint node raises the same kind), encounter without a risk level, random route without candidates. It warns and never blocks a save; a BRANCH or EXTERNAL_ACT option with no route is an ending, not a problem.
 _Avoid_: validation error, lint (a problem is advice shown beside the graph, not a refusal).
 
 **MissionTheme** (#5124):

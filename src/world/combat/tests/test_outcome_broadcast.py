@@ -28,7 +28,7 @@ from world.combat.models import (
     CombatRoundAction,
 )
 from world.combat.services import resolve_round
-from world.combat.test_helpers import FightSetup, seed_damage_levels
+from world.combat.test_helpers import FightSetup
 from world.magic.factories import (
     EffectTypeFactory,
     GiftFactory,
@@ -46,7 +46,6 @@ class OutcomeBroadcastTest(FightSetup, TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_damage_levels()
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
 
