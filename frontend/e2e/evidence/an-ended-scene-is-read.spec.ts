@@ -21,9 +21,32 @@ const ANSWERS: Record<string, unknown> = {
   'scenes/1/highlight-reel/': { featured: null, index: [] },
   'places/**': {
     ...NOTHING_WAITING,
-    count: 1,
-    results: [{ id: 4, name: 'Corner Table', description: '', viewer_is_present: false }],
+    count: 2,
+    results: [
+      { id: 4, name: 'Corner Table', description: '', viewer_is_present: false },
+      { id: 5, name: 'Card Table', description: '', viewer_is_present: true },
+    ],
   },
+  'tavern-games/games/': { ...NOTHING_WAITING, count: 1, results: [{ id: 3, name: 'Bones' }] },
+  'tavern-games/sessions/**': NOTHING_WAITING,
+  'gm/guides/**': NOTHING_WAITING,
+  'scenes/1/cast-list/': [
+    {
+      kind: 'npc',
+      name: 'Old Marrow',
+      roster_entry_id: null,
+      persona_id: 30,
+      thumbnail_url: '',
+      played_by: 'GM',
+      played_by_role: 'gm',
+      loan_id: null,
+      loan_status: null,
+      tier: null,
+      count: null,
+      description: '',
+      opponent_ids: [],
+    },
+  ],
 };
 
 const EVERY_TOOL = [
@@ -59,7 +82,20 @@ const scene = (isActive: boolean) => ({
   personas: [],
   positions: [],
   position_adjacency: [],
-  position_nodes: [],
+  position_nodes: [
+    {
+      id: 8,
+      name: 'Center',
+      kind: 'primary',
+      elevation_anchor_id: null,
+      layout_x: 0,
+      layout_y: 0,
+      rampart_element: null,
+      rampart_integrity: null,
+      rampart_max_integrity: null,
+      rampart_crack_state: null,
+    },
+  ],
   position_edges: [],
   persona_positions: [],
   active_round: null,
@@ -71,13 +107,18 @@ const scene = (isActive: boolean) => ({
   has_unseen_presence: false,
 });
 
-// Review evidence for #5993: the page of one scene, as its GM sees it before and after it ends.
-for (const isActive of [true, false]) {
-  test(`a GM reads ${isActive ? 'a running' : 'an ended'} scene's page`, async ({
-    page,
-  }, testInfo) => {
-    await page.setViewportSize({ width: 1280, height: 1400 });
-    await mockRestRoutes(page);
+// Review evidence for #5993: the page of one scene, before and after it ends, as its GM sees it
+// and as staff do.
+for (const { who, staff, isActive } of [
+  { who: 'a-gm', staff: false, isActive: true },
+  { who: 'a-gm', staff: false, isActive: false },
+  { who: 'staff', staff: true, isActive: true },
+  { who: 'staff', staff: true, isActive: false },
+]) {
+  const name = `${who}-reads-${isActive ? 'a-running' : 'an-ended'}-scene`;
+  test(name, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 1800 });
+    await mockRestRoutes(page, { staff });
     for (const [path, json] of Object.entries(ANSWERS)) {
       await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
     }
@@ -85,15 +126,19 @@ for (const isActive of [true, false]) {
     await reachReadySession(page);
     await page.getByRole('link', { name: /Evening in the courtyard/ }).click();
 
+    const tabs = page.getByTestId('gm-adjudication-panel').getByRole('tab');
+    const endedTools = staff ? ['Award', 'Grant Item'] : ['Grant Item'];
+    await expect(tabs).toHaveText(isActive ? EVERY_TOOL : endedTools);
     const shown = isActive ? 1 : 0;
     await expect(page.getByRole('button', { name: 'Start Encounter' })).toHaveCount(shown);
     await expect(page.getByRole('button', { name: 'Corner Table' })).toHaveCount(shown);
+    await expect(page.getByRole('combobox', { name: 'Game to open' })).toHaveCount(shown);
     await expect(page.getByRole('button', { name: 'Open Speaker Line' })).toHaveCount(shown);
-    await expect(page.getByTestId('gm-adjudication-panel').getByRole('tab')).toHaveText(
-      isActive ? EVERY_TOOL : ['Grant Item']
-    );
+    await expect(page.getByTestId('tactical-map')).toHaveCount(shown);
+    // The cast is for staff and GMs of a table, not for every player who may run this scene.
+    await expect(page.getByText('Old Marrow')).toHaveCount(staff ? shown : 0);
     await page.screenshot({
-      path: testInfo.outputPath(`${isActive ? 'running' : 'ended'}-scene.png`),
+      path: testInfo.outputPath(`${name}.png`),
       animations: 'disabled',
     });
   });
