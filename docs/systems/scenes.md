@@ -210,7 +210,9 @@ selection, kept in step with the puppet by login and
 floor unchanged). The sheet API asks only when a mask or a tie needs the viewer. A request
 that plays nobody reads as a stranger, never as an account-wide aggregate. The feed context's `viewer_sheet_ids` (the
 account's sheets) stays for the OOC reads: language comprehension, a private pose's content
-to its own writer, a dramatic-moment tag on one's own sheet.
+to its own writer, a dramatic-moment tag on one's own sheet. Where none of
+those sheets has a line in the scene, language comprehension reads with `viewer_sheet`, and only
+in a public scene or outside one (see `species.md`).
 
 **The short description's noun is the gender the face presents (#5403).** `compose_sdesc`
 reads it through `forms.services.appearance.face_kinds`, so a mask or kit that claims no

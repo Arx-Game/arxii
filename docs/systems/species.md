@@ -98,7 +98,11 @@ instead of snapshotting per ADR-0170's pattern).
   keep_ratio, seed_key=...)` does deterministic per-word survival keyed on `speech_seed(language_id,
   text)` so live delivery, the WS push, and every later scene-log read garble identically for a
   given viewer's fluency — the retroactive-readability property ADR-0214 calls out (learn the
-  language later, reread old logs in the clear). `render_speech(...)` composes the three into the
+  language later, reread old logs in the clear). A stored line is read by the viewer's characters
+  that wrote or received a line in its scene. When there is none, the
+  character the viewer is playing reads what the room heard, whether or not she was there: the
+  page shows that line to everybody, and the language hides its meaning only from people who do
+  not speak it. This does not cover a private scene or a line told to named people, such as a whisper. `render_speech(...)` composes the three into the
   full per-listener render. Deafness has degrees (#5350): `speech_band_for(sheet)` reads the
   listener's best way of following speech, the highest effective level among `hearing` and every
   capability an `Application` marks `way_of_perceiving = follows_speech` (lip reading, mind

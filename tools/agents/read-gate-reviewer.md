@@ -54,6 +54,11 @@ persona later. `tools/lint_interaction_visible_to.py` rejects a bare `.visible_t
 5. **Writes to the shared queryset's callers.** A new caller passing `persona_ids=` of
    its own, or none, changes what "visible" means for that surface.
 
+6. **Who was there.** Rows a character wrote or received prove that she was present. Having
+   none proves nothing: she may only have listened. A rule that reads "no row of hers" as
+   "absent" must say what a silent listener gets. A stored line in a language she speaks
+   read "..." until she wrote something herself (found on 2026-12-27).
+
 **Requests one player makes and another answers (#5846).** A block or an IC mute closes
 these too, not only reads of `Interaction`. A new row of this shape (an invitation, offer,
 proposal or ask) asks `block_services.closed_request_targets` in the service both web and
