@@ -1014,6 +1014,7 @@
 - `create_battle(*, name: 'str', campaign_story: 'Story | None' = None, round_limit: 'int' = 10, risk_level: 'str' = RiskLevel.LOW) -> 'Battle' - Create a new Battle (and its backing Scene).`
 - `create_battle_vehicle(*, battle: 'Battle', side: 'BattleSide', place_name: 'str', vehicle_kind: 'str' = VehicleKind.SHIP, is_structural: 'bool' = True) -> 'BattleVehicle' - Create a vessel/mount: a paired BattleUnit + BattlePlace, plus a hull`
 - `create_fortification(*, place: 'BattlePlace', defending_side: 'BattleSide', kind: 'str' = FortificationKind.WALL, building: 'Building | None' = None, max_integrity: 'int | None' = None) -> 'Fortification' - Create a Fortification at *place*, snapshotting its integrity ceiling (#1713).`
+- `deal_harm(sheet: 'CharacterSheet | None', harm: 'Harm') -> 'HarmResult' - Hurt a character: lower health, let rules absorb some, then roll the injuries.`
 - `declare_battle_action(*, participant: 'BattleParticipant', action_kind: 'str', technique: 'Technique', target_unit: 'BattleUnit | None' = None, target_ally: 'BattleParticipant | None' = None, scope: 'str' = BattleActionScope.UNIT, target_place: 'BattlePlace | None' = None, target_side: 'BattleSide | None' = None, target_fortification: 'Fortification | None' = None, reposition_dx: 'Decimal | None' = None, reposition_dy: 'Decimal | None' = None) -> 'BattleActionDeclaration' - Record or update the participant's action declaration for the current round.`
 - `eject_vehicle_occupants(*, vehicle: 'BattleVehicle', source_character: 'ObjectDB | None' = None) -> 'None' - Eject every unit/participant embedded on *vehicle*'s place, applying the`
 - `enlist_participant(*, battle: 'Battle', character_sheet: 'CharacterSheet', side: 'BattleSide', place: 'BattlePlace | None' = None) -> 'BattleParticipant' - Enlist a player character in a battle on one side.`
@@ -1029,7 +1030,6 @@
 - `run_battle_conclusion_hooks(battle: 'Battle') -> 'None' - Invoke every registered conclusion hook with ``battle``.`
 - `set_battle_side_posture(*, side: 'BattleSide', posture: 'str') -> 'BattleSide' - Set a battle side's tactical posture (#1711).`
 - `settle_battle_pause(character_sheet: 'CharacterSheet', *, leaving: 'bool' = False) -> 'None' - A connection to ``character_sheet`` was lost for good, or came back (#1899, #5770).`
-- `take_damage(vitals: 'CharacterVitals', amount: 'int', *, source_character: 'ObjectDB | None' = None) -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
 
 
 ## world.beta_reset
@@ -4814,6 +4814,7 @@
 - `attempt_endurance_check(character_sheet: 'CharacterSheet', category: 'str') -> 'bool' - Endurance check against fatigue via the unified check system.`
 - `attempt_power_through(character_sheet: 'CharacterSheet', category: 'str') -> 'tuple[bool, int]' - Willpower check to power through collapse via the unified check system.`
 - `cached_table_rows(model: 'type', key: 'Hashable', load: 'Callable[[], Iterable[Any]]') -> 'tuple' - The rows ``load`` returns for *model*, loaded once per *key* until the table is written.`
+- `deal_harm(sheet: 'CharacterSheet | None', harm: 'Harm') -> 'HarmResult' - Hurt a character: lower health, let rules absorb some, then roll the injuries.`
 - `effort_check_modifier(effort_level: 'str') -> 'int' - The flat number a check at ``effort_level`` adds to its roll, from the level's row.`
 - `ensure_stat_trait(name: 'str') -> 'Trait' - Ensure the named STAT Trait exists, creating it from STAT_TRAIT_DEFAULTS if not.`
 - `fatigue_cost_for(character_sheet: 'CharacterSheet', category: 'str', base_cost: 'int', effort_level: 'str') -> 'int' - What ``base_cost`` actually costs this character's ``category`` pool at ``effort_level``.`
@@ -4844,7 +4845,6 @@
 - `scale_by_percent(base: 'int', percent: 'int', *, floor: 'int' = 0) -> 'int' - ``base`` scaled by ``100 + percent`` percent, whole units, never below ``floor``.`
 - `should_check_collapse(character_sheet: 'CharacterSheet', category: 'str', effort_level: 'str') -> 'bool' - Return True if a collapse check is needed.`
 - `social_presence_percent(character_sheet: 'CharacterSheet') -> 'int' - The percent on social fatigue cost from who else is present (#5381).`
-- `take_damage(vitals: 'CharacterVitals', amount: 'int', *, source_character: 'ObjectDB | None' = None) -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
 - `tick_fatigue_collapse_for_targets(targets: 'Iterable[ObjectDB]') -> 'None' - Evaluate non-cast over-capacity fatigue collapse for each target.`
 - `whole_stat_points(value: int) -> int - How many whole stat points a stored stat value holds (``value // 10``).`
 - `wipe_fatigue(character_sheet: 'CharacterSheet') -> 'dict[str, int]' - Wipe the character's fatigue: what Sleep and Rest do (#5381, rulings 57 and 60).`
@@ -13245,10 +13245,8 @@
   - treatment_attempts <- conditions.TreatmentAttempt
 
 ### Service Functions
-- `advance(owner, key, event, value, **kwargs) - Serialize a move. The caller persists the value when no native field is supplied.`
 - `advance_bleed_out(character_sheet: 'CharacterSheet | None') -> 'bool' - Advance staged bleed-out conditions toward death.`
 - `advance_surrounded(character_sheet: 'CharacterSheet | None', *, battle: 'Battle') -> 'bool' - Advance staged Surrounded (battle acute-peril) conditions toward death (#1733).`
-- `apply_clamped_chronic_damage(character_sheet: 'CharacterSheet', amount: 'int') -> 'int' - Reduce health by ``amount`` but never to/below the knockout floor, never increasing it.`
 - `apply_pending_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Apply a deferred certain death once nothing defers it any more (#4098). True = died.`
 - `attempt_wake(character_sheet: 'CharacterSheet | None', *, in_combat_tick: 'bool' = False, destination_room: 'ObjectDB | None' = None) -> 'WakeResult' - Attempt to wake from Unconscious: one Endurance check per round.`
 - `calculate_death_difficulty(*, selected: 'bool' = False, health_pct: 'float', level: 'int') -> 'int' - Scale death check difficulty by depth of negative health.`
@@ -13265,7 +13263,6 @@
 - `death_check_level(character_sheet: 'CharacterSheet', difficulty_level: 'int | None') -> 'int' - The level a death check meets: ``difficulty_level``, else the vitals base (#5424, #5405).`
 - `death_difficulty_points(level: 'int', *, health_pct: 'float | None' = None) -> 'int' - The points a death check at ``level`` rolls against (#5424).`
 - `defer_or_apply_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Soulfray made this death certain (#4098 decision 9). True when deferred.`
-- `definition(owner, key, *, slot='')`
 - `derive_base_max_health(character_sheet: 'CharacterSheet') -> 'int' - Derive base_max_health = class stage-rate sum + stamina term + covenant-role armor.`
 - `derive_character_status(character_sheet: 'CharacterSheet | None') -> 'str' - Derive a coarse, read-only life-status string for the wire/API.`
 - `derive_status_for_a_page(character_sheet: 'CharacterSheet | None', *, source: 'str', context: 'dict | None' = None) -> 'str' - ``derive_character_status`` for a page read, which never fails on a missing level row.`
@@ -13277,7 +13274,6 @@
 - `is_alive(character_sheet: 'CharacterSheet | None') -> 'bool' - Return True if the character is not dead.`
 - `is_dead(character_sheet: 'CharacterSheet | None') -> 'bool' - Return True if the character's mortality marker is DEAD.`
 - `is_retired(character_sheet: 'CharacterSheet | None') -> 'bool' - True when the dead character has been released (retire fired, #2287).`
-- `knockout_preventing_instance(target: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The bearer's oldest active, unsuppressed ``prevents_knockout`` instance, or None (#4584).`
 - `last_for_rounds(instance: world.conditions.models.ConditionInstance, rounds: int, *, until: datetime.datetime | None) -> None - Let ``instance`` last this many more rounds, counted by whoever ticks them, and no`
 - `last_for_seconds(instance: world.conditions.models.ConditionInstance, seconds: int) -> None - Let ``instance`` last this many more seconds of real time.`
 - `level_for_character_scene(character: 'ObjectDB') -> 'int' - The level of the scene ``character`` is playing in; 1 with no scene.`
@@ -13285,12 +13281,10 @@
 - `mark_fed_to_death(victim_sheet: 'CharacterSheet') -> 'bool' - Kill an NPC drained past empty by feeding (#2853). Returns True on death.`
 - `mend_wound(healer_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', wound: 'Wound', amount: 'int', cap_fraction: 'Decimal | None' = None) -> 'int' - Raise a wounded target's health by mending one wound, double-bounded (#2644).`
 - `move_health(owner: 'CharacterVitals | CombatOpponent', event: 'str', amount: 'int' = 0) -> 'int' - Write health once and return the signed change after applying the cap.`
-- `narrate_reactive_moment(instance: 'ConditionInstance', moment: 'ReactiveMoment', *, attacker: 'str' = '', bearer_name: 'str' = '', encounter: 'CombatEncounter | None' = None, plain_fallback: 'bool' = True, hidden: 'bool | None' = None) -> 'None' - Tell the audience that ``instance``'s reactive moment just happened.`
 - `perceives_dreamside(character_sheet: 'CharacterSheet | None') -> 'bool' - True when the character's perception is relocated to the dream side (#2287).`
 - `perform_check(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), breakdown: 'ModifierBreakdown | None' = None, silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Main check resolution function.`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
-- `preview(spec, event, value, *, facts=None, role='', start=False, fired=())`
-- `process_damage_consequences(character_sheet: 'CharacterSheet | None', damage_dealt: 'int', damage_type: 'DamageType | None', *, extra_modifiers: 'int' = 0, combat_interaction_factory: 'Callable[[], Interaction] | None' = None, source_character: 'ObjectDB | None' = None, spare_death: 'bool' = False) -> 'DamageConsequenceResult' - Process survivability consequences after damage is applied.`
+- `process_damage_consequences(character_sheet: 'CharacterSheet | None', damage_dealt: 'int', damage_type: 'DamageType | None', *, combat_interaction_factory: 'Callable[[], Interaction] | None' = None, source_character: 'ObjectDB | None' = None, spare_death: 'bool' = False) -> 'HarmResult' - Roll the injuries of a blow whose health is already taken.`
 - `recompute_max_health(character_sheet: 'CharacterSheet', *, thread_addend: 'int' = 0) -> 'int' - Derive max_health from base_max_health plus a thread-derived addend.`
 - `resolve_abandonment(character_sheet: 'CharacterSheet | None') -> 'bool' - Resolve an abandoned downed victim's fate through the abandonment pool (#1479 T8).`
 - `resolve_loss_check(character_sheet: 'CharacterSheet', *, difficulty_level: 'int | None', failure_pool: 'ConsequencePool | None') -> 'bool' - Resolve an outcome that can lose the character through the death check (#5424).`
@@ -13299,9 +13293,7 @@
 - `roll_death_check(character_sheet: 'CharacterSheet', *, difficulty_level: 'int | None', health_pct: 'float | None' = None, extra_modifiers: 'int' = 0) -> 'CheckResult' - Roll the one death check every outcome that can lose a character goes through (#5424).`
 - `settle_wake_into_clock(character_sheet: 'CharacterSheet') -> 'None' - Out of the fight, the rounds still left of a knockout pass by the clock (#5770).`
 - `settle_wakes_into_clock(bodies: 'Iterable[ObjectDB | None]') -> 'None' - The same for everybody a fight that is over leaves knocked out.`
-- `spend_condition_use(instance: world.conditions.models.ConditionInstance, *, narration: world.conditions.constants.SpendNarration = SpendNarration.FULL) -> bool - End a once-only (``UNTIL_USED``) condition because it was just used (#4584).`
 - `spend_contributing_conditions(breakdown: world.checks.types.ModifierBreakdown) -> None - Spend every once-only condition whose nonzero term helped a real roll (#4584).`
-- `take_damage(vitals: 'CharacterVitals', amount: 'int', *, source_character: 'ObjectDB | None' = None) -> 'DamageTaken' - Lower a character's health by a blow of ``amount``; every source of damage calls this.`
 - `tick_round_for_targets(targets: 'Iterable[ObjectDB]', *, timing: "Literal['start', 'end']" = 'end', spared: 'frozenset[int]' = frozenset(), peril_held: 'frozenset[int]' = frozenset()) -> 'None' - Apply one round's worth of per-target effects for a set of targets.`
 - `unconscious_instance(character_sheet: 'CharacterSheet | None') -> 'ConditionInstance | None' - Return the character's active Unconscious ConditionInstance, if any.`
 
