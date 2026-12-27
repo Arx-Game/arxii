@@ -149,12 +149,15 @@ const ANSWERS: Record<string, unknown> = {
   'magic/audere-majora/pending/': NOTHING,
 };
 
-const entry = (registry_key: string, display_name = registry_key, target_spec: unknown = null) => ({
+const entry = (registry_key: string, display_name = registry_key) => ({
   backend: 'registry',
   display_name,
+  description: '',
   ref: { backend: 'registry', registry_key },
   prerequisite_met: true,
-  target_spec,
+  prerequisite_reasons: [],
+  check_card: null,
+  target_spec: null,
   enhancements: [],
 });
 
