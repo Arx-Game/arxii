@@ -770,6 +770,21 @@ class WritesShowOnTheNextLook(_TheLantern):
         self.assertIn(cloak, self.look())
         self.assertIn(cloak, self.worn_on_web())
 
+    @tag("regression")
+    def test_a_garment_over_three_places_is_named_once(self) -> None:
+        """Regression for #5964. The look read "Wearing: Scholar Robe, Scholar Robe,
+        Scholar Robe": one robe, once for the torso and once for each arm."""
+        for region in (BodyRegion.LEFT_ARM, BodyRegion.RIGHT_ARM):
+            EquippedItemFactory(
+                character=self.sheet,
+                item_instance=self.garments[0].item_instance,
+                body_region=region,
+                equipment_layer=EquipmentLayer.OUTER,
+            )
+        self.rook.equipped_items.invalidate()
+
+        self.assertEqual(self.look().count(f"{GARMENT}0"), 1)
+
 
 class _Rollback(Exception):
     """Raised to roll a block back."""

@@ -30,6 +30,8 @@ function sameOriginUrl(url: string): string {
   return `${origin}${target.pathname}${target.search}`;
 }
 
+const UNREACHABLE_MESSAGE = 'The game could not be reached. Please try again.';
+
 export function apiFetch(url: string, options: RequestInit = {}): Promise<Response> {
   let requestUrl: string;
   try {
@@ -63,11 +65,18 @@ export function apiFetch(url: string, options: RequestInit = {}): Promise<Respon
     credentials: 'include',
     ...options,
     headers,
-  }).then((response) => {
-    // A response that lists wheels is on its way ahead of them (#5373).
-    noteWheelsHeader(response);
-    return response;
-  });
+  }).then(
+    (response) => {
+      // A response that lists wheels is on its way ahead of them (#5373).
+      noteWheelsHeader(response);
+      return response;
+    },
+    (error: unknown) => {
+      // `fetch` rejects with a TypeError in the browser's own words ("Failed to fetch") when
+      // the request never gets an answer. Pages print the message, so say it plainly here.
+      throw error instanceof TypeError ? new TypeError(UNREACHABLE_MESSAGE) : error;
+    }
+  );
 }
 
 export async function fetchAccount(): Promise<AccountData | null> {

@@ -14,6 +14,7 @@ from world.combat.models import (
 )
 from world.combat.services.declarations.declaration_validation import (
     _validate_no_pending_sustained,
+    refuse_own_body,
 )
 
 
@@ -33,7 +34,8 @@ def upsert_round_action(
     keeps the main action (a Rally) does not come through here.
 
     While a technique or ritual of an earlier round is still held together, every
-    declaration is refused (``_validate_no_pending_sustained``, a ``ValueError``).
+    declaration is refused (``_validate_no_pending_sustained``, a ``ValueError``). So is one
+    whose opponent is the fighter's own body (``refuse_own_body``).
 
     The check context the replaced action carried (#5381: the goal, like or struggle its
     roll was about, and a reverie to spend on it) is dropped for the same reason: the
@@ -42,6 +44,7 @@ def upsert_round_action(
     (``CombatRoundContext``).
     """
     _validate_no_pending_sustained(participant, participant.encounter)
+    refuse_own_body(participant, defaults.get("focused_opponent_target"))
     RoundChallengeDeclaration.objects.filter(
         participant=participant, round_number=round_number
     ).delete()

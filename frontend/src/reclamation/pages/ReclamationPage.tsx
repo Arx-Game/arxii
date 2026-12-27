@@ -44,7 +44,7 @@ function ClaimCard({ claim }: { claim: ReclamationClaimRow }) {
       <CardHeader>
         <CardTitle className="flex items-center justify-between text-base">
           <span>{claim.item_name}</span>
-          <span className="section-label font-normal">{claim.status}</span>
+          <span className="section-label font-normal">{claim.status_display}</span>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
