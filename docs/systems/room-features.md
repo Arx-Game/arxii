@@ -78,8 +78,9 @@ Entry and disarming resolve through the shared check and consequence pool
 
 `PreparedGround` marks a room a character readied before a fight, one per character. A
 perception technique cast outside combat records it for a character whose engaged covenant role
-has `prepares_ground`. A new player-against-NPC encounter in that room is stamped `on_chosen_ground` while the
-preparer is there. A PvP duel never is ([combat.md](combat.md#how-a-fight-starts)).
+has `prepares_ground`. While the preparer is there, a fight that a hostile cast, a lethal duel or
+a battle place opens is stamped `on_chosen_ground`. A fight that a game master, a story beat or a
+mission opens is not, and neither is a PvP duel ([combat.md](combat.md#how-a-fight-starts)).
 
 ## Bars, wards and alarms (#2177)
 
