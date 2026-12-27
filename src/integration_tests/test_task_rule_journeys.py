@@ -118,6 +118,14 @@ class ATaskHasARule(JourneyCase):
         self.assertIn("Errand", self.telnet(self.ysmay, "network"))
         self.assertEqual(self.board(self.ysmay), [task])
 
+        # So does whoever leads the organization above, and nobody there issued it.
+        crown = OrganizationFactory(name="The Crown")
+        vell = self.make_player("Vell", room=self.ysmay.location)
+        OrganizationMembershipFactory(organization=crown, persona=self.persona(vell), rank=1)
+        self.ledger.parent_org = crown
+        self.ledger.save(update_fields=["parent_org"])
+        self.assertEqual(self.board(vell), [task])
+
         self.swear(self.merrin)
         self.assertEqual(self.board(self.merrin), [task])
         self.telnet(self.merrin, f"network accept {task}")
