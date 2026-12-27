@@ -20,6 +20,8 @@ from world.character_creation.factories import (
     AppearanceSectionFactory,
     BeginningsFactory,
     DistinctionOfferFactory,
+    EnemyReasonFactory,
+    LifeBeatFactory,
     OriginTemplateFactory,
     OriginTemplateSlotChoiceFactory,
     OriginTemplateSlotFactory,
@@ -241,6 +243,38 @@ class DistinctionBuilder(ReviewedPageRules, BuilderPageCase):
         saved = self.save(page)
         row = self.offer_row(saved, OfferChapter.FINAL_TOUCHES)
         self.assertEqual(saved.fields[f"{row}-unlocked_by"], [str(jailbird.pk)])
+
+    def test_an_offer_keeps_the_beat_the_enemy_or_the_section_that_opens_it(self) -> None:
+        """A page that forgets to draw one of these boxes would clear it with every save."""
+        beat, reason = LifeBeatFactory(name="Past Careers"), EnemyReasonFactory(name="A debt")
+        section = AppearanceSectionFactory(name="Frame")
+        page = self.open(self.url)
+        for chapter, opener in (
+            (OfferChapter.BACKGROUNDS, {"beat": beat.pk}),
+            (OfferChapter.ENEMY, {"enemy_reason": reason.pk}),
+            (OfferChapter.ENEMY, {"enemy_degree": "ruined"}),
+            (OfferChapter.APPEARANCE, {"appearance_section": section.pk}),
+        ):
+            page.add_row("offers", chapter=chapter, arrives_as=OfferArrival.CHOICE, **opener)
+        opened = {
+            (OfferChapter.BACKGROUNDS, beat.pk, None, "", None),
+            (OfferChapter.ENEMY, None, reason.pk, "", None),
+            (OfferChapter.ENEMY, None, None, "ruined", None),
+            (OfferChapter.APPEARANCE, None, None, "", section.pk),
+        }
+
+        saved = self.save(page)
+        self.save(saved)
+
+        offers = DistinctionOffer.objects.filter(chapter__in={chapter for chapter, *_ in opened})
+        self.assertEqual(
+            set(
+                offers.values_list(
+                    "chapter", "beat", "enemy_reason", "enemy_degree", "appearance_section"
+                )
+            ),
+            opened,
+        )
 
     def test_an_offer_nothing_opens_is_refused(self) -> None:
         page = self.open(self.url).fill(name="Refused Rename")

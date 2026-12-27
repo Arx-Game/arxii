@@ -292,6 +292,7 @@ class BeingServiceBuilder(ReviewedPageRules, BuilderPageCase):
             "modifier 2 weeks · Chosen 2 weeks",
             "Distinction effect: Devout",
             "15 points per rank",
+            "Your patron favor earning",
             "Distinction effect: Chosen",
             "Silk : facet commission offers from Corwen",
             # A worn Silk piece eases 2 points and adds 1% for each of its own points.

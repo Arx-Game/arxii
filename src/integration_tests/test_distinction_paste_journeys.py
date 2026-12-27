@@ -129,6 +129,7 @@ class PastingDistinctions(BuilderPageCase):
             (offer.chapter, offer.arrives_as, offer.set_openers, offer.player_line),
             (OfferChapter.PERSONALITY, OfferArrival.CHOICE, [], "A word given is kept."),
         )
+        offer.full_clean()  # so the card's own page can save it again
         # A leading star marks the pin as that beginning's suggested life (#4865).
         pins = OfferFirstLook.objects.values_list("beginning__name", "preselected")
         self.assertEqual(dict(pins), {"Born to a Household": True, "Underworld": False})
@@ -234,6 +235,9 @@ class PastingDistinctions(BuilderPageCase):
         self.assertEqual(dict(prestige), {"Renowned": 150, "Infamous": -300})
         named = Distinction.objects.filter(asks_figure_name=True).values_list("name", flat=True)
         self.assertEqual(sorted(named), ["Patron", "Rival"])
+        again = self.check("Wilderness | Personality | 10 | 1 | | | +10 sailing | personality |")
+        self.assertIn("1 to create", again.text)
+        self.assertNotIn("makes the modifier target", again.text)
 
     def test_one_row_that_cannot_be_read_stops_the_whole_table(self) -> None:
         DistinctionOfferFactory(

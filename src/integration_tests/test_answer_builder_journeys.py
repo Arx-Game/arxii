@@ -147,7 +147,7 @@ class AnswerBuilder(ReviewedPageRules, BuilderPageCase):
             with self.subTest(scope=scope):
                 page = self.open(self.cell("Success", pledge=pledge))
                 page.fill("answer", delay_text="Snow falls.", answer_text="The door waits.")
-                page.fill("answer", fact_clue=self.fact_pk, weight=3)
+                page.fill("answer", fact_clue=self.fact_pk, follow_up_clue=self.errand_pk, weight=3)
                 page.add_row("lines", facet=self.wolf_pk, text="The wolf is at the sill.")
 
                 saved = self.save(page, save_next_tier="Save and edit Critical Success")
@@ -159,7 +159,9 @@ class AnswerBuilder(ReviewedPageRules, BuilderPageCase):
                 )
                 self.assertEqual((answer.being_id, answer.weight), (self.ombrin_pk, 3))
                 self.assertEqual(answer.outcome_tier.name, "Success")
-                self.assertEqual(answer.fact_clue_id, self.fact_pk)
+                self.assertEqual(
+                    (answer.fact_clue_id, answer.follow_up_clue_id), (self.fact_pk, self.errand_pk)
+                )
                 self.assertEqual(answer.written_by, self.writer)
                 line = answer.sacrifice_lines.get()
                 self.assertEqual(
