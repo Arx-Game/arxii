@@ -61,14 +61,16 @@ def _pose_line(name: str, content: str, actor_name: str) -> str:
     """``name content``, with semipose glue; a pose already naming the actor is left alone.
 
     A reader who knows the face by other words ("a man wearing a Grey Wolf") reads those in
-    place of its name, as in every other line of that face (#5994).
+    place of its name, as in every other line of that face (#5994). Its first word alone can
+    be an ordinary word ("Grey light fills the hall."), so it stays, after the reader's name.
     """
     if not content:
         return content
     if opening := _own_opening(actor_name, content):
         if name in (actor_name, EACH_LISTENERS_NAME):
             return content
-        return f"{name}{content[len(opening) :]}"
+        if opening == actor_name:
+            return f"{name}{content[len(opening) :]}"
     glue = "" if content.startswith(_SEMIPOSE_OPENERS) else " "
     return f"{name}{glue}{content}"
 

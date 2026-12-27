@@ -1110,6 +1110,14 @@ class PlainLinesJourneys(JourneyCase):
         record_persona_discovery(mask, face, self.other.sheet_data)
         self.assertEqual(self._history(), ["Grey Wolf (Brenna Fatui) nods."])
 
+    def test_a_masked_pose_keeps_a_first_word_that_is_no_name(self) -> None:
+        """Regression for #5994. The history left out a word the player typed."""
+        self.telnet(self.brenna, "persona mask Grey Wolf")
+        self.telnet(self.brenna, "pose Grey light fills the hall.")
+        self.assertEqual(
+            self._history(), ["a person wearing a Grey Wolf Grey light fills the hall."]
+        )
+
     def test_an_article_is_no_first_name(self) -> None:
         """Regression for #5994. A pose that opens with "a" still gets the name in front."""
         self.telnet(self.brenna, "persona mask a masked dancer")

@@ -596,15 +596,29 @@ class SurroundedAtTheLastStage(JourneyCase):
         self.participant.refresh_from_db()
         return self.participant.status
 
+    def landed_words(self) -> str:
+        """The outcome her first wheel stopped on, as she reads it."""
+        [_args, wheel] = next(
+            frame["roulette_result"]
+            for _args, frame in self.mailbox(self.ysmay).calls
+            if "roulette_result" in frame
+        )
+        level = next(x for x in wheel["levels"] if x["success_level"] == wheel["landed_level"])
+        return level["outcomes"][wheel["landed_outcome_index"]]["label"]
+
     def test_it_deals_a_lethal_hit_and_she_stays_surrounded(self) -> None:
         connect(self, self.ysmay)
+        self.watch(self.ysmay)
 
-        self.overrun()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.overrun()
 
         self.assertLess(health_of(self.ysmay), 0)
         self.assertTrue(is_bleeding_out(self.ysmay))
         self.assertTrue(self.is_surrounded())
         self.assertEqual(self.status(), BattleParticipantStatus.ACTIVE)
+        # Regression for #5994. The wheel said "They die." and she lived.
+        self.assertEqual(self.landed_words(), "Their strength gives out.")
 
         bleed_to_the_end(self.ysmay)
         self.assertTrue(is_dead(self.ysmay.sheet_data))

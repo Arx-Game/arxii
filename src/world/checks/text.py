@@ -31,7 +31,8 @@ _SEEDED_OUTCOME_WORDS = {
     "captured_alive": "They are taken alive.",
     "recover": "They recover.",
     "stay_incapacitated": "They stay down but live.",
-    "die": "They die.",
+    # The death itself in some pools; in others a blow the victim may live through (#5664).
+    "die": "Their strength gives out.",
     "surrounded": "They are surrounded.",
     "wake_shaken": "They wake up shaken.",
     "nightmares": "Bad dreams follow them after they wake.",
@@ -47,8 +48,9 @@ _SEEDED_OUTCOME_WORDS = {
 def outcome_words(label: str) -> str:
     """A consequence's label as a reader sees it (#5994).
 
-    Every place that shows a ``Consequence.label`` to a player reads it through here. A label
-    staff wrote is returned as written.
+    A place that shows a ``Consequence.label`` to a player should read it through here. The card
+    before a roll, the soulfray warning, crafting, worship and allegiance endings do not yet. A
+    label staff wrote is returned as written.
     """
     return _SEEDED_OUTCOME_WORDS.get(label, label)
 
