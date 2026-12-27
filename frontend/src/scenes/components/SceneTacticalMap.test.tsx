@@ -73,6 +73,7 @@ vi.mock('sonner', () => ({
 }));
 
 import { fetchScene, sceneKeys } from '../queries';
+import type { SceneDetail } from '../types';
 import { fetchAvailableActions } from '../actionQueries';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { toast } from 'sonner';
@@ -83,6 +84,7 @@ import {
   makeMoveAction,
   makePlayerAction,
 } from '@/test/utils/playerActionFixtures';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -110,18 +112,8 @@ function createWrapperWithClient() {
   return { Wrapper, queryClient };
 }
 
-const MOCK_SCENE = {
+const MOCK_SCENE = makeSceneDetail({
   id: 10,
-  name: 'Test Scene',
-  description: '',
-  date_started: '',
-  location: null,
-  participants: [
-    { id: 1, name: 'Alice' },
-    { id: 2, name: 'Bob' },
-  ],
-  is_active: true,
-  is_owner: false,
   positions: [
     { id: 101, name: 'North Wall' },
     { id: 102, name: 'Center' },
@@ -155,7 +147,7 @@ const MOCK_SCENE = {
       layout_x: null,
       layout_y: null,
     },
-  ],
+  ] as SceneDetail['position_nodes'],
   position_edges: [
     {
       position_a_id: 101,
@@ -167,7 +159,7 @@ const MOCK_SCENE = {
       max_integrity: null,
     },
   ],
-};
+});
 
 // ---------------------------------------------------------------------------
 // Tests

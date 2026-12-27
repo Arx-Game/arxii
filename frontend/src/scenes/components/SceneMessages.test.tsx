@@ -85,6 +85,7 @@ describe('SceneMessages', () => {
   it('collapses ACTION rows that are linked to a POSE via action_links', () => {
     // Pose references action ID 99 via action_links.
     const pose = said({
+      mode: 'pose',
       content: 'A narrative pose.',
       action_links: [
         {
