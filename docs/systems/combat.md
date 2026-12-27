@@ -36,6 +36,10 @@ stakes, leaving out quietly any stake a boundary blocks. A Technique Entrance se
 same way; see "Technique Entrance" in `magic.md`. A duel with both its fighters takes nobody
 else, so a hostile cast in its scene is refused unless both ends of it are the duelists.
 
+A duelist's own body, and the body a cast at a player put in the fight, are opponents so that
+others can hit them. Nobody can aim a strike or a technique at their own
+(`refuse_own_body`), and an area cast leaves the caster out (`aoe_opponent_candidates`).
+
 A player character struck by the cast that opened the fight reads "You were attacked." and may
 join (`may_join_after_attack`). The same offer goes to one struck in a fight already running.
 

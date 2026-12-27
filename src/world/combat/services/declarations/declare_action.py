@@ -21,6 +21,7 @@ from world.combat.services.declarations.declaration_validation import (
     _validate_technique_reach,
     _validate_volatile_target,
     fight_moment_sentence,
+    refuse_own_body,
 )
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.sustained_declaration import (
@@ -165,6 +166,8 @@ def declare_action(  # noqa: PLR0913 - action declaration requires all slot fiel
     if focused_opponent_target and focused_opponent_target.status != OpponentStatus.ACTIVE:
         msg = "Cannot target a defeated opponent."
         raise DeclarationRefusedError(msg, code=ActionDispatchError.TARGET_DEFEATED)
+
+    refuse_own_body(participant, focused_opponent_target)
 
     # XOR target validation
     if focused_opponent_target and focused_ally_target:

@@ -40,6 +40,19 @@ class DeclarationRefusedError(ValueError):
         self.user_message = user_message
 
 
+def refuse_own_body(participant: CombatParticipant, opponent: CombatOpponent | None) -> None:
+    """Refuse an attack the fighter aims at herself.
+
+    In a duel her own body is one of the opponents, and so is the body a cast at her put in
+    the fight, so the rival can hit it. Her sheet and her game object share a key.
+    """
+    if opponent is not None and opponent.objectdb_id == participant.character_sheet_id:
+        msg = "You cannot attack yourself."
+        raise DeclarationRefusedError(
+            msg, code=ActionDispatchError.TARGET_CONFLICT, user_message=msg
+        )
+
+
 class RoundStepRefusedError(ValueError):
     """A round that cannot be opened or resolved as things stand (#5838).
 
