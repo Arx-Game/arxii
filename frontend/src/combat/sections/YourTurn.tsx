@@ -60,7 +60,7 @@ import {
   type StrikeChoice,
   type StrikeWeaponOption,
 } from '../components/StrikeControl';
-import { alliesOf, opponentsFacing } from '../duelSides';
+import { opponentsFacing, ownSide } from '../duelSides';
 import { isMoveAction, waitingStrikeTechniques } from '../roundActionHelpers';
 import {
   SET_OFF_META,
@@ -2432,11 +2432,9 @@ export function YourTurn({
 
   // All other active participants count as allies until covenant sides land (mirrors backend
   // serializers.py note), except the two of a duel.
-  const coverableAllies = alliesOf(
-    participants,
-    encounter?.opponents ?? [],
-    myParticipantId
-  ).filter((p) => p.status === 'active');
+  const coverableAllies = ownSide(participants, encounter?.opponents ?? [], myParticipantId).filter(
+    (p) => p.status === 'active' && p.id !== myParticipantId
+  );
 
   // The resonances she holds, for Dig deep to name one (the panel above it reads the same query).
   const heldResonances = useKindledResonances(characterSheetId).data?.results ?? NO_RESONANCES;

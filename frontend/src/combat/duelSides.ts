@@ -14,12 +14,12 @@ export function opponentsFacing(opponents: Opponent[], viewerId: number | null):
   return opponents.filter((o) => o.mirrors_participant_id !== viewerId);
 }
 
-/** The other participants, without a duelist, who is somebody's opponent. */
-export function alliesOf(
+/** The participants on the viewer's side, the viewer included: the other duelist is not. */
+export function ownSide(
   participants: Participant[],
   opponents: Opponent[],
   viewerId: number | null
 ): Participant[] {
   const duelists = new Set(opponents.map((o) => o.mirrors_participant_id));
-  return participants.filter((p) => p.id !== viewerId && !duelists.has(p.id));
+  return participants.filter((p) => p.id === viewerId || !duelists.has(p.id));
 }
