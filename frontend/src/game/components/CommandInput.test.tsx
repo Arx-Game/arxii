@@ -1411,7 +1411,7 @@ describe('CommandInput', () => {
     expect(textarea).toBeEnabled();
     expect(textarea).toHaveValue('hello');
     expect(screen.getByTestId('send-rejected-banner')).toHaveTextContent(
-      'Not sent. You must enter the world first.'
+      'Not sent. You must enter or return to the world first.'
     );
 
     fireEvent.keyDown(textarea, { key: 'Enter' });

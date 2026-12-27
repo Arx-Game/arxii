@@ -50,13 +50,18 @@ export function MessageEntry({ comment }: { comment: ApplicationComment }) {
 export function sentBackNotes(
   application: DraftApplicationDetail | null | undefined
 ): ApplicationComment[] {
-  if (application?.status !== 'revisions_requested') return [];
-  const thread = application.comments ?? [];
-  // The request is written as its message and then its change of status.
-  const request = thread.map((comment) => comment.comment_type).lastIndexOf('status_change');
-  return thread
-    .slice(Math.max(request - 1, 0))
-    .filter((comment) => comment.comment_type === 'message');
+  if (application?.status !== 'revisions_requested' || !application.reviewed_at) return [];
+  const fromStaff = application.comments.filter(
+    (comment) =>
+      comment.comment_type === 'message' && comment.author_name !== application.player_name
+  );
+  // The request's message is written just before `reviewed_at`. Later changes of status are the
+  // player's own: a resubmission, or taking it back to edit.
+  const sentBackAt = new Date(application.reviewed_at);
+  const request = fromStaff
+    .map((comment) => new Date(comment.created_at) <= sentBackAt)
+    .lastIndexOf(true);
+  return fromStaff.slice(Math.max(request, 0));
 }
 
 export function ApplicationThread({

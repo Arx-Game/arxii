@@ -349,7 +349,7 @@ describe('useGameSocket wake resume (#3933)', () => {
     });
 
     expect(sent).toBe(false);
-    expect(mockToast.error).toHaveBeenCalledWith('You must enter the world first.', {
+    expect(mockToast.error).toHaveBeenCalledWith('You must enter or return to the world first.', {
       id: 'not-in-world',
     });
   });
@@ -364,7 +364,11 @@ describe('useGameSocket wake resume (#3933)', () => {
     act(() => {
       socket.dispatch('open');
       socket.dispatch('message', {
-        data: JSON.stringify(['text', ['You have a new item: Ring.'], { type: 'item' }]),
+        data: JSON.stringify([
+          'text',
+          ['You have a new item: Ring.'],
+          { type: 'narrative', category: 'system', inventory_changed: true },
+        ]),
       });
     });
 

@@ -694,7 +694,7 @@ function dispatchLegacyText(
       return true;
     }
     // An item that arrived from somebody else: no action of this tab says so.
-    if (kwargs?.type === 'item') {
+    if (kwargs?.inventory_changed === true) {
       queryClient.invalidateQueries({ queryKey: inventoryKeys.all }).catch(() => {});
     }
     if (kwargs?.type === 'gemit') {

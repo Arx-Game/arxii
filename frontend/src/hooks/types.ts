@@ -97,7 +97,7 @@ export const EVENNIA_CONTROL_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** What the player reads when an action has no connection to go out on. */
-export const NOT_IN_WORLD = 'You must enter the world first.';
+export const NOT_IN_WORLD = 'You must enter or return to the world first.';
 
 /**
  * The close reasons that mean the server ended the session on purpose, so the

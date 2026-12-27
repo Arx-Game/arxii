@@ -136,7 +136,7 @@ for (const size of SIZES) {
       await page.route('**/api/items/equipped-items/**', (route) => route.fulfill({ json: empty }));
       await page.goto('/wardrobe');
       await page.getByRole('button', { name: 'Wear', exact: true }).click();
-      await expect(page.getByText('You must enter the world first.')).toBeVisible();
+      await expect(page.getByText('You must enter or return to the world first.')).toBeVisible();
       await shot(page, info, `wear-${size.name}`);
     });
 
@@ -153,7 +153,7 @@ for (const size of SIZES) {
       await line.fill('Rain falls on the stones.');
       await line.press('Enter');
       await expect(
-        page.getByText('You must enter the world first.', { exact: true })
+        page.getByText('You must enter or return to the world first.', { exact: true })
       ).toBeVisible();
       await expect(line).toHaveValue('Rain falls on the stones.');
       await expect(line).toBeEnabled();
@@ -172,9 +172,11 @@ for (const size of SIZES) {
       await line.fill('Is there wine left?');
       await line.press('Enter');
       await expect(
-        page.getByText('You must enter the world first.', { exact: true })
+        page.getByText('You must enter or return to the world first.', { exact: true })
       ).toBeVisible();
-      await expect(page.getByText('Not sent. You must enter the world first.')).toBeVisible();
+      await expect(
+        page.getByText('Not sent. You must enter or return to the world first.')
+      ).toBeVisible();
       await expect(line).toHaveValue('Is there wine left?');
       await expect(line).toBeEnabled();
       await shot(page, info, `say-${size.name}`);
@@ -202,7 +204,11 @@ for (const size of SIZES) {
 
       items = [lantern, carried(5, 'Silver Ring')];
       connection.route.send(
-        JSON.stringify(['text', ['You have a new item: Silver Ring.'], { type: 'item' }])
+        JSON.stringify([
+          'text',
+          ['You have a new item: Silver Ring.'],
+          { type: 'narrative', category: 'system', inventory_changed: true },
+        ])
       );
       await expect(row('Silver Ring')).toBeVisible();
       await shot(page, info, `items-${size.name}`);
@@ -220,6 +226,8 @@ for (const size of SIZES) {
           json: {
             id: 1,
             status: 'revisions_requested',
+            player_name: 'Test player',
+            reviewed_at: '2026-12-27T17:00:01Z',
             submission_notes: '',
             expires_at: null,
             comments: [
@@ -230,6 +238,23 @@ for (const size of SIZES) {
                 text: `Please say more about your ${BEGINNING.name} childhood.`,
                 comment_type: 'message',
                 created_at: '2026-12-27T17:00:00Z',
+              },
+              // She sent it in again, and then took it back to edit some more.
+              {
+                id: 2,
+                author: null,
+                author_name: null,
+                text: 'Application resubmitted for review.',
+                comment_type: 'status_change',
+                created_at: '2026-12-27T18:00:00Z',
+              },
+              {
+                id: 3,
+                author: null,
+                author_name: null,
+                text: 'Player resumed editing.',
+                comment_type: 'status_change',
+                created_at: '2026-12-27T18:05:00Z',
               },
             ],
           },

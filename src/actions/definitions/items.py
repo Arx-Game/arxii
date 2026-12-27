@@ -1325,6 +1325,8 @@ class GrantItemAction(Action):
         from world.items.services.narrative_grants import (  # noqa: PLC0415
             grant_touchstone_item_to_character,
         )
+        from world.narrative.constants import NarrativeCategory  # noqa: PLC0415
+        from world.narrative.services import send_narrative_message  # noqa: PLC0415
 
         person = kwargs.get("target")
         template = kwargs.get("template")
@@ -1338,9 +1340,14 @@ class GrantItemAction(Action):
         item = grant_touchstone_item_to_character(
             character_sheet=sheet, template=template, granted_by=granted_by
         )
-        # The receiver is told what arrived, never who gave it. The ``item`` type makes
-        # an open inventory read again.
-        person.character.msg((f"You have a new item: {item.display_name}.", {"type": "item"}))
+        # The receiver is told what arrived, never who gave it, and at the next login if
+        # nobody is playing the character now.
+        send_narrative_message(
+            recipients=[sheet],
+            body=f"You have a new item: {item.display_name}.",
+            category=NarrativeCategory.SYSTEM,
+            frame_tags={"inventory_changed": True},
+        )
         return ActionResult(
             success=True, message=f"Granted '{template.name}' to {person.character.key}."
         )
