@@ -334,7 +334,7 @@ describe('useGameSocket wake resume (#3933)', () => {
   });
 
   it('says to enter the world first when an action has no connection', () => {
-    // Regression for #0. A reloaded Wardrobe page did nothing on Wear and said nothing.
+    // Regression for #5995. A reloaded Wardrobe page did nothing on Wear and said nothing.
     const { result } = renderHook(() => useGameSocket());
 
     act(() => result.current.executeAction('Never-Connected', 'equip', { target_id: 1 }));
@@ -345,7 +345,7 @@ describe('useGameSocket wake resume (#3933)', () => {
   });
 
   it('reads the inventory again when a line about an item arrives', async () => {
-    // Regression for #0. An open Items panel did not show what a GM had given.
+    // Regression for #5995. An open Items panel did not show what a GM had given.
     const { result } = renderHook(() => useGameSocket());
     await act(async () => {
       await result.current.connect('Given-To');

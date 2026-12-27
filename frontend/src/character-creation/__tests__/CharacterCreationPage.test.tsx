@@ -667,7 +667,7 @@ describe('CharacterCreationPage', () => {
 
   describe('A character that was sent back', () => {
     it('shows what staff wrote before anything else on the page', async () => {
-      // Regression for #0. The note was far down the page.
+      // Regression for #5995. The note was far down the page.
       vi.mocked(getDraftApplication).mockResolvedValue({
         status: 'revisions_requested',
         comments: [
@@ -700,6 +700,7 @@ describe('CharacterCreationPage', () => {
     });
 
     it('keeps the request at the top when staff add to it, and shows each once', async () => {
+      // Regression for #5995. The note was far down, and only here.
       const comment = (id: number, text: string, comment_type = 'message') => ({
         id,
         author: 99,

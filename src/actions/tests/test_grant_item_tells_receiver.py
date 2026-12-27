@@ -32,7 +32,7 @@ class GrantItemTellsReceiverTests(TestCase):
 
     @tag("regression")
     def test_the_receiver_reads_that_an_item_arrived(self) -> None:
-        """Regression for #0. The receiver was not told."""
+        """Regression for #5995. The receiver was not told."""
         with patch.object(self.receiver, "msg") as heard:
             self.gm.execute_cmd("gm grant item Alice=Silver Ring")
 

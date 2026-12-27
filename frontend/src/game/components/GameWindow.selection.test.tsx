@@ -167,7 +167,7 @@ describe('GameWindow before a character is in the world', () => {
   });
 
   it('offers a button that enters the world as the only character', async () => {
-    // Regression for #0. The page said to choose a character and offered nothing to press.
+    // Regression for #5995. The page said to choose a character and offered nothing to press.
     renderWithProviders(<GameWindow characters={[aria]} onModeChange={vi.fn()} personaId={null} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Enter the world as Aria' }));
@@ -178,6 +178,7 @@ describe('GameWindow before a character is in the world', () => {
   });
 
   it('offers one button for each character', () => {
+    // Regression for #5995. The page offered nothing to press.
     renderGameWindow();
 
     expect(screen.getByText('Choose a character to enter the world.')).toBeInTheDocument();
