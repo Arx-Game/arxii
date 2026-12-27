@@ -205,6 +205,7 @@ router routes). Read endpoints are read-only; write endpoints converge on
 | `/api/companions/companions/{id}/release/` | POST | — | `{}` (200) / `{detail}` (400) |
 | `/api/companions/companions/{id}/fight/` | POST | — | `{opponent_id}` (200) / `{detail}` (400) |
 | `/api/companions/companions/{id}/deploy/` | POST | — | `{vehicle_id}` (200) / `{detail}` (400) |
+| `/api/companions/companions/{id}/order/` | POST | `{order_kind, target_id?, ability_id?, ally_id?}` | the action's data (200) / `{detail}` (400) |
 | `/api/companions/companions/{id}/emote/` | POST | `{text, client_request_id?}` | `{}` (200) / `{detail}` (400) |
 
 Detail-level endpoints (`release`/`fight`/`deploy`) scope the companion via
@@ -323,7 +324,6 @@ new `Companion` row ([ABSENT]). See `docs/systems/magic.md`'s "Manifesting a bou
 
 ## Deferred (see #672 issue body for the full list)
 
-- NPCAsset informant/contact promotion mechanic (separate follow-up issue).
 - Combat participation mechanics — the player surface now exists (`companion
   fight`/`companion deploy` + web `fight`/`deploy` endpoints, #1918), bridging
   companions into encounters/battles via `CompanionFightAction`/
