@@ -27,7 +27,7 @@ from world.combat.models import (
 )
 from world.combat.services import resolve_round
 from world.combat.spectacle import encounter_for_character
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import make_fight
 from world.conditions.models import ConditionInstance
 from world.magic.audere import offer_audere
 from world.magic.audere_majora import cross_threshold
@@ -61,7 +61,6 @@ def _check(success_level: int) -> CheckResult:
 class SpectacleWiringTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_damage_levels()
         cls.effect_attack = EffectTypeFactory(name="Attack", base_power=20)
         cls.gift = GiftFactory()
         cls.config, _ = SpectacleConfig.objects.get_or_create(pk=1)

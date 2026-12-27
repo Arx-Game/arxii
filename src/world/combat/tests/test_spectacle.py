@@ -34,7 +34,7 @@ from world.combat.spectacle import (
     is_devastating,
     spectacle_hit,
 )
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import make_fight
 from world.magic.factories import EffectTypeFactory, TechniqueFactory
 from world.magic.services.cast_observation import CastAudience
 from world.mechanics.constants import EngagementType
@@ -506,7 +506,6 @@ class HiddenDisplayDeliveryTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        seed_damage_levels()
         SpectacleConfig.objects.get_or_create(pk=1)
         OpponentTierTemplateFactory(has_morale=True)
 

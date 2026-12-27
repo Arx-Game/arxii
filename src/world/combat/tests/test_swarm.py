@@ -15,7 +15,7 @@ from world.combat.services import (
     swarm_attack_count,
     swarm_kills,
 )
-from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight
 from world.vitals.models import CharacterVitals
 
 
@@ -123,10 +123,6 @@ class SwarmResolutionTests(FightSetup, TestCase):
     """
 
     fight_options = {"pcs": 2, "opponents": 0}
-
-    @classmethod
-    def setUpTestData(cls):
-        seed_damage_levels()
 
     def test_swarm_resolves_multiple_attacks_per_round(self):
         # Two acting PCs (vitals row → is_dead/can_act resolve correctly and damage
