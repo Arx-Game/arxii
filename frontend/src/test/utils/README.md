@@ -15,6 +15,7 @@ Each builder below returns a complete object with defaults and takes one argumen
 | `characterSheetFixtures.ts`    | `makeCharacterSheet`                                                                                 |
 | `checkFixtures.ts`             | `makeCheckCard`, `makeCheckLine`, `makeCheckWheel`                                                   |
 | `codexFixtures.ts`             | `makeCodexEntry`                                                                                     |
+| `encounterFixtures.ts`         | `makeEncounter`, `makeParticipant`, `makeTiredParticipant`, `makeOpponent`, `makePositionNode`       |
 | `interactionFixtures.ts`       | `makeInteraction`                                                                                    |
 | `itemFixtures.ts`              | `makeItemInstance`, `makeOutfit`                                                                     |
 | `journalFixtures.ts`           | `makeJournalEntry`                                                                                   |

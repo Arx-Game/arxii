@@ -1,15 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
+import type { SceneSummary } from '@/hooks/types';
+import { makeSceneSummary } from '@/test/utils/sceneFixtures';
 import { RoomHeader } from './RoomHeader';
 
-const SCENE = {
-  id: 7,
-  name: 'The Hall',
-  description: '',
-  is_owner: false,
-  has_unseen_observer: false,
-};
+const SCENE = makeSceneSummary({ id: 7, name: 'The Hall' });
 
 function renderHeader(props: { hasActiveEncounter?: boolean; hasActiveBattle?: boolean } = {}) {
   return render(
@@ -60,7 +56,7 @@ describe('RoomHeader combat/battle badges', () => {
 });
 
 describe('who sees the End button (#5778)', () => {
-  function renderScene(scene: Partial<typeof SCENE> & { viewer_can_gm?: boolean }) {
+  function renderScene(scene: Partial<SceneSummary> & { is_owner?: boolean }) {
     render(
       <MemoryRouter>
         <RoomHeader
