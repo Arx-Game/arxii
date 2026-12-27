@@ -90,7 +90,7 @@ class ColorsComeFromTheSpeciesAndTheParents(JourneyCase):
         gone = self.client.patch(self.url, {"second_parent_species_id": None}, format="json")
         self.assertEqual(gone.status_code, 200, gone.content)
         self.assertEqual(gone.json()["draft_data"]["form_traits"], {})
-        self.assertIn("Select a Hair color", self._appearance_errors())
+        self.assertIn("Pick your character's hair color", self._appearance_errors())
 
     def test_a_striking_feature_opens_no_color(self) -> None:
         # The three modifier targets are what lets a quality be taken at all.

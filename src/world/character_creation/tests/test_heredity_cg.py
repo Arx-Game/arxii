@@ -187,7 +187,7 @@ class HeredityValidationTest(FinalizationTestMixin, TestCase):
         SpeciesFormTraitFactory(species=self.species, trait=horns, is_required=True)
         draft = self._create_base_draft()
         errors = self._appearance_errors(draft)
-        self.assertTrue(any("Horns" in error for error in errors))
+        self.assertTrue(any("horns" in error for error in errors))
 
     def test_species_not_derivable_from_slot_rejected(self):
         from world.character_creation.validators import get_lineage_errors
