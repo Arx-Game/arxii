@@ -2,7 +2,7 @@
  * VitalPools — rail section showing health, anima, and fatigue bars.
  *
  * Health: sourced from the viewer's participant row in EncounterDetail.participants,
- *     and in a duel from the viewer's body among the opponents (`shownHealth`).
+ *     or from the viewer's body among the opponents while that has less left (`shownHealth`).
  *   - Color shifts amber when health_percentage < 0.5.
  *   - The viewer's row is identified by an exact `character_sheet_id` match against
  *     the viewer's own sheet — not a health-presence heuristic, which picked an

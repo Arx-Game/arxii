@@ -237,6 +237,26 @@ async function openCombat(page: Page) {
     .click();
 }
 
+// The server ties an old face to a new one for nobody but the player who wears both.
+for (const [struck, tokens] of [
+  ['Wynn', ['Wynn', 'Tobias', 'Brute']],
+  ['Tobias', ['Wynn', 'Tobias', 'Tobias', 'Brute']],
+] as const) {
+  test(`after a change of face, ${struck} struck, the map draws ${tokens.length}`, async ({
+    page,
+  }, testInfo) => {
+    await openTheDuel(page, { other_duelist_away: false }, fightACastBegan(struck, 15, true));
+    await openCombat(page);
+
+    await expect(page.getByTestId('occupant-token')).toHaveCount(tokens.length);
+    await expect(page.getByTestId('vital-health-bar')).toContainText(
+      struck === 'Wynn' ? '15 / 50' : '40 / 50'
+    );
+    await page.getByTestId('vital-health-bar').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(`new-face-${struck}.png`) });
+  });
+}
+
 for (const [name, size] of [
   ['wide', { width: 1440, height: 1000 }],
   ['phone', { width: 390, height: 844 }],
@@ -447,25 +467,5 @@ for (const [onTheBody, shown] of [
     await expect(page.getByTestId('vital-health-bar')).toContainText(shown);
     await page.getByTestId('vital-health-bar').scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`struck-${onTheBody}.png`) });
-  });
-}
-
-// The server ties an old face to a new one for nobody but the player who wears both.
-for (const [struck, tokens] of [
-  ['Wynn', ['Wynn', 'Tobias', 'Brute']],
-  ['Tobias', ['Wynn', 'Tobias', 'Tobias', 'Brute']],
-] as const) {
-  test(`after a change of face, ${struck} struck, the map draws ${tokens.length}`, async ({
-    page,
-  }, testInfo) => {
-    await openTheDuel(page, { other_duelist_away: false }, fightACastBegan(struck, 15, true));
-    await openCombat(page);
-
-    await expect(page.getByTestId('occupant-token')).toHaveCount(tokens.length);
-    await expect(page.getByTestId('vital-health-bar')).toContainText(
-      struck === 'Wynn' ? '15 / 50' : '40 / 50'
-    );
-    await page.getByTestId('vital-health-bar').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: testInfo.outputPath(`new-face-${struck}.png`) });
   });
 }
