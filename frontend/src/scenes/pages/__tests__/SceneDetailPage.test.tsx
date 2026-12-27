@@ -653,10 +653,10 @@ describe('SceneDetailPage', () => {
     ]) {
       expect(screen.queryByTestId(control)).not.toBeInTheDocument();
     }
-    // Awards for a scene are given after it, too. Run Beat can start a fight, so it goes.
+    // What was played is paid for after the scene, too.
     expect(screen.getByTestId('gm-adjudication-panel-stub')).toHaveAttribute(
       'data-tabs',
-      'check,callforcheck,award,condition,situation,dramaticbeat,summon,grantitem,stage,traps'
+      'award,grantitem'
     );
   });
 

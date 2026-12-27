@@ -26,6 +26,20 @@ const ANSWERS: Record<string, unknown> = {
   },
 };
 
+const EVERY_TOOL = [
+  'Call Check',
+  'Call for a check',
+  'Award',
+  'Condition',
+  'Situation',
+  'Dramatic Beat',
+  'Summon',
+  'Grant Item',
+  'Stage',
+  'Traps',
+  'Run Beat',
+];
+
 const scene = (isActive: boolean) => ({
   id: 1,
   name: 'Evening in the courtyard',
@@ -71,11 +85,13 @@ for (const isActive of [true, false]) {
     await reachReadySession(page);
     await page.getByRole('link', { name: /Evening in the courtyard/ }).click();
 
-    await expect(page.getByRole('tab', { name: 'Award', exact: true })).toBeVisible();
     const shown = isActive ? 1 : 0;
     await expect(page.getByRole('button', { name: 'Start Encounter' })).toHaveCount(shown);
     await expect(page.getByRole('button', { name: 'Corner Table' })).toHaveCount(shown);
-    await expect(page.getByRole('tab', { name: 'Run Beat' })).toHaveCount(shown);
+    await expect(page.getByRole('button', { name: 'Open Speaker Line' })).toHaveCount(shown);
+    await expect(page.getByTestId('gm-adjudication-panel').getByRole('tab')).toHaveText(
+      isActive ? EVERY_TOOL : ['Award', 'Grant Item']
+    );
     await page.screenshot({
       path: testInfo.outputPath(`${isActive ? 'running' : 'ended'}-scene.png`),
       animations: 'disabled',

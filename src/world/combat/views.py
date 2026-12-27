@@ -251,7 +251,7 @@ class DuelChallengeViewSet(ActingPersonaMixin, ReadOnlyModelViewSet):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        scene = get_object_or_404(Scene, pk=data["scene"])
+        scene = data["scene"]
         challenged_sheet = get_object_or_404(CharacterSheet, pk=data["challenged_sheet_id"])
         pool = get_object_or_404(ThreatPool, pk=data["threat_pool_id"])
 
