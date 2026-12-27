@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { makeActionRef, makePlayerAction } from '../../src/test/utils/playerActionFixtures';
 import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHarness';
 
 /**
@@ -25,6 +26,15 @@ const ASH = {
   objectdb_id: 77,
   is_present: true,
 };
+
+/** A technique that can also send a guarded blow somewhere else. */
+const TURNING_HAND = makePlayerAction({
+  backend: 'combat',
+  display_name: 'Turning Hand',
+  ref: makeActionRef({ backend: 'combat', technique_id: 30 }),
+  action_category: 'physical',
+  protective_flavor: 'redirect',
+});
 
 function duelist(id: number, sheet: number | null, name: string) {
   return {
@@ -161,7 +171,10 @@ async function openTheDuel(page: Page, first: Here) {
     [`combat/${ENCOUNTER_ID}/available_combos/`, []],
     ['magic/applicable-pulls/', []],
     ['checks/consequence-outcomes/**', EMPTY],
-    [`actions/characters/${CHARACTER.character_id}/available/**`, EMPTY],
+    [
+      `actions/characters/${CHARACTER.character_id}/available/**`,
+      { ...EMPTY, count: 1, results: [TURNING_HAND] },
+    ],
     ['items/inventory/**', EMPTY],
     ['magic/character-anima/**', EMPTY],
     ['magic/threads/**', EMPTY],
@@ -290,6 +303,14 @@ test('a duel offers the rival as the only target and nobody to protect', async (
   const picture = (name: string) => testInfo.outputPath(`${name}.png`);
   await offers(page, 'cover-ally-select', ['No allies available'], picture('nobody-to-cover'));
   await offers(page, 'guard-ally-select', ['Anyone'], picture('nobody-to-guard'));
+  await page.getByTestId('guard-technique-select').click();
+  await page.getByRole('option', { name: /Turning Hand/ }).click();
+  await offers(
+    page,
+    'guard-redirect-destination-select',
+    ['Away (default)', 'Tobias'],
+    picture('where-a-guarded-blow-goes')
+  );
 });
 
 test('a companion in a duel attacks the rival and defends its owner', async ({
