@@ -72,6 +72,8 @@ export interface TargetOption {
   id: number;
   kind: 'opponent' | 'ally' | 'volatile';
   name: string;
+  /** An opponent row that fights for the players: listed under Allies, sent as an opponent. */
+  allied?: boolean;
   /** Second line under the name; a volatile row says who setting it off would catch (#4154). */
   detail?: string;
   /**

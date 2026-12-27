@@ -60,7 +60,7 @@ import {
   type StrikeChoice,
   type StrikeWeaponOption,
 } from '../components/StrikeControl';
-import { ownSide, targetsFor } from '../duelSides';
+import { ownSide, sideOfOpponent, targetsFor } from '../duelSides';
 import { isMoveAction, waitingStrikeTechniques } from '../roundActionHelpers';
 import {
   SET_OFF_META,
@@ -2431,7 +2431,7 @@ export function YourTurn({
   const participants: Participant[] = encounter?.participants ?? [];
 
   // All other active participants count as allies until covenant sides land (mirrors backend
-  // serializers.py note), except the two of a duel.
+  // serializers.py note), except one with a body to strike (a duel, or a cast at them).
   const coverableAllies = ownSide(participants, encounter?.opponents ?? [], myParticipantId).filter(
     (p) => p.status === 'active' && p.id !== myParticipantId
   );
@@ -2502,6 +2502,7 @@ export function YourTurn({
       objectId: o.objectdb_id,
       personaId: o.persona_id,
       positionId: o.current_position?.id ?? null,
+      ...(sideOfOpponent(o) === 'ally' && { allied: true }),
     })),
     ...coverableAllies.map((p) => ({
       id: p.id,

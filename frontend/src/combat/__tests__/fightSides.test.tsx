@@ -1,0 +1,94 @@
+/**
+ * Who the fight panel puts on which side, and whose health it shows.
+ */
+
+import { render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { configureStore } from '@reduxjs/toolkit';
+import { Provider } from 'react-redux';
+import { describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+
+import { deepLinkModalSlice } from '@/store/deepLinkModalSlice';
+import { makeEncounter, makeOpponent, makeParticipant } from '@/test/utils/encounterFixtures';
+import { CombatantsList } from '../sections/CombatantsList';
+import { VitalPools } from '../sections/VitalPools';
+
+vi.mock('@/magic/queries', () => ({
+  useCharacterAnima: () => ({ data: undefined, isLoading: false }),
+}));
+
+function Wrapper({ children }: { children: ReactNode }) {
+  const store = configureStore({ reducer: { deepLinkModal: deepLinkModalSlice.reducer } });
+  return (
+    <Provider store={store}>
+      <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>
+    </Provider>
+  );
+}
+
+/** Wynn is losing: her body in the duel is at 12, her own health is untouched. */
+const DUEL = makeEncounter({
+  encounter_type: 'duel',
+  participants: [
+    makeParticipant({ id: 5, character_sheet_id: 10, health: 50, max_health: 50 }),
+    makeParticipant({ id: 6, character_sheet_id: null, health: null, max_health: null }),
+  ],
+  opponents: [
+    makeOpponent({
+      id: 11,
+      mirrors_participant_id: 5,
+      health: 12,
+      max_health: 50,
+      is_viewer: true,
+    }),
+    makeOpponent({ id: 12, mirrors_participant_id: 6, health: 44, max_health: 50 }),
+  ],
+});
+
+describe('fight panel sides and health', () => {
+  // Regression for #PR.
+  it('shows the health of the duel among a duelist own pools', () => {
+    render(<VitalPools encounter={DUEL} characterId={10} characterSheetId={10} />, {
+      wrapper: Wrapper,
+    });
+    expect(screen.getByTestId('vital-health-bar')).toHaveTextContent('12 / 50');
+  });
+
+  // Regression for #PR.
+  it('shows the health of the duel in each row under Players', () => {
+    render(<CombatantsList encounter={DUEL} characterId={10} />, { wrapper: Wrapper });
+    expect(screen.getByTestId('participant-row-5')).toHaveTextContent('12/50');
+    expect(screen.getByTestId('participant-row-6')).toHaveTextContent('44/50');
+  });
+
+  it('keeps the real health outside a duel, though a cast made a body of the fighter', () => {
+    const fight = makeEncounter({
+      participants: [
+        makeParticipant({ id: 5, persona_id: 90, character_sheet_id: 10, health: 50 }),
+      ],
+      opponents: [makeOpponent({ id: 11, persona_id: 90, health: 12, max_health: 50 })],
+    });
+    render(<VitalPools encounter={fight} characterId={10} characterSheetId={10} />, {
+      wrapper: Wrapper,
+    });
+    expect(screen.getByTestId('vital-health-bar')).not.toHaveTextContent('12 / 50');
+  });
+
+  // Regression for #PR.
+  it('lists a companion who fights for the players under Allies', () => {
+    const fight = makeEncounter({
+      participants: [makeParticipant({ id: 5 })],
+      opponents: [
+        makeOpponent({ id: 11, name: 'Bog Knight' }),
+        makeOpponent({ id: 13, name: 'Ash', allegiance: 'ally' }),
+      ],
+    });
+    render(<CombatantsList encounter={fight} characterId={10} />, { wrapper: Wrapper });
+    const under = (heading: string) =>
+      within(screen.getByText(heading, { selector: 'p' }).parentElement as HTMLElement);
+    expect(under('Allies').getByText('Ash')).toBeInTheDocument();
+    expect(under('Opponents').queryByText('Ash')).not.toBeInTheDocument();
+    expect(under('Opponents').getByText('Bog Knight')).toBeInTheDocument();
+  });
+});

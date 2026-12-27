@@ -13,6 +13,9 @@ import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHar
  * REST is answered here, and so is the frame that says a fight changed. That the server says
  * who is away and ends the duel with no winner is what
  * `src/integration_tests/test_ending_a_duel_journeys.py` shows.
+ *
+ * The duel here is one Wynn is losing: her body in it is at 30 of 50 while her own health is
+ * at 40. The panel shows 30.
  */
 
 const ENCOUNTER_ID = 77;
@@ -269,6 +272,11 @@ test('a duelist sees her own health in the duel and cannot act on herself', asyn
   await openTheDuel(page, { other_duelist_away: false });
   await openCombat(page);
 
+  await expect(page.getByTestId('vital-health-bar')).toContainText('30 / 50');
+  await expect(page.getByTestId('participant-row-501')).toContainText('30/50');
+  await page.getByTestId('vital-health-bar').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('losing.png') });
+
   const own = page.getByTestId('opponent-row-601');
   await expect(own).toContainText('30/50');
   await expect(page.getByTestId('opponent-menu-trigger-601')).toHaveCount(0);
@@ -320,6 +328,15 @@ test('a companion in a duel attacks the rival and defends its owner', async ({
   await openCombat(page);
 
   const picture = (name: string) => testInfo.outputPath(`${name}.png`);
+  const list = page.getByTestId('combatants-list-section');
+  await expect(list.getByText('Allies', { exact: true })).toBeVisible();
+  await list.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: picture('companion-under-allies') });
+  const targets = page.getByTestId('combatant-target-picker').first();
+  await expect(targets.getByText('Allies', { exact: true })).toBeVisible();
+  await targets.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: picture('companion-as-a-target') });
+
   await page.getByTestId('companion-attack_target-7').click();
   await offers(page, 'companion-attack-target-7', ['Tobias'], picture('companion-attack'));
   await page.getByTestId('companion-defend_ally-7').click();

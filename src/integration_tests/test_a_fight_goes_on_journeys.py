@@ -1412,6 +1412,15 @@ class AFightACastBegan(_TheYard):
             opponents = self.fight_page(viewer)["opponents"]
             self.assertEqual([o["id"] for o in opponents if o["is_viewer"]], own)
 
+    def test_the_seat_and_the_struck_body_show_the_same_face(self) -> None:
+        """The panel knows that the two rows are one player by the face on both."""
+        body = self.tobias_joins_and_the_fight_has_a_brute()
+        page = self.fight_page(self.wynn)
+        seat = next(p for p in page["participants"] if p["character_name"] == "Tobias")
+        row = next(o for o in page["opponents"] if o["id"] == body.pk)
+        self.assertIsNotNone(seat["persona_id"])
+        self.assertEqual(row["persona_id"], seat["persona_id"])
+
     @tag("regression")
     def test_only_a_player_who_was_struck_and_may_join_is_told_of_an_attack(self) -> None:
         """Regression for #5924. The page worked it out by itself, from the faces of every
