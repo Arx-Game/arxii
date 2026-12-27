@@ -750,10 +750,10 @@ The web game screen at `/game`, fed over a WebSocket. Code in `frontend/src/game
   [ADR-0306](../adr/0306-tagged-compatibility-text-frontends-decide.md).
 
 ### Roster UI
-Character browsing and management interface.
+Finding a character and reading one's sheet. Code in `frontend/src/roster/`.
 
-- **Key Components:** `RosterListPage`, `CharacterSheetPage`
-- **Source:** `frontend/src/roster/`
+- Main entry points: `RosterListPage` and `CharacterSheetPage`.
+- See [roster.md](roster.md).
 
 ---
 
