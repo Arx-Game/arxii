@@ -155,7 +155,8 @@ class TraditionSlate(ReviewedPageRules, BuilderPageCase):
             ],
         )
         # Only the lines this save changed are the staff member's.
-        ours = {"written_by": self.writer}
+        ours = {"written_by": self.writer, "written_on__isnull": False}
+        self.assertEqual(slate.filter(**ours).count(), 1)
         (self_taught,) = TraditionStateLine.objects.filter(**ours)
         self.assertEqual(self_taught.entry_line, "Self-taught, alone")
         (rank_one,) = SchoolingLine.objects.filter(**ours)
@@ -172,6 +173,9 @@ class TraditionSlate(ReviewedPageRules, BuilderPageCase):
 
         for label in ("Self-taught", "Teachers gone", "Living masters"):
             self.assertIn(label, page.text)
+        blank = [page.row_of("state", "state", state) for state in TraditionState.values]
+        blank += [page.row_of("schooling", "rank", rank) for rank in range(3)]
+        self.assertEqual(len(set(blank)), 6)
         self.assertFalse(TraditionStateLine.objects.exists() or SchoolingLine.objects.exists())
 
         page.fill(
@@ -203,6 +207,7 @@ class TraditionSlate(ReviewedPageRules, BuilderPageCase):
             (offer.chapter, offer.distinction_id, offer.is_active, offer.written_by),
             (OfferChapter.TRADITION_STEP, self.training_pk, True, self.writer),
         )
+        self.assertIsNotNone(offer.written_on)
         self.assertEqual((offer.name, offer.player_line), ("Schooling 0", "Schooled 0 years."))
         offer.written_by = None
         offer.save()

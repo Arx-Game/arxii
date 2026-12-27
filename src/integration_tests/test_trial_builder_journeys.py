@@ -214,20 +214,24 @@ class TrialBuilder(CreditedPageRules, BuilderPageCase):
                 if name:
                     self.assertIn(told, self.tier_errors(self.refuse(page), name))
                 stored = self.stored(self.tables)
-                checked = self.live_check(page)
-                self.assertIn(told, checked)
-                self.assertIn("Blocks save", checked)
+                rail, by_result = self.live_check(page)
+                self.assertIn(told, rail)
+                self.assertIn(f"Blocks save: {name}", rail)
+                if name:
+                    self.assertIn(told, by_result[str(self.tier_pks[name])])
                 self.assertEqual(self.stored(self.tables), stored)
 
         free = {"cost_kind": "none", "deliberately_free": "on", "free_reason": "She has paid."}
         self.save(self.open(self.url).fill(self.tier(win), **free))
         self.assertEqual(self.route(win).consequence.free_reason, "She has paid.")
 
-    def live_check(self, page: StaffPage) -> str:
-        """What the page's script is told after an edit, before anything is saved."""
+    def live_check(self, page: StaffPage) -> tuple[str, dict[str, str]]:
+        """What the page's script is told after an edit, before anything is saved: the rail,
+        and the messages of each result by its key."""
         url = reverse("admin_trial_builder_check", args=[self.option_pk])
         answer = self.client.post(url, page.fields).json()
-        return page_text(f"{answer['rail']} {answer['tier_errors']}")
+        by_result = {pk: page_text(" ".join(told)) for pk, told in answer["tier_errors"].items()}
+        return page_text(answer["rail"]), by_result
 
     def test_the_rail_says_what_the_trial_gives_and_what_to_look_at(self) -> None:
         for line in (
@@ -256,7 +260,7 @@ class TrialBuilder(CreditedPageRules, BuilderPageCase):
         page.fill(self.tier("Partial Success"), training_points=5)
         page.fill(self.tier("Critical Success"), cost_severity=1)
         page.fill(self.tier("Failure"), outcome_text="")
-        checked = self.live_check(page)
+        checked, _by_result = self.live_check(page)
 
         saved = self.save(page, save_continue="Save and continue editing").text
 
