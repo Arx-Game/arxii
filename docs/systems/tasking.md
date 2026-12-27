@@ -1,6 +1,9 @@
 # Tasking — the dual-fulfillment job primitive
 
-**App:** `src/world/tasking/` · **Spec:** issue #2820 (all 5 phases) · **Since:** 2026-07
+**App:** `src/world/tasking/` · **Spec:** issue #2820 (all 5 phases) · **Since:** 2026-07 ·
+**ADRs:** [0174](../adr/0174-dual-fulfillment-tasking-primitive.md),
+[0175](../adr/0175-surveillance-harvests-mechanical-records-never-prose.md) ·
+**Glossary:** `src/world/tasking/AGENT_GLOSSARY.md`
 
 An `OrgTask` is a discrete, deadline-bearing job an organization issues against an
 authored `TaskTemplate`. Fulfillment is dual: an **NPC agent** (an `assets.NPCAsset`)
@@ -31,7 +34,7 @@ Deliberately NOT here: standing "stay here until recalled" postings — those ar
 - **`OrgTask`** — live instance: `template`, `org`, `issued_by` persona, `status`
   (`TaskStatus`: OPEN→ASSIGNED→RESOLVING→COMPLETED/FAILED/EXPIRED), `deadline`
   (set at assignment), target via `DiscriminatorMixin` (`target_kind` selects
-  exactly one of room/org/domain/persona/crisis; NONE ⇒ all null).
+  exactly one of room/org/domain/persona/crisis/predator band; NONE ⇒ all null).
 - **`TaskFulfillment`** — who's on it: `npc_asset` XOR `mission_instance` (clean-
   enforced), `handler` persona, stored dispatch check (`handler_check_outcome`,
   `handler_margin`), `resolved_outcome`, `report`, partial-unique one active row
@@ -111,6 +114,9 @@ missing/mismatched target, never an exception:
   organization target, a domain target's owning organization, or a person target (never the
   issuing organization itself). On the secret's first exposure the victim organization's
   reputation of the handler drops by the level default and is recorded as `SECRET_EXPOSED`.
+- `whisper_stature_delta` (ORG) — erode the target organization's perceived stature.
+- `scout_predator` / `sabotage_predator` (PREDATOR) — report a predator band's stage,
+  strength, lair and prey, or cut its strength.
 - **Cross-system addendum**: `domain_report` (DOMAIN — population, prosperity,
   unrest, holdings, open crises), `domain_unrest_delta` (DOMAIN, ± clamp
   0–100 — foment or soothe; feeds the weekly domain tick/crisis machinery),
