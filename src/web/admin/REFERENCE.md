@@ -2302,7 +2302,8 @@ the values a new row was left with by the code that made it. The list is the pac
   `world.seeds.fighting_styles.replace_fighting_styles` for each ticked style: sheets, drafts, skill
   ratings (the higher of the two) and training plans move, and the old style goes with its skill
   and bonus row. A skill something else still points at is switched off instead, and the page says
-  so. It is one transaction. Each created row is a `LogEntry` addition and each removed style a
+  so. An old style whose picked new one staff deleted stays, and the page names both.
+  It is one transaction. Each created row is a `LogEntry` addition and each removed style a
   deletion.
 - **Tests** - `tests/test_fighting_styles_page.py`.
 
