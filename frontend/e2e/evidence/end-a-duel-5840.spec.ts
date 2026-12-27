@@ -266,21 +266,23 @@ test('a duelist sees her own health in the duel and cannot act on herself', asyn
 
 /** Opens a picker, reads what it offers, takes a picture and closes it again. */
 async function offers(page: Page, picker: string, expected: string[], picture: string) {
+  await page.getByTestId(picker).scrollIntoViewIfNeeded();
   await page.getByTestId(picker).click();
-  await expect(page.getByRole('option')).toHaveText(expected);
+  const list = page.getByRole('listbox');
+  await expect(list.getByRole('option')).toHaveText(expected);
   await page.screenshot({ path: picture });
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('option')).toHaveCount(0);
+  await expect(list).toHaveCount(0);
 }
 
-test('every picker in a duel offers the rival as an opponent and nobody as an ally', async ({
+test('a duel offers the rival as the only target and nobody to protect', async ({
   page,
 }, testInfo) => {
-  await openTheDuel(page, { other_duelist_away: false, companion: true });
+  await openTheDuel(page, { other_duelist_away: false });
   await openCombat(page);
 
   const targets = page.getByTestId('combatant-target-picker').first();
-  await expect(targets.getByRole('button', { name: 'Tobias' })).toHaveCount(1);
+  await expect(targets.getByRole('button', { name: 'Tobias' })).toBeVisible();
   await expect(targets.getByRole('button', { name: 'Wynn' })).toHaveCount(0);
   await targets.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('technique-targets.png') });
@@ -288,6 +290,15 @@ test('every picker in a duel offers the rival as an opponent and nobody as an al
   const picture = (name: string) => testInfo.outputPath(`${name}.png`);
   await offers(page, 'cover-ally-select', ['No allies available'], picture('nobody-to-cover'));
   await offers(page, 'guard-ally-select', ['Anyone'], picture('nobody-to-guard'));
+});
+
+test('a companion in a duel attacks the rival and defends its owner', async ({
+  page,
+}, testInfo) => {
+  await openTheDuel(page, { other_duelist_away: false, companion: true });
+  await openCombat(page);
+
+  const picture = (name: string) => testInfo.outputPath(`${name}.png`);
   await page.getByTestId('companion-attack_target-7').click();
   await offers(page, 'companion-attack-target-7', ['Tobias'], picture('companion-attack'));
   await page.getByTestId('companion-defend_ally-7').click();
