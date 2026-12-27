@@ -511,7 +511,7 @@ personal like `ComfortViewSet`, armed traps that are `is_hidden=False` or alread
 detected by the viewer, `id`/`name`/`is_armed` only. `Trap.is_hidden=False` now means
 "no roll needed" on both detection paths (entry and search) — its first readers. Web:
 `TrapsBlock` in the room panel. Telnet: `trap disarm <trap name>`. See
-the Traps entry in `docs/systems/INDEX.md` for the full wiring.
+the Traps section of `docs/systems/room-features.md`.
 
 GM half ✅ web (#3431): the three GM management actions above were telnet-only until
 `GMAdjudicationPanel` gained a Traps tab dispatching `list_room_traps`/`arm_trap`/
