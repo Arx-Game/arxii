@@ -9,7 +9,7 @@ from world.combat.services import (
     effective_soak_from_armor,
     effective_weapon_profile,
 )
-from world.combat.test_helpers import damage_dealt_by, seed_damage_levels
+from world.combat.test_helpers import damage_dealt_by
 from world.combat.tests.test_combat_technique_resolver import _build_resolver
 from world.conditions.factories import (
     DamageTypeFactory,
@@ -118,10 +118,6 @@ class ArmorSoakDamageWiringTests(TestCase):
 class WeaponDamageWiringTests(TestCase):
     """Equipped-weapon damage augments a uses_equipped_weapon profile and the
     landed hit wears the weapon (#508, Task 9)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
 
     def _equip_weapon(self, character, *, damage, damage_type, durability):
         template = ItemTemplateFactory(
