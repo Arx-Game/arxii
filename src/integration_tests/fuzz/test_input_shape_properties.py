@@ -385,7 +385,8 @@ class InputShapeProperties(HypothesisTestCase):
             # The hidden third Bob is neither listed nor counted.
             self.assertEqual(
                 caught.exception.user_message,
-                f"More than one match for '{typed}' (please narrow target):\n 1-Bob\n 2-Bob",
+                f"More than one match for '{typed}' (name the target more exactly):"
+                "\n 1-Bob\n 2-Bob",
             )
             self.assertIsNone(caught.exception.reason)
 
@@ -1323,7 +1324,9 @@ class RowLabelProperties(HypothesisTestCase):
         listed = [f" {number}-{name}" for number in range(1, count + 1)]
         self.assertEqual(
             caught.exception.user_message,
-            "\n".join([f"More than one match for '{name}' (please narrow target):", *listed]),
+            "\n".join(
+                [f"More than one match for '{name}' (name the target more exactly):", *listed]
+            ),
         )
         for number, role in enumerate(roles, start=1):
             bound = bind_inputs(action, actor, {"role": f"{number}-{name}"})["role"]

@@ -23,6 +23,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from web.api.mixins import ActingPersonaMixin
+from web.api.permissions import account_may_play
 from world.character_sheets.models import CharacterSheet
 from world.currency.models import (
     ContributionRecord,
@@ -41,7 +42,6 @@ from world.currency.services import (
     get_or_create_purse,
     get_or_create_treasury,
 )
-from world.roster.models import RosterEntry
 
 if TYPE_CHECKING:
     from world.scenes.models import Persona
@@ -381,7 +381,8 @@ def _books_payload(organization) -> dict:
 class CharacterPurseView(APIView):
     """Read-only personal purse for the status surfaces (#1446).
 
-    Visibility: staff, or an account with an active tenure on the character.
+    Visibility: staff, or an account that may play the character now (a lent NPC is its
+    borrower's, #4418).
     Everyone else receives 404 (the vitals-view rule). Purse rows lazy-create
     at zero so a coinless character still reads cleanly.
     """
@@ -391,11 +392,7 @@ class CharacterPurseView(APIView):
     def _can_view(self, request: Request, character_id: int) -> bool:
         if request.user.is_staff:
             return True
-        return (
-            RosterEntry.objects.for_account(request.user)
-            .filter(character_sheet_id=character_id)
-            .exists()
-        )
+        return account_may_play(request.user, character_id)
 
     @extend_schema(responses=CharacterPurseSerializer)
     def get(self, request: Request, character_id: int) -> Response:

@@ -105,6 +105,8 @@ export function StaffApplicationDetailPage() {
                 .join(', ')}
             />
           )}
+          {summary.concept && <InfoRow label="Concept" value={summary.concept} />}
+          {summary.quote && <InfoRow label="Quote" value={summary.quote} />}
           {summary.description && (
             <div>
               <p className="font-medium text-muted-foreground">Description</p>
@@ -127,7 +129,7 @@ export function StaffApplicationDetailPage() {
             <Textarea
               value={actionComment}
               onChange={(e) => setActionComment(e.target.value)}
-              placeholder="Add a comment with your action..."
+              placeholder="Comment"
               className="min-h-[100px]"
             />
             <div className="flex flex-wrap gap-2">

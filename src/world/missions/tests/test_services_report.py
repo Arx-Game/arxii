@@ -9,6 +9,7 @@ from evennia.objects.models import ObjectDB
 
 from evennia_extensions.factories import RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.missions.constants import DeedRewardKind, DeedRewardSink, MissionStatus
 from world.missions.factories import (
     MissionDeedRecordFactory,
@@ -177,14 +178,12 @@ class ReportMissionTests(TestCase):
         mock_base,  # noqa: ARG002
         mock_bonus,
     ) -> None:
-        from unittest.mock import MagicMock
-
         from world.magic.factories import ResonanceFactory
         from world.magic.models import CharacterResonance
 
         insidia = ResonanceFactory(name="Insidia")
         self._seed_persuasion()
-        mock_check.return_value = MagicMock(outcome=MagicMock(success_level=1))
+        mock_check.return_value = make_check_result(1)
         self._place_clerk()
         result = report_mission(instance=self.instance, style="embellished", reporter=self.reporter)
         self.assertTrue(result.embellish_success)
@@ -204,10 +203,8 @@ class ReportMissionTests(TestCase):
         mock_base,  # noqa: ARG002
         mock_bonus,
     ) -> None:
-        from unittest.mock import MagicMock
-
         self._seed_persuasion()
-        mock_check.return_value = MagicMock(outcome=MagicMock(success_level=-1))
+        mock_check.return_value = make_check_result(-1)
         self._place_clerk()
         result = report_mission(instance=self.instance, style="embellished", reporter=self.reporter)
         self.assertFalse(result.embellish_success)

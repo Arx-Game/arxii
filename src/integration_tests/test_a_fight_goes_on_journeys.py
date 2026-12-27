@@ -23,17 +23,22 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import AbstractContextManager
 from datetime import timedelta
 from decimal import Decimal
+import logging
 import threading
 import time
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import patch
 
 from django.apps import apps
 from django.db import connection
 from django.test import TransactionTestCase, override_settings, tag
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
+from evennia.utils.create import create_script
 from evennia.utils.idmapper.models import SharedMemoryModel, flush_cache
+from rest_framework.test import APIClient
 
 from actions.factories import (
     ActionTemplateFactory,
@@ -41,8 +46,18 @@ from actions.factories import (
     ConsequencePoolFactory,
 )
 from commands import pending_actions
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
+from flows.constants import EventName
+from flows.consts import FlowActionChoices
+from flows.factories import (
+    FlowDefinitionFactory,
+    FlowStepDefinitionFactory,
+    TriggerDefinitionFactory,
+)
+from flows.models.triggers import TriggerDefinition
 from integration_tests.harness import ComesAndGoes, JourneyCase, Mailbox
+from integration_tests.test_soul_tether_consent_journeys import _TwoWillingSouls
+from server.conf.at_server_startstop import at_server_start
 from world.areas.positioning.factories import (
     PositionEdgeFactory,
     PositionFactory,
@@ -64,13 +79,14 @@ from world.checks.factories import (
     ConsequenceEffectFactory,
     ConsequenceFactory,
 )
-from world.checks.test_helpers import force_every_check_outcome
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.combat.beat_wiring import wire_encounter_beat_triggers
 from world.combat.constants import (
     CONCENTRATION_CHECK_TYPE_NAME,
     ActionCategory,
     ClashActionSlot,
     CombatAllegiance,
+    CombatManeuver,
     EncounterOutcome,
     EncounterType,
     OpponentStatus,
@@ -105,7 +121,9 @@ from world.combat.models import (
     CombatEncounter,
     CombatOpponent,
     CombatParticipant,
+    CombatRoundAction,
     FleeConfig,
+    SustainedAction,
 )
 from world.combat.services import (
     add_participant,
@@ -120,15 +138,39 @@ from world.combat.services.encounter.failed_try import FightInMemory
 from world.combat.services.thing_damage import damage_thing
 from world.combat.tasks import check_and_resolve_timed_encounters
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME
-from world.conditions.factories import ConditionTemplateFactory
-from world.conditions.models import ConditionInstance
-from world.conditions.services import apply_condition, remove_condition
-from world.covenants.factories import CovenantRoleFactory
+from world.conditions.constants import (
+    UNCONSCIOUS_CONDITION_NAME,
+    CompulsionResult,
+    DurationType,
+    StackBehavior,
+)
+from world.conditions.factories import (
+    CompulsionFactory,
+    CompulsionForbiddenActionFactory,
+    CompulsionResistBandFactory,
+    ConditionCategoryFactory,
+    ConditionCheckModifierFactory,
+    ConditionStageFactory,
+    ConditionTemplateFactory,
+)
+from world.conditions.models import ConditionInstance, ConditionTemplate
+from world.conditions.services import (
+    advance_condition_stage,
+    apply_condition,
+    decay_condition_severity,
+    passes_concealment_check,
+    register_detection,
+    remove_condition,
+)
+from world.covenants.constants import DefenseStyle
+from world.covenants.factories import CombatStyleFactory, CovenantRoleFactory
 from world.events.factories import EventFactory
 from world.events.services import complete_event, start_event
 from world.fatigue.services import get_or_create_fatigue_pool
+from world.game_clock.scripts import SCRIPT_KEY, GameTickScript
 from world.game_clock.tasks import batch_condition_expiration_cleanup
+from world.gm.constants import GMLevel
+from world.gm.factories import GMProfileFactory
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.magic.audere_majora import PendingAudereMajoraOffer, resolve_audere_majora_offer
 from world.magic.constants import RitualExecutionKind
@@ -141,6 +183,7 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.magic.models import CharacterAnima
+from world.mechanics.factories import PropertyFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.mechanics.models import ObjectDamage
 from world.missions.constants import OptionKind, OptionSource
@@ -152,9 +195,15 @@ from world.missions.factories import (
     MissionTemplateFactory,
 )
 from world.missions.services.run import staff_assign_mission
+from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.constants import RoundStatus, SceneAction
-from world.scenes.factories import SceneFactory, SceneParticipationFactory
+from world.scenes.factories import (
+    SceneActionRequestFactory,
+    SceneFactory,
+    SceneParticipationFactory,
+)
 from world.scenes.level_services import level_for_character_scene
 from world.scenes.models import Scene, SceneActionRequest
 from world.scenes.tests.cast_test_helpers import (
@@ -163,9 +212,11 @@ from world.scenes.tests.cast_test_helpers import (
     make_hostile_castable_technique,
 )
 from world.seeds.modifier_values import seed_level_seam_tables
-from world.traits.factories import CheckSystemSetupFactory
+from world.species.factories import SpeciesFactory
+from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
 from world.traits.services import ensure_canonical_check_outcome
+from world.vitals.aging import AGING_CHECK_TYPE_NAME, FRAILTY_CONDITION_NAME, run_decline_checks
 from world.vitals.constants import CharacterLifeState
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_unconscious_condition
@@ -548,20 +599,21 @@ class ADuelBetweenPlayersGoesOn(_ADuel):
     @tag("regression")
     def test_rounds_run_through_while_both_are_busy_with_a_longer_technique(self) -> None:
         """Regression for #5753. Nobody has a choice to make until the techniques are done."""
-        fight = self.accept_a_duel()
-        for character in (self.wynn, self.tobias):
-            SustainedActionFactory(
-                encounter=fight,
-                participant=self.seat(character),
-                sustained_kind=SustainedKind.TECHNIQUE,
-                technique=TechniqueFactory(windup_rounds=2),
-                declared_round=1,
-                resolves_round=3,
-                absorption_budget=50,
-            )
-        self.guard(self.wynn)
-        self.guard(self.tobias)
+        CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
+        technique = make_hostile_castable_technique()
+        technique.windup_rounds = 2
+        technique.save(update_fields=["windup_rounds"])
+        self.accept_a_duel()
+        for caster, target in ((self.wynn, "Tobias"), (self.tobias, "Wynn")):
+            CharacterTechniqueFactory(character=caster.sheet_data, technique=technique)
+            CharacterAnimaFactory(character=caster.sheet_data, current=20, maximum=20)
+            self.assertDeclaring(1)
+            with self.commits():
+                told = self.telnet(caster, f"cast {technique.name} at {target}")
+                told += self.telnet(caster, "combat ready")
+            self.assertIn("You are ready.", told)
 
+        self.assertFalse(SustainedAction.objects.exists())
         self.assertDeclaring(4)
 
     @tag("regression")
@@ -733,6 +785,32 @@ class AFightWithAGmStaysWithTheGm(_AFightWithAGm):
                     # later choice be tried on its own when an earlier one fails.
                     with force_every_check_outcome(failure):
                         resolve_round(self.fight_now())
+
+    @tag("regression")
+    def test_a_taunt_does_not_bring_back_a_fighter_who_still_holds_a_cast(self) -> None:
+        """Regression for a refused Taunt that put the fighter who had left back in the fight."""
+        CheckTypeFactory(name="Taunt")
+        fight = self.fight_now()
+        fight.encounter_type = EncounterType.OPEN_ENCOUNTER  # one may leave it between rounds
+        fight.save(update_fields=["encounter_type"])
+        self.begin()
+        SustainedActionFactory(
+            encounter=self.fight_now(),
+            participant=self.seat(self.tobias),
+            sustained_kind=SustainedKind.TECHNIQUE,
+            technique=TechniqueFactory(windup_rounds=2),
+            declared_round=1,
+            resolves_round=3,
+        )
+        with self.commits():
+            self.telnet(self.orla, "encounter resolve")
+        self.telnet(self.tobias, "combat leave")
+        self.assertEqual(self.seat(self.tobias).status, ParticipantStatus.REMOVED)
+        self.begin()
+        self.assertDeclaring(2)
+
+        self.assertIn("you are still holding", self.telnet(self.tobias, "taunt Wynn"))
+        self.assertEqual(self.seat(self.tobias).status, ParticipantStatus.REMOVED)
 
     @tag("regression")
     def test_a_round_does_not_wait_for_the_dead_or_the_busy(self) -> None:
@@ -1121,9 +1199,11 @@ class AFightWithAGmStaysWithTheGm(_AFightWithAGm):
 class AFightACastBegan(_TheYard):
     """Wynn casts a hostile technique at Tobias in a scene nobody runs."""
 
-    def begin_with_a_cast(self) -> None:
+    def begin_with_a_cast(self, windup_rounds: int = 0) -> None:
         SceneFactory(room=self.yard, is_active=True)
         technique = make_hostile_castable_technique()
+        technique.windup_rounds = windup_rounds
+        technique.save(update_fields=["windup_rounds"])
         CharacterTechniqueFactory(character=self.wynn.sheet_data, technique=technique)
         CharacterAnimaFactory(character=self.wynn.sheet_data, current=20, maximum=20)
         # A scene cast is aimed at somebody who has taken part in the scene.
@@ -1152,6 +1232,143 @@ class AFightACastBegan(_TheYard):
         self.assertDeclaring(2)
 
     @tag("regression")
+    def test_a_caster_can_flee_when_the_target_never_joins(self) -> None:
+        """Regression for a fight the caster could not get out of. A flight waited for the
+        target too, who may never join, and nothing else ends such a fight."""
+        self.begin_with_a_cast()
+
+        self.flees(self.wynn, "Failure")
+        self.assertDeclaring(2)
+        struck = CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
+        self.assertEqual(struck.health, struck.max_health)
+
+        self.flees(self.wynn, "Success")
+
+        self.assertEqual(self.fight_now().status, RoundStatus.COMPLETED)
+        self.assertEqual(self.seat(self.wynn).status, ParticipantStatus.FLED)
+
+    @tag("regression")
+    def test_a_caster_who_began_a_ritual_can_flee_when_the_target_never_joins(self) -> None:
+        """Regression for a ritual that kept its performer in such a fight for good. It ends
+        when a later round resolves, and no round resolved without a flight, which a fighter
+        who holds a ritual cannot declare."""
+        CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
+        ritual = RitualFactory(
+            execution_kind=RitualExecutionKind.SERVICE,
+            service_function_path="behaviors.tests.test_packages.dummy_hook",
+            hedge_accessible=True,
+        )
+        RitualCheckConfigFactory(ritual=ritual, sustained_rounds=1)
+        self.begin_with_a_cast()
+
+        with self.commits():
+            performed = self.api(self.account_of(self.wynn)).post(
+                f"/api/magic/rituals/perform/?character_sheet={self.wynn_pk}",
+                {"ritual_id": ritual.pk, "kwargs": {}, "components": []},
+                format="json",
+            )
+        self.assertEqual(performed.status_code, 200, performed.content)
+
+        self.assertFalse(SustainedAction.objects.exists())
+        struck = CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
+        self.assertEqual(struck.health, struck.max_health)
+        self.flees(self.wynn, "Success")
+        self.assertEqual(self.seat(self.wynn).status, ParticipantStatus.FLED)
+
+    @tag("regression")
+    def test_a_compulsion_never_strikes_a_player_who_has_not_joined(self) -> None:
+        """Regression for a flight that a compulsion replaced with an attack on the target,
+        who had not joined the fight."""
+        self.begin_with_a_cast()
+        struck = CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
+        self.assert_a_compelled_flight_strikes_nobody(struck)
+
+    @tag("regression")
+    def test_a_compulsion_never_strikes_her_own_companion(self) -> None:
+        """Regression for a flight that a compulsion replaced with an attack on the companion
+        at the caster's side, once the target who had not joined was left out."""
+        self.begin_with_a_cast()
+        grey = CombatOpponentFactory(
+            encounter=self.fight_now(),
+            name="Grey",
+            threat_pool=None,
+            allegiance=CombatAllegiance.ALLY,
+            summoned_by=self.wynn.sheet_data,
+        )
+        self.assert_a_compelled_flight_strikes_nobody(grey)
+
+    def assert_a_compelled_flight_strikes_nobody(self, spared: CombatOpponent) -> None:
+        compulsion = CompulsionFactory()
+        CompulsionForbiddenActionFactory(compulsion=compulsion)
+        CompulsionResistBandFactory(
+            compulsion=compulsion,
+            outcome=ensure_canonical_check_outcome("Failure"),
+            result=CompulsionResult.COMPULSION_ACTS,
+        )
+        apply_condition(self.wynn, compulsion.condition)
+
+        self.flees(self.wynn, "Failure")
+
+        self.assertDeclaring(2)
+        self.assertFalse(CombatRoundAction.objects.filter(focused_opponent_target=spared).exists())
+        spared.refresh_from_db()
+        self.assertEqual(spared.health, spared.max_health)
+
+    @tag("regression")
+    def test_a_caster_can_flee_while_the_opening_cast_winds_up(self) -> None:
+        """Regression for a flight that left the wind-up it replaced in place. The flight was
+        never rolled, and each later one made the round fail."""
+        CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
+        self.begin_with_a_cast(windup_rounds=1)
+        self.assertTrue(SustainedAction.objects.exists())
+
+        self.flees(self.wynn, "Failure")
+        self.assertDeclaring(2)
+        self.assertFalse(SustainedAction.objects.exists())
+
+        self.flees(self.wynn, "Success")
+
+        self.assertEqual(self.fight_now().status, RoundStatus.COMPLETED)
+        self.assertEqual(self.seat(self.wynn).status, ParticipantStatus.FLED)
+
+    @tag("regression")
+    def test_a_guard_replaces_the_opening_cast_as_it_winds_up(self) -> None:
+        """Regression for a maneuver that left the wind-up it replaced in place. The guard
+        never happened, and the one of the next round made that round fail."""
+        CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
+        self.begin_with_a_cast(windup_rounds=1)
+        self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
+
+        self.guard(self.wynn)
+        self.assertFalse(SustainedAction.objects.exists())
+        self.guard(self.tobias)
+        self.assertDeclaring(2)
+        self.guard(self.wynn)
+        self.guard(self.tobias)
+        self.assertDeclaring(3)
+
+    @tag("regression")
+    def test_a_guard_waits_until_the_opening_cast_has_landed(self) -> None:
+        """Regression for a round that failed for everybody. A maneuver was accepted while the
+        cast of the round before was still held, and the two broke the round together."""
+        CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
+        self.begin_with_a_cast(windup_rounds=1)
+        self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
+        with self.commits():
+            self.telnet(self.wynn, "combat ready")
+        self.guard(self.tobias)
+        self.assertDeclaring(2)
+
+        for tries in ("combat_interpose", "combat_flee"):
+            with self.subTest(tries=tries):
+                refused = self.web(self.wynn, tries).detail
+                self.assertFalse(refused.success)
+                self.assertIn("you are still holding", refused.message)
+        self.guard(self.tobias)
+        self.assertDeclaring(3)
+        self.guard(self.wynn)
+
+    @tag("regression")
     def test_a_player_who_fled_it_can_no_longer_be_struck(self) -> None:
         """Regression for #5753. The row the cast made of him stayed in the fight."""
         self.begin_with_a_cast()
@@ -1175,6 +1392,44 @@ class AFightACastBegan(_TheYard):
         CombatOpponentFactory(encounter=self.fight_now(), name="Brute", threat_pool=None)
         self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
         return CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
+
+    def told_of_an_attack(self, character: ObjectDB) -> bool:
+        """Whether the character's page says "You were attacked." and offers Join Encounter."""
+        fight = self.api(self.account_of(character)).get(
+            f"/api/combat/{self.fight_now().pk}/", HTTP_X_CHARACTER_ID=str(character.pk)
+        )
+        self.assertEqual(fight.status_code, 200, fight.content)
+        return fight.json()["may_join_after_attack"]
+
+    @tag("regression")
+    def test_only_a_player_who_was_struck_and_may_join_is_told_of_an_attack(self) -> None:
+        """Regression for #5924. The page worked it out by itself, from the faces of every
+        character of the player, and told Orla that the fight waited for her."""
+        self.begin_with_a_cast()
+        CombatOpponentFactory(encounter=self.fight_now(), name="Brute", threat_pool=None)
+        self.assertTrue(self.told_of_an_attack(self.tobias))
+        self.assertFalse(self.told_of_an_attack(self.wynn))
+        self.assertFalse(self.told_of_an_attack(self.orla))
+
+        self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
+        self.assertFalse(self.told_of_an_attack(self.tobias))
+
+        with self.commits():
+            self.telnet(self.wynn, "combat ready")
+        self.flees(self.tobias, "Success")
+        self.assertFalse(self.told_of_an_attack(self.tobias))
+
+        # A cast in a fight that already runs: nobody waits for Orla, and she may still join.
+        ysmay = self.make_player("Ysmay", room=self.yard)
+        technique = make_hostile_castable_technique()
+        CharacterTechniqueFactory(character=ysmay.sheet_data, technique=technique)
+        CharacterAnimaFactory(character=ysmay.sheet_data, current=20, maximum=20)
+        for speaker in (ysmay, self.orla):
+            self.telnet(speaker, "say Good evening.")
+        with self.commits():
+            told = self.telnet(ysmay, f"cast {technique.name} at Orla")
+        self.assertTrue(self.fight_now().opponents.filter(objectdb=self.orla).exists(), told)
+        self.assertTrue(self.told_of_an_attack(self.orla))
 
     @tag("regression")
     def test_a_cast_at_a_player_who_fled_is_refused_in_words(self) -> None:
@@ -1413,7 +1668,8 @@ class ANewSceneIsAnnounced(_TheYard):
         with self.commits():
             start_event(event)
 
-        self.assertEqual(self.announced(page), [(SceneAction.START, "The Harvest Ball", False)])
+        # Wynn is in the room, so a co-owner, as with Start Scene (#5795).
+        self.assertEqual(self.announced(page), [(SceneAction.START, "The Harvest Ball", True)])
 
     @tag("regression")
     def test_an_event_that_ends_announces_the_end_of_its_scene(self) -> None:
@@ -1426,7 +1682,8 @@ class ANewSceneIsAnnounced(_TheYard):
         with self.commits():
             complete_event(event)
 
-        self.assertEqual(self.announced(page), [(SceneAction.END, "The Harvest Ball", False)])
+        # Wynn is in the room, so a co-owner, as with Start Scene (#5795).
+        self.assertEqual(self.announced(page), [(SceneAction.END, "The Harvest Ball", True)])
 
     def test_scene_start_announces_it_once_and_names_the_owners(self) -> None:
         page = self.mailbox(self.tobias)
@@ -1735,6 +1992,58 @@ class AFightWaitsForAPlayerWhoLostTheConnection(ComesAndGoes, _AFightWithAGm):
 
 
 @tag("regression")
+class AFightThatTheReleaseBeforePaused(ComesAndGoes, _AFightWithAGm):
+    """The first start of the server after a deploy, with the rows the old server left.
+
+    That server paused every open fight whose player was connected when it stopped, and kept
+    no reason for a pause. The stored tick of five minutes shows that it ran last.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.begin()
+        self.on_ready_pace()
+        fight = self.fight_now()
+        fight.is_paused = True
+        fight.save(update_fields=["is_paused"])
+        self.tick = create_script(
+            GameTickScript, key=SCRIPT_KEY, persistent=True, interval=300, autostart=False
+        )
+        self.addCleanup(self.tick.stop)
+
+    def the_server_starts(self) -> None:
+        with patch("world.game_clock.tasks.register_all_tasks"):
+            at_server_start()
+
+    def test_it_goes_on_when_the_players_are_back(self) -> None:
+        """Regression for fights that stayed paused after a deploy. The pause read as a GM's
+        own, so the players came back, were ready, and no round could resolve."""
+        self.the_server_starts()
+
+        self.arrive(self.wynn)
+        self.assertTrue(self.fight_now().is_paused)
+        self.arrive(self.tobias)
+        self.assertFalse(self.fight_now().is_paused)
+
+        self.guard(self.wynn)
+        self.guard(self.tobias)
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+    def test_a_later_start_leaves_a_gms_own_pause_alone(self) -> None:
+        """Regression for the same repair: it reads old rows once, and a GM's pause stays."""
+        self.the_server_starts()
+        self.arrive(self.wynn)
+        self.arrive(self.tobias)
+        self.telnet(self.orla, "encounter pause")
+
+        self.the_server_starts()
+        self.leave(self.tobias)
+        self.arrive(self.tobias)
+
+        self.assertTrue(self.fight_now().is_paused)
+
+
+@tag("regression")
 class ABattleWaitsForAPlayerWhoLostTheConnection(ComesAndGoes, _TheYard):
     """Wynn and Tobias are enlisted in a small battle."""
 
@@ -1785,6 +2094,65 @@ class ABattleWaitsForAPlayerWhoLostTheConnection(ComesAndGoes, _TheYard):
         self.arrive(self.wynn)
 
         self.assertShows(paused=False, waiting_for=[])
+
+
+class TwoCharactersOfOnePlayerInOneFight(_AFightWithAGm):
+    """Wynn's player also plays Tobias, each in a browser tab of its own."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.player = self.account_of(self.wynn)
+        entry = self.tobias.sheet_data.roster_entry
+        tenure = entry.tenures.get(end_date__isnull=True)
+        tenure.end_date = timezone.now()
+        tenure.save(update_fields=["end_date"])
+        RosterTenureFactory(roster_entry=entry, player_data=self.player.player_data, end_date=None)
+        self.begin()
+
+    def tab_of(self, character: ObjectDB) -> APIClient:
+        client = self.api(self.player)
+        client.credentials(HTTP_X_CHARACTER_ID=str(character.pk))
+        return client
+
+    @tag("regression")
+    def test_each_tab_acts_as_its_own_character(self) -> None:
+        """Regression for a fight page that acted for the player's other character. The
+        buttons of the second tab took whichever of the two was seated first."""
+        for actor in (self.tobias, self.wynn):
+            with self.commits():
+                answer = self.tab_of(actor).post(f"/api/combat/{self.fight_pk}/flee/")
+            self.assertEqual(answer.status_code, 200, answer.content)
+            declared = CombatRoundAction.objects.filter(maneuver=CombatManeuver.FLEE)
+            self.assertEqual(
+                [action.participant.character_sheet_id for action in declared], [actor.pk]
+            )
+            for action in declared:
+                action.delete()
+
+    @tag("regression")
+    def test_a_tab_whose_character_is_not_in_the_fight_acts_for_nobody(self) -> None:
+        """Regression for a fight page that acted for the player's other character."""
+        seat = self.seat(self.tobias)
+        with self.commits():
+            self.gm.post(
+                f"/api/combat/{self.fight_pk}/remove_participant/",
+                {"participant_id": seat.pk},
+                format="json",
+            )
+
+        answer = self.tab_of(self.tobias).post(f"/api/combat/{self.fight_pk}/flee/")
+
+        self.assertEqual(answer.status_code, 403)
+        self.assertFalse(CombatRoundAction.objects.filter(maneuver=CombatManeuver.FLEE).exists())
+
+    def test_a_request_that_names_nobody_acts_for_nobody(self) -> None:
+        """With no tab identity and no saved selection, none of the player's own is taken."""
+        set_selected_entry(self.player.player_data, None)
+
+        answer = self.api(self.player).post(f"/api/combat/{self.fight_pk}/flee/")
+
+        self.assertEqual(answer.status_code, 403, answer.content)
+        self.assertFalse(CombatRoundAction.objects.filter(maneuver=CombatManeuver.FLEE).exists())
 
 
 class _ABrawl(_AFightWithAGm):
@@ -2479,3 +2847,579 @@ class AFailedRoundAndAChoiceAtTheSameMoment(TransactionTestCase):
                 if cursor.fetchone():
                     return
                 time.sleep(0.02)
+
+
+class AConditionThatEndsOfItsOwnInAFight(_ABrawl):
+    """Tobias's death is certain and only what he carries holds it back.
+
+    A condition that holds a death back is staff-authored: it lists ``death_deferred``. When it
+    ends, however it ends, the death comes due, as it does when somebody takes it off.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        # Nobody strikes him unless a test asks for it.
+        self.brute.threat_pool = None
+        self.brute.save(update_fields=["threat_pool"])
+        vitals = CharacterVitals.objects.get(character_sheet=self.tobias.sheet_data)
+        vitals.death_certain_pending = True
+        vitals.save(update_fields=["death_certain_pending"])
+
+    def holding_on(self, name: str = "Last Stand", **authored: Any) -> ConditionInstance:
+        template = ConditionTemplateFactory(name=name, **authored)
+        template.properties.add(PropertyFactory(name="death_deferred"))
+        result = apply_condition(self.tobias, template)
+        self.assertTrue(result.success, result.message)
+        return result.instance
+
+    def assertDead(self) -> None:  # noqa: N802 - unittest style
+        vitals = CharacterVitals.objects.get(character_sheet=self.tobias.sheet_data)
+        self.assertEqual(vitals.life_state, CharacterLifeState.DEAD)
+
+    def assertAlive(self) -> None:  # noqa: N802 - unittest style
+        vitals = CharacterVitals.objects.get(character_sheet=self.tobias.sheet_data)
+        self.assertEqual(vitals.life_state, CharacterLifeState.ALIVE)
+
+    def carried(self) -> list[str]:
+        response = self.api(self.account_of(self.tobias)).get("/api/conditions/character/")
+        self.assertEqual(response.status_code, 200)
+        return sorted(row["name"] for row in response.data)
+
+    @tag("regression")
+    def test_its_rounds_run_out(self) -> None:
+        """Regression for a condition that ran out of rounds: the death it held back never
+        came due."""
+        self.holding_on(default_duration_type=DurationType.ROUNDS, default_duration_value=1)
+        self.begin()
+        self.assertAlive()
+
+        self.resolve("Failure")
+
+        self.assertEqual(self.carried(), [])
+        self.assertDead()
+
+    @tag("regression")
+    def test_two_that_run_out_together_bring_the_death_once(self) -> None:
+        """Regression for two conditions that ran out in the same round: neither brought the
+        death due."""
+        for name in ("Last Stand", "Borrowed Time"):
+            self.holding_on(
+                name, default_duration_type=DurationType.ROUNDS, default_duration_value=1
+            )
+        self.begin()
+
+        self.resolve("Failure")
+
+        self.assertEqual(self.carried(), [])
+        self.assertDead()
+
+    @tag("regression")
+    def test_its_anima_cannot_be_paid(self) -> None:
+        """Regression for a condition that lapsed because its anima was not paid: the death it
+        held back never came due."""
+        CharacterAnimaFactory(character=self.tobias.sheet_data, current=0, maximum=10)
+        self.holding_on(upkeep_anima_per_round=5)
+        self.begin()
+
+        self.resolve("Failure")
+
+        self.assertEqual(self.carried(), [])
+        self.assertDead()
+
+    @tag("regression")
+    def test_a_blow_uses_up_the_barrier(self) -> None:
+        """Regression for a barrier that a blow used up: the death it held back never came
+        due."""
+        sheet = self.tobias.sheet_data
+        sheet.combat_style = CombatStyleFactory(defense_style=DefenseStyle.BARRIER)
+        sheet.save(update_fields=["combat_style"])
+        barrier = self.holding_on(barrier_refill_percent=0, reactive_anima_cost=0)
+        barrier.absorb_remaining = 1
+        barrier.save(update_fields=["absorb_remaining"])
+        self.brute.threat_pool = self.pool
+        self.brute.save(update_fields=["threat_pool"])
+        self.begin()
+
+        self.resolve("Success")
+
+        self.assertNotIn("Last Stand", self.carried())
+        self.assertDead()
+
+    @tag("regression")
+    def test_the_hourly_cleanup_ends_it(self) -> None:
+        """Regression for a timed condition ended by the hourly cleanup: the death it held
+        back never came due."""
+        held = self.holding_on(default_duration_type=DurationType.INGAME_TIME)
+        held.expires_at = timezone.now() - timedelta(minutes=1)
+        held.save(update_fields=["expires_at"])
+
+        batch_condition_expiration_cleanup()
+
+        self.assertFalse(ConditionInstance.objects.filter(target=self.tobias).exists())
+        self.assertDead()
+
+    @tag("regression")
+    def test_the_hourly_cleanup_ends_an_offer_to_treat_what_it_removes(self) -> None:
+        """Regression for the hourly cleanup removing a condition: an unanswered offer to
+        treat it stayed open and its healer was never told."""
+        aching = self.holding_on(default_duration_type=DurationType.INGAME_TIME)
+        aching.expires_at = timezone.now() - timedelta(minutes=1)
+        aching.save(update_fields=["expires_at"])
+        offer = SceneActionRequestFactory(
+            scene=self.scene,
+            initiator_persona=self.wynn.sheet_data.primary_persona,
+            target_persona=self.tobias.sheet_data.primary_persona,
+            target_condition_instance=aching,
+            status=ActionRequestStatus.PENDING,
+        )
+        self.watch(self.wynn)
+
+        with self.commits():
+            batch_condition_expiration_cleanup()
+
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, ActionRequestStatus.EXPIRED)
+        self.assertTold(self.wynn, "so your offer to treat it has ended.")
+
+    def removal_flow(self) -> TriggerDefinition:
+        """An authored flow on ``CONDITION_REMOVED`` that raises when it runs."""
+        flow = FlowDefinitionFactory()
+        FlowStepDefinitionFactory(
+            flow=flow, action=FlowActionChoices.SET_CONTEXT_VALUE, variable_name="nobody"
+        )
+        return TriggerDefinitionFactory(
+            flow_definition=flow, event_name=EventName.CONDITION_REMOVED
+        )
+
+    def lapsed(self, character: ObjectDB, **authored: Any) -> int:
+        """A timed condition on ``character`` that is already past its end."""
+        template = ConditionTemplateFactory(
+            default_duration_type=DurationType.INGAME_TIME, **authored
+        )
+        with self.commits():
+            held = apply_condition(character, template).instance
+        held.expires_at = timezone.now() - timedelta(minutes=1)
+        held.save(update_fields=["expires_at"])
+        return held.pk
+
+    def left_of(self, rows: list[int]) -> list[int]:
+        return list(ConditionInstance.objects.filter(pk__in=rows).values_list("pk", flat=True))
+
+    @tag("regression")
+    def test_one_broken_flow_does_not_stop_the_hourly_cleanup(self) -> None:
+        """Regression for an authored flow that failed on one removal: the hourly cleanup
+        then ended no timed condition for anybody."""
+        snag = ConditionTemplateFactory(name="Snagged")
+        snag.reactive_triggers.add(self.removal_flow())
+        elsewhere = self.make_player("Ilse", room=self.make_room("The Loft"))
+        with self.commits():
+            apply_condition(elsewhere, snag)
+        rows = [self.lapsed(elsewhere), self.lapsed(self.wynn)]
+
+        with self.assertLogs("world.game_clock.tasks", level="ERROR"), self.commits():
+            batch_condition_expiration_cleanup()
+
+        self.assertEqual(self.left_of(rows), rows[:1])
+
+    @tag("regression")
+    def test_a_condition_applied_again_during_the_cleanup_is_kept(self) -> None:
+        """Regression for the hourly cleanup deleting a condition that was applied again
+        after the run had read it as expired and before its bearer's turn."""
+        elsewhere = self.make_player("Ilse", room=self.make_room("The Loft"))
+        bearers = {self.lapsed(elsewhere): elsewhere, self.lapsed(self.wynn): self.wynn}
+        renewed: list[int] = []
+
+        def apply_the_other_again(record: logging.LogRecord) -> None:
+            # Runs as the first bearer's turn finishes, as another request might.
+            if renewed or not record.getMessage().endswith("complete"):
+                return
+            [row] = self.left_of(list(bearers))
+            template = ConditionInstance.objects.get(pk=row).condition
+            apply_condition(bearers[row], template)
+            renewed.append(row)
+
+        meanwhile = logging.Handler()
+        meanwhile.emit = apply_the_other_again
+        log = logging.getLogger("world.game_clock.tasks")
+        with self.assertLogs(log, level="INFO") as logged, self.commits():
+            log.addHandler(meanwhile)
+            batch_condition_expiration_cleanup()
+
+        self.assertEqual(self.left_of(list(bearers)), renewed)
+        self.assertIn("1 expired conditions deleted", logged.output[-1])
+
+    @tag("regression")
+    def test_a_removed_condition_with_its_own_removal_flow_still_ends(self) -> None:
+        """Regression for a condition that carries its own flow on removal: the flow's row
+        went with the condition and running it raised, so the condition never ended."""
+        template_flow = self.removal_flow()
+        template = ConditionTemplateFactory(default_duration_type=DurationType.INGAME_TIME)
+        template.reactive_triggers.add(template_flow)
+        with self.commits():
+            held = apply_condition(self.wynn, template).instance
+        held.expires_at = timezone.now() - timedelta(minutes=1)
+        held.save(update_fields=["expires_at"])
+        row = held.pk
+        # Something else happens to him, so his flows are read and held in memory.
+        apply_condition(self.wynn, ConditionTemplateFactory())
+
+        with self.commits():
+            batch_condition_expiration_cleanup()
+
+        self.assertEqual(self.left_of([row]), [])
+
+    @tag("regression")
+    def test_a_faded_condition_runs_none_of_its_flows(self) -> None:
+        """Regression for a condition worn down to nothing whose authored flow still ran."""
+        snag = ConditionTemplateFactory(name="Snagged")
+        snag.reactive_triggers.add(self.removal_flow())
+        with self.commits():
+            held = apply_condition(self.wynn, snag).instance
+        decay_condition_severity(held, held.severity)
+        plain = ConditionTemplateFactory()
+        with self.commits():
+            apply_condition(self.wynn, plain)
+
+        with self.commits():
+            self.assertTrue(remove_condition(self.wynn, plain))
+
+    @tag("regression")
+    def test_a_condition_applied_again_runs_each_of_its_flows_once(self) -> None:
+        """Regression for a condition that got its authored flows once more each time it was
+        applied: again while it held, or after it had faded to nothing."""
+        flow = FlowDefinitionFactory()
+        FlowStepDefinitionFactory(
+            flow=flow,
+            action=FlowActionChoices.CALL_SERVICE_FUNCTION,
+            variable_name="send_message",
+            parameters={"recipient": "@payload.target", "text": "The hook tugs."},
+        )
+        hooked = ConditionTemplateFactory(name="Hooked")
+        hooked.reactive_triggers.add(
+            TriggerDefinitionFactory(flow_definition=flow, event_name=EventName.CONDITION_APPLIED)
+        )
+        self.watch(self.wynn)
+        for faded in (False, True):
+            with self.commits():
+                held = apply_condition(self.wynn, hooked).instance
+                if faded:
+                    decay_condition_severity(held, held.severity)
+                apply_condition(self.wynn, hooked)
+            before = len(self.mailbox(self.wynn).lines)
+
+            with self.subTest(faded=faded), self.commits():
+                apply_condition(self.wynn, ConditionTemplateFactory())
+                tugs = self.mailbox(self.wynn).lines[before:].count("The hook tugs.")
+                self.assertEqual(tugs, 1)
+
+    @tag("regression")
+    def test_it_fades_to_nothing(self) -> None:
+        """Regression for a condition worn down to nothing: the death it held back was
+        never settled, and it must wait for the last condition that holds it."""
+        held = [self.holding_on(name) for name in ("Last Stand", "Borrowed Time")]
+
+        decay_condition_severity(held[0], held[0].severity)
+        self.assertAlive()
+        decay_condition_severity(held[1], held[1].severity)
+
+        self.assertDead()
+
+    @tag("regression")
+    def test_the_hourly_cleanup_asks_no_more_for_five_than_for_one(self) -> None:
+        """Regression for the shared step the hourly cleanup now takes: its cost must not grow
+        with the number of conditions one bearer has when nothing follows."""
+        templates = [
+            ConditionTemplateFactory(default_duration_type=DurationType.INGAME_TIME)
+            for _ in range(5)
+        ]
+
+        def cost_of(character: ObjectDB, count: int) -> int:
+            for template in templates[:count]:
+                held = apply_condition(character, template).instance
+                held.expires_at = timezone.now() - timedelta(minutes=1)
+                held.save(update_fields=["expires_at"])
+            with CaptureQueriesContext(connection) as queries:
+                batch_condition_expiration_cleanup()
+            return len(queries)
+
+        cost_of(self.wynn, 5)  # Warm what is read once for good.
+
+        self.assertEqual(cost_of(self.wynn, 5), cost_of(self.wynn, 1))
+
+
+class AConditionThatFadesToNothing(_AFightWithAGm):
+    """A condition worn down to severity 0 keeps its row, marked as over."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        GMProfileFactory(account=self.account_of(self.orla), level=GMLevel.JUNIOR)
+        self.weary = ConditionTemplateFactory(
+            name="Weary",
+            max_stacks=3,
+            stack_behavior=StackBehavior.DURATION,
+        )
+        self.dazed = ConditionTemplateFactory(name="Dazed", player_description="Your head swims.")
+        self.stunned = ConditionStageFactory(condition=self.dazed, stage_order=1)
+
+    def mark(self, name: str, severity: int = 1) -> None:
+        with self.commits():
+            self.telnet(self.orla, f"gm condition Tobias condition={name} severity={severity}")
+
+    def fade(self, template: ConditionTemplate) -> None:
+        held = ConditionInstance.objects.get(target=self.tobias, condition=template)
+        decay_condition_severity(held, held.severity)
+
+    def he_reads(self) -> dict[str, int]:
+        response = self.api(self.account_of(self.tobias)).get("/api/conditions/character/")
+        self.assertEqual(response.status_code, 200)
+        return {row["name"]: row["severity"] for row in response.data}
+
+    @tag("regression")
+    def test_it_leaves_his_lists_and_what_others_see(self) -> None:
+        """Regression for a condition worn down to nothing that stayed on its bearer's list."""
+        self.mark("Dazed")
+        self.fade(self.dazed)
+
+        self.assertEqual(self.he_reads(), {})
+        web = self.api(self.account_of(self.tobias))
+        summary = web.get("/api/conditions/character/summary/").data
+        self.assertEqual((summary["total_conditions"], summary["conditions"]), (0, []))
+        seen = self.gm.get(f"/api/conditions/character/observed/?target_id={self.tobias.pk}")
+        self.assertEqual(seen.data, [])
+
+    @tag("regression")
+    def test_look_does_not_show_it(self) -> None:
+        """Regression for a condition worn down to nothing that ``look`` still showed."""
+        self.dazed.observer_description = "He sways on his feet."
+        self.dazed.save(update_fields=["observer_description"])
+        self.mark("Dazed")
+        self.assertIn("He sways on his feet.", self.telnet(self.orla, "look Tobias"))
+
+        self.fade(self.dazed)
+
+        for looker in (self.orla, self.tobias):
+            self.assertNotIn("He sways on his feet.", self.telnet(looker, "look Tobias"))
+
+    @tag("regression")
+    def test_his_roll_does_not_count_it(self) -> None:
+        """Regression for a condition worn down to nothing whose flat penalty still counted
+        on a roll that no screen of his showed."""
+        flee = FleeConfig.objects.get(pk=1).check_type
+        ConditionCheckModifierFactory(
+            condition=self.dazed,
+            check_type=flee,
+            modifier_value=-5,
+            scales_with_severity=False,
+        )
+        self.mark("Dazed")
+        self.fade(self.dazed)
+        self.begin()
+        self.flees(self.tobias, "Success")
+
+        with (
+            force_every_check_outcome(ensure_canonical_check_outcome("Success")) as rolls,
+            self.commits(),
+        ):
+            self.telnet(self.orla, "encounter resolve")
+
+        self.assertEqual([c.extra_modifiers for c in rolls.calls if c.check_type == flee], [0])
+
+    @tag("regression")
+    def test_a_concealment_that_starts_again_is_pierced_by_nobody(self) -> None:
+        """Regression for a faded concealment that came back already seen through by
+        whoever had pierced it the last time."""
+        hidden = ConditionTemplateFactory(
+            name="Shrouded",
+            category=ConditionCategoryFactory(conceals_from_perception=True),
+        )
+        self.mark(hidden.name)
+        register_detection(self.wynn.sheet_data, self.tobias)
+        self.assertTrue(passes_concealment_check(self.wynn, self.tobias))
+        self.fade(hidden)
+
+        self.mark(hidden.name)
+
+        self.assertFalse(passes_concealment_check(self.wynn, self.tobias))
+
+    @tag("regression")
+    def test_applied_again_it_is_back(self) -> None:
+        """Regression for a condition that had faded to nothing and, applied again, was still
+        marked as over. One that adds stacks and one that refreshes are both checked."""
+        for template in (self.weary, self.weary, self.dazed):
+            self.mark(template.name)
+        for template in (self.weary, self.dazed):
+            self.fade(template)
+        self.assertEqual(self.he_reads(), {})
+        self.watch(self.tobias)
+
+        self.mark("Weary", severity=2)
+        self.mark("Dazed", severity=2)
+
+        self.assertEqual(self.he_reads(), {"Weary": 2, "Dazed": 2})
+        again = ConditionInstance.objects.filter(target=self.tobias).order_by("condition__name")
+        self.assertEqual(
+            [(held.condition.name, held.stacks, held.current_stage) for held in again],
+            [("Dazed", 1, self.stunned), ("Weary", 1, None)],
+        )
+        self.assertTold(self.tobias, "Your head swims.")
+
+    @tag("regression")
+    def test_applied_again_it_keeps_nothing_from_before(self) -> None:
+        """Regression for a faded condition that came back still marked as rallied against,
+        already tried this round, and tied to the room that had first laid it."""
+        self.mark("Dazed")
+        held = ConditionInstance.objects.get(target=self.tobias, condition=self.dazed)
+        held.rallied = True
+        held.pending_rally_bonus = 2
+        held.last_resist_attempt_at = held.last_rally_attempt_at = timezone.now()
+        held.place_room = RoomProfileFactory()
+        held.save()
+        self.fade(self.dazed)
+
+        self.mark("Dazed")
+
+        back = ConditionInstance.objects.get(target=self.tobias, condition=self.dazed)
+        self.assertEqual(
+            (
+                back.rallied,
+                back.pending_rally_bonus,
+                back.last_resist_attempt_at,
+                back.last_rally_attempt_at,
+                back.place_room,
+            ),
+            (False, 0, None, None, None),
+        )
+
+    @tag("regression")
+    def test_old_age_brings_frailty_back(self) -> None:
+        """Regression for a faded Frailty that a failed aging check deepened without bringing
+        it back, so it stayed off its bearer's list."""
+        sheet = self.tobias.sheet_data
+        sheet.species = SpeciesFactory()
+        sheet.matured_years = 70
+        sheet.save()
+        CheckTypeFactory(name=AGING_CHECK_TYPE_NAME)
+        frailty = ConditionTemplateFactory(name=FRAILTY_CONDITION_NAME)
+        self.mark(frailty.name)
+        self.fade(frailty)
+
+        failure = CheckOutcomeFactory(name="Failure", success_level=-1)
+        with force_check_outcome(failure):
+            run_decline_checks(ic_now=timezone.now())
+
+        severity = get_vitals_consequence_config().frailty_fail_severity
+        self.assertEqual(self.he_reads(), {frailty.name: severity})
+
+    @tag("regression")
+    def test_an_authored_step_brings_it_back(self) -> None:
+        """Regression for a faded condition that an authored flow moved on a stage without
+        bringing it back, so it stayed off its bearer's list."""
+        ConditionStageFactory(condition=self.dazed, stage_order=2)
+        self.mark("Dazed")
+        self.fade(self.dazed)
+
+        with self.commits():
+            step = advance_condition_stage(
+                payload=SimpleNamespace(character=self.tobias), condition_name="Dazed"
+            )
+
+        self.assertEqual((step, self.he_reads()), (1, {"Dazed": 1}))
+
+    @tag("regression")
+    def test_it_opens_no_combo(self) -> None:
+        """Regression for a condition worn down to nothing on a foe that still opened the
+        combo that needs it."""
+        combo = ComboDefinitionFactory(name="Pincer", required_clash_window_condition=self.dazed)
+        self.begin()
+        for number, character in enumerate((self.wynn, self.tobias), start=1):
+            technique = TechniqueFactory()
+            ComboSlotFactory(
+                combo=combo, slot_number=number, required_action_type=technique.effect_type
+            )
+            CombatRoundActionFactory(
+                participant=self.fight_now().participants.get(character_sheet=character.sheet_data),
+                round_number=1,
+                focused_action=technique,
+                focused_opponent_target=self.brute,
+            )
+        with self.commits():
+            held = apply_condition(self.brute.objectdb, self.dazed).instance
+
+        def offered() -> list[str]:
+            response = self.api(self.account_of(self.wynn)).get(
+                f"/api/combat/{self.fight_pk}/available_combos/"
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            return [row["combo_name"] for row in response.json()]
+
+        self.assertEqual(offered(), ["Pincer"])
+
+        decay_condition_severity(held, held.severity)
+
+        self.assertEqual(offered(), [])
+
+    @tag("regression")
+    def test_it_takes_nothing_from_a_boss_break_bar(self) -> None:
+        """Regression for a hold on a boss that had faded to nothing in the round it landed
+        and was still counted against the break bar."""
+        self.brute.tier = OpponentTier.BOSS
+        self.brute.break_bar_threshold = self.brute.break_bar_current = 10
+        self.brute.save()
+        charm = ConditionTemplateFactory(
+            name="Swayed", category=ConditionCategoryFactory(alters_behavior=True)
+        )
+        self.begin()
+        with self.commits():
+            held = apply_condition(self.brute.objectdb, charm).instance
+        decay_condition_severity(held, held.severity)
+
+        with (
+            force_every_check_outcome(ensure_canonical_check_outcome("Success")),
+            self.commits(),
+        ):
+            self.telnet(self.orla, "encounter resolve")
+
+        self.assertEqual(self.fight_now().opponents.get(pk=self.brute.pk).break_bar_current, 10)
+
+    @tag("regression")
+    def test_it_leaves_the_fight_panel(self) -> None:
+        """Regression for a condition worn down to nothing that the fight panel still showed."""
+        self.mark("Dazed")
+        self.fade(self.dazed)
+
+        for reader in (self.gm, self.api(self.account_of(self.tobias))):
+            response = reader.get(f"/api/combat/{self.fight_pk}/")
+            self.assertEqual(response.status_code, 200, response.content)
+            listed = {
+                seat["character_name"]: [row["name"] for row in seat["active_conditions"]]
+                for seat in response.json()["participants"]
+            }
+            self.assertEqual(listed["Tobias"], [])
+
+
+@tag("regression")
+class ADissolvedBondEndsItsCondition(_TwoWillingSouls):
+    """Regression for a dissolved tether: its condition came off without the ordinary
+    after-effects."""
+
+    def test_a_death_it_held_back_comes_due(self) -> None:
+        """Regression for a dissolved tether: a death its condition held back never came
+        due. Staff make a condition hold a death back by listing ``death_deferred`` on it."""
+        self.telnet(self.ysmay, "tether burden Corvin resonance=Ruin")
+        pk = self.session_pk()
+        self.telnet(self.corvin, f"ritual join {pk} role=sineater")
+        self.telnet(self.ysmay, f"ritual fire {pk}")
+        self.assertBonded()
+        held = ConditionInstance.objects.get(
+            target=self.ysmay, condition__name="Soul Tether Active"
+        )
+        held.condition.properties.add(PropertyFactory(name="death_deferred"))
+        vitals = CharacterVitals.objects.create(
+            character_sheet=self.sinner, death_certain_pending=True
+        )
+
+        self.assertIn("The tether dissolves.", self.telnet(self.ysmay, "tether dissolve"))
+
+        self.assertFalse(ConditionInstance.objects.filter(pk=held.pk).exists())
+        vitals.refresh_from_db()
+        self.assertEqual(vitals.life_state, CharacterLifeState.DEAD)

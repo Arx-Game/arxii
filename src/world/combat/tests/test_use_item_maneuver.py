@@ -242,7 +242,7 @@ class DeclareUseItemTests(TestCase):
     def test_declare_use_item_rejects_outside_declaring(self) -> None:
         self.encounter.status = RoundStatus.BETWEEN_ROUNDS
         self.encounter.save(update_fields=["status"])
-        with pytest.raises(ValueError, match="expected 'Declaring'"):
+        with pytest.raises(ValueError, match="The fight is between rounds"):
             declare_use_item(self.participant, self.item)
 
     def test_declare_use_item_rejects_inactive_participant(self) -> None:

@@ -15,7 +15,8 @@
  * `audere_majora` — a Crossing reveal.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { DoorOpen, Flame } from 'lucide-react';
 import {
   AlertDialog,
@@ -54,18 +55,43 @@ function assertNeverGroupSource(source: never): never {
   throw new Error(`Unknown UltimateRevealGroup source: ${String(source)}`);
 }
 
-function groupHeading(group: UltimateReveal['groups'][number]): string {
+function groupHeading(group: UltimateReveal['groups'][number]): ReactNode {
   switch (group.source as GroupSource) {
     case 'owned':
-      return `Owned · ${group.path_name}, ${group.gift_name}`;
+      return (
+        <LabelParts>
+          Owned
+          {`${group.path_name}, ${group.gift_name}`}
+        </LabelParts>
+      );
     case 'patron':
-      return `Bond · ${group.being_name} (patron)`;
+      return (
+        <LabelParts>
+          Bond
+          {`${group.being_name} (patron)`}
+        </LabelParts>
+      );
     case 'companion':
-      return `Bond · ${group.companion_name} (companion)`;
+      return (
+        <LabelParts>
+          Bond
+          {`${group.companion_name} (companion)`}
+        </LabelParts>
+      );
     case 'alternate_self':
-      return `Bond · ${group.alternate_self_name} (alternate self)`;
+      return (
+        <LabelParts>
+          Bond
+          {`${group.alternate_self_name} (alternate self)`}
+        </LabelParts>
+      );
     case 'gift':
-      return `Gift · ${group.gift_name}`;
+      return (
+        <LabelParts>
+          Gift
+          {group.gift_name}
+        </LabelParts>
+      );
     default:
       return assertNeverGroupSource(group.source as never);
   }
@@ -78,8 +104,15 @@ function cardTitle(card: UltimateRevealCard): string {
   return card.kind === 'category' ? card.label : card.name;
 }
 
-function cardSubline(card: UltimateRevealCard): string {
-  if (card.kind === 'known') return `known · ${card.description}`;
+function cardSubline(card: UltimateRevealCard): ReactNode {
+  if (card.kind === 'known') {
+    return (
+      <LabelParts>
+        known
+        {card.description}
+      </LabelParts>
+    );
+  }
   if (card.kind === 'upgrade') return `upgrade of ${card.upgrade_of_name}`;
   return 'undiscovered';
 }
@@ -130,7 +163,7 @@ export function UltimateRevealDialog({
       >
         <AlertDialogHeader>
           <AlertDialogTitle
-            className={cn('flex items-center gap-2 text-2xl font-bold tracking-wide', chrome.title)}
+            className={cn('flex items-center gap-2 text-2xl font-bold', chrome.title)}
           >
             <Icon className="h-7 w-7" />
             Ultimates
@@ -155,9 +188,7 @@ export function UltimateRevealDialog({
           <div className="space-y-5">
             {reveal.groups.map((group, groupIndex) => (
               <div key={`${group.source}-${groupIndex}`}>
-                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  {groupHeading(group)}
-                </h4>
+                <h4 className="section-label mb-2">{groupHeading(group)}</h4>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {group.cards.map((card) => {
                     const selected = selectedKey === card.choice_key;

@@ -57,6 +57,10 @@ class StrikeNotSetUp(Exception):
     """The strike's check type is not authored, so its damage cannot be read."""
 
 
+class DoorNotForceable(StrikeNotSetUp):
+    """The thing is a door its resident has not let anyone force (#5819): no blow lands."""
+
+
 @dataclass(frozen=True)
 class ThingStrike:
     """What one strike at a thing came to.
@@ -229,7 +233,11 @@ def _open_broken_exit(thing: ObjectDB, bars: ExitBarsDetails | None) -> None:  #
         bars.dissolved_at = timezone.now()
         bars.save(update_fields=["dissolved_at"])
     else:
-        set_locked(thing, False)
+        from world.apartments.doors import holding_halves  # noqa: PLC0415
+
+        # The same door may be locked from both sides: one break opens it.
+        for half in holding_halves(thing):
+            set_locked(half, False)
 
 
 def things_to_strike(room: ObjectDB) -> list[ObjectDB]:  # noqa: OBJECTDB_PARAM - the room
@@ -254,7 +262,14 @@ def things_to_strike(room: ObjectDB) -> list[ObjectDB]:  # noqa: OBJECTDB_PARAM 
             "objectdb_id", flat=True
         )
     )
-    return [each for pk, each in found.items() if pk not in broken and pk not in people]
+    from world.apartments.doors import unstrikable_door_ids  # noqa: PLC0415
+
+    closed = unstrikable_door_ids(found)
+    return [
+        each
+        for pk, each in found.items()
+        if pk not in broken and pk not in people and pk not in closed
+    ]
 
 
 def recoil_damage(*, striking_toughness: Decimal, struck_toughness: Decimal) -> int:
@@ -286,19 +301,30 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
     toughness something else holds for the thing (an exit's bars): it sets the toughness and the
     pool in place of the durability property.
     """
+    from world.apartments.doors import forcing_refused, holding_halves  # noqa: PLC0415
     from world.combat.services.declarations.strike import (  # noqa: PLC0415
         bare_hands,
         strike_check_type,
         strike_weapon_for_item,
     )
 
+    if forcing_refused(thing):
+        raise DoorNotForceable
+
+    # What holds a door may be on the way back (#5829): the blow lands there, bars first.
+    if thing.db_destination_id is not None:
+        held = holding_halves(thing)
+        if held:
+            thing = next((each for each in held if _standing_bars(each) is not None), held[0])
+
     bars = _standing_bars(thing)
     if standing_level is None and bars is not None:
         standing_level = bars.level
-    if standing_level is not None:
-        toughness = Decimal(standing_level)
-    else:
-        toughness = thing_toughness_level(thing, damage_type=damage_type, is_area=is_area)
+    toughness = (
+        thing_toughness_level(thing, damage_type=damage_type, is_area=is_area)
+        if standing_level is None
+        else Decimal(standing_level)
+    )
     strike_weapon = (strike_weapon_for_item(weapon) if weapon is not None else None) or bare_hands()
     check_type = strike_check_type(strike_weapon)
     if check_type is None:

@@ -169,7 +169,7 @@ function TechniqueFormPicker({
               }`}
             >
               {form.variant_id === null ? 'base form' : `${form.name} (${form.resonance_name})`}
-              {form.is_default && ' \u2022 default'}
+              {form.is_default && ' (default)'}
             </button>
           );
         })}
@@ -1138,8 +1138,8 @@ export function ActionPanel({ sceneId }: Props) {
                             disabled={performCast.isPending}
                           />
                           <span>
-                            Hold this ward into Soulfray (fee{' '}
-                            {selectedTechnique.reactive_anima_cost} anima per fire)
+                            Hold this ward into Soulfray. Cost:{' '}
+                            {selectedTechnique.reactive_anima_cost} anima each time it fires
                           </span>
                         </label>
                       )}
@@ -1151,15 +1151,13 @@ export function ActionPanel({ sceneId }: Props) {
                           selectedTechnique.target_type;
                         if (cardinality === 'self') {
                           // SELF: no picker — cast resolves on the caster.
-                          return (
-                            <p className="text-xs text-muted-foreground">Targets: self (auto)</p>
-                          );
+                          return <p className="text-xs text-muted-foreground">Targets: self</p>;
                         }
                         if (cardinality === 'area') {
                           // AREA: backend auto-expands; no picker needed.
                           return (
                             <p className="text-xs text-muted-foreground">
-                              Targets: all eligible in scene (area cast)
+                              Targets: everyone eligible
                             </p>
                           );
                         }

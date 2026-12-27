@@ -1513,22 +1513,35 @@ class ThreadSerializer(serializers.ModelSerializer):
 
         The action wraps the ``weave_thread`` service (still the source of truth)
         so the web POST path runs through the same ``action.run()`` machinery as
-        telnet. Eligibility failures surface as a 400 with the action's message.
+        telnet. The web sends one request, so it performs the Rite of Weaving too.
+        Eligibility failures surface as a 400 with the action's message.
         """
+        from actions.definitions.ritual import (  # noqa: PLC0415
+            carried_components,
+            perform_rite_and_finish,
+        )
         from actions.definitions.threads import WeaveThreadAction  # noqa: PLC0415
+        from world.magic.constants import WEAVING_RITUAL_NAME  # noqa: PLC0415
+        from world.magic.models import Ritual  # noqa: PLC0415
 
         character_sheet = _acting_sheet_of(self)
         target = validated_data.pop("_target")
         validated_data.pop("target_id", None)
         validated_data.pop("target_persona_id", None)
 
-        result = WeaveThreadAction().run(
-            actor=character_sheet.character,
-            target_kind=validated_data["target_kind"],
-            target=target,
-            resonance=validated_data["resonance"],
-            name=validated_data.get("name", ""),
-            description=validated_data.get("description", ""),
+        actor = character_sheet.character
+        result = perform_rite_and_finish(
+            actor,
+            Ritual.objects.filter(name__iexact=WEAVING_RITUAL_NAME).first(),
+            lambda: WeaveThreadAction().run(
+                actor=actor,
+                target_kind=validated_data["target_kind"],
+                target=target,
+                resonance=validated_data["resonance"],
+                name=validated_data.get("name", ""),
+                description=validated_data.get("description", ""),
+            ),
+            components=carried_components(actor),
         )
         if not result.success:
             raise serializers.ValidationError({"detail": result.message})
@@ -1604,6 +1617,7 @@ class RitualSerializer(serializers.ModelSerializer):
         source="author_account", read_only=True, allow_null=True
     )
     check_config = serializers.SerializerMethodField()
+    name = serializers.CharField(source="player_name", read_only=True)
     is_imbuing = serializers.SerializerMethodField()
     begun_on_covenant_page = serializers.SerializerMethodField()
     viewer_can_edit = serializers.SerializerMethodField()
@@ -1802,9 +1816,7 @@ class RitualPatchSerializer(serializers.ModelSerializer):
 class ThreadWeavingTeachingOfferSerializer(serializers.ModelSerializer):
     """Serializer for ThreadWeavingTeachingOffer records (Spec A §4.5)."""
 
-    unlock_target_kind = serializers.CharField(
-        source="unlock.get_target_kind_display", read_only=True
-    )
+    unlock_target_kind = serializers.CharField(source="unlock.target_kind", read_only=True)
     unlock_display_name = serializers.CharField(source="unlock.display_name", read_only=True)
     unlock_xp_cost = serializers.IntegerField(source="unlock.xp_cost", read_only=True)
     # Anonymity-respecting display from RosterTenure.display_name — e.g. "2nd
@@ -3586,7 +3598,7 @@ class RitualSessionListSerializer(serializers.ModelSerializer):
     participant count summary, and the requesting user's role in this session.
     """
 
-    ritual_name = serializers.CharField(source="ritual.name", read_only=True)
+    ritual_name = serializers.CharField(source="ritual.player_name", read_only=True)
     participation_rule = serializers.CharField(source="ritual.participation_rule", read_only=True)
     initiator_name = serializers.SerializerMethodField()
     participant_count = serializers.SerializerMethodField()
@@ -3658,7 +3670,7 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
     plus session_kwargs and a summary of session_references.
     """
 
-    ritual_name = serializers.CharField(source="ritual.name", read_only=True)
+    ritual_name = serializers.CharField(source="ritual.player_name", read_only=True)
     participation_rule = serializers.CharField(source="ritual.participation_rule", read_only=True)
     initiator_id = serializers.SerializerMethodField()
     initiator_name = serializers.SerializerMethodField()
@@ -3745,7 +3757,7 @@ _ERR_REFERENCE_SPEC_INVALID = (
     "'ref_covenant_role_id', or 'ref_organization_id'."
 )
 _ERR_EXPIRES_AT_IN_PAST = "expires_at must be in the future."
-_ERR_NO_ACTIVE_CHARACTER = "You must have an active character to draft a ritual session."
+_ERR_NO_ACTIVE_CHARACTER = "Choose a character before you begin this ritual."
 _ERR_REQUEST_CONTEXT_REQUIRED = "Request context is required."
 
 
@@ -3871,19 +3883,13 @@ class RitualSessionDraftSerializer(serializers.Serializer):
         request = self.context.get("request")
         if request is None:
             raise serializers.ValidationError(_ERR_REQUEST_CONTEXT_REQUIRED)
-        user = request.user
-        owned_ids = set(RosterEntry.objects.for_account(user).character_ids())
-        if not owned_ids:
-            raise serializers.ValidationError(_ERR_NO_ACTIVE_CHARACTER)
-        # The character the tab plays begins it: the form was drawn for that one (#5765).
-        # With none of the account's own selected, take the lowest pk.
+        # The character the request acts as begins it: the form was drawn for that one
+        # (#5765). With none, it is refused. Another character is never chosen.
         view = self.context.get("view")
         persona = None if view is None else view.acting_persona
-        if persona is not None and persona.character_sheet_id in owned_ids:
-            owned_ids = {persona.character_sheet_id}
-        initiator_sheet = CharacterSheet.objects.filter(pk__in=owned_ids).order_by("pk").first()
-        if initiator_sheet is None:
+        if persona is None:
             raise serializers.ValidationError(_ERR_NO_ACTIVE_CHARACTER)
+        initiator_sheet = persona.character_sheet
         if attrs.get("expires_at") is None:
             attrs["expires_at"] = timezone.now() + _dt.timedelta(hours=24)
         expires_at = attrs["expires_at"]

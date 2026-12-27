@@ -44,7 +44,7 @@ describe('HarvestRow', () => {
 
     expect(screen.getByText('You sense fire Primum in its remains.')).toBeInTheDocument();
     expect(screen.getByText('Check: Harvesting')).toBeInTheDocument();
-    expect(screen.getByText('Costs 2 AP')).toBeInTheDocument();
+    expect(screen.getByText('Cost: 2 AP')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Harvest' }));
 
     expect(mutateAsync).toHaveBeenCalledWith({
@@ -66,7 +66,7 @@ describe('HarvestRow', () => {
       />
     );
     expect(
-      screen.getByText('Check: Harvesting · +2 from your thread on Pyromancy')
+      screen.getByText('Check: Harvesting (+2 from the thread on Pyromancy)')
     ).toBeInTheDocument();
   });
 

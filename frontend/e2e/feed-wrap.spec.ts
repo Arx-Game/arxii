@@ -1,5 +1,6 @@
 import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
 import path from 'node:path';
+import { CHARACTER, NYX } from './support/gameHarness';
 
 /**
  * #3862 — a pose made of one unbroken run of characters must break at the
@@ -19,21 +20,6 @@ import path from 'node:path';
  * sideways overflow — so a green run is evidence of the mechanism, not of
  * the class name.
  */
-
-const CHARACTER = {
-  id: 1,
-  name: 'Tehom',
-  character_id: 18,
-  profile_picture_url: null,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-};
-
-const NYX = { persona_id: 99, name: 'Nyx', thumbnail_url: null, commands: [] as string[] };
 
 /** A body with no break opportunity anywhere: the shape that overflowed on production. */
 const UNBROKEN = 'x'.repeat(500);

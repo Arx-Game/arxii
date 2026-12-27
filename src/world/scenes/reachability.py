@@ -160,11 +160,10 @@ def persona_can_receive(  # noqa: PLR0913 - one arg per Interaction shape field 
     who counts as room-heard on its own -- ``visibility`` still gates it first.
 
     ``place_presence_persona_ids``, if given, is a prefetched set of persona ids
-    present at ``place`` (e.g. ``place.listeners.filter(persona_id__in=[...])
-    .values_list("persona_id", flat=True)``) -- a caller
-    checking several personas against the same place batches one query instead
-    of this function issuing its own per call. Omitted, this function queries
-    ``Place.listeners`` itself (unchanged single-check behavior).
+    present at ``place`` (the pks of ``place_services.faces_seated_at``) -- a caller
+    checking several personas against the same place reads them once instead
+    of this function reading them per call. Omitted, this function reads
+    ``faces_seated_at`` itself.
     """
     receiver_ids = _receiver_ids(receivers)
 
@@ -176,7 +175,9 @@ def persona_can_receive(  # noqa: PLR0913 - one arg per Interaction shape field 
         if place_presence_persona_ids is not None:
             present_at_place = persona.pk in place_presence_persona_ids
         else:
-            present_at_place = place.listeners.filter(persona_id=persona.pk).exists()
+            from world.scenes.place_services import faces_seated_at  # noqa: PLC0415
+
+            present_at_place = any(face.pk == persona.pk for face in faces_seated_at(place))
         if not present_at_place:
             return False
         # A Place row may ALSO narrow to explicit receivers (a private aside at

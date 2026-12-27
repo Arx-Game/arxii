@@ -4,7 +4,6 @@ from django.test import TestCase
 from world.boundaries.constants import BoundaryKind
 from world.boundaries.factories import (
     PlayerBoundaryFactory,
-    TreasuredSubjectFactory,
     make_child_endangerment_theme,
     make_default_content_themes,
 )
@@ -38,12 +37,6 @@ class PlayerBoundaryModelTests(TestCase):
             visibility_mode=PlayerBoundary.VisibilityMode.PUBLIC,
         )
         boundary.clean()  # no raise
-
-
-class TreasuredSubjectModelTests(TestCase):
-    def test_treasured_subject_str(self):
-        ts = TreasuredSubjectFactory()
-        self.assertIn(ts.get_subject_kind_display(), str(ts))
 
 
 class DefaultContentThemesTests(TestCase):

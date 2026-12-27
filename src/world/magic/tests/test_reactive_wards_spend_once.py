@@ -116,13 +116,13 @@ class ReactiveWardsSpendOnceTests(TestCase):
 
         with patch.object(
             condition_services,
-            "_teardown_removed_condition_instance",
-            wraps=condition_services._teardown_removed_condition_instance,
+            "end_conditions",
+            wraps=condition_services.end_conditions,
         ) as teardown:
             absorb_pool(payload=payload)
 
         self.assertEqual(payload.amount, 5)
-        teardown.assert_called_once_with(bearer, inst)
+        teardown.assert_called_once_with([inst])
         self.assertFalse(ConditionInstance.objects.filter(pk=inst.pk).exists())
 
     def test_a_lasting_barrier_with_buffer_left_survives_a_hit(self) -> None:

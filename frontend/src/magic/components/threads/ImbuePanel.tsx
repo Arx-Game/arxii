@@ -55,6 +55,15 @@ function climbOf(result: ImbueResponse): { level: number; gained: number } | nul
   return { level: result.new_level, gained: result.levels_gained ?? 0 };
 }
 
+/** Why the thread did not climb further, by the server's `blocked_by` code. */
+const BLOCKED_LINES: Record<string, string> = {
+  XP_LOCK: 'The next level needs its XP lock paid first.',
+  ANCHOR_CAP: 'The thread is at its anchor cap.',
+  LEVEL_CAP: 'The thread is at your level cap.',
+  INSUFFICIENT_BUCKET: 'Not enough developed points for the next level.',
+  CROSSING_REQUIREMENT: 'A requirement for the next level is not met.',
+};
+
 export function ImbuePanel({
   thread,
   balance: leadingBalance,
@@ -114,8 +123,7 @@ export function ImbuePanel({
       {!atCap && (
         <>
           <p className="text-sm text-muted-foreground">
-            Spend resonance to advance this thread. Available balance:{' '}
-            <span className="font-medium tabular-nums">{balance}</span>
+            Balance: <span className="font-medium tabular-nums">{balance}</span>
           </p>
 
           {!hasChoice && payer && payerId !== thread.resonance && (
@@ -228,7 +236,7 @@ export function ImbuePanel({
           )}
           {lastResult.blocked_by && lastResult.blocked_by !== 'NONE' && (
             <p className="text-yellow-700 dark:text-yellow-400" data-testid="imbue-blocked-by">
-              Blocked by: {lastResult.blocked_by.replace(/_/g, ' ').toLowerCase()}
+              {BLOCKED_LINES[lastResult.blocked_by]}
             </p>
           )}
         </div>

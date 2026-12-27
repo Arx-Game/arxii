@@ -485,10 +485,14 @@ class VoyageStatusAction(Action):
 
     @staticmethod
     def _pending_invites(persona: Any) -> list[str]:
-        invites = VoyageInvite.objects.filter(
+        from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+
+        pending = VoyageInvite.objects.filter(
             target_persona=persona,
             response=VoyageInvite.Response.PENDING,
-        ).select_related("voyage", "voyage__destination_hub", "invited_by")
+        ).select_related("voyage", "voyage__destination_hub", "invited_by", "target_persona")
+        hidden = closed_waiting_ids((row.pk, row.invited_by, row.target_persona) for row in pending)
+        invites = [inv for inv in pending if inv.pk not in hidden]
         if not invites:
             return ["You are not currently on a voyage."]
         return [

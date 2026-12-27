@@ -18,7 +18,10 @@ from evennia import create_object
 from actions.constants import ResolutionPhase
 from actions.factories import ActionTemplateFactory
 from actions.types import PendingActionResolution, StepResult
-from world.checks.test_helpers import force_check_outcome, make_check_double_recordable
+from world.checks.test_helpers import (
+    force_check_outcome,
+    make_check_result,
+)
 from world.conditions.factories import ConditionInstanceFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
@@ -47,11 +50,7 @@ from world.vitals.models import CharacterVitals
 
 
 def _make_pending_resolution(success_level: int = 1) -> PendingActionResolution:
-    check_result = MagicMock()
-    check_result.success_level = success_level
-    check_result.outcome = None
-    check_result.outcome_name = "Success" if success_level > 0 else "Failure"
-    make_check_double_recordable(check_result)
+    check_result = make_check_result(success_level)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,

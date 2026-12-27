@@ -12,6 +12,7 @@ from flows.constants import EventName
 from flows.consts import FlowActionChoices
 from flows.factories import FlowDefinitionFactory, FlowStepDefinitionFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ReactiveConditionFactory
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -213,8 +214,11 @@ class UseTechniqueBasicTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        # One table row, so every gap reads it: the base cost of 8 is halved to 4.
-        AnimaCostMultiplier.objects.create(gap=0, multiplier=Decimal("0.5"))
+        # Her control is past the lowest gap row (-4), which is repriced at x0.5: the base cost
+        # of 8 is halved to 4.
+        lowest = AnimaCostMultiplier.objects.get(gap=-4)
+        lowest.multiplier = Decimal("0.5")
+        lowest.save()
         cls.technique = TechniqueFactory(
             intensity=5,
             control=10,
@@ -405,18 +409,11 @@ class UseTechniqueCheckResultExtractionTests(TestCase):
     ) -> None:
         """When resolve_fn returns PendingActionResolution, mishap uses its check_result."""
         from actions.types import PendingActionResolution, StepResult
-        from world.checks.types import CheckResult
 
-        mock_check_result = CheckResult(
-            check_type=self.check_type,
+        mock_check_result = make_check_result(
+            self.failure_outcome.success_level,
             outcome=self.failure_outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.check_type,
         )
         mock_resolution = PendingActionResolution(
             template_id=1,
@@ -454,18 +451,11 @@ class UseTechniqueCheckResultExtractionTests(TestCase):
     ) -> None:
         """Extracted check_result from PendingActionResolution is passed to _resolve_mishap."""
         from actions.types import PendingActionResolution, StepResult
-        from world.checks.types import CheckResult
 
-        mock_check_result = CheckResult(
-            check_type=self.check_type,
+        mock_check_result = make_check_result(
+            self.failure_outcome.success_level,
             outcome=self.failure_outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+            check_type=self.check_type,
         )
         mock_resolution = PendingActionResolution(
             template_id=1,

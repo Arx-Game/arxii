@@ -26,7 +26,7 @@ function BoundariesPageInner() {
     <div className="mt-4 space-y-4">
       <Card>
         <CardHeader>
-          <CardTitle>My content boundaries</CardTitle>
+          <CardTitle>Content boundaries</CardTitle>
         </CardHeader>
         <CardContent>
           <PlayerBoundaryList />
@@ -57,7 +57,6 @@ function BoundariesPageInner() {
                 min={1}
                 value={beatIdInput}
                 onChange={(e) => setBeatIdInput(e.target.value)}
-                placeholder="e.g. 42"
               />
             </div>
             {beatId != null && beatId > 0 && (

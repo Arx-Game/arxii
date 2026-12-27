@@ -39,6 +39,7 @@ from commands.ritual import CmdRitual
 from commands.social.soul_tether import CmdSineater, CmdTether
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.magic.constants import SoulTetherRole, TargetKind
 from world.magic.factories import (
     AffinityFactory,
@@ -109,19 +110,6 @@ def _grant_track_unlock(sheet: object, track: object) -> object:
     return CharacterThreadWeavingUnlockFactory(character=sheet, unlock=unlock)
 
 
-def _mock_check_result(success_level: int = 2) -> MagicMock:
-    from world.traits.factories import CheckOutcomeFactory
-
-    outcome = CheckOutcomeFactory(
-        name=f"JourneyOutcome_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
-    result = MagicMock()
-    result.outcome = outcome
-    result.success_level = success_level
-    return result
-
-
 # ---------------------------------------------------------------------------
 # Test class
 # ---------------------------------------------------------------------------
@@ -182,7 +170,7 @@ class SoulTetherJourneyTests(TestCase):
         # presence check (shared_active_scene) finds it.
 
         # Patch perform_check — no real check infrastructure needed for rescue.
-        check_patcher = patch(_PERFORM_CHECK_PATH, return_value=_mock_check_result(2))
+        check_patcher = patch(_PERFORM_CHECK_PATH, return_value=make_check_result(2))
         check_patcher.start()
         self.addCleanup(check_patcher.stop)
 

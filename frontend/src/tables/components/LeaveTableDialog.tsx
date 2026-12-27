@@ -83,8 +83,7 @@ export function LeaveTableDialog({
         </DialogHeader>
 
         <p className="text-sm text-muted-foreground">
-          Your personal stories at this table will be detached and enter &ldquo;seeking GM&rdquo;
-          state. Story history is preserved.
+          Your personal stories will leave this table and wait for a new GM. Their history is kept.
         </p>
 
         {memberships.length > 1 && (

@@ -147,7 +147,7 @@ describe('GMQueuePage', () => {
 
     expect(screen.getByText('Episodes Ready to Run')).toBeInTheDocument();
     expect(screen.getByText('AGM Claims Pending Approval')).toBeInTheDocument();
-    expect(screen.getByText('My Session Requests')).toBeInTheDocument();
+    expect(screen.getByText('Session Requests')).toBeInTheDocument();
   });
 
   it('renders episode cards, claim rows, and session request rows from full response', async () => {

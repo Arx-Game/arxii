@@ -70,12 +70,15 @@ class ListRitualSessionsAction(_SessionAction):
         from django.db.models import Q  # noqa: PLC0415
 
         from world.magic.models.sessions import RitualSession  # noqa: PLC0415
+        from world.magic.services.sessions import sessions_closed_to  # noqa: PLC0415
 
         sheet = actor.sheet_data
         sessions = list(
             RitualSession.objects.filter(
-                Q(initiator=sheet) | Q(participants__character_sheet=sheet)
+                Q(initiator=sheet) | Q(participants__character_sheet=sheet),
+                expires_at__gt=timezone.now(),
             )
+            .exclude(pk__in=sessions_closed_to({sheet.pk}))
             .distinct()
             .select_related("ritual", "initiator__character")
             .prefetch_related("participants__persona")  # noqa: PREFETCH_STRING
@@ -90,7 +93,7 @@ class ListRitualSessionsAction(_SessionAction):
             leader = names.get(
                 session.initiator_id
             ) or session.initiator.character.get_display_name(actor)
-            lines.append(f"  [#{session.pk}] {session.ritual.name} (by {leader}): {summary}")
+            lines.append(f"  [#{session.pk}] {session.ritual.player_name} (by {leader}): {summary}")
         return ActionResult(success=True, message="\n".join(lines))
 
 
@@ -150,7 +153,7 @@ class DraftRitualSessionAction(_SessionAction):
         return ActionResult(
             success=True,
             message=(
-                f"Ritual session #{session.pk} drafted: {ritual.name}. "
+                f"Ritual session #{session.pk} drafted: {ritual.player_name}. "
                 f"Invited: {invite_list}. "
                 f"Use 'ritual fire {session.pk}' once all have joined."
             ),
@@ -176,6 +179,7 @@ class JoinRitualSessionAction(_SessionAction):
         from commands.ritual_adapters import get_adapter  # noqa: PLC0415
         from world.magic.exceptions import SessionNotInPendingError  # noqa: PLC0415
         from world.magic.services.sessions import (  # noqa: PLC0415
+            SESSION_REFUSALS,
             accept_session,
             invitation_to_answer,
         )
@@ -202,6 +206,8 @@ class JoinRitualSessionAction(_SessionAction):
             return ActionResult(
                 success=False, message=f"You have already responded to session #{session_id}."
             )
+        except SESSION_REFUSALS as exc:
+            return ActionResult(success=False, message=exc.user_message)
         return self._auto_fire_or_joined(participant, session_id)
 
     @staticmethod
@@ -222,7 +228,10 @@ class JoinRitualSessionAction(_SessionAction):
         except ThresholdNotMetError:
             return ActionResult(
                 success=True,
-                message=f"You have spoken; the rite awaits the others (session #{session_id}).",
+                message=(
+                    "You have joined. The rite cannot start until others join "
+                    f"(session #{session_id})."
+                ),
             )
         except ClassLevelAdvancementError as exc:
             return ActionResult(success=False, message=_advancement_error_message(exc))
@@ -269,7 +278,7 @@ class DeclineRitualSessionAction(_SessionAction):
                 success=True,
                 message=(
                     f"You declined session #{session_id}. The session is dissolved because "
-                    "the threshold can no longer be met."
+                    "too few people are left."
                 ),
             )
         return ActionResult(success=True, message=f"You declined ritual session #{session_id}.")
@@ -296,6 +305,8 @@ class FireRitualSessionAction(_SessionAction):
         from world.progression.exceptions import ClassLevelAdvancementError  # noqa: PLC0415
 
         session: RitualSession = kwargs["session"]
+        # Read now: firing deletes the session.
+        ritual_name = session.ritual.player_name
         try:
             fire_session(session=session)
         except ThresholdNotMetError:
@@ -309,10 +320,7 @@ class FireRitualSessionAction(_SessionAction):
             return ActionResult(success=False, message=_advancement_error_message(exc))
         except SESSION_REFUSALS as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(
-            success=True,
-            message=f"Ritual session #{session.pk} has been fired. The ritual is complete.",
-        )
+        return ActionResult(success=True, message=f"{ritual_name} is complete.")
 
 
 @dataclass

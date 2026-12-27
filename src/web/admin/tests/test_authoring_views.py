@@ -360,7 +360,7 @@ class TestAuthoringEditorFragment(AuthoringViewsTestCase):
         self.assertEqual(resp.status_code, 200)
         body = resp.content.decode()
         self.assertNotIn("does not exist", body)
-        self.assertIn('<textarea name="description" id="id_description" autofocus>', body)
+        self.assertRegex(body, r'<textarea name="description" id="id_description"[^>]* autofocus>')
         self.assertIn("Some prose worth editing.", body)
 
 

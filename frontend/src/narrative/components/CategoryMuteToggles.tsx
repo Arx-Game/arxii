@@ -18,7 +18,6 @@ import type { NarrativeCategory, UserCategoryMute } from '../types';
 interface SquelchableCategory {
   category: NarrativeCategory;
   label: string;
-  description: string;
 }
 
 /** Ambient, recurring categories a player can silence. PLACEHOLDER copy. */
@@ -26,7 +25,6 @@ const SQUELCHABLE_CATEGORIES: SquelchableCategory[] = [
   {
     category: 'weather',
     label: 'Weather',
-    description: 'Ambient weather echoes as conditions change around you.',
   },
 ];
 
@@ -57,7 +55,6 @@ function CategoryToggleRow({ config, mute }: CategoryToggleRowProps) {
     >
       <div className="space-y-0.5 pr-4">
         <p className="font-medium">{config.label}</p>
-        <p className="text-xs text-muted-foreground">{config.description}</p>
       </div>
       <Switch
         checked={isMuted}

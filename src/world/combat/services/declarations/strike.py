@@ -37,6 +37,10 @@ from world.combat.constants import (
 )
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
 from world.combat.pull_helpers import strike_pull_use
+from world.combat.services.declarations.declaration_validation import (
+    CANNOT_ACT_SENTENCE,
+    fight_moment_sentence,
+)
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.types import ActionOutcome, StrikeWeapon
 from world.fatigue.constants import EffortLevel
@@ -259,13 +263,10 @@ def declare_strike(  # noqa: PLR0913 - the Strike's picks: target, weapon, use, 
 
     encounter = participant.encounter
     if not can_act(participant.character_sheet):
-        msg = "Cannot strike: character is dead or incapacitated."
+        msg = CANNOT_ACT_SENTENCE
         raise ValueError(msg)
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot strike: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
     if opponent.encounter_id != encounter.pk or opponent.status != OpponentStatus.ACTIVE:
         msg = "Cannot strike: that opponent is not fighting in this encounter."
@@ -330,13 +331,10 @@ def declare_strike_thing(
 
     encounter = participant.encounter
     if not can_act(participant.character_sheet):
-        msg = "Cannot strike: character is dead or incapacitated."
+        msg = CANNOT_ACT_SENTENCE
         raise ValueError(msg)
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot strike: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
     room = encounter.room
     if room is None or all(each.pk != thing.pk for each in things_to_strike(room)):
@@ -1066,7 +1064,7 @@ def _resolve_strike(participant: CombatParticipant, action: CombatRoundAction) -
     weapon = _weapon_of(action)
     check_type = strike_check_type(weapon)
     if check_type is None:
-        message = f"Your strike falters: {weapon.check_type_name} is not set up yet."
+        message = f"You cannot strike yet. The {weapon.check_type_name} check is not set up."
         transaction.on_commit(lambda: character.msg(message))
         return outcome
     if not strike_reaches(character, weapon, target):

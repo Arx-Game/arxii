@@ -38,8 +38,8 @@ logger = logging.getLogger(__name__)
 
 # Shown to a player whose action hit an unexpected error. Functional UI string.
 PLAYER_ERROR_MESSAGE = (
-    "An unexpected error has occurred. Staff has been notified, but please feel free to "
-    "leave a bug report under the account menu."
+    "Something went wrong. Staff have been notified. You can also leave a bug report "
+    "from the account menu."
 )
 
 
@@ -164,7 +164,7 @@ def submit_petition(
         msg = f"account {account.pk} already holds an open petition"
         raise StaffContactError(
             msg,
-            user_message="You already have an open petition — one at a time.",
+            user_message="You already have an open petition. You can only have one at a time.",
         )
     refs = {"scene": scene, "subject_character": subject_character}
     for required in _CATEGORY_REQUIRES.get(category, ()):
@@ -302,6 +302,7 @@ def report_hidden_presence(
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
     from world.player_submissions.models import PlayerReport  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
@@ -313,17 +314,16 @@ def report_hidden_presence(
     )
     if location_id is None:
         msg = "reporter has no location"
-        raise HiddenPresenceReportError(msg, user_message="You aren't anywhere reportable.")
+        raise HiddenPresenceReportError(msg, user_message="You can't make that report from here.")
 
     occupant_ids = list(
         ObjectDB.objects.filter(db_location_id=location_id).values_list("pk", flat=True)
     )
     concealed_ids = set(
         ConditionInstance.objects.filter(
+            in_force_q(),
             target_id__in=occupant_ids,
             condition__category__conceals_from_perception=True,
-            is_suppressed=False,
-            resolved_at__isnull=True,
         ).values_list("target_id", flat=True)
     )
     concealed_ids.discard(reporter_persona.character_sheet_id)

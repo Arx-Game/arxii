@@ -1,5 +1,5 @@
 /**
- * "Your gift" (#5018): conjure a gift's substance with no technique, as a small touch of
+ * "Gift" (#5018): conjure a gift's substance with no technique, as a small touch of
  * play (the room dims around her). One button per gift, with what it costs here. Never
  * disabled or hidden for anima: past her anima it goes through deficit and soulfray, and
  * when she carries soulfray the server asks for one confirmation, shown here.
@@ -52,7 +52,7 @@ export function GiftConjureRow({ characterId, initiatorPersonaId }: GiftConjureR
 
   return (
     <div className="space-y-1 rounded border border-muted p-2" data-testid="gift-conjure-row">
-      <p className="text-xs font-semibold">Your gift</p>
+      <p className="text-xs font-semibold">Gift</p>
       {offers.map((offer) => (
         <div key={offer.gift_id} className="space-y-1">
           <div className="flex items-center justify-between gap-2 text-xs">

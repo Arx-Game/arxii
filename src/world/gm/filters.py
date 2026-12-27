@@ -17,7 +17,7 @@ from world.gm.models import (
     StoryRoomGrant,
     TableUpdateRequest,
 )
-from world.gm.services import played_sheet_ids
+from world.gm.services import played_sheet_ids, table_update_review_pool_q
 from world.player_submissions.constants import SubmissionStatus
 
 
@@ -107,7 +107,7 @@ class TableUpdateRequestFilter(django_filters.FilterSet):
     """Filters for table update requests (#2631).
 
     ``role=mine`` narrows to the caller's own requests; ``role=gm`` to
-    requests on tables the caller GMs. Without it, the viewset's base
+    requests the caller may judge as a table GM. Without it, the viewset's base
     scoping (own ∪ GM'd) applies.
     """
 
@@ -130,10 +130,7 @@ class TableUpdateRequestFilter(django_filters.FilterSet):
                 membership__persona__character_sheet_id__in=played_sheet_ids(user)
             )
         if value == TableRequestRole.GM:
-            return queryset.filter(
-                membership__persona__gm_table_memberships__left_at__isnull=True,
-                membership__persona__gm_table_memberships__table__gm__account=user,
-            ).distinct()
+            return queryset.filter(table_update_review_pool_q(user)).distinct()
         return queryset
 
 

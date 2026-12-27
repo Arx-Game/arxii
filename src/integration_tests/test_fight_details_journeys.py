@@ -25,7 +25,15 @@ from world.combat.factories import (
 from world.combat.models import CombatEncounter, CombatOpponent, CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import ConditionDamageInteractionFactory, ConditionTemplateFactory
+from world.conditions.constants import (
+    ConditionInteractionOutcome,
+    ConditionInteractionTrigger,
+)
+from world.conditions.factories import (
+    ConditionConditionInteractionFactory,
+    ConditionDamageInteractionFactory,
+    ConditionTemplateFactory,
+)
 from world.conditions.models import ConditionInstance
 from world.conditions.services import apply_condition
 from world.fatigue.constants import EffortLevel
@@ -147,6 +155,28 @@ class TheDetailsOfOneFightOfTwo(_DamageField):
         second = self.burn(self.hobb, self.encounter, self.bandit)
         self.assertEqual(self.effects(self.hobb, first), ["Synergy: Ablaze on Bandit"])
         self.assertEqual(self.effects(self.hobb, second), [])
+
+    def test_a_condition_the_blaze_takes_off_no_longer_reacts_to_the_blow(self) -> None:
+        """Regression for #5854. The blow sets the oil ablaze and the blaze ends the chill,
+        so the same blow finds no chill to turn to steam."""
+        chilled = ConditionTemplateFactory(name="Chilled")
+        steaming = ConditionTemplateFactory(name="Steaming")
+        ConditionDamageInteractionFactory(
+            condition=chilled, damage_type=self.fire, applies_condition=steaming
+        )
+        ConditionConditionInteractionFactory(
+            condition=self.ablaze,
+            other_condition=chilled,
+            trigger=ConditionInteractionTrigger.ON_SELF_APPLIED,
+            outcome=ConditionInteractionOutcome.REMOVE_OTHER,
+        )
+        apply_condition(self.bandit.objectdb, chilled)
+        begin_declaration_phase(self.encounter)
+        line = self.burn(self.hobb, self.encounter, self.bandit)
+
+        self.assertEqual(self.effects(self.hobb, line), ["Synergy: Ablaze on Bandit"])
+        carried = ConditionInstance.objects.filter(target_id=self.bandit.objectdb_id)
+        self.assertEqual({row.condition for row in carried}, {self.ablaze})
 
     def test_a_foe_and_a_fallen_friend_are_named_by_the_faces_of_the_fight(self) -> None:
         """Regression for #5700. Bram is the foe behind one mask and Maud the friend behind

@@ -11,6 +11,7 @@ from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from evennia_extensions.models import PlayerData
+from web.api.test_helpers import ApiClientMixin
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.secrets.constants import SecretLevel
 from world.secrets.factories import SecretFactory
@@ -20,7 +21,7 @@ LIST_URL = "/api/secrets/gossip/"
 ACTION_URL = "/api/secrets/gossip/action/"
 
 
-class GossipApiTests(APITestCase):
+class GossipApiTests(ApiClientMixin, APITestCase):
     def setUp(self) -> None:
         self.account = AccountFactory()
         player_data, _ = PlayerData.objects.get_or_create(account=self.account)
@@ -31,8 +32,7 @@ class GossipApiTests(APITestCase):
         self.character.db_location = RoomProfileFactory(is_social_hub=True).objectdb
         self.character.save()
         self.secret = SecretFactory(level=SecretLevel.UNCOMMON_KNOWLEDGE, content="A scandal.")
-        self.client.force_authenticate(user=self.account)
-        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.entry.character_sheet_id))
+        self.client = self.api_as(self.character)
 
     @patch("world.secrets.gossip.heat_for", return_value=5)
     @patch("world.secrets.gossip.spreadable_secrets")

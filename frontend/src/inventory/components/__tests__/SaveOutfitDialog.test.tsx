@@ -22,56 +22,24 @@ vi.mock('sonner', () => ({
 
 import * as outfitsHooks from '../../hooks/useOutfits';
 import { toast } from 'sonner';
+import { makeItemInstance } from '@/test/utils/itemFixtures';
 
-function makeWardrobe(id: number, name: string): ItemInstance {
-  return {
+function fineWardrobe(id: number, name: string): ItemInstance {
+  return makeItemInstance({
     id,
     game_object_id: id + 10000,
-    access_policy: 'open',
-    carries: [],
-    is_currency_instrument: false,
-    suggested_value: 0,
-    can_steal: false,
-    crafted_provenance: null,
-    custom_name: '',
-    custom_description: '',
-    dedicated_to_name: null,
-    designer_is_holder: false,
-    crafter_name: null,
-    designer_name: null,
-    facet_workers: [],
-    silhouette: null,
-    accents: [],
     template: {
+      ...makeItemInstance().template,
       id: id + 1000,
       name,
       weight: '5.00',
       size: 5,
       value: 100,
       is_container: true,
-      is_stackable: false,
-      is_consumable: false,
       is_craftable: false,
-      image_url: '',
-    },
-    quality_tier: {
-      id: 1,
-      name: 'Fine',
-      color_hex: '#888888',
-      numeric_min: 0,
-      numeric_max: 100,
-      stat_multiplier: '1.00',
-      sort_order: 1,
     },
     display_name: name,
-    display_description: '',
-    display_image_url: null,
-    contained_in: 1,
-    quantity: 1,
-    charges: 0,
-    is_open: false,
-    is_usable: false,
-  };
+  });
 }
 
 function makeCreateMock() {
@@ -109,7 +77,7 @@ describe('SaveOutfitDialog', () => {
         open={false}
         onOpenChange={vi.fn()}
         characterSheetId={1}
-        reachableWardrobes={[makeWardrobe(50, 'Oak Wardrobe')]}
+        reachableWardrobes={[fineWardrobe(50, 'Oak Wardrobe')]}
       />
     );
     expect(screen.queryByText('Save current look')).not.toBeInTheDocument();
@@ -122,7 +90,7 @@ describe('SaveOutfitDialog', () => {
         open={true}
         onOpenChange={vi.fn()}
         characterSheetId={1}
-        reachableWardrobes={[makeWardrobe(50, 'Oak Wardrobe')]}
+        reachableWardrobes={[fineWardrobe(50, 'Oak Wardrobe')]}
       />
     );
     expect(screen.getByText('Save current look')).toBeInTheDocument();
@@ -152,7 +120,7 @@ describe('SaveOutfitDialog', () => {
         open={true}
         onOpenChange={vi.fn()}
         characterSheetId={1}
-        reachableWardrobes={[makeWardrobe(50, 'Oak Wardrobe')]}
+        reachableWardrobes={[fineWardrobe(50, 'Oak Wardrobe')]}
       />
     );
     const submit = screen.getByRole('button', { name: /save outfit/i });
@@ -172,7 +140,7 @@ describe('SaveOutfitDialog', () => {
         open={true}
         onOpenChange={onOpenChange}
         characterSheetId={42}
-        reachableWardrobes={[makeWardrobe(50, 'Oak Wardrobe')]}
+        reachableWardrobes={[fineWardrobe(50, 'Oak Wardrobe')]}
       />
     );
 
@@ -209,7 +177,7 @@ describe('SaveOutfitDialog', () => {
         open={true}
         onOpenChange={onOpenChange}
         characterSheetId={1}
-        reachableWardrobes={[makeWardrobe(50, 'Oak Wardrobe')]}
+        reachableWardrobes={[fineWardrobe(50, 'Oak Wardrobe')]}
       />
     );
 

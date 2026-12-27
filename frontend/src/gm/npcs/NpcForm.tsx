@@ -148,7 +148,7 @@ function FormSection({
   return (
     <section className="flex flex-col gap-3 border-t pt-4" aria-label={title}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-base">{title}</h3>
+        <h3 className="font-serif text-base">{title}</h3>
         {copy}
       </div>
       {children}
@@ -390,7 +390,7 @@ export function NpcForm({
   let submitLabel = sceneId !== null ? 'Create and add to scene' : 'Create NPC';
   if (create.isPending) submitLabel = 'Creating…';
   const lendPolicy = settings.lend_policy ?? DEFAULT_SETTINGS.lend_policy;
-  const ownerName = identity.name ? `${identity.name} (you, the creator)` : 'You, the creator';
+  const ownerName = identity.name ? `${identity.name} (creator)` : 'The creator';
   const copyFor = (section: NpcSection, title: string, disabled = false) =>
     disabled ? undefined : (
       <NpcSectionCopy
@@ -674,7 +674,7 @@ export function NpcForm({
       }}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="flex-1 font-display text-lg">New NPC</h2>
+        <h2 className="flex-1 font-serif text-lg">New NPC</h2>
         <div className="inline-flex rounded-md border p-0.5" role="group" aria-label="Form">
           {(['quick', 'detailed'] as const).map((option) => (
             <Button
@@ -786,7 +786,7 @@ function CreatedNpcPanel({ created, onNew }: { created: CreatedNpc; onNew: () =>
         <Avatar className="h-16 w-16">
           <AvatarFallback>{initials(created.name)}</AvatarFallback>
         </Avatar>
-        <h2 className="flex-1 font-display text-lg">{created.name}</h2>
+        <h2 className="flex-1 font-serif text-lg">{created.name}</h2>
       </div>
       {created.isTemplate && <p className="text-sm">Saved as a template.</p>}
       <div className="flex flex-wrap gap-2">

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import OpponentStatus, ParticipantStatus
 from world.combat.models import CombatOpponent, CombatParticipant
+from world.combat.services.declarations.declaration_validation import fight_moment_sentence
 from world.scenes.constants import RoundStatus
 
 if TYPE_CHECKING:
@@ -35,10 +36,7 @@ def declare_mark(
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot mark: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
 
     if participant.status != ParticipantStatus.ACTIVE:

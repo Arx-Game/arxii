@@ -96,7 +96,8 @@ describe('RelationshipsSection', () => {
       'href',
       '/characters/7/ties/77'
     );
-    expect(screen.getByText('Depth 340 · Tier 2')).toBeInTheDocument();
+    expect(screen.getByText('Depth 340')).toBeInTheDocument();
+    expect(screen.getByText('Tier 2')).toBeInTheDocument();
     expect(screen.getByText('1 tie')).toBeInTheDocument();
   });
 
@@ -105,7 +106,8 @@ describe('RelationshipsSection', () => {
       typeof useMyTetherBonds
     >);
     renderSection({ isMyCharacter: true, tiesApThisWeek: 12 });
-    expect(screen.getByText('1 tie · 12 AP this week')).toBeInTheDocument();
+    expect(screen.getByText('1 tie')).toBeInTheDocument();
+    expect(screen.getByText('12 AP this week')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Declare a tie' })).toBeInTheDocument();
   });
 

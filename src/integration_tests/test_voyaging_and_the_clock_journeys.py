@@ -9,7 +9,9 @@ from __future__ import annotations
 from django.test import tag
 
 from integration_tests.harness import JourneyCase
+from world.narrative.models import UserCategoryMute
 from world.ships.factories import ShipDetailsFactory
+from world.travel.constants import VoyageStatus
 from world.travel.factories import TravelHubFactory, TravelMethodFactory
 from world.travel.models import Voyage, VoyageInvite
 
@@ -102,10 +104,15 @@ class SettingOutOnAVoyage(JourneyCase):
         invite = VoyageInvite.objects.get()
         told = self.telnet(self.hobb, f"voyage decline {invite.pk}")
         self.assertIn("You declined the voyage invitation.", told)
+        invite.refresh_from_db()
+        self.assertEqual(invite.response, VoyageInvite.Response.DECLINED)
 
     def test_the_party_leader_ends_the_voyage(self) -> None:
         self.telnet(self.ysmay, "voyage Stonebridge")
         self.assertIn("You end your journey here.", self.telnet(self.ysmay, "voyage stop"))
+        told = self.telnet(self.ysmay, "voyage status")
+        self.assertIn("You are not currently on a voyage.", told)
+        self.assertEqual(Voyage.objects.get().status, VoyageStatus.ABANDONED)
 
     def test_nobody_on_no_voyage_is_told_so(self) -> None:
         told = self.telnet(self.hobb, "voyage depart")
@@ -124,7 +131,9 @@ class ReadingTheClockAndTheCrowd(JourneyCase):
 
     def test_time_reads_the_clock_and_the_weather_echo_is_squelched_and_restored(self) -> None:
         self.assertIn("Server time:", self.telnet(self.ysmay, "time"))
-        self.assertIn("Weather echoes squelched.", self.telnet(self.ysmay, "weather squelch"))
+        for _ in range(2):  # asking twice is harmless, and one word lifts it
+            self.assertIn("Weather echoes squelched.", self.telnet(self.ysmay, "weather squelch"))
+        self.assertEqual(UserCategoryMute.objects.count(), 1)
         self.assertIn("weather echoes squelched", self.telnet(self.ysmay, "time"))
         self.assertIn("Weather echoes restored.", self.telnet(self.ysmay, "time unsquelch"))
         self.assertNotIn("weather echoes squelched", self.telnet(self.ysmay, "time"))

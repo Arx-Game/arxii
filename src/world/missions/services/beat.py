@@ -211,6 +211,7 @@ def _complete_linked_beat(
                 outcome=outcome,
                 outcome_key=key,
                 participants=participants,
+                from_run=True,
             )
     except ValueError:
         logger.warning(

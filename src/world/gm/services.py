@@ -53,6 +53,8 @@ from world.scenes.models import Persona
 from world.societies.constants import RenownRisk
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from django.db.models import QuerySet
     from evennia.accounts.models import AccountDB
 
@@ -390,6 +392,13 @@ def idle_tables(threshold_days: int = IDLE_TABLE_THRESHOLD_DAYS) -> QuerySet[GMT
         GMTable.objects.filter(status=GMTableStatus.ACTIVE)
         .select_related("gm__account")
         .filter(Q(gm__last_active_at__lt=cutoff) | Q(gm__last_active_at__isnull=True))
+    )
+
+
+def tables_seating(sheet_ids: Collection[int] | QuerySet) -> QuerySet[GMTable]:
+    """The tables where a face of one of these characters holds an active membership."""
+    return GMTable.objects.filter(
+        memberships__persona__character_sheet_id__in=sheet_ids, memberships__left_at__isnull=True
     )
 
 
@@ -1098,14 +1107,18 @@ def table_update_review_pool_q(account: AccountDB) -> Q:
     A GM sees requests from any persona holding an ACTIVE membership at one of
     their tables, not only those submitted through the GM's own table:
     shopping among known GMs is fine; strangers never see the sheet. A request
-    for the GM's own character is another GM's to judge (#5034). The
-    viewset ORs this with the player's own requests; the attention count
-    (#4188) uses it alone, so the two can never drift.
+    for the GM's own character is another GM's to judge (#5034), but staff
+    answer for themselves, as in ``is_own_character_request``. The
+    viewset ORs this with the player's own requests; its ``role=gm`` list and
+    the attention count (#4188) use it alone, so the two can never drift.
     """
-    return Q(
+    pool = Q(
         membership__persona__gm_table_memberships__left_at__isnull=True,
         membership__persona__gm_table_memberships__table__gm__account=account,
-    ) & ~Q(membership__persona__character_sheet_id__in=played_sheet_ids(account))
+    )
+    if account.is_staff:
+        return pool
+    return pool & ~Q(membership__persona__character_sheet_id__in=played_sheet_ids(account))
 
 
 def table_update_requests_for(account: AccountDB) -> QuerySet[TableUpdateRequest]:

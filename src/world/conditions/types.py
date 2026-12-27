@@ -29,7 +29,8 @@ if TYPE_CHECKING:
         DamageType,
         TreatmentAttempt,
     )
-    from world.magic.models import Thread
+    from world.magic.models import Technique, Thread
+    from world.scenes.models import Persona
     from world.traits.models import CheckOutcome
 
 
@@ -327,11 +328,28 @@ class CapabilitySummary:
 
 
 @dataclass
+class PendingInteractionResult:
+    """A merge or transform result still to be applied, with what it takes over (#5854)."""
+
+    template: "ConditionTemplate"
+    severity: int
+    source_character: "ObjectDB | None" = None
+    source_technique: "Technique | None" = None
+    source_persona: "Persona | None" = None
+    source_description: str = ""
+
+
+@dataclass
 class InteractionResult:
     """Result of processing condition-condition interactions."""
 
     removed: list["ConditionTemplate"] = field(default_factory=list)
     applied: list["ConditionInstance"] = field(default_factory=list)
+    pending: list[PendingInteractionResult] = field(default_factory=list)
+    #: Why the arriving condition was taken as it arrived; blank when it was not.
+    consumed_because: str = ""
+    #: The deleted rows with the number each one had, for ``_after_removal``.
+    taken_off: list[tuple[int, "ConditionInstance"]] = field(default_factory=list)
 
 
 @dataclass

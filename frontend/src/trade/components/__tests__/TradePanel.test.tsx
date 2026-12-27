@@ -121,10 +121,10 @@ describe('TradePanel', () => {
     // Viewer is the initiator.
     render(<TradePanel session={session} actorCharacterId={100} />);
 
-    expect(screen.getByTestId('trade-side-Your Offer')).toHaveTextContent('A Sword');
-    expect(screen.getByTestId('trade-side-Your Offer')).toHaveTextContent('3s');
-    expect(screen.getByTestId('trade-side-Their Offer')).toHaveTextContent('1s');
-    expect(screen.getByTestId('trade-confirmed-Their Offer')).toHaveTextContent('Confirmed');
+    expect(screen.getByTestId('trade-side-You offer')).toHaveTextContent('A Sword');
+    expect(screen.getByTestId('trade-side-You offer')).toHaveTextContent('3s');
+    expect(screen.getByTestId('trade-side-They offer')).toHaveTextContent('1s');
+    expect(screen.getByTestId('trade-confirmed-They offer')).toHaveTextContent('Confirmed');
   });
 
   it('dispatches confirm on click', () => {

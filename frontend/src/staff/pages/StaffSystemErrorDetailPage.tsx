@@ -26,7 +26,7 @@ export function StaffSystemErrorDetailPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center justify-between gap-2">
-            <span className="font-mono">{report.exception_type}</span>
+            <span>{report.exception_type}</span>
             <div className="flex items-center gap-2">
               {report.occurrence_count > 1 && (
                 <Badge variant="secondary">&times;{report.occurrence_count}</Badge>
@@ -61,7 +61,7 @@ export function StaffSystemErrorDetailPage() {
             </div>
             <div>
               <p className="font-medium text-muted-foreground">Signature</p>
-              <p className="truncate font-mono text-xs">{report.signature}</p>
+              <p className="truncate text-xs">{report.signature}</p>
             </div>
           </div>
           <div>

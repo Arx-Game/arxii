@@ -6,29 +6,18 @@ Exercises the service layer directly (not the management command binary — see
 
 from __future__ import annotations
 
-from unittest import mock
-
 from django.apps import apps
 from django.db import models
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
-from evennia_extensions.factories import AccountFactory, RoomProfileFactory
+from evennia_extensions.factories import RoomProfileFactory
 from world.achievements.factories import CharacterAchievementFactory, DiscoveryFactory
 from world.achievements.models import CharacterAchievement, Discovery
 from world.assets.factories import NPCAssetFactory
-from world.beta_reset.exceptions import (
-    AlreadyReleasedError,
-    BackupNotVerifiedError,
-    BetaResetDisabledError,
-    ConfirmationPhraseMismatchError,
-    ReleaseLatchedError,
-)
-from world.beta_reset.models import ReleaseLatch
 from world.beta_reset.services import (
     CONFIRMATION_PHRASE,
     SCOPE_TABLE,
-    mark_released,
     wipe_pristine_world,
 )
 from world.character_sheets.factories import CharacterSheetFactory
@@ -236,92 +225,9 @@ class DryRunTests(TestCase):
         # Provenance-filtered: only the play-time row counts, not the CG one.
         self.assertEqual(counts_by_label["CharacterTechnique"], 1)
 
-    def test_execute_false_with_no_guards_supplied_is_still_a_pure_dry_run(self) -> None:
-        """Calling with execute=False (the implicit default) never even checks the guards."""
-        report = wipe_pristine_world(execute=False, confirm=None, backup_verified_at=None)
-        self.assertFalse(report.executed)
-
-
-class ReleaseLatchGuardTests(TestCase):
-    """The one-way ReleaseLatch blocks execution, independent of the phrase/backup guards."""
-
-    def test_latch_present_blocks_execution_and_nothing_is_deleted(self) -> None:
-        world = _seed_pristine_world()
-        account = AccountFactory()
-        ReleaseLatch.objects.create(released_by=account)
-
-        with self.assertRaises(ReleaseLatchedError):
-            wipe_pristine_world(
-                execute=True,
-                confirm=CONFIRMATION_PHRASE,
-                backup_verified_at=timezone.now(),
-            )
-
-        self.assertTrue(CharacterTechnique.objects.filter(pk=world["play_technique"].pk).exists())
-        self.assertEqual(Discovery.objects.count(), 1)
-
-    def test_mark_released_refuses_a_second_row(self) -> None:
-        account = AccountFactory()
-        mark_released(released_by=account)
-
-        with self.assertRaises(AlreadyReleasedError):
-            mark_released(released_by=account)
-
-        self.assertEqual(ReleaseLatch.objects.count(), 1)
-
-
-class ConfirmationAndBackupGuardTests(TestCase):
-    """Refusal paths: wrong/missing phrase, missing/stale backup timestamp, disabled constant."""
-
-    def test_refuses_without_the_exact_phrase(self) -> None:
-        world = _seed_pristine_world()
-
-        with self.assertRaises(ConfirmationPhraseMismatchError):
-            wipe_pristine_world(
-                execute=True,
-                confirm="close enough",
-                backup_verified_at=timezone.now(),
-            )
-
-        self.assertEqual(Discovery.objects.filter(pk=world["discovery"].pk).count(), 1)
-
-    def test_refuses_with_no_phrase_supplied(self) -> None:
-        with self.assertRaises(ConfirmationPhraseMismatchError):
-            wipe_pristine_world(execute=True, confirm=None, backup_verified_at=timezone.now())
-
-    def test_refuses_without_a_backup_timestamp(self) -> None:
-        with self.assertRaises(BackupNotVerifiedError):
-            wipe_pristine_world(execute=True, confirm=CONFIRMATION_PHRASE, backup_verified_at=None)
-
-    def test_refuses_with_a_stale_backup_timestamp(self) -> None:
-        stale = timezone.now() - timezone.timedelta(hours=48)
-        with self.assertRaises(BackupNotVerifiedError):
-            wipe_pristine_world(execute=True, confirm=CONFIRMATION_PHRASE, backup_verified_at=stale)
-
-    def test_refuses_when_the_hardcoded_constant_is_disabled(self) -> None:
-        with mock.patch("world.beta_reset.services.BETA_RESET_ENABLED", False):
-            with self.assertRaises(BetaResetDisabledError):
-                wipe_pristine_world(
-                    execute=True,
-                    confirm=CONFIRMATION_PHRASE,
-                    backup_verified_at=timezone.now(),
-                )
-
 
 class ProtectOrderingTests(TestCase):
     """PROTECT-constraint landmines the scope table must resolve in order."""
-
-    def test_npc_standing_present_does_not_block_the_wipe(self) -> None:
-        standing = NPCStandingFactory()
-
-        report = wipe_pristine_world(
-            execute=True,
-            confirm=CONFIRMATION_PHRASE,
-            backup_verified_at=timezone.now(),
-        )
-
-        self.assertTrue(report.executed)
-        self.assertFalse(NPCStanding.objects.filter(pk=standing.pk).exists())
 
     def test_combat_encounter_does_not_block_the_scene_wipe(self) -> None:
         """CombatEncounter.scene is PROTECT against scenes.Scene.

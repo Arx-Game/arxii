@@ -1,13 +1,13 @@
 /**
- * Browseable history of narrative messages for the puppeted character.
+ * Browseable history of one character's story messages.
  * Shown as a section on the character sheet page.
  */
 
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { useMyMessages } from '../queries';
+import { useMessageList } from '../queries';
 import { MessageRow, MessageRowSkeleton } from './MessageRow';
 import type { NarrativeCategory } from '../types';
 
@@ -34,26 +34,42 @@ function isNarrativeCategory(value: FilterTab): value is NarrativeCategory {
   return value !== 'all' && value !== 'unread';
 }
 
-export function MessagesSection() {
+export function MessagesSection({
+  characterId,
+  shownVisit,
+}: {
+  characterId: number;
+  /** The visit already moved for. The page holds it: this section unmounts with its tab. */
+  shownVisit: MutableRefObject<string | null>;
+}) {
   const [activeFilter, setActiveFilter] = useState<FilterTab>('all');
-  const [page, setPage] = useState(1);
 
   const queryParams = {
     ...(isNarrativeCategory(activeFilter) ? { category: activeFilter } : {}),
     ...(activeFilter === 'unread' ? { acknowledged: false as const } : {}),
-    page,
   };
 
-  const { data, isLoading } = useMyMessages(queryParams);
+  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useMessageList(
+    characterId,
+    queryParams
+  );
+
+  // The numbers in the Hall and the header link to `#messages`, and the list is the last thing
+  // on the sheet's Growth section. Each visit moves there once, when the list has its rows.
+  const sectionRef = useRef<HTMLElement>(null);
+  const { hash, key: visit } = useLocation();
+  useEffect(() => {
+    if (hash !== '#messages' || isLoading || shownVisit.current === visit) return;
+    shownVisit.current = visit;
+    sectionRef.current?.scrollIntoView({ block: 'start' });
+  }, [hash, visit, isLoading, shownVisit]);
 
   const handleFilterChange = (value: string) => {
     setActiveFilter(value as FilterTab);
-    setPage(1);
   };
 
-  const results = data?.results ?? [];
-  const totalCount = data?.count ?? 0;
-  const hasMore = data?.next !== null && data?.next !== undefined;
+  const results = data?.pages.flatMap((page) => page.results) ?? [];
+  const totalCount = data?.pages[0]?.count ?? 0;
 
   const renderMessages = () => {
     if (isLoading) {
@@ -73,10 +89,10 @@ export function MessagesSection() {
         {results.map((delivery) => (
           <MessageRow key={delivery.id} delivery={delivery} />
         ))}
-        {hasMore && (
+        {hasNextPage && (
           <div className="mt-4 flex justify-center">
-            <Button variant="outline" onClick={() => setPage((p) => p + 1)}>
-              Load more ({totalCount - results.length} remaining)
+            <Button variant="outline" disabled={isFetchingNextPage} onClick={() => fetchNextPage()}>
+              Load more ({totalCount - results.length})
             </Button>
           </div>
         )}
@@ -85,11 +101,11 @@ export function MessagesSection() {
   };
 
   return (
-    <section aria-labelledby="messages-section-heading">
+    <section ref={sectionRef} aria-labelledby="messages-section-heading">
       <div className="mb-4 flex items-center justify-between">
-        <h3 id="messages-section-heading" className="text-xl font-semibold">
+        <h2 id="messages-section-heading" className="refsheet-heading">
           Messages
-        </h3>
+        </h2>
         <Link
           to="/narrative/mute-settings"
           className="text-sm text-muted-foreground hover:text-foreground"

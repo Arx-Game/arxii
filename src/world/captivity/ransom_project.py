@@ -77,9 +77,8 @@ def demand_ransom_project(
             owner_persona=captivity.captive.primary_persona,
             lasts=_RANSOM_PROJECT_WINDOW,
             threshold_target=threshold,
-            # PLACEHOLDER player-facing prose — rewrite in the deployment's voice.
             description=(
-                f"PLACEHOLDER: A ransom of {value} coppers is demanded for the safe "
+                f"A ransom of {value} coppers is demanded for the safe "
                 f"return of {captive_name}. Contribute to see them freed."
             ),
         )

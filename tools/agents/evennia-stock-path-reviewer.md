@@ -1,6 +1,6 @@
 ---
 name: evennia-stock-path-reviewer
-description: Checks that a diff does not leave an Evennia default running beside the Arx layer that replaced it - a stock hook reached through super(), a stock command still in a cmdset, an Evennia Attribute holding data an Arx model owns. Use when a diff overrides an Evennia hook (at_*, return_appearance, get_display_*, msg-producing hooks), adds or keeps an Evennia default command, or reads or writes `.db.<x>` / `attributes.get|add` for game data, and when reviewing one. Catches output that looks plausible, passes every test, and comes from the wrong store.
+description: Checks that a diff does not leave an Evennia default running beside the Arx layer that replaced it - a stock hook reached through super(), a stock command still in a cmdset, an Evennia Attribute holding data an Arx model owns. Use when a diff overrides an Evennia hook (at_*, return_appearance, get_display_*, msg-producing hooks), adds or keeps an Evennia default command, reads or writes `.db.<x>` / `attributes.get|add` for game data, or adds a way for a player to act that is not a typed command, and when reviewing one. Catches output that looks plausible, passes every test, and comes from the wrong store.
 tools: Bash, Read, Grep, Glob
 model: sonnet
 ---
@@ -77,6 +77,12 @@ catches the one Attribute that bit. You catch the shape everywhere else.
   joins the buffer and nothing runs (the first #4329 fix did this, and its own
   `desc/edit` would have eaten the look). Call the Action directly and send its result
   typed, as `Character._send_arrival_look` does.
+- **Stock bookkeeping only the stock path does.** The reverse of the above: Evennia records
+  something as a side effect of its own input path, and a player who uses ours skips it. Idle
+  time (`session.cmd_last_visible`) was stamped by the `text` inputfunc alone, so a player who
+  played by clicking (`execute_action`, REST) read as idle on the Who list (#5840). A diff that
+  adds another way for a player to act must stamp input there (`web.web_input`,
+  `execute_action`), and a request the page sends by itself must not.
 - **A stock command any player can run.** `setdesc` (`cmd:all()`) wrote the Attribute for
   every player and answered "You set your description." Check the lock, not just the
   name, of every stock command the cmdset still carries.

@@ -18,6 +18,7 @@ import {
 import type { RosterEntryFilters } from './api';
 import type { RosterEntryData, RosterData } from './types';
 import type { PaginatedResponse } from '@/shared/types';
+import { useInAPage } from '@/lib/pageReads';
 import { useAccount } from '@/store/hooks';
 
 export function useRosterEntryQuery(id: RosterEntryData['id']) {
@@ -44,11 +45,19 @@ type MyRosterEntriesOptions = {
  */
 export function useMyRosterEntriesQuery(options: boolean | MyRosterEntriesOptions = true) {
   const account = useAccount();
+  const inAPage = useInAPage();
   const opts = typeof options === 'boolean' ? { enabled: options } : options;
   return useQuery({
     queryKey: ['my-roster-entries'],
     queryFn: fetchMyRosterEntries,
-    throwOnError: true,
+    // Every closed connection reads this list again, a restart of the server included. A
+    // read that fails then leaves the characters the page already shows (#5844). The header
+    // and the notices read it too, and never throw (`lib/pageReads`).
+    throwOnError: (_error, query) => inAPage && query.state.data === undefined,
+    // Nothing else reads it again after a first read that failed in the header, and the next
+    // page would show that old error with the server back.
+    refetchInterval: ({ state }) =>
+      state.status === 'error' && state.data === undefined ? 5_000 : false,
     ...opts,
     enabled: !!account && (opts.enabled ?? true),
   });
@@ -130,7 +139,7 @@ export function useSendRosterApplication(id: RosterEntryData['id']) {
   return useMutation({
     mutationFn: (message: string) => postRosterApplication(id, message),
     onSuccess: () => {
-      toast.success('Application sent! Staff will review it; you will get an email.');
+      toast.success('Application sent. Staff will review it and email you.');
       queryClient.invalidateQueries({ queryKey: ['roster-entry', id] });
       // ['account'] is the query key useAccountQuery() (mounted globally via
       // AuthProvider) reads and mirrors into Redux — invalidating it here

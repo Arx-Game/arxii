@@ -150,7 +150,9 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
       <BeatTrack track={beat.track} />
       {beat.options.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="beat-not-here">
-          Nothing presents itself here: this story waits somewhere else.
+          {beat.waits_for_act
+            ? 'This step ends when your character does what it asks.'
+            : 'There is nothing to do here. This mission goes on in another place.'}
         </p>
       ) : (
         <div className="space-y-1" data-testid="beat-options">

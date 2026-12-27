@@ -6,9 +6,10 @@ strict scene round) and her shelter lands as a partial: not a clean block, not a
 is read back is Hobb's health after the round resolves.
 
 Expected values are the catalog default and the spec: a partial stops 50% of the hazard, so 20
-of the 40 lands. A +10 on Mara's Succor partial protection (her vow, at thread level 1) stops
-60%, so 16 lands. The catalog row is the same one in both rounds, and only the sheltering
-character's own number counts.
+of the 40 reaches Hobb. A +10 on Mara's Succor partial protection (her vow, at thread level 1)
+stops 60%, so 16 does. What reaches him then meets his own toughness, like any flat amount
+(#5424). The catalog row is the same one in both rounds, and only the sheltering character's own
+number counts.
 """
 
 from __future__ import annotations
@@ -18,8 +19,7 @@ from unittest.mock import patch
 from django.test import override_settings
 
 from integration_tests.harness import JourneyCase
-from world.checks.factories import CheckTypeFactory
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -54,27 +54,16 @@ from world.scenes.constants import RoundStatus
 from world.scenes.models import SceneRound
 from world.scenes.round_services import ensure_round_for_acute_condition
 from world.seeds.modifier_values import seed_check_level_baselines
-from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
+from world.traits.factories import CheckSystemSetupFactory
 from world.vitals.models import CharacterVitals
 
 HAZARD = 40
-STOPPED_BY_DEFAULT = 20
-STOPPED_WITH_TEN_MORE = 24
-
-
-def _partial_check_result() -> CheckResult:
-    """A Succor roll that lands as a partial: success level 0, neither clean nor failed."""
-    return CheckResult(
-        check_type=CheckTypeFactory(),
-        outcome=CheckOutcomeFactory(name="Partial shelter", success_level=0),
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
-    )
+#: What Hobb loses of the part his cover lets through. The amount is read as a damage level
+#: between the middles of the damage ranges (12.5, 18.5, 28 and 42.5 at levels 1 to 4), and the
+#: gap to his toughness (0.5: half of level 1's 18 points) sets the percent that comes off.
+LANDS_BY_DEFAULT = 16  # 20 let through: level 2.16, 18.4 percent off, 16.3
+LANDS_WITH_TEN_MORE = 12  # 16 let through: level 1.58, 24.2 percent off, 12.1
+LANDS_AT_A_QUARTER = 27  # 30 let through: level 3.14, 8.6 percent off, 27.4
 
 
 class _SuccorField(JourneyCase):
@@ -110,7 +99,7 @@ class _SuccorField(JourneyCase):
         apply_condition(self.hobb, hazard)
         patcher = patch(
             "world.mechanics.challenge_resolution.perform_check",
-            side_effect=lambda *_a, **_k: _partial_check_result(),
+            side_effect=lambda *_a, **_k: make_check_result(0),
         )
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -189,21 +178,21 @@ class SuccorInAFight(_FightRound):
     def test_unmodified_partial_halves_the_hazard(self) -> None:
         self.shelter_and_resolve()
 
-        self.assertEqual(self.hobb_health(), 100 - (HAZARD - STOPPED_BY_DEFAULT))
+        self.assertEqual(self.hobb_health(), 100 - LANDS_BY_DEFAULT)
 
     def test_partial_protection_modifier_in_combat(self) -> None:
         self.give_partial_protection_bonus(self.mara, 10)
 
         self.shelter_and_resolve()
 
-        self.assertEqual(self.hobb_health(), 100 - (HAZARD - STOPPED_WITH_TEN_MORE))
+        self.assertEqual(self.hobb_health(), 100 - LANDS_WITH_TEN_MORE)
 
     def test_the_shelterers_own_number_is_the_one_read(self) -> None:
         self.give_partial_protection_bonus(self.hobb, 10)
 
         self.shelter_and_resolve()
 
-        self.assertEqual(self.hobb_health(), 100 - (HAZARD - STOPPED_BY_DEFAULT))
+        self.assertEqual(self.hobb_health(), 100 - LANDS_BY_DEFAULT)
 
     def test_edited_base_value_is_used(self) -> None:
         row = get_maneuver_effect(ManeuverEffectKey.SUCCOR_PARTIAL_PROTECTION)
@@ -212,7 +201,7 @@ class SuccorInAFight(_FightRound):
 
         self.shelter_and_resolve()
 
-        self.assertEqual(self.hobb_health(), 100 - (HAZARD - 10))
+        self.assertEqual(self.hobb_health(), 100 - LANDS_AT_A_QUARTER)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_succor_content gates on #2698
@@ -224,7 +213,7 @@ class SuccorFromADistinctionInAFight(_FightRound):
 
         self.shelter_and_resolve()
 
-        self.assertEqual(self.hobb_health(), 100 - (HAZARD - STOPPED_WITH_TEN_MORE))
+        self.assertEqual(self.hobb_health(), 100 - LANDS_WITH_TEN_MORE)
 
 
 class _SceneRound(_SuccorField):
@@ -250,14 +239,14 @@ class SuccorInASceneRound(_SceneRound):
     def test_unmodified_partial_halves_the_hazard_in_a_scene_round(self) -> None:
         self.shelter_and_resolve()
 
-        self.assertEqual(self.hobb_health(), 100 - (HAZARD - STOPPED_BY_DEFAULT))
+        self.assertEqual(self.hobb_health(), 100 - LANDS_BY_DEFAULT)
 
     def test_partial_protection_modifier_in_a_scene_round(self) -> None:
         self.give_partial_protection_bonus(self.mara, 10)
 
         self.shelter_and_resolve()
 
-        self.assertEqual(self.hobb_health(), 100 - (HAZARD - STOPPED_WITH_TEN_MORE))
+        self.assertEqual(self.hobb_health(), 100 - LANDS_WITH_TEN_MORE)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # ensure_succor_content gates on #2698
@@ -269,4 +258,4 @@ class SuccorFromADistinctionInASceneRound(_SceneRound):
 
         self.shelter_and_resolve()
 
-        self.assertEqual(self.hobb_health(), 100 - (HAZARD - STOPPED_WITH_TEN_MORE))
+        self.assertEqual(self.hobb_health(), 100 - LANDS_WITH_TEN_MORE)

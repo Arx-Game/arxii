@@ -15,7 +15,6 @@ from actions.constants import ActionBackend
 from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from web.api.mixins import ActingPersonaMixin
-from world.action_points.models import ActionPointConfig
 from world.skills.filters import SkillFilter, SpecializationFilter
 from world.skills.mentoring import answerable_allocation_ids, mentoring_for_account
 from world.skills.models import (
@@ -38,7 +37,10 @@ from world.skills.serializers.training import (
     MentoringListSerializer,
     TrainingAllocationSerializer,
 )
-from world.skills.services import training_teaching_context
+from world.skills.services import (
+    remaining_weekly_training_ap,
+    training_teaching_context,
+)
 
 _NO_PUPPET_MESSAGE = "You must be playing a character to manage training."
 
@@ -223,8 +225,7 @@ class TrainingAllocationViewSet(ActingPersonaMixin, viewsets.ViewSet):
                 ),
             )
         )
-        total = sum(allocation.ap_amount for allocation in allocations)
-        remaining = max(0, ActionPointConfig.get_weekly_regen() - total)
+        remaining = remaining_weekly_training_ap(puppet.pk)
         serializer = TrainingAllocationSerializer(
             allocations,
             many=True,

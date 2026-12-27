@@ -148,7 +148,7 @@ function ClashContributionStory({
   return (
     <div
       data-testid="clash-contribution-story"
-      className="flex flex-wrap items-baseline gap-1 font-mono text-xs"
+      className="flex flex-wrap items-baseline gap-1 text-xs"
     >
       {strainCommitted != null && (
         <>

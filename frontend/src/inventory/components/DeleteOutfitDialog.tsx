@@ -61,9 +61,8 @@ export function DeleteOutfitDialog({ open, onOpenChange, outfit }: DeleteOutfitD
         <AlertDialogHeader>
           <AlertDialogTitle>Delete this outfit?</AlertDialogTitle>
           <AlertDialogDescription>
-            Delete the outfit &ldquo;
-            <span className="font-medium text-foreground">{outfit.name}</span>&rdquo;? The items
-            themselves won&apos;t be affected: just the saved arrangement.
+            <span className="font-medium text-foreground">{outfit.name}</span> is deleted. The items
+            are kept.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

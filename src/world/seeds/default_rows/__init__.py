@@ -1,5 +1,5 @@
 """The default rows the code reads, created for staff with one press (#5607, #5609, #5640,
-#5660, #5662, #5669).
+#5660, #5662, #5669, #5961, #5965, #5967).
 
 Each row listed here has a name, a key or a tier the code finds it by, or settings the
 authoring guide gives in full. Before #5607 staff typed them into admin by hand.
@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 from world.seeds.default_rows.condition_rows import condition_rows
 from world.seeds.default_rows.corrections import corrections
 from world.seeds.default_rows.facts import Facts, read_facts
+from world.seeds.default_rows.fighting_style_rows import fighting_style_rows
 from world.seeds.default_rows.first_rows import feeling_links, first_rows
 from world.seeds.default_rows.magic_rows import magic_rows
 from world.seeds.default_rows.named_rows import modifier_categories, named_rows
@@ -50,8 +51,10 @@ from world.seeds.default_rows.reader import (
 )
 from world.seeds.default_rows.setting_rows import setting_rows
 from world.seeds.default_rows.specs import DefaultSpec
+from world.seeds.default_rows.starter_technique_rows import starter_technique_rows
 from world.seeds.default_rows.style_rows import style_rows
 from world.seeds.default_rows.system_rows import system_rows
+from world.seeds.default_rows.vow_bonus_rows import vow_bonus_rows
 from world.seeds.default_rows.vow_rows import vow_rows
 from world.seeds.default_rows.writer import DefaultRowsCreated, press
 
@@ -83,7 +86,10 @@ def _specs(facts: Facts) -> tuple[DefaultSpec, ...]:
         *people_rows(facts),
         *system_rows(),
         *vow_rows(),
+        *vow_bonus_rows(),
         *style_rows(),
+        *fighting_style_rows(facts),
+        *starter_technique_rows(facts),
         *setting_rows(),
         *feeling_links(),
         *corrections(facts),

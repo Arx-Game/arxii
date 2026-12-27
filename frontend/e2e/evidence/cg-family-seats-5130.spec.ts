@@ -103,7 +103,7 @@ test.describe('character creation: an established family is joined through a sea
     await page.getByText('Katta', { exact: true }).click();
     const kathryn = page.getByRole('button', { name: /^Kathryn/ });
     await expect(kathryn).toBeVisible();
-    await expect(page.getByText('Your place in the family')).toBeVisible();
+    await expect(page.getByText('Place in the family')).toBeVisible();
 
     // What each seat is to the head of the house.
     await expect(kathryn).toContainText('Child of Alarysa');
@@ -119,7 +119,7 @@ test.describe('character creation: an established family is joined through a sea
     await expect(page.getByText(/pre-authored/i)).toHaveCount(0);
     // No way in without a seat, and no parents to name.
     await expect(page.getByText(/no specific position/i)).toHaveCount(0);
-    await expect(page.getByText(/your parents/i)).toHaveCount(0);
+    await expect(page.getByText('Parents', { exact: true })).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: /A cousin of the line \(3 left\)/ })
     ).toBeVisible();

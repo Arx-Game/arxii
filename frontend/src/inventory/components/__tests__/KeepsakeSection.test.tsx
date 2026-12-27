@@ -8,7 +8,6 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KeepsakeState } from '../../api';
-import type { ItemInstance } from '../../types';
 
 const declareMutate = vi.fn();
 const releaseMutate = vi.fn();
@@ -25,8 +24,9 @@ vi.mock('@/roster/usePersonaSearch', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { KeepsakeSection } from '../KeepsakeSection';
+import { makeItemInstance } from '@/test/utils/itemFixtures';
 
-const ITEM = { id: 7, display_name: 'frayed climbing rope' } as ItemInstance;
+const ITEM = makeItemInstance({ id: 7, display_name: 'frayed climbing rope' });
 
 function baseState(overrides: Partial<KeepsakeState> = {}): KeepsakeState {
   return {
@@ -77,13 +77,13 @@ describe('KeepsakeSection', () => {
     expect(within(form).getByText('It stands for')).toBeInTheDocument();
     expect(within(form).getByTestId('keepsake-chips')).toHaveTextContent('carried 2 months');
     expect(form).toHaveTextContent(
-      'Keepsakes: 2 of 5 used. A keepsake counts 14 days after you declare it. Its points come from the subject you choose. Nobody scores the words.'
+      'Keepsakes: 2 of 5 used. A keepsake counts 14 days after you declare it. Its points come from the subject you choose.'
     );
     const save = within(form).getByRole('button', { name: 'Save keepsake' });
     expect(save).toBeDisabled();
 
     await userEvent.selectOptions(within(form).getByLabelText('Which deed'), '3');
-    await userEvent.type(within(form).getByLabelText(/In your words/), 'Her own words.');
+    await userEvent.type(within(form).getByLabelText(/Meaning/), 'Her own words.');
     await userEvent.click(within(form).getByLabelText('Show on examine'));
     expect(save).toBeEnabled();
     await userEvent.click(save);
@@ -107,7 +107,7 @@ describe('KeepsakeSection', () => {
 
     await userEvent.click(within(form).getByLabelText('a place'));
     await userEvent.type(within(form).getByLabelText('The place'), 'the harbor');
-    await userEvent.type(within(form).getByLabelText(/In your words/), 'Her own words.');
+    await userEvent.type(within(form).getByLabelText(/Meaning/), 'Her own words.');
     await userEvent.click(within(form).getByRole('button', { name: 'Save keepsake' }));
     expect(declareMutate.mock.calls[0][0]).toMatchObject({
       subjectKind: 'place',
@@ -156,7 +156,7 @@ describe('KeepsakeSection', () => {
     const current = screen.getByTestId('keepsake-current');
     expect(current).toHaveTextContent('Kept as a keepsake of the deed Cliff rescue.');
     expect(current).toHaveTextContent('Her own words.');
-    expect(current).toHaveTextContent('Your words are private');
+    expect(current).not.toHaveTextContent('Shown on examine');
     await userEvent.click(screen.getByTestId('keepsake-release'));
     expect(releaseMutate).toHaveBeenCalledWith(7, expect.anything());
   });

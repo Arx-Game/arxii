@@ -8,6 +8,7 @@ from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
 from evennia_extensions.models import PlayerData
+from web.api.test_helpers import ApiClientMixin
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.secrets.constants import SecretLevel, SecretProvenance
 from world.secrets.factories import SecretCategoryFactory, SecretFactory
@@ -16,7 +17,7 @@ from world.secrets.services import grant_secret_knowledge
 URL = "/api/secrets/known/"
 
 
-class SecretTabAPITests(APITestCase):
+class SecretTabAPITests(ApiClientMixin, APITestCase):
     def _add_character(self, account):
         player_data, _ = PlayerData.objects.get_or_create(account=account)
         entry = RosterEntryFactory()
@@ -36,8 +37,7 @@ class SecretTabAPITests(APITestCase):
     def _results(self, viewer=None, **params):
         # IC knowledge scopes to the acting character; default it to the test's knower.
         viewer = viewer or self.knower
-        header = {"HTTP_X_CHARACTER_ID": str(viewer.character_sheet_id)}
-        return self.client.get(URL, params, **header).data["results"]
+        return self.api_as(viewer.character_sheet.character).get(URL, params).data["results"]
 
     def test_known_secret_appears_on_the_subject_tab(self) -> None:
         secret = SecretFactory(

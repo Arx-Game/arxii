@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import timedelta
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import override_settings
 from django.utils import timezone
@@ -144,15 +144,18 @@ ROOM_GOT_PAST_PARTLY = "{name} gets past {holder} into {place}, but not cleanly.
 ROOM_STOPPED = "{holder} stops {name} in {place}."
 LISTED_HELD = "; held by {name}"
 STUMBLE = 5  # the partial pass's authored strike, below the interpose threshold (10)
+#: What the stumble takes from Kit: any amount below 12.5 reads as damage level 1, and level 1
+#: against a level 1 character's toughness (0.5) loses 32.5 percent, so 5 x 0.675 is 3.4.
+STUMBLE_LANDS = 3
 CHALLENGE_PERFORM_CHECK = "world.mechanics.challenge_resolution.perform_check"
 
 
-def _full_strength(*args: object, **kwargs: object) -> MagicMock:
+def _full_strength(*args: object, **kwargs: object) -> CheckResult:
     """A defence roll at success level 0, which takes the blow at full strength."""
     return make_check_result(0)
 
 
-def _clean_hit(*args: object, **kwargs: object) -> MagicMock:
+def _clean_hit(*args: object, **kwargs: object) -> CheckResult:
     """An offence roll at success level 2, which lands a PC's strike."""
     return make_check_result(2)
 
@@ -581,17 +584,7 @@ class AnAcrobatGetsPast(_TheCauseway):
 
     def roll(self, outcome):
         def forced(_character, check_type, *_args: object, **_kwargs: object) -> CheckResult:
-            return CheckResult(
-                check_type=check_type,
-                outcome=outcome,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
-            )
+            return make_check_result(outcome.success_level, outcome=outcome, check_type=check_type)
 
         return patch(CHALLENGE_PERFORM_CHECK, side_effect=forced)
 
@@ -680,7 +673,7 @@ class AnAcrobatGetsPast(_TheCauseway):
         self.assertEqual(result.detail.message, GOT_PAST_PARTLY.format(name="Bandit"))
         self.assertEqual(position_of(kit), self.yard)
         self.assertEqual(self.participant(kit).hops_used, 1)
-        self.assertEqual(self.health(kit), FULL_HEALTH - STUMBLE)
+        self.assertEqual(self.health(kit), FULL_HEALTH - STUMBLE_LANDS)
 
     def test_acrobat_is_stopped(self) -> None:
         self.designate()

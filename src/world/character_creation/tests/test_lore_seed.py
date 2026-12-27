@@ -133,7 +133,6 @@ class TestLoreOnboardingSeed(TestCase):
             "glimpse_rail_held",
             "offers_optional_chip",
             "glimpse_story_label",
-            "glimpse_story_hint",
             "glimpse_axis_trigger_chip",
             "glimpse_axis_choosing_chip",
             "glimpse_axis_reflection_chip",

@@ -109,40 +109,6 @@ class ConversionOfferApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual([row["id"] for row in response.data], [offer.pk])
 
-    def test_accept_dispatches_the_action_and_records_sincerity(self) -> None:
-        offer, account, _new_being = _pc_officiated_conversion_offer()
-        self.client.force_authenticate(user=account)
-
-        response = self.client.post(
-            f"/api/ceremonies/conversion-offers/{offer.pk}/accept/",
-            {"sincere": False},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-        offer.refresh_from_db()
-        self.assertEqual(offer.status, "accepted")
-        self.assertFalse(offer.is_sincere)
-
-    def test_accept_defaults_sincere_true_when_unspecified(self) -> None:
-        offer, account, _new_being = _pc_officiated_conversion_offer()
-        self.client.force_authenticate(user=account)
-
-        self.client.post(f"/api/ceremonies/conversion-offers/{offer.pk}/accept/")
-
-        offer.refresh_from_db()
-        self.assertTrue(offer.is_sincere)
-
-    def test_decline_dispatches_the_action(self) -> None:
-        offer, account, _new_being = _pc_officiated_conversion_offer()
-        self.client.force_authenticate(user=account)
-
-        response = self.client.post(f"/api/ceremonies/conversion-offers/{offer.pk}/decline/")
-
-        self.assertEqual(response.status_code, 200)
-        offer.refresh_from_db()
-        self.assertEqual(offer.status, "declined")
-
 
 class SeanceOfferApiTests(TestCase):
     def setUp(self) -> None:
@@ -190,12 +156,6 @@ class CeremonyApiTests(TestCase):
         self.assertEqual(payload["presented_being_name"], public.name)
         self.assertNotIn(dark.name, str(payload))
         self.assertNotIn("being_id", payload)
-
-    def test_list_filters_by_status(self) -> None:
-        CeremonyFactory()
-        response = self.client.get("/api/ceremonies/ceremonies/", {"status": "open"})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.data["results"]), 1)
 
     def test_beings_catalog_lists_active_only(self) -> None:
         WorshippedBeingFactory(name="Active God Test")

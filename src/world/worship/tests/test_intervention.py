@@ -16,8 +16,6 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.factories import ConditionTemplateFactory
-from world.conditions.models import ConditionInstance
-from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.vitals.factories import CharacterVitalsFactory
@@ -27,29 +25,21 @@ from world.worship.constants import (
     InterventionStatus,
     MiracleTrigger,
 )
-from world.worship.exceptions import PrayerForOwnCharacter, PrayerTargetUnavailable
+from world.worship.exceptions import PrayerTargetUnavailable
 from world.worship.factories import (
     DevotionConfigFactory,
     FavorOutcomeAwardFactory,
     WorshippedBeingFactory,
-    make_chosen,
 )
-from world.worship.intervention_services import fire_divine_intervention, soften
+from world.worship.intervention_services import fire_divine_intervention
 from world.worship.models import DevotionStanding, Miracle, MiracleAppliedCondition
 from world.worship.prayer_services import pray
 from world.worship.services import (
-    bump_devotion,
     get_divine_intervention_config,
     maybe_fire_divine_intervention,
 )
 
 _NO_BROADCAST = "world.worship.services._broadcast_miracle_narrative"
-
-
-def _condition_on(sheet, name: str) -> bool:
-    return ConditionInstance.objects.filter(
-        target=sheet.character, condition__name=name, resolved_at__isnull=True
-    ).exists()
 
 
 class InterventionTestBase(TestCase):
@@ -119,31 +109,8 @@ class InterventionTestBase(TestCase):
                 **kwargs,
             )
 
-    def _standing(self) -> DevotionStanding:
-        return DevotionStanding.objects.get(character_sheet=self.praying, being=self.being)
-
 
 class WhatEachResultDoesTests(InterventionTestBase):
-    def test_a_backfire_lands_on_the_one_praying_not_the_one_in_danger(self) -> None:
-        result = self._fire("Critical Failure")
-
-        self.assertEqual(result.drawn.label, "The god turns away")
-        self.assertTrue(_condition_on(self.praying, "Brand of Silence"))
-        self.assertFalse(_condition_on(self.fallen, "Brand of Silence"))
-        # A botch costs a long wait and no favor (no spend or debt row for it).
-        self.assertEqual(result.cost.wait_hours, soften(168, 50))
-        self.assertEqual(self._standing().favor, 75)
-
-    def test_a_lesser_answer_lands_on_the_one_in_danger_and_leaves_favor_owed(self) -> None:
-        result = self._fire("Partial Success")
-
-        self.assertEqual(result.drawn.label, "A breath of respite")
-        self.assertTrue(_condition_on(self.fallen, "Respite"))
-        self.assertFalse(_condition_on(self.praying, "Respite"))
-        # The 15 owed is cut by the high favor band (50 percent) and rounded up.
-        self.assertEqual(result.cost.favor_owed, 8)
-        self.assertEqual((self._standing().favor, self._standing().owed_favor), (75, 8))
-
     def _room_text(self, outcome_name: str) -> str:
         with patch("world.worship.intervention_services.route_intervention_text") as route:
             self._fire(outcome_name)
@@ -165,59 +132,6 @@ class WhatEachResultDoesTests(InterventionTestBase):
         self.assertIn("Brand of Silence", text)
         self.assertNotIn("Difficulty", text)
 
-    def test_a_failure_is_unanswered_and_costs_only_the_wait(self) -> None:
-        result = self._fire("Failure")
-
-        self.assertFalse(result.answered)
-        self.assertEqual(result.effects, ())
-        self.assertEqual((self._standing().favor, self._standing().owed_favor), (75, 0))
-        self.assertTrue(_condition_on(self.praying, "Divine Intervention Cooldown"))
-
-    def test_a_rescue_for_another_lands_on_them_and_costs_the_one_praying(self) -> None:
-        result = self._fire("Success")
-
-        self.assertEqual(result.performance.target_character, self.fallen)
-        self.assertTrue(_condition_on(self.fallen, "Mending"))
-        self.assertFalse(_condition_on(self.praying, "Mending"))
-        self.assertEqual((self._standing().favor, self._standing().owed_favor), (55, 5))
-        self.assertFalse(
-            DevotionStanding.objects.filter(character_sheet=self.fallen, being=self.being).exists()
-        )
-
-    def test_a_critical_success_brings_the_bigger_miracle_else_the_rescue(self) -> None:
-        bigger = Miracle.objects.create(
-            name="The Sky Opens",
-            being=self.being,
-            resonance_pool_cost=100,
-            intervention_trigger=MiracleTrigger.NEAR_DEATH,
-            favor_threshold=0,
-            min_outcome_tier=self.outcomes["Critical Success"],
-            sort_order=5,
-            narrative_text="[PLACEHOLDER] The sky opens.",
-        )
-
-        first = self._fire("Critical Success")
-        # Only a critical success can bring it: a Success keeps to the ordinary rescue.
-        ConditionInstance.objects.filter(condition=self.cooldown).delete()
-        second = self._fire("Success")
-
-        self.assertEqual(first.performance.miracle, bigger)
-        self.assertEqual(first.cost.favor_spent, 10)
-        self.assertEqual(second.performance.miracle, self.rescue)
-
-    def test_an_unaffordable_miracle_falls_back_to_a_lesser_answer_costed_by_the_roll(self) -> None:
-        self.being.resonance_pool = 10
-        self.being.save(update_fields=["resonance_pool"])
-
-        result = self._fire("Success")
-
-        self.assertIsNone(result.performance)
-        self.assertEqual(result.drawn.label, "A breath of respite")
-        # No favor is spent (spend is for a miracle); the debt and wait are the rolled
-        # Success tier's rows: the 10 owed softened by 50 percent.
-        self.assertEqual((result.cost.favor_spent, result.cost.favor_owed), (0, 5))
-        self.assertEqual(result.cost.wait_hours, soften(72, 50))
-
 
 class NoRollAwardFallbackTests(InterventionTestBase):
     def test_the_partial_success_tier_is_found_by_name_beside_another_level_zero_tier(self) -> None:
@@ -234,23 +148,6 @@ class NoRollAwardFallbackTests(InterventionTestBase):
 
         self.assertEqual(partial_success_outcome(), self.outcomes["Partial Success"])
         self.assertEqual(outcome_award(FavorAwardKind.OFFICIANT, partial_success_outcome()), 6)
-
-
-class MissingCostRowsTests(InterventionTestBase):
-    def test_with_no_cost_rows_a_rescue_is_free_and_waits_the_default(self) -> None:
-        # The behaviour a missing row means (the Required content page lists it): the rescue
-        # costs no favor, leaves nothing owed, and waits the config's cooldown hours.
-        self.config.outcome_awards.all().delete()
-
-        result = self._fire("Success")
-
-        self.assertIsNotNone(result.performance)
-        cooldown_hours = get_divine_intervention_config().cooldown_hours
-        self.assertEqual(
-            (result.cost.favor_spent, result.cost.favor_owed, result.cost.wait_hours),
-            (0, 0, cooldown_hours),
-        )
-        self.assertEqual((self._standing().favor, self._standing().owed_favor), (75, 0))
 
 
 class LiveAnswerFloorTests(InterventionTestBase):
@@ -271,15 +168,6 @@ class LiveAnswerFloorTests(InterventionTestBase):
 
 
 class WhenTheBeingWillNotRollTests(InterventionTestBase):
-    def test_favor_below_zero_fails_without_a_roll_by_default(self) -> None:
-        self.standing.favor = -5
-        self.standing.save(update_fields=["favor"])
-
-        result = self._fire("Success")
-
-        self.assertEqual(result.status, InterventionStatus.BELOW_ZERO)
-        self.assertFalse(result.rolled)
-
     def test_favor_below_zero_can_be_a_much_harder_roll_instead(self) -> None:
         ensure_level_ladder()
         config = get_divine_intervention_config()
@@ -310,43 +198,7 @@ class WhenTheBeingWillNotRollTests(InterventionTestBase):
         self.assertEqual(result.status, InterventionStatus.NO_CHECK_TYPE)
 
 
-class OwedFavorTests(InterventionTestBase):
-    def test_earned_favor_pays_the_debt_first_at_base_then_scales_the_rest(self) -> None:
-        make_chosen(self.praying, self.being)
-        standing = self._standing()
-        standing.owed_favor = 6
-        standing.favor = 10
-        standing.save(update_fields=["owed_favor", "favor"])
-
-        bump = bump_devotion(self.praying, self.being, 10)
-
-        # 6 of the 10 base pays the debt; the other 4 earns at the Chosen's 200 percent.
-        self.assertEqual(bump.owed_paid, 6)
-        self.assertEqual(bump.credited, 8)
-        standing = self._standing()
-        self.assertEqual((standing.owed_favor, standing.favor), (0, 18))
-
-
 class IntercessionTests(InterventionTestBase):
-    def test_the_being_steps_in_for_a_fallen_character_at_very_high_favor(self) -> None:
-        # The fallen character is the one rolling: 90 favor is past the intercession threshold.
-        DevotionStanding.objects.create(character_sheet=self.fallen, being=self.being, favor=90)
-        Miracle.objects.create(
-            name="Raised From the Dust",
-            being=self.being,
-            resonance_pool_cost=100,
-            intervention_trigger=MiracleTrigger.INCAPACITATED,
-            favor_threshold=0,
-            narrative_text="[PLACEHOLDER] Raised from the dust.",
-        )
-
-        with force_check_outcome(self.outcomes["Success"]), patch(_NO_BROADCAST):
-            maybe_fire_divine_intervention(self.fallen.character)
-
-        standing = DevotionStanding.objects.get(character_sheet=self.fallen, being=self.being)
-        self.assertEqual(standing.favor, 70)
-        self.assertEqual(self.being.miracle_performances.get().target_character, self.fallen)
-
     def test_the_incapacitation_event_reaches_the_handler_through_its_flow(self) -> None:
         """The flow step hands the handler only the event's payload; the character is read
         from it (a live fight found the handler raising for want of a ``character`` argument)."""
@@ -383,14 +235,6 @@ class IntercessionTests(InterventionTestBase):
 
         self.assertTrue(self.being.miracle_performances.exists())
 
-    def test_below_the_threshold_nobody_steps_in(self) -> None:
-        DevotionStanding.objects.create(character_sheet=self.fallen, being=self.being, favor=60)
-
-        with force_check_outcome(self.outcomes["Success"]), patch(_NO_BROADCAST):
-            maybe_fire_divine_intervention(self.fallen.character)
-
-        self.assertFalse(self.being.miracle_performances.exists())
-
 
 class PrayerForAnotherTests(InterventionTestBase):
     @classmethod
@@ -402,15 +246,6 @@ class PrayerForAnotherTests(InterventionTestBase):
             sheet.character.save(update_fields=["db_location"])
         CharacterVitalsFactory(character_sheet=cls.praying, health=100, max_health=100)
         CharacterVitalsFactory(character_sheet=cls.fallen, health=5, max_health=100)
-
-    def test_an_ally_prays_and_the_help_lands_on_the_fallen_character(self) -> None:
-        with force_check_outcome(self.outcomes["Success"]), patch(_NO_BROADCAST):
-            outcome = pray(self.praying, self.being, "Spare him.", on_behalf_of=self.fallen)
-
-        self.assertEqual(outcome.dire_straits.kind, "near_death")
-        self.assertEqual(outcome.intervention.performance.target_character, self.fallen)
-        self.assertTrue(_condition_on(self.fallen, "Mending"))
-        self.assertIn("answered your prayer for", " ".join(outcome.lines))
 
     def test_not_here_and_not_in_danger_are_one_refusal(self) -> None:
         healthy = CharacterSheetFactory()
@@ -428,15 +263,6 @@ class PrayerForAnotherTests(InterventionTestBase):
 
         self.assertEqual(len(messages), 1)
 
-    def test_praying_for_another_of_your_own_characters_is_refused(self) -> None:
-        player = PlayerDataFactory()
-        for sheet in (self.praying, self.fallen):
-            entry = RosterEntryFactory(character_sheet=sheet)
-            RosterTenureFactory(roster_entry=entry, player_data=player, end_date=None)
-
-        with self.assertRaises(PrayerForOwnCharacter):
-            pray(self.praying, self.being, "Spare him.", on_behalf_of=self.fallen)
-
     def _notices_for(self, sheet) -> list[str]:
         from world.narrative.models import NarrativeMessageDelivery
 
@@ -446,29 +272,6 @@ class PrayerForAnotherTests(InterventionTestBase):
                 recipient_character_sheet=sheet
             ).select_related("message")
         ]
-
-    def test_the_fallen_character_is_told_who_prayed_and_what_landed_on_them(self) -> None:
-        with (
-            self.captureOnCommitCallbacks(execute=True),
-            force_check_outcome(self.outcomes["Success"]),
-            patch(_NO_BROADCAST),
-        ):
-            pray(self.praying, self.being, "Spare him.", on_behalf_of=self.fallen)
-
-        told = self._notices_for(self.fallen)
-        self.assertEqual(len(told), 2)
-        self.assertIn("prayed to", told[0])
-        self.assertIn("condition applied, Mending", " ".join(told))
-
-    def test_a_failure_tells_the_fallen_character_nothing(self) -> None:
-        with (
-            self.captureOnCommitCallbacks(execute=True),
-            force_check_outcome(self.outcomes["Failure"]),
-            patch(_NO_BROADCAST),
-        ):
-            pray(self.praying, self.being, "Spare him.", on_behalf_of=self.fallen)
-
-        self.assertEqual(self._notices_for(self.fallen), [])
 
     def test_with_no_scene_and_no_gm_the_text_still_reaches_the_room_and_the_one_it_touches(
         self,

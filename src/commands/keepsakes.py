@@ -12,17 +12,18 @@ from commands.syntax.forms import Form
 
 
 class CmdKeepsake(ArxCommand):
-    """Keep an item you hold as a keepsake: it stands for something in your life.
+    """Keep an item you hold as a keepsake of something in your life.
 
-    `keepsake` lists your keepsakes. `keepsake release <item>` stops keeping one.
+    'keepsake' by itself lists your keepsakes. 'keepsake release <item>' stops keeping one.
 
-    `kind=` is one of: tie, deed, being, organization, person, place. `subject=` is the
-    other character a tie is with, the deed's title, the being, organization or person, or
-    the place's name. `text=` is one to three sentences, in your own voice; the game
-    never scores them, only what the keepsake stands for. /show lets examine show your
-    words; /treasured also marks the item treasured, so staff ask you before it is put at
-    stake. A keepsake counts after a short wait from the day you keep it, and you can keep
-    only a few at a time.
+    'kind=' is tie, deed, being, organization, person or place. 'subject=' names who or what it
+    is about: the character you have a tie with, the deed's title, the being, organization or
+    person, or the place. 'text=' is one to three sentences in your own words. The game never
+    scores the words, only what the keepsake stands for.
+
+    The '/show' switch lets 'examine' show your words. The '/treasured' switch also marks the
+    item as treasured, so staff ask you before it is put at stake. A keepsake starts to count a
+    short while after you keep it, and you can keep only a few at a time.
     """
 
     key = "keepsake"

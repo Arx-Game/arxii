@@ -3,7 +3,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
+  NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import type { Thread } from '../hooks/useThreading';
 
@@ -43,12 +43,9 @@ export function ThreadFilterModal({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <DialogContent>
+      <DialogContent {...NO_DESCRIPTION}>
         <DialogHeader>
           <DialogTitle>Filter: {thread.label}</DialogTitle>
-          <DialogDescription>
-            Show or hide individual participants in this thread.
-          </DialogDescription>
         </DialogHeader>
 
         <div className="flex gap-2">

@@ -33,7 +33,7 @@ class CmdSendAway(ArxCommand):
 
 
 class CmdRetain(ArxCommand):
-    """Take a won-over NPC into service as a charm-acquired asset."""
+    """Take an NPC you have won over into your service."""
 
     key = "sway retain"
     locks = "cmd:all()"

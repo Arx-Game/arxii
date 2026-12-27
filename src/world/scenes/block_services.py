@@ -15,7 +15,7 @@ job remain follow-up slices.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -456,6 +456,146 @@ def social_control_excluded_target_ids(
         )
     )
     return excluded
+
+
+def closed_request_targets(
+    *,
+    sender_sheet: CharacterSheet,
+    target_sheets: Iterable[CharacterSheet],
+    flag: bool = False,
+    scene: Any = None,
+    unless: Callable[[CharacterSheet], bool] | None = None,
+) -> list[CharacterSheet]:
+    """The targets a block or an IC mute closes a request from ``sender_sheet`` to (#5846).
+
+    Read from the faces the characters wear, never a face the caller names, so the answer
+    cannot say who is under a mask. The requests that are not social actions ask it: trades,
+    treatment, anima rituals and casts. An invitation is kept under the face it names, so it
+    asks ``closed_request_faces`` about that face. Social actions ask through
+    ``social_actions_closed_to_sender``. The closed sheets come back in the order given, and
+    one block and mute read serves all of them. The caller words the refusal with
+    ``NOT_RECEPTIVE_REFUSAL`` under the name the sender is shown for the first.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    faces = [active_persona_for_sheet(sheet) for sheet in target_sheets]
+    closed = closed_request_faces(
+        sender_sheet=sender_sheet, faces=faces, flag=flag, scene=scene, unless=unless
+    )
+    return [face.character_sheet for face in closed]
+
+
+def closed_request_faces(
+    *,
+    sender_sheet: CharacterSheet,
+    faces: Iterable[Persona],
+    flag: bool = False,
+    scene: Any = None,
+    unless: Callable[[CharacterSheet], bool] | None = None,
+) -> list[Persona]:
+    """The ``faces`` a block or an IC mute closes a request from ``sender_sheet`` to (#5846).
+
+    An invitation names a face its character may not wear now, and is judged by that face, as
+    ``closed_waiting_ids`` judges it in the invited player's lists. Judged by the worn face,
+    a refusal under the one named would say that the two are one person.
+
+    ``flag`` tells staff of every player asked who has blocked the sender, refused or not: a
+    block on one face lets a request through between two others, and only staff may know
+    (``flag_blocked_contact_attempt``). A request passes it; a menu that only reads which rows
+    to offer does not. ``unless`` exempts a sheet, and is asked only about one that would be
+    closed or flagged.
+    """
+    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+
+    faces = list(faces)
+    if not faces:
+        return []
+    sender = active_persona_for_sheet(sender_sheet)
+    excluded = social_control_excluded_target_ids(initiator_persona=sender, target_personas=faces)
+    blockers = _sheets_that_blocked(sender_sheet, faces) if flag else set()
+    if unless is not None:
+        faces = [
+            face
+            for face in faces
+            if not (
+                (face.pk in excluded or face.character_sheet_id in blockers)
+                and unless(face.character_sheet)
+            )
+        ]
+    for face in faces:
+        if face.character_sheet_id in blockers:
+            flag_blocked_contact_attempt(initiator_persona=sender, target_persona=face, scene=scene)
+    return [face for face in faces if face.pk in excluded]
+
+
+def _sheets_that_blocked(sender_sheet: CharacterSheet, faces: list[Persona]) -> set[int]:
+    """Sheets behind ``faces`` whose player blocked the sender's player, whatever the faces."""
+    sender_player = _sheet_player(sender_sheet)
+    if sender_player is None:
+        return set()
+    from world.roster.selectors import sheets_played_by_players  # noqa: PLC0415
+
+    blockers = _active_blocks().filter(blocked_player=sender_player)
+    return set(
+        sheets_played_by_players(blockers.values_list("owner_id", flat=True))
+        .filter(character_sheet_id__in={face.character_sheet_id for face in faces})
+        .values_list("character_sheet_id", flat=True)
+    )
+
+
+def closed_waiting_ids(rows: Iterable[tuple[int, Persona | None, Persona]]) -> set[int]:
+    """The waiting requests a block or an IC mute keeps out of their target's lists (#5846).
+
+    Each row is ``(id, the sender's face, the face asked)``, as the request stored them; a row
+    whose sender's face is gone has nobody to close it against. The
+    rows stay in the database, and the sender's own lists are not filtered. The same Block and
+    IC mute scope as ``social_control_excluded_target_ids``, read in three queries however
+    many requests and senders there are, since a list has many senders and one reader.
+    """
+    rows = [(pk, sender, target) for pk, sender, target in rows if sender is not None]
+    if not rows:
+        return set()
+
+    from world.roster.models import RosterTenure  # noqa: PLC0415
+
+    player_ids_by_sheet = dict(
+        RosterTenure.objects.filter(
+            roster_entry__character_sheet_id__in={
+                face.character_sheet_id for _pk, *faces in rows for face in faces
+            },
+            end_date__isnull=True,
+        ).values_list("roster_entry__character_sheet_id", "player_data_id")
+    )
+    players = set(player_ids_by_sheet.values())
+    blocks = list(_active_blocks().filter(owner_id__in=players, blocked_player_id__in=players))
+    mutes = list(Mute.objects.filter(owner_id__in=players, mute_ic=True))
+
+    closed: set[int] = set()
+    for pk, sender, target in rows:
+        sender_player = player_ids_by_sheet.get(sender.character_sheet_id)
+        target_player = player_ids_by_sheet.get(target.character_sheet_id)
+        if sender_player is None or target_player is None:
+            continue
+        if any(
+            {block.owner_id, block.blocked_player_id} == {sender_player, target_player}
+            and _block_matches_target(
+                block,
+                target=target,
+                initiator=sender,
+                target_player_id=target_player,
+                initiator_player_id=sender_player,
+            )
+            for block in blocks
+        ) or any(
+            mute.owner_id == target_player
+            and (
+                mute.muted_persona_id == sender.pk
+                or (mute.account_level and mute.muted_player_id == sender_player)
+            )
+            for mute in mutes
+        ):
+            closed.add(pk)
+    return closed
 
 
 def org_join_blocked(*, joining_sheet: CharacterSheet, member_sheets: Any) -> bool:

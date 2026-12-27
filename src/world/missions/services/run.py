@@ -27,7 +27,7 @@ from world.missions.models import (
     MissionNode,
     MissionParticipant,
 )
-from world.missions.services.resolution import enter_node, tell_party_the_ending
+from world.missions.services.resolution import enter_node, lock_run, tell_party_the_ending
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -59,7 +59,7 @@ def begin_run(instance: MissionInstance) -> None:
     tell_party_the_ending(instance)
 
 
-def _template_has_project_lines(template: MissionTemplate) -> bool:
+def template_has_project_lines(template: MissionTemplate) -> bool:
     """True if any route-parented reward template on this template uses sink=PROJECT (#2045).
 
     Candidate-parented PROJECT lines are rejected by clean(), so only route-parented
@@ -122,7 +122,7 @@ def staff_assign_mission(
     Wrapped in ``@transaction.atomic`` so a failure in ``enter_node`` rolls
     back the half-created MissionInstance + MissionParticipant.
     """
-    if project is None and _template_has_project_lines(template):
+    if project is None and template_has_project_lines(template):
         msg = (
             f"Template '{template.name}' has PROJECT reward lines but no project "
             "is bound — refusing to issue an unbound instance (#2045)."
@@ -163,7 +163,7 @@ def gm_assign_mission(
     Wrapped in ``@transaction.atomic`` so a failure in ``enter_node`` rolls
     back the half-created MissionInstance + MissionParticipant.
     """
-    if project is None and beat is not None and _template_has_project_lines(template):
+    if project is None and beat is not None and template_has_project_lines(template):
         msg = (
             f"Template '{template.name}' has PROJECT reward lines but no project "
             "is bound — refusing to issue an unbound instance (#2045)."
@@ -354,6 +354,8 @@ def invite_to_mission(
     from world.missions.models import MissionInvite, MissionParticipant  # noqa: PLC0415
     from world.missions.services.multiplayer import contract_holder  # noqa: PLC0415
     from world.missions.services.renown_emission import run_face  # noqa: PLC0415
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_faces  # noqa: PLC0415
 
     if instance.status != MissionStatus.ACTIVE:
         raise InviteError(_ERR_NOT_ACTIVE)
@@ -371,6 +373,10 @@ def invite_to_mission(
         raise InviteError(_ERR_ALREADY_PARTICIPANT)
     if MissionInvite.objects.filter(instance=instance, target_persona=invitee_persona).exists():
         raise InviteError(_ERR_ALREADY_INVITED)
+    if closed_request_faces(
+        sender_sheet=holder_persona.character_sheet, faces=[invitee_persona], flag=True
+    ):
+        raise InviteError(NOT_RECEPTIVE_REFUSAL.format(target=invitee_persona.name))
     return MissionInvite.objects.create(
         instance=instance,
         target_persona=invitee_persona,
@@ -378,6 +384,7 @@ def invite_to_mission(
     )
 
 
+@transaction.atomic
 def respond_to_mission_invite(
     invite: MissionInvite,
     decision: MissionInvite.Response,
@@ -394,9 +401,11 @@ def respond_to_mission_invite(
     from world.missions.constants import MissionStatus  # noqa: PLC0415
     from world.missions.models import MissionInvite, MissionParticipant  # noqa: PLC0415
 
+    # The same answer sent twice at once: the second waits here, and then finds the first.
+    status, _node_id, _is_paused = lock_run(invite.instance)
     if invite.response != MissionInvite.Response.PENDING:
         raise InviteError(_ERR_ALREADY_RESPONDED)
-    if invite.instance.status != MissionStatus.ACTIVE:
+    if status != MissionStatus.ACTIVE:
         raise InviteError(_ERR_RUN_NOT_ACTIVE)
     accepted = decision == MissionInvite.Response.ACCEPTED
     invitee_character = invite.target_persona.character_sheet.character

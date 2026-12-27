@@ -61,10 +61,10 @@ if TYPE_CHECKING:
     from world.scenes.models import Interaction
     from world.worship.types import InvocationRequest
 
-_SELF_CHECK_HINT = "No such check -- try `check find <term>`."
-_CALL_CHECK_HINT = "No such check -- try `check find <term>`."
+_SELF_CHECK_HINT = "No such check. Try `check find <term>`."
+_CALL_CHECK_HINT = "No such check. Try `check find <term>`."
 MSG_NO_SHEET = "You have no character sheet."
-MSG_NO_PENDING_CALL = "No pending check call found for you."
+MSG_NO_PENDING_CALL = "No check is waiting for your answer."
 
 
 def _resolve_target_sheets(raw_targets: Any) -> list[CharacterSheet]:
@@ -234,8 +234,8 @@ def _tell_check_targets(
         sessions = non_web_sessions(sheet.character)
         if sessions:
             sheet.character.msg(
-                f"{narrations[sheet.pk]} check answer {call.pk} to roll, "
-                f"check decline {call.pk} to refuse.",
+                f"{narrations[sheet.pk]} Type 'check answer {call.pk}' to roll or "
+                f"'check decline {call.pk}' to refuse.",
                 session=sessions,
             )
 
@@ -704,7 +704,7 @@ class ProposeCheckAction(Action):
 
         account = actor.active_account if isinstance(actor, Character) else None
         if account is None:
-            return ActionResult(success=False, message="No controlling account found.")
+            return ActionResult(success=False, message="No player is playing this character.")
 
         persona = active_persona_for_sheet(actor_sheet)
         scene = get_active_scene(actor.location)

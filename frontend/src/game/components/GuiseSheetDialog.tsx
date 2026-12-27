@@ -22,6 +22,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  NO_DESCRIPTION,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -128,21 +129,19 @@ export function GuiseSheetDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+      <DialogContent
+        {...(persona && !alternateSelf ? {} : NO_DESCRIPTION)}
+        className="max-h-[90vh] max-w-lg overflow-y-auto"
+      >
         <DialogHeader>
           <DialogTitle>{guiseTitle}</DialogTitle>
           {persona && !alternateSelf && (
-            <DialogDescription>
-              The bio this cover identity presents to the world. A guise with no story outs itself;
-              give it one.
-            </DialogDescription>
+            <DialogDescription>An empty bio can expose a guise.</DialogDescription>
           )}
         </DialogHeader>
         <div className="space-y-3">
           <section className="space-y-2 border-b pb-3" aria-label="How this face looks">
-            <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-              How this face looks
-            </h3>
+            <h3 className="section-label">How this face looks</h3>
             <div className="flex flex-wrap items-center gap-3">
               <PersonaAvatar
                 source={{ name: faceName, thumbnailMediaUrl: portraitUrl }}
@@ -215,17 +214,11 @@ export function GuiseSheetDialog({
                   id="guise-concept"
                   value={concept}
                   onChange={(e) => setConcept(e.target.value)}
-                  placeholder="Wandering scholar of little consequence"
                 />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="guise-quote">Quote</Label>
-                <Input
-                  id="guise-quote"
-                  value={quote}
-                  onChange={(e) => setQuote(e.target.value)}
-                  placeholder="A motto this identity lives by"
-                />
+                <Input id="guise-quote" value={quote} onChange={(e) => setQuote(e.target.value)} />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="guise-background">Background</Label>

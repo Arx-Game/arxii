@@ -403,7 +403,7 @@ gets every resonance the character holds from `useCharacterResonances` (#5123).
 The Perks panel on `ThreadDetailPage` (a live thread only): the counters line, the Owned section
 and the Available section. An owned row is titled `display_name` (her own text, else the text she
 wrote for the perk this one upgrades, else staff's). Under it the staff line reads
-`{staff name} · {n} point(s)`, or just `{n} point(s)` when `display_name` equals the staff name;
+the staff name and `{n} point(s)` set apart by space, or just `{n} point(s)` when `display_name` equals the staff name;
 then the staff description, her description (`display_description`, shown only when it differs
 from the staff description), the chips, the inactive reason, and Edit name and look / Refund. The
 chips (`components/PerkChips.tsx`, `PerkTags`) are the resonance and affinity chips, then one chip
@@ -467,7 +467,7 @@ across redraws, and draws one still frame under reduced motion.
 of the colour under it; a touch leaves the card up until the next touch or a scroll. With `descriptions`
 (what staff wrote on each Affinity row, #5293) the card also carries them, and the picture is a button the
 keyboard reaches: focus opens a card that lists every resonance. `AuraColorName.tsx` has the dot, one named
-row and the list; `KindledChip` is the strength word, shared with "Your resonances". `SheetAura` is mounted
+row and the list; `KindledChip` is the strength word, shared with "Resonances". `SheetAura` is mounted
 by `SpellbookTab`, whose Resonances list carries the same dots; `CharacterLookView` mounts the picture and
 the list in the Aura part of a look.
 
@@ -475,7 +475,7 @@ the list in the Aura part of a look.
 
 The resonances a cast may be worked in, one row each, on the scene cast panel (`ActionPanel`, from
 `CastableTechnique.resonance_options`) and the combat cast declaration (`YourTurn`, from the
-descriptor's `cast_resonance_options`). A row shows the resonance's colour and name, "your usual" on
+descriptor's `cast_resonance_options`). A row shows the resonance's colour and name, "usual" on
 the default, the kindled word and its reason, "Stronger here than <the usual one>." on the single option
 the server marked `stronger`, and "Adds corruption." where `adds_corruption` is set. The cast card's warnings
 about a place that tests a cast (`hint` lines, #3771) are written for the usual resonance, so
@@ -494,7 +494,7 @@ server marks `stronger` in the pull preview.
 
 ### `components/KindledResonancesPanel.tsx` (#5124, #5177)
 
-"Your resonances" (demo Screen 1): each resonance she holds with its affinity, the
+"Resonances" (demo Screen 1): each resonance she holds with its affinity, the
 strength word alone ("Blazing", capitalized by `kindledWord` in `magic/kindled.ts`, with the aria-label "Kindled Blazing"; the same chip on the cast resonance picker and the pull's payer list) or "Not kindled" (dimmed), and the reasons in player words; no numbers. Reads
 `useKindledResonances(characterSheetId)` (`GET /api/magic/kindled-resonances/`, refetched every
 30 s and marked stale by `useGameSocket` on a move to another room), whose data is a
@@ -570,7 +570,7 @@ lists the whole catalog, the resonances the character holds first.
 **Local types standing in for generated ones** (swap for `components['schemas'][...]` after
 `just gen-api-types`): `RecordedAct` and `RecordedActSuggestion` in `types.ts`; `ActMark` and
 `PendingPick` in `scenes/types.ts`; `SceneDetail.is_ephemeral`. Claiming is gone (#5327): no claim row,
-no `claiming.ts`, no "N waiting" line on `KindledResonancesPanel` (the "waiting for your anima ritual"
+no `claiming.ts`, no "N waiting" line on `KindledResonancesPanel` (the "waiting for the anima ritual"
 line stays).
 
 ### `components/SineatingRow.tsx` (#5177)
@@ -626,14 +626,14 @@ leader there is no choice to show and nothing is sent.
 ### `components/threads/PayerOptions.tsx`, `PerkInspect.tsx` (#5123)
 
 The pull's "Pay with" choice, for one pulled thread, drawn from `per_thread` in the pull
-preview. `PayerOptions` lists each payer with `cost` Name `· you have` balance and its own
+preview. `PayerOptions` lists each payer with `cost` Name `(balance available)` and its own
 perk rows (label, value, flavor snippet), starting on the thread's leading resonance (or
 the first that can pay when the leader cannot); a payer that cannot afford the cost cannot be picked, and one the thread never took in
 reads "No perks on this thread". The picked (or only) payer shows its `place_hint` (#3771), the server's
 warning about a place that tests its affinity, when it has one. A thread holding one resonance shows "Pays with X" and its
 perks with no radio, unless its own resonance cannot pay: `showsPayerChoice` (`burn.ts`) is
 true for several rows or an unaffordable own resonance, and the picker's tier strip uses the
-same rule. `ThreadMakeup` is the "Level 3 · mostly Fury,
+same rule. `ThreadMakeup` is the "Level 3" and "mostly Fury,
 some Domination" line (just "Level 3" for one resonance). "Inspect perks" opens `PerkInspect`: per perk the amount, how it was
 worked out (authored value x level multiplier), its source ("{Resonance} pull perk for {kind}
 threads, tier N") and "Thread level used" (`level_read`, with a note when the payer is not the
@@ -781,7 +781,7 @@ chips included. `givesCard` is true for Trigger, The Reflection, Tone and Conseq
 ### `components/glimpse/GlimpseEditorDialog.tsx` (#2427 Task 6; answers final #5292)
 
 The Glimpse editor on the character sheet: a `Dialog` hosting `GlimpseFlow`. Opened from
-`SpellbookTab`'s aura card by "Finish your Glimpse" (`isMyCharacter &&
+`SpellbookTab`'s aura card by "Finish the Glimpse" (`isMyCharacter &&
 aura.can_finish_glimpse`) or, in staff edit mode, by "Edit the Glimpse's answers"
 (`staff`). Props: `open`, `onOpenChange`, `characterId`, `aura`, `distinctions`, `pathId`
 (narrows the catalog to the character's path, so The Choosing shows only to a path it
@@ -904,7 +904,7 @@ caller already loaded, `{id, name}[]`), `exclude`, `onPick(facet)`, `canCreate` 
 `label`. Closed it is a `+ {label}` button; open it is a cmdk popover: type to search what
 exists; a spelling of two or more letters that resolves to nothing (by `facetKey`, the
 TypeScript mirror of `services.facets.facet_key`) asks `useNearFacets` (debounced 250 ms,
-`GET /api/magic/facets/near/`) and shows the answers under "Did you mean"; with `canCreate`
+`GET /api/magic/facets/near/`) and shows the answers under "Similar facets"; with `canCreate`
 and no key-equal answer it offers `Create "<spelling>"`, which `useCreateFacet` POSTs and
 then picks. The server's answer is the truth (a spelling that resolves comes back with
 `matched: true`); `facetKey` only decides what the picker shows while typing.
@@ -972,18 +972,18 @@ gate and its strip are gone.
 reading, the pending chance, `reflectionOptionsAll`, `characterResonanceList`, the auras and
 `['character-sheets']`), `usePendingDriftConversionOffers(enabled?)` (read, not polled).
 
-**Components:** `AuraReflections` (the sheet's aura card, owner only: "Your reflections" as
-`<where> · <title>`, one "Settle your aura" button shown only while a reflection waits, "Not yet reflected
+**Components:** `AuraReflections` (the sheet's aura card, owner only: "Reflections" as
+the place and then the title, set apart by space, one "Settle the aura" button shown only while a reflection waits, "Not yet reflected
 on" with the unreflected deeds and burdens and `atoneChanceLine`'s "A chance to atone is open: up to 3 toward Fury.";
-renders nothing with nothing to list) and `SettleAuraDialog` (Screen 6: "Settling your aura", each
+renders nothing with nothing to list) and `SettleAuraDialog` (Screen 6: "Settling the aura", each
 reflection's title, quoted excerpt with its `from_line` and effect line, an "Offering" pill per carried
-item that counts (`offeringLabel`: "Iron collar · a keepsake of Fury"; a lone one is the choice), the roll
-line ("Roll: Composure, +2 from your worn focus. ..." with the bonus only when above 0), the server's
+item that counts (`offeringLabel`: "Iron collar (a keepsake of Fury)"; a lone one is the choice), the roll
+line ("Roll: Composure, +2 from the worn focus. ..." with the bonus only when above 0), the server's
 refusal in an alert, "Not now" and "Perform the rite"; after it runs, the outcome and one line per
 reflection with a Close button; `not_ready_message` replaces the offering when staff have not set the
 rite up). Props `{ characterSheetId, open, onOpenChange }`: it reads and performs for that one
 character. The feed offers the same dialog: `CommandInput`'s toast for a recorded reflection carries a
-"Settle your aura" action, and a reflection that posts but is not recorded shows an error toast
+"Settle the aura" action, and a reflection that posts but is not recorded shows an error toast
 (`reflection_recorded` false, on the REST pose and on the pose action's result `data`). Words live in
 
 ## Data Flow

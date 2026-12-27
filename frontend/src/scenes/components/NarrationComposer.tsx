@@ -29,6 +29,7 @@
  * when they have not posed yet and so are missing from the scene's persona
  * list; everyone else still comes from `personas`.
  */
+import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import {
   Dialog,
@@ -156,11 +157,8 @@ export function NarrationComposer({
         </DialogHeader>
 
         <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Tied to
-          </p>
+          <p className="section-label">Tied to</p>
           <span className="inline-flex w-fit items-center gap-1 rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs text-foreground">
-            <span aria-hidden>✦</span>
             {prompt.subject_name
               ? `${prompt.kind_label}: ${prompt.subject_name}`
               : prompt.kind_label}
@@ -174,15 +172,16 @@ export function NarrationComposer({
         )}
 
         <div className="space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Audience
-          </p>
+          <p className="section-label">Audience</p>
           <div className="flex flex-wrap gap-2">
             <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs text-foreground">
               Everyone present
             </span>
             <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-xs text-foreground">
-              Chosen people{chosenNames ? ` · ${chosenNames}` : ''}
+              <LabelParts>
+                {'Chosen people'}
+                {chosenNames}
+              </LabelParts>
             </span>
           </div>
           {people.length > 0 && (
@@ -207,7 +206,7 @@ export function NarrationComposer({
         <div className="space-y-2 rounded-md border border-border bg-card p-3">
           {hasPreparedText && (
             <div className="flex items-center gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <p className="section-label">
                 {prompt.prepared_for_character ? 'Prepared for this character' : 'Authored text'}
               </p>
               {prompt.prepared_for_character && (
@@ -225,10 +224,7 @@ export function NarrationComposer({
           )}
           {showPrivateEditing ? (
             <>
-              <Label
-                htmlFor="narration-private-line"
-                className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-              >
+              <Label htmlFor="narration-private-line" className="section-label">
                 Private line
               </Label>
               <Textarea
@@ -274,10 +270,7 @@ export function NarrationComposer({
         </div>
 
         <div className="space-y-2">
-          <Label
-            htmlFor="narration-room-line"
-            className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-          >
+          <Label htmlFor="narration-room-line" className="section-label">
             Room line
           </Label>
           {roomSent && (

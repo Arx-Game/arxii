@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from evennia_extensions.factories import RoomProfileFactory
 from world.character_creation.factories import (
     BeginningTraditionFactory,
     make_unknown_upbringing,
@@ -32,6 +33,8 @@ from world.magic.factories import (
 )
 from world.magic.seeds_cast import get_standalone_cast_template
 from world.realms.models import Realm
+from world.roster.models import Roster, RosterEntry
+from world.roster.models.choices import RosterType
 from world.roster.seeds import ensure_rosters
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
 from world.skills.factories import SkillFactory
@@ -96,6 +99,8 @@ class FinalizationTestMixin:
             description="Test",
             realm=target.realm,
             access_level=StartingArea.AccessLevel.ALL,
+            # Finalize refuses a Beginning that leads to no room.
+            default_starting_room=RoomProfileFactory(),
         )
         target.species = Species.objects.create(name=f"{prefix} Species", description="Test")
         target.gender, _ = Gender.objects.get_or_create(
@@ -156,6 +161,18 @@ class FinalizationTestMixin:
         TraditionGiftGrantFactory(tradition=target.tradition, gift=target.gift)
         target.skill = SkillFactory()
         target.stat_trait = Trait.objects.get(name="strength")
+
+    @staticmethod
+    def take_away_roster(roster_type: str) -> None:
+        """Remove one roster, so that creation fails at the step that needs it.
+
+        ``ensure_rosters()`` puts it back.
+        """
+        spare = Roster.objects.get(roster_type=RosterType.INACTIVE)
+        roster = Roster.objects.get(roster_type=roster_type)
+        for entry in RosterEntry.objects.filter(roster=roster):
+            entry.move_to_roster(spare)
+        roster.delete()
 
     def _create_complete_magic(self, draft: CharacterDraft) -> None:
         """Create complete magic data for a draft (Gift-stage validators, #2426).

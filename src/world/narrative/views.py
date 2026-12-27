@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, Any, cast
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import mixins, status, viewsets
 from rest_framework.generics import ListAPIView
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
@@ -10,6 +11,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from web.api.mixins import ActingPersonaMixin
+from web.api.permissions import (
+    CHARACTER_SHEET_PARAM,
+    PlaysCatalogSheet,
+    query_character_sheet_id,
+)
 from world.narrative.constants import GemitReach
 from world.narrative.filters import (
     GemitFilter,
@@ -40,34 +46,59 @@ from world.narrative.serializers import (
 from world.narrative.services import broadcast_gemit
 from world.roster.models import RosterEntry
 from world.stories.pagination import StandardResultsSetPagination
+from world.stories.permissions import stories_readable_by
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from django.db.models import QuerySet
     from evennia.accounts.models import AccountDB
     from rest_framework.request import Request
     from rest_framework.serializers import BaseSerializer
 
+    from world.scenes.models import Persona
 
+
+def openable_story_ids(
+    user: "AccountDB",
+    persona: "Persona | None",
+    deliveries: "Sequence[NarrativeMessageDelivery]",
+) -> set[int]:
+    """The stories among ``deliveries`` whose page opens for the reader, in one query (#5833).
+
+    The rule is ``stories_readable_by``, asked as the character the request acts as, which
+    is the character the story page is then opened as. Staff read every story.
+    """
+    ids = {d.message.related_story_id for d in deliveries} - {None}
+    if not ids or user.is_staff:
+        return ids
+    sheet_ids = [] if persona is None else [persona.character_sheet_id]
+    readable = stories_readable_by(user, sheet_ids).filter(pk__in=ids)
+    return set(readable.values_list("pk", flat=True))
+
+
+@extend_schema(parameters=[OpenApiParameter(CHARACTER_SHEET_PARAM, int, required=True)])
 class MyNarrativeMessagesView(ActingPersonaMixin, ListAPIView):
-    """List narrative message deliveries for the requesting account's character(s)."""
+    """List the story messages of one of the requester's characters.
+
+    The character is named by ``?character_sheet=``: the sheet page shows any of the
+    player's characters, not only the one the tab plays (ADR-5593, #5796).
+    """
 
     serializer_class = NarrativeMessageDeliverySerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, PlaysCatalogSheet]
+    swagger_fake_view = False
     pagination_class = StandardResultsSetPagination
     filter_backends = [DjangoFilterBackend]
     filterset_class = NarrativeMessageDeliveryFilter
 
     def get_queryset(self) -> "QuerySet[NarrativeMessageDelivery]":
-        # The selected character's messages (#5288: list pages show the selected
-        # character). The selection is found through the roster tenure, so a character
-        # nobody is logged in as keeps its messages, and another character the account
-        # plays stays out.
-        persona = self.acting_persona
+        # Schema generation asks with no request to name a character.
+        if self.swagger_fake_view:
+            return NarrativeMessageDelivery.objects.none()
         return (
             NarrativeMessageDelivery.objects.filter(
-                recipient_character_sheet_id=None
-                if persona is None
-                else persona.character_sheet_id,
+                recipient_character_sheet_id=query_character_sheet_id(self.request),
             )
             .select_related(
                 "message",
@@ -77,8 +108,17 @@ class MyNarrativeMessagesView(ActingPersonaMixin, ListAPIView):
             .order_by("-message__sent_at")
         )
 
+    def list(self, request: "Request", *args: Any, **kwargs: Any) -> Response:
+        page = self.paginate_queryset(self.filter_queryset(self.get_queryset()))
+        context = self.get_serializer_context()
+        context["openable_story_ids"] = openable_story_ids(
+            cast("AccountDB", request.user), self.acting_persona, page or []
+        )
+        serializer = NarrativeMessageDeliverySerializer(page, many=True, context=context)
+        return self.get_paginated_response(serializer.data)
 
-class MarkNarrativeMessageAcknowledgedView(APIView):
+
+class MarkNarrativeMessageAcknowledgedView(ActingPersonaMixin, APIView):
     """POST endpoint that marks a delivery acknowledged (idempotent)."""
 
     permission_classes = [IsAuthenticated, IsDeliveryRecipientOrStaff]
@@ -86,10 +126,15 @@ class MarkNarrativeMessageAcknowledgedView(APIView):
     def post(self, request: "Request", pk: int, *args: Any, **kwargs: Any) -> Response:
         delivery = get_object_or_404(NarrativeMessageDelivery, pk=pk)
         self.check_object_permissions(request, delivery)
+        # Read before the write: a tab whose character is gone is refused here.
+        persona = self.acting_persona
         if delivery.acknowledged_at is None:
             delivery.acknowledged_at = timezone.now()
             delivery.save(update_fields=["acknowledged_at"])
-        serializer = NarrativeMessageDeliverySerializer(delivery)
+        openable = openable_story_ids(cast("AccountDB", request.user), persona, [delivery])
+        serializer = NarrativeMessageDeliverySerializer(
+            delivery, context={"openable_story_ids": openable}
+        )
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 
@@ -106,9 +151,7 @@ class GemitViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets.Gene
     """
 
     queryset = (
-        Gemit.objects.all()
-        .select_related("sender_account", "related_era", "related_story")
-        .order_by("-sent_at")
+        Gemit.objects.all().select_related("related_era", "related_story").order_by("-sent_at")
     )
     filterset_class = GemitFilter
     pagination_class = StandardResultsSetPagination

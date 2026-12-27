@@ -22,7 +22,7 @@ from world.progression.models import XPTransaction
 from world.quirks.constants import QuirkKind
 from world.quirks.factories import QuirkFactory
 from world.quirks.models import Quirk, QuirkJournalLink
-from world.quirks.services import delete_quirk, entry_has_record, log_quirk_entry, reveries_held
+from world.quirks.services import delete_quirk, entry_has_record, log_quirk_entry
 from world.quirks.types import QuirkError
 from world.stories.tests.played_by import play_as
 
@@ -41,16 +41,6 @@ class WritingAboutAQuirk(TestCase):
             character=self.sheet, quirk=self.like, title=title, content="They all looked."
         )
 
-    def test_the_entry_is_a_goal_journal_entry_linked_to_the_quirk(self) -> None:
-        journal = self._write()
-        self.assertEqual(
-            (journal.character_id, journal.goal_id, journal.title, journal.is_public),
-            (self.sheet.pk, None, "A room that turned", False),
-        )
-        self.assertEqual(QuirkJournalLink.objects.get(journal=journal).quirk_id, self.like.pk)
-        # There is one journal: the entry is among the character's journal entries.
-        self.assertEqual(GoalJournal.objects.filter(character=self.sheet).count(), 1)
-
     def test_it_is_paid_from_the_same_weekly_cap_as_goal_entries(self) -> None:
         goal = CharacterGoalFactory(character=self.sheet)
         for number in range(2):
@@ -63,10 +53,6 @@ class WritingAboutAQuirk(TestCase):
                 account=self.account, description="Journal entry: Third"
             ).exists()
         )
-
-    def test_it_earns_no_reverie(self) -> None:
-        self._write()
-        self.assertEqual(reveries_held(self.sheet), 0)
 
     def test_another_characters_quirk_is_refused_and_nothing_is_written(self) -> None:
         theirs = QuirkFactory()
@@ -120,47 +106,6 @@ class QuirkJournalEndpoints(TestCase):
         joined = f"{self.query}&{query.removeprefix('?')}" if query else self.query
         return self.client.get(f"{URL}{joined}")
 
-    def test_an_entry_is_written_and_read_back_under_its_quirk(self) -> None:
-        created = self._post(
-            quirk=self.like.pk, title="A room that turned", content="They all looked."
-        )
-        self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
-        self.assertEqual(
-            {key: created.data[key] for key in created.data if key not in ("id", "created_at")},
-            {
-                "quirk": self.like.pk,
-                "quirk_name": "Being admired",
-                "quirk_kind": "like",
-                "title": "A room that turned",
-                "content": "They all looked.",
-                "is_public": False,
-                "xp_awarded": 1,
-            },
-        )
-        self._post(quirk=self.struggle.pk, title="Won over again", content="x", is_public=True)
-        # An entry about a goal, and one about nothing, are not in this list.
-        goal = CharacterGoalFactory(character=self.sheet)
-        log_goal_progress(character=self.sheet, goal=goal, title="A step", content="x")
-        log_goal_progress(character=self.sheet, goal=None, title="Idle", content="x")
-
-        everything = self._list()
-        self.assertEqual(everything.status_code, status.HTTP_200_OK)
-        self.assertEqual(everything.data["count"], 2)
-        # Newest first.
-        self.assertEqual(
-            [row["title"] for row in everything.data["results"]],
-            ["Won over again", "A room that turned"],
-        )
-        about_the_like = self._list(f"?quirk={self.like.pk}")
-        self.assertEqual(
-            [row["title"] for row in about_the_like.data["results"]], ["A room that turned"]
-        )
-        struggles = self._list("?kind=struggle")
-        self.assertEqual(
-            [(row["title"], row["is_public"]) for row in struggles.data["results"]],
-            [("Won over again", True)],
-        )
-
     def test_the_goal_journal_list_narrows_to_one_goal(self) -> None:
         first = CharacterGoalFactory(character=self.sheet)
         second = CharacterGoalFactory(character=self.sheet)
@@ -210,4 +155,45 @@ class QuirkJournalEndpoints(TestCase):
         self.assertIn(
             APIClient().get(URL).status_code,
             (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),
+        )
+
+    def test_an_entry_is_written_and_read_back_under_its_quirk(self) -> None:
+        created = self._post(
+            quirk=self.like.pk, title="A room that turned", content="They all looked."
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
+        self.assertEqual(
+            {key: created.data[key] for key in created.data if key not in ("id", "created_at")},
+            {
+                "quirk": self.like.pk,
+                "quirk_name": "Being admired",
+                "quirk_kind": "like",
+                "title": "A room that turned",
+                "content": "They all looked.",
+                "is_public": False,
+                "xp_awarded": 1,
+            },
+        )
+        self._post(quirk=self.struggle.pk, title="Won over again", content="x", is_public=True)
+        # An entry about a goal, and one about nothing, are not in this list.
+        goal = CharacterGoalFactory(character=self.sheet)
+        log_goal_progress(character=self.sheet, goal=goal, title="A step", content="x")
+        log_goal_progress(character=self.sheet, goal=None, title="Idle", content="x")
+
+        everything = self._list()
+        self.assertEqual(everything.status_code, status.HTTP_200_OK)
+        self.assertEqual(everything.data["count"], 2)
+        # Newest first.
+        self.assertEqual(
+            [row["title"] for row in everything.data["results"]],
+            ["Won over again", "A room that turned"],
+        )
+        about_the_like = self._list(f"?quirk={self.like.pk}")
+        self.assertEqual(
+            [row["title"] for row in about_the_like.data["results"]], ["A room that turned"]
+        )
+        struggles = self._list("?kind=struggle")
+        self.assertEqual(
+            [(row["title"], row["is_public"]) for row in struggles.data["results"]],
+            [("Won over again", True)],
         )

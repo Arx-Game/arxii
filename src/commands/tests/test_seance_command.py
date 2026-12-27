@@ -84,7 +84,7 @@ class CmdSeanceTests(TestCase):
 
         stranger = PlayerDataFactory().account
         messages = self._run("accept seance", "", account=stranger)
-        self.assertTrue(any("No seance is calling for you" in m for m in messages))
+        self.assertTrue(any("You have no seance offers" in m for m in messages))
 
     def test_decline_missing_id_shows_usage(self) -> None:
         messages = self._run("decline seance", "")
@@ -92,7 +92,7 @@ class CmdSeanceTests(TestCase):
 
     def test_accept_invalid_id(self) -> None:
         messages = self._run("accept seance", "notanumber")
-        self.assertTrue(any("not a valid offer id" in m for m in messages))
+        self.assertTrue(any("not a valid offer number" in m for m in messages))
 
     def test_accept_dispatches_action(self) -> None:
         messages = self._run("accept seance", f"{self.offer.pk}")

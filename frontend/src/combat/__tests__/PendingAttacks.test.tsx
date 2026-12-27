@@ -4,26 +4,18 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { PendingAttacks } from '../components/PendingAttacks';
 import type { PendingAttack } from '../types';
+import { makePendingAttack } from '@/test/utils/encounterFixtures';
 
 function row(overrides: Partial<PendingAttack> = {}): PendingAttack {
-  return {
-    id: 1,
-    opponent_id: 10,
-    opponent_name: 'Ogre',
+  return makePendingAttack({
     target_participant_id: 5,
     target_name: 'Kira',
-    declared_round: 1,
     resolves_round: 3,
-    rounds_until_landing: 1,
     downgrades: 1,
     called_out: true,
     damage_scale: 0.75,
-    cancelled: false,
-    attack_name: 'Strike',
-    covered_position_id: null,
-    covered_position_name: null,
     ...overrides,
-  };
+  });
 }
 
 describe('PendingAttacks', () => {
@@ -97,7 +89,7 @@ describe('PendingAttacks', () => {
         onStrike={vi.fn()}
       />
     );
-    expect(screen.getByTestId('pending-attack-1')).toHaveTextContent(/no one/i);
+    expect(screen.getByTestId('pending-attack-1')).toHaveTextContent(/no target/i);
     expect(screen.queryByTestId('pending-attack-guard-1')).toBeNull();
   });
 });

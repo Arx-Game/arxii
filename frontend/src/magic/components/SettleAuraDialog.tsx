@@ -9,7 +9,7 @@
  * `characterSheetId` and performs it for that same character, so it can never write to
  * another character's aura.
  *
- * Opened by the sheet's "Settle your aura" button and by the feed's button after a
+ * Opened by the sheet's "Settle the aura" button and by the feed's button after a
  * reflection posts; both show it only while a reflection waits. Solid Perform and an
  * outline Not now, both in the sheet's rust (`.aura-settle-dialog` in `sheet.css`, because
  * the dialog portals out of `.refsheet`).
@@ -29,11 +29,11 @@ const ERROR_CLASS =
 /** The demo's outline button: a rust border and rust words, on the sheet's `--primary`. */
 const RUST_OUTLINE = 'border-primary text-primary hover:bg-primary/10 hover:text-primary';
 
-const LABEL_CLASS = 'text-xs font-semibold uppercase tracking-wide text-muted-foreground';
+const LABEL_CLASS = 'section-label';
 
 function rollLine(checkName: string, focusBonus: number): string {
-  const focus = focusBonus > 0 ? `, +${focusBonus} from your worn focus` : '';
-  return `Roll: ${checkName}${focus}. A full success carries out every reflection in full; a lesser one carries each out part of the way. The offering is spent whatever the roll.`;
+  const focus = focusBonus > 0 ? `, +${focusBonus} from the worn focus` : '';
+  return `Roll: ${checkName}${focus}. A full success carries out every reflection. A lesser success carries out part of each. The offering is always spent.`;
 }
 
 function ReflectionBox({ reflection }: { reflection: RiteReflection }) {
@@ -99,7 +99,7 @@ export function SettleAuraDialog({ characterSheetId, open, onOpenChange }: Settl
         {...NO_DESCRIPTION}
         className="aura-settle-dialog max-h-[90vh] space-y-3 overflow-y-auto"
       >
-        <DialogTitle className="text-base font-semibold">Settling your aura</DialogTitle>
+        <DialogTitle className="text-base font-semibold">Settling the aura</DialogTitle>
 
         {result ? (
           <div className="space-y-3">
@@ -125,10 +125,6 @@ export function SettleAuraDialog({ characterSheetId, open, onOpenChange }: Settl
           </div>
         ) : (
           <>
-            <p className="text-sm text-muted-foreground">
-              You bring everything you have reflected on since your last rite.
-            </p>
-
             <div className="space-y-2" data-testid="rite-reflections">
               {reflections.map((reflection) => (
                 <ReflectionBox key={reflection.id} reflection={reflection} />
@@ -144,7 +140,7 @@ export function SettleAuraDialog({ characterSheetId, open, onOpenChange }: Settl
                 <p className={LABEL_CLASS}>Offering</p>
                 {offerings.length === 0 ? (
                   <p className="text-sm text-muted-foreground" data-testid="rite-no-offering">
-                    You carry nothing that counts as the offering.
+                    You carry no offering.
                   </p>
                 ) : (
                   <fieldset
@@ -175,7 +171,7 @@ export function SettleAuraDialog({ characterSheetId, open, onOpenChange }: Settl
 
             {perform.isError ? (
               <div role="alert" data-testid="rite-error" className={ERROR_CLASS}>
-                {perform.error?.message || 'The rite did not take; please try again.'}
+                {perform.error?.message || 'The rite failed. Try again.'}
               </div>
             ) : null}
 

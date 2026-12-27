@@ -3,7 +3,7 @@
  *
  * Shows:
  *  1. Story header (title, owner badge, status, breadcrumb)
- *  2. "Change my GM" / "Offer to a GM" CTA (CHARACTER-owned, owned stories only)
+ *  2. "Change GM" / "Offer to a GM" CTA (CHARACTER-owned, owned stories only)
  *  3. Current Episode Panel (beats)
  *  4. Story Log timeline
  *  5. Session request status
@@ -17,6 +17,7 @@ import { QueryErrorResetBoundary } from '@tanstack/react-query';
 import { ErrorBoundary as SectionBoundary } from 'react-error-boundary';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import { LabelParts } from '@/components/LabelParts';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -95,7 +96,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
   const playerEntry = allEntries.find((e) => e.story_id === storyId);
   const activeEntry = playerEntry ?? story?.progress;
 
-  // The "Change my GM" CTA is visible only when:
+  // The "Change GM" CTA is visible only when:
   //   1. The story is CHARACTER-owned.
   //   2. This story appears in myActive.character_stories — this means the
   //      current user's character is the owner of this story.
@@ -104,12 +105,9 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
     story.owner === 'character' &&
     (myActive?.character_stories ?? []).some((e) => e.story_id === storyId);
 
-  // The "Send OOC notice" CTA is rendered optimistically when the story has an
-  // attached GM table (primary_table != null). The API 403s if the caller is
-  // not the Lead GM or staff — that case surfaces as a toast from the dialog.
-  // This keeps the button accessible to staff browsing any story detail page
-  // without requiring a separate /api/user/is-staff check.
-  const canSendOOC = story != null && story.primary_table != null;
+  // The "Send OOC notice" CTA: a story at a GM's table, for those the server says
+  // may send one (its Lead GM and staff).
+  const canSendOOC = story?.primary_table != null && story.can_send_ooc === true;
 
   if (storyLoading) {
     return (
@@ -125,7 +123,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
       <div className="py-16 text-center">
         <p className="text-muted-foreground">Story not found.</p>
         <Button variant="outline" className="mt-4" onClick={() => navigate('/stories')}>
-          Back to My Stories
+          Back to Stories
         </Button>
       </div>
     );
@@ -134,7 +132,10 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
   // Build breadcrumb from active entry if available
   const breadcrumb =
     activeEntry?.chapter_order != null && activeEntry?.episode_order != null
-      ? `Chapter ${activeEntry.chapter_order}: ${activeEntry.chapter_title ?? ''} • Episode ${activeEntry.episode_order}: ${activeEntry.current_episode_title ?? ''}`
+      ? [
+          `Chapter ${activeEntry.chapter_order}: ${activeEntry.chapter_title ?? ''}`,
+          `Episode ${activeEntry.episode_order}: ${activeEntry.current_episode_title ?? ''}`,
+        ]
       : null;
 
   return (
@@ -145,7 +146,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
         className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
-        My Stories
+        Stories
       </button>
 
       {/* Story header */}
@@ -158,16 +159,20 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
           </SideSection>
         </div>
 
-        {breadcrumb && <p className="text-sm text-muted-foreground">{breadcrumb}</p>}
+        {breadcrumb && (
+          <p className="text-sm text-muted-foreground">
+            <LabelParts>{breadcrumb}</LabelParts>
+          </p>
+        )}
 
         {activeEntry && (
           <StatusBadge status={activeEntry.status} label={activeEntry.status_label} />
         )}
 
-        {/* "Change my GM" / "Offer to a GM" CTA */}
+        {/* "Change GM" / "Offer to a GM" CTA */}
         {isOwnedCharacterStory && <ChangeMyGMDialog story={story} />}
 
-        {/* "Send OOC notice" CTA — optimistic render; API 403s for non-Lead-GMs */}
+        {/* "Send OOC notice" CTA */}
         {canSendOOC && <SendStoryOOCDialog story={story} />}
 
         {/* "Invite Story to Crossover" CTA — visible to any GM viewing the story */}
@@ -187,7 +192,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
         </SideSection>
       ) : (
         <section className="rounded-lg border bg-card p-4">
-          <p className="text-sm text-muted-foreground">No active episode at this time.</p>
+          <p className="text-sm text-muted-foreground">No active episode.</p>
         </section>
       )}
 

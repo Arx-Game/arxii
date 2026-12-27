@@ -1,6 +1,6 @@
 /**
  * HolySiteBlock (#4333) — the room card's line for a being's shrine here, or the temple the
- * room stands in: Pray, Sacrifice and Pledge yourself, each for that being. Reads
+ * room stands in: Pray, Sacrifice and Make a pledge, each for that being. Reads
  * `GET /api/worship/beings/holy-site/` for the acting character; renders nothing anywhere
  * that is not holy to a being.
  */

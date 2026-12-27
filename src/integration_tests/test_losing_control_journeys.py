@@ -133,6 +133,7 @@ from world.species.moon_provisioning import (
     ensure_lycan_blood_condition,
     ensure_moon_control_loss_trigger,
 )
+from world.species.moon_sensitivity import is_moon_bound
 from world.species.tasks import moon_reconcile_tick
 from world.traits.factories import CheckSystemSetupFactory, ensure_level_ladder
 from world.traits.services import ensure_canonical_check_outcome
@@ -935,6 +936,9 @@ class MoonTrigger(_ControlLossCase):
     def test_a_character_without_lycan_blood_never_rolls(self) -> None:
         """Tam stands on the same hill under the same full moon, with no lycan blood."""
         tam = self.make_player("Tam", room=self.wynn.location)
+        ConditionInstanceFactory(target=tam, condition=ConditionTemplateFactory())
+        self.assertTrue(is_moon_bound(self.sheet))
+        self.assertFalse(is_moon_bound(tam.sheet_data))  # an ordinary condition binds nobody
         self.watch(tam)
         with (
             self.captureOnCommitCallbacks(execute=True),
@@ -948,14 +952,14 @@ class MoonTrigger(_ControlLossCase):
         self.assertNotTold(tam, "You fight to keep control")
 
     def test_a_weak_moon_never_rolls(self) -> None:
-        """A night moon at 0.4 pulls 4, short of the seeded trigger's minimum pull of 6."""
+        """A night moon at 0.5 pulls 5, short of the seeded trigger's minimum pull of 6."""
         self.watch(self.wynn)
         with (
             self.captureOnCommitCallbacks(execute=True),
             patch.multiple(
                 "world.species.moon_pull",
                 get_ic_phase=lambda: TimePhase.NIGHT,
-                get_moon_illumination=lambda: 0.4,
+                get_moon_illumination=lambda: 0.5,
             ),
             patch("world.checks.services.perform_check", wraps=perform_check) as rolled,
         ):

@@ -106,6 +106,27 @@ def _require_building_trustee(persona: Persona, room: DefaultObject) -> Building
     return building
 
 
+def _refuse_taken_exit_name(
+    room: DefaultObject,
+    name: str,
+    aliases: tuple[str, ...] = (),
+    *,
+    renaming: DefaultObject | None = None,
+) -> None:
+    """Refuse a name or alias that another exit of ``room`` already answers to.
+
+    A typed name has to pick one exit. ``renaming`` is the exit taking the name.
+    """
+    wanted = {word.lower() for word in (name, *aliases)}
+    for other in room.contents:
+        if other.destination is None or other == renaming:
+            continue
+        for word in (other.db_key, *other.aliases.all()):
+            if word.lower() in wanted:
+                msg = f"There is already an exit called {word} in {room.db_key}."
+                raise RoomBuildError(msg)
+
+
 def _cell_occupied(building: Building, x: int, y: int, floor: int) -> bool:
     return _grid_cell_occupied(building.area, x, y, floor)
 
@@ -180,6 +201,7 @@ def dig_room(  # noqa: PLR0913 — dig's optional knobs are the ratified UX surf
     if new_size is None:
         new_size = RoomSizeTier.objects.filter(name=DEFAULT_ROOM_SIZE_NAME).first()
     _charge_budget(building, name, new_size)
+    _refuse_taken_exit_name(from_room, direction, spec.aliases)
 
     if not description:
         description = _room_description(like) if like is not None else ""
@@ -306,7 +328,21 @@ def link_rooms(
         raise RoomBuildError(msg)
     spec_ab = DIRECTIONS.get(name_ab.strip().lower())
     spec_ba = DIRECTIONS.get(name_ba.strip().lower())
+    _refuse_taken_exit_name(room_a, name_ab.strip(), spec_ab.aliases if spec_ab else ())
+    _refuse_taken_exit_name(room_b, name_ba.strip(), spec_ba.aliases if spec_ba else ())
+    from world.apartments.doors import guards_turned_by_a_new_way, move_guard  # noqa: PLC0415
+
+    turned = guards_turned_by_a_new_way(room_a, room_b)
+    for held, way_in in turned:
+        if way_in is None:
+            msg = (
+                f"A second way would make the lock or bars on {held.db_key} in "
+                f"{held.location.db_key} guard the other room. Unlock it first."
+            )
+            raise RoomBuildError(msg)
     with transaction.atomic():
+        for held, way_in in turned:
+            move_guard(held, way_in)
         _grid_create_exit_pair(
             name=name_ab.strip(),
             aliases=spec_ab.aliases if spec_ab else (),
@@ -317,19 +353,19 @@ def link_rooms(
         )
 
 
-def _exit_pair(exit_obj: DefaultObject) -> list[DefaultObject]:
-    """The exit and its reverse-direction sibling (if one exists)."""
-    from evennia.objects.models import ObjectDB  # noqa: PLC0415
+def exit_pair(exit_obj: DefaultObject) -> list[DefaultObject]:
+    """The exit and its reverse-direction sibling (if one exists).
 
-    pair = [exit_obj]
-    reverse = ObjectDB.objects.filter(
-        db_typeclass_path=EXIT_TYPECLASS_PATH,
-        db_location=exit_obj.db_destination,
-        db_destination=exit_obj.db_location,
-    ).first()
-    if reverse is not None:
-        pair.append(reverse)
-    return pair
+    Read from the two rooms' cached contents, since every step through a door asks (#5829).
+    Two rooms may be linked twice: the n-th exit each way are one door.
+    """
+    here, there = exit_obj.location, exit_obj.destination
+    if here is None or there is None:
+        return [exit_obj]
+    forward = sorted(e.pk for e in here.contents if e.destination == there)
+    back = sorted((e for e in there.contents if e.destination == here), key=lambda e: e.pk)
+    place = forward.index(exit_obj.pk) if exit_obj.pk in forward else 0
+    return [exit_obj, *back[place : place + 1]]
 
 
 def unlink_rooms(*, persona: Persona, exit_obj: DefaultObject) -> None:
@@ -340,7 +376,7 @@ def unlink_rooms(*, persona: Persona, exit_obj: DefaultObject) -> None:
     """
     source = exit_obj.db_location
     building = _require_building_trustee(persona, source)
-    pair = _exit_pair(exit_obj)
+    pair = exit_pair(exit_obj)
     dropped = frozenset(e.pk for e in pair)
     stranded = _stranded_rooms(building, drop_exit_ids=dropped)
     stranded += _shut_off(building, drop_exit_ids=dropped)
@@ -358,6 +394,7 @@ def rename_exit(*, persona: Persona, exit_obj: DefaultObject, name: str) -> None
     if not name.strip():
         msg = "The exit needs a name."
         raise RoomBuildError(msg)
+    _refuse_taken_exit_name(exit_obj.db_location, name.strip(), renaming=exit_obj)
     exit_obj.db_key = name.strip()
     exit_obj.save(update_fields=["db_key"])
 
@@ -441,7 +478,10 @@ def remove_room(*, persona: Persona, room: DefaultObject) -> None:
     from django.utils import timezone  # noqa: PLC0415
     from evennia.objects.models import ObjectDB  # noqa: PLC0415
 
+    from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
     from world.locations.models import LocationTenancy  # noqa: PLC0415
+    from world.locations.services import end_tenancy  # noqa: PLC0415
+    from world.magic.services.gain import set_residence  # noqa: PLC0415
 
     building = _require_building_trustee(persona, room)
     _room_removal_guards(building, room)
@@ -450,12 +490,13 @@ def remove_room(*, persona: Persona, room: DefaultObject) -> None:
 
     now = timezone.now()
     with transaction.atomic():
-        LocationTenancy.objects.filter(room_profile=profile).filter(
+        for tenancy in LocationTenancy.objects.filter(room_profile=profile).filter(
             models.Q(ends_at__isnull=True) | models.Q(ends_at__gt=now)
-        ).update_with_reason(
-            reason="issue #3817: intentional atomic write",
-            ends_at=now,
-        )
+        ):
+            end_tenancy(tenancy, ended_at=now)
+        # A deed keeps the owner's residence when the tenancies end, and the room is going.
+        for resident in CharacterSheet.objects.filter(current_residence=profile):
+            set_residence(resident, None)
         # The exits go before the contents move: an exit is one of the room's
         # contents, so moving first carried the dropped room's own exits into the
         # entry room, where they outlived it (#3657 tranche 19).
@@ -481,7 +522,7 @@ def remove_room(*, persona: Persona, room: DefaultObject) -> None:
 def start_building_extension(*, persona: Persona, building: Building, added_budget: int):
     """Open a BUILDING_EXTENSION project adding ``added_budget`` units on completion.
 
-    Owner-gated. Threshold scales with the budget added
+    For the owner or a trustee. Threshold scales with the budget added
     (``EXTENSION_THRESHOLD_PER_UNIT``, PLACEHOLDER pending the economy pass);
     funding flows through the standard contribution pipe.
     """
@@ -588,7 +629,7 @@ def commission_decoration(
 ):
     """Open an INTERIOR_DESIGN project applying ``template``'s polish on completion.
 
-    Owner-gated; checks the template's tier prerequisites against the
+    For the owner or a trustee; checks the template's tier prerequisites against the
     building's current polish. ``room=None`` targets the whole building.
     Threshold = the template's admin-authored ``base_cost``.
     """

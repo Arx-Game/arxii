@@ -23,8 +23,7 @@ from commands.worship import CmdInvoke
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
-from world.checks.test_helpers import set_size_worths
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result, set_size_worths
 from world.missions.constants import OptionKind, OptionSource
 from world.missions.factories import (
     MissionNodeFactory,
@@ -68,16 +67,8 @@ def _said(caller) -> str:
 
 
 def _result(check_type, outcome, total_points=0):
-    return CheckResult(
-        check_type=check_type,
-        outcome=outcome,
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=total_points,
-        aspect_bonus=0,
-        total_points=total_points,
+    return make_check_result(
+        outcome.success_level, outcome=outcome, total_points=total_points, check_type=check_type
     )
 
 

@@ -45,7 +45,7 @@ export function RecoveryCodesDialog({ open, onOpenChange }: RecoveryCodesDialogP
         <DialogHeader>
           <DialogTitle>Recovery codes</DialogTitle>
           <DialogDescription>
-            Each code works once. Keep them somewhere safe; they are the way back in if you lose
+            Each code works once. Keep them somewhere safe. You need them to sign in if you lose
             your device.
           </DialogDescription>
         </DialogHeader>

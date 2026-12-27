@@ -7,11 +7,12 @@ import { test, expect, type Page, type Route } from '@playwright/test';
  * page at Lineage and the real `/characters/:entry` sheet on the production bundle, every
  * `/api/**` call answered by fixtures shaped like the serializers.
  *
- * Readings. Lineage: the house block comes first, then the beats by stage; a taken one-of
- * beat draws its answers across, a taken any-that-apply beat down; adding a beat sends
- * the whole `draft_data.beats` map; picking a one-of answer syncs one entry. The sheet:
- * the owner's payload carries beats and the page draws "Public sheet" and a "Private
- * sheet" region; a stranger's carries none and the page is the public sheet alone.
+ * Readings. Lineage: the house block comes first, then every beat by stage (#4395); a
+ * one-of beat draws its answers across, a beat that takes any number down; a change to
+ * one beat sends the whole `draft_data.beats` map; picking a one-of answer syncs one
+ * entry. The sheet: the owner's payload carries beats and the page draws a "Private sheet"
+ * region under the public sheet; a stranger's carries none and the page is the public
+ * sheet alone.
  */
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -45,6 +46,10 @@ const BEGINNING = {
   cg_point_cost: 0,
   codex_entry_ids: [],
   heritage: null,
+  strikes_childhood: false,
+  strikes_youth: false,
+  strikes_adulthood: false,
+  struck_stages_text: '',
 };
 const UPBRINGING = {
   id: 190,
@@ -86,11 +91,12 @@ function beatPool(taken: Record<string, { taken?: boolean; unknown?: boolean; li
       prompt: 'PLACEHOLDER prompt for the household beat.',
       life_stage: 'childhood',
       selection: 'one_of',
+      allowance: 1,
+      allowance_is_points: false,
       taken: Boolean(state(1).taken),
       unknown: Boolean(state(1).unknown),
       line: state(1).line ?? '',
       answer_offer_ids: [10, 11],
-      kept: false,
     },
     {
       beat_id: 2,
@@ -98,11 +104,12 @@ function beatPool(taken: Record<string, { taken?: boolean; unknown?: boolean; li
       prompt: 'PLACEHOLDER prompt for the first-rule beat.',
       life_stage: 'youth',
       selection: 'one_of',
+      allowance: 1,
+      allowance_is_points: false,
       taken: Boolean(state(2).taken),
       unknown: Boolean(state(2).unknown),
       line: state(2).line ?? '',
       answer_offer_ids: [20],
-      kept: false,
     },
     {
       beat_id: 3,
@@ -110,11 +117,12 @@ function beatPool(taken: Record<string, { taken?: boolean; unknown?: boolean; li
       prompt: 'PLACEHOLDER prompt for the work beat.',
       life_stage: 'adulthood',
       selection: 'any',
+      allowance: null,
+      allowance_is_points: false,
       taken: Boolean(state(3).taken),
       unknown: Boolean(state(3).unknown),
       line: state(3).line ?? '',
       answer_offer_ids: [30, 31],
-      kept: false,
     },
   ];
 }
@@ -142,6 +150,11 @@ function offer(
     first_look: false,
     held: false,
     effect_line: '',
+    distinction_name: name,
+    distinction_description: '',
+    group: '',
+    asks_figure_name: false,
+    effects: [],
   };
 }
 const OFFERS = [
@@ -186,7 +199,8 @@ function buildDraft(beats: Record<string, { taken?: boolean; unknown?: boolean; 
     striking_features: [],
     striking_qualities: [],
     stat_bonuses: {},
-    draft_data: { beats, tarot_card_name: 'The Fool' },
+    // The stamp says the suggested life was already loaded for this beginning (#4865).
+    draft_data: { beats, tarot_card_name: 'The Fool', life_loaded_for: BEGINNING.id },
     stage_completion: completion,
     stage_errors: {},
     has_existing_characters: false,
@@ -228,37 +242,13 @@ function accountPayload() {
 }
 
 /** Answers every call the CG page makes; `patches` and `syncs` collect the writes. */
-/** The one beat a blank-slate Beginning keeps (`beat_mode = one_kept`): taken by the
- * Beginning, never removed, nothing else in the pool. */
-const KEPT_POOL = [
-  {
-    beat_id: 9,
-    name: 'Defining the Inexplicable',
-    prompt: 'PLACEHOLDER prompt for the kept beat.',
-    life_stage: 'at_the_glimpse',
-    selection: 'any',
-    taken: true,
-    unknown: false,
-    line: '',
-    answer_offer_ids: [90, 91],
-    kept: true,
-  },
-];
-const KEPT_OFFERS = [offer(90, 9, 'Assassin', 900, 10), offer(91, 9, 'Magical Scar', 901, 5)];
-
-async function mockCg(
-  page: Page,
-  mode: 'pool' | 'one_kept' = 'pool'
-): Promise<{ patches: unknown[]; syncs: unknown[] }> {
+async function mockCg(page: Page): Promise<{ patches: unknown[]; syncs: unknown[] }> {
   const patches: unknown[] = [];
   const syncs: unknown[] = [];
-  let beats: Record<string, { taken?: boolean; unknown?: boolean; line?: string }> =
-    mode === 'one_kept'
-      ? {}
-      : {
-          '1': { taken: true },
-          '3': { taken: true, line: 'PLACEHOLDER line under the work beat.' },
-        };
+  let beats: Record<string, { taken?: boolean; unknown?: boolean; line?: string }> = {
+    '1': { taken: true },
+    '3': { taken: true, line: 'PLACEHOLDER line under the work beat.' },
+  };
   const draft = buildDraft(beats);
   await page.route('**/api/**', async (route: Route) => {
     const url = new URL(route.request().url());
@@ -283,21 +273,13 @@ async function mockCg(
       }
       await route.fulfill({ json: draft });
     } else if (p === `/api/character-creation/drafts/${DRAFT_ID}/beats/`) {
-      await route.fulfill({ json: mode === 'one_kept' ? KEPT_POOL : beatPool(beats) });
+      await route.fulfill({ json: beatPool(beats) });
     } else if (p === `/api/character-creation/drafts/${DRAFT_ID}/offers/`) {
       const chapter = url.searchParams.get('chapter');
-      // A beat's answers are open only while the beat is taken and not unknown, the
-      // way `_opener_satisfied` filters them on the server.
-      let offers: typeof OFFERS = [];
-      if (chapter === 'backgrounds' && mode === 'one_kept') {
-        offers = KEPT_OFFERS;
-      } else if (chapter === 'backgrounds') {
-        offers = OFFERS.filter((o) => {
-          const id = Number(o.opener_key.split(':')[1]);
-          return Boolean(beats[String(id)]?.taken) && !beats[String(id)]?.unknown;
-        });
-      }
-      await route.fulfill({ json: { offers, closed: [] } });
+      // Every beat's answers are on the page from the start (#4395); a beat marked
+      // unknown keeps its own.
+      const offers = chapter === 'backgrounds' ? OFFERS : [];
+      await route.fulfill({ json: { offers, terms: [], glimpse_cards: [] } });
     } else if (p === `/api/distinctions/drafts/${DRAFT_ID}/distinctions/sync/`) {
       syncs.push(route.request().postDataJSON());
       await route.fulfill({ json: { distinctions: [] } });
@@ -305,31 +287,28 @@ async function mockCg(
       // The draft already holds Patient from the household beat and Efficient from the
       // work beat, so the captures show a picked one-of card and a ticked row.
       await route.fulfill({
-        json:
-          mode === 'one_kept'
-            ? []
-            : [
-                {
-                  id: 100,
-                  distinction_id: 100,
-                  distinction_name: 'Patient',
-                  rank: 1,
-                  cost: 10,
-                  offer_ids: [10],
-                  sources: ['The household'],
-                  arrivals: ['choice'],
-                },
-                {
-                  id: 300,
-                  distinction_id: 300,
-                  distinction_name: 'Efficient',
-                  rank: 1,
-                  cost: 10,
-                  offer_ids: [30],
-                  sources: ['The work'],
-                  arrivals: ['choice'],
-                },
-              ],
+        json: [
+          {
+            id: 100,
+            distinction_id: 100,
+            distinction_name: 'Patient',
+            rank: 1,
+            cost: 10,
+            offer_ids: [10],
+            sources: ['The household'],
+            arrivals: ['choice'],
+          },
+          {
+            id: 300,
+            distinction_id: 300,
+            distinction_name: 'Efficient',
+            rank: 1,
+            cost: 10,
+            offer_ids: [30],
+            sources: ['The work'],
+            arrivals: ['choice'],
+          },
+        ],
       });
     } else if (p === '/api/character-creation/origin-templates/') {
       await route.fulfill({ json: [UPBRINGING] });
@@ -417,10 +396,13 @@ const BEATS = [
   },
 ];
 
+const TOLD_BACKGROUND = 'PLACEHOLDER told background: what the player wrote.';
+
 function sheetPayload(owner: boolean) {
   return {
     id: SHEET_ID,
     can_edit: owner,
+    staff_edit: null,
     identity: {
       name: 'Kathryn mar Katta',
       fullname: 'Kathryn mar Katta',
@@ -443,6 +425,7 @@ function sheetPayload(owner: boolean) {
       worship: null,
       worship_sincere: null,
       current_mood: null,
+      mood: [],
       vacancy: null,
     },
     appearance: {
@@ -452,26 +435,32 @@ function sheetPayload(owner: boolean) {
       description: '',
       form_traits: [],
       striking_features: [],
+      unknown_lines: [],
     },
     stats: {},
+    buffed_stats: {},
+    bonuses: [],
     skills: [],
     path: null,
     distinctions: [],
     magic: null,
     story: {
-      background: 'PLACEHOLDER told background: the paragraph drafted from the beats, then edited.',
+      background: TOLD_BACKGROUND,
       origin_story_state: 'NOT_STARTED',
       origin_slots: [],
     },
     actor_sheet: {
-      never_do: 'Strike first at a table.',
-      protect: '',
-      fear: '',
       enemy_public_line: '',
       enemy: null,
       introductions: [],
     },
     goals: [],
+    quirks: [],
+    known_for: [],
+    secrets: [],
+    natural_weapons: [],
+    combat_style: null,
+    viewer_is_friend: false,
     beats: owner ? BEATS : [],
     personas: [],
     theming: {},
@@ -512,6 +501,18 @@ async function mockSheet(page: Page, owner: boolean) {
     ) {
       return route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } });
     }
+    if (p === '/api/goals/my-goals/') {
+      return route.fulfill({
+        json: {
+          goals: [],
+          points_used: 0,
+          points_total: 30,
+          points_remaining: 30,
+          point_limit: 30,
+        },
+      });
+    }
+    if (p === '/api/quirks/my-quirks/') return route.fulfill({ json: { quirks: [] } });
     if (p === '/api/roster/mail/unread-count/') return route.fulfill({ json: { count: 0 } });
     if (p.startsWith('/api/vitals/')) {
       return route.fulfill({ status: 404, json: { detail: 'Not provided by this fixture.' } });
@@ -536,23 +537,27 @@ test.describe('Backgrounds, a life in beats (#4124) on the production bundle', (
     const household = page.getByRole('article', { name: 'The household' });
     await expect(household).toBeVisible();
     await expect(household.getByRole('list')).toHaveClass(/oneof/);
-    await expect(household.getByRole('button', { name: /Patient/ })).toBeVisible();
-    await expect(household.getByRole('button', { name: /Patient/ })).toHaveAttribute(
+    await expect(household.getByRole('button', { name: 'Patient', exact: true })).toBeVisible();
+    await expect(household.getByRole('button', { name: 'Patient', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
-    await expect(household.getByRole('button', { name: /Spoiled/ })).toBeVisible();
-    await expect(household.getByText('One of')).toBeVisible();
+    await expect(household.getByRole('button', { name: 'Spoiled', exact: true })).toBeVisible();
+    // A one-of row prints no pick line of its own (ruled 2026-10-25).
+    await expect(household.getByText(/pick one|^One of$/i)).toHaveCount(0);
     const work = page.getByRole('article', { name: 'The work' });
     await expect(work.getByRole('list')).not.toHaveClass(/oneof/);
-    await expect(work.getByRole('button', { name: /Efficient/ })).toHaveAttribute(
+    await expect(work.getByRole('button', { name: 'Efficient', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
-    await expect(work.getByText('Any that apply')).toBeVisible();
-    // The youth beat waits in its pool; the house block sits above every beat.
-    const youthPool = page.getByRole('group', { name: /Add a beat: Youth/ });
-    await expect(youthPool.getByRole('button', { name: 'The first rule' })).toBeVisible();
+    await expect(work.getByText('pick any')).toBeVisible();
+    // The youth beat is on the page with its answers, with nothing to add first
+    // (#4395 replaced the pool of beats with the grids); the house block sits above
+    // every beat.
+    const firstRule = page.getByRole('article', { name: 'The first rule' });
+    await expect(firstRule.getByRole('button', { name: 'Wrathful', exact: true })).toBeVisible();
+    await expect(page.getByRole('group', { name: /Add a beat/ })).toHaveCount(0);
     const houseBox = await page
       .getByRole('heading', { name: /Lineage|Upbringing/i })
       .first()
@@ -561,18 +566,19 @@ test.describe('Backgrounds, a life in beats (#4124) on the production bundle', (
     expect(houseBox && beatBox && houseBox.y < beatBox.y).toBeTruthy();
     await page.screenshot({ path: shot('lineage-beats-1280.png'), fullPage: true });
 
-    // Adding a beat sends the whole map; the new beat opens with its answers.
-    await youthPool.getByRole('button', { name: 'The first rule' }).click();
+    // Marking one beat sends the whole map, the other beats' entries with it.
+    await firstRule.getByRole('button', { name: /^Amnesiac/ }).click();
     await expect.poll(() => patches.length).toBeGreaterThan(0);
     const sent = (patches.at(-1) as { draft_data: { beats: Record<string, unknown> } }).draft_data
       .beats;
     expect(Object.keys(sent).sort()).toEqual(['1', '2', '3']);
-    const firstRule = page.getByRole('article', { name: 'The first rule' });
-    await expect(firstRule.getByRole('button', { name: /Wrathful/ })).toBeVisible();
-    await page.screenshot({ path: shot('lineage-beat-added-1280.png'), fullPage: true });
+    await expect(firstRule.getByRole('button', { name: /^Amnesiac/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
 
     // A one-of answer syncs one entry.
-    await household.getByRole('button', { name: /Spoiled/ }).click();
+    await household.getByRole('button', { name: 'Spoiled', exact: true }).click();
     await expect.poll(() => syncs.length).toBeGreaterThan(0);
     const synced = (syncs.at(-1) as { distinctions: { offer_id: number }[] }).distinctions;
     // Spoiled replaces Patient on the one-of beat; Efficient on the work beat stays.
@@ -584,7 +590,9 @@ test.describe('Backgrounds, a life in beats (#4124) on the production bundle', (
     await page.setViewportSize({ width: 1280, height: 900 });
     await mockSheet(page, true);
     await page.goto(`/characters/${ENTRY_ID}`);
-    await expect(page.getByRole('heading', { name: 'Public sheet' })).toBeVisible();
+    // #5722 took the "Public sheet" heading off; the public sheet is the page itself.
+    await expect(page.getByRole('region', { name: 'At a glance' })).toBeVisible();
+    await expect(page.getByText(TOLD_BACKGROUND)).toBeVisible();
     const region = page.getByRole('region', { name: 'Private sheet' });
     await expect(region.getByText('The household')).toBeVisible();
     await expect(region.getByText('Patient')).toBeVisible();
@@ -607,25 +615,11 @@ test.describe('Backgrounds, a life in beats (#4124) on the production bundle', (
     await page.setViewportSize({ width: 1280, height: 900 });
     await mockSheet(page, false);
     await page.goto(`/characters/${ENTRY_ID}`);
-    await expect(page.getByText('Strike first at a table.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'At a glance' })).toBeVisible();
+    await expect(page.getByText(TOLD_BACKGROUND)).toBeVisible();
     await expect(page.getByRole('region', { name: 'Private sheet' })).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Public sheet' })).toHaveCount(0);
     await page.screenshot({ path: shot('sheet-stranger-1280.png'), fullPage: true });
-  });
-
-  test('Lineage: a Sleeper keeps one beat, with nothing to add and nothing to remove', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await mockCg(page, 'one_kept');
-    await page.goto('/characters/create');
-    const kept = page.getByRole('article', { name: 'Defining the Inexplicable' });
-    await expect(kept).toBeVisible();
-    await expect(kept.getByRole('button', { name: /Assassin/ })).toBeVisible();
-    await expect(kept.getByRole('button', { name: /Magical Scar/ })).toBeVisible();
-    await expect(kept.getByRole('button', { name: 'Remove' })).toHaveCount(0);
-    await expect(page.getByRole('group', { name: /Add a beat/ })).toHaveCount(0);
-    await page.screenshot({ path: shot('lineage-sleeper-1280.png'), fullPage: true });
   });
 
   test('at phone width', async ({ page }) => {

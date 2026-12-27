@@ -14,6 +14,9 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 const EVIDENCE_DIR = path.join(REPO_ROOT, 'docs', 'reviews', '3996');
 const shot = (name: string) => path.join(EVIDENCE_DIR, name);
 
+/** A thaw date still ahead whenever the spec runs: the menu item waits for it. */
+const THAW_DATE = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+
 function entry(id: number, name: string, provenance: 'player' | 'staff', frozen = false) {
   return {
     id,
@@ -32,7 +35,7 @@ function entry(id: number, name: string, provenance: 'player' | 'staff', frozen 
     activity_state: frozen ? 'FROZEN' : 'ACTIVE',
     activity_requirement: provenance === 'player' ? 'NONE' : 'HIGH',
     creation_provenance: provenance,
-    thaw_available_at: frozen ? '2026-10-24T00:00:00Z' : null,
+    thaw_available_at: frozen ? THAW_DATE : null,
   };
 }
 
@@ -82,6 +85,9 @@ async function mountHall(
           selected_entry: null,
         },
       });
+    } else if (url.pathname === '/api/roster/mail/') {
+      // The Hall's Attention band reads mail; an empty box.
+      await route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } });
     } else if (url.pathname === '/api/roster/entries/mine/') {
       await route.fulfill({ json: entries });
     } else if (
@@ -94,7 +100,7 @@ async function mountHall(
     }
   });
   await page.goto('/');
-  await expect(page.getByText('Your Characters')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Characters', exact: true })).toBeVisible();
   await expect(page.getByTestId('new-character-tile')).toBeVisible();
   return errors;
 }

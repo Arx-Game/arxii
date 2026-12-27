@@ -70,7 +70,7 @@ describe('SidebarTabPanel', () => {
     expect(screen.getByTestId('events-mount')).toBeInTheDocument();
     expect(screen.queryByText('Room contents')).not.toBeInTheDocument();
     const back = screen.getByRole('button', { name: /Quiet courtyard/ });
-    expect(back).toHaveTextContent(/←\s*Quiet courtyard/);
+    expect(back).toHaveTextContent('Quiet courtyard');
     // The fold stays under the section, so another section is one press away,
     // and the open one is marked.
     const fold = screen.getByTestId('actions-fold');
@@ -79,7 +79,7 @@ describe('SidebarTabPanel', () => {
       'true'
     );
     await user.click(within(fold).getByRole('button', { name: 'Who' }));
-    expect(screen.getByText('No presence to show.')).toBeInTheDocument();
+    expect(screen.getByText('No one is online.')).toBeInTheDocument();
     expect(screen.queryByTestId('events-mount')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Quiet courtyard/ }));
     expect(screen.getByText('Room contents')).toBeInTheDocument();

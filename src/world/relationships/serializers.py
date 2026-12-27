@@ -114,6 +114,7 @@ class TieSerializer(serializers.Serializer):
     labels = RelationshipLabelSerializer(many=True)
     depth = serializers.IntegerField(allow_null=True)
     next_tier_threshold = serializers.IntegerField(allow_null=True)
+    next_tier_cost = serializers.IntegerField(allow_null=True)
     breakdown = DepthBreakdownSerializer(allow_null=True)
     summary = serializers.CharField(allow_blank=True)
     ap_this_week = serializers.IntegerField(allow_null=True)

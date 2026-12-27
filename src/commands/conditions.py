@@ -23,7 +23,8 @@ from commands.syntax.forms import Form
 class CmdTreatCondition(ArxCommand):
     """Offer to treat another character's condition or pending alteration.
 
-    The first form lists candidates. The second attempts the numbered candidate.
+    To see what you can treat, type 'treat <name>'. To try one of them, type 'treat
+    <name>=<number>'.
     """
 
     key = "treat"
@@ -32,13 +33,14 @@ class CmdTreatCondition(ArxCommand):
 
 
 class CmdWounds(ArxCommand):
-    """List the wounds a heal can mend on a character (#5436).
+    """List a character's wounds that a heal can mend.
 
-    Each line is numbered, with the wound's round, its size and how much of it a heal can
-    still mend. A number is what ``cast <technique> at <name> wound=<n>`` takes to mend that
-    wound. A heal with no wound named mends the wound with the most left to heal. A minor
-    wound still collecting damage this round says it heals next round. Open to the person
-    herself, to anyone in the same fight, and to anyone in the same scene.
+    Each wound has a number, the round it was dealt, its size and how much of it can still be
+    healed. To mend one, type 'cast <technique> at <name> wound=<n>'. A heal with no number
+    mends the wound with the most left to heal. A minor wound that is still taking damage this
+    round says that it heals next round.
+
+    You can see your own wounds, and the wounds of anyone in the same fight or scene as you.
     """
 
     key = "wounds"
@@ -50,7 +52,7 @@ class CmdWounds(ArxCommand):
 class CmdBreakFree(ArxCommand):
     """Attempt to break free from a behavior-altering condition.
 
-    If no condition name is given, fights the most severe one affecting you.
+    If you name no condition, you fight the most severe one affecting you.
     """
 
     key = "breakfree"
@@ -62,13 +64,15 @@ class CmdBreakFree(ArxCommand):
 
 
 class CmdNudge(ArxCommand):
-    """Answer a nudge another character's cast offered you.
+    """Accept or decline a nudge that another character's cast offered you.
 
-    A cast that would change how you act, such as a charm, offers it as a nudge: the
-    technique itself, the caster's thread perks or their vow perks can carry it. A bare
-    nudge lists the ones waiting for your answer. Accepting lets it take hold; declining
-    removes it and the rest of the cast stays, a heal included. Name the condition when more
-    than one waits.
+    A cast that would change how you act, such as a charm, does not take hold until you agree.
+    That offer is called a nudge. It can come from the technique or from the caster's thread
+    perks or vow perks.
+
+    To see the nudges waiting for you, type 'nudge' by itself. If you accept one, it takes hold.
+    If you decline it, it is removed, but the rest of the cast stays, including any healing. If
+    more than one is waiting, name the condition.
     """
 
     key = "nudge"

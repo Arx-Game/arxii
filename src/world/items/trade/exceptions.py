@@ -32,6 +32,13 @@ class SelfTradeNotAllowed(TradeError):
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"You cannot trade with yourself."})
 
 
+class TradeNotReceptive(TradeError):
+    """Raised when a block or mute closes a trade between the two (#5846).
+
+    The action words it with the face the sender is shown (``NOT_RECEPTIVE_REFUSAL``).
+    """
+
+
 class TradeSessionOpenAlready(TradeError):
     """Raised when the pair already has an open (PROPOSED/ACTIVE) session (#2990)."""
 

@@ -31,15 +31,14 @@ from world.combat.factories import (
     SustainedActionFactory,
 )
 from world.combat.models import (
-    CombatRoundAction,
     SustainedAction,
 )
 from world.combat.services import (
-    _sync_sustained_technique_declaration,
     declare_action,
     resolve_round,
     roll_sustained_absorption_budget,
 )
+from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.test_helpers import make_fight
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
@@ -253,19 +252,8 @@ class SustainedTechniqueDeclarationTests(_SustainedTestBase):
 
 
 class SustainedTechniqueSyncScopingTests(_SustainedTestBase):
-    """Fix 2a (#2705 adversarial review): the sync's blanket delete must be
-    scoped to ``sustained_kind=TECHNIQUE`` — a RITUAL row for the same
-    ``(participant, declared_round)`` is created through a completely
-    different seam (``try_declare_sustained_ritual``, not ``declare_action``)
-    and must survive being synced against.
-
-    Exercises ``_sync_sustained_technique_declaration`` directly rather than
-    through ``declare_action`` — Fix 2b's extension of
-    ``_validate_no_pending_sustained`` now blocks a same-round RITUAL
-    commitment from ever reaching this sync step via the real
-    ``declare_action`` path, so the scoping itself can only be proven at this
-    level (defense in depth: both the guard AND the scoped delete are
-    independently correct).
+    """Fix 2a (#2705 adversarial review): a new declaration deletes a same-round wind-up of
+    a TECHNIQUE only. A RITUAL's row survives, and the declaration is refused.
     """
 
     def setUp(self) -> None:
@@ -273,7 +261,7 @@ class SustainedTechniqueSyncScopingTests(_SustainedTestBase):
         fight = make_fight(opponents=0)
         self.encounter, self.participant = fight.encounter, fight.participant
 
-    def test_sync_does_not_delete_a_same_round_ritual_commitment(self) -> None:
+    def test_a_new_declaration_does_not_delete_a_same_round_ritual_commitment(self) -> None:
         ritual = RitualFactory()
         ritual_sustained = SustainedActionFactory(
             encounter=self.encounter,
@@ -287,16 +275,8 @@ class SustainedTechniqueSyncScopingTests(_SustainedTestBase):
             absorption_budget=3,
         )
 
-        action = CombatRoundAction.objects.create(
-            participant=self.participant,
-            round_number=self.encounter.round_number,
-            is_ready=False,
-        )
-
-        # Simulates declare_action's unconditional sync call with no
-        # (non-windup) technique focused — the shape that, pre-fix, deleted
-        # ANY same-round SustainedAction regardless of kind.
-        _sync_sustained_technique_declaration(self.participant, action, None)
+        with self.assertRaises(ValueError):
+            upsert_round_action(self.participant, self.encounter.round_number, defaults={})
 
         self.assertTrue(SustainedAction.objects.filter(pk=ritual_sustained.pk).exists())
         self.assertEqual(SustainedAction.objects.get().sustained_kind, SustainedKind.RITUAL)

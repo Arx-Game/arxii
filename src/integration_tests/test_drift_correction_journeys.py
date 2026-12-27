@@ -731,7 +731,7 @@ class AJournalEntryEmbracingWhatUnsettlesHer(DriftJourneyCase):
         self.assertEqual(self.waiting(self.ysmay), 0)
 
     def test_the_web_journal_editor_records_the_same_reflection_for_the_rite(self) -> None:
-        response = self.api(self.account_of(self.ysmay)).post(
+        response = self.api_as(self.ysmay).post(
             "/api/journals/entries/",
             {
                 "title": "What I have become",
@@ -741,7 +741,6 @@ class AJournalEntryEmbracingWhatUnsettlesHer(DriftJourneyCase):
                 "reflect_resonance_id": self.ruin.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.ysmay.pk),
         )
 
         self.assertEqual(response.status_code, 201, response.content)

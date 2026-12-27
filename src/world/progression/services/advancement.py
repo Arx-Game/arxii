@@ -389,6 +389,27 @@ def _assert_unlock_purchased(character: ObjectDB, unlock: ClassLevelUnlock) -> N
         )
 
 
+def _closed_to_trainer(
+    inductee_sheet: CharacterSheet, officiant_sheet: CharacterSheet, room: ObjectDB
+) -> bool:
+    """A block or mute between her and a site's trainer, read with her as the one asking (#5846).
+
+    The site drafts the session in the trainer's name, so ``draft_session`` alone would treat
+    the trainer as the sender and flag the wrong player.
+    """
+    from world.scenes.block_services import closed_request_targets
+    from world.scenes.interaction_services import get_active_scene
+
+    return bool(
+        closed_request_targets(
+            sender_sheet=inductee_sheet,
+            target_sheets=[officiant_sheet],
+            flag=True,
+            scene=get_active_scene(room),
+        )
+    )
+
+
 def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -> RitualSession:
     """Open a Durance session at a training site, with its trainer-of-record as officiant.
 
@@ -403,6 +424,7 @@ def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -
 
     from world.areas.services import get_room_profile
     from world.magic.audere_majora import AudereMajoraThreshold
+    from world.magic.exceptions import SessionInviteClosedError
     from world.magic.models import Ritual
     from world.magic.services.sessions import draft_session
     from world.progression.models import ClassLevelUnlock, DuranceTrainingSite
@@ -437,18 +459,25 @@ def convene_durance_at_site(*, inductee_sheet: CharacterSheet, room: ObjectDB) -
             )
         except OfficiantIneligibleError:
             continue
+        if _closed_to_trainer(inductee_sheet, site.officiant, room):
+            continue
         ritual = Ritual.objects.get(service_function_path=_DURANCE_SERVICE_PATH)
-        return draft_session(
-            ritual=ritual,
-            initiator=site.officiant,
-            proposed_terms="",
-            session_kwargs={"site_convened": "1"},
-            invitee_sheets=[inductee_sheet],
-            session_references=[],
-            initiator_participant_kwargs={},
-            initiator_references=[],
-            expires_at=timezone.now() + timedelta(hours=24),
-        )
+        try:
+            return draft_session(
+                ritual=ritual,
+                initiator=site.officiant,
+                proposed_terms="",
+                session_kwargs={"site_convened": "1"},
+                invitee_sheets=[inductee_sheet],
+                session_references=[],
+                initiator_participant_kwargs={},
+                initiator_references=[],
+                expires_at=timezone.now() + timedelta(hours=24),
+                initiator_asked=False,
+            )
+        except SessionInviteClosedError:
+            # A block or mute with this officiant: as if they did not train here (#5846).
+            continue
     raise NoDuranceSiteError
 
 
@@ -475,24 +504,31 @@ def convene_durance_registration_at_site(
     from django.utils import timezone
 
     from world.areas.services import get_room_profile
+    from world.magic.exceptions import SessionInviteClosedError
     from world.magic.models import Ritual
     from world.magic.services.sessions import draft_session
     from world.progression.models import DuranceTrainingSite
 
     profile = get_room_profile(room)
     for site in DuranceTrainingSite.objects.filter(room_profile=profile, is_active=True):
+        if _closed_to_trainer(inductee_sheet, site.officiant, room):
+            continue
         ritual = Ritual.objects.get(service_function_path=_DURANCE_REGISTRATION_SERVICE_PATH)
-        return draft_session(
-            ritual=ritual,
-            initiator=site.officiant,
-            proposed_terms="",
-            session_kwargs={"site_convened": "1", "registration": "1"},
-            invitee_sheets=[inductee_sheet],
-            session_references=[],
-            initiator_participant_kwargs={},
-            initiator_references=[],
-            expires_at=timezone.now() + timedelta(hours=24),
-        )
+        try:
+            return draft_session(
+                ritual=ritual,
+                initiator=site.officiant,
+                proposed_terms="",
+                session_kwargs={"site_convened": "1", "registration": "1"},
+                invitee_sheets=[inductee_sheet],
+                session_references=[],
+                initiator_participant_kwargs={},
+                initiator_references=[],
+                expires_at=timezone.now() + timedelta(hours=24),
+                initiator_asked=False,
+            )
+        except SessionInviteClosedError:
+            continue
     raise NoDuranceSiteError
 
 

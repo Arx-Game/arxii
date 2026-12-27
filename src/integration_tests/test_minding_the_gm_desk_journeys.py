@@ -9,7 +9,7 @@ hold.
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import tag
 from evennia.utils.ansi import strip_ansi
@@ -41,11 +41,17 @@ from world.scenes.factories import (
     PersonaFactory,
     SceneFactory,
     SceneGMParticipationFactory,
+    SceneOwnerParticipationFactory,
     SceneParticipationFactory,
 )
-from world.scenes.models import Interaction
+from world.scenes.models import Interaction, SceneParticipation
+from world.scenes.services import create_mask, set_active_persona
 from world.societies.constants import RenownRisk
-from world.societies.factories import OrganizationFactory, SocietyFactory
+from world.societies.factories import (
+    OrganizationFactory,
+    OrganizationMembershipFactory,
+    SocietyFactory,
+)
 from world.stories.factories import StoryFactory, StoryParticipationFactory
 
 NOT_HERE = "'{}' not found."
@@ -246,7 +252,7 @@ class KeepingATable(JourneyCase):
         ysmay = self.api(self.account_of(self.ysmay))
         page = ysmay.get(url)
         self.assertEqual(page.status_code, 404)
-        self.assertEqual(page.json(), {"detail": "No GMTable matches the given query."})
+        self.assertEqual(page.json(), {"detail": "Not found."})
         self.assertEqual(ysmay.get("/api/gm/tables/").json()["results"], [])
         self.assertEqual(ysmay.get(members).json()["results"], [])
 
@@ -586,6 +592,29 @@ class SuggestingADramaticMoment(JourneyCase):
             self.telnet(self.hobb, "moment suggestions"),
         )
 
+    @tag("regression")
+    def test_a_masked_subject_is_named_by_the_mask_to_a_co_owner(self) -> None:
+        """Regression for a list that named the person behind a mask to a scene's co-owner.
+
+        Everybody present when a scene starts is a co-owner of it. The web queue names the
+        mask to a co-owner, and the mask with who wears it to the scene's GM (ruling RF-2).
+        """
+        mask = create_mask(self.ysmay.sheet_data, name="Grey Mask")
+        self.suggestion.subject_persona = mask
+        self.suggestion.save(update_fields=["subject_persona"])
+        SceneParticipation.objects.filter(
+            scene=self.scene, account=self.account_of(self.caddoc)
+        ).delete()
+        SceneOwnerParticipationFactory(scene=self.scene, account=self.account_of(self.caddoc))
+
+        listed = strip_ansi(self.telnet(self.caddoc, "moment suggestions"))
+        self.assertIn(f"#{self.suggestion.pk}: A Flourish of Steel", listed)
+        self.assertNotIn("Ysmay", listed)
+        self.assertIn("Grey Mask", listed)
+        for_the_gm = strip_ansi(self.telnet(self.hobb, "moment suggestions"))
+        self.assertIn("Grey Mask", for_the_gm)
+        self.assertIn("Ysmay", for_the_gm)
+
     def test_a_suggestion_is_dismissed_and_a_narration_prompt_is_not_a_suggestion(self) -> None:
         self.assertIn(
             "Only the scene's GM, owner, or staff may resolve dramatic-moment suggestions.",
@@ -752,6 +781,7 @@ class ProclaimingToTheRealm(JourneyCase):
         )
         gemit = Gemit.objects.get()
         self.assertEqual(gemit.reach, GemitReach.GAME_WIDE)
+        self.assertFalse(gemit.reach_societies.exists() or gemit.reach_organizations.exists())
         self.assertEqual(gemit.body, "|rWar|n has come to the realm.")
 
         society = SocietyFactory(name="The Compact")
@@ -769,7 +799,9 @@ class ProclaimingToTheRealm(JourneyCase):
             "Gemit sent to the members of: The Wardens.",
             strip_ansi(self.telnet(self.marrow, "gemit/org The Wardens = Muster at dawn.")),
         )
-        self.assertEqual(list(Gemit.objects.latest("pk").reach_organizations.all()), [wardens])
+        muster = Gemit.objects.latest("pk")
+        self.assertEqual(muster.reach, GemitReach.SPECIFIED)
+        self.assertEqual(list(muster.reach_organizations.all()), [wardens])
 
         self.assertIn(
             "'Nowhere' not found.", self.telnet(self.marrow, "gemit/society Nowhere = Hello.")
@@ -790,6 +822,67 @@ class ProclaimingToTheRealm(JourneyCase):
             self.telnet(self.marrow, "gemit/society = Hello."),
         )
         self.assertEqual(Gemit.objects.count(), 3)
+
+    def test_a_gemit_reaches_its_audience(self) -> None:
+        """Internal news goes to members: of an organization in the society named, or of the
+        organization named, by the face each wears. A session playing nobody hears only what
+        goes game-wide."""
+        compact = SocietyFactory(name="The Compact")
+        guild = OrganizationFactory(name="The Guild", society=compact)
+        wardens = OrganizationFactory(name="The Wardens")
+        hobb = self.make_player("Hobb", room=self.lantern)
+        wat = self.make_player("Wat", room=self.lantern)
+        OrganizationMembershipFactory(
+            organization=guild, persona=self.ysmay.sheet_data.primary_persona
+        )
+        OrganizationMembershipFactory(organization=wardens, persona=hobb.sheet_data.primary_persona)
+        people = {"ysmay": self.ysmay, "hobb": hobb, "wat": wat, "idle": None}
+        sessions = {name: MagicMock(puppet=puppet) for name, puppet in people.items()}
+
+        def heard(line: str) -> set[str]:
+            for session in sessions.values():
+                session.msg.reset_mock()
+            with patch("evennia.SESSION_HANDLER") as handler:
+                handler.get_sessions.return_value = list(sessions.values())
+                self.telnet(self.marrow, line)
+            body = line.rpartition("= ")[2].removeprefix("gemit ")
+            return {
+                name
+                for name, session in sessions.items()
+                if any(body in call.kwargs["text"][0] for call in session.msg.call_args_list)
+            }
+
+        self.assertEqual(heard("gemit War."), {"ysmay", "hobb", "wat", "idle"})
+        self.assertEqual(heard("gemit/society The Compact = Stir."), {"ysmay"})
+        self.assertEqual(heard("gemit/org The Wardens = Muster."), {"hobb"})
+        # A mask holds no membership, so a member in one falls out of the audience.
+        mask = PersonaFactory(
+            character_sheet=self.ysmay.sheet_data,
+            persona_type=PersonaType.TEMPORARY,
+            is_fake_name=True,
+        )
+        set_active_persona(self.ysmay.sheet_data, mask)
+        self.assertEqual(heard("gemit/society The Compact = Stir again."), set())
+
+    def test_staff_send_a_gemit_from_the_web_and_any_player_can_read_it_later(self) -> None:
+        address = "/api/narrative/gemits/"
+        page = self.api(self.account_of(self.marrow))
+        sent = page.post(address, {"body": "The gates open."}, format="json")
+        self.assertEqual(sent.status_code, 201, sent.data)
+        self.assertEqual(Gemit.objects.get(pk=sent.data["id"]).body, "The gates open.")
+        for empty in ("", "   "):
+            with self.subTest(empty):
+                refused = page.post(address, {"body": empty}, format="json")
+                self.assertEqual(refused.status_code, 400)
+        siege = StoryFactory()
+        page.post(address, {"body": "The siege begins.", "related_story": siege.pk}, format="json")
+
+        def read(**filters: int) -> list[str]:
+            rows = self.api(self.account_of(self.ysmay)).get(address, filters).data["results"]
+            return sorted(row["body"] for row in rows)
+
+        self.assertEqual(read(), ["The gates open.", "The siege begins."])
+        self.assertEqual(read(related_story=siege.pk), ["The siege begins."])
 
 
 class RunningTheTraps(JourneyCase):

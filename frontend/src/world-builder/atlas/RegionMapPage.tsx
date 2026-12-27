@@ -493,7 +493,8 @@ export function RegionMapPage({
     if (typeof document === 'undefined' || !document.fonts) return undefined;
     let live = true;
     const faces = (Object.keys(NAME_STYLES) as NameTier[]).map((tier) =>
-      document.fonts.load(nameFont(tier))
+      // both files of the face: a name may hold a letter from outside Latin-1
+      document.fonts.load(nameFont(tier), 'A\u0141')
     );
     void Promise.allSettled(faces).then(() => {
       if (live) setFontsLoaded(true);
@@ -924,10 +925,8 @@ export function RegionMapPage({
   return (
     <section className="flex h-full min-h-0 flex-col" data-testid="region-map-page">
       <header className="flex flex-wrap items-baseline gap-3 px-6 pt-5">
-        <h2 className="theme-heading text-2xl font-semibold [font-variant:small-caps]">
-          {region.name}
-        </h2>
-        <span className="font-body text-sm italic text-muted-foreground">
+        <h2 className="theme-heading text-2xl font-semibold">{region.name}</h2>
+        <span className="font-serif text-sm italic text-muted-foreground">
           {region.width_cells} × {region.height_cells} cells · {miles} miles across
           {region.latest_upload ? ` · ${region.latest_upload.file_name}` : ''}
         </span>
@@ -1023,7 +1022,7 @@ export function RegionMapPage({
               testId="pickers-toggle"
             />
             {!pickersOpen && pickedDomainName && (
-              <span className="font-body text-sm" data-testid="picked-domain">
+              <span className="font-serif text-sm" data-testid="picked-domain">
                 {pickedDomainName}
               </span>
             )}
@@ -1153,7 +1152,7 @@ export function RegionMapPage({
             className="h-8 w-56"
             aria-label="domain name"
           />
-          <span className="font-body text-xs italic text-muted-foreground">
+          <span className="font-serif text-xs italic text-muted-foreground">
             {carveTarget ? `under ${carveTarget.name || carveTarget.tier}` : 'at the top'}
           </span>
           <Button type="submit" size="sm" disabled={!plantName.trim() || plantRung.isPending}>

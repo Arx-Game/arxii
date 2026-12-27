@@ -47,6 +47,22 @@ describe('RegisterPage', () => {
     );
   });
 
+  it('signs up on Enter while the username is still being looked up', async () => {
+    vi.mocked(api.checkUsername).mockReturnValue(new Promise(() => {}));
+    vi.mocked(api.postRegister).mockResolvedValue({
+      success: true,
+      emailVerificationRequired: true,
+    });
+    renderWithProviders(<RegisterPage />);
+    await userEvent.type(screen.getByLabelText('Username'), 'tester');
+    await userEvent.type(screen.getByLabelText('Email'), 'test@example.com');
+    await userEvent.type(screen.getByLabelText('Password'), 'a-long-password');
+    await userEvent.type(screen.getByLabelText('Confirm Password'), 'a-long-password');
+    expect(await screen.findByText('Checking your details...')).toBeInTheDocument();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(api.postRegister).toHaveBeenCalledTimes(1));
+  });
+
   it('registers and stores account data', async () => {
     vi.mocked(api.checkUsername).mockResolvedValue(true);
     vi.mocked(api.postRegister).mockResolvedValue({

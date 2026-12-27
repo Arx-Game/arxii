@@ -60,6 +60,15 @@ function account(isGM: boolean) {
   };
 }
 
+const STORIES = {
+  ...NONE,
+  count: 2,
+  results: [
+    { id: 1, title: 'The Long Night', owner: 'global', participants_count: 12 },
+    { id: 2, title: 'The Tanner and the Tide', owner: 'group', participants_count: 4 },
+  ],
+};
+
 async function answer(page: Page, viewer: 'visitor' | 'player' | 'gm') {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.route('**/api/**', (route) => {
@@ -75,6 +84,7 @@ async function answer(page: Page, viewer: 'visitor' | 'player' | 'gm') {
     if (pathname.endsWith('/email/verify')) {
       return route.fulfill({ json: { detail: 'Email address is already verified' } });
     }
+    if (pathname === '/api/stories/') return route.fulfill({ json: STORIES });
     if (pathname === '/api/social-providers/') return route.fulfill({ json: { providers: [] } });
     if (pathname === '/api/gm/attention/') return route.fulfill({ json: WAITING });
     if (pathname === '/api/gm/dashboard/') return route.fulfill({ json: DASHBOARD });
@@ -129,6 +139,43 @@ for (const [viewer, menu, other] of [
     }
   });
 }
+
+test('the Story menu opens the list of stories', async ({ page }, info) => {
+  await answer(page, 'player');
+  await page.goto('/how-to-start');
+  const header = page.locator('header');
+  await header.getByRole('button', { name: 'Story' }).hover();
+  await header.getByRole('link', { name: 'Browse Stories' }).click();
+  await expect(page.getByRole('heading', { name: 'Browse Stories' })).toBeVisible();
+  await expect(page.getByText('The Long Night')).toBeVisible();
+  await page.mouse.move(640, 700);
+  await page.waitForTimeout(400);
+  await shoot(page, info, '05-browse-stories.png');
+});
+
+test('the list of stories asks for a hundred and shows them all', async ({ page }) => {
+  await answer(page, 'player');
+  const [, group] = STORIES.results;
+  const results = Array.from({ length: 30 }, (_, id) => ({ ...group, id, title: `Story ${id}` }));
+  await page.route('**/api/stories/**', (route) =>
+    route.fulfill({ json: { ...STORIES, count: 30, results } })
+  );
+  const asked = page.waitForRequest('**/api/stories/**');
+  await page.goto('/stories/browse');
+  expect(new URL((await asked).url()).search).toBe('?page_size=100');
+  await expect(page.getByRole('button', { name: 'Browse', exact: true })).toHaveCount(30);
+});
+
+test('a list that holds only a story nobody owns yet', async ({ page }, info) => {
+  await answer(page, 'player');
+  const results = [{ id: 1, title: 'A Draft', owner: 'unassigned', participants_count: 0 }];
+  await page.route('**/api/stories/**', (route) =>
+    route.fulfill({ json: { ...STORIES, count: 1, results } })
+  );
+  await page.goto('/stories/browse');
+  await expect(page.getByText('No stories right now.')).toBeVisible();
+  await shoot(page, info, '05-no-stories.png');
+});
 
 test('the GM Dashboard links to the Story Author', async ({ page }, info) => {
   await answer(page, 'gm');

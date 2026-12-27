@@ -845,7 +845,7 @@ class LookingForTableToggleView(APIView):
         looking = request.data.get("looking")
         if looking is None:
             return Response(
-                {"detail": "looking field is required (true or false)."},
+                {"detail": "Say whether you are looking for a table."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if not isinstance(looking, bool):

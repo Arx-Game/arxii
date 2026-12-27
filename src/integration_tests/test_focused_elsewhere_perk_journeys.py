@@ -192,7 +192,7 @@ class _BanditFight(JourneyCase):
         return sum(
             InteractionPowerLedgerEntry.objects.filter(
                 interaction__persona=striker.sheet_data.primary_persona,
-                source_label=f"vow perks while {self.vow_names.get(striker)} is engaged",
+                source_label=f"vow perks with {self.vow_names.get(striker)} engaged",
             ).values_list("amount", flat=True)
         )
 

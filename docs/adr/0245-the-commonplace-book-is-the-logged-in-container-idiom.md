@@ -10,17 +10,17 @@ clear of both this worktree's local tip and main's; re-verify at enqueue in
 case another PR claims it in the meantime.
 -->
 
-**Status:** Accepted (2026-08-28, #3412 slice 2)
+**Status:** Accepted (2026-08-28, #3412 slice 2). The fonts were changed on 2026-12-24 (#5711):
+see "Fonts" below.
 
 **Decision.** The Hall (`/` for an authed account, #3412 slices 1-2) and every
 future logged-in container surface built from it adopt one shared visual idiom,
 "the Commonplace Book" (Direction B, ratified by Apostate 2026-08-28): squared
 hairline plates (`Plate`/`PlateHead`, `frontend/src/components/folio/`,
 `rounded-none border` — never the shadcn `Card`'s rounded corners or shadow);
-three type voices with fixed jobs (Cinzel small-caps names things — character
-names, plate headings; Garamond/serif body speaks for the world — tidings,
-gemits, in-fiction prose; sans-serif carries data — counts, timestamps, form
-controls); primary-colored square count chips (`CountChip`) for "N things
+two type voices with fixed jobs (the serif names things and speaks for the
+world: character names, headings, tidings, gemits, in-fiction prose; the sans
+carries data: counts, timestamps, form controls); primary-colored square count chips (`CountChip`) for "N things
 waiting," with destructive red reserved exclusively for actual danger/loss
 states, never routine unread counts; and portrait-prominent state signaling —
 the account's characters render as portrait cards first, with text (docked
@@ -36,6 +36,13 @@ face-recognition being faster than text-parsing for "which of my characters is
 this" — the single most frequent glance this page serves. Reserving destructive
 red exclusively for danger keeps color meaningful: a Hall with a dozen
 routine-orange-or-red badges trains players to stop reading color as signal.
+
+**Fonts.** The serif is Brygada 1918 and the sans is Sofia Sans Semi Condensed,
+picked by the owner from pictures on 2026-12-24 (#5711). They replaced Cinzel in
+small capitals over EB Garamond. Eight Claude agents were each asked to style an
+unrelated fantasy game: three picked that same pair and four picked a blackletter
+face, so neither comes back. `frontend/src/fonts.ts` names the fonts for the whole
+client.
 
 **Rejected alternative 1 — folio-maximal ("the Ledger").** Full parchment
 texture, illuminated capitals, marginal ornamentation on every plate — the

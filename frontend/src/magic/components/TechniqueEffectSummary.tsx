@@ -18,6 +18,7 @@
 import { AlertTriangle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { perkWords } from '../burn';
 import type { TechniqueEffectSummary } from '../types';
 
 interface TechniqueEffectSummaryDisplayProps {
@@ -48,7 +49,7 @@ export function TechniqueEffectSummaryDisplay({
         className={cn('text-xs italic text-muted-foreground', className)}
         data-testid="technique-effect-summary-underspecified"
       >
-        Effects not yet catalogued.
+        No effects listed.
       </p>
     );
   }
@@ -121,7 +122,7 @@ export function TechniqueEffectSummaryDisplay({
           */}
           {summary.grants.map((grant) => (
             <Badge key={`grants-${grant.name}`} variant="default" title={grant.description}>
-              {grant.name.charAt(0).toUpperCase() + grant.name.slice(1)}
+              {perkWords(grant.name)}
             </Badge>
           ))}
         </div>

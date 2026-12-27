@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { SwitchableAlternateSelf } from '../../formQueries';
 import { FormSwitcher } from '../FormSwitcher';
-import { checkCardFixture } from '@/combat/__tests__/checkCardFixture';
+import { makeCheckCard } from '@/test/utils/checkFixtures';
 
 const { state } = vi.hoisted(() => ({
   state: { alternates: [] as SwitchableAlternateSelf[] },
@@ -87,7 +87,7 @@ describe('FormSwitcher', () => {
               action_key: 'revert_form',
               label: 'revert_form',
               forbidden: true,
-              check_card: checkCardFixture({ difficulty_word: 'Daunting', rank_gap: -3 }),
+              check_card: makeCheckCard({ difficulty_word: 'Daunting', rank_gap: -3 }),
             },
           ],
         },

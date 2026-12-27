@@ -23,10 +23,10 @@ from commands.syntax.forms import Form
 class CmdLearn(DispatchCommand):
     """Spend XP to unlock gifts and accept teaching offers.
 
-    Bare learn (or learn status) shows the open unlocks and offers. A gift is named by the
-    gift's name or its unlock number, a technique offer by the technique's name or its offer
-    number, and a thread-weaving offer by its unlock's name or its offer number, as the list
-    shows them.
+    To see what you can unlock and what is offered to you, type 'learn' by itself. You can name
+    each one as the list shows it: a gift by its name or unlock number, a technique offer by the
+    technique's name or offer number, and a thread-weaving offer by its unlock's name or offer
+    number.
     """
 
     key = "learn"

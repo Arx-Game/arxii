@@ -131,7 +131,7 @@ def _mature_sustained_ritual(sustained: SustainedAction) -> None:
     Catches only the same ritual-surface exceptions ``PerformRitualAction``
     itself catches (``RitualComponentError`` / ``ResonanceInsufficient`` /
     ``AnchorCapExceeded`` / ``InvalidImbueAmount`` / ``XPInsufficient`` /
-    ``GhostTutorError``) — a content-authoring gap in ONE participant's
+    ``GhostTutorError`` / ``TechniqueGrantRefused``) — a content-authoring gap in ONE participant's
     ritual must not abort round resolution for every other combatant.
     Deliberately does NOT catch bare ``Exception`` (no defensive
     error-papering, CLAUDE.md) — an unexpected crash here should surface
@@ -143,6 +143,7 @@ def _mature_sustained_ritual(sustained: SustainedAction) -> None:
         InvalidImbueAmount,
         ResonanceInsufficient,
         RitualComponentError,
+        TechniqueGrantRefused,
         XPInsufficient,
     )
     from world.magic.services.ritual_dispatch import dispatch_ritual  # noqa: PLC0415
@@ -159,6 +160,7 @@ def _mature_sustained_ritual(sustained: SustainedAction) -> None:
         InvalidImbueAmount,
         XPInsufficient,
         GhostTutorError,
+        TechniqueGrantRefused,
     ):
         _broadcast_sustained_broken(sustained, reason="fizzles")
         sustained.delete()

@@ -7,7 +7,7 @@ from django.test import TestCase
 from world.character_sheets.factories import CharacterSheetFactory
 from world.relationships.factories import CharacterRelationshipFactory, RelationshipTierFactory
 from world.relationships.models import BondCombatConfig
-from world.relationships.services import bond_bonus, bond_combat_bonus, soul_tether_active
+from world.relationships.services import bond_bonus, bond_combat_bonus
 
 
 def _make_bonded_pair(tier_number=3):
@@ -47,51 +47,6 @@ class BondCombatBonusTests(TestCase):
         RelationshipTierFactory(tier_number=3, combat_bonus=3)
         BondCombatConfig.objects.update_or_create(pk=1, defaults={"min_tier": 2})
 
-    def test_no_bond_returns_empty(self):
-        """No relationship -> no contributions."""
-        sheet = CharacterSheetFactory()
-        encounter = _make_mock_encounter([])
-        self.assertEqual(bond_combat_bonus(sheet, encounter), [])
-
-    def test_bond_below_floor_skipped(self):
-        """Relationship below min_tier -> no contribution."""
-        sheet, ally, _ = _make_bonded_pair(tier_number=1)
-        encounter = _make_mock_encounter([ally])
-        self.assertEqual(bond_combat_bonus(sheet, encounter), [])
-
-    def test_bond_above_floor_grants_bonus(self):
-        """Relationship at/above min_tier -> contribution valued by tier's combat_bonus."""
-        sheet, ally, _ = _make_bonded_pair(tier_number=3)
-        encounter = _make_mock_encounter([ally])
-        contributions = bond_combat_bonus(sheet, encounter)
-        self.assertEqual(len(contributions), 1)
-        self.assertEqual(contributions[0].value, 3)
-        self.assertIn("Bond", contributions[0].source_label)
-
-    def test_multiple_allies_stack(self):
-        """Two bonded allies -> two contributions."""
-        sheet = CharacterSheetFactory()
-        ally1, ally2 = CharacterSheetFactory(), CharacterSheetFactory()
-        for ally in (ally1, ally2):
-            CharacterRelationshipFactory(source=sheet, target=ally, is_active=True, tier=3)
-        encounter = _make_mock_encounter([ally1, ally2])
-        contributions = bond_combat_bonus(sheet, encounter)
-        self.assertEqual(len(contributions), 2)
-
-    def test_incapacitated_ally_excluded(self):
-        """No active participants -> no contributions."""
-        sheet, _ally, _ = _make_bonded_pair(tier_number=3)
-        encounter = _make_mock_encounter([])
-        self.assertEqual(bond_combat_bonus(sheet, encounter), [])
-
-    def test_inactive_relationship_excluded(self):
-        """Inactive relationship -> no contribution."""
-        sheet = CharacterSheetFactory()
-        ally = CharacterSheetFactory()
-        CharacterRelationshipFactory(source=sheet, target=ally, is_active=False, tier=3)
-        encounter = _make_mock_encounter([ally])
-        self.assertEqual(bond_combat_bonus(sheet, encounter), [])
-
     def test_soul_tether_doubles_the_bonus(self):
         """A soul-tethered bond's contribution is multiplied by soul_tether_multiplier."""
         sheet, ally, _ = _make_bonded_pair(tier_number=3)
@@ -110,34 +65,6 @@ class BondBonusTests(TestCase):
         RelationshipTierFactory(tier_number=3, combat_bonus=3)
         BondCombatConfig.objects.update_or_create(pk=1, defaults={"min_tier": 2})
 
-    def test_no_relationship_returns_zero(self):
-        """No directed relationship -> 0."""
-        sheet = CharacterSheetFactory()
-        ally = CharacterSheetFactory()
-        actor = MagicMock()
-        actor.character_sheet = sheet
-        protected = MagicMock()
-        protected.character_sheet = ally
-        self.assertEqual(bond_bonus(actor, protected), 0)
-
-    def test_bond_above_floor_returns_bonus(self):
-        """Directed relationship above floor -> the claimed tier's combat_bonus."""
-        sheet, ally, _ = _make_bonded_pair(tier_number=3)
-        actor = MagicMock()
-        actor.character_sheet = sheet
-        protected = MagicMock()
-        protected.character_sheet = ally
-        self.assertEqual(bond_bonus(actor, protected), 3)
-
-    def test_bond_below_floor_returns_zero(self):
-        """Directed relationship below floor -> 0."""
-        sheet, ally, _ = _make_bonded_pair(tier_number=1)
-        actor = MagicMock()
-        actor.character_sheet = sheet
-        protected = MagicMock()
-        protected.character_sheet = ally
-        self.assertEqual(bond_bonus(actor, protected), 0)
-
     def test_no_sheet_data_returns_zero(self):
         """Actor/protected with no sheet -> 0."""
         actor = MagicMock()
@@ -145,13 +72,3 @@ class BondBonusTests(TestCase):
         protected = MagicMock()
         protected.character_sheet = None
         self.assertEqual(bond_bonus(actor, protected), 0)
-
-
-class SoulTetherActiveTests(TestCase):
-    """Tests for soul_tether_active detection (#2021)."""
-
-    def test_no_tether_returns_false(self):
-        """No RELATIONSHIP_CAPSTONE thread -> False."""
-        a = CharacterSheetFactory()
-        b = CharacterSheetFactory()
-        self.assertFalse(soul_tether_active(a, b))

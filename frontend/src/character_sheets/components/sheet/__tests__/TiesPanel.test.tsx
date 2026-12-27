@@ -160,7 +160,7 @@ describe('TiesPanel', () => {
         },
       ],
     });
-    expect(screen.getByText(/Sworn · as Robert/)).toBeInTheDocument();
+    expect(screen.getByText('as Robert')).toBeInTheDocument();
   });
 
   it('drops the whole Covenant block when they hold no role', () => {

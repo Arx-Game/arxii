@@ -73,8 +73,7 @@ def quirk_help() -> str:
     it on the sheet for everyone. ``inactive`` sets one aside, ``hide`` keeps it out of your
     list and ``active`` takes it up again. One with a record on it cannot be dropped: make it
     inactive or hide it. ``record`` lists each use of one quirk, or of every entry, and
-    ``note <record number>=<text>`` writes the note on one use. Every write routes through
-    the same actions the web uses.
+    ``note <record number>=<text>`` writes the note on one use.
     """
 
 

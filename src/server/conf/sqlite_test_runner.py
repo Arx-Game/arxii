@@ -39,6 +39,10 @@ in-memory test DB via the SQLite backup API instead of running ``migrate``
 — sub-second instead of ~20s. Any model/field/Meta change (or a
 Django/Evennia upgrade) changes the fingerprint and rebuilds the template.
 Set ``ARX_SCHEMA_CACHE=0`` to bypass the cache entirely.
+
+The template holds no level rows. ``core.testing.seed_test_database`` writes
+them after every build and every restore, so an edited seed number is read by
+the next run without a rebuild.
 """
 
 from __future__ import annotations
@@ -58,6 +62,7 @@ from urllib.parse import quote
 
 from django.db import DEFAULT_DB_ALIAS
 
+from core.testing import seed_test_database
 from server.conf.test_runner import TimedEvenniaTestRunner
 
 # src/.test_schema_cache/ — gitignored; one file per model-state fingerprint.
@@ -236,24 +241,23 @@ def _prune_schema_cache() -> None:
 
 
 @contextmanager
-def _migrate_replaced_by_restore(template: Path | None) -> Iterator[None]:
-    """Swap ``call_command("migrate", ...)`` for a template restore, then seed value rows.
+def _schema_from_template(template: Path | None) -> Iterator[None]:
+    """Swap ``call_command("migrate", ...)`` for the template cache, then seed the level rows.
 
     ``create_test_db`` imports ``call_command`` from
     ``django.core.management`` at call time, so rebinding the module
     attribute is the reliable seam. Every other command (e.g.
     ``createcachetable``) passes through untouched.
 
-    If the template turns out unreadable, concurrently deleted, or empty,
-    the target in-memory DB is discarded (closing an in-memory SQLite DB
-    destroys it), the template is deleted, and the real ``migrate`` runs —
-    the next run rebuilds the cache. With ``template`` None (the cache is
-    bypassed, or this run builds it) the real ``migrate`` always runs.
+    An existing template is restored in place of ``migrate``. If it turns out
+    unreadable, concurrently deleted, or empty, the target in-memory DB is
+    discarded (closing an in-memory SQLite DB destroys it) and the template
+    is deleted. With no template to restore the real ``migrate`` runs, and
+    its result is saved as ``template``. ``template`` None bypasses the cache.
 
-    Either way the value rows (``_seed_value_rows``) are written right after ``migrate``:
-    ``create_test_db`` clones the database for parallel workers after that point, so a
-    worker's copy carries them, and a cached template written before the rows existed
-    gets them too.
+    The rows go in last (``seed_test_database``), so a saved template never holds them.
+    ``create_test_db`` clones the database for parallel workers after this point, so a
+    worker's copy has them.
     """
     from django.core import management  # noqa: PLC0415
 
@@ -264,22 +268,18 @@ def _migrate_replaced_by_restore(template: Path | None) -> Iterator[None]:
         # default alias's template is ever dumped, so only its migrate call
         # is intercepted — a hypothetical second test DB alias falls through
         # to a real migrate rather than silently receiving default's schema.
-        if name == "migrate" and kwargs.get("database", DEFAULT_DB_ALIAS) == DEFAULT_DB_ALIAS:  # noqa: STRING_LITERAL
-            if template is not None:
-                try:
-                    _restore_sqlite_from_template(DEFAULT_DB_ALIAS, template)
-                except sqlite3.Error:
-                    from django.db import connections  # noqa: PLC0415
-
-                    connections[DEFAULT_DB_ALIAS].close()
-                    template.unlink(missing_ok=True)
-                else:
-                    _seed_value_rows()
-                    return None
+        if name != "migrate" or kwargs.get("database", DEFAULT_DB_ALIAS) != DEFAULT_DB_ALIAS:  # noqa: STRING_LITERAL
+            return real_call_command(name, *args, **kwargs)
+        result = None
+        if template is None or not _restored(template):
             result = real_call_command(name, *args, **kwargs)
-            _seed_value_rows()
-            return result
-        return real_call_command(name, *args, **kwargs)
+            if template is not None:
+                # The stand-ins go in first so the cached template carries them.
+                _create_matview_stand_in_tables()
+                _dump_sqlite_to_template(DEFAULT_DB_ALIAS, template)
+                _prune_schema_cache()
+        seed_test_database()
+        return result
 
     management.call_command = call_command_with_cached_schema
     try:
@@ -288,21 +288,19 @@ def _migrate_replaced_by_restore(template: Path | None) -> Iterator[None]:
         management.call_command = real_call_command
 
 
-def _seed_value_rows() -> None:
-    """Write the effort and stat bound rows every test database starts with (#5350).
+def _restored(template: Path) -> bool:
+    """Restore ``template`` into the default test DB; False when there is none to use."""
+    if not template.exists():
+        return False
+    try:
+        _restore_sqlite_from_template(DEFAULT_DB_ALIAS, template)
+    except sqlite3.Error:
+        from django.db import connections  # noqa: PLC0415
 
-    No test database replays a migration, so the data migration that fills these rows in
-    production never runs. A check at an effort level and a read of a location stat both
-    raise when their row is missing, so the rows go in before any test runs, and before
-    parallel workers clone the database. A test that needs the rows absent deletes them.
-    """
-    from world.seeds.modifier_values import (  # noqa: PLC0415
-        seed_effort_check_modifiers,
-        seed_location_stat_bounds,
-    )
-
-    seed_effort_check_modifiers()
-    seed_location_stat_bounds()
+        connections[DEFAULT_DB_ALIAS].close()
+        template.unlink(missing_ok=True)
+        return False
+    return True
 
 
 def _noop() -> None:
@@ -380,44 +378,24 @@ class SqliteTestRunner(TimedEvenniaTestRunner):
         self._install_sqlite_noops()
 
     def setup_databases(self, **kwargs: Any) -> Any:
-        """Create the test DB from the schema-template cache when possible.
+        """Create the test DB, from the schema-template cache when possible, and seed it.
 
         Cache hit: ``migrate`` (the ~20s schema build) is replaced by a
         sub-second SQLite backup-API restore of the cached template. Cache
         miss: the schema builds normally, then the result is saved as the
         new template. ``ARX_SCHEMA_CACHE=0`` bypasses the cache.
         """
-        if os.environ.get("ARX_SCHEMA_CACHE") == "0":
-            with _migrate_replaced_by_restore(None):
-                config = super().setup_databases(**kwargs)
-            _create_matview_stand_in_tables()
-            _analyze_planner_stats()
-            return config
-        template = SCHEMA_CACHE_DIR / f"schema-{_schema_fingerprint()}.sqlite3"
-        if template.exists():
+        template = None
+        if os.environ.get("ARX_SCHEMA_CACHE") != "0":
+            template = SCHEMA_CACHE_DIR / f"schema-{_schema_fingerprint()}.sqlite3"
             if self.verbosity >= 1:
-                print(f"Restoring cached test schema ({template.name}).")
-            with _migrate_replaced_by_restore(template):
-                config = super().setup_databases(**kwargs)
+                verb = "Restoring cached" if template.exists() else "Building and caching"
+                print(f"{verb} test schema ({template.name}).")
+        with _schema_from_template(template):
+            old_config = super().setup_databases(**kwargs)
+        if old_config:  # a suite of SimpleTestCases builds no test database
             _create_matview_stand_in_tables()
             _analyze_planner_stats()
-            return config
-        with _migrate_replaced_by_restore(None):
-            old_config = super().setup_databases(**kwargs)
-        if not old_config:
-            # A suite of SimpleTestCases builds no test database. Dumping here would
-            # cache the bare connection (stand-in tables only) as this fingerprint's
-            # template, and every later run would restore a schema with no models.
-            return old_config
-        # Create the stand-ins before dumping so the cached template carries
-        # them; the restore path still re-runs the (idempotent) helper to
-        # upgrade templates dumped before the stand-ins existed.
-        _create_matview_stand_in_tables()
-        _analyze_planner_stats()
-        _dump_sqlite_to_template(DEFAULT_DB_ALIAS, template)
-        _prune_schema_cache()
-        if self.verbosity >= 1:
-            print(f"Cached test schema for reuse ({template.name}).")
         return old_config
 
     @staticmethod

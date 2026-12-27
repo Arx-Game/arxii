@@ -205,7 +205,7 @@ describe('DeepLinkModalHost', () => {
       store.dispatch(openDeepLink({ modal: 'combo', id: 12 }));
     });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByText(/Combo #12/)).toBeInTheDocument();
+    expect(screen.getByText(/Combo details unavailable/)).toBeInTheDocument();
   });
 
   it('dispatches closeDeepLink when the dialog is closed', async () => {

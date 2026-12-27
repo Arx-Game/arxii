@@ -10,7 +10,6 @@ Models for the staged character creation flow:
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import timedelta
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
@@ -18,7 +17,6 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Prefetch
-from django.utils import timezone
 from django.utils.functional import cached_property
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
@@ -231,14 +229,6 @@ class StartingArea(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         choices=AccessLevel.choices,
         default=AccessLevel.ALL,
         help_text="Who can select this area in character creation",
-    )
-    grants_residence_tenancy = models.BooleanField(
-        default=True,
-        help_text="Whether finalizing a character here grants a LocationTenancy at the "
-        "starting room (#2036) — auto-defaulting current_residence via "
-        "maybe_default_residence, so the daily residence-trickle gate is reachable with "
-        "zero manual player step. An authored per-area toggle: not every starting area "
-        "need be residence-backed (e.g. a staff testing area with no real dorm room).",
     )
 
     objects = NaturalKeyManager()
@@ -1498,7 +1488,7 @@ class CharacterDraft(SharedMemoryModel):
     In-progress character creation state.
 
     Stores all staged data as JSON, allowing players to leave and return
-    without losing progress. Drafts expire after 2 months of account inactivity.
+    without losing progress.
     """
 
     # Stage enum imported from constants.py for easier external access
@@ -1803,17 +1793,6 @@ class CharacterDraft(SharedMemoryModel):
         name = self.draft_data.get("first_name", "Unnamed")
         account_name = self.account.username if self.account else "No Account"
         return f"Draft: {name} ({account_name})"
-
-    @property
-    def is_expired(self) -> bool:
-        """Check if draft has expired due to account inactivity."""
-        # Staff drafts don't expire
-        if self.account and self.account.is_staff:
-            return False
-
-        # Expire after 2 months of no updates
-        expiry_threshold = timezone.now() - timedelta(days=60)
-        return self.updated_at < expiry_threshold
 
     @property
     def is_under_review(self) -> bool:

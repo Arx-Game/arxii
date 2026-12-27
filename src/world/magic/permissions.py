@@ -8,7 +8,8 @@ from rest_framework.request import Request
 from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet
 
-from web.api.mixins import ActingPersonaMixin
+from web.api.mixins import ActingPersonaMixin, acting_sheet_ids
+from web.api.permissions import readable_sheet_ids
 from world.magic.constants import RitualExecutionKind
 from world.magic.models import AnimaRitualPerformance, Ritual, Thread
 from world.magic.models.sessions import RitualSession
@@ -118,31 +119,31 @@ class IsThreadOwner(BasePermission):
 class IsRitualSessionParticipantOrInitiator(BasePermission):
     """GET detail: allow if the user is the initiator OR an invited participant.
 
-    Walks the active RosterTenure chain to resolve the user's character sheets,
-    then checks whether any of those sheets appear as initiator or participant.
+    Reading, so any character of ``readable_sheet_ids`` counts.
     Staff always pass.
     """
 
     def has_object_permission(self, request: Request, view: APIView, obj: RitualSession) -> bool:
         if request.user.is_staff:
             return True
-        my_sheet_ids = _active_sheet_ids_for_user(request.user)
+        my_sheet_ids = readable_sheet_ids(request.user)
         if obj.initiator_id in my_sheet_ids:
             return True
         return obj.participants.filter(character_sheet_id__in=my_sheet_ids).exists()
 
 
 class IsRitualSessionInitiator(BasePermission):
-    """fire / cancel (DELETE): only the initiator's currently-playing user may act.
+    """fire / cancel (DELETE): only a request acting as the initiator.
 
     Staff always pass.
     """
 
+    message = "Only the character who began this ritual can do that."
+
     def has_object_permission(self, request: Request, view: APIView, obj: RitualSession) -> bool:
         if request.user.is_staff:
             return True
-        my_sheet_ids = _active_sheet_ids_for_user(request.user)
-        return obj.initiator_id in my_sheet_ids
+        return obj.initiator_id in acting_sheet_ids(view)
 
 
 class CanPrepareCharacterText(BasePermission):
@@ -155,20 +156,20 @@ class CanPrepareCharacterText(BasePermission):
 
 
 class IsInvitedParticipant(BasePermission):
-    """accept / decline: the action must target a participant row owned by the user.
+    """accept / decline: only a request acting as an invited character.
 
     This permission checks the session-level object (RitualSession). The view
-    then separately resolves the requesting user's participant row. If the user
-    is not a participant (not the initiator and no participant row), they are denied.
-    Staff always pass.
+    then separately resolves the acting character's participant row. Staff pass
+    here and need a row of their own in the view.
     """
+
+    message = "This character has not been invited to this ritual."
 
     def has_object_permission(self, request: Request, view: APIView, obj: RitualSession) -> bool:
         if request.user.is_staff:
             return True
-        my_sheet_ids = _active_sheet_ids_for_user(request.user)
-        # User must be a participant (not the initiator) to accept/decline.
-        return obj.participants.filter(character_sheet_id__in=my_sheet_ids).exists()
+        sheet_ids = acting_sheet_ids(view)
+        return obj.participants.filter(character_sheet_id__in=sheet_ids).exists()
 
 
 class IsStaffOrReadOnly(BasePermission):

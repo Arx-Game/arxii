@@ -1738,6 +1738,34 @@ class TraditionCodexGrantInline(admin.TabularInline):
     autocomplete_fields = ["entry"]
 
 
+def refuse_other_gifts_techniques(form: forms.ModelForm, field: str, label: str) -> None:
+    """Put an error on ``field`` when a submitted technique is not the submitted gift's.
+
+    The check is on the form, not in the grant model's ``clean()`` (#5958). A model's
+    ``clean()`` runs before the form writes its many-to-many picks, so there it can
+    only read the techniques of the last save, which belong to the old gift.
+    """
+    gift = form.cleaned_data.get("gift")
+    techniques = form.cleaned_data.get(field)
+    if gift is None or not techniques:
+        return
+    if any(technique.gift_id != gift.pk for technique in techniques):
+        form.add_error(field, f"Every {label} must belong to this gift.")
+
+
+class TraditionGiftGrantAdminForm(forms.ModelForm):
+    """Refuses a special technique that is not one of the row's gift (#5958)."""
+
+    class Meta:
+        model = TraditionGiftGrant
+        fields = "__all__"  # noqa: DJ007 - admin form mirrors the model
+
+    def clean(self) -> dict:
+        cleaned = super().clean()
+        refuse_other_gifts_techniques(self, "special_techniques", "special technique")
+        return cleaned
+
+
 class TraditionGiftGrantFormSet(OneRowPerFormSet):
     """Names the doubled gift and says where its techniques go (#4380)."""
 
@@ -1762,6 +1790,7 @@ class TraditionGiftGrantInline(admin.StackedInline):
     """
 
     model = TraditionGiftGrant
+    form = TraditionGiftGrantAdminForm
     formset = TraditionGiftGrantFormSet
     verbose_name = "favored gift"
     verbose_name_plural = "favored gifts"
@@ -1786,6 +1815,7 @@ class TraditionAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
 
 @admin.register(TraditionGiftGrant)
 class TraditionGiftGrantAdmin(admin.ModelAdmin):
+    form = TraditionGiftGrantAdminForm
     list_display = ["tradition", "gift"]
     list_filter = ["tradition", "gift"]
     search_fields = ["tradition__name", "gift__name"]
@@ -1793,7 +1823,11 @@ class TraditionGiftGrantAdmin(admin.ModelAdmin):
 
 
 class PathGiftGrantAdminForm(forms.ModelForm):
-    """Validates ultimates against the grant's gift (#4098): major gifts only, same gift."""
+    """Validates the grant's techniques against its gift.
+
+    Starter techniques and ultimates belong to the grant's gift, and only a major
+    gift carries ultimates (#4098).
+    """
 
     class Meta:
         model = PathGiftGrant
@@ -1801,6 +1835,7 @@ class PathGiftGrantAdminForm(forms.ModelForm):
 
     def clean(self) -> dict:
         cleaned = super().clean()
+        refuse_other_gifts_techniques(self, "starter_techniques", "starter technique")
         gift = cleaned.get("gift")
         ultimates = list(cleaned.get("ultimate_techniques") or [])
         if gift is None or not ultimates:
@@ -1826,9 +1861,8 @@ class PathGiftGrantAdmin(admin.ModelAdmin):
     not be edited. Mirrors ``TraditionGiftGrantAdmin`` above deliberately, so both
     lists are authored the same way.
 
-    ``PathGiftGrant.clean()`` already rejects a starter technique that does not
-    belong to the grant's gift, and the admin runs it on save. ``form`` (#4098)
-    additionally validates ``ultimate_techniques`` against the grant's gift.
+    ``form`` refuses a starter technique or an ultimate that does not belong to the
+    grant's gift (#4098, #5958).
     """
 
     form = PathGiftGrantAdminForm

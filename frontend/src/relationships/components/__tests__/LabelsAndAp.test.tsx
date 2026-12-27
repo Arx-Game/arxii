@@ -124,7 +124,7 @@ describe('LabelsAndAp', () => {
 
   it('leaves a former label with no doors, and says only that it is former', () => {
     renderBlock();
-    const former = labelRow('Friend · former');
+    const former = labelRow('Friend (former)');
     expect(within(former).queryByRole('button')).not.toBeInTheDocument();
     expect(within(former).getByText('former')).toBeInTheDocument();
     // The awareness of an ended label is not a live fact.

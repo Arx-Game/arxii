@@ -204,6 +204,7 @@ STRIKE_CHECK_TYPE_NAMES: tuple[str, ...] = (
 
 # A weapon's gear kind picks the strike skill its Strike rolls. Bare hands are Unarmed.
 STRIKE_CHECK_TYPE_BY_ARCHETYPE: dict[str, str] = {
+    GearArchetype.MELEE_SMALL: MELEE_STRIKE_CHECK_TYPE_NAME,
     GearArchetype.MELEE_ONE_HAND: MELEE_STRIKE_CHECK_TYPE_NAME,
     GearArchetype.MELEE_TWO_HAND: MELEE_STRIKE_CHECK_TYPE_NAME,
     GearArchetype.SHIELD: MELEE_STRIKE_CHECK_TYPE_NAME,

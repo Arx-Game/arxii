@@ -46,7 +46,7 @@ def roll_mission_invocation(
     resolves, and the week's uses may be spent by then. The lines are posted
     once the option's own check has rolled (``deliver_invocation_to_mission_log``).
     """
-    from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
+    from world.missions.services.play import _party_name  # noqa: PLC0415
     from world.worship.invocation_services import invoke_favor  # noqa: PLC0415
 
     sheet = actor.character
@@ -54,8 +54,8 @@ def roll_mission_invocation(
         return invoke_favor(
             sheet,
             request.being,
-            # The party is told the face the actor was invited as, if they were (#5403).
-            actor_name=(actor.persona or active_persona_for_sheet(sheet)).name,
+            # The party is told the face the actor goes by on this run (#5403).
+            actor_name=_party_name(instance, actor),
             player_line=request.player_line,
             mission_instance=instance,
         )

@@ -21,7 +21,7 @@ from django.test.utils import tag
 
 from actions.factories import ActionTemplateFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -39,14 +39,6 @@ from world.vitals.constants import WoundKind
 from world.vitals.models import CharacterVitals, Wound
 
 
-class _FixedCheckResult:
-    """Minimal stand-in for a ``CheckResult`` — just what ``perform_treatment`` reads."""
-
-    def __init__(self, outcome: CheckOutcome) -> None:
-        self.outcome = outcome
-        self.success_level = outcome.success_level
-
-
 @tag("postgres")
 class TreatmentPowerJourneyE2ETests(CastScenarioMixin):
     """Journey: a technique-treatment cast heals more for a higher-power caster."""
@@ -60,7 +52,9 @@ class TreatmentPowerJourneyE2ETests(CastScenarioMixin):
         # max_health clamp) so the power difference isn't cap-masked.
         self._set_vitals(health=10, max_health=1_000_000)
         self.cast_success = CheckOutcome.objects.get(name="Success")
-        self.treatment_check_result = _FixedCheckResult(self.cast_success)
+        self.treatment_check_result = make_check_result(
+            self.cast_success.success_level, outcome=self.cast_success
+        )
 
     def _set_vitals(self, *, health: int, max_health: int) -> None:
         """Set the caster's vitals so the cast pipeline actually sees them.

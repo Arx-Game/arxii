@@ -100,7 +100,7 @@ export function AuthorClueDialog({ trigger, lockedSecretId, onCreated }: AuthorC
 
   const handleSubmit = () => {
     if (characterId == null) {
-      toast.error('Select a character to author as; clue authoring dispatches through it.');
+      toast.error('Select a character to author as.');
       return;
     }
     const kwargs: Record<string, unknown> = {
@@ -141,7 +141,6 @@ export function AuthorClueDialog({ trigger, lockedSecretId, onCreated }: AuthorC
               id="author-clue-name"
               value={clueName}
               onChange={(e) => setClueName(e.target.value)}
-              placeholder="Torn Journal Page"
             />
           </div>
           <div className="space-y-2">
@@ -152,7 +151,6 @@ export function AuthorClueDialog({ trigger, lockedSecretId, onCreated }: AuthorC
               onChange={(e) => setDescription(e.target.value)}
               rows={4}
               className="resize-y"
-              placeholder="What the player sees when they find this clue."
             />
           </div>
           {!isLocked && (

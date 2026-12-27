@@ -169,7 +169,8 @@ class ThePagesShowTheSharedRow(TwiceReadCase):
 
         self.assertEqual(kinds(), dict.fromkeys(("Spoons", "Forks"), "Theft Scandal"))
         theft.delete()
-        self.assertEqual(kinds(), {"Spoons": None, "Forks": None})
+        # With no kind of scandal left, each reads as what it is (#5796).
+        self.assertEqual(kinds(), dict.fromkeys(("Spoons", "Forks"), "Deed"))
 
     def test_two_missions_that_wait_in_one_room(self) -> None:
         """Regression for #5789. The journal said where to go for one of the two."""

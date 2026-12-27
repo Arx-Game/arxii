@@ -6,6 +6,7 @@
  */
 
 import { useState } from 'react';
+import { toast } from 'sonner';
 import {
   Dialog,
   DialogContent,
@@ -76,6 +77,7 @@ export function RitualPerformDialog({
       },
       {
         onSuccess: (response) => {
+          if (response.message) toast.success(response.message);
           handleOpenChange(false);
           onSuccess?.(response);
         },

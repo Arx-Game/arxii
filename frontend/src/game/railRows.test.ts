@@ -3,6 +3,7 @@ import type { FeedNote } from '@/hooks/types';
 import type { Interaction } from '@/scenes/types';
 import type { Thread } from '@/scenes/hooks/useThreading';
 import { allRailRows, buildRailRows, isPageRowKey, pageRowKey } from './railRows';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 function thread(overrides: Partial<Thread>): Thread {
   return {
@@ -17,18 +18,14 @@ function thread(overrides: Partial<Thread>): Thread {
 }
 
 function ambient(overrides: Partial<Interaction> & { id: number }): Interaction {
-  return {
+  return makeInteraction({
     persona: { id: 99, name: 'Nyx', thumbnail_url: '' },
-    content: 'leans in.',
     mode: 'whisper',
     timestamp: '2026-01-01T00:05:00Z',
     scene: null,
-    place: null,
-    place_name: null,
     receiver_persona_ids: [7],
-    target_persona_ids: [],
     ...overrides,
-  } as Interaction;
+  });
 }
 
 const base = {

@@ -25,7 +25,7 @@ from world.character_sheets.models import CharacterSheet
 from world.conditions.constants import ReactiveMoment, SpendNarration
 from world.conditions.models import ConditionInstance
 from world.conditions.reactive_narration import narrate_reactive_moment, presented_names
-from world.conditions.services import place_cast_scope, spend_condition_use
+from world.conditions.services import end_conditions, place_cast_scope, spend_condition_use
 from world.magic.models.anima import CharacterAnima
 from world.magic.services.soulfray import accumulate_soulfray
 
@@ -390,7 +390,7 @@ def _wear_pool(instance: ConditionInstance, soaked: int) -> None:
     if spend_condition_use(instance):
         return  # a once-only barrier is used up by its first soak
     if instance.absorb_remaining <= 0 and instance.condition.barrier_refill_percent <= 0:
-        instance.delete()  # buffer fully consumed; condition expires
+        end_conditions([instance])  # buffer fully consumed; condition expires
     else:
         instance.save(update_fields=["absorb_remaining"])
 

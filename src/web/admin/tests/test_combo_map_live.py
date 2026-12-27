@@ -15,6 +15,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from web.admin.combo_map import live
+from world.conditions.constants import ConditionInteractionOutcome
 from world.conditions.factories import (
     ConditionConditionInteractionFactory,
     ConditionStageFactory,
@@ -210,6 +211,27 @@ class ReadersTest(ComboMapLiveCase):
 
 
 class MapsTest(ComboMapLiveCase):
+    def test_a_merge_lands_its_result(self) -> None:
+        """Regression for #5854. The map lists the row beside what else lands the result."""
+        muddled = ConditionTemplateFactory(name="Muddled")
+        self.assertTrue(live.condition_map(muddled.pk).set_by_nothing)
+        ConditionConditionInteractionFactory(
+            condition=self.tipsy,
+            other_condition=self.smitten,
+            outcome=ConditionInteractionOutcome.MERGE,
+            result_condition=muddled,
+        )
+        self.assertEqual(
+            [(r.source.label, r.kind, r.lands) for r in live.setters_for_conditions([muddled])],
+            [
+                (
+                    "Tipsy and Smitten",
+                    "condition interaction",
+                    "Muddled on the bearer, when two conditions merge or one transforms",
+                )
+            ],
+        )
+
     def test_property_map_marks_the_condition_nothing_sets(self) -> None:
         combo = live.property_map(self.indulgence.pk)
         self.assertFalse(combo.set_by_nothing)

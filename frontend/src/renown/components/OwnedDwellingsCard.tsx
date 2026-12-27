@@ -23,7 +23,7 @@ export function OwnedDwellingsCard({ dwellings }: Props) {
       </CardHeader>
       <CardContent>
         {dwellings.length === 0 ? (
-          <p className="text-sm text-muted-foreground">This persona owns no buildings.</p>
+          <p className="text-sm text-muted-foreground">No buildings.</p>
         ) : (
           <ul className="space-y-4 text-sm">
             {dwellings.map((dwelling) => (

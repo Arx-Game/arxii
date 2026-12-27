@@ -264,6 +264,8 @@ class GearArchetype(models.TextChoices):
     MEDIUM_ARMOR = "medium_armor", "Medium Armor"
     HEAVY_ARMOR = "heavy_armor", "Heavy Armor"
     ROBE = "robe", "Robe"
+    # Daggers, knives and other light blades, apart from a longsword (#5961).
+    MELEE_SMALL = "melee_small", "Small Melee"
     MELEE_ONE_HAND = "melee_one_hand", "One-Handed Melee"
     MELEE_TWO_HAND = "melee_two_hand", "Two-Handed Melee"
     RANGED = "ranged", "Ranged"
@@ -284,6 +286,7 @@ class GearArchetype(models.TextChoices):
 # the Strike's Unarmed kind: wraps, gauntlets and natural weapons.
 WEAPON_ARCHETYPES = frozenset(
     {
+        GearArchetype.MELEE_SMALL,
         GearArchetype.MELEE_ONE_HAND,
         GearArchetype.MELEE_TWO_HAND,
         GearArchetype.RANGED,

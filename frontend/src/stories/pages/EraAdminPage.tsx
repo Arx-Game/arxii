@@ -69,7 +69,7 @@ function EraRow({ era, isHighlighted, onEdit, onAdvance, onArchive, onDelete }: 
             <EraStatusBadge status={era.status} />
           </div>
           <div className="text-base font-semibold">{era.display_name}</div>
-          <div className="font-mono text-xs text-muted-foreground">{era.name}</div>
+          <div className="text-xs text-muted-foreground">{era.name}</div>
           {era.description && (
             <p className="line-clamp-2 text-sm text-muted-foreground">{era.description}</p>
           )}

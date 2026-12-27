@@ -65,9 +65,10 @@ spec's leak table, so neither is stricter nor looser than what the technique's o
 and effects already reveal to the same viewer.
 
 Panel copy (the creation stage's static prose) is seeded at read time through
-`CGExplanation` keys: a missing key renders a visible `PLACEHOLDER: {key}` marker and a
-Required-content row lists every missing key, rather than a data migration writing the
-copy. We rejected:
+`CGExplanation` keys, rather than a data migration writing the copy. A missing key reads as
+its stock label in `PERSONALIZATION_COPY_DEFAULTS`, or as nothing, and the panel hides an
+empty line. A Required-content row lists every missing key for staff. (Until #5858 a missing
+key showed players a visible marker with the key's name.) We rejected:
 - a sibling price catalog (a second "limitation buys power" mechanism beside
   `Restriction`; the `kind` discriminator keeps design restrictions and prices apart in one
   table instead);
@@ -87,8 +88,8 @@ copy. We rejected:
   narration seam (they could disagree; one decision is threaded instead);
 - a seed migration for the creation panel's static copy (the repo's
   "no seed data in migrations" hook forbids one, and authored content lives in the database,
-  never a migration, per ADR-0238). Instead, a missing `CGExplanation` copy key renders one
-  visible `PLACEHOLDER: {key}` marker at read time, and a Required-content row lists every
-  key still missing, so staff see the gap until they author it.
+  never a migration, per ADR-0238). Instead, a missing `CGExplanation` copy key reads as its
+  stock label or as nothing, and a Required-content row lists every key still missing, so
+  staff see the gap until they author it.
 
 > Status: accepted · Source: issue #4099 · Supersedes in part: ADR-0136

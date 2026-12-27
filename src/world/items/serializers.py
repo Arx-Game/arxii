@@ -345,6 +345,7 @@ class CraftingQuoteSerializer(serializers.Serializer):
     costs = CraftingQuoteCostSerializer()
     affordable = serializers.BooleanField()
     max_quality_tier = QualityTierSerializer(allow_null=True)
+    minimum_quality_tier = QualityTierSerializer(allow_null=True)
     failure_risk = CraftingQuoteRiskSerializer(many=True)
     station_status = StationStatusSerializer(allow_null=True)
     check_name = serializers.CharField(

@@ -72,7 +72,7 @@ export function WaitingSheetPage() {
   const [section, setSection] = useState<SheetSection>('sheet');
 
   if (ownDraft.isLoading || sheetQuery.isLoading) {
-    return <WaitingFrame>Loading...</WaitingFrame>;
+    return <WaitingFrame>Loading…</WaitingFrame>;
   }
   if (sheetQuery.isError) {
     return <WaitingFrame>The sheet could not be read. Try again.</WaitingFrame>;

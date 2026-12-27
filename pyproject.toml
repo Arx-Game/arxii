@@ -158,6 +158,13 @@ external = ["STRING_LITERAL", "PREFETCH_STRING", "SHARED_MEMORY", "USE_FILTERSET
     "S607",    # partial executable path for git CLI in tests
 ]
 
+# The shared case the staff builder page journeys extend (#5675): test code that is not
+# itself a test_*.py module.
+"src/integration_tests/builder_pages.py" = [
+    "PLR2004", # magic values are common in test data
+    "PT009",   # unittest assertions, as in every journey
+]
+
 # Shared git fixture helper for content-session tests (#3018) - not itself a
 # test_*.py module, so it needs the same subprocess-git-CLI exemption spelled
 # out separately.

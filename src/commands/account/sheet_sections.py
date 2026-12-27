@@ -811,6 +811,32 @@ def _render_known_section(command: SheetRequest) -> list[str]:
     return lines
 
 
+def _render_homes_section(command: SheetRequest) -> list[str]:
+    """``sheet/homes [character]`` (#5819): the houses a character owns and the bedrooms they
+    hold, under their primary persona.
+
+    The name of a mask or alternate face the viewer has not seen through lists nothing,
+    so the list never says whose face it is.
+    """
+    from world.apartments.services import homes_of  # noqa: PLC0415
+
+    viewer = _viewer_sheet(command)
+    arg = (command.args or "").strip()
+    target, face = _resolve_target(command, arg) if arg else (viewer, None)
+    if target is None:
+        return []
+    if not _identity_revealed_to(command, viewer, target, face):
+        return ["|wHomes|n", "  Nothing you know of."]
+    owner = target.primary_persona
+    lines = [f"|w{owner.name}'s Homes|n"]
+    lines.extend(
+        f"  {home.name}" + (f" ({home.where})" if home.where else "") for home in homes_of(owner)
+    )
+    if len(lines) == 1:
+        lines.append("  None.")
+    return lines
+
+
 def _render_request_section(command: SheetRequest) -> list[str]:
     """``sheet/request``: submit, cancel, approve or deny sheet-update requests (#2628)."""
     from commands.sheet_request import SheetRequestDesk  # noqa: PLC0415
@@ -841,6 +867,7 @@ SHEET_SECTIONS: dict[str, Callable[..., list[str]]] = {
     "house": _render_house_section,
     "status": _render_status_section,
     "request": _render_request_section,
+    "homes": _render_homes_section,
 }
 
 # Canonical section names shown in the bare-``sheet`` footer (deduped; one per real section).
@@ -859,4 +886,5 @@ SECTION_NAMES: tuple[str, ...] = (
     "house",
     "status",
     "request",
+    "homes",
 )

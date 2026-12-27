@@ -1,3 +1,4 @@
+import { LabelParts } from '@/components/LabelParts';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, History, CalendarDays } from 'lucide-react';
@@ -103,9 +104,6 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
         <h2 className="flex items-center gap-2 font-serif text-lg">
           <History className="h-4 w-4" /> History
         </h2>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Find authorized scenes, whispers, and communications.
-        </p>
       </div>
       <form
         className="space-y-2"
@@ -169,7 +167,7 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
             onChange={(event) => setKind(event.target.value as typeof kind)}
             className="mt-1 block w-full rounded border bg-background px-2 py-1 text-sm"
           >
-            <option value="all">All accessible</option>
+            <option value="all">All</option>
             <option value="room">Scenes</option>
             <option value="whisper">Whispers</option>
           </select>
@@ -179,8 +177,8 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
         <div className="space-y-1">
           <p className="text-sm text-muted-foreground">
             {search.error instanceof PlayFetchError && search.error.retry
-              ? 'This search page is stale. Reload history and try again.'
-              : 'Search is unavailable right now.'}
+              ? 'The history changed. Reload it.'
+              : 'Search failed.'}
           </p>
           <button
             type="button"
@@ -197,7 +195,7 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
       )}
       {search.isLoading && <p className="text-sm text-muted-foreground">Searching…</p>}
       {submitted.length >= 2 && !search.isLoading && search.data?.results.length === 0 && (
-        <p className="text-sm text-muted-foreground">No accessible matches.</p>
+        <p className="text-sm text-muted-foreground">No matches.</p>
       )}
       {search.data?.results.map((result) => (
         <button
@@ -247,17 +245,17 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
             setConversationsPage(undefined);
           }}
         >
-          {showAllHistory ? 'Show recent only' : 'Show all my accessible history'}
+          {showAllHistory ? 'Show recent only' : 'Show all history'}
         </button>
-        <h3 className="flex items-center gap-2 text-xs font-semibold uppercase text-muted-foreground">
+        <h3 className="section-label flex items-center gap-2">
           <CalendarDays className="h-3 w-3" /> Recent conversations
         </h3>
         {conversations.isError && (
           <div className="mt-2 space-y-1">
             <p className="text-sm text-muted-foreground">
               {conversations.error instanceof PlayFetchError && conversations.error.retry
-                ? 'This history page is stale. Reload and try again.'
-                : 'History is unavailable right now.'}
+                ? 'The history changed. Reload it.'
+                : 'Could not load history.'}
             </p>
             <button
               type="button"
@@ -306,8 +304,10 @@ export function HistoryNavigator({ onOpenReference }: HistoryNavigatorProps) {
                   </span>
                 )}
                 <span className="text-xs text-muted-foreground">
-                  {conversation.unread ? `${conversation.unread} new · ` : ''}
-                  {conversation.availability === 'temporary' ? 'Temporary · not saved' : 'Retained'}
+                  <LabelParts>
+                    {conversation.unread ? `${conversation.unread} new` : ''}
+                    {conversation.availability === 'temporary' ? 'Not saved' : ''}
+                  </LabelParts>
                 </span>
               </button>
               {conversation.canRead && (

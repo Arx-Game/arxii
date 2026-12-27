@@ -45,7 +45,7 @@ export function AdvancementTab({ characterId, isActiveCharacter }: AdvancementTa
           data-testid="advancement-inactive-character-notice"
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
-          <p>Switch to this character to manage their advancement.</p>
+          <p>Switch to this character to advance them.</p>
         </div>
         <MentoringCard />
       </div>

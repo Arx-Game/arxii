@@ -32,7 +32,8 @@ export function RegisterPage() {
     defaultValues: { invite_token: inviteFromLink },
   });
 
-  // Sign-up itself refuses a taken name, so a lookup that fails never stops the form (#5692).
+  // Sign-up itself refuses a taken name, so a lookup that fails or is still running never stops
+  // the form (#5692).
   const { isTaken: usernameTaken, isChecking } = useUsernameAvailable(watch('username'));
 
   // Registration is closed by default (#3054) — the notice below only shows on an
@@ -84,7 +85,7 @@ export function RegisterPage() {
         <h1 className="mb-6 text-2xl font-bold">Register for {SITE_NAME}</h1>
         <p className="text-muted-foreground">
           Registration is invite-only right now. If a staff member sent you a link, use it to sign
-          up — otherwise, check back later.
+          up. If not, check back later.
         </p>
       </div>
     );
@@ -94,10 +95,6 @@ export function RegisterPage() {
     <div className="mx-auto max-w-sm">
       <h1 className="mb-6 text-2xl font-bold">Register for {SITE_NAME}</h1>
       <form onSubmit={onSubmit} className="space-y-4">
-        <p className="text-sm text-muted-foreground">
-          Enter your username, email and password, then confirm your password. Any fields that need
-          attention will be explained below.
-        </p>
         <div className="space-y-1">
           <Label htmlFor="username">Username</Label>
           <Input
@@ -166,7 +163,7 @@ export function RegisterPage() {
             Checking your details...
           </p>
         )}
-        <SubmitButton className="w-full" isLoading={mutation.isPending} disabled={isChecking}>
+        <SubmitButton className="w-full" isLoading={mutation.isPending}>
           Register
         </SubmitButton>
       </form>

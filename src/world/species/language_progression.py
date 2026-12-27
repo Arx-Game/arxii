@@ -150,5 +150,5 @@ def purchase_language_breakthrough(sheet: CharacterSheet, language: Language) ->
 
     return (
         True,
-        f"Breakthrough! Your {language.name} rises to {unlock.target_rating}; study resumes.",
+        f"Breakthrough! Your {language.name} rises to {unlock.target_rating}. Study resumes.",
     )

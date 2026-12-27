@@ -69,8 +69,8 @@ export function StatPointPanel({ sheetId }: StatPointPanelProps) {
       <Subheading>Stat points</Subheading>
       <p className="refsheet-ledger">
         {data.available_points > 0
-          ? `${data.available_points} ${pointNoun} earned by your levels; spend them below.`
-          : 'No stat points waiting. Each new level grants one.'}
+          ? `${data.available_points} ${pointNoun} to spend.`
+          : 'Each new level grants a stat point.'}
       </p>
       {error && (
         <p className="refsheet-note" style={{ color: 'hsl(var(--destructive))' }}>

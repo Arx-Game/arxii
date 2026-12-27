@@ -88,9 +88,7 @@ class ListTurfAction(Action):
 
         area = _area_of(actor)
         if area is None:
-            return ActionResult(
-                success=True, message="You are nowhere that anyone would fight over."
-            )
+            return ActionResult(success=True, message="There is no turf to fight over here.")
         rungs: list[Turf] = []
         try:
             profile = actor.location.room_profile
@@ -163,7 +161,8 @@ class StartGangTurfAction(Action):
         return ActionResult(
             success=True,
             message=(
-                f"The push into {area.name} begins — feed the project and the corners change hands."
+                f"You start a push into {area.name}. Contribute to the project to take "
+                "control of it."
             ),
             data={"project_id": project.pk},
         )

@@ -425,7 +425,9 @@ class HireStatusAction(Action):
 
         session = session_of(actor, kwargs)
         if session is not None and not session.closed:
-            head = f"Speaking with {session.role.name} - rapport {session.current_rapport}."
+            head = (
+                f"You are speaking with {session.role.name}. Rapport is {session.current_rapport}."
+            )
             return ActionResult(success=True, message=f"{head}\n{offers_text(session)}")
         lines = ["No interaction in progress. Use 'hire <name>' to start one."]
         here = [each.display_name for each in functionaries_in_location(actor.location)]
@@ -471,7 +473,7 @@ class AcceptSummonsAction(Action):
                 message = result.message
             return ActionResult(success=False, message=message)
         return ActionResult(
-            success=True, message=f"Mission accepted (instance #{result.instance_pk})."
+            success=True, message=f"You accept the mission (run #{result.instance_pk})."
         )
 
 

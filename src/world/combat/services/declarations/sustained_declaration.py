@@ -20,41 +20,17 @@ def _sync_sustained_technique_declaration(
     action: CombatRoundAction,
     technique: Technique | None,
 ) -> SustainedAction | None:
-    """Create (or clear) this round's SustainedAction commitment for *technique* (#2705).
+    """Create this round's SustainedAction commitment for *technique* if it winds up (#2705).
 
-    Called unconditionally from ``declare_action`` (no branch there — keeps its
-    cyclomatic complexity down) so re-declaration is always synced: any
-    existing TECHNIQUE-kind SustainedAction for ``(participant, declared_round=
-    encounter.round_number)`` is deleted first — a player re-declaring the same
-    round's action, whether to the same winding-up technique or to something
-    else entirely, must never stack a second row — and a new one is created
-    only when ``technique`` is set and ``technique.windup_rounds > 0``. Rolls
-    Concentration once (via ``roll_sustained_absorption_budget``) each time a
-    commitment is (re-)declared.
-
-    Scoped to ``sustained_kind=SustainedKind.TECHNIQUE`` (#2705 adversarial
-    review, Fix 2a): a RITUAL row for the same ``(participant, declared_round)``
-    is created through a completely different seam
-    (``try_declare_sustained_ritual``, called from ``PerformRitualAction`` —
-    never from ``declare_action``), and its components were already consumed
-    at declaration. An unscoped delete here would silently strand a sustained
-    ritual's already-consumed components the moment the player declared
-    anything else that same round — no narration, no refund, the commitment
-    simply vanishes. ``_validate_no_pending_sustained`` (called earlier in
-    ``declare_action``) now blocks that combat declaration outright while a
-    RITUAL commitment is pending (Fix 2b), so in practice this delete should
-    never even see a RITUAL row for this participant — but scoping it
-    correctly here is the actual fix; the validation is defense in depth.
+    ``declare_action`` calls it for every declaration, after ``upsert_round_action`` has
+    deleted the wind-up of an earlier declaration of the round, so a second row never
+    stacks. A row is created only when ``technique`` is set and
+    ``technique.windup_rounds > 0``, and Concentration is rolled
+    (``roll_sustained_absorption_budget``) each time one is.
     """
-    encounter = participant.encounter
-    SustainedAction.objects.filter(
-        participant=participant,
-        declared_round=encounter.round_number,
-        sustained_kind=SustainedKind.TECHNIQUE,
-    ).delete()
-
     if technique is None or technique.windup_rounds <= 0:
         return None
+    encounter = participant.encounter
 
     budget, outcome = roll_sustained_absorption_budget(participant, level=technique.level)
     sustained = SustainedAction.objects.create(
@@ -126,8 +102,8 @@ def try_declare_sustained_ritual(
     declaration path uses), creates the ``SustainedAction`` (kind RITUAL,
     ``declared_action=None`` — a ritual is declared through
     ``PerformRitualAction``, not the combat round-declaration seam),
-    broadcasts the telegraph, and returns the row. Same same-round-
-    replacement idempotence as ``_sync_sustained_technique_declaration``: any
+    broadcasts the telegraph, and returns the row. As ``upsert_round_action``
+    does for a technique's row, any
     existing ``SustainedAction`` for ``(participant, declared_round=this
     round)`` is replaced, never stacked, so re-performing the ritual the same
     round does not accumulate duplicate commitments.

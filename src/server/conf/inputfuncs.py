@@ -398,6 +398,9 @@ def execute_action(session, *args, **kwargs):  # noqa: ARG001
         _send(False, "You must be playing a character to do that.")
         return
 
+    # A choice on the web page: it counts as input for the idle time (#5840).
+    session.update_session_counters()
+
     ref_or_err = _build_action_ref(kwargs)
     if isinstance(ref_or_err, str):
         _send(False, ref_or_err)

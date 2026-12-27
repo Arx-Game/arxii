@@ -15,6 +15,7 @@ from django.urls import reverse
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import AdminJourneyCase
+from world.areas.models import Area
 from world.character_creation.constants import (
     AGE_MAX_ETERNAL_YOUTH,
     AGE_MIN,
@@ -44,9 +45,12 @@ from world.forms.factories import (
 from world.game_clock.factories import GameClockFactory
 from world.gm.factories import GMTableFactory
 from world.magic.factories import TraditionFactory
+from world.mechanics.meters.publication import ensure_defaults
 from world.roster.constants import NOBLE_KIND_NAME
-from world.roster.factories import FamilyFactory, FamilyKindFactory
+from world.roster.factories import FamilyFactory, FamilyKindFactory, UnionKindFactory
 from world.roster.models import Family, Kinsperson
+from world.roster.models.choices import RosterType
+from world.roster.seeds import ensure_rosters
 from world.roster.services import kinship
 from world.societies.factories import (
     OrganizationFactory,
@@ -56,6 +60,8 @@ from world.societies.factories import (
 from world.societies.houses.almanach import (
     assign_holder,
     batch_unclaimed,
+    chain_land_domain,
+    describe_demesne,
     name_rung,
     plant_rung,
     publish_house,
@@ -231,6 +237,38 @@ class AHouseOfTheirOwn(CreationAnswersCase):
         self.assertEqual(sheet.primary_persona.name, "Wren Thornwood")
 
     @tag("regression")
+    def test_the_lands_keep_their_names_when_approved_the_second_time(self) -> None:
+        """Regression for a failed approval: the titles stayed seated and named in memory, so
+        the next approval built the house without the land names its player wrote."""
+        ensure_defaults()  # a game that already has characters has published its meters
+        duchy = plant_rung(realm=self.realm, tier=TitleTier.DUCHY, name="Fervor")
+        county = Title.objects.get(tier=TitleTier.COUNTY, seat_domain=duchy.seat_domain)
+        (ours,) = batch_unclaimed(parent_title=county, tier=TitleTier.BARONY, count=1)
+        demesne = chain_land_domain(ours)
+        describe_demesne(
+            domain=demesne, description="", hall_name="The Old Hall", land_shape_names=[]
+        )
+        draft = self._new_draft(self.claiming)
+        lands = [{"title": ours.pk, "land_name": "Greystone", "hall_name": "Greystone Keep"}]
+        claim = self._define_house(draft, title=duchy.pk, lands=lands)
+        self._answer_house(claim, "approve_claims")
+        application = self._submit(draft)
+        self._claim_for_review(application)
+        self.take_away_roster(RosterType.ACTIVE)
+        self.assertEqual(self._staff_step(application, "approve").status_code, 500)
+
+        ensure_rosters()
+        approved = self._staff_step(application, "approve")
+
+        self.assertEqual(approved.status_code, 200, approved.content)
+        house = Organization.objects.get(family__name="Thornwood")
+        Title.flush_instance_cache()
+        land = Title.objects.get(pk=ours.pk)
+        self.assertEqual((land.name, land.house_id), ("Greystone", house.pk))
+        hall = Area.objects.filter(pk=demesne.hall_id).values_list("name", flat=True)
+        self.assertEqual(hall.get(), "Greystone Keep", "as the database holds it")
+
+    @tag("regression")
     def test_a_house_that_cannot_be_built_stops_the_approval(self) -> None:
         """Regression for #5773. A land of the house took a name that another title took
         first. The character stays with staff, who read why, and the claim is not lost."""
@@ -264,6 +302,27 @@ class AHouseOfTheirOwn(CreationAnswersCase):
         self.assertEqual(approved.status_code, 200, approved.content)
         house = Organization.objects.get(family__name="Thornwood")
         self.assertEqual(Title.objects.get(pk=duchy.pk).house_id, house.pk)
+
+    def test_a_house_with_a_spouse_waits_until_staff_have_set_up_marriage(self) -> None:
+        draft = self._new_draft(self.claiming)
+        claim = self._define_house(draft, kin=[{"name": "Dario", "relation": "spouse"}])
+        self._answer_house(claim, "approve_claims")
+        application = self._submit(draft)
+        self._claim_for_review(application)
+
+        refused = self._staff_step(application, "approve")
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertEqual(
+            refused.json()["detail"],
+            "House Thornwood cannot be built. Staff have not set up marriage yet.",
+        )
+        self.assertTrue(HouseClaim.objects.filter(draft=draft).exists())
+
+        UnionKindFactory(name="Marriage")
+        approved = self._staff_step(application, "approve")
+        self.assertEqual(approved.status_code, 200, approved.content)
+        house = Organization.objects.get(family__name="Thornwood")
+        self.assertTrue(Kinsperson.objects.filter(family=house.family, name="Dario").exists())
 
     @tag("regression")
     def test_a_refused_house_asks_for_another_family(self) -> None:
@@ -313,7 +372,7 @@ class AHouseOfTheirOwn(CreationAnswersCase):
         draft = self._new_draft(self.claiming)
         self._define_house(draft)
         assign_holder(self.title, OrganizationFactory(name="House Other", society=self.society))
-        self.assertEqual(self._lineage(draft), ["That title is not open to definition."])
+        self.assertEqual(self._lineage(draft), ["That title cannot be claimed. Pick another one."])
 
     @tag("regression")
     def test_a_house_in_another_realm_is_refused_when_it_is_filed(self) -> None:
@@ -785,7 +844,7 @@ class WhatIsToldAndSaved(CreationAnswersCase):
         self.assertEqual(late.status_code, 400, late.content)
         self.assertEqual(
             late.json()["detail"],
-            "Can only un-submit applications that are in Submitted status.",
+            "You can only un-submit an application while it is submitted.",
         )
         gone = self.wren.post(f"{self._url(draft)}withdraw/", {}, format="json")
         self.assertEqual(gone.status_code, 200, gone.content)

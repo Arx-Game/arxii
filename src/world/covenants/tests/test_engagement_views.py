@@ -156,7 +156,7 @@ class EngagePrerequisiteTests(TestCase):
         self.assertIn("detail", response.data)
         self.assertEqual(
             response.data["detail"],
-            "No covenant members present to engage with.",
+            "You can engage this vow only in a scene with another member of the covenant.",
         )
 
     def test_engage_returns_200_and_engaged_when_prerequisite_met(self) -> None:
@@ -264,5 +264,5 @@ class CanEngageSerializerFieldTests(TestCase):
         self.assertFalse(response.data["can_engage"])
         self.assertEqual(
             response.data["engage_blocked_reason"],
-            "No covenant members present to engage with.",
+            "You can engage this vow only in a scene with another member of the covenant.",
         )

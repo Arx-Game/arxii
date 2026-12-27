@@ -57,10 +57,10 @@ describe('PledgeDialog', () => {
     render(<PledgeDialog characterId={3} defaultBeingId={4} fixedBeing />, { wrapper });
     fireEvent.click(screen.getByTestId('pledge-button'));
 
-    expect(screen.getByText('Pledge yourself to Ombrin')).toBeInTheDocument();
+    expect(screen.getByText('Pledge to Ombrin')).toBeInTheDocument();
     expect(screen.getByText('[staff-authored pledge description]')).toBeInTheDocument();
     expect(screen.getByTestId('earning-rate')).toHaveTextContent(
-      'Your earning rate: 200% (100% + 100% Chosen + 0% favor-earning modifiers)'
+      'Earning rate: 200% (100% + 100% Chosen + 0% favor-earning modifiers)'
     );
     expect(screen.getByText(/capped at 8 a week/)).toBeInTheDocument();
 

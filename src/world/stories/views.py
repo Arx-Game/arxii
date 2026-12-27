@@ -22,7 +22,7 @@ from rest_framework.serializers import BaseSerializer
 from rest_framework.views import APIView
 
 from evennia_extensions.models import PlayerData
-from web.api.mixins import ActingPersonaMixin
+from web.api.mixins import ActingPersonaMixin, acting_sheet_ids
 from world.character_sheets.models import CharacterSheet
 from world.gm.services import played_sheet_ids
 from world.narrative.permissions import IsStoryLeadGMOrStaff
@@ -159,12 +159,14 @@ from world.stories.permissions import (
     IsStoryOwnerOrStaff,
     MayPlayRequestedCharacter,
     _user_can_read_bulletin_post,
+    active_gm_accounts,
     beats_approved_for,
     beats_seen_by,
     classify_story_log_viewer_role,
     stories_of_characters,
     stories_readable_by,
     stories_run_by,
+    user_leads_story,
 )
 from world.stories.serializers import (
     AcceptOfferInputSerializer,
@@ -269,7 +271,7 @@ from world.stories.services.era import advance_era, archive_era
 from world.stories.services.participation import create_story_participation
 from world.stories.services.progress import get_active_progress_for_story
 from world.stories.services.save_transition import OutcomeInput, save_transition_with_outcomes
-from world.stories.services.story_log import serialize_story_log
+from world.stories.services.story_log import serialize_story_log, story_log_progress
 from world.stories.services.transitions import routing_requirement_met
 from world.stories.types import (
     AnyStoryProgress,
@@ -289,28 +291,15 @@ from world.stories.types import (
 
 if TYPE_CHECKING:
     from world.gm.models import GMProfile
-    from world.scenes.models import Persona
-
-
-def _acting_sheet_ids(persona: "Persona | None") -> list[int]:
-    """The sheet id of the character a request is acting as, or an empty list (#5288).
-
-    A list page shows the acting character's rows: the one the tab names, else the account's
-    saved selection (``ActingPersonaMixin.acting_persona``). A character nobody is logged in
-    as keeps its rows and a second character on the same account does not leak in. An empty
-    list matches nothing in an ``__in`` filter, which is the right answer when the request
-    plays no character.
-    """
-    return [] if persona is None else [persona.character_sheet_id]
 
 
 class StoryScopedMixin(ActingPersonaMixin):
-    """A viewset over one kind of story part: the rows of stories the caller may see (#5693).
+    """A viewset over stories or one kind of story part: the rows the caller may see (#5693).
 
-    ``story_path`` is the lookup from a row to its story. Parts a player reads follow the
-    story (``stories_readable_by``, as the character the request acts as); parts only a GM
-    works with set ``run_by_viewer_only`` (``stories_run_by``). Staff see every row. A
-    permission class cannot do this: DRF never asks one about the rows of a list.
+    ``story_path`` is the lookup from a row to its story, ``"pk"`` for a story itself. Rows a
+    player reads follow the story (``stories_readable_by``, as the character the request acts
+    as); parts only a GM works with set ``run_by_viewer_only`` (``stories_run_by``). Staff see
+    every row. A permission class cannot do this: DRF never asks one about the rows of a list.
     """
 
     story_path: str
@@ -326,7 +315,7 @@ class StoryScopedMixin(ActingPersonaMixin):
         stories = (
             stories_run_by(user)
             if self.run_by_viewer_only
-            else stories_readable_by(user, _acting_sheet_ids(self.acting_persona))
+            else stories_readable_by(user, acting_sheet_ids(self))
         )
         return rows.filter(
             models.Q(**{f"{self.story_path}__in": stories.values("pk")}) | self.rows_given_to(user)
@@ -394,23 +383,14 @@ class EraViewSet(viewsets.ModelViewSet):
         return Response(EraSerializer(updated, context={"request": request}).data)
 
 
-class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
+class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
     """
     ViewSet for Story model.
     Provides CRUD operations with proper permissions and filtering.
-
-    Queryset scoping (Phase 5 Task 1.3):
-    - Staff: all stories.
-    - GM (table owner): all stories at their tables PLUS all owned stories.
-    - Authenticated user: stories they own, stories they actively participate in,
-      and all GLOBAL-owned stories (publicly browsable).
-    - Unauthenticated: none (permission class rejects).
-
-    GROUP-owned stories are visible if the user is an active GMTableMember at the
-    story's primary_table AND has an active StoryParticipation.
     """
 
     queryset = Story.objects.all()
+    story_path = "pk"
     permission_classes = [IsStoryOwnerOrStaff]
     filter_backends = [
         DjangoFilterBackend,
@@ -424,56 +404,17 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     ordering = ["-updated_at"]
 
     def get_queryset(self) -> QuerySet[Story]:
-        """Return the scoped story queryset for the requesting user.
-
-        Visibility rules (Phase 5 Task 1.3):
-        - Staff: all stories.
-        - GM (table owner): all stories at tables they own.
-        - CHARACTER-owned: story.character_sheet is the character the user is acting as.
-        - GROUP-owned: that character holds a seat at the table that runs it.
-        - Participant: active StoryParticipation of the character the user is acting as.
-        - Story owner (M2M): user in story.owners.
-        - GLOBAL owner: visible to all authenticated users (public metaplot).
-
-        The character_sheet path covers personal stories that have no StoryParticipation
-        (the story "belongs to" the player by virtue of their character sheet FK).
-        """
-        qs = super().get_queryset()
-        user = self.request.user
-
-        if not user.is_authenticated:
-            return qs.none()
-
-        if user.is_staff:
-            return qs
-
-        # GM: all stories at tables they own.
-        # gm_profile is a reverse OneToOne — not present for non-GM accounts.
-        gm_q = models.Q()
-        if hasattr(user, "gm_profile"):
-            gm_profile = user.gm_profile
-            gm_q = models.Q(primary_table__gm=gm_profile)
-
-        # Stories the user owns (by account M2M).
-        owned_q = models.Q(owners=user)
-
-        # The stories of the character the user is acting as, found through the selection and
-        # not through db_account (#5288): their own, their table's and those they take part in.
-        own = stories_of_characters(_acting_sheet_ids(self.acting_persona))
-        character_q = models.Q(pk__in=own.values("pk"))
-
-        # GLOBAL-owned stories are publicly browsable by any authenticated user.
-        global_q = models.Q(owner=StoryOwner.GLOBAL)
-
-        # PUBLIC-privacy stories are discoverable by any authenticated user — this
-        # is required to allow players to find and apply to participate in stories.
-        # The existing IsStoryOwnerOrStaff._can_read_story grants PUBLIC stories to
-        # all authenticated users; the queryset must match that intent.
-        from world.stories.types import StoryPrivacy  # noqa: PLC0415
-
-        public_privacy_q = models.Q(privacy=StoryPrivacy.PUBLIC)
-
-        return qs.filter(gm_q | owned_q | character_q | global_q | public_privacy_q).distinct()
+        """The stories the caller may read; the list also counts who takes part in each."""
+        stories = super().get_queryset()
+        if self.action != "list":
+            return stories
+        return stories.annotate(
+            active_participants_count=models.Count(
+                "participants",
+                filter=models.Q(participants__is_active=True),
+                distinct=True,
+            )
+        )
 
     def get_serializer_class(self) -> type[BaseSerializer]:
         """Return appropriate serializer based on action"""
@@ -579,7 +520,7 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         The viewer role is determined by classify_story_log_viewer_role.
         """
         story = self.get_object()
-        progress = get_active_progress_for_story(story)
+        progress = story_log_progress(story, request.user)
         viewer_role = classify_story_log_viewer_role(request.user, story, progress)
         if viewer_role == VIEWER_ROLE_NO_ACCESS:
             msg = "You do not have access to this story's log."
@@ -624,11 +565,16 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         or staff. Story history and participations are preserved; the story
         enters 'seeking GM' state. Returns 200 with the updated Story.
         """
+        from world.gm.services import surrender_character_story  # noqa: PLC0415
         from world.stories.services.tables import detach_story_from_table  # noqa: PLC0415
 
         story = self.get_object()
-        updated = detach_story_from_table(story=story)
-        return Response(StoryDetailSerializer(updated, context={"request": request}).data)
+        if user_leads_story(request.user, story):
+            # The GM gives the story up, so its player is told.
+            surrender_character_story(story.primary_table.gm, story)
+        else:
+            detach_story_from_table(story=story)
+        return Response(StoryDetailSerializer(story, context={"request": request}).data)
 
     @action(
         detail=True,
@@ -643,18 +589,15 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         "seeking GM" state; notifies the affected player via a narrative
         SYSTEM message. Returns 200 with the updated Story.
         """
-        from world.gm.models import GMProfile  # noqa: PLC0415
         from world.gm.services import surrender_character_story  # noqa: PLC0415
+        from world.stories.services.tables import detach_story_from_table  # noqa: PLC0415
 
         story = self.get_object()
-        try:
-            gm_profile = request.user.gm_profile
-        except GMProfile.DoesNotExist:
-            return Response(
-                {"detail": "You must have a GM profile to surrender a story."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        surrender_character_story(gm_profile, story)
+        if user_leads_story(request.user, story):
+            surrender_character_story(story.primary_table.gm, story)
+        else:
+            # Staff take the story from another GM, who gave nothing up.
+            detach_story_from_table(story=story)
         return Response(StoryDetailSerializer(story, context={"request": request}).data)
 
     @action(
@@ -671,7 +614,8 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         owner-appropriate progress record so the story can run:
 
         - CHARACTER: sets ``story.character_sheet`` and creates StoryProgress
-        - GROUP: creates GroupStoryProgress for the given gm_table
+        - GROUP: creates GroupStoryProgress for the given gm_table and puts the story
+          at that table, so its GM runs it
         - GLOBAL: creates the GlobalStoryProgress singleton
 
         The owner <-> target invariant, AND (for GLOBAL) the
@@ -686,6 +630,7 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             create_global_progress,
             create_group_progress,
         )
+        from world.stories.services.tables import assign_story_to_table  # noqa: PLC0415
 
         story = self.get_object()
         ser = AssignStoryInputSerializer(
@@ -704,6 +649,7 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             elif owner == StoryOwner.GROUP:
                 story.save(update_fields=["owner"])
                 create_group_progress(story=story, gm_table=data["gm_table"])
+                assign_story_to_table(story=story, table=data["gm_table"])
             else:  # StoryOwner.GLOBAL
                 story.save(update_fields=["owner"])
                 create_global_progress(story=story)
@@ -835,9 +781,16 @@ class StoryViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         return Response(serializer.data)
 
 
-class StoryParticipationViewSet(viewsets.ModelViewSet):
+class StoryParticipationViewSet(
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    mixins.ListModelMixin,
+    viewsets.GenericViewSet,
+):
     """
-    ViewSet for StoryParticipation model.
+    ViewSet for StoryParticipation model. A row is made by applying to the story
+    (``StoryViewSet.apply_to_participate``), never here.
     Manages character participation in stories.
 
     Lists the caller's own characters' rows and those of the stories the caller runs
@@ -1087,9 +1040,16 @@ class EpisodeViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         )
 
 
-class EpisodeSceneViewSet(StoryScopedMixin, viewsets.ModelViewSet):
+class EpisodeSceneViewSet(
+    StoryScopedMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+    mixins.ListModelMixin,
+    viewsets.GenericViewSet,
+):
     """
-    ViewSet for EpisodeScene model.
+    ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
     Manages the connection between episodes and scenes.
     """
 
@@ -1219,7 +1179,7 @@ class GroupStoryProgressViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             gm_profile = None
         # Active members: the persona's sheet is the character the user is acting as. The run of
         # a covenant's story is there for its members only.
-        sheet_ids = _acting_sheet_ids(self.acting_persona)
+        sheet_ids = acting_sheet_ids(self)
         member_q = models.Q(
             gm_table__memberships__persona__character_sheet_id__in=sheet_ids,
             gm_table__memberships__left_at__isnull=True,
@@ -1276,7 +1236,7 @@ class AggregateBeatContributionViewSet(ActingPersonaMixin, viewsets.ReadOnlyMode
             return qs
         # Limit to contributions for characters this user owns, or stories they run
         return qs.filter(
-            models.Q(character_sheet_id__in=_acting_sheet_ids(self.acting_persona))
+            models.Q(character_sheet_id__in=acting_sheet_ids(self))
             | models.Q(
                 beat__episode__chapter__story__in=stories_run_by(self.request.user).values("pk")
             )
@@ -1480,7 +1440,7 @@ class SessionRequestViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         user = self.request.user
         if user.is_staff:
             return qs
-        own = stories_of_characters(_acting_sheet_ids(self.acting_persona))
+        own = stories_of_characters(acting_sheet_ids(self))
         return qs.filter(
             models.Q(episode__chapter__story__in=own.values("pk"))
             | models.Q(episode__chapter__story__in=stories_run_by(user).values("pk"))
@@ -2368,7 +2328,7 @@ class MyActiveStoriesView(ActingPersonaMixin, APIView):
             active_stories_for_sheet_ids,
         )
 
-        return Response(active_stories_for_sheet_ids(_acting_sheet_ids(self.acting_persona)))
+        return Response(active_stories_for_sheet_ids(acting_sheet_ids(self)))
 
 
 def _serialize_eligible_transitions(
@@ -3279,7 +3239,9 @@ class StoryNoteViewSet(
     """
 
     queryset = (
-        StoryNote.objects.select_related("story", "author_account").all().order_by("-created_at")
+        StoryNote.objects.select_related("story__primary_table", "author_account__gm_profile")
+        .all()
+        .order_by("-created_at")
     )
     serializer_class = StoryNoteSerializer
     permission_classes = [permissions.IsAuthenticated, CanAccessStoryNotes]
@@ -3306,6 +3268,13 @@ class StoryNoteViewSet(
             models.Q(story__in=stories_run_by(user).values("pk"))
             | models.Q(story__active_gms__account=user)
         ).distinct()
+
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        notes = self.paginate_queryset(self.filter_queryset(self.get_queryset())) or []
+        context = self.get_serializer_context()
+        context["active_gms"] = active_gm_accounts({note.story_id for note in notes})
+        serializer = StoryNoteSerializer(notes, many=True, context=context)
+        return self.get_paginated_response(serializer.data)
 
 
 # ---------------------------------------------------------------------------
@@ -3360,16 +3329,14 @@ class TableBulletinPostViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
 
         # Active table member — sees table-wide posts (story=None).
         active_member_table_wide_q = models.Q(
-            table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(
-                self.acting_persona
-            ),
+            table__memberships__persona__character_sheet_id__in=acting_sheet_ids(self),
             table__memberships__left_at__isnull=True,
             story__isnull=True,
         )
 
         # Active story participant — sees story-scoped posts for their stories.
         active_participant_q = models.Q(
-            story__participants__character_id__in=_acting_sheet_ids(self.acting_persona),
+            story__participants__character_id__in=acting_sheet_ids(self),
             story__participants__is_active=True,
         )
 
@@ -3480,14 +3447,12 @@ class TableBulletinReplyViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
             pass
 
         active_member_table_wide_q = models.Q(
-            post__table__memberships__persona__character_sheet_id__in=_acting_sheet_ids(
-                self.acting_persona
-            ),
+            post__table__memberships__persona__character_sheet_id__in=acting_sheet_ids(self),
             post__table__memberships__left_at__isnull=True,
             post__story__isnull=True,
         )
         active_participant_q = models.Q(
-            post__story__participants__character_id__in=_acting_sheet_ids(self.acting_persona),
+            post__story__participants__character_id__in=acting_sheet_ids(self),
             post__story__participants__is_active=True,
         )
 

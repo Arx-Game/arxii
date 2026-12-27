@@ -40,20 +40,14 @@ export function NarrativeMessageReader({ messages }: NarrativeMessageReaderProps
       }}
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
       style={{
-        fontSize: 'var(--play-prose-size, 14px)',
-        fontFamily: 'var(--play-prose-family, ui-sans-serif)',
+        fontSize: 'var(--play-prose-size)',
+        fontFamily: 'var(--play-prose-family)',
       }}
       aria-label="World history"
     >
       <div className="mx-auto w-full max-w-[var(--play-reading-measure,none)] space-y-3 px-4 py-5">
         {messages.length === 0 ? (
-          <div className="rounded-lg border border-dashed p-8 text-center">
-            <h2 className="font-serif text-xl">The world is quiet.</h2>
-            <p className="sr-only">No messages yet</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Look around, meet the people here, or begin a conversation below.
-            </p>
-          </div>
+          <p className="text-sm text-muted-foreground">No messages yet.</p>
         ) : (
           messages.map((message) => (
             <article key={message.id} className="rounded-lg border bg-card/70 px-4 py-3 shadow-sm">

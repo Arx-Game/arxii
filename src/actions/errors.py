@@ -116,7 +116,7 @@ REASON_TEMPLATES: dict[RefusalReason, str] = {
     RefusalReason.NO_SANCTUM: "There is no Sanctum in this room.",
     RefusalReason.NO_VAULT: "There is no vault here.",
     RefusalReason.NOT_ON_VOYAGE: "You are not on a voyage.",
-    RefusalReason.NO_TRAVEL_METHOD: "No travel method is set; choose one with voyage method.",
+    RefusalReason.NO_TRAVEL_METHOD: "No travel method is set. Choose one with 'voyage method'.",
     RefusalReason.PROPERTY_BELOW: "{target} is not {property} enough.",
     RefusalReason.NEEDS_AWARENESS: "Doing that needs awareness.",
     RefusalReason.NEEDS_MOVEMENT: "Moving needs mobility.",
@@ -247,6 +247,7 @@ class ActionDispatchError(Exception):
     TARGET_CONFLICT = "target_conflict"
     STILL_SUSTAINING = "still_sustaining"
     CANNOT_ACT = "cannot_act"
+    PASSIVE_WRONG_CATEGORY = "passive_wrong_category"
     LETHAL_RISK_UNACKNOWLEDGED = "lethal_risk_unacknowledged"
     CAST_INTO_STRIKE = "cast_into_strike"
     RESONANCE_NOT_ON_GIFT_THREAD = "resonance_not_on_gift_thread"
@@ -271,7 +272,7 @@ class ActionDispatchError(Exception):
         ROUND_REPEAT_BLOCKED: "You have already acted this round.",
         PULL_ALREADY_COMMITTED: "You have already pulled a thread this round.",
         PULL_INVALID: "That pull cannot be applied to this action.",
-        PARTICIPANT_MID_CROSSING: "A participant needs a moment; try again shortly.",
+        PARTICIPANT_MID_CROSSING: "Someone involved needs a moment. Try again shortly.",
         BURN_NEEDS_PULL: ResonanceBurnNeedsPull.user_message,
         BURN_UNAVAILABLE: ResonanceBurnUnavailable.user_message,
         BURN_NO_FALL_RATE: "No Fall rate is set up for burning that resonance.",
@@ -287,6 +288,7 @@ class ActionDispatchError(Exception):
         TARGET_CONFLICT: "An action cannot target both an opponent and an ally.",
         STILL_SUSTAINING: "You are still holding a working together and cannot act.",
         CANNOT_ACT: "You are in no state to act.",
+        PASSIVE_WRONG_CATEGORY: "That technique does not belong in that passive slot.",
         LETHAL_RISK_UNACKNOWLEDGED: ("Acknowledge the lethal risk of this duel before acting."),
         CAST_INTO_STRIKE: "That technique enchants a Strike: pick Strike, then enchant with it.",
         RESONANCE_NOT_ON_GIFT_THREAD: ResonanceNotOnGiftThread.user_message,

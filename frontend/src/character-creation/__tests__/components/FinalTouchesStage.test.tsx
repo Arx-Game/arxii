@@ -13,6 +13,7 @@ import { renderWithCharacterCreationProviders } from '../testUtils';
 import type { EnemyOffer, FinalTouchesCard, OffersResponse, VisibleOffer } from '../../types';
 import { ApiError } from '@/lib/errors';
 import { unreachableClasses } from './offers/classGuard';
+import { makeVisibleOffer } from '@/test/utils/characterCreationFixtures';
 
 const mutateAsync = vi.fn().mockResolvedValue({});
 
@@ -56,53 +57,28 @@ vi.mock('@/hooks/useDistinctions', () => ({
   usePendingSync: () => null,
 }));
 
-const hedonistic: VisibleOffer = {
+const hedonistic: VisibleOffer = makeVisibleOffer({
   offer_id: 301,
   distinction_id: 31,
   name: 'Hedonistic',
-  distinction_name: 'Hedonistic',
   distinction_description: 'If the vibes are good, you are good.',
   player_line: 'Hedonistic',
   chapter: 'personality',
-  arrives_as: 'choice',
-  opener_label: '',
   cost_per_rank: 0,
-  max_rank: 1,
-  is_locked: false,
-  lock_reason: '',
-  opener_key: '',
-  first_look: false,
-  held: false,
-  effect_line: '',
-  group: '',
-  asks_figure_name: false,
-  effects: [],
-};
+});
 
-const voracious: VisibleOffer = {
+const voracious: VisibleOffer = makeVisibleOffer({
   offer_id: 302,
   distinction_id: 32,
   name: 'Voracious',
-  distinction_name: 'Voracious',
   distinction_description: 'Need that borders on compulsion.',
   player_line: 'Voracious',
   chapter: 'personality',
-  arrives_as: 'choice',
-  opener_label: '',
   cost_per_rank: 5,
   max_rank: 3,
-  is_locked: false,
-  lock_reason: '',
-  opener_key: '',
-  first_look: false,
-  held: false,
-  effect_line: '',
-  group: '',
-  asks_figure_name: false,
-  effects: [],
-};
+});
 
-const melodramatic: VisibleOffer = {
+const melodramatic: VisibleOffer = makeVisibleOffer({
   ...hedonistic,
   offer_id: 303,
   distinction_id: 33,
@@ -111,7 +87,7 @@ const melodramatic: VisibleOffer = {
   distinction_description: 'Every setback is a tragedy in five acts.',
   player_line: 'Melodramatic',
   cost_per_rank: -15,
-};
+});
 
 const rouault: EnemyOffer = {
   kind: 'group',
@@ -381,17 +357,17 @@ describe('FinalTouchesStage', () => {
     await user.click(within(offers).getAllByRole('button', { name: 'Name them' })[0]);
     const degrees = screen.getByRole('group', { name: 'How badly' });
     expect(
-      within(degrees).getByRole('button', { name: /thwarted · Awards 16 CG points/ })
+      within(degrees).getByRole('button', { name: /thwarted \(Awards 16 CG points\)/ })
     ).toBeInTheDocument();
     expect(
-      within(degrees).getByRole('button', { name: /destroy you · Awards 48 CG points/ })
+      within(degrees).getByRole('button', { name: /destroy you \(Awards 48 CG points, bundles / })
     ).toBeInTheDocument();
     expect(
-      within(degrees).getByRole('button', { name: /ruined · Awards 32 CG points · bundles Marked/ })
+      within(degrees).getByRole('button', { name: /ruined \(Awards 32 CG points, bundles Marked/ })
     ).toBeInTheDocument();
     await user.click(within(degrees).getByRole('button', { name: /thwarted/ }));
     expect(
-      screen.getByText(/They want you thwarted: the Rouault · Awards 16 CG points/)
+      screen.getByText(/They want you thwarted: the Rouault \(Awards 16 CG points\)/)
     ).toBeInTheDocument();
     const grids = screen.getAllByRole('table', { name: 'The two scales' });
     expect(grids).toHaveLength(2);
@@ -428,7 +404,7 @@ describe('FinalTouchesStage', () => {
 
   it('asks why from the reason list, filtered to the kind, and the picked reason opens its offers (#3709)', async () => {
     const user = userEvent.setup();
-    const lightSleeper: VisibleOffer = {
+    const lightSleeper: VisibleOffer = makeVisibleOffer({
       ...hedonistic,
       offer_id: 401,
       distinction_id: 41,
@@ -440,7 +416,7 @@ describe('FinalTouchesStage', () => {
       opener_key: 'reason:1',
       cost_per_rank: -5,
       effect_line: '-Daily AP',
-    };
+    });
     enemyOffers = { offers: [lightSleeper], terms: [], glimpse_cards: [] };
     let leave: (() => Promise<boolean>) | null = null;
     renderWithCharacterCreationProviders(
@@ -473,11 +449,11 @@ describe('FinalTouchesStage', () => {
     ).not.toBeInTheDocument();
     expect(screen.queryByText('Light Sleeper')).not.toBeInTheDocument();
     await user.click(within(reasons).getByRole('button', { name: 'You know what they did' }));
-    expect(screen.getByText('What it left you with')).toBeInTheDocument();
+    expect(screen.getByText('What it left behind')).toBeInTheDocument();
     expect(screen.getByText('Light Sleeper')).toBeInTheDocument();
     expect(screen.getByText('-Daily AP')).toHaveClass('fx');
     expect(screen.getByText('Awards 5')).toHaveClass('award');
-    expect(screen.getByLabelText('In your own words')).toBeInTheDocument();
+    expect(screen.getByLabelText('The story behind it')).toBeInTheDocument();
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -513,7 +489,7 @@ describe('FinalTouchesStage', () => {
     }
     // The person kind and the free-written path emit their own hooks.
     await user.click(screen.getByRole('button', { name: 'A person' }));
-    await user.click(screen.getByRole('button', { name: 'Write your own' }));
+    await user.click(screen.getByRole('button', { name: 'Write a new one' }));
     // Ranked offer's control raises its rank, and toggle the unranked one, so
     // ChapterOffers's rank-control and pressed-stance markup both render.
     await user.click(screen.getByRole('button', { name: 'Raise Voracious' }));
@@ -940,14 +916,14 @@ describe('FinalTouchesStage', () => {
       />
     );
     expect(screen.getByRole('heading', { name: 'Officially dead' })).toBeInTheDocument();
-    expect(screen.queryByLabelText('The face the world meets')).toBeNull();
+    expect(screen.queryByLabelText('Name of the new face')).toBeNull();
     const doors = screen.getAllByRole('button', { name: 'Write it' });
     const door = within(
       screen.getByRole('heading', { name: 'Officially dead' }).closest('section')!
     ).getByRole('button', { name: 'Write it' });
     expect(doors).toContain(door);
     await user.click(door);
-    await user.type(screen.getByLabelText('The face the world meets'), 'Cambria');
+    await user.type(screen.getByLabelText('Name of the new face'), 'Cambria');
     await user.type(screen.getByLabelText('Concept'), 'A widow of means');
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
@@ -979,10 +955,10 @@ describe('FinalTouchesStage', () => {
         }}
       />
     );
-    expect(screen.getByLabelText('The face the world meets')).toHaveValue('Cambria');
+    expect(screen.getByLabelText('Name of the new face')).toHaveValue('Cambria');
     const section = screen.getByRole('heading', { name: 'Officially dead' }).closest('section')!;
     await user.click(within(section).getByRole('button', { name: 'Skip' }));
-    expect(screen.queryByLabelText('The face the world meets')).toBeNull();
+    expect(screen.queryByLabelText('Name of the new face')).toBeNull();
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1037,7 +1013,7 @@ describe('FinalTouchesStage', () => {
     expect(box).toHaveAttribute('maxlength', '4000');
     expect(box).toHaveAttribute(
       'placeholder',
-      'You can write an optional description of the character’s background, and it will be listed as their Background on the character sheet.'
+      'Optional. Shown as Background on the character sheet.'
     );
     expect(box).toHaveClass('background-text');
     // The box comes before the doors and The Introductions, after the enemy.
@@ -1075,7 +1051,7 @@ describe('FinalTouchesStage', () => {
 describe('FinalTouchesStage (the card-unlocked chapter, #4846)', () => {
   const theft = { id: 5, slug: 'theft', name: 'Theft', description: '' };
   const arson = { id: 6, slug: 'arson', name: 'Arson', description: '' };
-  const escapeArtist: VisibleOffer = {
+  const escapeArtist: VisibleOffer = makeVisibleOffer({
     ...hedonistic,
     offer_id: 401,
     distinction_id: 41,
@@ -1086,7 +1062,7 @@ describe('FinalTouchesStage (the card-unlocked chapter, #4846)', () => {
     chapter: 'final_touches',
     opener_key: 'unlocked:31',
     opener_label: 'Jailbird',
-  };
+  });
   const HEADING = 'What the cards leave to settle';
   const PROMPT = 'The crime, if you care to name it.';
 
@@ -1384,7 +1360,7 @@ describe('FinalTouchesStage (the second face and the tie, #4856)', () => {
     expect(screen.queryByRole('heading', { name: 'Officially dead' })).toBeNull();
     const section = screen.getByRole('heading', { name: 'A second face' }).closest('section')!;
     await user.click(within(section).getByRole('button', { name: 'Write it' }));
-    await user.type(screen.getByLabelText('The name the other circles know'), 'The Lamplighter');
+    await user.type(screen.getByLabelText('Name of the second face'), 'The Lamplighter');
     await user.type(within(section).getByLabelText('Concept'), 'Known in three cellars');
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
@@ -1416,10 +1392,10 @@ describe('FinalTouchesStage (the second face and the tie, #4856)', () => {
         }}
       />
     );
-    expect(screen.getByLabelText('The name the other circles know')).toHaveValue('The Lamplighter');
+    expect(screen.getByLabelText('Name of the second face')).toHaveValue('The Lamplighter');
     const section = screen.getByRole('heading', { name: 'A second face' }).closest('section')!;
     await user.click(within(section).getByRole('button', { name: 'Skip' }));
-    expect(screen.queryByLabelText('The name the other circles know')).toBeNull();
+    expect(screen.queryByLabelText('Name of the second face')).toBeNull();
     await leave!();
     expect(mutateAsync).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -38,6 +38,7 @@ from commands.ritual import CmdRitual
 from commands.weave import CmdWeaveThread
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -59,6 +60,7 @@ from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.seeds.game_content.magic import seed_thread_pull_catalog
 from world.traits.factories import CharacterTraitValueFactory, CheckSystemSetupFactory, TraitFactory
+from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 
 
@@ -199,22 +201,13 @@ class WeaveImbulePullJourneyE2ETests(TestCase):
         # Persona (persona.character_sheet must == self.sheet for the cast to route correctly).
         self.persona = PersonaFactory(character_sheet=self.sheet)
 
-        # Use the real "Success" CheckOutcome so that select_consequence_from_result can compare
-        # check_result.outcome against c.outcome_tier correctly (a MagicMock would fail the FK
-        # assignment in the fallback path when the consequence pool has entries seeded by
-        # ensure_technique_cast_content()).
-        from world.traits.models import CheckOutcome
-
-        success_outcome = CheckOutcome.objects.filter(name="Success").first()
-
         # Patch perform_check, accrue, anti-spam for determinism.
         self._check_patcher = patch("actions.services.perform_check")
         self._mock_check = self._check_patcher.start()
-        self._mock_check.return_value = MagicMock(
-            success_level=2,
-            outcome=success_outcome,
-            outcome_name="Success",
-        )
+        # The seeded row, so the draw reads the cast pool that
+        # ensure_technique_cast_content() seeds.
+        success = CheckOutcome.objects.get(name="Success")
+        self._mock_check.return_value = make_check_result(success.success_level, outcome=success)
         self._accrue_patcher = patch("world.scenes.action_services.accrue")
         self._accrue_patcher.start()
         self._antispam_patcher = patch(
@@ -353,7 +346,7 @@ class WeaveImbulePullJourneyE2ETests(TestCase):
         real telnet cast surface raises extra_modifiers to perform_check compared to
         the same cast without a pull.
 
-        Determinism: perform_check is patched to return SL=2 (from setUp); we inspect
+        Determinism: perform_check is patched to return a Success (from setUp); we inspect
         the extra_modifiers kwarg passed to the mocked call.  FLAT_BONUS=3 at level=0
         → scaled_value=3 → extra_modifiers raised by 3.
 

@@ -35,6 +35,14 @@ class SceneQuerySet(ArxSharedMemoryQuerySet):
         location_id = location.pk if location is not None else None
         return self.filter(location_id=location_id, is_active=True, battle__isnull=True)
 
+    def active_in_rooms(self) -> SceneQuerySet:
+        """What ``active_for_room`` finds for every room in the game, with the rooms loaded.
+
+        Oldest first, so where a room has two, the one it answers with comes last.
+        """
+        scenes = self.filter(location__isnull=False, is_active=True, battle__isnull=True)
+        return scenes.select_related("location__objectdb").order_by("date_started")
+
     def viewable_by(self, account: AccountDB | None) -> SceneQuerySet:
         """Scenes ``account`` may view.
 
@@ -167,11 +175,15 @@ class InteractionQuerySet(ArxSharedMemoryQuerySet):
 
         # ``rows`` is what each arm below reads and ``narrowed`` what the result is drawn
         # from; both are held to ``in_scenes`` when the caller names them.
-        rows = Interaction.objects.all()
-        narrowed = self
+        # No line is dated ahead of the clock. Saying so lets Postgres leave out the empty
+        # months that are ready for later years. Without it, planning this query took
+        # several times longer than running it.
+        latest = timezone.now() + timedelta(days=1)
+        rows = Interaction.objects.filter(timestamp__lte=latest)
+        narrowed = self.filter(timestamp__lte=latest)
         if in_scenes is not None:
             rows = rows.filter(scene_id__in=in_scenes)
-            narrowed = self.filter(scene_id__in=in_scenes)
+            narrowed = narrowed.filter(scene_id__in=in_scenes)
 
         is_authenticated = account is not None and account.is_authenticated
         if is_authenticated and account.is_staff:
@@ -213,6 +225,7 @@ class InteractionQuerySet(ArxSharedMemoryQuerySet):
             ),
             persona_id__in=current_persona_ids,
             interaction__scene__isnull=False,
+            interaction__timestamp__lte=latest,
         ).values("interaction__scene_id")
         participated_scene_ids = SceneParticipation.objects.filter(account_id=account_id).values(
             "scene_id"

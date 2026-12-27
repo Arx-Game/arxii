@@ -9,6 +9,7 @@
  * visit (pending/approved/rejected, with staff's `review_note` once one
  * exists).
  */
+import { LabelParts } from '@/components/LabelParts';
 import type { HouseClaimStatus } from '@/character-creation/api';
 import { houseHeading } from '../copy';
 
@@ -35,7 +36,10 @@ export function SubmittedPlate({ houseName, status, reviewNote }: SubmittedPlate
     <div className="night">
       <h3>Submitted</h3>
       <p>
-        {houseHeading(houseName)} · {STATUS_TEXT[status]}
+        <LabelParts>
+          {houseHeading(houseName)}
+          {STATUS_TEXT[status]}
+        </LabelParts>
       </p>
       {reviewNote != null && reviewNote !== '' && <p>{reviewNote}</p>}
     </div>

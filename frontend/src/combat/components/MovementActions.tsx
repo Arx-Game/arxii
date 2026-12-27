@@ -37,7 +37,7 @@ export function MovementActions({
 
   return (
     <div className="space-y-2" data-testid="movement-section">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Move</p>
+      <p className="section-label">Move</p>
       {hopsLine !== null && (
         <p className="text-xs text-muted-foreground" data-testid="movement-hops-line">
           {hopsLine}

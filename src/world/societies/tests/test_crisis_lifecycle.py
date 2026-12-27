@@ -295,9 +295,12 @@ class CrisisOptionApiTests(TestCase):
         """An account whose active character's persona leads the org."""
         from world.magic.services.gain import account_for_sheet
         from world.roster.factories import RosterTenureFactory
+        from world.roster.services.selection import set_selected_entry
         from world.societies.models import OrganizationRank
 
         tenure = RosterTenureFactory()
+        # The character the account is on, which a request with no tab header acts as.
+        set_selected_entry(tenure.player_data, tenure.roster_entry)
         sheet = tenure.roster_entry.character_sheet
         persona = sheet.primary_persona
         rank = OrganizationRank.objects.filter(organization=self.org, tier=1).first()

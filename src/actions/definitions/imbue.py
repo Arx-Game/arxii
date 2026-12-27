@@ -106,8 +106,8 @@ class ImbueAction(Action):
             req_list = "; ".join(result.blocked_requirement_messages)
             message = (
                 f"You complete the rite, advancing {thread_name} to level "
-                f"{shown}. The thread's resonance cannot cross further "
-                f"until you meet the crossing requirements: {req_list}"
+                f"{shown}. The thread cannot cross further "
+                f"until you meet these requirements: {req_list}"
             )
             message = " ".join(part for part in (message, result.bonus_line, perk_text) if part)
             return ActionResult(success=True, message=message, data=data)

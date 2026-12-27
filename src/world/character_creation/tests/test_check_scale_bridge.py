@@ -51,13 +51,13 @@ class CgCheckScaleBridgeTests(FinalizationTestMixin, TestCase):
                 min_value=1,
                 defaults={"max_value": 100, "points_per_level": 1},
             )
-        for rank_val, min_pts, name in [
-            (0, 0, "BridgeNone"),
-            (1, 10, "BridgeNovice"),
-            (2, 25, "BridgeCompetent"),
-            (3, 50, "BridgeExpert"),
+        for rank_val, name in [
+            (0, "BridgeNone"),
+            (1, "BridgeNovice"),
+            (2, "BridgeCompetent"),
+            (3, "BridgeExpert"),
         ]:
-            ensure_check_rank(rank_val, min_pts, name)
+            ensure_check_rank(rank_val, name)
 
     def test_cg_character_matches_hand_seeded_check_points(self):
         skill = SkillFactory()

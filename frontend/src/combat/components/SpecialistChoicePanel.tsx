@@ -28,16 +28,13 @@ function PendingSelectionList({
       className="space-y-2 rounded-md border border-violet-500/50 bg-violet-950/20 p-3"
       data-testid="specialist-choice-panel"
     >
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-violet-200">
-        Specialist choice
-      </h3>
+      <h3 className="section-label text-violet-200">Specialist choice</h3>
       {selections.map((selection) => (
         <div
           key={selection.id}
           className="space-y-2"
           data-testid={`specialist-selection-${selection.id}`}
         >
-          <p className="text-xs text-foreground">Choose an option to continue.</p>
           <div className="grid gap-1">
             {selection.options.map((option) => (
               <button

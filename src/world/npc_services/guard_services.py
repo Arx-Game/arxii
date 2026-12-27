@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from core.message_text import as_written
 from world.npc_services.models import AssignmentRole, NPCAssignment
 
 if TYPE_CHECKING:
@@ -133,7 +134,7 @@ def _emit_guard_alert(
     # Room echo — visible to all occupants except the intruder gets a
     # different message (they know they've been spotted).
     room.msg_contents(
-        f"|y{guard_name} calls out: 'Halt! Who goes there?'|n",
+        f"|y{as_written(guard_name)} calls out: 'Halt! Who goes there?'|n",
         exclude=character,
     )
     character.msg(f"|y{guard_name} spots you and raises the alarm!|n")

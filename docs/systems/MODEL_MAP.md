@@ -134,6 +134,7 @@
 **Foreign Keys:**
   - objectdb -> evennia.ObjectDB [OneToOne]
 **Pointed to by:**
+  - apartment_room <- apartments.ApartmentRoom
   - bars_details <- room_features.ExitBarsDetails
   - defense_progression_projects <- room_features.DefenseProgressionDetails
 
@@ -208,6 +209,9 @@
   - size -> evennia_extensions.RoomSizeTier [FK] (nullable)
   - default_blueprint -> areas.PositionBlueprint [FK] (nullable)
 **Pointed to by:**
+  - apartment_sites <- apartments.ApartmentSite
+  - apartment_hall <- apartments.ApartmentHall
+  - apartment_room <- apartments.ApartmentRoom
   - boards <- boards.Board
   - entry_for_buildings <- buildings.Building
   - design_details <- buildings.InteriorDesignDetails
@@ -469,6 +473,60 @@
 - `transfer_food(*, source_domain, target_domain, amount: 'int', acting_persona=None, character=None) -> 'FoodTransferResult' - Move food from source stockpile to target stockpile (#2219).`
 
 
+## world.apartments
+
+### ApartmentHall
+**Foreign Keys:**
+  - site -> apartments.ApartmentSite [FK]
+  - area -> areas.Area [FK]
+  - room_profile -> evennia_extensions.RoomProfile [OneToOne]
+**Pointed to by:**
+  - rooms <- apartments.ApartmentRoom
+
+### ApartmentRoom
+**Foreign Keys:**
+  - hall -> apartments.ApartmentHall [FK]
+  - site -> apartments.ApartmentSite [FK]
+  - resident -> character_sheets.CharacterSheet [FK]
+  - room_profile -> evennia_extensions.RoomProfile [OneToOne]
+  - door -> evennia_extensions.ExitProfile [OneToOne]
+
+### ApartmentSite
+**Foreign Keys:**
+  - circle -> evennia_extensions.RoomProfile [FK]
+  - beginnings -> character_creation.Beginnings [OneToOne] (nullable)
+  - mission_template -> missions.MissionTemplate [OneToOne] (nullable)
+**Pointed to by:**
+  - templates <- apartments.ApartmentTemplate
+  - halls <- apartments.ApartmentHall
+  - rooms <- apartments.ApartmentRoom
+
+### ApartmentTemplate
+**Foreign Keys:**
+  - site -> apartments.ApartmentSite [FK]
+  - size -> evennia_extensions.RoomSizeTier [FK] (nullable)
+
+### Service Functions
+- `apply_template(template: 'ApartmentTemplate') -> 'None' - Carry a written template to every room still using it.`
+- `containing_areas(area: 'Area | None') -> 'list[Area]' - The area itself, then each parent up to the root, by walking ``parent`` links.`
+- `discarding_rooms_on_failure() -> 'Iterator[None]' - Take everything granted inside out of memory if the block raises.`
+- `forget_objects(*objects: 'ObjectDB') -> 'None' - Take these new objects out of the room they are in, and out of memory, on a failure.`
+- `grant_apartment(sheet: 'CharacterSheet', site: 'ApartmentSite') -> 'ApartmentRoom' - Give the character a bedroom at ``site``; the one they hold there if any.`
+- `grant_for_beginnings(sheet: 'CharacterSheet', beginnings: 'Beginnings | None') -> 'ApartmentRoom | None' - The bedroom a new character of ``beginnings`` gets; None where it has no site.`
+- `grant_for_mission(instance: 'MissionInstance') -> 'None' - Give everybody on a run that succeeded the room its mission grants, if it grants one.`
+- `hall_index(place: 'HallPlace') -> 'int' - How many halls fill before the hall at ``place``.`
+- `hall_place(index: 'int') -> 'HallPlace' - The place of the hall that fills after ``index`` other halls.`
+- `homes_of(persona: 'Persona') -> 'list[Home]' - The house buildings ``persona`` owns and the bedrooms they hold, in two queries.`
+- `note_resident_text(profile: 'RoomProfile') -> 'None' - After an edit of a room: whether an apartment bedroom now has words of its own.`
+- `on_failure(step: 'Callable[[], None]') -> 'None' - Run ``step`` if the ``discarding_rooms_on_failure`` around the caller fails.`
+- `reapply_piece(site: 'ApartmentSite', piece: 'str') -> 'None' - Carry a piece's template to its rooms again, the placeholder where it has none.`
+- `rename_resident_doors(sheet: 'CharacterSheet', name: 'str') -> 'None' - Carry a character's new name to the doors of their bedrooms.`
+- `restore_template_text(room: 'ApartmentRoom') -> 'None' - Put a bedroom back to its template's name and description.`
+- `template_description(site: 'ApartmentSite', piece: 'str') -> 'str'`
+- `template_name(site: 'ApartmentSite', piece: 'str') -> 'str'`
+- `untouched_room_description(profile: 'RoomProfile') -> 'str' - The template text for an apartment room or hall with none of its own, else "".`
+
+
 ## world.areas
 
 ### Area
@@ -481,6 +539,7 @@
   - exile_destination -> evennia_extensions.RoomProfile [FK] (nullable)
   - allowed_building_kinds -> buildings.BuildingKind [M2M]
 **Pointed to by:**
+  - apartment_halls <- apartments.ApartmentHall
   - children <- areas.Area
   - quality <- areas.AreaQuality
   - cleanup_projects <- areas.CleanupProjectDetails
@@ -965,7 +1024,7 @@
 - `open_siege_engine_encounter(*, battle_place: 'BattlePlace', participant: 'BattleParticipant', opponent_kwargs: 'dict', tier: 'str' = OpponentTier.ELITE) -> 'CombatEncounter' - Bind *battle_place* to a discrete siege-engine skirmish (#1713).`
 - `pause_line(what: 'str', names: 'list[str]') -> 'str' - What telnet says: "The fight is paused. The fight waits for Wynn and Tobias.".`
 - `places_overlap(place_a: 'BattlePlace', place_b: 'BattlePlace') -> 'bool' - Whether two BattlePlaces' footprints intersect on the battle map (#1714).`
-- `players_away(seated: 'Iterable[CharacterSheet]') -> 'dict[int, list[CharacterSheet]]' - Whom the fight these characters are seated in waits for (#5770).`
+- `players_away(seated: 'Iterable[CharacterSheet]', *, waited_for_only: 'bool' = True) -> 'dict[int, list[CharacterSheet]]' - Whom the fight these characters are seated in waits for (#5770).`
 - `resolve_battle_beats(battle: 'Battle') -> 'None' - Resolve the one beat linked to a concluded battle (#3559).`
 - `run_battle_conclusion_hooks(battle: 'Battle') -> 'None' - Invoke every registered conclusion hook with ``battle``.`
 - `set_battle_side_posture(*, side: 'BattleSide', posture: 'str') -> 'BattleSide' - Set a battle side's tactical posture (#1711).`
@@ -1471,7 +1530,7 @@
 - `provision_missing_org_channels() -> 'int' - Provision the ORG channel of every org that should have one and lacks it (seed and`
 - `provision_org_channel(organization: 'Organization') -> 'Channel | None' - Get or create the ORG channel for ``organization``.`
 - `prune_channel_history(*, cap: 'int' = 500) -> 'int' - Delete every message beyond the newest ``cap`` in each channel; return the count.`
-- `subscribe(account: 'AccountDB', channel: 'Channel') -> 'ChannelSubscription' - Join ``channel`` (idempotent), pre-filling the speaking identity. A new subscriber`
+- `subscribe(account: 'AccountDB', channel: 'Channel', *, speaker_sheet_id: 'int | None' = None) -> 'ChannelSubscription' - Join ``channel`` (idempotent), pre-filling the speaking identity. A new subscriber`
 - `subscriptions_by_channel(account: 'AccountDB') -> 'dict[int, ChannelSubscription]' - The account's own subscriptions keyed by channel pk, with what a listing shows.`
 - `unread_count(subscription: 'ChannelSubscription') -> 'int' - Unread messages since ``last_read_at``; 0 for a muted channel or level NONE.`
 - `unread_counts(account: 'AccountDB', subscriptions: 'list[ChannelSubscription]') -> 'dict[int, int]' - Unread messages per subscription pk (one query for the lot): messages after`
@@ -1518,6 +1577,7 @@
   - societies -> societies.Society [M2M]
   - traditions -> magic.Tradition [M2M]
 **Pointed to by:**
+  - apartment_site <- apartments.ApartmentSite
   - enemy_offers <- character_creation.BeginningEnemyOffer
   - beginning_traditions <- character_creation.BeginningTradition
   - origin_templates <- character_creation.OriginTemplate
@@ -1748,6 +1808,7 @@
 - `clear_origin_slot(sheet: 'CharacterSheet', slot: 'OriginTemplateSlot') -> 'None' - Delete a slot answer and recompute state.`
 - `create_character_with_sheet(*, character_key: 'str', primary_persona_name: 'str', typeclass: 'str' = 'typeclasses.characters.Character', home: 'ObjectDB | None' = None, **sheet_kwargs: 'Any') -> 'tuple[ObjectDB, CharacterSheet, Persona]' - Atomically create a Character + CharacterSheet + PRIMARY Persona.`
 - `deny_application(application: 'DraftApplication', *, reviewer: 'AbstractBaseUser | AnonymousUser', comment: 'str') -> 'None' - Deny an application.`
+- `discarding_rooms_on_failure() -> 'Iterator[None]' - Take everything granted inside out of memory if the block raises.`
 - `draft_glimpse_memory(draft: 'CharacterDraft') -> 'GlimpseMemory' - How much of the Glimpse this draft's character remembers.`
 - `draft_glimpse_story(draft: 'CharacterDraft') -> 'str' - The story finalize writes: the draft's own, when the Glimpse is created in CG.`
 - `draft_goal_rows(draft: 'CharacterDraft') -> 'list[DraftGoalRow]' - The draft's goals in the order the player listed them, numbered from 1 in that`
@@ -1759,7 +1820,10 @@
 - `finalize_gm_character(draft: 'CharacterDraft', *, claim_as_npc: 'bool' = False) -> 'tuple[RosterEntry, Story]' - Finalize a GM-initiated draft into a roster character + story.`
 - `finalize_magic_data(draft: 'CharacterDraft', sheet: 'CharacterSheet') -> 'None' - Give the new character its magic from the draft's picks (``provision_magic``, #4224).`
 - `first_journal_offered(draft: 'CharacterDraft') -> 'bool' - The First Journal is offered to an Arx start; anyone else writes one in play.`
+- `forget_objects(*objects: 'ObjectDB') -> 'None' - Take these new objects out of the room they are in, and out of memory, on a failure.`
 - `get_accessible_starting_areas(account: 'AbstractBaseUser | AnonymousUser') -> 'QuerySet' - Get all starting areas accessible to an account.`
+- `grant_for_beginnings(sheet: 'CharacterSheet', beginnings: 'Beginnings | None') -> 'ApartmentRoom | None' - The bedroom a new character of ``beginnings`` gets; None where it has no site.`
+- `keep_claimed_rows(draft: 'CharacterDraft') -> 'None' - Call before the first write, inside ``discarding_rooms_on_failure``.`
 - `origin_story_state_for(*, has_slots: 'bool', has_prose: 'bool') -> 'OriginStoryState' - The origin story's state from whether answers and a Background exist (#2478, #5206).`
 - `picked_offer_ids(draft: 'CharacterDraft') -> 'set[int]' - Every offer id the draft's distinction picks name.`
 - `planned_introductions(draft: 'CharacterDraft', *, fallback_name: 'str') -> 'list[PlannedIntroduction]' - The Introductions a draft answered, as the white journals finalize writes (#3621).`
@@ -1774,7 +1838,7 @@
 - `route_for_beginning(beginning: 'Beginnings | None') -> 'OriginTemplate | None' - The beginning's family route (#4395): its one active ``OriginTemplate``, or None.`
 - `select_origin_template(draft: 'CharacterDraft', template: 'OriginTemplate') -> 'None' - Choose the draft's Upbringing; a change resets everything downstream of it (#3617).`
 - `set_family_path(draft: 'CharacterDraft', path: 'str') -> 'None' - Pick the family path when the Upbringing allows more than one (#3617).`
-- `set_origin_slot(sheet: 'CharacterSheet', slot: 'OriginTemplateSlot', value: 'str', choice: 'OriginTemplateSlotChoice | None' = None, *, organization: 'Organization | None | _Keep' = <world.character_creation.services._Keep object>, figure_name: 'str | _Keep' = <world.character_creation.services._Keep object>) -> 'None' - Upsert a character's answer (text, picked choice, anchor, person), then refresh state.`
+- `set_origin_slot(sheet: 'CharacterSheet', slot: 'OriginTemplateSlot', value: 'str', choice: 'OriginTemplateSlotChoice | None' = None, *, organization: 'Organization | _Keep | None' = <world.character_creation.services._Keep object>, figure_name: 'str | _Keep' = <world.character_creation.services._Keep object>) -> 'None' - Upsert a character's answer (text, picked choice, anchor, person), then refresh state.`
 - `starting_locked_xp(draft: 'CharacterDraft') -> 'int' - The locked XP a draft's unspent creation points become at approval, 0 with none`
 - `submit_draft_for_review(draft: 'CharacterDraft', *, submission_notes: 'str' = '') -> 'DraftApplication' - Submit a character draft for staff review.`
 - `unsubmit_draft(application: 'DraftApplication') -> 'None' - Un-submit a draft application, returning it to editable state.`
@@ -1814,6 +1878,7 @@
   - stat_trackers <- achievements.StatTracker
   - achievements <- achievements.CharacterAchievement
   - action_points <- action_points.ActionPointPool
+  - apartment_rooms <- apartments.ApartmentRoom
   - conjured_obstacles <- areas.PositionEdge
   - ramparts <- areas.Rampart
   - consequence_outcomes <- checks.ConsequenceOutcome
@@ -3162,7 +3227,7 @@
 - `engagement_of_any_type_for(character: 'ObjectDB') -> 'CharacterEngagement | None' - The character's live ``CharacterEngagement`` whatever its type, or None (#4738).`
 - `ensure_opponent_plans(encounter: 'CombatEncounter') -> 'None' - Give every plannable opponent still without a plan this round its plan (#4607).`
 - `expire_pulls_for_round(encounter: 'CombatEncounter') -> 'None' - Delete all CombatPull rows from prior rounds and recompute affected max_health.`
-- `finalize_new_encounter(encounter: 'CombatEncounter') -> 'None' - Apply the post-creation defaults every "scene-anchored, no explicit room" creation`
+- `finalize_new_encounter(encounter: 'CombatEncounter', *, started_by: 'AccountDB | None' = None) -> 'None' - Apply the post-creation defaults every "scene-anchored, no explicit room" creation`
 - `get_clash_config() -> 'ClashConfig' - Get-or-create the ClashConfig singleton (pk=1).`
 - `get_concentration_check_type() -> 'CheckType' - Return the seeded 'Concentration' CheckType rolled at sustained-action`
 - `get_flee_config() -> 'FleeConfig' - Return the seeded FleeConfig singleton (#878).`
@@ -3271,6 +3336,7 @@
 - `bind_companion(*, owner: 'CharacterSheet', archetype: 'CompanionArchetype', granting_gift: 'Gift', name: 'str') -> 'Companion' - Create a bonded Companion + its live CompanionObject in owner's current room.`
 - `companion_capacity(character_sheet: 'CharacterSheet', gift: 'Gift') -> 'int' - Total Companion Capacity character_sheet has via gift's Thread level.`
 - `companion_is_savaged(companion: 'Companion') -> 'bool' - True when the companion's body carries the Savaged injury (#3652).`
+- `companion_opponent(companion: 'Companion', encounter: 'CombatEncounter') -> 'CombatOpponent | None' - ``companion``'s own ACTIVE place in ``encounter``, if it has one (#5853).`
 - `dismount_companion(sheet: 'CharacterSheet') -> 'Companion' - Dismount *sheet* from whichever companion it is currently riding.`
 - `get_pull_effects_for_thread(thread: 'Thread', payer: 'Resonance', **filters: 'object') -> 'list[ThreadPullEffect]' - Return ThreadPullEffect rows for ``thread`` with gift-specific preference.`
 - `handle_stables_progression(project: 'Project', target_level: 'int', outcome_tier: 'CheckOutcome | None' = None) -> 'None' - STABLES strategy: row-only install/level + create StablesDetails (#1863).`
@@ -3666,7 +3732,7 @@
 - `advance_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, apply_build_rate: bool = True, event: str = 'build') -> world.conditions.types.SeverityAdvanceResult - Increment a condition's severity and advance stage if threshold crossed.`
 - `advance_condition_stage(*, payload: object, condition_name: str) -> int | None - Advance the bearer's condition by one stage *now*, on this event (#3416).`
 - `aggro_priority_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, int] - Total aggro priority per target from active draws_aggro conditions (#4572).`
-- `apply_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, severity: int = 1, duration_rounds: int | None = None, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', source_item: 'ItemInstance | None' = None, discovery_fallback: 'ObjectDB | None' = None, apply_build_rate: bool = True, source_persona: 'Persona | None' = None) -> world.conditions.types.ApplyConditionResult - Apply a condition to a target, handling stacking and interactions.`
+- `apply_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, severity: int = 1, duration_rounds: int | None = None, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', source_item: 'ItemInstance | None' = None, discovery_fallback: 'ObjectDB | None' = None, apply_build_rate: bool = True, source_persona: 'Persona | None' = None, laid_by_place: bool = False, fired_rows: set[int] | None = None) -> world.conditions.types.ApplyConditionResult - Apply a condition to a target, handling stacking and interactions.`
 - `apply_condition_by_name(*, payload: object, condition_name: str) -> None - Apply a named condition to the character carried by the event payload.`
 - `apply_condition_once(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> None - Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.`
 - `apply_stage_entry_aftermath(payload: flows.events.payloads.ConditionStageChangedPayload) -> None - On ascending stage changes, apply the stage's on_entry_conditions.`
@@ -3712,12 +3778,15 @@
 - `draws_aggro_target_ids(targets: collections.abc.Iterable['ObjectDB']) -> set[int] - ObjectDB pks among ``targets`` carrying an active draws_aggro condition (#4572).`
 - `ease_by_band(instance: world.conditions.models.ConditionInstance, outcome: 'CheckOutcome | None', success_level: int) -> world.conditions.types.BreakFreeResult | None - What another character's roll does to a condition that owns a band for the outcome.`
 - `emit_event(event_name: str, payload: Any, location: Any, *, parent_stack: flows.flow_stack.FlowStack | None = None) -> flows.flow_stack.FlowStack - Dispatch ``event_name`` to every handler in ``location`` + contents.`
+- `end_conditions(instances: 'Iterable[ConditionInstance]') -> None - End these conditions for good. Every way a whole condition ends goes through here.`
 - `ensure_conditions_content() -> None - Idempotently seed all core conditions content.`
 - `ensure_poison_content() -> None - Idempotently seed poison content (#1050).`
 - `expire_end_of_combat_conditions(targets: collections.abc.Iterable['ObjectDB']) -> list[world.conditions.models.ConditionTemplate] - Remove all UNTIL_END_OF_COMBAT conditions from the given targets.`
 - `expire_scene_scoped_conditions(targets: collections.abc.Iterable['ObjectDB']) -> list[world.conditions.models.ConditionTemplate] - Remove all SCENE-duration conditions from the given targets.`
+- `fill_cold_lists(owners: 'Iterable[Any]', name: 'str', load: 'Callable[[list[int]], Iterable[tuple[int, Any]]]') -> 'None' - Fill the kept list ``name`` of every owner that has none yet, in one query.`
+- `fill_trigger_rows(handlers: list['TriggerHandler']) -> None - Load the triggers of every handler in *handlers* that has none yet, in one query.`
 - `find_bond_thread(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet') -> 'Thread | None' - The helper's own live thread anchored to the patient, or None.`
-- `get_active_conditions(target: 'ObjectDB', *, category: 'ConditionCategory | None' = None, condition: world.conditions.models.ConditionTemplate | None = None, include_suppressed: bool = False) -> django.db.models.query.QuerySet - Get active condition instances on a target.`
+- `get_active_conditions(target: 'ObjectDB', *, category: 'ConditionCategory | None' = None, condition: world.conditions.models.ConditionTemplate | None = None, include_suppressed: bool = False, include_faded: bool = False) -> django.db.models.query.QuerySet - Get active condition instances on a target.`
 - `get_aggro_priority(character_sheet: 'CharacterSheet') -> int - Get the total aggro priority from all conditions.`
 - `get_all_capability_values(character_sheet: 'CharacterSheet') -> dict[int, int] - Get all capability values for a character from conditions and thread grants, in check points.`
 - `get_breath_hold_config() -> world.conditions.models.BreathHoldConfig - Return the BreathHoldConfig singleton (pk=1), creating it lazily (#4741).`
@@ -3727,7 +3796,7 @@
 - `get_condition_build_rate_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to how fast a condition builds on a character (#5381).`
 - `get_condition_control_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to control loss rate for a condition.`
 - `get_condition_fade_percent_modifier(character_sheet: 'CharacterSheet', condition: world.conditions.models.ConditionTemplate) -> int - Get percentage modifier to how fast a condition fades on a character (#5579).`
-- `get_condition_instance(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False) -> world.conditions.models.ConditionInstance | None - Get a specific condition instance on a target.`
+- `get_condition_instance(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, include_suppressed: bool = False, include_faded: bool = False) -> world.conditions.models.ConditionInstance | None - Get a specific condition instance on a target.`
 - `get_condition_modifier_breakdown(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, unscaled: bool = False, active_conditions: 'Sequence[ConditionInstance] | None' = None) -> list[tuple[str, int]] - Per-source sibling of get_condition_modifier_total (#639 power ledger).`
 - `get_condition_modifier_total(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget', *, unscaled: bool = False, active_conditions: 'Sequence[ConditionInstance] | None' = None) -> int - Sum active-condition contributions to a mechanics ModifierTarget (#636).`
 - `get_condition_modifier_vow_contributions(character_sheet: 'CharacterSheet', modifier_target: 'ModifierTarget') -> list['ConditionModifierVowContribution'] - Vow-keyed sibling of get_condition_modifier_breakdown (#2643).`
@@ -3746,6 +3815,7 @@
 - `has_unseen_presence(room: 'ObjectDB', viewer: 'ObjectDB | None', *, leaving: 'ObjectDB | None' = None) -> bool - Whether ``room`` holds someone ``viewer`` cannot perceive (#3288, #5534).`
 - `held_breath_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - The bearer's active conditions that last only while she holds her breath.`
 - `held_step_points(instance: world.conditions.models.ConditionInstance, tenths: int) -> int - A condition's authored difficulty in tenths of a level, as points, on top of the caster.`
+- `in_force_q() -> django.db.models.query_utils.Q - Filter for condition instances that act on their bearer: not suppressed, not faded.`
 - `is_concealed(target: 'ObjectDB') -> bool - True if *target* holds any active perception-concealing condition.`
 - `is_intangible(target: 'ObjectDB') -> bool - True if *target* holds any active intangibility condition.`
 - `is_magical_treatment(treatment: world.conditions.models.TreatmentTemplate, *, technique_driven: bool = False) -> bool - Whether ``treatment`` is magical; otherwise it is mundane first aid (#4450, #4600).`
@@ -3808,6 +3878,7 @@
 - `stamp_rally_attempt(instance: world.conditions.models.ConditionInstance) -> None - Record that ``instance`` has just had a Rally try.`
 - `stamp_resist_attempt(instance: world.conditions.models.ConditionInstance) -> None - Record that ``instance`` has just had a Break Free try.`
 - `standing_guard_instance(ward: 'ObjectDB', guardian: 'ObjectDB') -> world.conditions.models.ConditionInstance | None - The ward's oldest active source_guards_bearer instance whose source is ``guardian``.`
+- `start_over(owner) - Drop every meter of ``owner``, so that each opens again as it does on a new row.`
 - `struggle_situation(character: 'ObjectDB', *, target: 'ObjectDB | None' = None) -> 'SituationContext | None' - The situation a struggle roll is made in, so covenant perks reach it (#5353, #5354).`
 - `suppress_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, duration_rounds: int | None = None) -> bool - Temporarily suppress a condition's effects.`
 - `take_breath(target: 'ObjectDB') -> list[world.conditions.models.ConditionTemplate] - She breathes: every held-breath condition on her ends (#4741).`
@@ -4199,7 +4270,7 @@
 - `can_request_gm_for_covenant(covenant: 'Covenant', *, character_sheet: 'CharacterSheet') -> 'bool' - Return True if an active member with a can_request_gm rank grants that authority.`
 - `change_role(*, membership: 'CharacterCovenantRole', new_role: 'CovenantRole') -> 'CharacterCovenantRole' - Close the existing membership row; create a new active row in the same covenant.`
 - `clear_engaged_for_type(*, character_sheet: 'CharacterSheet', covenant_type: 'str') -> 'None' - Un-engage every engaged active membership of the given type for the character.`
-- `clear_engaged_membership(*, membership: 'CharacterCovenantRole') -> 'None' - Un-engage this membership. Idempotent.`
+- `clear_engaged_membership(*, membership: 'CharacterCovenantRole', unsaid: 'bool' = False) -> 'None' - Un-engage this membership. Idempotent. ``unsaid`` as in ``set_engaged_membership``.`
 - `complete_rites_for_encounter(*, encounter: 'CombatEncounter') -> 'None' - Sweep covenant rite buffs when a combat encounter ends.`
 - `covenant_members_present(*, covenant: 'Covenant', room: 'ObjectDB') -> 'list[CharacterSheet]' - CharacterSheets of active `covenant` members present in `room`.`
 - `create_covenant(*, name: 'str', covenant_type: 'str', sworn_objective: 'str', founders: 'Sequence[CovenantFounder]', battle_binding: 'str' = '', campaign_story: 'Story | None' = None, leader: 'CharacterSheet | None' = None, flat: 'bool' = False) -> 'Covenant' - Create a covenant with its initial set of founder memberships. Atomic.`
@@ -4209,8 +4280,8 @@
 - `dissolve_covenant(*, covenant: 'Covenant') -> 'None' - End all active memberships of the covenant; mark covenant dissolved.`
 - `end_covenant_role(*, assignment: 'CharacterCovenantRole') -> 'None' - Mark an active assignment as ended. Idempotent. Un-engages first.`
 - `establish_mentor_bond_via_session(*, session: 'RitualSession') -> 'MentorBond' - Dispatched on Mentor's Vow BILATERAL fire. Wraps establish_mentor_bond.`
-- `evaluate_scene_engagement(*, character_sheet: 'CharacterSheet', room: 'ObjectDB') -> 'None' - Auto-engage a Durance covenant if co-presence prerequisites met, then`
-- `fold_arrival_into_active_rites(*, character_sheet: 'CharacterSheet', room: 'ObjectDB') -> 'None' - When an engaged member arrives in a room with an active CovenantRiteInstance,`
+- `evaluate_scene_engagement(*, character_sheet: 'CharacterSheet', room: 'ObjectDB', newcomer: 'Character | None' = None) -> 'None' - Auto-engage a Durance covenant if co-presence prerequisites met, then`
+- `fold_arrival_into_active_rites(*, character_sheet: 'CharacterSheet', room: 'ObjectDB', newcomer: 'Character | None' = None) -> 'None' - When an engaged member arrives in a room with an active CovenantRiteInstance,`
 - `get_court_grant_config() -> 'CourtGrantConfig' - Get-or-create the Court grant negotiation config singleton (pk=1).`
 - `get_mentor_bond_config() -> 'MentorBondConfig' - Return the seeded MentorBondConfig singleton (#1165).`
 - `induct_member_via_session(*, session: 'RitualSession') -> 'CharacterCovenantRole' - Dispatched on INDUCTION fire. Unpacks the session into add_member args.`
@@ -4223,14 +4294,17 @@
 - `reorder_ranks(*, covenant: 'Covenant', actor: 'CharacterCovenantRole', ordered_rank_ids: 'list[int]') -> 'list[CovenantRank]' - Rewrite tiers for the given ranks atomically and uniquely.`
 - `resolve_effective_role(*, character: 'Character', role: 'CovenantRole') -> 'CovenantRole' - Return the resonance-specialized sub-role for ``role`` (one-line shim over`
 - `resolve_sworn_face(character_sheet: 'CharacterSheet', sworn_as: 'Persona | None') -> 'Persona' - The face a vow is sworn under (#4208): the one given, else the character's`
-- `revalidate_engagements(*, character_sheet: 'CharacterSheet', room: 'ObjectDB') -> 'None' - Re-check co-presence for all engaged covenant roles; dim vows that no longer hold.`
+- `revalidate_engagements(*, character_sheet: 'CharacterSheet', room: 'ObjectDB', unseen_by: 'frozenset[int]' = frozenset(), company_in: 'ObjectDB | None' = None) -> 'None' - Re-check co-presence for all engaged covenant roles; dim vows that no longer hold.`
 - `rise_battle_covenant_via_session(*, session: 'RitualSession') -> 'Covenant' - Dispatched on a 'call the banners' rise ritual fire.`
 - `secondary_vow_config() -> 'SecondaryVowConfig' - Lazy-create and return the SecondaryVowConfig singleton (pk=1, #2641).`
-- `set_engaged_membership(*, membership: 'CharacterCovenantRole', as_secondary: 'bool' = False) -> 'None' - Engage this membership; un-engage other same-type-and-standing rows (#2641).`
+- `set_engaged_membership(*, membership: 'CharacterCovenantRole', as_secondary: 'bool' = False, unsaid: 'bool' = False) -> 'None' - Engage this membership; un-engage other same-type-and-standing rows (#2641).`
 - `set_member_rank(*, membership: 'CharacterCovenantRole', rank: 'CovenantRank') -> 'CharacterCovenantRole' - Put a member on a rank of their own covenant; the write behind ``assign_rank``.`
 - `set_rank_capabilities(*, rank: 'CovenantRank', actor: 'CharacterCovenantRole', can_invite: 'bool | None' = None, can_kick: 'bool | None' = None, can_manage_ranks: 'bool | None' = None, can_lead_rituals: 'bool | None' = None, can_request_gm: 'bool | None' = None, name: 'str | None' = None) -> 'CovenantRank' - Update the name and the capability flags of a rank. Requires can_manage_ranks.`
+- `settle_vows(character: 'Character', source_location: 'ObjectDB | None', *, carried: 'Character | None' = None, unseen_by: 'frozenset[int]' = frozenset()) -> 'None' - Light and dim vows after ``character`` has changed rooms (#2051).`
+- `settle_vows_after_armor(character_sheet: 'CharacterSheet', gear_archetype: 'str') -> 'None' - Settle the wearer's vows when armor their style does not list goes on or off (#5967).`
 - `stand_down_battle_covenant(*, covenant: 'Covenant') -> 'None' - Stand a STANDING battle covenant down to dormant; clear engagement.`
 - `step_back_to_minor(*, membership: 'CharacterCovenantRole') -> 'None' - A core member unilaterally steps back to MINOR standing (#2992).`
+- `style_refusal(membership: 'CharacterCovenantRole') -> 'str | None' - Why the member's fighting style keeps this vow dark, or None (#5967).`
 - `swear_core(*, membership: 'CharacterCovenantRole') -> 'None' - Upgrade a MINOR membership to CORE (#2992). Runs the level-band gate`
 - `swear_court_pact(*, covenant: 'Covenant', servant_sheet: 'CharacterSheet', granted_pull_cap: 'int') -> 'CourtPact' - Create an active CourtPact binding servant_sheet to covenant.`
 - `sworn_name(covenant: 'Covenant', sheet: 'CharacterSheet') -> 'str' - The name a covenant knows a member by: the face they swore as (#5403).`
@@ -4386,6 +4460,7 @@
 - `get_or_create_treasury(organization: 'Organization') -> 'OrganizationTreasury'`
 - `improve_org_domain(*, organization: 'Organization', character) -> 'ImprovementResult' - One domain-investment attempt (#930): Scholarship/Economics against the ledgers.`
 - `invest_in_business(business: 'Business', *, amount: 'int') -> 'Business' - Sink owner money into a venture (#929); investment raises the level.`
+- `lock_holders(*holders: 'Holder') -> 'list[Holder]' - Lock every purse and treasury money moves between, and return them in the order given.`
 - `mint_favor_token(org: 'Organization', recipient_character: 'CharacterSheet', *, provenance_note: 'str') -> 'FavorTokenDetails' - Mint a Golden Hare: one deed done for ``org``, now a physical coin (#2428).`
 - `mint_instrument(*, denomination: 'str', holder_sheet: 'CharacterSheet', from_purse: 'CharacterPurse | None' = None, from_treasury: 'OrganizationTreasury | None' = None) -> 'ItemInstance' - Convert ledger money into a physical coin (face value + mint fee).`
 - `mint_loose_cache(*, amount: 'int', holder_sheet: 'CharacterSheet', from_purse: 'CharacterPurse | None' = None, from_treasury: 'OrganizationTreasury | None' = None) -> 'ItemInstance' - Convert ledger money into a loose-coin cache item (#1909).`
@@ -4582,7 +4657,7 @@
 - `dreamwalk_candidates_for(sheet: 'CharacterSheet') -> 'list[CharacterSheet]' - Bonded characters ``sheet`` could dreamwalk to right now (#3003).`
 - `dreamwalk_host_of(sheet: 'CharacterSheet') -> 'CharacterSheet | None' - The host whose dream a dreaming ``sheet`` is in, or None while it is in its own.`
 - `end_dreamwalk(sheet: 'CharacterSheet') -> 'ObjectDB | None' - Clear any dreamwalk and return the host's location (the wake escape lever).`
-- `get_dream_space(*, room: 'ObjectDB') -> 'ObjectDB | None' - Return the dream room for a physical waking room.`
+- `get_dream_space(*, room: 'ObjectDB') -> 'ObjectDB | None' - Return the dream room perceived from ``room``.`
 - `has_dream_bond(source_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet') -> 'bool' - Check if the source has a thread or soul tether bond to the target.`
 - `start_dreamwalk(*, dreamer: 'CharacterSheet', host: 'CharacterSheet') -> 'DreamwalkPresence' - Anchor ``dreamer``'s perception to ``host``'s dreamspace (idempotent).`
 
@@ -4687,27 +4762,35 @@
 
 ### Service Functions
 - `add_host(event: world.events.models.Event, persona: world.scenes.models.Persona, *, is_primary: bool = False) -> world.events.models.EventHost - Add a host to an event.`
+- `blocked_player_ids_for(player: 'PlayerData') -> 'set[int]' - Account-level Block partner ids for this player, either direction (#2996).`
 - `cancel_event(event: world.events.models.Event) -> world.events.models.Event - Cancel an event from DRAFT or SCHEDULED status.`
 - `catering_event_for_container(container_instance: 'ItemInstance') -> world.events.models.Event | None - The open event this container is currently catering, if any (#2869).`
 - `catering_history(item_instance: 'ItemInstance') -> list[world.events.models.EventCatering] - Every event this item has served at, newest first (#2869) — the souvenir.`
 - `complete_event(event: world.events.models.Event) -> world.events.models.Event - Transition an event from ACTIVE to COMPLETED, finish linked scenes, and revert room.`
 - `contribute_grandeur(event: world.events.models.Event, persona: world.scenes.models.Persona, *, category: str, amount: int, from_purse: 'CharacterPurse | None' = None, from_treasury: 'OrganizationTreasury | None' = None) -> world.events.models.EventGrandeurContribution - Spend on an event's grandeur budget — a currency sink tagged per category (#2357).`
-- `create_event(*, name: str, location_id: int, scheduled_real_time: datetime.datetime, host_persona: world.scenes.models.Persona, description: str = '', is_public: bool = True, scheduled_ic_time: datetime.datetime | None = None, time_phase: str = TimePhase.DAY, status: str = EventStatus.DRAFT) -> world.events.models.Event - Create an event with a primary host.`
+- `create_event(*, name: str, location_id: int, scheduled_real_time: datetime.datetime, host_persona: world.scenes.models.Persona, description: str = '', is_public: bool = True, scheduled_ic_time: datetime.datetime | None = None, time_phase: str = TimePhase.DAY, status: str = EventStatus.DRAFT, account: 'AccountDB | None' = None) -> world.events.models.Event - Create an event with a primary host.`
 - `designate_catering_container(event: world.events.models.Event, contributor: 'ObjectDB', container_instance: 'ItemInstance') -> world.events.models.EventCatering - Flag a container as catering for *event* (#2869).`
 - `get_ic_date_for_real_time(real_dt: datetime.datetime) -> datetime.datetime | None - Convert a present or future real datetime to IC datetime, or None if no clock exists.`
 - `get_visible_events(persona: world.scenes.models.Persona | None = None, *, include_public: bool = True) -> django.db.models.query.QuerySet - Return events visible to a persona.`
 - `group_invited_q(persona_ids: 'Iterable[int]') -> django.db.models.query_utils.Q - Events that invite an organization or society one of these faces belongs to now.`
 - `ic_time_of_event(scheduled_real_time: datetime.datetime) -> datetime.datetime - The in-game date of an event at this real time: the one a running clock will show by`
-- `invitations_shown_to(invitations: 'Iterable[EventInvitation]', hosts: 'Iterable[EventHost]', *, sheet_ids: 'Collection[int]', is_staff: bool) -> list[world.events.models.EventInvitation] - The invitations a viewer playing ``sheet_ids`` reads off an event's guest list (#5403).`
+- `invitations_not_hidden(invitations: 'Iterable[EventInvitation]', viewer_player: 'PlayerData | None') -> list[world.events.models.EventInvitation] - The invitations whose sender ``viewer_player`` has not blocked or muted (#2996).`
+- `invitations_shown_to(invitations: 'Iterable[EventInvitation]', hosts: 'Iterable[EventHost]', *, sheet_ids: 'Collection[int]', is_staff: bool, viewer: 'AccountDB | None' = None) -> list[world.events.models.EventInvitation] - The invitations a viewer playing ``sheet_ids`` reads off an event's guest list (#5403).`
 - `invite_organization(event: world.events.models.Event, organization: world.societies.models.Organization, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite an organization to an event.`
 - `invite_persona(event: world.events.models.Event, target_persona: world.scenes.models.Persona, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite a persona to an event.`
 - `invite_society(event: world.events.models.Event, society: world.societies.models.Society, *, invited_by: world.scenes.models.Persona | None = None) -> world.events.models.EventInvitation - Invite a society to an event.`
+- `invited_event_ids(persona_ids: 'Iterable[int]', viewer_player: 'PlayerData | None') -> set[int] - Events that invite one of these faces by name, less those from a hidden sender.`
+- `is_event_host(account: 'AccountDB', event: world.events.models.Event) -> bool - Whether one of the faces of ``account``'s characters hosts ``event``.`
 - `is_listed_face(persona: 'Persona') -> 'bool' - Whether ``persona`` is one of ``listed_faces``, read off the row in hand.`
+- `may_hold_event_in(location: evennia_extensions.models.RoomProfile, persona: world.scenes.models.Persona | None, *, account: 'AccountDB | None' = None) -> bool - Whether ``persona``, played by ``account``, may hold an event in this room (#5034).`
+- `muted_player_ids_for(*, viewer_player: 'PlayerData') -> 'set[int]' - Account-level Mute target ids for this viewer (#2996).`
+- `persona_player(persona: 'Persona') -> 'PlayerData | None' - The PlayerData currently playing this persona's character, or None (#1278).`
 - `respond_to_invitation(invitation: world.events.models.EventInvitation, persona: world.scenes.models.Persona, *, response: str) -> world.events.models.EventInvitation - Record an invitee's RSVP (ACCEPTED / DECLINED) on a PERSONA invitation.`
+- `room_is_publicly_listed(room: evennia.objects.models.ObjectDB) -> bool - Whether a room appears in public listings. Missing RoomProfile -> not public.`
 - `schedule_event(event: world.events.models.Event) -> world.events.models.Event - Transition an event from DRAFT to SCHEDULED.`
 - `set_room_description_overlay(event: world.events.models.Event, overlay_text: str) -> world.events.models.EventModification - Set or update the room description overlay for an event.`
 - `shift_upcoming_events(plan: world.game_clock.jump.JumpPlan, delta: datetime.timedelta) -> int - Plan moving every upcoming event's IC time by ``delta``; return how many (#5248).`
-- `start_event(event: world.events.models.Event) -> world.events.models.Event - Transition an event from SCHEDULED to ACTIVE and create a linked Scene.`
+- `start_event(event: world.events.models.Event, *, account: 'AccountDB | None' = None) -> world.events.models.Event - Transition an event from SCHEDULED to ACTIVE and create a linked Scene.`
 - `tag_catered_provision(item_instance: 'ItemInstance', container_instance: 'ItemInstance', contributor: 'ObjectDB | None' = None) -> world.events.models.EventCatering | None - Tag a consumable set out in a catering vessel (#2869).`
 - `upcoming_events() -> django.db.models.query.QuerySet - Events that have not begun and whose real start is still ahead.`
 - `validate_location_gap(location_id: int, scheduled_real_time: datetime.datetime, exclude_event_id: int | None = None) -> bool - Check that no other event at this location is within LOCATION_GAP_HOURS.`
@@ -5286,9 +5369,10 @@
 - `has_room_budget_capacity(account: 'AccountDB | None', *, area: 'Area', rooms_needed: 'int' = 1) -> 'bool' - Whether digging ``rooms_needed`` more room(s) under ``area`` fits some`
 - `idle_tables(threshold_days: 'int' = 14) -> 'QuerySet[GMTable]' - ACTIVE tables whose GM's ``last_active_at`` is older than the threshold (#2004).`
 - `impact_tier_problem(user, tier: 'str') -> 'str | None' - Why ``user`` may not tell a story of scope ``tier``, or None when they may (#4599).`
+- `is_own_character_request(account: 'AccountDB', sheet_id: 'int') -> 'bool' - Whether a sheet request is for a character ``account`` plays (#5034).`
 - `join_table(table: 'GMTable', persona: 'Persona') -> 'GMTableMembership' - Add a persona to a table. Idempotent — returns existing active`
 - `leave_table(membership: 'GMTableMembership') -> 'None' - Soft-leave a membership. No-op if already left.`
-- `may_read_table_hooks(user: 'AccountDB | None', table: 'GMTable') -> 'bool' - Staff, or the GM who runs ``table`` (#4397): the one test behind a player's hooks.`
+- `may_read_table_hooks(user: 'AccountDB | None', table: 'GMTable', sheet_id: 'int') -> 'bool' - Staff, or the GM who runs ``table`` (#4397): the one test behind a player's hooks.`
 - `offer_gm_summon(gm_profile: 'GMProfile | None', target_sheet: 'CharacterSheet', *, room: 'RoomProfile', scene: 'Scene | None' = None, gm_display_name: 'str' = '') -> 'GMSummonOffer' - Create or replace a pending GM summon offer for ``target_sheet`` (#3071).`
 - `played_sheet_ids(user: 'AbstractBaseUser | AnonymousUser') -> 'QuerySet[RosterEntry]' - The sheet ids of the characters ``user`` plays now, as a lazy subquery (#5288).`
 - `promote_gm(profile: 'GMProfile', new_level: 'str', *, changed_by: 'AccountDB', reason: 'str') -> 'GMLevelChange' - Set profile.level (promotion OR demotion), writing the audit row.`
@@ -5307,6 +5391,7 @@
 - `table_seats_sheet(table: 'GMTable', sheet: 'CharacterSheet') -> 'bool' - Whether any face of ``sheet`` holds an active membership at ``table`` (#4397).`
 - `table_update_requests_for(account: 'AccountDB') -> 'QuerySet[TableUpdateRequest]' - The sheet-update requests ``account`` may judge as a table GM.`
 - `table_update_review_pool_q(account: 'AccountDB') -> 'Q' - The review pool (#2631 ruling), as a filter on ``TableUpdateRequest``.`
+- `tables_seating(sheet_ids: 'Collection[int] | QuerySet') -> 'QuerySet[GMTable]' - The tables where a face of one of these characters holds an active membership.`
 - `touch_gm_activity(gm_profile: 'GMProfile') -> 'None' - Stamp ``GMProfile.last_active_at`` to now (#2004).`
 - `transfer_ownership(table: 'GMTable', new_gm: 'GMProfile') -> 'None' - Reassign a table to a different GM. Staff-only action.`
 - `user_breadth_index(user: 'AbstractBaseUser | AnonymousUser') -> 'int' - How far up the GM ladder a web caller may browse (#3564).`
@@ -6399,6 +6484,7 @@
 - `accrue_heat(*, persona: 'Persona', crime_kind: 'CrimeKind', area: 'Area | None', deed: 'LegendEntry | None' = None, scale: 'int' = 1) -> 'PersonaHeat | None' - Mint pursuit heat for ``persona`` at ``area``, if the act is criminal there.`
 - `area_for_room(room: 'ObjectDB') -> 'Area | None'`
 - `associate_heat(*, from_persona: 'Persona', to_persona: 'Persona') -> 'int' - Re-apply one persona's heat onto another — the outing/identification seam.`
+- `copy_column_onto_held_rows(model: 'type[SharedMemoryModel]', field: 'str') -> 'None' - Give every row of ``model`` this process holds the value the table now has.`
 - `enforcing_society_for(area: 'Area | None') -> 'Society | None' - Nearest ``dominant_society`` walking up from ``area`` (self first).`
 - `file_criminal_accusation(*, accuser_persona: 'Persona', subject_persona: 'Persona', content: 'str', crime_kind: 'CrimeKind', level: 'int' = SecretLevel.WHISPERS, real_deed: 'LegendEntry | None' = None, area: 'Area | None' = None, scale: 'int' = 1) -> 'Secret' - Author a criminal accusation and land its heat in one move.`
 - `heat_decay_tick() -> 'int' - Daily tick: decay every heat row toward zero and drop the cold ones.`
@@ -6451,7 +6537,7 @@
 - `ap_regen_multiplier_pct(level: 'int') -> 'int' - The AP-regen percentage adjustment for a comfort level (#1514) — 0 at neutral (5).`
 - `area_order_difficulty(area: 'Area | None', level: 'int', tables: 'DifficultyTables | None' = None) -> 'int' - Check difficulty at ``level`` implied by an area's order versus crime (#696 items 1 and 8).`
 - `area_order_pressure(area: 'Area | None') -> 'int' - An area's CRIME total minus its ORDER total (#696 items 1 and 8); 0 for no area.`
-- `area_stat_total(area: 'Area | None', stat_key: 'str') -> 'int' - Summed area-level modifier rows for *stat_key* on *area* + ancestors (#2862).`
+- `area_stat_total(area: 'Area | None', stat_key: 'str') -> 'int' - Summed area-level modifier rows for *stat_key* on *area* + ancestors (#2862), each`
 - `assign_room_tenant(*, persona: 'Persona', room: 'DefaultObject', tenant_persona: 'Persona', kind: 'str' = LocationRole.TENANT, ends_at: 'datetime | None' = None, notes: 'str' = '') -> 'LocationTenancy' - The player seam over ``grant_tenancy`` (#670, ladder #3902).`
 - `cached_table_rows(model: 'type', key: 'Hashable', load: 'Callable[[], Iterable[Any]]') -> 'tuple' - The rows ``load`` returns for *model*, loaded once per *key* until the table is written.`
 - `can_grant(persona: 'Persona | None', room: 'DefaultObject', kind: 'str') -> 'bool' - Whether ``persona`` may hand out a grant of ``kind`` at ``room`` (#3902).`
@@ -6477,12 +6563,14 @@
 - `felt_exposure(room: 'DefaultObject', *, stat_key: 'StatKey') -> 'int' - A room's *felt* exposure on one axis, after enclosure sheltering (#1514, #1522).`
 - `felt_reading(room: 'DefaultObject', *, stat_key: 'StatKey', exclude_source: 'str' = '') -> 'FeltReading' - A room's felt reading on one axis, optionally without one source's row (#5018).`
 - `felt_readings(room: 'DefaultObject', stat_keys: 'Iterable[StatKey]') -> 'dict[StatKey, FeltReading]' - The room's felt reading on each of ``stat_keys``, as ``felt_reading`` gives one (#5125).`
+- `fill_cold_lists(owners: 'Iterable[Any]', name: 'str', load: 'Callable[[list[int]], Iterable[tuple[int, Any]]]') -> 'None' - Fill the kept list ``name`` of every owner that has none yet, in one query.`
 - `get_effective_climate(area: 'Area | None') -> 'Climate | None' - Walk up the area hierarchy to the nearest climate assignment (#1522).`
 - `grant_tenancy(*, kind: 'str', area: 'Area | None' = None, room_profile: 'RoomProfile | None' = None, tenant_persona: 'Persona | None' = None, tenant_organization: 'Organization | None' = None, granted_by: 'Persona | None' = None, ends_at: 'datetime | None' = None, notes: 'str' = '') -> 'LocationTenancy' - Create a new LocationTenancy row at rung ``kind`` (#3902).`
 - `has_standing(persona: 'Persona | None', room: 'DefaultObject', *, at_least: 'str' = LocationRole.GUEST) -> 'bool' - Whether ``persona`` holds at least ``at_least`` at ``room`` (#3902).`
 - `hazard_is_covered(room: 'DefaultObject', damage_type: 'DamageType', *, threshold: 'int' = 1) -> 'bool' - Whether *room* grants shelter against *damage_type* (#1744).`
 - `hazard_is_covered_for(character: 'DefaultObject', room: 'DefaultObject | None', damage_type: 'DamageType', *, threshold: 'int' = 1) -> 'bool' - Whether *character* in *room* is sheltered against *damage_type*.`
 - `is_owner(persona: 'Persona', room: 'DefaultObject') -> 'bool' - True when ``ownership_for(persona, room)`` returns a row.`
+- `leave_starting_city(character: 'DefaultObject') -> 'None' - Move ``home`` out of a city the character started in and has now left (ADR-5747).`
 - `maybe_default_residence(persona: 'Persona | None', room_profile: 'RoomProfile | None') -> 'None' - Default a persona's character home to this room when it has none yet (#1514, #2036).`
 - `ownership_for(persona: 'Persona', room: 'DefaultObject') -> 'LocationOwnership | None' - Return the LocationOwnership row that gives this persona standing`
 - `ownership_history_for(*, area: 'Area | None' = None, room_profile: 'RoomProfile | None' = None) -> 'QuerySet[LocationOwnership]' - Return ALL LocationOwnership rows (active and ended) for a`
@@ -6491,7 +6579,8 @@
 - `room_discomfort(room: 'DefaultObject') -> 'int' - Total residual environmental discomfort at a room (#1514, #1522).`
 - `room_enclosure(room: 'DefaultObject') -> 'RoomEnclosure' - The room's enclosure level (#1514); ``WALLED`` (a normal indoor room) if no profile.`
 - `room_exposure_breakdown(room: 'DefaultObject') -> 'list[AxisBreakdown]' - Per-axis pressure/mitigation/net for a room — the build-HUD's engine (#1514).`
-- `set_primary_home(*, persona: 'Persona', room: 'DefaultObject', notes: 'str' = '') -> 'LocationTenancy' - Designate one of the persona's active room tenancies as their home (#670, #2036).`
+- `rooms_owned_by(persona: 'Persona', profiles: 'list[RoomProfile]') -> 'set[int]' - The pks of the rooms among ``profiles`` that ``is_owner`` gives ``persona``.`
+- `set_primary_home(*, persona: 'Persona', room: 'DefaultObject', notes: 'str' = '') -> 'LocationTenancy' - Designate a room the persona may live in as their home (#670, #2036).`
 - `set_residence(*, character: 'DefaultObject', room: 'DefaultObject') -> 'None' - Set a character's primary residence (#1514).`
 - `set_room_display_data(*, room: 'DefaultObject', persona: 'Persona | None' = None, name: 'str | None' = None, description: 'str | None' = None, is_public: 'bool | None' = None, bypass_ownership: 'bool' = False) -> 'None' - Owner-or-tenant-gated edit of a room's display name, description, and public listing.`
 - `set_room_stat_modifier(room_profile: 'RoomProfile', stat_key: 'StatKey', *, source: 'str', value: 'int') -> 'LocationValueModifier | None' - Set the room-level ``(room_profile, stat_key, source)`` cascade row to ``value``.`
@@ -8079,6 +8168,7 @@
 - `gift_thread_resistance(character: 'ObjectDB', damage_type: 'DamageType') -> 'int' - Total damage-type-specific resistance from gift threads (#1580).`
 - `grant_resonance(character_sheet: 'CharacterSheet', resonance: 'ResonanceModel', amount: 'int', *, source: 'str', pose_endorsement: 'PoseEndorsement | None' = None, scene_entry_endorsement: 'SceneEntryEndorsement | None' = None, room_profile: 'RoomProfile | None' = None, staff_account: 'AccountDB | None' = None, outfit_item_facet: 'ItemFacet | None' = None, sanctum_details: 'SanctumDetails | None' = None, project: 'Project | None' = None, entry_flourish: 'EntryFlourishRecord | None' = None, dramatic_moment: 'DramaticMomentTag | None' = None, style_presentation_endorsement: 'StylePresentationEndorsement | None' = None, mission_deed_reward_line: 'MissionDeedRewardLine | None' = None, source_character_distinction: 'CharacterDistinction | None' = None, worship_rite_performance: 'WorshipRitePerformance | None' = None, kindling_situation: 'KindlingSituation | None' = None, settling_rite: 'SettlingRite | None' = None, reflection: 'Reflection | None' = None, deed_label: 'str | None' = None, ledger_out: 'list[ResonanceGrant] | None' = None, act_stat: 'Trait | None' = None, gain_bonus: 'GainBonus | None' = None) -> 'CharacterResonance' - Atomically grant resonance AND write the ResonanceGrant ledger row.`
 - `has_pending_alterations(character: 'CharacterSheet') -> 'bool' - Check if this character has any unresolved Mage Scar that holds back advancement.`
+- `has_woven_a_thread(character_sheet: 'CharacterSheet') -> 'bool' - Whether the character holds a thread they wove in play.`
 - `imbue_ready_threads(character_sheet: 'CharacterSheet') -> 'list[Thread]' - Return threads that any resonance the character holds can imbue (#5123).`
 - `involved_trait_ids(check_type: 'CheckType', extra_traits: 'Sequence[ExtraTraitTerm]') -> 'tuple[int, ...]' - Trait ids a roll involves: the check type's traits, then the terms', once each.`
 - `near_xp_lock_threads(character_sheet: 'CharacterSheet', within: 'int' = 100) -> 'list[ThreadXPLockProspect]' - Return threads whose dev_points are within `within` of the next XP-locked boundary.`
@@ -8892,6 +8982,7 @@
   - categories -> missions.MissionCategory [M2M]
   - themes -> missions.MissionTheme [M2M]
 **Pointed to by:**
+  - apartment_site <- apartments.ApartmentSite
   - clues <- clues.Clue
   - crisis_options <- societies.DomainCrisisTypeOption
   - situational_perks <- covenants.VowSituationalPerk
@@ -9227,11 +9318,12 @@
 - `complete_recorded_profile(profile: 'RecordedProfile', text: 'str') -> 'RecordedProfile' - Finalize a COMMISSIONED sitting: the write-up arrives (#2632).`
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
 - `dispatch_offer_effect(offer: 'NPCServiceOffer', persona: 'Persona') -> 'EffectResult' - Look up the registered handler for ``offer.kind`` and invoke it.`
-- `end_interaction(session: 'InteractionSession') -> 'None' - Close the session and persist final affection for class 2-4 NPCs.`
+- `end_interaction(session: 'InteractionSession') -> 'None' - Close the session and make sure class 2-4 NPCs have a standing row.`
 - `evaluate(rule: 'dict', ctx: 'PredicateContext') -> 'bool' - Evaluate a predicate rule tree against an acting-character context.`
 - `format_offer_price(price: 'OfferPrice') -> 'str' - The trainer-menu line for ``price``, the same words on the web and in telnet (#4457).`
 - `incur_npc_debt(standing: 'NPCStanding', amount: 'int', *, current_affection: 'int', current_missions_completed: 'int') -> 'NPCStanding' - Add ``amount`` to ``standing.debt`` and re-stamp the repayment baseline.`
 - `mission_pool_count(*, role: 'NPCRole', persona: 'Persona', npc_persona: 'Persona | None') -> 'int' - POOL offer count to surface for ``persona`` at this NPC (#726, #1020).`
+- `missions_offered_by(roles: 'QuerySet[NPCRole]', *, persona: 'Persona', character: 'Character') -> 'list[NPCServiceOffer]' - The missions these NPCs would offer ``character``, for a page that points her to them.`
 - `npc_would_offer(offer: 'NPCServiceOffer', *, character: 'Character', npc_persona: 'Persona | None') -> 'bool' - Whether an NPC of the offer's role would show it to ``character`` if she spoke to them now.`
 - `outstanding_debt(standing: 'NPCStanding', *, current_affection: 'int', current_missions_completed: 'int', affection_divisor: 'int', mission_divisor: 'int') -> 'int' - Derive-on-read: net ``standing.debt`` against progress since the baseline.`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
@@ -9730,7 +9822,7 @@
 - `nominate(nominator: evennia.accounts.models.AccountDB, target_type: str, target_id: int) -> world.progression.models.nominations.Nomination - Nominate the writer of a piece of this week's prose for good RP.`
 - `nominations_by_account(nominator: evennia.accounts.models.AccountDB) -> django.db.models.query.QuerySet - This week's citations by ``nominator``: the one list a nominator may see.`
 - `on_scene_finished(scene: world.scenes.models.Scene) -> None - Settle a finished scene's reaction windows.`
-- `spend_xp_for_character(sheet: 'CharacterSheet', amount: 'int', description: 'str', *, reason: 'str' = ProgressionReason.XP_PURCHASE, gm: 'AccountDB | None' = None) -> 'XPTransaction | None' - Debit the account's pool for something bought for ``sheet``, and attribute it.`
+- `spend_xp_for_character(sheet: 'CharacterSheet', amount: 'int', description: 'str', *, reason: 'str' = ProgressionReason.XP_PURCHASE, gm: 'AccountDB | None' = None) -> 'XPTransaction | None' - Pay for something bought for ``sheet``, and attribute it.`
 - `spend_xp_on_unlock(character: 'ObjectDB', unlock_target: 'ClassLevelUnlock', gm: 'AccountDB | None' = None) -> 'tuple[bool, str, CharacterUnlock | None]' - Spend XP to unlock something for a character.`
 - `withdraw_nomination(nominator: evennia.accounts.models.AccountDB, target_type: str, target_id: int) -> None - Take back this week's citation of a piece, while the week is still open.`
 
@@ -10081,10 +10173,11 @@
 - `set_summary(*, side: 'CharacterRelationship', summary: 'str') -> 'CharacterRelationship'`
 - `shift_label(*, label: 'RelationshipLabel', new_type: 'RelationshipType', note: 'str' = '') -> 'RelationshipLabel' - Change one label into another: the old row ends, the new one remembers it.`
 - `soul_tether_active(a_sheet: 'CharacterSheet', b_sheet: 'CharacterSheet') -> 'bool' - Check whether two characters have an active Soul Tether bond.`
-- `spend_xp_for_character(sheet: 'CharacterSheet', amount: 'int', description: 'str', *, reason: 'str' = ProgressionReason.XP_PURCHASE, gm: 'AccountDB | None' = None) -> 'XPTransaction | None' - Debit the account's pool for something bought for ``sheet``, and attribute it.`
+- `spend_xp_for_character(sheet: 'CharacterSheet', amount: 'int', description: 'str', *, reason: 'str' = ProgressionReason.XP_PURCHASE, gm: 'AccountDB | None' = None) -> 'XPTransaction | None' - Pay for something bought for ``sheet``, and attribute it.`
 - `staff_set_tier(*, side: 'CharacterRelationship', tier_number: 'int') -> 'CharacterRelationship' - Set a side's claimed tier by staff fiat (#4229): no XP, no capstone entry.`
 - `standing_tie_ap(sheet_id: 'int', *, exclude_side_id: 'int | None' = None) -> 'int' - AP this character has standing across their tie allocations (#3957).`
 - `standing_weekly_ap(sheet_id: 'int', *, exclude_side_id: 'int | None' = None) -> 'int' - AP this character has already promised for the week: ties + training (#3957).`
+- `tier_claim_cost(tier_number: 'int') -> 'int' - The XP that claiming ``tier_number`` costs; ``advance_tier`` charges it.`
 - `tier_reached_at_depth(depth: 'int') -> 'int' - The highest relationship tier whose depth threshold ``depth`` meets; 0 below every one.`
 
 
@@ -11320,6 +11413,7 @@
 - `points_to_next_boundary(tracker: 'DevelopmentPoints') -> 'int | None' - Development the skill can take before it parks at its next XP boundary.`
 - `process_weekly_training() -> 'None' - Process all training allocations for the weekly tick.`
 - `purchase_skill_breakthrough(character: 'ObjectDB', skill: 'Skill') -> 'tuple[bool, str]' - Spend XP to break through a skill's XP-boundary plateau (#2115).`
+- `remaining_weekly_training_ap(character_id: 'int') -> 'int' - What is left of the week's budget for training, after training and ties (#5828).`
 - `remove_training_allocation(allocation: 'TrainingAllocation') -> 'None' - Delete a training allocation.`
 - `run_weekly_skill_cron() -> 'None' - Run the weekly skill training cycle: process every training allocation.`
 - `set_skill_trait(sheet: 'CharacterSheet', skill: 'Skill', value: 'int', source: 'str') -> 'None' - Set a skill's rating directly: its ``CharacterTraitValue`` (#2894), stamped (#3055).`
@@ -12263,10 +12357,10 @@
 
 ### Service Functions
 - `advance_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, apply_build_rate: bool = True, event: str = 'build') -> world.conditions.types.SeverityAdvanceResult - Increment a condition's severity and advance stage if threshold crossed.`
-- `apply_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, severity: int = 1, duration_rounds: int | None = None, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', source_item: 'ItemInstance | None' = None, discovery_fallback: 'ObjectDB | None' = None, apply_build_rate: bool = True, source_persona: 'Persona | None' = None) -> world.conditions.types.ApplyConditionResult - Apply a condition to a target, handling stacking and interactions.`
+- `apply_condition(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate, *, severity: int = 1, duration_rounds: int | None = None, source_character: 'ObjectDB | None' = None, source_technique: 'Technique | None' = None, source_description: str = '', source_item: 'ItemInstance | None' = None, discovery_fallback: 'ObjectDB | None' = None, apply_build_rate: bool = True, source_persona: 'Persona | None' = None, laid_by_place: bool = False, fired_rows: set[int] | None = None) -> world.conditions.types.ApplyConditionResult - Apply a condition to a target, handling stacking and interactions.`
 - `apply_condition_once(target: 'ObjectDB', condition: world.conditions.models.ConditionTemplate) -> None - Apply ``condition`` to ``target`` unless an unresolved instance of it is already there.`
 - `decay_condition_severity(instance: world.conditions.models.ConditionInstance, amount: int, *, _skip_corruption_sync: bool = False, event: str = 'decay') -> world.conditions.types.SeverityDecayResult - Inverse of advance_condition_severity. Walks stage down if threshold crossed.`
-- `ensure_round_for_acute_condition(character_sheet: 'CharacterSheet') -> 'SceneRound | None' - Ensure an active scene round exists for the character's room and enrol all present`
+- `ensure_round_for_acute_condition(character_sheet: 'CharacterSheet', *, danger_is_new: 'bool' = True) -> 'SceneRound | None' - Ensure an active scene round exists for the character's room and enrol all present`
 - `provision_species_gifts(sheet: 'CharacterSheet', *, resonances: 'Sequence[Resonance]' = ()) -> 'list[CharacterGift]' - Mint the species' Minor Gift(s) + latent GIFT thread + any drawback. Idempotent.`
 - `provision_starting_languages(sheet: 'CharacterSheet', *, beginnings: 'Beginnings | None') -> 'list[Language]' - Grant CG starting languages as fluent CharacterTraitValue rows. Idempotent.`
 - `reconcile_sun_exposure_safely(character) -> 'None' - Best-effort sun reconcile for hook/cron call sites (#2846).`
@@ -13599,6 +13693,7 @@
 
 ### Service Functions
 - `active_patronage_for(sheet: 'CharacterSheet') -> list[world.worship.models.DevotionStanding] - Return all active patronages for a character, ordered by favor descending.`
+- `as_written(text: 'str') -> 'str' - ``text`` escaped so that a message template shows it exactly as it was written.`
 - `broadcast_prayer_line(character, text: str, scene=None) -> None - Post a prayer's room line as an EMIT to the scene (#4349): an ally praying for a fallen`
 - `bump_devotion(character_sheet: 'CharacterSheet', being: world.worship.models.WorshippedBeing, amount: int, *, source: 'FavorSource | None' = None) -> world.worship.types.DevotionBump - Upsert the (sheet, being) standing and run the God's Favorite check.`
 - `convert_public_worship(character_sheet: 'CharacterSheet', new_being: world.worship.models.WorshippedBeing, *, is_sincere: bool = True) -> world.worship.models.WorshipDeclaration - Repoint a character's PUBLIC worship declaration (#2361).`

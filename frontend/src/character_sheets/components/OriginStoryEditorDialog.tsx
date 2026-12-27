@@ -134,9 +134,7 @@ export function OriginStoryEditorDialog({ characterId, sheet }: OriginStoryEdito
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            {state === 'not_started'
-              ? 'No origin story has been started yet.'
-              : 'Your origin story is complete.'}
+            {state === 'not_started' ? 'No origin story yet.' : 'Origin story complete.'}
           </p>
         )}
         <DialogFooter>

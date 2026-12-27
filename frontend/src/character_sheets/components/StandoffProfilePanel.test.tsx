@@ -79,7 +79,7 @@ describe('StandoffProfilePanel', () => {
     );
     renderPanel();
     fireEvent.click(await screen.findByRole('button', { name: 'Drop' }));
-    await waitFor(() => expect(screen.getByText('You have no drives.')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('No drives yet.')).toBeInTheDocument());
   });
 
   it('disables every control while the profile is locked and says why', async () => {

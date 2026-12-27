@@ -168,7 +168,7 @@ UNIT-scope STRIKE against a `target_unit` embedded on a different, non-overlappi
 non-overlapping place, both via `world.battles.services.places_overlap`
 (`PlacesDoNotOverlapError` if it fails, #1714). This check is independent of
 `world.conditions.services.can_perceive`, which stays room-scoped (see the
-"Conditions" section of [INDEX.md](INDEX.md#conditions)) — it is what
+concealment section of [conditions.md](conditions.md#concealment-presence-is-always-announced-1225-3288-5534-built--wired)) — it is what
 makes "boarding" mean something: a side must close range onto another vehicle's
 `BattlePlace` with REPOSITION before its units can strike units aboard that
 vehicle, or breach its hull. See the `declare_battle_action` row in
@@ -1499,10 +1499,10 @@ data already on the page:
   `@tag("postgres")`), `EscalationTickTests` (declared-this-round vs.
   `afk_peril_override` gating), `RescueResolutionTests` (RESCUE clears Surrounded)
 - `src/world/vitals/tests/test_peril_pools.py::EnsureSurroundedContentTests` (#1733) —
-  idempotent seeding of the condition + its 3 stages + 3 pools
-- `src/world/vitals/tests/test_services.py::AdvanceStagedPerilTests` — regression pin for
-  the `_advance_staged_peril_condition` extraction shared by `advance_bleed_out` and
-  `advance_surrounded` (#1733 Task 3)
+  Surrounded has 3 stages, and the pool a player's own foe draws from holds no death
+- `src/integration_tests/fuzz/test_who_may_die_properties.py::WhoseDeathIsAllowed` (#5676) —
+  each failed roll moves a bleed-out on one stage and the last kills only where a death is
+  allowed, through `_advance_staged_peril_condition`, which `advance_surrounded` shares
 - `src/integration_tests/pipeline/test_battle_peril_rescue_e2e.py`
   (`BattlePerilRescueE2EJourneyTest`, #1733) — two telnet journeys: isolated STRIKE
   failure → Surrounded entry → AFK-driven escalation (`afk_peril_override`) → successful

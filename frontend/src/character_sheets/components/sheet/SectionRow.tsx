@@ -2,9 +2,8 @@
  * The section row (#3898) — the sheet's nine sections (#4151 added the Gallery), with the player's own three
  * set apart on the line.
  *
- * Replaces the sixteen-tab strip. The break and the "Yours only" label are the point:
- * a player can see at a glance which half of their sheet nobody else reads, rather
- * than inferring it from which tabs a stranger happens not to have.
+ * Replaces the sixteen-tab strip. The break is the point: it sets the half of the sheet
+ * nobody else reads apart, with no caption saying who may see it (#5626).
  *
  * Buttons rather than Radix tabs because the panels are plain siblings here and each
  * owns its own queries; `aria-current="page"` marks the open one.
@@ -68,7 +67,6 @@ export function SectionRow({ current, onSelect, isMyCharacter, sections }: Secti
       {isMyCharacter && (
         <>
           <span className="refsheet-sections-break" aria-hidden="true" />
-          <span className="refsheet-sections-yours">Yours only</span>
           {OWN_SECTIONS.filter(offered).map((section) => (
             <button
               key={section.id}

@@ -15,15 +15,19 @@ the draft and resubmits with a note, and staff read the note.
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.core import mail
 from django.test import override_settings, tag
+from django.utils import timezone
+from evennia.utils.idmapper.models import flush_cache
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.character_creation.constants import ApplicationStatus, OfferArrival, OfferChapter
 from world.character_creation.factories import DistinctionOfferFactory
-from world.character_creation.models import DraftApplication
+from world.character_creation.models import CharacterDraft, DraftApplication
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.distinctions.factories import DistinctionFactory
 
@@ -235,6 +239,24 @@ class TheWaitingSheet(FinalizationTestMixin, JourneyCase):
             "Your application for Wren was not approved. "
             "Read the reviewer's comments at https://arx.example/characters/create/application",
         )
+
+    @tag("regression")
+    def test_staff_approve_her_after_she_has_waited_two_months(self) -> None:
+        """Regression for a submitted draft that could no longer be approved once nobody
+        had touched it for 60 days."""
+        application = self._submit()
+        CharacterDraft.objects.filter(pk=self.draft.pk).update_with_reason(
+            reason="a journey ages the draft, which save() would stamp with now",
+            updated_at=timezone.now() - timedelta(days=61),
+        )
+        flush_cache()  # the next request reads the aged row
+        review_url = f"/api/character-creation/applications/{application.pk}/"
+        staff = self.api(self.staff)
+        self.assertEqual(staff.post(f"{review_url}claim/").status_code, 200)
+
+        approved = staff.post(f"{review_url}approve/")
+
+        self.assertEqual(approved.status_code, 200, approved.content)
 
     def test_a_withdrawn_draft_has_no_waiting_sheet(self) -> None:
         self._submit()

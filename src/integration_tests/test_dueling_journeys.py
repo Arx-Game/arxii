@@ -131,10 +131,10 @@ class Dueling(JourneyCase):
         challenge = self.challenge(self.wynn, "Tobias")
 
         self.assertIn(
-            f"Pending challenge from Wynn (#{challenge.pk})", self.telnet(self.tobias, "duel")
+            f"Wynn has challenged you (#{challenge.pk}).", self.telnet(self.tobias, "duel")
         )
         self.assertIn(
-            f"You have challenged Tobias (#{challenge.pk}) — duel withdraw.",
+            f"You have challenged Tobias (#{challenge.pk}). Type 'duel withdraw' to take it back.",
             self.telnet(self.wynn, "duel"),
         )
 

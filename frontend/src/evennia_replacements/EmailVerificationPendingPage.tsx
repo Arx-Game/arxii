@@ -16,7 +16,7 @@ export function EmailVerificationPendingPage() {
 
   const handleResendEmail = async () => {
     if (!email) {
-      setResendError('Please enter your email address');
+      setResendError('Enter your email address.');
       return;
     }
 
@@ -54,28 +54,16 @@ export function EmailVerificationPendingPage() {
         </div>
         <h1 className="text-2xl font-bold text-foreground">Check Your Email</h1>
         <p className="mt-2 text-muted-foreground">
-          We've sent a verification email to your address. Please click the link in the email to
-          verify your account.
+          We have sent a verification email to your address. Click the link in it to verify your
+          account. Check your spam folder if you do not see it.
         </p>
       </div>
 
       <div className="space-y-4">
-        <div className="rounded-md bg-blue-50 p-4">
-          <h3 className="text-sm font-medium text-blue-800">What's next?</h3>
-          <div className="mt-2 text-sm text-blue-700">
-            <ul className="list-disc space-y-1 pl-5">
-              <li>Check your email inbox</li>
-              <li>Look in spam/junk folders if needed</li>
-              <li>Click the verification link</li>
-              <li>Return here to log in</li>
-            </ul>
-          </div>
-        </div>
-
         <div className="space-y-2">
           {resendSuccess && (
             <div className="rounded-md bg-green-50 p-3 text-sm text-green-800">
-              ✓ Verification email resent successfully! Check your inbox.
+              ✓ Verification email sent again.
             </div>
           )}
 
@@ -88,7 +76,7 @@ export function EmailVerificationPendingPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Enter your email address"
+              placeholder="Email address"
               className="w-full"
             />
             <Button

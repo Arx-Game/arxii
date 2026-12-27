@@ -12,6 +12,10 @@ from world.combat.constants import (
     SurgeTriggerKind,
 )
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.declaration_validation import (
+    _validate_no_pending_sustained,
+    fight_moment_sentence,
+)
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.services.declarations.social_check import _social_verb_success_level
 from world.combat.services.encounter.config import get_social_maneuver_config
@@ -118,10 +122,7 @@ def declare_taunt(
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot taunt: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
 
     if participant.status != ParticipantStatus.ACTIVE:
@@ -166,7 +167,8 @@ def join_and_declare_taunt(
 
     Taunting someone who is in a fight puts the taunter in it, as a Rally does (#3771).
     Every refusal the join or the declaration can raise is checked before the join writes
-    anything, so a refused taunter neither joins nor declares.
+    anything, so a refused taunter neither joins nor declares. A fighter coming back keeps
+    their row, so a technique or ritual they still hold together refuses too.
 
     Raises:
         ValueError: The join or the Taunt is refused.
@@ -175,10 +177,7 @@ def join_and_declare_taunt(
 
     refuse_join(encounter, character_sheet)
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot taunt: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
     if is_dead(character_sheet):
         msg = "Cannot taunt: character is dead."
@@ -187,6 +186,11 @@ def join_and_declare_taunt(
         msg = "Cannot taunt yourself."
         raise ValueError(msg)
     _taunt_targets(encounter, target, taunter=None)
+    returning = CombatParticipant.objects.filter(
+        encounter=encounter, character_sheet=character_sheet
+    ).first()
+    if returning is not None:
+        _validate_no_pending_sustained(returning, encounter)
     return declare_taunt(join_encounter(encounter, character_sheet), target)
 
 

@@ -4,9 +4,10 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
+from evennia_extensions.factories import CharacterFactory
 from world.combat.clash_meters import contribute, projection
 from world.combat.constants import ClashStatus, LockPcRole
 from world.combat.factories import CombatParticipantFactory, LockClashFactory
@@ -21,6 +22,7 @@ from world.conditions.factories import (
 from world.conditions.services import (
     _resolve_break_free_outcome,
     advance_condition_severity,
+    apply_condition,
     available_rally_holds,
     decay_condition_severity,
     rally_attempt_spent,
@@ -64,6 +66,43 @@ class GripTests(TestCase):
         decay_condition_severity(grip, 3)
         clash.refresh_from_db()
         self.assertEqual(clash.status, ClashStatus.RESOLVED)
+
+    @tag("regression")
+    def test_a_grip_that_was_broken_can_be_laid_again(self):
+        """Regression for a grip that nobody could lay on the same target a second time, since
+        the row it had faded to was not looked for. It starts as it does on anybody else."""
+        advance_condition_severity(self.grip, 4, apply_build_rate=False)
+        decay_condition_severity(self.grip, 20)
+        decay_condition_severity(self.grip, 20)
+        self.assertIsNotNone(self.grip.resolved_at)
+        captor = CharacterFactory()
+
+        again, new = (
+            apply_condition(target, self.template, severity=9, source_character=captor).instance
+            for target in (self.grip.target, CharacterFactory())
+        )
+
+        self.assertEqual(again, self.grip)
+        self.assertIsNone(again.resolved_at)
+        self.assertEqual(again.current_stage, self.first)
+        self.assertEqual(again.severity, new.severity)
+        self.assertEqual(again.source_character, captor)
+
+    @tag("regression")
+    def test_a_grip_that_one_holds_is_not_lost_when_another_lays_it_too(self):
+        """Regression for a second captor's cast, which broke off with an error. The struggle
+        goes on where it stands, and the first captor holds it."""
+        captor = CharacterFactory()
+        self.grip.source_character = captor
+        self.grip.save(update_fields=["source_character"])
+        advance_condition_severity(self.grip, 1, apply_build_rate=False)
+
+        result = apply_condition(
+            self.grip.target, self.template, severity=2, source_character=CharacterFactory()
+        )
+
+        self.assertTrue(result.success)
+        self.assertEqual((self.grip.severity, self.grip.source_character), (4, captor))
 
     def test_escape_moves_down_and_private_hold_has_no_projection(self):
         clash = LockClashFactory(grip=self.grip, lock_pc_role=LockPcRole.ESCAPING)

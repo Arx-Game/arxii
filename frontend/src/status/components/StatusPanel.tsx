@@ -27,6 +27,7 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -173,18 +174,20 @@ export function StatusPanel({ characterId, characterName }: StatusPanelProps) {
       <CardContent className="space-y-4">
         <section aria-label="Condition" className="space-y-1">
           <p className="text-sm text-muted-foreground">
-            {vitals.wound_description || 'A healthy appearance.'}
+            {vitals.wound_description || 'No wounds.'}
           </p>
         </section>
 
         {vitals.held_breath.length > 0 && (
           <section aria-label="Breath" className="space-y-1.5">
-            <p className="text-sm font-medium">Holding your breath</p>
+            <p className="text-sm font-medium">Holding breath</p>
             <ul className="space-y-0.5 text-sm text-muted-foreground">
               {vitals.held_breath.map((held) => (
                 <li key={held.name}>
-                  {held.name}
-                  {held.rounds_remaining != null && ` · ${held.rounds_remaining} rounds left`}
+                  <LabelParts>
+                    {held.name}
+                    {held.rounds_remaining != null && `${held.rounds_remaining} rounds left`}
+                  </LabelParts>
                 </li>
               ))}
             </ul>

@@ -5,8 +5,8 @@ from unittest import mock
 
 from django.test import TestCase
 from django.utils import timezone
-from rest_framework.test import APIClient
 
+from web.api.test_helpers import ApiClientMixin
 from world.justice.constants import (
     HUMILIATION_MARK_EXPLANATION,
     HUMILIATION_PRESTIGE_HIT,
@@ -440,23 +440,16 @@ class ActivePublicMarksTests(JusticeFixtureMixin, TestCase):
         self.assertEqual(marks, [])
 
 
-class WantedRecordsApiTests(JusticeFixtureMixin, TestCase):
+class WantedRecordsApiTests(ApiClientMixin, JusticeFixtureMixin, TestCase):
     """GET /api/justice/wanted/ carries a ``records`` list (#2378 Task 5)."""
 
-    def _pc_entry(self):
-        tenure = RosterTenureFactory()
-        return tenure.player_data.account, tenure.roster_entry
-
-    def _get(self, account, entry=None, **params):
-        client = APIClient()
-        client.force_authenticate(user=account)
-        if entry is not None:
-            client.credentials(HTTP_X_CHARACTER_ID=str(entry.character_sheet_id))
+    def _get(self, **params):
+        """The board as a player's own character reads it."""
+        reader = RosterTenureFactory().roster_entry.character_sheet.character
         query = "&".join(f"{k}={v}" for k, v in params.items())
-        return client.get(f"/api/justice/wanted/?{query}")
+        return self.api_as(reader).get(f"/api/justice/wanted/?{query}")
 
     def test_wanted_board_includes_public_marks(self):
-        account, entry = self._pc_entry()
         JusticeCase.objects.create(
             persona=self.persona,
             area=self.kingdom,
@@ -468,7 +461,7 @@ class WantedRecordsApiTests(JusticeFixtureMixin, TestCase):
             resolved_at=timezone.now(),
         )
 
-        response = self._get(account, entry, area=self.kingdom.pk)
+        response = self._get(area=self.kingdom.pk)
 
         self.assertEqual(response.status_code, 200)
         records = response.data["records"]
@@ -476,34 +469,28 @@ class WantedRecordsApiTests(JusticeFixtureMixin, TestCase):
         self.assertEqual(records[0]["persona_name"], self.persona.name)
 
     def test_wanted_board_records_empty_when_nothing_active(self):
-        account, entry = self._pc_entry()
-
-        response = self._get(account, entry, area=self.kingdom.pk)
+        response = self._get(area=self.kingdom.pk)
 
         self.assertEqual(response.data["records"], [])
 
 
-class MyCaseCountdownFieldsTests(JusticeFixtureMixin, TestCase):
+class MyCaseCountdownFieldsTests(ApiClientMixin, JusticeFixtureMixin, TestCase):
     """GET /api/justice/my-case/ exposes sentence + countdown fields (#2378 Task 5)."""
 
     def _pc(self):
-        tenure = RosterTenureFactory()
-        return tenure.player_data.account, tenure.roster_entry
+        return RosterTenureFactory().roster_entry
 
-    def _get(self, account, entry):
-        client = APIClient()
-        client.force_authenticate(user=account)
-        client.credentials(HTTP_X_CHARACTER_ID=str(entry.character_sheet_id))
-        return client.get("/api/justice/my-case/")
+    def _get(self, entry):
+        return self.api_as(entry.character_sheet.character).get("/api/justice/my-case/")
 
     def test_awaiting_trial_case_carries_blank_sentence_fields(self):
-        account, entry = self._pc()
+        entry = self._pc()
         persona = entry.character_sheet.primary_persona
         JusticeCase.objects.create(
             persona=persona, area=self.kingdom, society=self.crown, prosecution_weight=20
         )
 
-        response = self._get(account, entry)
+        response = self._get(entry)
 
         case = response.data["case"]
         self.assertIsNotNone(case)
@@ -512,7 +499,7 @@ class MyCaseCountdownFieldsTests(JusticeFixtureMixin, TestCase):
         self.assertIsNone(case["terminal_due_at"])
 
     def test_active_brig_term_exposes_countdown_fields(self):
-        account, entry = self._pc()
+        entry = self._pc()
         persona = entry.character_sheet.primary_persona
         JusticeCase.objects.create(
             persona=persona,
@@ -527,7 +514,7 @@ class MyCaseCountdownFieldsTests(JusticeFixtureMixin, TestCase):
             resolved_at=timezone.now(),
         )
 
-        response = self._get(account, entry)
+        response = self._get(entry)
 
         case = response.data["case"]
         self.assertIsNotNone(case)
@@ -537,7 +524,7 @@ class MyCaseCountdownFieldsTests(JusticeFixtureMixin, TestCase):
         self.assertIsNone(case["terminal_due_at"])
 
     def test_pending_terminal_exposes_terminal_due_at(self):
-        account, entry = self._pc()
+        entry = self._pc()
         persona = entry.character_sheet.primary_persona
         JusticeCase.objects.create(
             persona=persona,
@@ -551,7 +538,7 @@ class MyCaseCountdownFieldsTests(JusticeFixtureMixin, TestCase):
             resolved_at=timezone.now(),
         )
 
-        response = self._get(account, entry)
+        response = self._get(entry)
 
         case = response.data["case"]
         self.assertIsNotNone(case)
@@ -559,7 +546,7 @@ class MyCaseCountdownFieldsTests(JusticeFixtureMixin, TestCase):
         self.assertIsNotNone(case["terminal_due_at"])
 
     def test_served_brig_term_drops_out_of_view(self):
-        account, entry = self._pc()
+        entry = self._pc()
         persona = entry.character_sheet.primary_persona
         JusticeCase.objects.create(
             persona=persona,
@@ -574,13 +561,13 @@ class MyCaseCountdownFieldsTests(JusticeFixtureMixin, TestCase):
             resolved_at=timezone.now(),
         )
 
-        response = self._get(account, entry)
+        response = self._get(entry)
 
         self.assertIsNone(response.data["case"])
 
     def test_no_case_at_all_returns_none(self):
-        account, entry = self._pc()
+        entry = self._pc()
 
-        response = self._get(account, entry)
+        response = self._get(entry)
 
         self.assertIsNone(response.data["case"])

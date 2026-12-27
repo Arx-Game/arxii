@@ -152,7 +152,7 @@ export function RequestClearanceDialog() {
           />
 
           <div className="space-y-1">
-            <Label htmlFor="clearance-scope">What do you need to do</Label>
+            <Label htmlFor="clearance-scope">Scope</Label>
             <Select
               value={scope}
               onValueChange={(v) => setScope(v as CustodyScope)}
@@ -173,7 +173,7 @@ export function RequestClearanceDialog() {
 
           <div className="space-y-1">
             <Label htmlFor="clearance-story">
-              Your story <span className="text-muted-foreground">(optional)</span>
+              Requesting story <span className="text-muted-foreground">(optional)</span>
             </Label>
             <Select
               value={requestingStory}
@@ -195,7 +195,7 @@ export function RequestClearanceDialog() {
 
           <div className="space-y-1">
             <Label htmlFor="clearance-beat">
-              Your beat id <span className="text-muted-foreground">(optional)</span>
+              Requesting beat id <span className="text-muted-foreground">(optional)</span>
             </Label>
             <Input
               id="clearance-beat"
@@ -216,7 +216,7 @@ export function RequestClearanceDialog() {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               rows={3}
-              placeholder="Why do you need this?"
+              placeholder="Reason for the request"
               disabled={requestMutation.isPending}
             />
           </div>

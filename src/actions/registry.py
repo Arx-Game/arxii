@@ -72,6 +72,13 @@ from actions.definitions.anima_ritual import (
     EndorseWaitingRitualAction,
     WithholdWaitingRitualAction,
 )
+from actions.definitions.apartments import (
+    AllowDoorForcingAction,
+    ForbidDoorForcingAction,
+    ListVisitorEntriesAction,
+    RestoreRoomTemplateAction,
+    VisitAction,
+)
 from actions.definitions.appetites import DrainAction, FeedAction
 from actions.definitions.areas import DeclareElevationAction
 from actions.definitions.assets import IntroduceAssetAction
@@ -278,7 +285,13 @@ from actions.definitions.domains import (
     TransferFoodAction,
     VacateDomainOfficeAction,
 )
-from actions.definitions.doors import BreakExitAction, LockAction, PickLockAction, UnlockAction
+from actions.definitions.doors import (
+    BreakExitAction,
+    KnockAction,
+    LockAction,
+    PickLockAction,
+    UnlockAction,
+)
 from actions.definitions.dramatic_moments import (
     ConfirmDramaticMomentSuggestionAction,
     DismissDramaticMomentSuggestionAction,
@@ -1700,6 +1713,13 @@ _ALL_ACTIONS: list[Action] = [
     UnlockAction(),
     PickLockAction(),
     BreakExitAction(),
+    KnockAction(),
+    # #5819 - what a resident decides about their apartment.
+    AllowDoorForcingAction(),
+    ForbidDoorForcingAction(),
+    RestoreRoomTemplateAction(),
+    ListVisitorEntriesAction(),
+    VisitAction(),
     OpenWindowAction(),
     CloseWindowAction(),
     # #2116 — gift/technique/thread-weaving acquisition surface.

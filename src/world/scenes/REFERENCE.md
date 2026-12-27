@@ -185,7 +185,7 @@ read it when working on a specific file. The rules and traps stay in `CLAUDE.md`
   never reaches their queue). `SceneActionRequestViewSet.create` maps `BoonUnavailable` to a
   **200** `{"boon_refused": true, "detail": ...}` rather than a 400 — a deliberate non-error-UX
   choice over the payload-less-boon guard's 400 (that path has no visible client error surface
-  today; a 200 keeps the diegetic refusal (`BOON_MATERIAL_REFUSAL_TEXT`, PLACEHOLDER copy) in the
+  today; a 200 keeps the diegetic refusal (`BOON_MATERIAL_REFUSAL_TEXT`) in the
   mutation's success flow). `_fulfill_material` computes the granted amount fresh AT FULFILLMENT
   (tier pct of the target's *current* bucket, min 1 when non-empty — never frozen at ask time
   like money's `amount`), then `spend_materials` (target) → `credit_materials` (asker)
@@ -374,21 +374,30 @@ Key service functions for scene round lifecycle:
   A single cheap room-bound query short-circuits ordinary rooms. Rescue (the bleed-out cleared via
   `remove_condition`/`perform_treatment`) before either trigger leaves no acute-peril instance, so
   `resolve_abandonment` no-ops — rescue beats the check.
-- `maybe_finish_empty_scene(room, *, leaving=None)` (#1361): the scene-lifecycle
+- `maybe_finish_empty_scene(room, *, leaving=None, played_only=False)` (#1361): the scene-lifecycle
   sibling of `resolve_solo_abandoned_victims` — finishes the room's active
   `Scene` (via `finish_scene_full`) once no PC other than `leaving` remains in
-  `room.contents`. Wired into `Room.at_object_leave` (movement) and
-  `Character.at_post_unpuppet` (disconnect, after Evennia's own base-class
-  relocation — see typeclasses/characters.py — has already removed the
-  character from the room). **Skips** any scene with a live (`completed_at`/
+  `room.contents`. With `played_only`, nobody without a session counts. Wired
+  into `Room.at_object_leave` (walking out) through
+  `finish_scene_walked_out_of(room, leaving)`, which ends an empty scene at once
+  unless the wait below is running. A character who leaves the game (`Character.at_post_unpuppet`) starts
+  `finish_empty_scene_after_wait(room, left)`, which asks after
+  `EMPTY_SCENE_WAIT_SECONDS` and leaves an active event's scene alone unless a player
+  walked out during the wait;
+  `wait_on_scenes_left_running` starts the same wait at server start for every
+  running scene.
+  `end_scene_left_to_a_stranger(room, arriving)` ends a private scene that
+  everybody has left when somebody comes in who was no part of it. **Skips** any scene with a live (`completed_at`/
   `concluded_at` is null) `CombatEncounter` or `Battle` attached — that
   scene's lifecycle belongs to the encounter/battle outcome, not room
   emptiness, and such scenes lack the account/participant data
   `finish_scene_full`'s broadcast step needs (a real CI-caught crash, not a
   theoretical concern). Follow-up: #1899 (combat/mission disconnect policy).
-- `ensure_round_for_acute_condition(character_sheet) -> SceneRound | None`: ensures an active scene round
-  for the character's room (enrolling everyone present). When none is active, creates a STRICT
-  `SceneRound(start_reason=DANGER)`; when one already exists (any mode), the peril rides it. Caller
+- `ensure_round_for_acute_condition(character_sheet, *, danger_is_new=True) -> SceneRound | None`:
+  ensures an active scene round for the character's room (enrolling everyone present). When none is
+  active, creates a STRICT `SceneRound(start_reason=DANGER)`; when one already exists (any mode), the
+  peril rides it. A new danger also puts somebody who had left that round back in it; a caller that
+  asks again during the same danger (the sun sweep) passes `danger_is_new=False`. Caller
   guarantees the character is not in active combat. (Renamed from `auto_start_or_extend_danger_round`.)
 - `maybe_resolve_scene_round(scene_round)`: Resolves only when quorum-gated completion is met.
 - `declare_succor_scene(participant, ally) -> SceneActionDeclaration` (#1744): the scene-round

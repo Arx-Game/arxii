@@ -13,7 +13,8 @@
  * ever narrow what is in hand — they are a reader's convenience, never a gate.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 
 import '@/journals/journals.css';
 import { PillButton } from '@/journals/components/Pill';
@@ -90,7 +91,7 @@ function ordinal(tier: number): string {
  * journal" on the PRIVATE scenes a participant is entitled to see, calling a scene a
  * journal it is not.
  */
-function bandText(item: TieStreamItem): string | null {
+function bandText(item: TieStreamItem): ReactNode {
   const parts: string[] = [];
   if (item.is_capstone) {
     parts.push('Capstone');
@@ -100,7 +101,7 @@ function bandText(item: TieStreamItem): string | null {
     }
   }
   if (item.kind === 'entry' && !item.is_public) parts.push(BLACK_JOURNAL_BAND);
-  return parts.length > 0 ? parts.join(' · ') : null;
+  return parts.length > 0 ? <LabelParts>{parts}</LabelParts> : null;
 }
 
 export interface TieStreamProps {

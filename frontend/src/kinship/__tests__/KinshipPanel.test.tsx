@@ -272,7 +272,7 @@ describe('KinshipPanel', () => {
     renderPanel();
     fireEvent.click(screen.getByText('Aria'));
     expect(useKinRelationship).toHaveBeenCalled();
-    expect(screen.getByText(/nobody on the roster answers to this person/i)).toBeInTheDocument();
+    expect(screen.getByText(/this person is not on the roster/i)).toBeInTheDocument();
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });

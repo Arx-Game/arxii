@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
+from world.checks.test_helpers import make_check_result
 from world.combat.consider import (
     COARSE_BANDS,
     FINE_BANDS,
@@ -415,7 +416,7 @@ class ConsiderOpponentServiceTest(TestCase):
         Verifies the modifier aggregator is called by patching it and
         confirming the patched value reaches perform_check.
         """
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import patch
 
         from world.checks.services import ModifierBreakdown, ModifierContribution
         from world.combat.consider import consider_opponent
@@ -428,9 +429,8 @@ class ConsiderOpponentServiceTest(TestCase):
         )
         fake_breakdown = ModifierBreakdown(contributions=[fake_contribution])
 
-        # Patch perform_check to return a mock — we only care about call args.
-        fake_result = MagicMock()
-        fake_result.success_level = 0
+        # Patch perform_check with a fixed result: only the arguments it was called with matter.
+        fake_result = make_check_result(0)
 
         with (
             patch(
@@ -562,6 +562,7 @@ class ConsiderEndpointTest(TestCase):
 
         client = APIClient()
         client.force_authenticate(user=self.player_account)
+        client.credentials(HTTP_X_CHARACTER_ID=str(self.player_character.pk))
         url = f"/api/combat/{self.encounter.pk}/consider/{self.opponent.pk}/"
         response = client.get(url)
         self.assertEqual(response.status_code, 200)
@@ -575,6 +576,7 @@ class ConsiderEndpointTest(TestCase):
 
         client = APIClient()
         client.force_authenticate(user=self.player_account)
+        client.credentials(HTTP_X_CHARACTER_ID=str(self.player_character.pk))
         url = f"/api/combat/{self.encounter.pk}/consider/{self.opponent.pk}/"
         response = client.get(url)
         self.assertNotIn("success_level", response.data)
@@ -586,6 +588,7 @@ class ConsiderEndpointTest(TestCase):
 
         client = APIClient()
         client.force_authenticate(user=self.player_account)
+        client.credentials(HTTP_X_CHARACTER_ID=str(self.player_character.pk))
         url = f"/api/combat/{self.encounter.pk}/consider/{self.opponent.pk}/"
         first = client.get(url)
         second = client.get(url)

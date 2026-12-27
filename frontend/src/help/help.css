@@ -15,7 +15,6 @@
   margin: 0;
   font: inherit;
   color: inherit;
-  letter-spacing: inherit;
   text-transform: inherit;
   text-align: inherit;
   cursor: help;
@@ -35,12 +34,10 @@
 /* The mouse-over: a small dark tip under the word, as the approved demo drew it. */
 .help-hover {
   max-width: min(20rem, 80vw);
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1rem;
   font-weight: 400;
   line-height: 1.5;
-  letter-spacing: normal;
-  text-transform: none;
 }
 
 .help-text {
@@ -56,7 +53,7 @@
 .help-card,
 .help-editor {
   /* Named here, not inherited: the edge sheet is drawn outside any page's own fonts. */
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   border-top: 2px solid hsl(var(--primary));
   background: color-mix(in oklab, hsl(var(--primary)) 9%, transparent);
   padding: 0.8rem 0.9rem 1.1rem;
@@ -74,10 +71,9 @@
 }
 .help-card-name,
 .help-editor-title {
-  font-family: 'Cinzel', serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 0.9375rem;
-  letter-spacing: 0.06em;
   margin: 0;
 }
 .help-close {
@@ -117,7 +113,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  font-family: system-ui, sans-serif;
+  font-family: theme('fontFamily.sans');
   font-size: 0.8125rem;
   color: hsl(var(--muted-foreground));
 }
@@ -125,11 +121,9 @@
   margin-left: 0.6rem;
   padding: 0.05rem 0.45rem;
   vertical-align: middle;
-  font-family: system-ui, sans-serif;
+  font-family: theme('fontFamily.sans');
   font-size: 0.6875rem;
   font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
   color: hsl(var(--muted-foreground));
   background: none;
   border: 1px dashed hsl(var(--muted-foreground));
@@ -142,7 +136,7 @@
 .help-editor label {
   display: block;
   margin: 0.8rem 0 0.25rem;
-  font-family: system-ui, sans-serif;
+  font-family: theme('fontFamily.sans');
   font-size: 0.8125rem;
   color: hsl(var(--muted-foreground));
 }
@@ -162,7 +156,7 @@
   list-style: none;
   margin: 0.1rem 0 0;
   padding: 0;
-  font-family: system-ui, sans-serif;
+  font-family: theme('fontFamily.sans');
   font-size: 0.75rem;
   color: hsl(var(--muted-foreground));
 }
@@ -174,7 +168,7 @@
 }
 .help-versions-label {
   margin: 0.35rem 0 0;
-  font-family: system-ui, sans-serif;
+  font-family: theme('fontFamily.sans');
   font-size: 0.75rem;
   color: hsl(var(--muted-foreground));
 }
@@ -199,7 +193,7 @@
   align-items: center;
   gap: 0.6rem 0.9rem;
   margin-top: 1rem;
-  font-family: system-ui, sans-serif;
+  font-family: theme('fontFamily.sans');
   font-size: 0.8125rem;
 }
 .help-save {
@@ -220,7 +214,7 @@
   margin-top: 1rem;
   padding: 0.7rem 0.8rem;
   border: 1px solid hsl(var(--destructive));
-  font-family: system-ui, sans-serif;
+  font-family: theme('fontFamily.sans');
   font-size: 0.8125rem;
 }
 .help-ask p {
@@ -238,7 +232,7 @@
 }
 .help-error {
   margin: 0.7rem 0 0;
-  font-family: system-ui, sans-serif;
+  font-family: theme('fontFamily.sans');
   font-size: 0.8125rem;
   color: hsl(var(--destructive));
 }

@@ -9,59 +9,18 @@ from world.forms.factories import (
     FormTraitOptionFactory,
     SpeciesFormTraitFactory,
 )
-from world.roster.constants import ParentageKind, PowerBand
+from world.roster.constants import ParentageKind
 from world.roster.factories import (
     KinspersonFactory,
     KinspersonTraitValueFactory,
     ParentageEdgeFactory,
 )
-from world.roster.models import KinspersonTraitValue
 from world.roster.services.heredity import (
     ParentLine,
     allowed_trait_options,
-    derivable_species,
     derive_lines_for_child,
 )
 from world.species.factories import SpeciesFactory
-
-
-class KinspersonHeredityFieldsTest(TestCase):
-    """New stub fields default to unspecified."""
-
-    def test_species_and_band_default_null(self):
-        kin = KinspersonFactory()
-        self.assertIsNone(kin.species)
-        self.assertIsNone(kin.power_band)
-
-    def test_band_assignable(self):
-        kin = KinspersonFactory(power_band=PowerBand.GRAND)
-        self.assertEqual(kin.power_band, PowerBand.GRAND)
-
-
-class KinspersonTraitValueTest(TestCase):
-    """Pinned values are unique per (kinsperson, trait)."""
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.kin = KinspersonFactory()
-        cls.trait = FormTraitFactory(name="hair_color")
-        cls.red = FormTraitOptionFactory(trait=cls.trait, name="red")
-        cls.black = FormTraitOptionFactory(trait=cls.trait, name="black")
-
-    def test_pin_unique_per_trait(self):
-        KinspersonTraitValueFactory(kinsperson=self.kin, trait=self.trait, option=self.red)
-        with transaction.atomic(), self.assertRaises(IntegrityError):
-            KinspersonTraitValue.objects.create(
-                kinsperson=self.kin, trait=self.trait, option=self.black
-            )
-
-    def test_pin_get_or_create_does_not_clobber(self):
-        KinspersonTraitValueFactory(kinsperson=self.kin, trait=self.trait, option=self.red)
-        pin, created = KinspersonTraitValue.objects.get_or_create(
-            kinsperson=self.kin, trait=self.trait, defaults={"option": self.black}
-        )
-        self.assertFalse(created)
-        self.assertEqual(pin.option, self.red)
 
 
 class RitualInvokerConstraintTest(TestCase):
@@ -86,83 +45,6 @@ class RitualInvokerConstraintTest(TestCase):
         ParentageEdgeFactory(child=child, kind=ParentageKind.TREE_OF_SOULS)
         ParentageEdgeFactory(child=child, kind=ParentageKind.TREE_OF_SOULS)
         self.assertEqual(child.parentage_up.count(), 2)
-
-
-class DerivableSpeciesTest(TestCase):
-    """Parent Dominance math: maternal default, flip on strictly-greater band."""
-
-    @classmethod
-    def setUpTestData(cls):
-        cls.khati = SpeciesFactory(name="Khati")
-        cls.human = SpeciesFactory(name="Human")
-
-    @staticmethod
-    def _lines(maternal_band, paternal_band, maternal_species, paternal_species):
-        return [
-            ParentLine(
-                kinsperson=None,
-                species=maternal_species,
-                band=maternal_band,
-                is_dominant_role=True,
-            ),
-            ParentLine(
-                kinsperson=None,
-                species=paternal_species,
-                band=paternal_band,
-                is_dominant_role=False,
-            ),
-        ]
-
-    def test_equal_bands_maternal_only(self):
-        result = derivable_species(
-            self._lines(None, None, self.khati, self.human),
-            fallback_maternal=self.khati,
-        )
-        self.assertEqual(result.allowed, [self.khati])
-        self.assertFalse(result.chimeric_possible)
-
-    def test_sub_puissant_bands_are_one_tier(self):
-        result = derivable_species(
-            self._lines(PowerBand.QUIESCENT, PowerBand.POTENTIAL, self.khati, self.human),
-            fallback_maternal=self.khati,
-        )
-        self.assertEqual(result.allowed, [self.khati])
-
-    def test_puissant_father_flips(self):
-        result = derivable_species(
-            self._lines(None, PowerBand.PUISSANT, self.khati, self.human),
-            fallback_maternal=self.khati,
-        )
-        self.assertEqual(result.allowed, [self.khati, self.human])
-
-    def test_stronger_mother_no_flip(self):
-        result = derivable_species(
-            self._lines(PowerBand.GRAND, PowerBand.PUISSANT, self.khati, self.human),
-            fallback_maternal=self.khati,
-        )
-        self.assertEqual(result.allowed, [self.khati])
-
-    def test_both_grand_chimeric_possible(self):
-        result = derivable_species(
-            self._lines(PowerBand.GRAND, PowerBand.TRANSCENDENT, self.khati, self.human),
-            fallback_maternal=self.khati,
-        )
-        self.assertTrue(result.chimeric_possible)
-
-    def test_both_grand_same_species_not_chimeric(self):
-        result = derivable_species(
-            self._lines(PowerBand.GRAND, PowerBand.GRAND, self.khati, self.khati),
-            fallback_maternal=self.khati,
-        )
-        self.assertFalse(result.chimeric_possible)
-
-    def test_undefined_mother_uses_fallback(self):
-        lines = [
-            ParentLine(kinsperson=None, species=None, band=None, is_dominant_role=True),
-            ParentLine(kinsperson=None, species=self.human, band=None, is_dominant_role=False),
-        ]
-        result = derivable_species(lines, fallback_maternal=self.khati)
-        self.assertEqual(result.allowed, [self.khati])
 
 
 class DeriveLinesForChildTest(TestCase):

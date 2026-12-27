@@ -67,9 +67,7 @@ export function MilestoneCard({ milestone }: MilestoneCardProps) {
             )}
           </>
         ) : (
-          <p className="text-sm italic text-muted-foreground">
-            Heard of: learn more to uncover what this holds.
-          </p>
+          <p className="text-sm italic text-muted-foreground">Details unknown.</p>
         )}
 
         {milestone.route_name && (

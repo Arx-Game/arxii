@@ -412,7 +412,8 @@ def covenant_role_blend_power_term(ctx: PowerTermContext) -> int:
     Always-on floor: Σ over engaged roles of
     ``vow-thread level width × blend_weight[technique.archetype_alignment]
     × multiplier``, the width being one level's width at the rung of that role's own vow
-    thread (#5093; a character's other threads add nothing). Situational perks
+    thread (#5093; a character's other threads add nothing). A thread below its first rung,
+    or none, reads as the first: a vow counts from the day it is sworn (#5967). Situational perks
     (Layer 4, #2536) layer on top; this
     term is the floor that keeps every engaged vow relevant, not the fantasy.
     Kept as its own provider so the contribution stays attributable
@@ -421,6 +422,7 @@ def covenant_role_blend_power_term(ctx: PowerTermContext) -> int:
     """
     from world.checks.modifier_values import load_baselines  # noqa: PLC0415
     from world.magic.services.threads import (  # noqa: PLC0415
+        THREAD_RUNG_SIZE,
         vow_thread_level,
         vow_thread_width,
     )
@@ -439,9 +441,9 @@ def covenant_role_blend_power_term(ctx: PowerTermContext) -> int:
     total = Decimal(0)
     for role in engaged_roles:
         weight = role.blend_weight_for(alignment)
-        thread_level = vow_thread_level(ctx.sheet, role) if weight else 0
-        if thread_level <= 0:
+        if not weight:
             continue
+        thread_level = max(vow_thread_level(ctx.sheet, role), THREAD_RUNG_SIZE)
         if baselines is None:
             baselines = load_baselines()
         width = vow_thread_width(thread_level, baselines)
@@ -501,7 +503,8 @@ def covenant_role_specialty_power_term(ctx: PowerTermContext) -> int:
     Always-on flat bonus when the cast technique carries a TechniqueFunction
     the engaged vow specializes in: Σ over engaged roles, over matching
     specialty rows, of one level's width at the rung of the row's own vow thread ×
-    row.multiplier_tenths / 10 (#5093; a character's other threads add nothing).
+    row.multiplier_tenths / 10 (#5093; a character's other threads add nothing). A thread
+    below its first rung, or none, reads as the first (#5967).
 
     Row collection per engaged (resolved) role: the ANCHOR role's rows PLUS
     the resolved sub-role's own rows when it differs — sub-roles build upward
@@ -520,6 +523,7 @@ def covenant_role_specialty_power_term(ctx: PowerTermContext) -> int:
     from world.checks.modifier_values import load_baselines  # noqa: PLC0415
     from world.covenants.models import CovenantRoleTechniqueSpecialty  # noqa: PLC0415
     from world.magic.services.threads import (  # noqa: PLC0415
+        THREAD_RUNG_SIZE,
         vow_thread_level,
         vow_thread_width,
     )
@@ -545,9 +549,7 @@ def covenant_role_specialty_power_term(ctx: PowerTermContext) -> int:
     primary_total = Decimal(0)
     secondary_total = Decimal(0)
     for row in rows:
-        thread_level = vow_thread_level(ctx.sheet, row.covenant_role)
-        if thread_level <= 0:
-            continue
+        thread_level = max(vow_thread_level(ctx.sheet, row.covenant_role), THREAD_RUNG_SIZE)
         if baselines is None:
             baselines = load_baselines()
         width = vow_thread_width(thread_level, baselines)
@@ -1133,7 +1135,7 @@ POWER_TERM_NAMES: dict[PowerTermProvider, str] = {
 VOW_TERM_NAMES: dict[PowerTermProvider, str] = {
     covenant_role_blend_power_term: "{vow} vow power",
     covenant_role_specialty_power_term: "{vow} vow specialty",
-    vow_situational_power_term: "vow perks while {vow} is engaged",
+    vow_situational_power_term: "vow perks with {vow} engaged",
 }
 
 
@@ -1141,13 +1143,15 @@ def power_term_name(provider: PowerTermProvider, sheet: CharacterSheet | None = 
     """The written name of ``provider``'s line on a cast's power, cut to what the row holds."""
     from world.scenes.models import InteractionPowerLedgerEntry  # noqa: PLC0415
 
-    handler = getattr(sheet.character, "covenant_roles", None) if sheet is not None else None
-    if provider not in VOW_TERM_NAMES or handler is None:
+    if provider not in VOW_TERM_NAMES or sheet is None:
         return POWER_TERM_NAMES[provider]
+    if not hasattr(sheet.character, "covenant_roles"):
+        return POWER_TERM_NAMES[provider]
+    vows = sheet.character.covenant_roles
     roles = (
-        handler.currently_engaged_primary_roles()
+        vows.currently_engaged_primary_roles()
         if provider is covenant_role_blend_power_term
-        else handler.currently_engaged_roles()
+        else vows.currently_engaged_roles()
     )
     if not roles:
         return POWER_TERM_NAMES[provider]

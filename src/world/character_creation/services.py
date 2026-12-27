@@ -23,6 +23,12 @@ from rest_framework import serializers
 
 from evennia_extensions.cached_property import pop_cached_rows
 from evennia_extensions.models import PlayerData
+from world.apartments.services import (
+    discarding_rooms_on_failure,
+    forget_objects,
+    grant_for_beginnings,
+)
+from world.character_creation.claimed_rows import keep_claimed_rows
 from world.character_creation.constants import (
     AGE_MAX,
     AGE_MAX_ETERNAL_YOUTH,
@@ -33,6 +39,7 @@ from world.character_creation.constants import (
     FALLBACK_STARTING_ROOM_TYPECLASS,
     FAMILY_PATRON_BEING_ID,
     LINE_PARENT_FATE_KEY,
+    ORIENTATION_MISSION_NAME,
     OTHER_PARENT_FATE_KEY,
     TECHNIQUE_PERSONALIZATIONS_KEY,
     ApplicationStatus,
@@ -101,6 +108,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet, Gender, Profile
     from world.distinctions.types import DraftDistinctionEntry
     from world.forms.types import TraitColoring
+    from world.missions.models import MissionTemplate
     from world.roster.models import Kinsperson
     from world.roster.services.heredity import ParentLine
     from world.scenes.models import Persona
@@ -177,10 +185,6 @@ class DraftIncompleteError(CharacterCreationError):
     """Raised when attempting to finalize an incomplete draft."""
 
 
-class DraftExpiredError(CharacterCreationError):
-    """Raised when attempting to use an expired draft."""
-
-
 class HouseNotBuiltError(CharacterCreationError):
     """Raised when the approved house a draft defines cannot be built (#5773)."""
 
@@ -212,6 +216,75 @@ def _require_house_ready(draft: CharacterDraft) -> None:
     except HousesServiceError as exc:
         msg = f"House {house.house_name} cannot be built. {exc.user_message}"
         raise HouseNotBuiltError(msg) from exc
+
+
+class BeginningNotReadyError(CharacterCreationError):
+    """Raised when the draft's Beginning cannot give a new character a start they can play."""
+
+
+def _require_grantable_mission(mission: MissionTemplate, source: str, other_way: str = "") -> None:
+    """Refuse a mission that ``staff_assign_mission`` cannot give a new character.
+
+    ``source`` says where the mission comes from, and ``other_way`` what staff can do about
+    it besides repairing the mission.
+    """
+    from world.missions.models import MissionNode  # noqa: PLC0415
+    from world.missions.services.run import template_has_project_lines  # noqa: PLC0415
+
+    if not MissionNode.objects.filter(template=mission, is_entry=True).exists():
+        msg = (
+            f'{source}, "{mission.name}", has no first step. '
+            f"Add one in the Mission Studio{other_way}, first."
+        )
+        raise BeginningNotReadyError(msg)
+    if template_has_project_lines(mission):
+        msg = (
+            f'{source}, "{mission.name}", has a reward that pays into a project, and a new '
+            f"character has none. Take that reward out{other_way}, first."
+        )
+        raise BeginningNotReadyError(msg)
+
+
+def _require_playable_start(draft: CharacterDraft) -> None:
+    """Refuse to make a character nobody could enter the game with.
+
+    Without a starting room the player is told "Could not enter the world" for good, and a
+    mission the grant refuses (the Beginning's first, or the Academy orientation) stopped the
+    approval with a server error. All are gaps staff can close, so the reason names the row.
+    Asked before the first write (django_notes.md, "Idmapper Rollback Staleness").
+    """
+    from world.missions.models import MissionTemplate  # noqa: PLC0415
+
+    beginnings = draft.selected_beginnings
+    if beginnings is None:
+        return  # finalize refuses the unfinished draft itself
+    if draft.get_starting_room() is None:
+        msg = (
+            f"{beginnings} has no starting room, so the character could not "
+            "enter the game. Give the Beginning or its starting area a room first."
+        )
+        raise BeginningNotReadyError(msg)
+    if beginnings.prelude_mission is not None:
+        _require_grantable_mission(
+            beginnings.prelude_mission,
+            f"The first mission of {beginnings}",
+            ", or take the mission off the Beginning",
+        )
+    # Only looked up: the grant writes the mission when it is missing or has no steps yet.
+    orientation = MissionTemplate.objects.filter(name=ORIENTATION_MISSION_NAME).first()
+    if orientation is not None and orientation.nodes.exists():
+        _require_grantable_mission(orientation, "The Academy orientation mission")
+
+
+def _wait_off_the_grid(character: ObjectDB) -> None:
+    """Take a character nobody has played yet out of the starting room.
+
+    It keeps the room as the place it enters the game, the way a character that logged out
+    does (``Character._leave_the_grid``). Left standing there, it was listed to everyone in
+    the room as present before its player had ever come.
+    """
+    character.db.prelogout_location = character.location
+    character.location = None
 
 
 def require_draft_complete(draft: CharacterDraft) -> None:
@@ -251,6 +324,7 @@ def _prepare_draft_entries(draft: CharacterDraft) -> None:
     reconcile_offer_picks(draft)
 
 
+@discarding_rooms_on_failure()  # a failed creation leaves nothing in memory (#5819)
 @transaction.atomic
 def finalize_character(
     draft: CharacterDraft,
@@ -274,16 +348,10 @@ def finalize_character(
 
     Raises:
         DraftIncompleteError: If required stages are not complete
-        DraftExpiredError: If the draft has expired
         HouseClaimPendingError: If the house the draft defines waits for approval
         HouseNotBuiltError: If the approved house cannot be built
     """
     from typeclasses.characters import Character  # noqa: F401, PLC0415
-
-    # Validate draft state
-    if draft.is_expired:
-        msg = "This character draft has expired due to inactivity."
-        raise DraftExpiredError(msg)
 
     # Reconcile offer picks (and the enemy-worst-degree fold) BEFORE the
     # completeness check, so a carried refund from a SELF_TAUGHT tradition's
@@ -293,6 +361,8 @@ def finalize_character(
 
     require_draft_complete(draft)
     _require_house_ready(draft)
+    # ``approve_application`` inherits this step for the writes it makes afterwards.
+    keep_claimed_rows(draft)
 
     # NAMED-path family must exist before the name is built (#3617): the surname
     # comes from the family name.
@@ -313,7 +383,6 @@ def finalize_character(
     if starting_room is not None:
         character.location = starting_room
         character.home = starting_room
-        _grant_cg_residence_tenancy(draft, starting_room, primary_persona)
         _grant_prelude_mission(draft, character, primary_persona)
         _grant_orientation_mission(draft, character, primary_persona)
 
@@ -328,11 +397,14 @@ def finalize_character(
     # Create stat trait values, skills, goals, distinctions, path history, post-CG bonuses
     _apply_character_mechanics(character, draft)
 
-    # The residence comfort modifier (#1514) was never computed at creation: the home is
-    # assigned directly above, so the tenancy grant's residence default sees a chosen
-    # residence and skips set_residence. Computed once here, after the distinctions, so a
-    # comfort lever picked at creation (#4394) is read along with the room itself.
-    if starting_room is not None:
+    # A bedroom in the Beginning's apartment building (#5819), where it has one. The
+    # character still arrives in the starting room; the bedroom becomes home, and nobody
+    # is made a tenant of the starting room.
+    apartment = grant_for_beginnings(sheet, draft.selected_beginnings)
+
+    # The residence comfort modifier (#1514). Computed once here, after the distinctions,
+    # so a comfort lever picked at creation (#4394) is read along with the room itself.
+    if starting_room is not None or apartment is not None:
         from world.locations.comfort_effect import recompute_comfort_regen_modifier  # noqa: PLC0415
 
         recompute_comfort_regen_modifier(cast("DefaultObject", character))
@@ -1383,40 +1455,6 @@ def _build_character_full_name(draft: CharacterDraft) -> str:
     return first_name
 
 
-def _grant_cg_residence_tenancy(
-    draft: CharacterDraft,
-    starting_room: ObjectDB,
-    primary_persona: Persona,
-) -> None:
-    """Grant a residence tenancy at CG finalization when the area authors it (#2036).
-
-    Design item 4: closes the "Academy auto-residence" story with zero manual player
-    step. Guarded on ``StartingArea.grants_residence_tenancy`` (an authored per-area
-    toggle — not every starting area need be residence-backed) and on the starting
-    room actually resolving a ``RoomProfile`` (rooms may lack one during early
-    testing, per ``StartingArea``'s own docstring — a graceful no-op, matching
-    today's behavior for those rooms).
-
-    ``grant_tenancy`` auto-defaults both Evennia ``home`` (redundant with the direct
-    assignment the caller already made, but idempotent/harmless) and
-    ``CharacterSheet.current_residence`` via ``maybe_default_residence`` — the one
-    call that makes the daily residence-trickle gate reachable.
-    """
-    starting_area = draft.selected_area
-    if starting_area is None or not starting_area.grants_residence_tenancy:
-        return
-    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-    from world.character_creation.estate_writer import grant_residence  # noqa: PLC0415
-
-    try:
-        room_profile = starting_room.room_profile
-    except RoomProfile.DoesNotExist:
-        return
-    # A starting residence is a TENANT grant, not a key: the character lives there.
-    # granted_by stays None because the world granted it, not a persona (#3902).
-    grant_residence(primary_persona.character_sheet, room_profile, notes="Academy enrollment")
-
-
 def _grant_prelude_mission(draft: CharacterDraft, character: ObjectDB, persona: Persona) -> None:
     """Auto-grant the Beginning's prelude Mission at CG finalization (#2470).
 
@@ -1825,6 +1863,8 @@ def _create_playable_character(full_name: str) -> tuple[ObjectDB, CharacterSheet
         character_key=full_name,
         primary_persona_name=full_name,
     )
+    # A rollback does not reach the room's kept contents: everybody there would see them.
+    forget_objects(character)
     ensure_playable_lock(character)
     return character, sheet, persona
 
@@ -3219,7 +3259,7 @@ def unsubmit_draft(application: DraftApplication) -> None:
     from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
 
     if application.status != ApplicationStatus.SUBMITTED:
-        msg = "Can only un-submit applications that are in Submitted status."
+        msg = "You can only un-submit an application while it is submitted."
         raise CharacterCreationError(msg)
 
     application.status = ApplicationStatus.REVISIONS_REQUESTED
@@ -3250,7 +3290,7 @@ def resubmit_draft(application: DraftApplication, *, comment: str = "") -> None:
     from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
 
     if application.status != ApplicationStatus.REVISIONS_REQUESTED:
-        msg = "Can only resubmit applications that are in Revisions Requested status."
+        msg = "You can only resubmit an application after revisions are requested."
         raise CharacterCreationError(msg)
 
     # Same gate as submit_draft_for_review: a revision can leave a stage failing
@@ -3296,7 +3336,7 @@ def withdraw_draft(application: DraftApplication) -> None:
     )
 
     if application.is_terminal:
-        msg = "Cannot withdraw an application that is already in a terminal state."
+        msg = "This application is already closed, so you can't withdraw it."
         raise CharacterCreationError(msg)
 
     application.status = ApplicationStatus.WITHDRAWN
@@ -3362,6 +3402,7 @@ def claim_application(
     )
 
 
+@discarding_rooms_on_failure()  # a failed approval leaves nothing in memory (#5819)
 @transaction.atomic
 def approve_application(
     application: DraftApplication, *, reviewer: AbstractBaseUser | AnonymousUser, comment: str = ""
@@ -3380,12 +3421,15 @@ def approve_application(
 
     Raises:
         ValueError: If the application is not in IN_REVIEW status.
+        BeginningNotReadyError: If there is no starting room, or a mission cannot be given.
     """
     from world.character_creation.models import DraftApplicationComment  # noqa: PLC0415
 
     if application.status != ApplicationStatus.IN_REVIEW:
         msg = "Can only approve applications that are in In Review status."
         raise CharacterCreationError(msg)
+
+    _require_playable_start(application.draft)
 
     if comment:
         DraftApplicationComment.objects.create(
@@ -3446,6 +3490,7 @@ def approve_application(
         from world.societies.houses.dormancy import wake_houses_for  # noqa: PLC0415
 
         wake_houses_for(player_account)
+        _wait_off_the_grid(character)
         all_writes_done = True
     finally:
         if not all_writes_done:
@@ -3605,6 +3650,7 @@ def add_application_comment(
     )
 
 
+@discarding_rooms_on_failure()  # a failed creation leaves nothing in memory
 @transaction.atomic
 def finalize_gm_character(
     draft: CharacterDraft, *, claim_as_npc: bool = False
@@ -3668,6 +3714,7 @@ def finalize_gm_character(
             raise ValidationError(exc.user_message) from exc
 
     _prepare_draft_entries(draft)
+    keep_claimed_rows(draft)
 
     # NAMED-path family must exist before the name is built (#3617): the surname
     # comes from the family name.
@@ -3821,7 +3868,7 @@ def set_origin_slot(  # noqa: PLR0913 - one write path for every question kind (
     value: str,
     choice: OriginTemplateSlotChoice | None = None,
     *,
-    organization: Organization | None | _Keep = _KEEP,
+    organization: Organization | _Keep | None = _KEEP,
     figure_name: str | _Keep = _KEEP,
 ) -> None:
     """Upsert a character's answer (text, picked choice, anchor, person), then refresh state.

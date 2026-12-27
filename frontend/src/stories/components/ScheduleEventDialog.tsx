@@ -32,6 +32,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { PublicEventSwitch } from '@/events/components/PublicEventSwitch';
 import { AreaDrilldownPicker } from '@/events/components/AreaDrilldownPicker';
+import { ApiError } from '@/lib/errors';
 import { usePersonaSearch } from '@/roster/usePersonaSearch';
 import { toLocalDatetimeValue } from '@/events/types';
 import { useCreateEventFromSessionRequest } from '../queries';
@@ -55,9 +56,7 @@ interface DRFFieldErrors {
   host_persona?: string[];
   location_id?: string[];
   description?: string[];
-  is_public?: string[];
   non_field_errors?: string[];
-  detail?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -138,21 +137,9 @@ export function ScheduleEventDialog({ request }: ScheduleEventDialogProps) {
           }
         },
         onError: (err: unknown) => {
-          if (err && typeof err === 'object' && 'response' in err) {
-            const response = (err as { response?: Response }).response;
-            if (response) {
-              void response
-                .json()
-                .then((data: unknown) => {
-                  if (data && typeof data === 'object') {
-                    setFieldErrors(data as DRFFieldErrors);
-                  }
-                })
-                .catch(() => {
-                  toast.error('An error occurred. Please try again.');
-                });
-              return;
-            }
+          if (err instanceof ApiError && err.fieldErrors) {
+            setFieldErrors(err.fieldErrors);
+            return;
           }
           const message =
             err instanceof Error ? err.message : 'An error occurred. Please try again.';
@@ -163,7 +150,6 @@ export function ScheduleEventDialog({ request }: ScheduleEventDialogProps) {
   }
 
   const nonFieldErrors = fieldErrors.non_field_errors ?? [];
-  const detailError = fieldErrors.detail ?? '';
   const minDatetime = toLocalDatetimeValue(new Date().toISOString());
 
   return (
@@ -182,9 +168,8 @@ export function ScheduleEventDialog({ request }: ScheduleEventDialogProps) {
           </DialogHeader>
 
           {/* Non-field / global error banner */}
-          {(nonFieldErrors.length > 0 || detailError) && (
+          {nonFieldErrors.length > 0 && (
             <div className="mt-4 rounded-md bg-destructive/10 px-4 py-3 text-sm text-destructive">
-              {detailError && <p>{detailError}</p>}
               {nonFieldErrors.map((msg, i) => (
                 <p key={i}>{msg}</p>
               ))}

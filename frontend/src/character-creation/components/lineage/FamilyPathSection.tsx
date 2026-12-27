@@ -57,7 +57,7 @@ interface FamilyPathSectionProps {
 // create; creating their own is where the page starts when both are offered.
 const PATH_LABELS: Record<FamilyPath, string> = {
   claimed: 'An established family',
-  named: 'Your own family',
+  named: 'A new family',
   none: 'No family',
 };
 
@@ -118,8 +118,8 @@ export function FamilyPathSection({
         <div>
           <h3 className="theme-heading text-lg font-semibold">
             {adoptive
-              ? (copy?.adoptive_family_heading ?? 'Your adoptive family')
-              : (copy?.family_path_heading ?? 'Your Family')}
+              ? (copy?.adoptive_family_heading ?? 'Adoptive family')
+              : (copy?.family_path_heading ?? 'Family')}
           </h3>
         </div>
       )}
@@ -217,7 +217,7 @@ function NamedFamilyPath({
     <div className="max-w-xl space-y-4">
       {familyTemplate?.founds_a_crew && (
         <ChoiceRow
-          label={copy?.crew_slot_heading ?? 'Your corner'}
+          label={copy?.crew_slot_heading ?? 'Corner'}
           options={familyTemplate.crew_slots.map((slot) => ({
             value: slot.id,
             label: `${slot.name} (${slot.gang}: ${slot.rooms.join(', ')})`,
@@ -257,7 +257,6 @@ function NamedFamilyPath({
           value={name}
           onChange={(e) => setName(e.target.value)}
           onBlur={commit}
-          placeholder="Name your family"
         />
       </Field>
       {familyErrorsFor(draft).map((error) => (
@@ -285,7 +284,7 @@ function NamedFamilyPath({
       )}
       {familyTemplate && familyTemplate.served_house_choices.length > 0 && (
         <ChoiceRow
-          label={copy?.served_house_heading ?? 'Whom did your family serve'}
+          label={copy?.served_house_heading ?? 'House the family served'}
           options={familyTemplate.served_house_choices.map((h) => ({ value: h.id, label: h.name }))}
           value={draft.served_house}
           onChange={(value) =>
@@ -431,7 +430,7 @@ function ClaimVacancies({
   const kin = (data ?? []).filter(
     (v) => v.basis === 'kin' && v.organization.family?.id === organizationFamilyId
   );
-  const heading = copy?.vacancy_heading ?? 'Your place in the family';
+  const heading = copy?.vacancy_heading ?? 'Place in the family';
   if (kin.length === 0) {
     return <KinSlotPicker draft={draft} familyId={organizationFamilyId} heading={heading} />;
   }

@@ -1,9 +1,9 @@
 """Journeys through a lock's level (#5350): ``lock``, ``unlock`` and ``door pick``.
 
 A lock is two columns on the exit's profile, ``is_locked`` and ``lock_level``. Hobb is a tenant
-of the Lantern and locks its gate; Ysmay is a guest who tries to pick it. Picking rolls against
-the difficulty of the lock's level, read from the CHECK lane's rows, which these journeys author
-with the doubling ladder (level 1 is 10 points, level 3 is 70).
+of the Yard, behind the Lantern's gate, and locks it; Ysmay is a guest who tries to pick it.
+Picking rolls against the difficulty of the lock's level, read from the CHECK lane's rows, which
+these journeys author with the doubling ladder (level 1 is 10 points, level 3 is 70).
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ class ALockHasALevel(JourneyCase):
         seed_doubling_ladder()
         self.lantern = self.make_room("The Lantern")
         self.yard = self.make_room("The Yard")
-        self.profile = RoomProfileFactory(objectdb=self.lantern)
+        self.profile = RoomProfileFactory(objectdb=self.yard)
         self.gate = exit_between("gate", self.lantern, self.yard)
         exit_between("back", self.yard, self.lantern)
         self.hobb = self.make_player("Hobb", room=self.lantern)

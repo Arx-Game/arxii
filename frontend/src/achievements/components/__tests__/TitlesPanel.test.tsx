@@ -59,6 +59,6 @@ describe('TitlesPanel', () => {
   it('says it is reading while loading', () => {
     mockTitles(undefined, true);
     render(<TitlesPanel personaId={1} />);
-    expect(screen.getByText('Reading their titles…')).toBeInTheDocument();
+    expect(screen.getByText('Loading…')).toBeInTheDocument();
   });
 });

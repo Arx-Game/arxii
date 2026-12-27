@@ -57,9 +57,7 @@ export function CurrentEpisodePanel({
       </div>
 
       <div>
-        <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          Beats
-        </h3>
+        <h3 className="section-label mb-2">Beats</h3>
         <BeatList episodeId={episodeId} characterSheetId={characterSheetId} tenureId={tenureId} />
       </div>
     </section>

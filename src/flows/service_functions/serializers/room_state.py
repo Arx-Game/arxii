@@ -279,9 +279,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         payload build on the room-state hot path, never a place that should
         write a RoomProfile row into existence.
         """
-        import logging  # noqa: PLC0415
-
-        from world.scenes.place_models import PlacePresence  # noqa: PLC0415
+        from world.scenes.place_services import counted_seats  # noqa: PLC0415
 
         if not character_ids:
             return {}
@@ -291,24 +289,11 @@ class RoomStatePayloadSerializer(serializers.Serializer):
             return {}
         if profile is None:
             return {}
-        rows = PlacePresence.objects.filter(
-            place__room=profile,
-            persona__character_sheet_id__in=character_ids,
-        ).values_list("persona__character_sheet_id", "place_id")
-        result: dict[int, int] = {}
-        seen: set[int] = set()
-        logger = logging.getLogger(__name__)
-        for character_sheet_id, place_id in rows:
-            if character_sheet_id in seen:
-                logger.warning(
-                    "PlacePresence: character_sheet_id=%s has more than one active "
-                    "place; using the first one found",
-                    character_sheet_id,
-                )
-                continue
-            seen.add(character_sheet_id)
-            result[character_sheet_id] = place_id
-        return result
+        return dict(
+            counted_seats(profile.pk)
+            .filter(persona__character_sheet_id__in=character_ids)
+            .values_list("persona__character_sheet_id", "place_id")
+        )
 
     def _serialize_content_state(  # noqa: PLR0913
         self,
@@ -368,7 +353,15 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         exits: list[SerializedObjectState] = []
         # Whoever is on the way out is still in ``contents`` while the move runs (#5774).
         leaving = self.context.get("leaving")
-        content_states = [state for state in room.contents if state.obj is not leaving]
+        from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+
+        # An absent resident's apartment door is not listed to a stranger (#5819).
+        doors = hidden_door_ids(room.obj, caller.obj)
+        content_states = [
+            state
+            for state in room.contents
+            if state.obj is not leaving and state.obj.pk not in doors
+        ]
         board_target_ids = frozenset(
             state.obj.pk
             for state in content_states
@@ -614,7 +607,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
                     "kind": item.kind,
                     "headline": item.headline,
                     "subject": item.subject,
-                    "category": item.category,
+                    "category": item.label,
                     "occurred_at": item.occurred_at.isoformat(),
                 }
                 for item in hub_feed_for_room(room.obj, limit=10)

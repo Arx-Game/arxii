@@ -138,7 +138,7 @@ const TABLE_TALK_NO_PLACE = 'You are not at a table. Take a seat first.';
 const TABLE_TALK_OTHER_PLACE = 'You are not at that place.';
 /** Said when a companion is chosen in a conversation the room does not hear; the text stays. */
 const COMPANION_NOT_PRIVATE =
-  "The whole room would see your companion's pose. Speak as yourself to send this line.";
+  "The whole room would see your companion's pose. Pick 'as self' to send this line.";
 
 /** No command names yet (before the first `commands` frame): one stable empty list. */
 const NO_COMMAND_NAMES: readonly string[] = [];
@@ -216,17 +216,21 @@ function typedTargetsOf(line: SendableLine): string[] {
 }
 
 /** The modes the whole room does not hear. */
-const PRIVATE_MODES: ReadonlySet<string> = new Set(['whisper', 'tt']);
+const PRIVATE_MODES: ReadonlySet<string> = new Set(['whisper', 'tt', 'page']);
+
+/** Rows the whole room is not reading, where a typed verb may only be a sentence. */
+const VERBS_ARE_SENTENCES: ReadonlySet<string> = new Set([...PRIVATE_MODES, 'channel']);
 
 /**
  * A `/`, `+` or `@command` line is a command whatever the mode, and so is a typed known verb.
- * In a whisper or table talk the verb must say who it is for (`page Bob=...`): "say nothing to
- * her" is a sentence there, and as a command it would be spoken to the room (#5778).
+ * In a whisper, table talk, a page or a channel the verb must say who it is for
+ * (`page Bob=...`): "say nothing to her" is a sentence there, and as a command it would be
+ * spoken to the room (#5778).
  */
 function isExplicitCommand(firstWord: string, line: SendableLine, mode?: string): boolean {
   if (line.kind === 'command') return true;
   if (!KNOWN_COMMANDS.has(firstWord)) return false;
-  if (!mode || !PRIVATE_MODES.has(mode)) return true;
+  if (!mode || !VERBS_ARE_SENTENCES.has(mode)) return true;
   return (firstWord === 'page' || firstWord === 'whisper') && line.spoken.includes('=');
 }
 
@@ -246,8 +250,7 @@ function buildFullCommand(line: SendableLine, composerMode?: ComposerMode): stri
   if (!composerMode) return line.socketText;
 
   const firstWord = line.socketText.split(' ')[0].toLowerCase();
-  const hasExplicitCommand = KNOWN_COMMANDS.has(firstWord);
-  if (hasExplicitCommand) return line.socketText;
+  if (isExplicitCommand(firstWord, line, composerMode.command)) return line.socketText;
 
   if (composerMode.command === 'whisper' && composerMode.targets.length > 0) {
     return `whisper ${composerMode.targets[0]}=${line.spoken}`;
@@ -425,13 +428,16 @@ export function CommandInput({
   onCancelReply,
   ready = true,
 }: CommandInputProps) {
+  // The box grows with what is written. Five empty lines on a phone are lines of the story
+  // the writer is answering, so it starts at two there.
+  const emptyRows = window.matchMedia?.('(max-width: 767px)')?.matches ? 2 : 5;
   // Sent-command recall (ArrowUp). Session-only and deliberately NOT part of
   // the draft: it is a log of what already went out, not composer state.
   const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState<number>(-1);
   // #3294 — pose as this bonded, present companion instead of yourself. Sticky
-  // (not one-shot like isEntrance) until the player clears it back to "Speak
-  // as yourself" — puppeting a companion is usually more than one line.
+  // (not one-shot like isEntrance) until the player clears it back to
+  // "as self" — puppeting a companion is usually more than one line.
   const [asCompanion, setAsCompanion] = useState<CompanionSummary | null>(null);
   // #2183 — optional technique+target attached to the next entrance pose.
   const [entranceTechnique, setEntranceTechnique] = useState<EntranceTechniqueSelection | null>(
@@ -699,7 +705,7 @@ export function CommandInput({
   useUnsavedNavigationGuard(draft.content.trim().length > 0 || draft.status !== 'clean');
   // "Unsent draft from <context>" (demo Screen 4) — the closest available
   // stand-in for a room/place name is the active composer mode's own label
-  // (e.g. "Pose → The Gilded Hart"), falling back to `roomName` for the
+  // (e.g. "Pose in The Gilded Hart"), falling back to `roomName` for the
   // default (no-mode-selected) room-pose state. `draftScope` is deliberately
   // NEVER in this chain — it's an internal cache key (`account:1:Name:room:2`),
   // not display text (#3760 demo-fidelity review: a plain room pose with no
@@ -753,7 +759,7 @@ export function CommandInput({
         acknowledge(clientRequestId);
         settleAnswer(clientRequestId);
       } else if (!result.error) {
-        toast.error('No record of that send — safe to retry.');
+        toast.error('That was not sent.');
       } else {
         toast.error(
           result.error instanceof Error ? result.error.message : 'Failed to check status.'
@@ -1089,8 +1095,10 @@ export function CommandInput({
       toast.error(TABLE_TALK_OTHER_PLACE);
       return;
     }
-    // A companion's pose is a pose to the room, so it never answers a private line (#5778).
-    if (asCompanion && resolvedSpeechMode && PRIVATE_MODES.has(resolvedSpeechMode.command)) {
+    // A companion's pose is a pose to the room: it never speaks a typed command, which goes as
+    // the character's own, and it never answers a private line (#5778).
+    const companion = hasExplicitCommandOverride ? null : asCompanion;
+    if (companion && dispatchMode && PRIVATE_MODES.has(dispatchMode.command)) {
       toast.error(COMPANION_NOT_PRIVATE);
       return;
     }
@@ -1100,10 +1108,11 @@ export function CommandInput({
       // own action), ack-gated like the companion emote below. With no speaker
       // chosen it has nowhere to send: the rail row carries the picker, and the
       // refusal names what to do.
-      if (dispatchMode?.command === 'channel') {
+      // A typed command is not a channel line: `/page Bob=...` goes to Bob alone.
+      if (dispatchMode?.command === 'channel' && !hasExplicitCommandOverride) {
         const channelId = composerMode?.channelId;
         if (channelId === undefined) {
-          toast.error('Choose who you speak as in this channel first.');
+          toast.error('Choose who to speak as.');
           return true;
         }
         submittingRef.current = true;
@@ -1148,11 +1157,11 @@ export function CommandInput({
       // double-posting, and the draft is only cleared on a matching success —
       // a rejected request (e.g. a 409 payload conflict on id reuse) keeps the
       // player's text so a retry doesn't mean retyping the whole emote.
-      if (asCompanion) {
+      if (companion) {
         const clientRequestId = beginSend(liveSpeechMode);
         pendingSpeechRef.current = { clientRequestId, text: trimmed };
         markAnswer(clientRequestId);
-        companionEmote(asCompanion.id, spoken, clientRequestId, replyFields(replyTarget))
+        companionEmote(companion.id, spoken, clientRequestId, replyFields(replyTarget))
           .then(() => {
             // Finding 5 (#3760 final review) — a newer edit made while this
             // request was in flight survives, because `acknowledge` no-ops
@@ -1639,23 +1648,24 @@ export function CommandInput({
     // #3294 \u2014 a companion emote overrides the normal mode ghost text entirely
     // (submission bypasses composerMode while active).
     if (asCompanion) {
-      return `\ud83d\udc3e As ${asCompanion.name}`;
+      return `As ${asCompanion.name}`;
     }
     if (!composerMode) return '';
-    if (composerMode.command === COMMANDS_MODE) return 'A staff command, sent as typed';
+    if (composerMode.command === COMMANDS_MODE) return 'Staff command';
     const mode = composerMode.command.charAt(0).toUpperCase() + composerMode.command.slice(1);
     let text: string;
     if (composerMode.targets.length > 0) {
-      text = `${mode} \u2192 ${composerMode.targets.join(', ')}`;
+      const lead = composerMode.command === 'page' ? 'Page' : `${mode} to`;
+      text = `${lead} ${composerMode.targets.join(', ')}`;
     } else {
       text = composerMode.label || mode;
     }
     if (actionAttachment) {
-      text += ` | \u2694 ${actionAttachment.name}`;
-      if (actionAttachment.target) text += ` \u2192 ${actionAttachment.target}`;
+      text += ` with ${actionAttachment.name}`;
+      if (actionAttachment.target) text += ` on ${actionAttachment.target}`;
     }
     if (isEntrance) {
-      text += ' | \u2728 Entrance';
+      text += ' (entrance)';
     }
     return text;
   }, [asCompanion, composerMode, actionAttachment, isEntrance]);
@@ -1694,11 +1704,11 @@ export function CommandInput({
       {isEntrance && personaId != null && (
         <span
           role="status"
-          title="Your first pose is your entrance; others can acclaim it"
+          title="Your first pose is your entrance. Others can acclaim it."
           data-testid="entrance-state"
           className="flex min-h-8 items-center gap-1 rounded bg-amber-500/20 px-2 text-xs font-medium text-amber-600 dark:text-amber-400"
         >
-          ✨ Entrance
+          Entrance
         </span>
       )}
       {isEntrance && personaId != null && (
@@ -1778,7 +1788,7 @@ export function CommandInput({
           className="flex items-center gap-2 bg-muted/60 px-3 py-1.5 text-xs text-muted-foreground"
           data-testid="storage-unavailable-notice"
         >
-          <span>Draft kept in this tab only — it won&#39;t survive a reload.</span>
+          <span>This draft will be lost on reload.</span>
         </div>
       )}
       {composerBanner === 'stranded' && (
@@ -1787,15 +1797,14 @@ export function CommandInput({
           data-testid="stranded-draft-banner"
         >
           <span className="min-w-0 flex-1">
-            <strong>Unsent draft from {strandedContext}.</strong> This never got a response last
-            time.
+            <strong>Unsent draft from {strandedContext}.</strong>
           </span>
           <span className="flex shrink-0 gap-2">
             <button type="button" className="min-h-8 underline" onClick={discard}>
               Discard
             </button>
             <button type="button" className="min-h-8 underline" onClick={handleSubmit}>
-              Resume &amp; retry
+              Retry
             </button>
           </span>
         </div>
@@ -1814,7 +1823,7 @@ export function CommandInput({
           className="flex items-center gap-2 bg-destructive/10 px-3 py-1.5 text-xs text-destructive"
           data-testid="send-rejected-banner"
         >
-          <span>Not sent — {draft.rejectionReason}</span>
+          <span>Not sent. {draft.rejectionReason}</span>
         </div>
       )}
       {composerBanner === 'unknown' && (
@@ -1822,9 +1831,7 @@ export function CommandInput({
           className="flex flex-wrap items-center gap-2 bg-muted/60 px-3 py-1.5 text-xs text-muted-foreground"
           data-testid="send-unknown-banner"
         >
-          <span className="min-w-0 flex-1">
-            Connection dropped before we heard back. We don&#39;t know if this sent.
-          </span>
+          <span className="min-w-0 flex-1">Connection lost. This may not have sent.</span>
           <span className="flex shrink-0 gap-2">
             <button
               type="button"
@@ -1895,7 +1902,6 @@ export function CommandInput({
           aria-live="polite"
         >
           <strong className="text-destructive">{heldNote.reason}</strong>
-          <span className="text-muted-foreground">{heldNote.hint}</span>
         </div>
       )}
       <RichTextInput
@@ -1903,7 +1909,7 @@ export function CommandInput({
         onChange={handleChange}
         onSubmit={handleSubmit}
         onKeyDown={handleKeyDown}
-        rows={5}
+        rows={emptyRows}
         submitOnEnter={submitOnEnter}
         formatting={!isCommandsMode}
         textareaClassName={isCommandsMode ? 'font-mono text-sm' : undefined}

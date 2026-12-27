@@ -22,6 +22,7 @@ from actions.models import ActionEnhancement, RemoveConditionOnCheckConfig
 from actions.registry import get_action
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ConditionInstanceFactory
 from world.conditions.services import has_condition
 from world.magic.factories import (
@@ -113,13 +114,6 @@ class RestoreSenseActionEffectTest(TestCase):
         ConditionInstanceFactory(target=target, condition=self.berserk)
         return target
 
-    def _rolled(self, success_level: int) -> MagicMock:
-        """A roll's result. Berserk owns no struggle band, so the outcome row is never read."""
-        rolled = MagicMock()
-        rolled.success_level = success_level
-        rolled.outcome = None
-        return rolled
-
     def test_successful_check_removes_berserk_from_target(self) -> None:
         """Berserk target + successful check: the whole condition is removed."""
         target = self._berserk_target()
@@ -127,7 +121,7 @@ class RestoreSenseActionEffectTest(TestCase):
 
         with (
             patch("actions.effects.conditions.resolve_target_difficulty", return_value=15),
-            patch("actions.effects.conditions.perform_check", return_value=self._rolled(1)),
+            patch("actions.effects.conditions.perform_check", return_value=make_check_result(1)),
         ):
             enh = ActionEnhancement.objects.filter(base_action_key="restore_sense").first()
             self.assertIsNotNone(enh)
@@ -142,7 +136,7 @@ class RestoreSenseActionEffectTest(TestCase):
 
         with (
             patch("actions.effects.conditions.resolve_target_difficulty", return_value=15),
-            patch("actions.effects.conditions.perform_check", return_value=self._rolled(-1)),
+            patch("actions.effects.conditions.perform_check", return_value=make_check_result(-1)),
         ):
             enh = ActionEnhancement.objects.filter(base_action_key="restore_sense").first()
             self.assertIsNotNone(enh)

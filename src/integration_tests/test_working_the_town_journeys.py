@@ -8,6 +8,7 @@ told and what the rows hold.
 
 from __future__ import annotations
 
+from typing import Any
 from unittest.mock import patch
 
 from django.test import override_settings, tag
@@ -18,12 +19,14 @@ from integration_tests.harness import JourneyCase
 from world.assets.factories import NPCAssetFactory
 from world.assets.models import NPCAsset
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
+from world.clues.constants import ClueResolution
 from world.consent.constants import ANTAGONISM_CATEGORY_KEY, ConsentMode
 from world.consent.models import SocialConsentCategory, SocialConsentPreference
 from world.consent.services import set_social_consent_category_rule
 from world.currency.services import get_or_create_purse, transfer
-from world.items.crafting.constants import CraftingRecipeKind
+from world.items.crafting.constants import BASE_MAX_QUALITY_RUNG, CraftingRecipeKind
+from world.items.crafting.models import CraftingSkillCap
 from world.items.factories import (
     CraftingRecipeFactory,
     GemDetailsFactory,
@@ -32,14 +35,15 @@ from world.items.factories import (
     ItemFacetFactory,
     ItemInstanceFactory,
     ItemTemplateFactory,
+    QualityTierFactory,
     StyleFactory,
     install_full_lab_station,
     wire_enchanting_crafting,
 )
 from world.items.gems.constants import GemAxis
-from world.items.models import ItemFacet, ItemInstance, ItemStyle
+from world.items.models import ItemFacet, ItemInstance, ItemStyle, QualityTier
 from world.locations.factories import LocationOwnershipFactory
-from world.magic.factories import FacetFactory
+from world.magic.factories import FacetFactory, ThreadFactory
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.missions.models import MissionInstance
 from world.npc_services.constants import OfferKind, SummonsStatus
@@ -51,15 +55,19 @@ from world.npc_services.factories import (
 )
 from world.npc_services.models import NPCStanding, OfferSummons
 from world.npc_services.summons import create_summons
-from world.scenes.factories import PersonaFactory, PlaceFactory
+from world.scenes.factories import PersonaFactory, PlaceFactory, SceneFactory
 from world.scenes.models import Interaction, PersonaDiscovery
+from world.secrets.constants import SecretProvenance
 from world.secrets.factories import SecretFactory
+from world.secrets.models import SecretKnowledge
+from world.secrets.services import author_secret
 from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.consent import seed_social_consent_categories
 from world.seeds.investigation_checks import ensure_perception_check
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.tasking.constants import TaskStatus
 from world.tasking.factories import TaskTemplateFactory
+from world.tasking.listener_services import listener_sweep
 from world.tasking.models import ListenerHarvest, ListenerPost, OrgTask
 from world.tavern_games.constants import GameSessionState
 from world.tavern_games.models import GameSession
@@ -134,8 +142,8 @@ class HiringAnNPC(JourneyCase):
             self.telnet(self.ysmay, "hire Old Marta"),
         )
         told = strip_ansi(self.telnet(self.ysmay, "hire"))
-        self.assertIn("Speaking with Barkeep", told)
-        self.assertIn("rapport 0", told)
+        self.assertIn("You are speaking with Barkeep", told)
+        self.assertIn("Rapport is 0.", told)
         self.assertIn("Carry a letter", told)
         self.assertIn("'soon' not found.", self.telnet(self.ysmay, "hire offer soon"))
         self.assertIn("'99999' not found.", self.telnet(self.ysmay, "hire offer 99999"))
@@ -210,7 +218,7 @@ class HiringAnNPC(JourneyCase):
         )
         told = self.telnet(self.ysmay, f"hire accept {summons.pk}")
         run = MissionInstance.objects.get(source_offer=self.letter)
-        self.assertIn(f"Mission accepted (instance #{run.pk}).", told)
+        self.assertIn(f"You accept the mission (run #{run.pk}).", told)
         self.assertEqual(run.accepted_as_persona, self.ysmay.sheet_data.primary_persona)
         self.assertEqual(OfferSummons.objects.get(pk=summons.pk).status, SummonsStatus.ACCEPTED)
         self.assertIn(
@@ -460,6 +468,37 @@ class CraftingAtTheBench(JourneyCase):
         self.botch = CheckOutcomeFactory(name="Botch", success_level=-2)
         self.watch(self.ysmay)
 
+    @tag("regression")
+    def test_the_quote_names_the_limit_a_woven_thread_lifts(self) -> None:
+        """Regression for a quote that promised a quality the craft could not reach: her skill
+        allows Divine, and without a thread woven into it the work stops below that."""
+        masterwork = QualityTier.objects.get(name="Masterwork")
+        masterwork.numeric_max = 199
+        masterwork.save(update_fields=["numeric_max"])
+        divine = QualityTierFactory(
+            name="Divine", numeric_min=200, numeric_max=9999, sort_order=BASE_MAX_QUALITY_RUNG + 1
+        )
+        cap = CraftingSkillCap.objects.get(
+            recipe__kind=CraftingRecipeKind.FACET_ATTACH, min_skill_value=40
+        )
+        cap.max_quality_tier = divine
+        cap.save(update_fields=["max_quality_tier"])
+
+        def quoted() -> tuple[str, str]:
+            told = self.telnet(self.ysmay, f"craft quote facet=Glow item=#{self.sword.pk}")
+            page = self.api_as(self.ysmay).get(
+                "/api/items/item-facets/quote/",
+                {"item_instance": self.sword.pk, "facet": self.glow.pk},
+            )
+            self.assertEqual(page.status_code, 200, page.content)
+            return told.partition("The best quality you can reach is ")[2], page.json()[
+                "max_quality_tier"
+            ]["name"]
+
+        self.assertEqual(quoted(), ("Masterwork.", "Masterwork"))
+        ThreadFactory(owner=self.sheet, target_trait=Trait.objects.get(name="Enchanting"))
+        self.assertEqual(quoted(), ("Divine.", "Divine"))
+
     def test_a_facet_is_worked_in_and_out(self) -> None:
         sword = f"#{self.sword.pk}"
         self.assertIn("craft facet <facet> on <item>", self.telnet(self.ysmay, "craft"))
@@ -477,13 +516,13 @@ class CraftingAtTheBench(JourneyCase):
         # A name that finds nothing is the one shared line, never Evennia's as well.
         self.assertNotTold(self.ysmay, "Could not find")
         self.assertIn(
-            "Affordable: True. Max quality tier: Fine.",
+            "This costs nothing. The best quality you can reach is Fine.",
             self.telnet(self.ysmay, f"craft quote facet=Glow item={sword}"),
         )
 
         with force_check_outcome(self.botch):
             self.assertIn(
-                "The work fails; Glow does not take.",
+                "The work fails and Glow does not take.",
                 self.telnet(self.ysmay, f"craft facet Glow on {sword}"),
             )
         self.assertFalse(ItemFacet.objects.filter(item_instance=self.sword).exists())
@@ -540,7 +579,7 @@ class CraftingAtTheBench(JourneyCase):
             self.telnet(self.ysmay, f"craft style Sharp on {sword}"),
         )
         self.assertIn(
-            "Affordable: True. Max quality tier: Fine.",
+            "This costs nothing. The best quality you can reach is Fine.",
             self.telnet(self.ysmay, f"craft quote style=Sharp item={sword}"),
         )
 
@@ -594,7 +633,7 @@ class CraftingAtTheBench(JourneyCase):
         GemInstanceDetailsFactory(item_instance=stone, cut_grade=rough)
         with force_check_outcome(self.ok):
             told = self.telnet(self.ysmay, "craft cut garnet")
-        self.assertIn("The cut improves to Brilliant, now worth", told)
+        self.assertIn("The cut improves to Brilliant. The stone is now worth", told)
         self.assertEqual(stone.gem_or_none.cut_grade.label, "Brilliant")
         with force_check_outcome(self.botch):
             self.assertIn(
@@ -705,6 +744,8 @@ class RunningASpyNetwork(JourneyCase):
             told,
         )
         self.assertEqual(OrgTask.objects.get(pk=errand.pk).status, TaskStatus.ASSIGNED)
+        # She runs it herself, so no deadline hangs over it.
+        self.assertIsNone(OrgTask.objects.get(pk=errand.pk).deadline)
 
     def test_a_listener_is_posted_worked_against_and_ushered_out(self) -> None:
         self.assertIn("'Nobody' not found.", self.telnet(self.ysmay, "network post Nobody"))
@@ -713,6 +754,14 @@ class RunningASpyNetwork(JourneyCase):
         self.assertIn(f"Wren settles in here, ears open (post #{post.pk}).", told)
         self.assertIn(
             "That listener post cannot be created.", self.telnet(self.ysmay, "network post Wren")
+        )
+        # The room holds one listener, whoever sent the next one.
+        NPCAssetFactory(
+            promoter_persona=self.hobb.sheet_data.primary_persona,
+            asset_persona=PersonaFactory(name="Finch"),
+        )
+        self.assertIn(
+            "That listener post cannot be created.", self.telnet(self.hobb, "network post Finch")
         )
         self.assertIn(
             f"post #{post.pk}: Wren listening (buzz 0/100)",
@@ -762,7 +811,7 @@ class RunningASpyNetwork(JourneyCase):
             self.assertIn("They resist your charms.", self.telnet(self.hobb, "network flip"))
         with force_check_outcome(self.win):
             self.assertIn(
-                "Their loyalties quietly change hands. They are yours now.",
+                "They secretly work for you now.",
                 self.telnet(self.hobb, "network flip"),
             )
         self.assertEqual(
@@ -794,7 +843,7 @@ class RunningASpyNetwork(JourneyCase):
             ConsentMode.EVERYONE,
         )
         self.assertIn(
-            "The lie is seeded. Their next collection will carry it.",
+            "You plant the lie. The next report they collect will include it.",
             self.telnet(self.hobb, lie),
         )
         self.assertIsNotNone(ListenerPost.objects.get().pending_plant)
@@ -813,6 +862,112 @@ class RunningASpyNetwork(JourneyCase):
             "No one here seems to be listening.", self.telnet(self.hobb, "network suppress")
         )
         self.assertIn("Your networks report nothing.", self.telnet(self.ysmay, "network"))
+        # With Wren gone there is room for another.
+        self.assertIn("Finch settles in here", self.telnet(self.hobb, "network post Finch"))
+
+    def seat_wren(self, *, threshold: int = 100, **fields: Any) -> ListenerPost:
+        self.telnet(self.ysmay, "network post Wren")
+        post = ListenerPost.objects.get()
+        post.threshold = threshold
+        for field, value in fields.items():
+            setattr(post, field, value)
+        post.save()
+        return post
+
+    @staticmethod
+    def a_week_passes(post: ListenerPost) -> int:
+        """The weekly sweep runs; returns the post's meter."""
+        listener_sweep()
+        post.refresh_from_db()
+        return post.buzz
+
+    def knows(self, secret: Any) -> bool:
+        return SecretKnowledge.objects.filter(
+            roster_entry=self.ysmay.sheet_data.roster_entry, secret=secret
+        ).exists()
+
+    def test_a_listener_hears_what_happened_there_and_tells_her_in_person(self) -> None:
+        """The meter fills from what happened in the room since the last sweep: a little for a
+        quiet week (5), more for a scene held there (10) and more for a secret made there (25).
+        A full meter spends its threshold on what was caught."""
+        post = self.seat_wren(threshold=30)
+        self.assertEqual(self.a_week_passes(post), 5)
+        self.assertIn(
+            "There is nothing to collect here.", self.telnet(self.ysmay, "network collect")
+        )
+
+        scene = SceneFactory(location=self.profile)
+        secret = author_secret(
+            subject_sheet=self.hobb.sheet_data,
+            provenance=SecretProvenance.GM_AUTHORED,
+            level=2,
+            content="<what was said at the docks>",
+            scene=scene,
+        )
+        self.assertEqual(self.a_week_passes(post), 5 + 5 + 10 + 25 - 30)
+        self.assertEqual(post.harvests.get().secret, secret)
+        # What he has heard once he does not hear again.
+        self.assertEqual(self.a_week_passes(post), 15 + 5)
+
+        # She has to go to him: from anywhere else there is nothing to collect.
+        self.ysmay.move_to(self.make_room("Far Away"), quiet=True)
+        page = self.api(self.account_of(self.ysmay))
+        refused = page.post(f"/api/tasking/posts/{post.pk}/collect/")
+        self.assertEqual(refused.status_code, 400, refused.data)
+        self.assertEqual(
+            refused.data["detail"], "You must go to your agent to collect what they hold."
+        )
+        self.assertFalse(self.knows(secret))
+        self.assertIsNone(post.harvests.get().collected_at)
+        self.ysmay.move_to(self.docks, quiet=True)
+        self.assertIn("Your agent leans close", self.telnet(self.ysmay, "network collect"))
+        self.assertTrue(self.knows(secret))
+        self.assertFalse(post.harvests.filter(collected_at__isnull=True).exists())
+
+    def test_a_listener_who_is_clumsy_or_scared_hears_nothing(self) -> None:
+        post = self.seat_wren(check_type=self.watch_template)
+        with force_every_check_outcome(self.lose):
+            self.assertEqual(self.a_week_passes(post), 0)  # clumsy
+        self.telnet(self.ysmay, "consent category espionage=everyone")
+        with force_every_check_outcome(self.win):
+            self.telnet(self.hobb, "network suppress")
+            # What happens there while he is frightened is lost, not heard late.
+            SceneFactory(location=self.profile)
+            self.assertEqual(self.a_week_passes(post), 0)  # scared
+            post.suppressed_until = None  # the fright has worn off
+            post.save(update_fields=["suppressed_until"])
+            self.assertEqual(self.a_week_passes(post), 5)
+
+    def test_a_turned_listener_brings_her_the_lie_and_never_the_truth(self) -> None:
+        """She cannot tell a planted lie from a real catch: she learns it whatever kind of
+        clue it is, on the visit, as she would the truth."""
+        post = self.seat_wren(threshold=1)
+        truth = author_secret(
+            subject_sheet=self.hobb.sheet_data,
+            provenance=SecretProvenance.GM_AUTHORED,
+            level=2,
+            content="<the truth>",
+            scene=SceneFactory(location=self.profile),
+        )
+        self.telnet(self.ysmay, "consent category espionage=everyone")
+        # A lie about a player needs that player's All Antagonism setting (#5034).
+        self.telnet(self.maud, f"consent category {ANTAGONISM_CATEGORY_KEY}=everyone")
+        with force_every_check_outcome(self.win):
+            self.telnet(self.hobb, "network flip")
+        for mode in (ClueResolution.AUTOMATIC, ClueResolution.RESEARCH):
+            with self.subTest(mode):
+                self.telnet(
+                    self.hobb, f"network plant {post.pk} about Maud = She sold the key ({mode})"
+                )
+                post.refresh_from_db()
+                lie = post.pending_plant
+                self.assertEqual(lie.target_secret.provenance, SecretProvenance.ACCUSATION)
+                lie.resolution_mode = mode
+                lie.save(update_fields=["resolution_mode"])
+                self.a_week_passes(post)
+                self.telnet(self.ysmay, "network collect")
+                self.assertTrue(self.knows(lie.target_secret))
+        self.assertFalse(self.knows(truth))
 
 
 CANT_PLACE = "You can't place who is underneath."

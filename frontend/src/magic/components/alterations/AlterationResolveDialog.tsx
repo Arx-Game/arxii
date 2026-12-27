@@ -32,7 +32,7 @@ export interface AlterationResolveDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-const RESOLVED_TOAST = 'The mark settles into your flesh. It is part of you now.';
+const RESOLVED_TOAST = 'Mage Scar saved.';
 
 /** Field keys that have dedicated per-field rendering in the form. */
 const FORM_FIELD_KEYS = new Set([
@@ -102,13 +102,12 @@ export function AlterationResolveDialog({
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            Resolve your {pending.is_cosmetic ? 'cosmetic ' : ''}
+            Resolve the {pending.is_cosmetic ? 'cosmetic ' : ''}
             {pending.tier_display} Mage Scar
           </DialogTitle>
           <DialogDescription>
             {pending.character_name} was marked by {pending.origin_affinity_name} magic (
-            {pending.origin_resonance_name}). This choice is permanent: take a known alteration from
-            the library, or describe your own.
+            {pending.origin_resonance_name}). This choice is permanent.
           </DialogDescription>
         </DialogHeader>
 
@@ -127,10 +126,10 @@ export function AlterationResolveDialog({
         <Tabs defaultValue="library">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="library">Choose from the Library</TabsTrigger>
-            <TabsTrigger value="author">Author your own</TabsTrigger>
+            <TabsTrigger value="author">Write a new one</TabsTrigger>
           </TabsList>
 
-          {/* forceMount keeps both panels in the DOM so prose typed in "Author your own"
+          {/* forceMount keeps both panels in the DOM so prose typed in "Write a new one"
               survives a tab switch. The inactive panel is visually hidden via CSS. */}
           <TabsContent
             value="library"
@@ -139,10 +138,7 @@ export function AlterationResolveDialog({
           >
             {libraryLoading && <p className="text-sm text-muted-foreground">Searching…</p>}
             {!libraryLoading && (library ?? []).length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                No library entries match this scar&apos;s tier and origin; author your own in the
-                other tab.
-              </p>
+              <p className="text-sm text-muted-foreground">No matching library entries.</p>
             )}
             {(library ?? []).map((entry) => (
               <LibraryEntryCard

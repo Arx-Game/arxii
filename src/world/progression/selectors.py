@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from django.db.models import Q, Sum
+from django.db.models import F, Q, Sum
 from evennia.objects.models import ObjectDB
 
 from world.classes.models import Path
@@ -88,8 +88,9 @@ class CharacterXPLedger:
     The reviewer's two questions, side by side. ``spent`` is the number the
     death-kudos cap is sized on (ADR-0131) and that character-loss
     reimbursement will read; it can exceed ``earned``, because XP earned on one
-    character is routinely spent on another. ``locked`` is the separate CG
-    conversion pool, reported apart so it is never mistaken for play earnings.
+    character is routinely spent on another. ``locked`` is what is still unspent
+    of the separate CG conversion pool, reported apart so it is never mistaken for
+    play earnings.
     """
 
     earned: int
@@ -107,7 +108,7 @@ def character_xp_ledger(sheet: CharacterSheet) -> CharacterXPLedger:
     rows = CharacterXP.objects.filter(character_id=sheet.pk).aggregate(
         earned=Sum("total_earned", filter=Q(transferable=True)),
         spent=Sum("total_spent"),
-        locked=Sum("total_earned", filter=Q(transferable=False)),
+        locked=Sum(F("total_earned") - F("total_spent"), filter=Q(transferable=False)),
     )
     return CharacterXPLedger(
         earned=rows["earned"] or 0,

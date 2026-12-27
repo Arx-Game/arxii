@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import type { PlayerAction } from '@/scenes/actionTypes';
 import { StrikeControl, type StrikeWeaponOption } from './StrikeControl';
+import { makeActionRef, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 const rapier: StrikeWeaponOption = {
   item_instance_id: 11,
@@ -38,24 +39,17 @@ const bareHands: StrikeWeaponOption = {
 };
 
 function enchantment(overrides: Partial<PlayerAction> = {}): PlayerAction {
-  return {
+  return makePlayerAction({
     backend: 'combat',
     display_name: 'Wreathe the blade',
-    description: '',
-    difficulty: null,
-    prerequisite_met: true,
-    prerequisite_reasons: [],
     check_type: { id: 1, name: 'Magic' },
-    action_template: null,
-    ref: { backend: 'combat', technique_id: 40 },
-    target_spec: null,
-    enhancements: [],
+    ref: makeActionRef({ backend: 'combat', technique_id: 40 }),
     soulfray_warning: null,
     cast_preview: { intensity: 5, control: 5, effective_anima_cost: 4 },
     enchants_strike: true,
     enchant_damage_types: ['fire'],
     ...overrides,
-  } as PlayerAction;
+  });
 }
 
 describe('StrikeControl', () => {
@@ -71,10 +65,10 @@ describe('StrikeControl', () => {
   it('names each weapon with its gear kind in sentence case and its strike skill', () => {
     render(<StrikeControl {...baseProps} onStrike={vi.fn()} />);
     expect(screen.getByTestId('strike-weapon-11')).toHaveTextContent(
-      'Rapierone-handed melee · Melee Combat'
+      'Rapierone-handed melee (Melee Combat)'
     );
     expect(screen.getByTestId('strike-weapon-bare')).toHaveTextContent(
-      'bare handsunarmed · Unarmed Combat'
+      'bare handsunarmed (Unarmed Combat)'
     );
     expect(screen.getByTestId('strike-weapon-11')).toHaveAttribute('aria-checked', 'true');
   });
@@ -113,7 +107,7 @@ describe('StrikeControl', () => {
       />
     );
     expect(screen.getByTestId('strike-weapon-12-thrown')).toHaveTextContent(
-      'Parrying dagger, thrownThrown Combat · 75% damage'
+      'Parrying dagger, thrownThrown Combat (75% damage)'
     );
 
     await user.click(screen.getByTestId('strike-weapon-12-thrown'));
@@ -132,7 +126,7 @@ describe('StrikeControl', () => {
     render(<StrikeControl {...baseProps} enchantments={[enchantment()]} onStrike={onStrike} />);
     expect(screen.getByTestId('strike-enchant-none')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByTestId('strike-enchant-40')).toHaveTextContent(
-      'Wreathe the bladefire · 4 anima'
+      'Wreathe the bladefire (4 anima)'
     );
 
     await user.click(screen.getByTestId('strike-enchant-40'));
@@ -175,12 +169,12 @@ describe('StrikeControl', () => {
     render(
       <StrikeControl
         {...baseProps}
-        targetSummary="Bandit archer · 2 positions away"
+        targetSummary="Bandit archer (2 positions away)"
         onStrike={vi.fn()}
       />
     );
     expect(screen.getByTestId('strike-target')).toHaveTextContent(
-      'Target: Bandit archer · 2 positions away'
+      'Target: Bandit archer (2 positions away)'
     );
   });
 

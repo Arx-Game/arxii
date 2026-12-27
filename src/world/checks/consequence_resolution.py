@@ -354,14 +354,15 @@ def resolve_pool_consequences(pool: ConsequencePool) -> list[Consequence]:
     Public alias for beat resolution wiring and other callers that need to
     inspect the pool's full consequence list without firing effects.
     """
-    own_entries = list(pool.entries.select_related("consequence"))
+    # Ordered: without it Postgres may answer in any order, and the rows fire in this one.
+    own_entries = list(pool.entries.select_related("consequence").order_by("pk"))
     if pool.parent_id is None:
         return [e.consequence for e in own_entries if not e.is_excluded]
 
     excluded_ids = {e.consequence_id for e in own_entries if e.is_excluded}
     parent_consequences = [
         e.consequence
-        for e in pool.parent.entries.select_related("consequence")
+        for e in pool.parent.entries.select_related("consequence").order_by("pk")
         if e.consequence_id not in excluded_ids
     ]
     own_included = [e.consequence for e in own_entries if not e.is_excluded]

@@ -44,6 +44,7 @@ from world.battles.services import (
     places_overlap,
 )
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ensure_drowning_damage_type
 from world.conditions.models import CapabilityType
 from world.magic.constants import SanctumSlotKind, TargetKind, VitalBonusTarget
@@ -65,13 +66,6 @@ from world.ships.factories import ShipTypeFactory
 from world.ships.models import ShipConstructionDetails, ShipDetails, ShipUpgradeDetails
 from world.ships.tests._sanctum_catalog import author_stat_row
 from world.vitals.factories import CharacterVitalsFactory
-
-
-def _mock_check(success_level: int) -> MagicMock:
-    """Mirrors test_vehicle_journey.py's helper exactly."""
-    result = MagicMock()
-    result.success_level = success_level
-    return result
 
 
 def _ship_cmd(character, args: str) -> CmdShip:
@@ -247,7 +241,7 @@ class ShipJourneyE2ETests(TestCase):
                 reposition_dx=Decimal(-50),
                 reposition_dy=Decimal(0),
             )
-            with patch("world.battles.resolution.perform_check", return_value=_mock_check(2)):
+            with patch("world.battles.resolution.perform_check", return_value=make_check_result(2)):
                 resolve_battle_round(battle_round=battle_round)
             covenant_vehicle.place.refresh_from_db()
 
@@ -261,7 +255,7 @@ class ShipJourneyE2ETests(TestCase):
                 technique=technique,
                 target_fortification=enemy_hull,
             )
-            with patch("world.battles.resolution.perform_check", return_value=_mock_check(2)):
+            with patch("world.battles.resolution.perform_check", return_value=make_check_result(2)):
                 resolve_battle_round(battle_round=battle_round)
             enemy_hull.refresh_from_db()
 

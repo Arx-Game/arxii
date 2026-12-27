@@ -82,8 +82,7 @@ test.describe('@ and + mark a command, and a person present wins (#4346)', () =>
     const editor = page.getByRole('textbox');
     const held = page.getByTestId('line-held');
     await typeLine(page, '@desc here = A cold room');
-    await expect(held).toContainText('Nobody called desc is here, and you have no desc command.');
-    await expect(held).toContainText('Your draft is kept.');
+    await expect(held).toContainText('No one called desc is here. There is no desc command.');
     await expect(editor).toHaveValue('@desc here = A cold room');
     await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(sentText(connection)).not.toContain('@desc here = A cold room');
@@ -93,7 +92,7 @@ test.describe('@ and + mark a command, and a person present wins (#4346)', () =>
 
     // Someone who is not here is held the same way.
     await editor.fill('@Nyx,@Gone wave.');
-    await expect(held).toContainText('Nobody called Gone is here.');
+    await expect(held).toContainText('No one called Gone is here.');
     await page.screenshot({ path: '../docs/reviews/4346/held-target-1280.png', fullPage: true });
 
     // Once the frame names `desc` (a staff character), the same line is the command.
@@ -163,7 +162,7 @@ test.describe('@ and + mark a command, and a person present wins (#4346)', () =>
     // parser dropped "desc" and posed "limbo = A cold room". Now it is held.
     await page.setViewportSize({ width: 390, height: 844 });
     await typeLine(page, '@desc limbo = A cold room');
-    await expect(page.getByTestId('line-held')).toContainText('Nobody called desc is here');
+    await expect(page.getByTestId('line-held')).toContainText('No one called desc is here');
     expect(sentText(connection).some((line) => line.includes('limbo = A cold room'))).toBe(false);
     await page.waitForTimeout(300);
     await page.screenshot({ path: '../docs/reviews/4346/held-command-390.png', fullPage: true });

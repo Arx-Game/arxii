@@ -11,6 +11,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { LabelParts } from '@/components/LabelParts';
 import { Skeleton } from '@/components/ui/skeleton';
 import { urls } from '@/utils/urls';
 import { CharacterAvatarLink, CharacterLink } from '@/components/character';
@@ -78,7 +79,7 @@ function Board({ title, rows }: { title: string; rows: RankingRow[] | undefined 
           ))}
         </ol>
       ) : (
-        <p className="realm-empty">No names are spoken here yet.</p>
+        <p className="realm-empty">No names yet.</p>
       )}
     </div>
   );
@@ -164,7 +165,6 @@ export function RealmPage() {
           <div className="realm-crest" aria-hidden="true" />
         )}
         <div>
-          <span className="realm-eyebrow">Realm</span>
           <h1>{realm.name}</h1>
           {realm.formal_name && <p className="realm-formal">{realm.formal_name}</p>}
           <p className="realm-threshold">“{realm.threshold_line}”</p>
@@ -192,7 +192,7 @@ export function RealmPage() {
             <b>Begin here.</b>{' '}
             {realm.starting_area ? (
               <>
-                {realm.starting_area.name} is the way into {realm.name}.{' '}
+                New {realm.name} characters start in {realm.starting_area.name}.{' '}
                 <Link to="/#beginnings">See its Beginnings</Link> or{' '}
                 <Link to="/characters/create">start a character</Link>.
               </>
@@ -207,9 +207,7 @@ export function RealmPage() {
       </section>
 
       <section id="societies" className="realm-section">
-        <h2>
-          Societies <small>how the realm sees the world, and how it answers deeds</small>
-        </h2>
+        <h2>Societies</h2>
         {realm.societies.length > 0 ? (
           <div className="realm-cards">
             {realm.societies.map((society) => (
@@ -228,9 +226,7 @@ export function RealmPage() {
       </section>
 
       <section id="houses" className="realm-section">
-        <h2>
-          Houses and organizations <small>grouped by kind</small>
-        </h2>
+        <h2>Houses and organizations</h2>
         {grouped.length > 0 ? (
           grouped.map(([kind, rows]) => (
             <ul key={kind} className="realm-orgs" aria-label={kind}>
@@ -247,9 +243,10 @@ export function RealmPage() {
                     {(org.words || org.sigil_description) && (
                       <>
                         <br />
-                        {org.words && <span className="realm-words">“{org.words}”</span>}
-                        {org.words && org.sigil_description && ' · '}
-                        {org.sigil_description && <span>{org.sigil_description}</span>}
+                        <LabelParts>
+                          {org.words && <span className="realm-words">“{org.words}”</span>}
+                          {org.sigil_description}
+                        </LabelParts>
                       </>
                     )}
                   </div>
@@ -264,9 +261,7 @@ export function RealmPage() {
       </section>
 
       <section id="names" className="realm-section">
-        <h2>
-          Names spoken here <small>the realm's herald; names and the phrase the world speaks</small>
-        </h2>
+        <h2>Names spoken here</h2>
         <div className="realm-boards">
           <Board title="By renown" rows={boards?.renown} />
           <Board title="By legend" rows={boards?.legend} />
@@ -274,9 +269,7 @@ export function RealmPage() {
       </section>
 
       <section id="characters" className="realm-section">
-        <h2>
-          Characters <small>of {realm.name}, on the roster</small>
-        </h2>
+        <h2>Characters</h2>
         {entries.length > 0 ? (
           <>
             <div className="realm-roster">

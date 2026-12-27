@@ -207,6 +207,7 @@ def derive_character_status(character_sheet: CharacterSheet | None) -> str:
         and ConditionInstance.objects.filter(
             target=character_sheet.character,
             condition_id=bleed_out_id,
+            resolved_at__isnull=True,
         ).exists()
     )
     if dying:
@@ -257,6 +258,15 @@ def _reaches_wound(damage: int, max_health: int) -> bool:
     return max_health > 0 and damage / max_health >= PERMANENT_WOUND_THRESHOLD
 
 
+def _percentage_points(share: float) -> int:
+    """The whole percentage points in ``share``, 0.57 being 57.
+
+    A share is a float, so 0.57 less 0.5 comes out a hair under 0.07. Dropping the fraction of
+    that alone would lose the last point (#5676); the rounding first puts it back.
+    """
+    return int(round(share * 100, 6))
+
+
 def calculate_knockout_difficulty(*, selected: bool = False, health_pct: float, level: int) -> int:
     """Scale knockout check difficulty by how far below 20% health.
 
@@ -270,7 +280,7 @@ def calculate_knockout_difficulty(*, selected: bool = False, health_pct: float, 
         return 0
     cfg = get_vitals_consequence_config()
     anchor = level + cfg.knockout_base_difficulty_level
-    pct_below = int((KNOCKOUT_HEALTH_THRESHOLD - health_pct) * 100)
+    pct_below = _percentage_points(KNOCKOUT_HEALTH_THRESHOLD - health_pct)
     return difficulty_points(anchor) + difficulty_step_points(
         pct_below * cfg.knockout_scaling_per_percent_tenths, anchor
     )
@@ -298,7 +308,7 @@ def death_difficulty_points(level: int, *, health_pct: float | None = None) -> i
     cfg = get_vitals_consequence_config()
     points = difficulty_points(level)
     if health_pct is not None and health_pct <= DEATH_HEALTH_THRESHOLD:
-        pct_below = int(abs(health_pct) * 100)
+        pct_below = _percentage_points(abs(health_pct))
         points += difficulty_step_points(pct_below * cfg.death_scaling_per_percent_tenths, level)
     return points
 
@@ -410,7 +420,7 @@ def calculate_wound_difficulty(
     damage_pct = damage / max_health
     cfg = get_vitals_consequence_config()
     anchor = level + cfg.wound_base_difficulty_level
-    pct_over = int((damage_pct - PERMANENT_WOUND_THRESHOLD) * 100)
+    pct_over = _percentage_points(damage_pct - PERMANENT_WOUND_THRESHOLD)
     return difficulty_points(anchor) + difficulty_step_points(
         pct_over * cfg.wound_scaling_per_percent_tenths, anchor
     )
@@ -2022,7 +2032,7 @@ def calculate_wake_difficulty(*, health_pct: float, rounds_elapsed: int, level: 
     config's number of levels above ``level``, the scene's level (#5405).
     """
     config = get_vitals_consequence_config()
-    missing_pct = int((1.0 - max(0.0, min(1.0, health_pct))) * 100)
+    missing_pct = _percentage_points(1.0 - max(0.0, min(1.0, health_pct)))
     anchor = level + config.wake_base_difficulty_level
     difficulty = (
         difficulty_points(anchor)
@@ -2187,7 +2197,7 @@ def _wake_roll_blocked(
         return None
     last = instance.last_resist_attempt_at
     if last is not None and (now - last).total_seconds() < FREEFORM_RESIST_COOLDOWN_SECONDS:
-        return "You are still sunk too deep to try again."
+        return "It is too soon to try to wake again."
     instance.last_resist_attempt_at = now
     instance.save(update_fields=["last_resist_attempt_at"])
     return None
@@ -2290,7 +2300,7 @@ def attempt_wake(
         return WakeResult(
             attempted=False,
             woke=False,
-            message="You are dying; your body cannot find its way back yet.",
+            message="You are dying. You cannot wake yet.",
         )
     now = timezone.now()
     character = character_sheet.character
@@ -2317,15 +2327,11 @@ def attempt_wake(
     # perform_check when the Endurance CheckType isn't authored.
     check_type = _ensure_endurance_check_type()
     if check_type is None:
-        return WakeResult(
-            attempted=False, woke=False, message="You strain, but nothing answers the effort."
-        )
+        return WakeResult(attempted=False, woke=False, message="You try to wake. Nothing happens.")
     result = perform_check_with_modifiers(character, check_type, target_difficulty=difficulty)
     if int(result.success_level) >= 0:
         return _wake_up(instance, character_sheet, destination_room)
-    return WakeResult(
-        attempted=True, woke=False, message="Consciousness slips away from your grasp."
-    )
+    return WakeResult(attempted=True, woke=False, message="You try to wake and fail.")
 
 
 def advance_surrounded(character_sheet: CharacterSheet | None, *, battle: Battle) -> bool:

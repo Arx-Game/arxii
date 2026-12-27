@@ -24,26 +24,19 @@ import { characterCreationKeys } from '../queries';
 import type { CharacterDraft } from '../types';
 import { useShownPicks } from '../useShownPicks';
 import { createMockDraft } from './fixtures';
+import { makeDraftDistinction } from '@/test/utils/characterCreationFixtures';
 
 const DRAFT_ID = 7;
 const SYNC_URL = `/api/distinctions/drafts/${DRAFT_ID}/distinctions/sync/`;
 
-function entry(over: Partial<DraftDistinctionEntry>): DraftDistinctionEntry {
-  return {
-    distinction_id: 1,
-    distinction_name: 'Spoiled',
-    distinction_slug: 'spoiled',
-    category_slug: 'background',
-    rank: 1,
-    max_rank: 1,
-    cost: -10,
-    notes: '',
-    offer_ids: [11],
-    sources: ['The household'],
-    arrivals: ['choice'],
-    ...over,
-  };
-}
+const SPOILED: Partial<DraftDistinctionEntry> = {
+  distinction_name: 'Spoiled',
+  category_slug: 'background',
+  cost: -10,
+  offer_ids: [11],
+  sources: ['The household'],
+};
+
 const row = (id: number, offerId: number): SyncDistinctionEntry => ({
   id,
   rank: 1,
@@ -52,9 +45,10 @@ const row = (id: number, offerId: number): SyncDistinctionEntry => ({
 
 // Held before the click: Spoiled, for which the world pays 10. The species costs 15
 // more, so the server's totals read 5 spent of 100.
-const spoiled = entry({});
+const spoiled = makeDraftDistinction(SPOILED);
 // The click swaps Spoiled for Patient (offer 10, 10 points).
-const patient = entry({
+const patient = makeDraftDistinction({
+  ...SPOILED,
   distinction_id: 2,
   distinction_name: 'Patient',
   distinction_slug: 'patient',

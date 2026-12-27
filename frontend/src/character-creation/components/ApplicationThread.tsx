@@ -89,7 +89,7 @@ export function ApplicationThread({
             disabled={!commentText.trim() || isAddingComment}
             className="self-end"
           >
-            {isAddingComment ? 'Sending...' : 'Send'}
+            {isAddingComment ? 'Sending…' : 'Send'}
           </Button>
         </div>
       )}

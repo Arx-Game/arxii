@@ -10,9 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // `react-router-dom` mocks) and adds a minimal mock WebSocket to drive the
 // connect/close/message lifecycle useGameSocket.ts actually listens for.
 
-const { mockDispatch, mockNavigate } = vi.hoisted(() => ({
+const { mockDispatch, mockNavigate, myCharacters } = vi.hoisted(() => ({
   mockDispatch: vi.fn(),
   mockNavigate: vi.fn(),
+  myCharacters: [{ id: 42, name: 'Reconcile-One' }],
 }));
 
 vi.mock('@/store/hooks', () => ({
@@ -23,7 +24,7 @@ vi.mock('@/store/hooks', () => ({
         account: {
           id: 1,
           username: 'tester',
-          available_characters: [{ id: 42, name: 'Reconcile-One' }],
+          available_characters: myCharacters,
         },
       },
     }),
@@ -297,6 +298,39 @@ describe('useGameSocket wake resume (#3933)', () => {
       staleSocket.dispatch('close', { code: PAGE_RESUME_CLOSE_CODE });
     });
     expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'game/resetGame', payload: undefined });
+  });
+
+  it('replaces the socket when a line it sent is never answered', async () => {
+    // Regression for a composer left on "Sending..." when the server restarted under a send.
+    const { result } = renderHook(() => useGameSocket());
+    const character = 'Unanswered';
+    await act(async () => {
+      await result.current.connect(character);
+    });
+    const socket = MockWebSocket.instances[0];
+    act(() => {
+      socket.dispatch('open');
+      socket.readyState = WebSocket.OPEN;
+      result.current.executeAction(character, 'say', { client_request_id: 'answered' });
+      socket.dispatch('message', {
+        data: JSON.stringify([
+          'action_result',
+          [],
+          { success: true, message: null, data: null, client_request_id: 'answered' },
+        ]),
+      });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(socket.closed).toBe(false);
+
+    act(() => result.current.executeAction(character, 'say', { client_request_id: 'lost' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(socket.closed).toBe(true);
+    expect(MockWebSocket.instances).toHaveLength(2);
   });
 
   it('still replaces the socket, and reports it, when close() throws', async () => {
@@ -667,6 +701,31 @@ describe('useGameSocket sessions the server ends on purpose', () => {
     expect(mockDispatch).not.toHaveBeenCalledWith({ type: 'game/resetGame', payload: undefined });
   });
 
+  // Regression for #5844: ending Aria from another tab took this one, on Bram, to the Hall.
+  it.each([
+    ['Bram', false],
+    ['Aria', true],
+  ])('with %s on the screen, the end of Aria opens the Hall: %s', async (shown, opensHall) => {
+    mockDispatch.mockImplementation((action) =>
+      typeof action === 'function'
+        ? action(mockDispatch, () => ({ game: { active: shown } }))
+        : action
+    );
+    const { result } = renderHook(() => useGameSocket());
+    await act(async () => {
+      await result.current.connect('Aria');
+      await result.current.connect('Bram');
+    });
+
+    act(() => {
+      MockWebSocket.instances[0].dispatch('close', { code: 1000, reason: 'boot/sid' });
+    });
+
+    expect(mockDispatch).toHaveBeenCalledWith({ type: 'game/endSession', payload: 'Aria' });
+    expect(mockNavigate.mock.calls).toEqual(opensHall ? [['/']] : []);
+    mockDispatch.mockReset();
+  });
+
   // Regression for #5679: the dropped socket's retry carried a booted player back in.
   it('a boot also stops a character whose own socket was waiting to reconnect', async () => {
     const { result } = renderHook(() => useGameSocket());
@@ -862,6 +921,21 @@ describe('useGameSocket remote close recovery (#4007)', () => {
       vi.advanceTimersByTime(60_000);
     });
     expect(MockWebSocket.instances).toHaveLength(7);
+
+    // Regression for a page that stayed disconnected after a minute without a network.
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(3_000);
+    });
+    expect(MockWebSocket.instances).toHaveLength(8);
+    // One try for one return of the network, and none once the player has left.
+    act(() => {
+      MockWebSocket.instances.at(-1)?.dispatch('close', { code: 1006 });
+      result.current.disconnectAll();
+      window.dispatchEvent(new Event('online'));
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(MockWebSocket.instances).toHaveLength(8);
   });
 });
 
@@ -968,6 +1042,29 @@ describe('useGameSocket text frames become feed notes (#3856)', () => {
     });
   });
 
+  // Regression for #5796: nothing on a page refreshed the number or the list.
+  it('refreshes the story messages and their numbers when the server says one was sent', async () => {
+    (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
+
+    await deliver(['story_messages_changed', [], {}]);
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['narrative'] });
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['my-roster-entries'],
+    });
+  });
+
+  // Regression for #5796.
+  it('refreshes the gemits when one arrives', async () => {
+    (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
+
+    await deliver(['text', ['|G[GEMIT]|n Snow.'], { type: 'gemit' }]);
+
+    expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: ['narrative', 'gemits'],
+    });
+  });
+
   it('refreshes nothing for an ordinary narrative line', async () => {
     (queryClient.invalidateQueries as ReturnType<typeof vi.fn>).mockClear();
 
@@ -976,7 +1073,7 @@ describe('useGameSocket text frames become feed notes (#3856)', () => {
     expect(queryClient.invalidateQueries).not.toHaveBeenCalled();
   });
 
-  // Regression for #3771. A walk through a room with no scene unmounts "Your resonances",
+  // Regression for #3771. A walk through a room with no scene unmounts "Resonances",
   // so only the socket can mark the last charged room's reading stale.
   it('marks what is kindled stale when she walks into another room', async () => {
     const room = (dbref: string) => [
@@ -1611,6 +1708,27 @@ describe('useGameSocket asks for its character until the server confirms it (#57
     receive(socket, ['puppet_changed', [], { character_name: character }]);
     receive(socket, roomState('A-New-Name', 2));
     expect(dispatched('game/setSessionRoom')).toHaveLength(2);
+  });
+
+  // Regression for #5844: after `/ic` this socket plays the other character, and the page
+  // goes on showing where its typed lines land.
+  it('follows an `ic` typed in this window, and still drops a room nobody asked for', async () => {
+    myCharacters.push({ id: 43, name: character }, { id: 44, name: 'First-Window' });
+    const socket = await open();
+    receive(socket, roomState(character, 7));
+    receive(socket, roomState('First-Window', 8));
+    expect(dispatched('game/setSessionRoom')).toHaveLength(1);
+
+    receive(socket, [
+      'text',
+      ['Switching from Second-Window to First-Window.'],
+      { type: 'lifecycle', event: 'switch', character_name: 'First-Window' },
+    ]);
+    // Snapshots are numbered per character, so the count starts again.
+    expect(dispatched('game/resetSessionRoomRevision').at(-1)).toEqual({ character });
+    receive(socket, roomState('First-Window', 1));
+    expect(dispatched('game/setSessionRoom')).toHaveLength(2);
+    myCharacters.splice(1);
   });
 
   it('stops asking when the server refuses the character, and when the socket closes', async () => {

@@ -1,9 +1,9 @@
 """Keepsake: a distinction that mints an item into the inventory at finalize (#4398)."""
 
 from django.test import TestCase
-from evennia.accounts.models import AccountDB
 from rest_framework.test import APIClient
 
+from evennia_extensions.factories import AccountFactory
 from evennia_extensions.models import PlayerData
 from world.character_creation.services import finalize_character
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
@@ -121,7 +121,8 @@ class ItemGrantFinalizeTests(FinalizationTestMixin, TestCase):
 
     def setUp(self):
         self._flush_common_caches()
-        self.account = AccountDB.objects.create(username="keepsake_holder")
+        # The game's Account typeclass, which is what a signed-in request carries.
+        self.account = AccountFactory(username="keepsake_holder")
         self._setup_finalization_base(self, prefix="Keepsake", height_min=700, height_max=800)
         Gender.objects.get_or_create(key="female", defaults={"display_name": "Female"})
 

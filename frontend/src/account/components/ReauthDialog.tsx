@@ -39,7 +39,7 @@ export function ReauthDialog({ open, flows, onSuccess, onCancel }: ReauthDialogP
     <Dialog open={open} onOpenChange={(next) => !next && onCancel()}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Confirm it is you</DialogTitle>
+          <DialogTitle>Confirm identity</DialogTitle>
           <DialogDescription>
             {useCode
               ? 'Enter a code from your authenticator app to continue.'

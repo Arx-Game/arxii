@@ -159,7 +159,7 @@ export async function getDraft(): Promise<CharacterDraft | null> {
   // User can only have one draft, return first or null
   if (drafts.length > 1 && import.meta.env.DEV) {
     console.warn(
-      `⚠️ Multiple drafts found (${drafts.length}). User should only have one draft.`,
+      `Multiple drafts found (${drafts.length}). User should only have one draft.`,
       drafts
     );
   }
@@ -199,6 +199,9 @@ export async function createDraft(): Promise<CharacterDraft> {
   return res.json();
 }
 
+/** Said when a save fails and the server gave no sentence of its own. */
+export const DRAFT_NOT_SAVED = 'That did not save. Try again.';
+
 export async function updateDraft(
   draftId: number,
   data: CharacterDraftUpdate
@@ -210,7 +213,7 @@ export async function updateDraft(
   });
   // The server's own sentence for a refused save rides the error (`ApiError`, #5381): a
   // refused `draft_data` arrives as `fieldErrors.draft_data`.
-  if (!res.ok) await throwApiError(res, 'Failed to update draft');
+  if (!res.ok) await throwApiError(res, DRAFT_NOT_SAVED);
   return res.json();
 }
 
@@ -337,7 +340,7 @@ export interface DraftColoringWrite {
 }
 
 /** What the page prints when a coloring's save fails with no refusal from the server. */
-export const SAVE_FAILED = 'Error: Save failed on color, please try again.';
+export const SAVE_FAILED = 'The color did not save. Try again.';
 
 /**
  * Save a feature's coloring. The server names each color and answers with the words;

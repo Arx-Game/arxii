@@ -18,7 +18,7 @@ per-predicate-type).
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING, Any
 
 from world.stories.services.beats import evaluate_auto_beats
@@ -70,7 +70,6 @@ def on_condition_applied(sheet: CharacterSheet, condition_instance: Any) -> None
     `condition_instance` is unused today — signature kept for clarity at
     call sites and future per-trigger routing.
     """
-    sheet.invalidate_condition_cache()
     on_character_state_changed(sheet)
 
 
@@ -84,8 +83,50 @@ def on_condition_expired(sheet: CharacterSheet, condition_template: Any) -> None
     `condition_template` is unused today — signature kept for clarity at
     call sites.
     """
-    sheet.invalidate_condition_cache()
     on_character_state_changed(sheet)
+
+
+def on_conditions_expired(sheets: Sequence[CharacterSheet]) -> None:
+    """``on_condition_expired`` for every bearer of a set of removed conditions, once each.
+
+    With more than one bearer, those with no active story are found together and cost
+    no read of their own.
+    """
+    if len(sheets) > 1:
+        sheets = _with_active_progress(sheets)
+    for sheet in sheets:
+        on_character_state_changed(sheet)
+
+
+def _with_active_progress(sheets: Sequence[CharacterSheet]) -> list[CharacterSheet]:
+    """The sheets ``_active_progress_for_character`` would find anything for, in three queries."""
+    from world.stories.models import (  # noqa: PLC0415
+        GlobalStoryProgress,
+        GroupStoryProgress,
+        StoryProgress,
+    )
+
+    ids = [sheet.pk for sheet in sheets]
+    found = set(
+        StoryProgress.objects.filter(character_sheet_id__in=ids, is_active=True).values_list(
+            "character_sheet_id", flat=True
+        )
+    )
+    found.update(
+        GroupStoryProgress.objects.filter(
+            gm_table__memberships__persona__character_sheet_id__in=ids,
+            gm_table__memberships__left_at__isnull=True,
+            is_active=True,
+        ).values_list("gm_table__memberships__persona__character_sheet_id", flat=True)
+    )
+    found.update(
+        GlobalStoryProgress.objects.filter(
+            story__participants__character_id__in=ids,
+            story__participants__is_active=True,
+            is_active=True,
+        ).values_list("story__participants__character_id", flat=True)
+    )
+    return [sheet for sheet in sheets if sheet.pk in found]
 
 
 def on_codex_entry_unlocked(sheet: CharacterSheet, codex_entry: Any) -> None:  # noqa: ARG001

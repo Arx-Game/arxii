@@ -172,7 +172,7 @@ class MaskedTieJourneyTests(_StagCase):
         self.told("tether bear Rook resonance=Ruin")
         pk = RitualSession.objects.latest("pk").pk
         self.telnet(self.rook, f"ritual join {pk} role=sinner")
-        self.assertIn("has been fired", self.told(f"ritual fire {pk}"))
+        self.assertIn("is complete.", self.told(f"ritual fire {pk}"))
 
     def test_the_weekly_scene_list_does_not_learn_rook_from_a_tie_with_the_stag(self) -> None:
         self.told("relationship declare Stag=Friend")

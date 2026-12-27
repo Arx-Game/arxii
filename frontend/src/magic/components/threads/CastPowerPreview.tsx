@@ -30,7 +30,7 @@ export function CastPowerPreview({ power, pastSafeShown = false }: CastPowerPrev
     <div className="space-y-1 rounded-md border border-border/50 p-2" data-testid="cast-power">
       <div className="flex items-baseline justify-between">
         <span className="text-xs font-semibold">Power preview</span>
-        <span className="text-[10px] text-muted-foreground">The rolls on cast can move it</span>
+        <span className="text-[10px] text-muted-foreground">Casting rolls can change this</span>
       </div>
       {power.lines.map((line, index) => (
         <div
@@ -54,7 +54,7 @@ export function CastPowerPreview({ power, pastSafeShown = false }: CastPowerPrev
               </>
             )}
           </span>
-          <span className="font-mono">{signed(line)}</span>
+          <span className="tabular-nums">{signed(line)}</span>
         </div>
       ))}
       <div
@@ -62,7 +62,7 @@ export function CastPowerPreview({ power, pastSafeShown = false }: CastPowerPrev
         data-testid="cast-power-total"
       >
         <span>Power</span>
-        <span className="font-mono">{power.total}</span>
+        <span className="tabular-nums">{power.total}</span>
       </div>
       {power.place_lines.length > 0 && (
         <div className="space-y-0.5" data-testid="cast-power-place">

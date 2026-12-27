@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { apiFetch, initiateSocialLogin, postLogin } from './api';
+import { apiFetch, initiateSocialLogin, postLogin, postRegister } from './api';
 import { getCookie } from '@/lib/utils';
 import { clearTabIdentity, writeTabIdentity } from '@/store/browsingIdentity';
 
@@ -189,6 +189,31 @@ describe('postLogin', () => {
     );
 
     expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+// Regression for an invited person who signed up with another address and read only
+// "Registration failed". The server answers every refused invite with this same body.
+describe('postRegister', () => {
+  it('says what to check when the server refuses the invite', async () => {
+    vi.resetAllMocks();
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      json: vi.fn().mockResolvedValue({ status: 403 }),
+    });
+
+    await expect(
+      postRegister({
+        username: 'wrenna',
+        email: 'other@example.com',
+        password: 'secret',
+        inviteToken: 'abc',
+      })
+    ).rejects.toThrow(
+      'This invite was not accepted. Use the email address the invite was sent to. ' +
+        'If that is the address above, ask staff for a new invite.'
+    );
   });
 });
 

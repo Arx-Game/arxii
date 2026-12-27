@@ -65,6 +65,12 @@ default configuration, for every character in the game. Shipped green (#3923).
    where every row had been a tenancy. `grant_tenancy`, `set_primary_home` and
    `end_tenancy` went on treating any row as a tenancy, so a key to the front door made
    its holder a resident of the house (#5677).
+   A page may also copy by hand which saves change something the server decides. Creation
+   kept a list of the draft answers that open or close cards. Each new opener on the
+   server needed a new name on the page, and a missing name left the page holding a card
+   the server had dropped, so every later pick was refused (#5884). Where the server
+   already answers with the settled result, or the page can read it again, recommend that
+   over a longer list.
 5. **Ask which direction a stale copy fails.** If omission grants more access, shows more
    data, skips a check or widens a queryset, escalate: that one will not announce itself
    and no test will go red. Say so explicitly in the finding.

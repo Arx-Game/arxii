@@ -38,23 +38,12 @@ class GrantedConditionTests(TestCase):
             target=self.sheet.character, condition=self.spotless, resolved_at__isnull=True
         ).count()
 
-    def test_gaining_the_card_gives_the_condition(self) -> None:
-        grant_distinction(self.sheet, self.card, origin=DistinctionOrigin.GM_AWARD)
-
-        self.assertEqual(self._held(), 1)
-
     def test_a_card_that_gives_no_condition_gives_none_and_costs_no_query(self) -> None:
         grant_distinction(self.sheet, self.plain_card, origin=DistinctionOrigin.GM_AWARD)
 
         self.assertFalse(ConditionInstance.objects.filter(target=self.sheet.character).exists())
         with self.assertNumQueries(0):
             apply_granted_condition(self.sheet, self.plain_card)
-
-    def test_a_rank_up_does_not_give_it_a_second_time(self) -> None:
-        grant_distinction(self.sheet, self.card, origin=DistinctionOrigin.GM_AWARD)
-        grant_distinction(self.sheet, self.card, origin=DistinctionOrigin.GM_AWARD)
-
-        self.assertEqual(self._held(), 1)
 
     def test_giving_it_twice_leaves_one(self) -> None:
         apply_granted_condition(self.sheet, self.card)

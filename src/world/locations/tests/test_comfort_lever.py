@@ -4,6 +4,7 @@ from django.test import TestCase
 from evennia.accounts.models import AccountDB
 
 from evennia_extensions.factories import RoomProfileFactory
+from world.apartments.models import ApartmentSite
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.character_creation.services import finalize_character
@@ -104,8 +105,9 @@ class ComfortAtCreationTests(FinalizationTestMixin, TestCase):
             parent_type=LocationParentType.AREA, area=ward, stat_key=StatKey.AMENITY, value=200
         )
         self.area.default_starting_room = self.home
-        self.area.grants_residence_tenancy = True
-        self.area.save(update_fields=["default_starting_room", "grants_residence_tenancy"])
+        self.area.save(update_fields=["default_starting_room"])
+        # The character's home is a bedroom in the building off this Circle (#5819).
+        ApartmentSite.objects.create(circle=self.home, beginnings=self.beginnings)
 
     def _modifier(self, sheet, target_name: str = DAILY) -> int | None:
         mod = CharacterModifier.objects.filter(character=sheet, target__name=target_name).first()
@@ -113,7 +115,7 @@ class ComfortAtCreationTests(FinalizationTestMixin, TestCase):
 
     def test_a_plain_character_gets_the_homes_modifier_at_creation(self) -> None:
         character = finalize_character(self._create_base_draft(first_name="Plainborn"))
-        assert character.home == self.home.objectdb
+        assert character.home == character.sheet_data.apartment_rooms.get().room_profile.objectdb
         # The residence comfort delta lands on every AP-regen target (#1514).
         for target_name in AP_REGEN_TARGET_NAMES:
             assert self._modifier(character.sheet_data, target_name) == 1, target_name

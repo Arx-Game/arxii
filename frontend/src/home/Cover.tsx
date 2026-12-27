@@ -24,7 +24,7 @@ export function Cover() {
       style={coverStyle}
     >
       <div className="gatefold-cover-inner">
-        <h1 className="font-display">ARX</h1>
+        <h1 className="font-serif">ARX</h1>
         {/* Apostate's prose, verbatim (#3723). */}
         <p className="gatefold-hero-prose">
           For a thousand years, the Shroud sealed the great Necropolis, protecting the city as the

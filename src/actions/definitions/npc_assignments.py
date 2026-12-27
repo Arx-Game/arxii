@@ -376,7 +376,7 @@ def _assign_npc_role(
 
         npc = Functionary.objects.filter(pk=npc_id).first()
         if npc is None:
-            return ActionResult(success=False, message="No such functionary.")
+            return ActionResult(success=False, message="No such NPC.")
         source_type_enum = NPCSourceType.FUNCTIONARY
     elif source_type == NPCSourceType.NPC_ASSET.value:
         from world.assets.models import NPCAsset  # noqa: PLC0415
@@ -386,11 +386,11 @@ def _assign_npc_role(
             return ActionResult(success=False, message="No such NPC asset.")
         source_type_enum = NPCSourceType.NPC_ASSET
     else:
-        return ActionResult(success=False, message="Invalid source type.")
+        return ActionResult(success=False, message="You cannot assign that.")
 
     profile = _room_profile_for(room)
     if profile is None:
-        return ActionResult(success=False, message="This room has no profile.")
+        return ActionResult(success=False, message="This room is not set up for assignments.")
 
     persona = active_persona_for_sheet(actor.sheet_data)
 
@@ -436,7 +436,7 @@ def _unassign_npc_role(
 
     profile = _room_profile_for(room)
     if profile is None:
-        return ActionResult(success=False, message="This room has no profile.")
+        return ActionResult(success=False, message="This room is not set up for assignments.")
 
     updated = NPCAssignment.objects.filter(
         room=profile,

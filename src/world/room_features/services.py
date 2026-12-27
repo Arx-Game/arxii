@@ -637,7 +637,12 @@ def complete_defense_installation(
         raise RuntimeError(msg)
 
     if details.defense_kind == DefenseKind.EXIT_BARS:
-        _install_or_level_bars(details.target_exit_profile, details.target_level)
+        from evennia_extensions.models import ExitProfile  # noqa: PLC0415
+        from world.apartments.doors import exits_bars_go_on  # noqa: PLC0415
+
+        ordered = details.target_exit_profile.objectdb
+        for half in exits_bars_go_on(ordered, project.owner_persona):
+            _install_or_level_bars(ExitProfile.get_or_create_for_exit(half), details.target_level)
     elif details.defense_kind == DefenseKind.ROOM_WARD:
         _install_or_level_ward(
             details.target_room_profile,
@@ -934,7 +939,7 @@ def _trigger_alarm(actor, room, room_profile: RoomProfile) -> None:
     # is_owner(persona, room) OR is_tenant(persona, room), so notification must
     # reach both an owner-persona (if any) AND active tenant-personas (if any),
     # not just whichever resolves first (#2177 whole-branch review, Important #1:
-    # a tenant-only room -- e.g. a StartingArea.grants_residence_tenancy home,
+    # a tenant-only room -- e.g. a starting apartment bedroom,
     # with no LocationOwnership row anywhere in the cascade -- was silently
     # dropping this half of the reaction). Org-held ownership/tenancy is a
     # narrower, separately-tested no-op (test_alarm_org_holder_does_not_crash_or_notify)

@@ -15,6 +15,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CharacterSheetLook } from '@/character_sheets/api';
+import { LabelParts } from '@/components/LabelParts';
 import { LooksStrip } from './LooksStrip';
 import { StaffEditable } from './StaffEdit';
 import { useStaffEditing } from './staffEditContext';
@@ -91,8 +92,7 @@ export function Plate({
                   {/* Naming the look says WHICH image is missing, so the sentence
                       changes as the strip is clicked rather than reading as a single
                       permanent state. */}
-                  {shownLookName ? `No art yet for ${shownLookName}. ` : 'No art yet. '}
-                  The frame waits.
+                  {shownLookName ? `No art yet for ${shownLookName}.` : 'No art yet.'}
                 </span>
               )}
             </>
@@ -104,7 +104,11 @@ export function Plate({
         {mark}
         <h1 className="refsheet-name">
           <StaffEditable field="name" kind="line" label="Name" display={name} />
-          {titles.length > 0 && <span className="refsheet-title">{titles.join(' · ')}</span>}
+          {titles.length > 0 && (
+            <span className="refsheet-title">
+              <LabelParts>{titles}</LabelParts>
+            </span>
+          )}
         </h1>
         {(concept || editing) && (
           <p className="refsheet-concept">

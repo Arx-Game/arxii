@@ -5,7 +5,7 @@
  * whether the selected node is the definer's own (`DEFINER_NODE_ID`,
  * `./familyShape`):
  *
- * - The definer's own row: a "you are" `.seg` (final review I4) writing
+ * - The definer's own row: a "place in the house" `.seg` (final review I4) writing
  *   `founder_relation` — head / child / sibling / spouse "of the head"
  *   (never mother/father/grandparent for the definer HERSELF; those stay
  *   reachable only as separate kin rows) — mother/father read straight off
@@ -42,7 +42,7 @@ import type { DefinerDraft, DefinerKin } from './definerDraft';
 import { DEFINER_NODE_ID } from './familyShape';
 import type { UseDefinerDraftResult } from './definerDraft';
 
-/** The "you are" seg's four options (final review I4) — never
+/** The "place in the house" seg's four options (final review I4) — never
  * mother/father/grandparent for the definer herself (see module comment). */
 const DEFINER_PLACE_CHOICES: { value: ClaimKinRelation; label: string }[] = [
   { value: 'head', label: 'head of house' },
@@ -87,8 +87,8 @@ function DefinerOwnPanel({
   return (
     <div className="panel">
       <div className="field">
-        <span className="label">you are</span>
-        <fieldset className="seg" aria-label="Your place in the house">
+        <span className="label">place in the house</span>
+        <fieldset className="seg" aria-label="Place in the house">
           {DEFINER_PLACE_CHOICES.map((choice) => (
             <button
               key={choice.value}

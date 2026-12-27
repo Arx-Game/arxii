@@ -40,22 +40,6 @@ class RuntimeStatsTests(TestCase):
 class AnimaCostTests(TestCase):
     """Tests for calculate_effective_anima_cost: the base cost times the multiplier at the gap."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        # The spec's placeholder table: gap of intensity over control level, then multiplier.
-        for gap, multiplier in (
-            (-4, "0"),
-            (-3, "0.25"),
-            (-2, "0.5"),
-            (-1, "0.75"),
-            (0, "1"),
-            (1, "1.5"),
-            (2, "2.25"),
-            (3, "3.5"),
-            (4, "5"),
-        ):
-            AnimaCostMultiplier.objects.create(gap=gap, multiplier=Decimal(multiplier))
-
     def test_balanced_intensity_control(self) -> None:
         """Equal intensity and control = base cost unchanged."""
         result = calculate_effective_anima_cost(
@@ -217,8 +201,11 @@ class NonLethalCastCountsItsShortfallTests(TestCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         cls.config = SoulfrayConfigFactory(condition=SoulfrayTemplateFactory())
-        # One table row, so every gap reads it: the base cost of 20 is multiplied by 1.5 to 30.
-        AnimaCostMultiplier.objects.create(gap=0, multiplier=Decimal("1.5"))
+        # Her gap is +3 (intensity 5 over control 2). That row is repriced at x1.5, so the base
+        # cost of 20 is 30.
+        row = AnimaCostMultiplier.objects.get(gap=3)
+        row.multiplier = Decimal("1.5")
+        row.save()
         cls.technique = TechniqueFactory(intensity=5, control=2, anima_cost=20)
 
     def test_the_shortfall_reaches_soulfray_and_the_pool_stops_at_zero(self) -> None:

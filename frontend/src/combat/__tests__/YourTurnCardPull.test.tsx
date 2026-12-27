@@ -18,8 +18,9 @@ import { apiFetch } from '@/evennia_replacements/api';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { ResonanceBudget } from '../sections/ResonanceBudget';
 import { YourTurn } from '../sections/YourTurn';
-import type { EncounterDetail } from '../types';
-import type { PlayerAction } from '@/scenes/actionTypes';
+import { makeEncounter } from '@/test/utils/encounterFixtures';
+import { makeActionRef, makePlayerAction } from '@/test/utils/playerActionFixtures';
+import { makePayerOption, makePullPreview } from '@/test/utils/threadFixtures';
 
 const THREAD = {
   id: 31,
@@ -39,59 +40,17 @@ const THREAD = {
   retired_at: null,
 };
 
-function payer(resonanceId: number, name: string, balance = 20) {
-  return {
-    resonance_id: resonanceId,
-    resonance_name: name,
-    cost: 1,
-    balance,
-    affordable: true,
-    effects: [],
-    kindled_strength: null,
-    stronger: false,
-    place_hint: '',
-    place_hint_stage: null,
-  };
-}
-
-const TECHNIQUE = {
+const TECHNIQUE = makePlayerAction({
   backend: 'combat',
   display_name: 'Tidal Fury',
-  description: '',
-  difficulty: null,
-  prerequisite_met: true,
-  prerequisite_reasons: [],
   check_type: { id: 1, name: 'Attack' },
-  action_template: null,
-  ref: {
-    backend: 'combat',
-    challenge_instance_id: null,
-    approach_id: null,
-    technique_id: 101,
-    registry_key: null,
-    clash_id: null,
-    clash_action_slot: null,
-  },
-  target_spec: null,
-  enhancements: [],
+  ref: makeActionRef({ backend: 'combat', technique_id: 101 }),
   soulfray_warning: null,
   available_fury_tiers: [],
   eligible_fury_resonances: [],
-} as unknown as PlayerAction;
+});
 
-const ENCOUNTER = {
-  id: 1,
-  status: 'declaring',
-  round_number: 1,
-  is_participant: true,
-  is_gm: false,
-  participants: [],
-  opponents: [],
-  current_round_actions: [],
-  clashes: [],
-  engagement_locks: [],
-  pending_attacks: [],
-} as unknown as EncounterDetail;
+const ENCOUNTER = makeEncounter();
 
 /** The server's answer for each URL the turn panel reads. */
 function answerFor(url: string, veilBalance = 20): unknown {
@@ -101,20 +60,31 @@ function answerFor(url: string, veilBalance = 20): unknown {
     return [{ thread_id: THREAD.id, applicable: true, inapplicable_reason: null }];
   }
   if (url.includes('preview')) {
-    return {
+    return makePullPreview({
       resonance_cost: 1,
       anima_cost: 0,
-      affordable: true,
-      capped_intensity: false,
-      resolved_effects: [],
       per_thread: [
         {
           thread_id: THREAD.id,
-          options: [payer(5, 'Veil', veilBalance), payer(6, 'Ember')],
+          options: [
+            makePayerOption({
+              resonance_id: 5,
+              resonance_name: 'Veil',
+              cost: 1,
+              balance: veilBalance,
+              kindled_strength: null,
+            }),
+            makePayerOption({
+              resonance_id: 6,
+              resonance_name: 'Ember',
+              cost: 1,
+              balance: 20,
+              kindled_strength: null,
+            }),
+          ],
         },
       ],
-      burn: null,
-    };
+    });
   }
   if (url.includes('/character-resonances/')) {
     return [
@@ -252,13 +222,13 @@ describe('YourTurn: a pull picked on the focused card', () => {
     await renderAndPickTierTwo();
     const budgetRow = await screen.findByTestId('resonance-row-1');
     expect(budgetRow).toHaveTextContent('20 / 40');
-    expect(await screen.findByRole('radio', { name: /Veil/ })).toHaveTextContent('you have 20');
+    expect(await screen.findByRole('radio', { name: /Veil/ })).toHaveTextContent('20 available');
 
     await userEvent.click(screen.getByTestId('submit-declarations-btn'));
 
     await waitFor(() => expect(budgetRow).toHaveTextContent('19 / 40'));
     await waitFor(() =>
-      expect(screen.getByRole('radio', { name: /Veil/ })).toHaveTextContent('you have 19')
+      expect(screen.getByRole('radio', { name: /Veil/ })).toHaveTextContent('19 available')
     );
   });
 });

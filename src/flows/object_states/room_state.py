@@ -34,9 +34,17 @@ class RoomState(BaseState):
     @property
     def description(self) -> str:
         try:
-            return self.obj.item_data.get_display_description() or self.default_description
+            written = self.obj.item_data.get_display_description()
         except AttributeError:
             return self.default_description
+        return written or self._template_description() or self.default_description
+
+    def _template_description(self) -> str:
+        """An apartment room or hall with no words of its own reads its template (#5819)."""
+        from world.apartments.services import untouched_room_description  # noqa: PLC0415
+
+        profile = self.obj.room_profile_or_none
+        return "" if profile is None else untouched_room_description(profile)
 
     def get_display_desc(self, mode: str = "look", **kwargs: Any) -> str:
         """Return the room description.

@@ -5,7 +5,7 @@
  * behavior layered on top.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 
 const { toastMock, getStateMock, getQueryDataMock, getQueriesDataMock, invalidateMock } =
   vi.hoisted(() => ({
@@ -37,64 +37,17 @@ vi.mock('@/queryClient', () => ({
 }));
 
 import { handleInteractionPayload } from '../handleInteractionPayload';
-import { addSceneInteraction, setActiveThreadTab, setActiveSession } from '@/store/gameSlice';
+import { addSceneInteraction, setActiveThreadTab } from '@/store/gameSlice';
 import type { InteractionWsPayload } from '../types';
 import type { MyRosterEntry } from '@/roster/types';
 import type { NavigateFunction } from 'react-router-dom';
 import type { AppDispatch } from '@/store/store';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 function makeRosterEntries(): MyRosterEntry[] {
   return [
-    {
-      id: 1,
-      name: 'Alice',
-      character_id: 101,
-      profile_picture_url: null,
-      loan: null,
-      npc_notes: null,
-      is_crowd_voice: false,
-      is_story_npc: false,
-      primary_persona_id: 11,
-      active_persona_id: 11,
-      unread_narrative_count: 0,
-      unread_direct: 0,
-      has_ambient_unread: false,
-      attention_as_of_id: 0,
-      lifecycle_state: 'ALIVE',
-      roster_type: 'Active',
-      character_type: 'PC',
-      activity_state: 'ACTIVE',
-      activity_requirement: 'NONE',
-      creation_provenance: 'player',
-      thaw_available_at: null,
-      session_count: 0,
-      room_name: null,
-    },
-    {
-      id: 2,
-      name: 'Bob',
-      character_id: 102,
-      profile_picture_url: null,
-      loan: null,
-      npc_notes: null,
-      is_crowd_voice: false,
-      is_story_npc: false,
-      primary_persona_id: 22,
-      active_persona_id: 22,
-      unread_narrative_count: 0,
-      unread_direct: 0,
-      has_ambient_unread: false,
-      attention_as_of_id: 0,
-      lifecycle_state: 'ALIVE',
-      roster_type: 'Active',
-      character_type: 'PC',
-      activity_state: 'ACTIVE',
-      activity_requirement: 'NONE',
-      creation_provenance: 'player',
-      thaw_available_at: null,
-      session_count: 0,
-      room_name: null,
-    },
+    makeRosterEntry({ name: 'Alice', character_id: 101, primary_persona_id: 11 }),
+    makeRosterEntry({ id: 2, name: 'Bob', character_id: 102, primary_persona_id: 22 }),
   ];
 }
 
@@ -131,7 +84,7 @@ describe('handleInteractionPayload', () => {
 
   it('always dispatches addSceneInteraction regardless of toast outcome', () => {
     const payload = makeWhisperPayload({ id: 490 });
-    handleInteractionPayload('Bob', payload, dispatch, navigate);
+    handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
 
     expect(dispatch).toHaveBeenCalledWith(
       addSceneInteraction({ character: 'Bob', interaction: payload })
@@ -145,7 +98,7 @@ describe('handleInteractionPayload', () => {
       mode: 'pose',
       entry_endorsers: [endorser] as unknown as InteractionWsPayload['entry_endorsers'],
     });
-    handleInteractionPayload('Bob', payload, dispatch, navigate);
+    handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
     expect(refreshRowMock).toHaveBeenCalledWith(expect.anything(), {
       interactionId: 494,
       sceneId: 9,
@@ -157,7 +110,8 @@ describe('handleInteractionPayload', () => {
       'Bob',
       makeWhisperPayload({ id: 495, mode: 'pose' }),
       dispatch,
-      navigate
+      navigate,
+      vi.fn()
     );
     expect(refreshRowMock).not.toHaveBeenCalled();
   });
@@ -167,7 +121,8 @@ describe('handleInteractionPayload', () => {
       'Bob',
       makeWhisperPayload({ id: 496, mode: 'pose', endorsee_sheet_id: null }),
       dispatch,
-      navigate
+      navigate,
+      vi.fn()
     );
     expect(refreshRowMock).toHaveBeenCalledWith(expect.anything(), {
       interactionId: 496,
@@ -180,13 +135,15 @@ describe('handleInteractionPayload', () => {
       'Bob',
       makeWhisperPayload({ id: 497, mode: 'pose', endorsee_sheet_id: 12 }),
       dispatch,
-      navigate
+      navigate,
+      vi.fn()
     );
     handleInteractionPayload(
       'Bob',
       makeWhisperPayload({ id: 498, mode: 'say', endorsee_sheet_id: null }),
       dispatch,
-      navigate
+      navigate,
+      vi.fn()
     );
     expect(refreshRowMock).not.toHaveBeenCalled();
   });
@@ -206,7 +163,8 @@ describe('handleInteractionPayload', () => {
         'Bob',
         makeWhisperPayload({ id: 601, mode: 'outcome', check_lines: rolledBy(22) }),
         dispatch,
-        navigate
+        navigate,
+        vi.fn()
       );
       expect(refreshRowMock).toHaveBeenCalledWith(expect.anything(), {
         interactionId: 601,
@@ -223,7 +181,8 @@ describe('handleInteractionPayload', () => {
         'Bob',
         makeWhisperPayload({ id: 602, mode: 'outcome', check_lines: rolledBy(11) }),
         dispatch,
-        navigate
+        navigate,
+        vi.fn()
       );
       expect(refreshRowMock).not.toHaveBeenCalled();
     });
@@ -237,7 +196,8 @@ describe('handleInteractionPayload', () => {
         'Bob',
         makeWhisperPayload({ id: 603, mode: 'outcome', check_lines: rolledBy(11) }),
         dispatch,
-        navigate
+        navigate,
+        vi.fn()
       );
       expect(refreshRowMock).toHaveBeenCalledWith(expect.anything(), {
         interactionId: 603,
@@ -248,7 +208,7 @@ describe('handleInteractionPayload', () => {
 
   it('fires a toast for a whisper delivered to a background session', () => {
     const payload = makeWhisperPayload({ id: 491 });
-    handleInteractionPayload('Bob', payload, dispatch, navigate);
+    handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
 
     expect(toastMock).toHaveBeenCalledTimes(1);
     expect(toastMock).toHaveBeenCalledWith(
@@ -259,8 +219,8 @@ describe('handleInteractionPayload', () => {
 
   it('dedupes on a repeat interaction id', () => {
     const payload = makeWhisperPayload({ id: 492 });
-    handleInteractionPayload('Bob', payload, dispatch, navigate);
-    handleInteractionPayload('Bob', payload, dispatch, navigate);
+    handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
+    handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
 
     expect(toastMock).toHaveBeenCalledTimes(1);
   });
@@ -276,8 +236,8 @@ describe('handleInteractionPayload', () => {
       receiver_persona_ids: [22, 33],
     });
 
-    handleInteractionPayload('Bob', payload, dispatch, navigate);
-    handleInteractionPayload('Carol', payload, dispatch, navigate);
+    handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
+    handleInteractionPayload('Carol', payload, dispatch, navigate, vi.fn());
 
     expect(toastMock).toHaveBeenCalledTimes(2);
     expect(toastMock).toHaveBeenNthCalledWith(
@@ -296,7 +256,7 @@ describe('handleInteractionPayload', () => {
     getStateMock.mockReturnValue({ game: { active: 'Bob' } });
     const payload = makeWhisperPayload({ id: 502 });
 
-    handleInteractionPayload('Bob', payload, dispatch, navigate);
+    handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
 
     expect(toastMock).not.toHaveBeenCalled();
   });
@@ -304,7 +264,7 @@ describe('handleInteractionPayload', () => {
   it('does not toast for a non-whisper interaction', () => {
     const payload = makeWhisperPayload({ id: 503, mode: 'pose' });
 
-    handleInteractionPayload('Bob', payload, dispatch, navigate);
+    handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
 
     expect(toastMock).not.toHaveBeenCalled();
   });
@@ -317,7 +277,7 @@ describe('handleInteractionPayload', () => {
       receiver_persona_ids: [11],
     });
 
-    handleInteractionPayload('Bob', payload, dispatch, navigate);
+    handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
 
     expect(toastMock).not.toHaveBeenCalled();
   });
@@ -326,19 +286,20 @@ describe('handleInteractionPayload', () => {
     getQueryDataMock.mockReturnValue(undefined);
     const payload = makeWhisperPayload({ id: 505 });
 
-    handleInteractionPayload('Bob', payload, dispatch, navigate);
+    handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
 
     expect(toastMock).toHaveBeenCalledTimes(1);
   });
 
-  it('click dispatches setActiveSession + setActiveThreadTab and navigates to /game', () => {
+  it('click switches the tab, selects the thread and navigates to /game', () => {
     const payload = makeWhisperPayload({ id: 506 });
-    handleInteractionPayload('Bob', payload, dispatch, navigate);
+    handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
 
     const [, options] = toastMock.mock.calls[0];
     options.action.onClick();
 
-    expect(dispatch).toHaveBeenCalledWith(setActiveSession('Bob'));
+    // The switch itself: `game/__tests__/tabCharacter.test.tsx` presses the real button.
+    expect(dispatch).toHaveBeenCalledWith(expect.any(Function));
     expect(dispatch).toHaveBeenCalledWith(
       setActiveThreadTab({ character: 'Bob', threadKey: 'whisper:11,22' })
     );
@@ -353,7 +314,7 @@ describe('handleInteractionPayload', () => {
     });
 
     const payload = makeWhisperPayload({ id: 507 });
-    handleInteractionPayload('Bob', payload, dispatch, navigate);
+    handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
 
     const [, options] = toastMock.mock.calls[0];
     options.action.onClick();
@@ -370,26 +331,34 @@ describe('handleInteractionPayload', () => {
     const encounterKey = ['combat', 'encounter', 5];
 
     beforeEach(() => {
+      vi.useFakeTimers();
       getQueriesDataMock.mockReturnValue([[encounterKey, { id: 5, scene: 9 }]]);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
     });
 
     it('invalidates the open encounter when an outcome for its scene arrives', () => {
       const payload = makeWhisperPayload({ id: 600, mode: 'outcome', scene_id: 9 });
-      handleInteractionPayload('Bob', payload, dispatch, navigate);
+      handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
+      vi.runAllTimers();
 
       expect(invalidateMock).toHaveBeenCalledWith({ queryKey: encounterKey });
     });
 
     it('ignores an outcome for a different scene', () => {
       const payload = makeWhisperPayload({ id: 601, mode: 'outcome', scene_id: 10 });
-      handleInteractionPayload('Bob', payload, dispatch, navigate);
+      handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
+      vi.runAllTimers();
 
       expect(invalidateMock).not.toHaveBeenCalled();
     });
 
     it('ignores a non-outcome line for the open scene', () => {
       const payload = makeWhisperPayload({ id: 602, mode: 'pose', scene_id: 9 });
-      handleInteractionPayload('Bob', payload, dispatch, navigate);
+      handleInteractionPayload('Bob', payload, dispatch, navigate, vi.fn());
+      vi.runAllTimers();
 
       expect(invalidateMock).not.toHaveBeenCalled();
     });

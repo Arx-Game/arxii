@@ -152,19 +152,19 @@ function AreaDocumentBody({
       <div>
         <div className="flex items-center gap-3">
           <input
-            className="theme-heading min-w-0 flex-1 border-0 bg-transparent text-2xl [font-variant:small-caps] focus:outline-none"
+            className="theme-heading min-w-0 flex-1 border-0 bg-transparent text-2xl focus:outline-none"
             value={nameDraft.value}
             onChange={(event) => nameDraft.setValue(event.target.value)}
             aria-label="Area name"
             data-testid="area-name-input"
           />
-          <PlateHead as="span" className="text-[0.65rem] tracking-wide" data-testid="area-level">
+          <PlateHead as="span" data-testid="area-level">
             {area.level_display}
           </PlateHead>
         </div>
 
         <Textarea
-          className="mt-3 min-h-60 resize-y border-0 border-l font-body text-base leading-relaxed focus-visible:border-l-primary focus-visible:ring-0"
+          className="mt-3 min-h-60 resize-y border-0 border-l font-serif text-base leading-relaxed focus-visible:border-l-primary focus-visible:ring-0"
           value={descDraft.value}
           onChange={(event) => descDraft.setValue(event.target.value)}
           placeholder="Nothing written yet — what does this place feel like from above?"
@@ -176,7 +176,7 @@ function AreaDocumentBody({
           className="mt-6 flex flex-wrap items-center gap-3 border-t pt-4"
           data-testid="area-document-savebar"
         >
-          <span className="mr-auto font-body text-xs italic text-muted-foreground">
+          <span className="mr-auto font-serif text-xs italic text-muted-foreground">
             draft kept as you type
           </span>
           <Button type="button" size="sm" onClick={handleSave} data-testid="area-save-button">
@@ -288,7 +288,7 @@ function AreaMarginalia({
           Resonance
         </PlateHead>
         {manager.resonances.length === 0 ? (
-          <p className="font-body text-sm text-muted-foreground">unresonant ground</p>
+          <p className="font-serif text-sm text-muted-foreground">unresonant ground</p>
         ) : (
           manager.resonances.map((reading) => (
             <Kv key={reading.name} term={reading.name}>
@@ -319,13 +319,13 @@ function AreaMarginalia({
             data-testid="area-art"
           />
         ) : (
-          <p className="font-body text-sm text-muted-foreground">
+          <p className="font-serif text-sm text-muted-foreground">
             none hung — rooms beneath inherit whatever hangs above
           </p>
         )}
         <button
           type="button"
-          className="mt-1 text-left font-body text-xs italic text-muted-foreground hover:text-primary"
+          className="mt-1 text-left font-serif text-xs italic text-muted-foreground hover:text-primary"
           onClick={onOpenArt}
           data-testid="open-area-art-button"
         >
@@ -335,7 +335,7 @@ function AreaMarginalia({
 
       <button
         type="button"
-        className="mt-2 text-left font-body text-xs italic text-muted-foreground hover:text-primary"
+        className="mt-2 text-left font-serif text-xs italic text-muted-foreground hover:text-primary"
         onClick={onEditMetadata}
         data-testid="edit-metadata-button"
       >

@@ -1067,6 +1067,8 @@ class BeatViewSerializer(serializers.Serializer):
     options = BeatOptionSerializer(many=True)
     is_paused = serializers.BooleanField()
     track = TrackViewSerializer(allow_null=True)
+    # Always sent; optional in the schema, where a missing value reads as False.
+    waits_for_act = serializers.BooleanField(required=False)
 
 
 class BeatInvocationSerializer(serializers.Serializer):
@@ -1242,6 +1244,8 @@ class GroupBeatViewSerializer(serializers.Serializer):
     expires_at = serializers.CharField(allow_null=True)
     is_paused = serializers.BooleanField()
     track = TrackViewSerializer(allow_null=True)
+    # Always sent; optional in the schema, where a missing value reads as False.
+    waits_for_act = serializers.BooleanField(required=False)
 
 
 class GroupBeatResultSerializer(serializers.Serializer):

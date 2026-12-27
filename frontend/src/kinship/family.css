@@ -1,8 +1,7 @@
 /**
  * The family page (#4209): one page per family at /families/:id. Same grammar as
- * the realm pages (realm.css) and the Reference Sheet (sheet.css): Cinzel for
- * inscription, EB Garamond for reading, entries and ledger lines rather than
- * cards. Scoped under `.family-page` so nothing leaks onto other pages.
+ * the realm pages (realm.css) and the Reference Sheet (sheet.css): entries and
+ * ledger lines rather than cards. Scoped under `.family-page` so nothing leaks onto other pages.
  *
  * A house-styled family opens on a plate painted in explicit night literals in
  * both themes, as the sheet's plate is: the gate is the same object whichever
@@ -10,7 +9,7 @@
  */
 
 .family-page {
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.1875rem;
   line-height: 1.62;
   color: hsl(var(--foreground));
@@ -40,11 +39,9 @@
 /* ---------- the gate ---------- */
 .family-eyebrow {
   display: block;
-  font-family: 'Cinzel', Georgia, serif;
-  font-size: 0.8125rem;
+  font-family: theme('fontFamily.serif');
+  font-size: 0.875rem;
   font-weight: 600;
-  letter-spacing: 0.25em;
-  text-transform: uppercase;
   color: hsl(var(--muted-foreground));
 }
 .family-head,
@@ -59,11 +56,10 @@
 }
 .family-head h1,
 .family-plate h1 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 700;
   font-size: clamp(2.2rem, 5vw, 3.5rem);
   line-height: 1.05;
-  letter-spacing: 0.02em;
   margin: 0;
   text-wrap: balance;
 }
@@ -114,18 +110,16 @@
   gap: 1rem;
 }
 .family-section h2 {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 1.35rem;
-  letter-spacing: 0.08em;
   color: hsl(var(--primary));
   margin: 0;
 }
 .family-name {
-  font-family: 'Cinzel', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 1rem;
-  letter-spacing: 0.04em;
 }
 
 /* The roll: one list per generation, a rule between generations. */
@@ -196,10 +190,8 @@
   color: hsl(var(--muted-foreground));
 }
 .family-chip {
-  font-family: ui-sans-serif, system-ui, sans-serif;
-  font-size: 0.6875rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: theme('fontFamily.sans');
+  font-size: 0.875rem;
   color: hsl(var(--primary));
   border: 1px solid hsl(var(--primary));
   padding: 1px 8px;

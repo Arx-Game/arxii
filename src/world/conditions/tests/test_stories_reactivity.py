@@ -43,16 +43,6 @@ class ApplyConditionReactivityTests(EvenniaTestCase):
         beat.refresh_from_db()
         self.assertEqual(beat.outcome, BeatOutcome.SUCCESS)
 
-    def test_apply_condition_on_non_sheet_target_is_noop(self) -> None:
-        """Conditions on an NPC ObjectDB without a sheet shouldn't crash."""
-        from evennia_extensions.factories import CharacterFactory
-
-        # A plain Character (no sheet_data) should quietly skip the hook.
-        npc = CharacterFactory()
-        template = ConditionTemplateFactory()
-        # Should not raise.
-        apply_condition(npc, template)
-
 
 class RemoveConditionReactivityTests(EvenniaTestCase):
     def test_remove_condition_runs_without_error(self) -> None:

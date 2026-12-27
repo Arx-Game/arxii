@@ -37,7 +37,7 @@ export function EntryFlourishOfferGate({ characterSheetId }: EntryFlourishOfferG
         data-testid="entry-flourish-gate-strip"
       >
         <Sparkles className="h-4 w-4 shrink-0" />
-        Declare your resonance as you enter the scene
+        Declare a resonance on entering the scene
       </button>
       <EntryFlourishOfferDialog
         offer={offer}

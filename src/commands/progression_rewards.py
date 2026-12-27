@@ -44,10 +44,10 @@ class CmdKudos(ArxCommand):
 
 
 class CmdNominate(ArxCommand):
-    """Nominate another player's character for good RP (#3738).
+    """Nominate another player's character for good RP.
 
-    One nomination per character per week however many pieces you cite; only
-    this week's prose that you could see. The nominee never learns who.
+    You get one nomination per character per week, however many pieces you cite. You can only
+    cite writing from this week that you could see. The nominee never learns who.
     """
 
     key = "nominate"

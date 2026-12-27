@@ -48,6 +48,11 @@ from world.room_features.trap_services import (
 from world.traits.factories import CheckOutcomeFactory
 from world.vitals.factories import CharacterVitalsFactory
 
+#: What the spikes' 30 does to a level 1 character. The amount is read as a damage level (3.14,
+#: between the middles of levels 3 and 4, 28 and 42.5) and meets the character's toughness (0.5:
+#: half of level 1's 18 points). A gap of 2.64 takes 8.6 percent off: 30 x 0.914 is 27.4.
+SPIKES_LAND = 27
+
 
 class _TrapSceneMixin:
     """Builds a character, a room, and one armed spike-trap dealing 30 on failure."""
@@ -109,7 +114,7 @@ class TrapEntryResolutionTest(_TrapSceneMixin, TestCase):
         with force_check_outcome(self.failure_outcome):
             check_room_traps_on_entry(self.character, self.room)
 
-        assert self._health() == 70
+        assert self._health() == 100 - SPIKES_LAND
         assert self.sheet in self.trap.detected_by.all()
 
     def test_detection_success_avoids_damage(self) -> None:
@@ -166,7 +171,7 @@ class TrapDisarmActionTest(_TrapSceneMixin, TestCase):
         assert result.success is False
         self.trap.refresh_from_db()
         assert self.trap.is_armed is True
-        assert self._health() == 70
+        assert self._health() == 100 - SPIKES_LAND
 
 
 class TrapMoveIntegrationTest(_TrapSceneMixin, TestCase):
@@ -174,7 +179,7 @@ class TrapMoveIntegrationTest(_TrapSceneMixin, TestCase):
         with force_check_outcome(self.failure_outcome):
             self.character.move_to(self.room, quiet=True)
 
-        assert self._health() == 70
+        assert self._health() == 100 - SPIKES_LAND
 
 
 class PositionScopedTrapTest(_TrapSceneMixin, TestCase):
@@ -194,7 +199,7 @@ class PositionScopedTrapTest(_TrapSceneMixin, TestCase):
         with force_check_outcome(self.failure_outcome):
             check_traps_at_position(self.character, self.spike_position)
 
-        assert self._health() == 70
+        assert self._health() == 100 - SPIKES_LAND
         assert self.sheet in self.trap.detected_by.all()
 
     def test_position_scoped_trap_does_not_fire_elsewhere(self) -> None:
@@ -215,7 +220,7 @@ class PositionScopedTrapTest(_TrapSceneMixin, TestCase):
         with force_check_outcome(self.failure_outcome):
             check_traps_at_position(self.character, self.other_position)
 
-        assert self._health() == 70
+        assert self._health() == 100 - SPIKES_LAND
 
     def test_room_entry_still_finds_position_scoped_trap_when_landing_there(self) -> None:
         """check_room_traps_on_entry derives the entrant's landing Position and
@@ -224,7 +229,7 @@ class PositionScopedTrapTest(_TrapSceneMixin, TestCase):
         with force_check_outcome(self.failure_outcome):
             check_room_traps_on_entry(self.character, self.room)
 
-        assert self._health() == 70
+        assert self._health() == 100 - SPIKES_LAND
 
     def test_room_entry_does_not_fire_position_scoped_trap_elsewhere(self) -> None:
         place_in_position(self.character, self.other_position)
@@ -265,13 +270,15 @@ class DealDamageThreadReductionTest(TestCase):
         with patch("world.mechanics.effect_handlers.process_damage_consequences", autospec=True):
             result = apply_effect(effect, context)
 
-        dr = apply_damage_reduction_from_threads(self.character, 10)
         assert result.applied is True
-        self.assertEqual(self._health(), 100 - dr)
-        self.assertLess(dr, 10)  # threads actually reduced it
+        # Two level 10 threads score 2, and the tuning row takes 20 x 2 / (2 + 8), 4 of the 10.
+        # Any amount below 12.5 reads as damage level 1, and level 1 against a toughness of 0.5
+        # loses 32.5 percent: 6 x 0.675 is 4.05.
+        self.assertEqual(apply_damage_reduction_from_threads(self.character, 10), 6)
+        self.assertEqual(self._health(), 100 - 4)
 
     def test_deal_damage_unchanged_without_threads(self) -> None:
-        """A character without threads takes the full authored damage (baseline 0, no change)."""
+        """With no threads only toughness lowers the authored damage."""
         sheet_no_threads = CharacterSheetFactory()
         character_no_threads = sheet_no_threads.character
         vitals_no_threads = CharacterVitalsFactory(
@@ -291,7 +298,9 @@ class DealDamageThreadReductionTest(TestCase):
             apply_effect(effect, context)
 
         vitals_no_threads.refresh_from_db()
-        self.assertEqual(vitals_no_threads.health, 85)  # full 15 deducted
+        # 15 reads as damage level 1.42, and a gap of 0.92 to a toughness of 0.5 takes 26.25
+        # percent off: 15 x 0.7375 is 11.06.
+        self.assertEqual(vitals_no_threads.health, 100 - 11)
 
 
 class SituationInstantiatedTrapEntryTest(_TrapSceneMixin, TestCase):
@@ -329,7 +338,7 @@ class SituationInstantiatedTrapEntryTest(_TrapSceneMixin, TestCase):
         with force_check_outcome(self.failure_outcome):
             check_room_traps_on_entry(self.character, self.room)
 
-        assert self._health() == 70
+        assert self._health() == 100 - SPIKES_LAND
         assert self.sheet in self.trap.detected_by.all()
 
     def test_instantiated_trap_detection_success_avoids_damage(self) -> None:

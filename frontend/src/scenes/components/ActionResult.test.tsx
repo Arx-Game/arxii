@@ -39,9 +39,7 @@ describe('ActionResult', () => {
     expect(screen.getByText('Show details')).toBeInTheDocument();
     await user.click(screen.getByText('Show details'));
     expect(screen.getByText('Hide details')).toBeInTheDocument();
-    expect(
-      screen.getByText('[Perform] -- Success', { selector: '.font-mono' })
-    ).toBeInTheDocument();
+    expect(screen.getByText('[Perform] -- Success', { selector: 'p' })).toBeInTheDocument();
 
     await user.click(screen.getByText('Hide details'));
     expect(screen.getByText('Show details')).toBeInTheDocument();

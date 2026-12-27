@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -160,6 +160,19 @@ class TechniqueEffectSentenceTests(TestCase):
         self.assertIn("Grants: Flight.", summary)
         # anima_cost of 0 is not worth a sentence.
         self.assertNotIn("anima", summary)
+
+    @tag("regression")
+    def test_a_granted_capability_reads_as_words(self):
+        """Regression for #5962. The summary line showed players "Ranged_attack"."""
+        technique = _bare_technique()
+        TechniqueCapabilityGrantFactory(
+            technique=technique,
+            capability=CapabilityTypeFactory(name="ranged_attack"),
+        )
+
+        summary = summarize_technique_effects(technique)["summary"]
+
+        self.assertIn("Grants: Ranged attack.", summary)
 
     def test_multiple_conditions_join_as_prose(self):
         technique = _bare_technique()

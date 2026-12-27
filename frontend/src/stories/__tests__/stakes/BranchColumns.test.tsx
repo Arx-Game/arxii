@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { BranchColumns } from '../../components/stakes/BranchColumns';
-import { makeBeat, makeResolution, makeStake } from './fixtures';
+import { makeStakedBeat, makeResolution, makeStake } from './fixtures';
 import { toast } from 'sonner';
 
 vi.mock('../../queries', () => ({
@@ -77,7 +77,7 @@ describe('BranchColumns', () => {
     ]);
     makeMutationMocks();
     const stake = makeStake();
-    const beat = makeBeat();
+    const beat = makeStakedBeat();
 
     renderWithProviders(<BranchColumns stake={stake} beat={beat} />);
 
@@ -103,7 +103,7 @@ describe('BranchColumns', () => {
     mockResolutions([makeResolution({ id: 1, column: 'loss' })]);
     const { update } = makeMutationMocks();
     const stake = makeStake({ subject_kind: 'item' });
-    const beat = makeBeat();
+    const beat = makeStakedBeat();
 
     renderWithProviders(<BranchColumns stake={stake} beat={beat} />);
 
@@ -129,7 +129,7 @@ describe('BranchColumns', () => {
     mockResolutions([makeResolution({ id: 1, column: 'loss' })]);
     const { update } = makeMutationMocks();
     const stake = makeStake({ subject_kind: 'npc_fate' });
-    const beat = makeBeat();
+    const beat = makeStakedBeat();
 
     renderWithProviders(<BranchColumns stake={stake} beat={beat} />);
 
@@ -155,7 +155,7 @@ describe('BranchColumns', () => {
     mockResolutions([makeResolution({ id: 1, column: 'win', outcome_key: '' })]);
     makeMutationMocks();
 
-    renderWithProviders(<BranchColumns stake={makeStake()} beat={makeBeat()} />);
+    renderWithProviders(<BranchColumns stake={makeStake()} beat={makeStakedBeat()} />);
 
     expect(screen.queryByTestId('add-default-branch-win')).not.toBeInTheDocument();
     expect(screen.getByTestId('add-default-branch-loss')).toBeInTheDocument();
@@ -165,7 +165,7 @@ describe('BranchColumns', () => {
     const user = userEvent.setup();
     mockResolutions([]);
     const { create } = makeMutationMocks();
-    const beat = makeBeat({
+    const beat = makeStakedBeat({
       scenario: { template_id: 9, name: 'The Heist', option_keys: ['sabotage', 'diplomacy'] },
     });
 
@@ -189,7 +189,7 @@ describe('BranchColumns', () => {
     const user = userEvent.setup();
     mockResolutions([]);
     makeMutationMocks();
-    const beat = makeBeat({ scenario: null });
+    const beat = makeStakedBeat({ scenario: null });
 
     renderWithProviders(<BranchColumns stake={makeStake()} beat={beat} />);
 
@@ -202,7 +202,7 @@ describe('BranchColumns', () => {
     const user = userEvent.setup();
     mockResolutions([makeResolution({ id: 1, column: 'loss', outcome_key: 'surrendered' })]);
     makeMutationMocks();
-    const beat = makeBeat({ scenario: null });
+    const beat = makeStakedBeat({ scenario: null });
 
     renderWithProviders(<BranchColumns stake={makeStake()} beat={beat} />);
 
@@ -223,7 +223,7 @@ describe('BranchColumns', () => {
       opts.onError(new Error('column LOSS already has branch "surrendered"'));
     });
 
-    renderWithProviders(<BranchColumns stake={makeStake()} beat={makeBeat()} />);
+    renderWithProviders(<BranchColumns stake={makeStake()} beat={makeStakedBeat()} />);
     await user.click(screen.getByTestId('branch-save-1'));
 
     expect(toast.error).toHaveBeenCalledWith('column LOSS already has branch "surrendered"');

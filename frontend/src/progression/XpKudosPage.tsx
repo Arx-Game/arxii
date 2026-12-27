@@ -4,10 +4,15 @@
 
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAccountProgressionQuery, useClaimKudosMutation } from './queries';
+import {
+  useAccountProgressionQuery,
+  useCharacterXpLedgerQuery,
+  useClaimKudosMutation,
+} from './queries';
 import { NominationsPanel } from './components/NominationsPanel';
 import { RandomScenePanel } from './components/RandomScenePanel';
 import { GoalsPanel } from '@/goals/components/GoalsPanel';
+import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
 import { usePendingAlterations } from '@/magic/queries';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -85,6 +90,7 @@ function BalanceCard({
   earned,
   spent,
   spentLabel = 'Spent',
+  locked = 0,
   action,
 }: {
   title: string;
@@ -92,6 +98,8 @@ function BalanceCard({
   earned: number;
   spent: number;
   spentLabel?: string;
+  /** The part of `available` locked to the character being played (#5828). */
+  locked?: number;
   action?: React.ReactNode;
 }) {
   return (
@@ -105,6 +113,7 @@ function BalanceCard({
       <CardContent>
         <div className="text-4xl font-bold">{available}</div>
         <CardDescription>Available</CardDescription>
+        {locked > 0 && <CardDescription>Locked from creation: {locked}</CardDescription>}
         <div className="mt-2 flex gap-4 text-sm text-muted-foreground">
           <div>Earned: {earned}</div>
           <div>
@@ -184,7 +193,6 @@ function ClaimKudosDialog({
                     max={availableKudos}
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    placeholder="Enter amount"
                   />
                   <Button
                     variant="outline"
@@ -199,8 +207,8 @@ function ClaimKudosDialog({
 
               {isValidAmount && (
                 <p className="text-sm text-muted-foreground">
-                  {parsedAmount} kudos <span className="mx-1 text-muted-foreground/50">&rarr;</span>{' '}
-                  <span className="font-semibold text-foreground">{xpReward} XP</span>
+                  <span className="font-semibold text-foreground">{xpReward} XP</span> for{' '}
+                  {parsedAmount} kudos
                 </p>
               )}
             </div>
@@ -227,9 +235,7 @@ function ClaimKudosDialog({
 
               {mutation.error && (
                 <p className="mt-2 text-sm text-destructive">
-                  {mutation.error instanceof Error
-                    ? mutation.error.message
-                    : 'Something went wrong'}
+                  {mutation.error instanceof Error ? mutation.error.message : 'Could not convert.'}
                 </p>
               )}
             </div>
@@ -271,8 +277,8 @@ function AlterationGateAlert() {
   // Singular/plural keyed on distinct characters (one alt can carry several scars).
   const message =
     uniqueNames.length === 1
-      ? `${names} carries an unresolved Mage Scar; that character's XP spending is blocked until it is resolved.`
-      : `${names} carry unresolved Mage Scars; their XP spending is blocked until those scars are resolved.`;
+      ? `${names} carries an unresolved Mage Scar. That character's XP spending is blocked until it is resolved.`
+      : `${names} carry unresolved Mage Scars. Their XP spending is blocked until they are resolved.`;
   return (
     <div
       data-testid="alteration-gate-alert"
@@ -303,6 +309,8 @@ function LoadingSkeleton() {
 
 export function XpKudosPage() {
   const { data, isLoading, error } = useAccountProgressionQuery();
+  const { entry } = useBrowsingIdentity();
+  const { data: ledger } = useCharacterXpLedgerQuery(entry?.character_id ?? 0);
 
   if (isLoading) {
     return (
@@ -320,7 +328,7 @@ export function XpKudosPage() {
         <Card>
           <CardContent className="py-8">
             <div className="text-center text-destructive">
-              Failed to load progression data. Please try again later.
+              Failed to load XP and kudos. Try again later.
             </div>
           </CardContent>
         </Card>
@@ -329,6 +337,7 @@ export function XpKudosPage() {
   }
 
   const xp = data?.xp;
+  const lockedXp = ledger?.locked ?? 0;
   const kudos = data?.kudos;
   const xpTransactions = data?.xp_transactions || [];
   const kudosTransactions = data?.kudos_transactions || [];
@@ -345,7 +354,8 @@ export function XpKudosPage() {
       <div className="mb-6 grid gap-4 md:grid-cols-2">
         <BalanceCard
           title="Experience Points"
-          available={xp?.current_available || 0}
+          available={(xp?.current_available || 0) + lockedXp}
+          locked={lockedXp}
           earned={xp?.total_earned || 0}
           spent={xp?.total_spent || 0}
         />
@@ -379,7 +389,6 @@ export function XpKudosPage() {
       <Card>
         <CardHeader>
           <CardTitle>Transaction History</CardTitle>
-          <CardDescription>Your recent XP and Kudos activity</CardDescription>
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="kudos">

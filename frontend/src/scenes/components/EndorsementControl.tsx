@@ -12,7 +12,7 @@
  *
  * A pose's Endorse menu (#5327) lists every resonance in the game under its affinity, from
  * the resonance catalog, whether or not it is in the poser's aura. A pick on a pose that named no
- * resonance waits for the poser: the endorser sees a dashed chip "<Resonance> · waiting for
+ * resonance waits for the poser: the endorser sees a dashed chip "<Resonance> waiting for
  * <Name>" with Change (the same menu again) and Withdraw; the poser, the scene's GM and staff
  * see "<Name> proposed <Resonance>" with Accept and Decline. A pose that named its own
  * resonance keeps the one-click "Endorse their X", which needs no accept. The menu is gone
@@ -28,7 +28,7 @@
  * the viewer. The poser never sees the Endorse menu on her own pose, only the picks waiting
  * for her answer.
  *
- * For kind='entry': shows a display-only "Endorsed ✓" indicator when
+ * For kind='entry': shows a display-only "Endorsed" indicator when
  * entry_endorsed_by_me is true (entry endorsements are permanent — no retract).
  *
  * For kind='style': the Interaction payload carries no persisted
@@ -40,6 +40,7 @@
  * wearing a bound style") is surfaced verbatim via the mutation's `error`.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { useMemo } from 'react';
 import { useViewerPersonaId } from '@/roster/persona';
 import { useResonanceCatalog } from '@/magic/queries';
@@ -263,7 +264,10 @@ function PoseAffordance({
     return (
       <>
         <span data-testid="pose-pick-waiting" className={`${CHIP_CLASS} border-dashed`}>
-          {minePick.resonance_name} · waiting for {interaction.persona.name}
+          <LabelParts>
+            {minePick.resonance_name}
+            {`waiting for ${interaction.persona.name}`}
+          </LabelParts>
         </span>
         <ResonanceMenu
           label="Change"
@@ -500,7 +504,7 @@ function EntryOrStyleEndorsementControl({
           data-testid={`${kind}-endorsed-indicator`}
           className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-700 dark:text-amber-300"
         >
-          Endorsed ✓
+          Endorsed{' '}
         </span>
       ) : (
         <ResonanceMenu

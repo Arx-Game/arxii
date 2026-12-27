@@ -61,7 +61,7 @@ class CapturePrescreneInteractionsTests(TestCase):
         _backdate(interaction, timezone.now() - timedelta(minutes=10))
 
         scene = SceneFactory(room=room, is_active=True)
-        result = capture_prescene_interactions(scene, room)
+        result = capture_prescene_interactions(scene, room, _actor)
 
         interaction.refresh_from_db()
         assert interaction.scene_id == scene.pk
@@ -82,7 +82,7 @@ class CapturePrescreneInteractionsTests(TestCase):
         _backdate(interaction, timezone.now() - timedelta(minutes=10))
 
         scene = SceneFactory(room=room, is_active=True)
-        result = capture_prescene_interactions(scene, room)
+        result = capture_prescene_interactions(scene, room, _present_actor)
 
         interaction.refresh_from_db()
         assert interaction.scene_id is None
@@ -104,7 +104,7 @@ class CapturePrescreneInteractionsTests(TestCase):
         _backdate(interaction, timezone.now() - PRECAPTURE_WINDOW - timedelta(minutes=1))
 
         scene = SceneFactory(room=room, is_active=True)
-        result = capture_prescene_interactions(scene, room)
+        result = capture_prescene_interactions(scene, room, _actor)
 
         interaction.refresh_from_db()
         assert interaction.scene_id is None
@@ -123,7 +123,7 @@ class CapturePrescreneInteractionsTests(TestCase):
         _backdate(interaction, timezone.now() - timedelta(minutes=5))
 
         scene = SceneFactory(room=room, is_active=True)
-        result = capture_prescene_interactions(scene, room)
+        result = capture_prescene_interactions(scene, room, _actor)
 
         interaction.refresh_from_db()
         assert interaction.scene_id is None
@@ -149,7 +149,7 @@ class RespondToPrecaptureConsentTests(TestCase):
         )
         _backdate(interaction, timezone.now() - timedelta(minutes=minutes_ago))
         scene = SceneFactory(room=room, is_active=True)
-        capture_prescene_interactions(scene, room)
+        capture_prescene_interactions(scene, room, _present_actor)
         request = PrecaptureConsentRequest.objects.get(scene=scene, account=absent_account)
         return request, interaction
 
@@ -201,7 +201,7 @@ class TruncatePrecapturedTests(TestCase):
             )
             _backdate(ia, scene.date_started - timedelta(minutes=30 - i * 10))
             interactions.append(ia)
-        capture_prescene_interactions(scene, room)
+        capture_prescene_interactions(scene, room, _actor)
         return scene, interactions
 
     def test_list_precaptured_is_oldest_first(self):

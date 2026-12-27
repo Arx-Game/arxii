@@ -64,7 +64,8 @@ class Skill(Trait):
     have specializations underneath them; the tooltip, sheet order and active flag are
     the trait's own fields. Every FK to a skill points here. The identity map is
     ``Trait``'s, so a row read through ``Skill`` may be the cached ``Trait`` instance:
-    put behaviour a skill needs on ``Trait``, not here.
+    put behaviour a skill needs on ``Trait``, not here, and never ask
+    ``isinstance(row, Skill)`` (#5828).
     """
 
     objects = SkillManager()

@@ -29,35 +29,17 @@ vi.mock('../queries', () => ({
 }));
 
 import { JournalRow } from '../components/JournalRow';
+import { makeJournalEntry } from '@/test/utils/journalFixtures';
 
 function entry(over: Partial<JournalEntrySummary> = {}): JournalEntrySummary {
-  return {
+  return makeJournalEntry({
     id: 3,
-    author: 10,
-    author_name: 'Ilsavet du Verane',
-    title: 'On the matter of the harbor tolls',
-    body: 'The tolls are the harbour and the harbour is the city.',
-    kind: 'entry',
-    is_public: true,
-    response_type: null,
-    parent: null,
-    created_at: '2026-09-17T10:00:00Z',
-    edited_at: null,
     tags: [{ id: 1, name: 'harbor' }],
     response_count: 2,
-    posthumous_override: 'inherit',
-    revealed_at: null,
-    is_posthumous: false,
-    about: null,
-    about_persona: null,
-    about_name: null,
-    author_persona_id: 99,
     ic_timestamp: '1012-09-22T10:00:00Z',
     ic_timestamp_display: 'Unyielding 22 (9/22/1012)',
-    can_retort: false,
-    is_own: false,
     ...over,
-  };
+  });
 }
 const viewer = { sheetId: 20, personaId: 5, isStaff: false };
 

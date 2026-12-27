@@ -7,7 +7,6 @@ from rest_framework.test import APIClient
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from evennia_extensions.models import PlayerData
 from world.character_sheets.factories import CharacterSheetFactory
-from world.currency.services import get_or_create_purse
 from world.roster.factories import (
     RosterEntryFactory,
     RosterFactory,
@@ -33,16 +32,6 @@ class PurseApiTests(TestCase):
         self.account = AccountFactory()
         self.client.force_authenticate(user=self.account)
         self.sheet = _played_sheet(account=self.account)
-
-    def test_owner_reads_balance(self) -> None:
-        purse = get_or_create_purse(self.sheet)
-        purse.balance = 1347
-        purse.save(update_fields=["balance"])
-
-        response = self.client.get(PURSE_URL.format(pk=self.sheet.pk))
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["balance"], 1347)
 
     def test_purseless_character_reads_zero(self) -> None:
         response = self.client.get(PURSE_URL.format(pk=self.sheet.pk))

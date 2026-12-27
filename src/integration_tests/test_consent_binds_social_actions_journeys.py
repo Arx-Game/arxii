@@ -51,14 +51,11 @@ from world.societies.models import StandingDeclaration
 NOT_RECEPTIVE_YSMAY = "Ysmay is not receptive."
 NOT_RECEPTIVE_WAT = "Wat is not receptive."
 TREAT_REASON = "Nothing you can treat on them right now."
-SCANDAL_REFUSAL = (
-    "Wat has not opened themselves to being antagonised. You can't manufacture a scandal "
-    "against them."
-)
+SCANDAL_REFUSAL = "Wat has not agreed to be antagonised. You cannot make up a scandal about them."
 THEFT_REFUSAL = "You can't bring yourself to take that."
 DISFAVOR_REFUSAL = (
-    "They have not opened themselves to being antagonised. "
-    "You can declare favor, but not disfavor, without their consent."
+    "They have not agreed to be antagonised. You can declare favor, but not disfavor, without "
+    "their consent."
 )
 UNTAGGED_REFUSAL = "That action can't be used on a player character yet."
 # The social check types the seed reads; the seed skips a template whose check is missing.
@@ -723,7 +720,7 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertEqual(consent_told.strip(), NOT_RECEPTIVE_YSMAY)
         self.assertIn("Awaiting their response", self.telnet(self.hobb, "flirt Ysmay"))
         told = self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
-        self.assertIn("You have blocked Hobb (account).", told)
+        self.assertIn("You have blocked Hobb (all your characters).", told)
 
         block_told = self.telnet(self.hobb, "flirt Ysmay")
         listed = self.listed(self.hobb, self.ysmay)
@@ -744,7 +741,7 @@ class ConsentBindsSocialActions(JourneyCase):
         consent_told = self._the_line_a_consent_setting_gives()
         self.assertIn("Awaiting their response", self.telnet(self.hobb, "flirt Ysmay"))
         told = self.telnet(self.ysmay, "mute Hobb=ic")
-        self.assertIn("Muted Hobb (IC; account).", told)
+        self.assertIn("Muted Hobb (IC, all their characters).", told)
 
         mute_told = self.telnet(self.hobb, "flirt Ysmay")
         listed = self.listed(self.hobb, self.ysmay)

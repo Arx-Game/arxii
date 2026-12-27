@@ -7,7 +7,7 @@ take any option the trait carries, and finalize turns each row into the modifier
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia.accounts.models import AccountDB
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -191,7 +191,7 @@ class StrikingFeatureApiTests(TestCase):
         self.draft.save()
         resp = self._post(trait=self.eyes.id, quality="allure")
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
-        assert "Pick a eye color" in str(resp.data["trait"])
+        assert "Pick your character's eye color" in str(resp.data["trait"])
 
     def test_a_trait_the_species_does_not_have_is_refused(self):
         resp = self._post(trait=self.horns.id, quality="allure")
@@ -324,7 +324,8 @@ class StrikingFeaturePaletteTests(TestCase):
         draft.refresh_from_db()
         assert draft.draft_data["form_traits"] == {"eye_color": grey.id}
         # The striking feature stays, and now asks for a color again.
-        assert "Pick a hair color, or remove its striking feature" in _get_form_trait_errors(draft)
+        left_over = "Pick your character's hair color, or remove the striking feature"
+        assert left_over in _get_form_trait_errors(draft)
 
     def test_a_striking_feature_on_another_trait_opens_nothing_here(self):
         draft = self._draft(
@@ -336,7 +337,17 @@ class StrikingFeaturePaletteTests(TestCase):
     def test_a_row_left_on_a_trait_with_no_value_is_named(self):
         draft = self._draft(form_traits={})
         self._row(draft, self.trait)
-        assert "Pick a hair color, or remove its striking feature" in _get_form_trait_errors(draft)
+        left_over = "Pick your character's hair color, or remove the striking feature"
+        assert left_over in _get_form_trait_errors(draft)
+
+    @tag("regression")
+    def test_a_missing_required_feature_reads_right_in_the_plural(self):
+        """Regression for #5962. The stage list said "Select a Ears"."""
+        ears = FormTraitFactory(name="ears", display_name="Ears")
+        SpeciesFormTrait.objects.create(
+            species=self.species, trait=ears, is_available_in_cg=True, is_required=True
+        )
+        assert "Pick your character's ears" in _get_form_trait_errors(self._draft())
 
     def test_the_unnatural_option_is_never_in_the_cg_palette(self):
         palette = get_cg_form_options(self.species)

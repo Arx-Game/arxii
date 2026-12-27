@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from evennia_extensions.factories import AccountFactory
+from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from world.character_creation.constants import ApplicationStatus, CommentType
 from world.character_creation.factories import (
     BeginningTraditionFactory,
@@ -713,6 +713,7 @@ class ApproveApplicationIntegrationTests(TestCase):
             description="Test area",
             realm=cls.realm,
             access_level=StartingArea.AccessLevel.ALL,
+            default_starting_room=RoomProfileFactory(),
         )
         cls.species = Species.objects.create(
             name="Approve Integration Species",

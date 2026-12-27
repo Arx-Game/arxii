@@ -174,11 +174,11 @@ def _pass_out(character: ObjectDB) -> None:
             logger.warning("%s template missing; pass-out incomplete.", name)
             continue
         apply_condition(character, template, severity=1, source_character=character)
-    character.msg("|rThe last drink wins. The floor rises up to meet you.|n")
+    character.msg("|rThe last drink is too much. You fall to the floor.|n")
     location = character.location
     if location is not None:
         location.msg_contents(
-            "{name} sways once, twice — and folds to the floor, dead drunk.",
+            "{name} sways twice and then falls to the floor, dead drunk.",
             mapping={"name": character},
             exclude=[character],
         )

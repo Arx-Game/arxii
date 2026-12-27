@@ -7364,6 +7364,33 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/character-sheets/{id}/homes/:
+    get:
+      operationId: character_sheets_homes_list
+      description: |-
+        The character's homes (#5819): house buildings owned and bedrooms held.
+
+        For anyone who may open the sheet, and only what the primary persona holds, so
+        no disguise or other face is tied to the character.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - character-sheets
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CharacterHome'
+          description: ''
   /api/character-sheets/{id}/maturation/:
     get:
       operationId: character_sheets_maturation_retrieve
@@ -13772,7 +13799,8 @@ paths:
       description: |-
         Read-only personal purse for the status surfaces (#1446).
 
-        Visibility: staff, or an account with an active tenure on the character.
+        Visibility: staff, or an account that may play the character now (a lent NPC is its
+        borrower's, #4418).
         Everyone else receives 404 (the vitals-view rule). Purse rows lazy-create
         at zero so a coinless character still reads cleanly.
       parameters:
@@ -14734,7 +14762,7 @@ paths:
     get:
       operationId: episode_scenes_list
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: query
@@ -14782,33 +14810,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedEpisodeSceneList'
           description: ''
-    post:
-      operationId: episode_scenes_create
-      description: |-
-        ViewSet for EpisodeScene model.
-        Manages the connection between episodes and scenes.
-      tags:
-      - episode-scenes
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/EpisodeSceneRequest'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/EpisodeScene'
-          description: ''
   /api/episode-scenes/{id}/:
     get:
       operationId: episode_scenes_retrieve
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: path
@@ -14831,7 +14837,7 @@ paths:
     put:
       operationId: episode_scenes_update
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: path
@@ -14860,7 +14866,7 @@ paths:
     patch:
       operationId: episode_scenes_partial_update
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: path
@@ -14888,7 +14894,7 @@ paths:
     delete:
       operationId: episode_scenes_destroy
       description: |-
-        ViewSet for EpisodeScene model.
+        ViewSet for EpisodeScene model. A scene joins an episode through the game, never here.
         Manages the connection between episodes and scenes.
       parameters:
       - in: path
@@ -16310,6 +16316,10 @@ paths:
       description: ViewSet for managing event invitations.
       parameters:
       - in: query
+        name: answerable
+        schema:
+          type: boolean
+      - in: query
         name: event
         schema:
           type: number
@@ -16380,10 +16390,8 @@ paths:
       description: |-
         An invitee RSVPs accept/decline to their own persona invitation.
 
-        The invitee (not the host) is the actor here; object-level "is this your
-        invitation" is enforced inside the Action (the persona must be the
-        invitation's ``target_persona``), so the permission class only checks
-        authentication.
+        The one who answers is the character the invitation names, when this account plays
+        them now, whichever character the tab plays.
       parameters:
       - in: path
         name: id
@@ -20340,7 +20348,8 @@ paths:
   /api/interaction-favorites/:
     get:
       operationId: interaction_favorites_list
-      description: ViewSet for toggling interaction favorites.
+      description: ViewSet for toggling the favorites of the character the tab plays
+        (#5593).
       parameters:
       - in: query
         name: interaction
@@ -20386,7 +20395,8 @@ paths:
   /api/interaction-favorites/{id}/:
     get:
       operationId: interaction_favorites_retrieve
-      description: ViewSet for toggling interaction favorites.
+      description: ViewSet for toggling the favorites of the character the tab plays
+        (#5593).
       parameters:
       - in: path
         name: id
@@ -20407,7 +20417,8 @@ paths:
           description: ''
     delete:
       operationId: interaction_favorites_destroy
-      description: ViewSet for toggling interaction favorites.
+      description: ViewSet for toggling the favorites of the character the tab plays
+        (#5593).
       parameters:
       - in: path
         name: id
@@ -21154,12 +21165,11 @@ paths:
       description: |-
         Use an item with an on-use pool: apply its effects (to self); consumables spend a charge.
 
-        Owner-or-staff gated. Business logic lives entirely in ``use_item``;
-        this view resolves the actor, enforces ownership, and maps
-        ``ItemError`` to HTTP 400 (mirroring the facet write path). The REST
-        surface does NOT accept a target — on-use effects apply to the holder
-        only by design. Targeted use is handled by ``UseItemAction``, which
-        carries proximity/prerequisite checks.
+        Owner-or-staff gated. The use is ``UseItemAction``, the one the ``use`` command runs,
+        so the holder is refused here in the same words; a refusal is HTTP 400. The REST
+        surface does NOT accept a target: an item for a character is used on the holder, and one
+        for a place on the room they stand in. One for another item is refused, as there is no
+        way to name it here.
       parameters:
       - in: path
         name: id
@@ -25860,6 +25870,37 @@ paths:
         - destroy: cancel (initiator-only)
         - accept / decline: participant-only
         - fire: initiator-only, threshold-gated
+      parameters:
+      - in: query
+        name: as_initiator
+        schema:
+          type: string
+      - in: query
+        name: as_invitee
+        schema:
+          type: string
+      - in: query
+        name: participation_rule
+        schema:
+          type: string
+          enum:
+          - BILATERAL
+          - FORMATION
+          - INDUCTION
+          - SINGLE_ACTOR
+        description: |-
+          * `SINGLE_ACTOR` - Single Actor
+          * `FORMATION` - Formation (all must accept, ≥2)
+          * `INDUCTION` - Induction (majority of respondents)
+          * `BILATERAL` - Bilateral (exactly 2, both must accept)
+      - in: query
+        name: ritual
+        schema:
+          type: number
+      - in: query
+        name: scene
+        schema:
+          type: number
       tags:
       - magic
       security:
@@ -30786,10 +30827,6 @@ paths:
         name: related_story
         schema:
           type: number
-      - in: query
-        name: sender_account
-        schema:
-          type: number
       tags:
       - narrative
       security:
@@ -30824,8 +30861,11 @@ paths:
   /api/narrative/my-messages/:
     get:
       operationId: narrative_my_messages_list
-      description: List narrative message deliveries for the requesting account's
-        character(s).
+      description: |-
+        List the story messages of one of the requester's characters.
+
+        The character is named by ``?character_sheet=``: the sheet page shows any of the
+        player's characters, not only the one the tab plays (ADR-5593, #5796).
       parameters:
       - in: query
         name: acknowledged
@@ -30857,6 +30897,11 @@ paths:
           * `weather` - Weather
           * `ability` - Ability access
           * `justice` - Justice
+      - in: query
+        name: character_sheet
+        schema:
+          type: integer
+        required: true
       - name: page
         required: false
         in: query
@@ -31266,9 +31311,9 @@ paths:
       description: |-
         Player-facing endpoints driving the NPC-service interaction state machine.
 
-        One active interaction per Django session — calling ``start`` while a
-        session is in-flight returns 409. ``resolve`` and ``end`` operate on
-        the current in-flight session; both return 404 if none exists.
+        One active interaction per character — ``start`` replaces the one the acting
+        character left in flight. ``resolve`` and ``end`` operate on the acting
+        character's interaction; both return 404 if she has none.
 
         The viewset is a thin wrapper over the registry Actions in
         ``actions.definitions.npc_services``; each endpoint delegates to
@@ -31295,9 +31340,9 @@ paths:
       description: |-
         Player-facing endpoints driving the NPC-service interaction state machine.
 
-        One active interaction per Django session — calling ``start`` while a
-        session is in-flight returns 409. ``resolve`` and ``end`` operate on
-        the current in-flight session; both return 404 if none exists.
+        One active interaction per character — ``start`` replaces the one the acting
+        character left in flight. ``resolve`` and ``end`` operate on the acting
+        character's interaction; both return 404 if she has none.
 
         The viewset is a thin wrapper over the registry Actions in
         ``actions.definitions.npc_services``; each endpoint delegates to
@@ -31331,9 +31376,9 @@ paths:
       description: |-
         Player-facing endpoints driving the NPC-service interaction state machine.
 
-        One active interaction per Django session — calling ``start`` while a
-        session is in-flight returns 409. ``resolve`` and ``end`` operate on
-        the current in-flight session; both return 404 if none exists.
+        One active interaction per character — ``start`` replaces the one the acting
+        character left in flight. ``resolve`` and ``end`` operate on the acting
+        character's interaction; both return 404 if she has none.
 
         The viewset is a thin wrapper over the registry Actions in
         ``actions.definitions.npc_services``; each endpoint delegates to
@@ -31360,8 +31405,6 @@ paths:
           description: No selected character or no role was provided.
         '404':
           description: NPC role or persona was not found.
-        '409':
-          description: An interaction is already in flight.
         '500':
           description: Character sheet invariant breach (missing primary persona).
   /api/npc-services/lifecycle/candidates/:
@@ -40948,7 +40991,7 @@ paths:
         `accept org`/`decline org`, `offer_handlers.py`), which resolves the
         responding persona from the caller's own identity, not a dispatch-time
         argument. APPLICATION offers have no invitee (the applicant is
-        ``from_persona``); the responder must own a persona holding an active,
+        ``from_persona``); the face the tab's character presents must hold an active,
         invite-authorized membership in the offer's organization — this mirrors
         ``accept_application``/``decline_application``'s own authority check
         (``actor_membership.rank.can_invite``), performed here up front so an
@@ -41054,8 +41097,8 @@ paths:
         POST /api/societies/organizations/{id}/crisis-option/ (#2238).
 
         The administrator's judgment call on an open DomainCrisis. Body:
-        ``{"crisis": <id>, "option": <id>}``. Acts as whichever of the
-        requester's personas holds domain authority (leader rank or the
+        ``{"crisis": <id>, "option": <id>}``. Acts as the face the tab's character
+        presents, which must hold domain authority (leader rank or the
         domain-steward office) — a 400 with a safe message otherwise.
       parameters:
       - in: path
@@ -42671,16 +42714,6 @@ paths:
       description: |-
         ViewSet for Story model.
         Provides CRUD operations with proper permissions and filtering.
-
-        Queryset scoping (Phase 5 Task 1.3):
-        - Staff: all stories.
-        - GM (table owner): all stories at their tables PLUS all owned stories.
-        - Authenticated user: stories they own, stories they actively participate in,
-          and all GLOBAL-owned stories (publicly browsable).
-        - Unauthenticated: none (permission class rejects).
-
-        GROUP-owned stories are visible if the user is an active GMTableMember at the
-        story's primary_table AND has an active StoryParticipation.
       parameters:
       - in: query
         name: created_after
@@ -42765,16 +42798,6 @@ paths:
       description: |-
         ViewSet for Story model.
         Provides CRUD operations with proper permissions and filtering.
-
-        Queryset scoping (Phase 5 Task 1.3):
-        - Staff: all stories.
-        - GM (table owner): all stories at their tables PLUS all owned stories.
-        - Authenticated user: stories they own, stories they actively participate in,
-          and all GLOBAL-owned stories (publicly browsable).
-        - Unauthenticated: none (permission class rejects).
-
-        GROUP-owned stories are visible if the user is an active GMTableMember at the
-        story's primary_table AND has an active StoryParticipation.
       tags:
       - stories
       requestBody:
@@ -42798,16 +42821,6 @@ paths:
       description: |-
         ViewSet for Story model.
         Provides CRUD operations with proper permissions and filtering.
-
-        Queryset scoping (Phase 5 Task 1.3):
-        - Staff: all stories.
-        - GM (table owner): all stories at their tables PLUS all owned stories.
-        - Authenticated user: stories they own, stories they actively participate in,
-          and all GLOBAL-owned stories (publicly browsable).
-        - Unauthenticated: none (permission class rejects).
-
-        GROUP-owned stories are visible if the user is an active GMTableMember at the
-        story's primary_table AND has an active StoryParticipation.
       parameters:
       - in: path
         name: id
@@ -42831,16 +42844,6 @@ paths:
       description: |-
         ViewSet for Story model.
         Provides CRUD operations with proper permissions and filtering.
-
-        Queryset scoping (Phase 5 Task 1.3):
-        - Staff: all stories.
-        - GM (table owner): all stories at their tables PLUS all owned stories.
-        - Authenticated user: stories they own, stories they actively participate in,
-          and all GLOBAL-owned stories (publicly browsable).
-        - Unauthenticated: none (permission class rejects).
-
-        GROUP-owned stories are visible if the user is an active GMTableMember at the
-        story's primary_table AND has an active StoryParticipation.
       parameters:
       - in: path
         name: id
@@ -42870,16 +42873,6 @@ paths:
       description: |-
         ViewSet for Story model.
         Provides CRUD operations with proper permissions and filtering.
-
-        Queryset scoping (Phase 5 Task 1.3):
-        - Staff: all stories.
-        - GM (table owner): all stories at their tables PLUS all owned stories.
-        - Authenticated user: stories they own, stories they actively participate in,
-          and all GLOBAL-owned stories (publicly browsable).
-        - Unauthenticated: none (permission class rejects).
-
-        GROUP-owned stories are visible if the user is an active GMTableMember at the
-        story's primary_table AND has an active StoryParticipation.
       parameters:
       - in: path
         name: id
@@ -42908,16 +42901,6 @@ paths:
       description: |-
         ViewSet for Story model.
         Provides CRUD operations with proper permissions and filtering.
-
-        Queryset scoping (Phase 5 Task 1.3):
-        - Staff: all stories.
-        - GM (table owner): all stories at their tables PLUS all owned stories.
-        - Authenticated user: stories they own, stories they actively participate in,
-          and all GLOBAL-owned stories (publicly browsable).
-        - Unauthenticated: none (permission class rejects).
-
-        GROUP-owned stories are visible if the user is an active GMTableMember at the
-        story's primary_table AND has an active StoryParticipation.
       parameters:
       - in: path
         name: id
@@ -42971,7 +42954,8 @@ paths:
         owner-appropriate progress record so the story can run:
 
         - CHARACTER: sets ``story.character_sheet`` and creates StoryProgress
-        - GROUP: creates GroupStoryProgress for the given gm_table
+        - GROUP: creates GroupStoryProgress for the given gm_table and puts the story
+          at that table, so its GM runs it
         - GLOBAL: creates the GlobalStoryProgress singleton
 
         The owner <-> target invariant, AND (for GLOBAL) the
@@ -43883,7 +43867,8 @@ paths:
     get:
       operationId: story_participations_list
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -43944,35 +43929,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaginatedStoryParticipationList'
           description: ''
-    post:
-      operationId: story_participations_create
-      description: |-
-        ViewSet for StoryParticipation model.
-        Manages character participation in stories.
-
-        Lists the caller's own characters' rows and those of the stories the caller runs
-        (#5693); staff see every row.
-      tags:
-      - story-participations
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/StoryParticipationRequest'
-      security:
-      - cookieAuth: []
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StoryParticipation'
-          description: ''
   /api/story-participations/{id}/:
     get:
       operationId: story_participations_retrieve
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -43998,7 +43960,8 @@ paths:
     put:
       operationId: story_participations_update
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -44029,7 +43992,8 @@ paths:
     patch:
       operationId: story_participations_partial_update
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -44060,7 +44024,8 @@ paths:
     delete:
       operationId: story_participations_destroy
       description: |-
-        ViewSet for StoryParticipation model.
+        ViewSet for StoryParticipation model. A row is made by applying to the story
+        (``StoryViewSet.apply_to_participate``), never here.
         Manages character participation in stories.
 
         Lists the caller's own characters' rows and those of the stories the caller runs
@@ -46102,7 +46067,7 @@ paths:
         the GM of the character's active (non-battle) scene at JUNIOR+ trust
         (#3434). Everyone else receives 404 (same queryset rule as
         CharacterAnimaViewSet, which deliberately does NOT gain this carve-out -
-        see docs/systems/INDEX.md's "Pool opacity" subsection).
+        see docs/systems/gm.md, "Pool opacity").
 
         Hot path rides the SharedMemoryModel identity map: the sheet is resolved
         by pk and vitals/fatigue are read via the instance-cached reverse
@@ -52011,6 +51976,8 @@ components:
           allOf:
           - $ref: '#/components/schemas/TrackView'
           nullable: true
+        waits_for_act:
+          type: boolean
       required:
       - flavor_text
       - instance_id
@@ -52118,8 +52085,8 @@ components:
           nullable: true
         not_yet_implemented:
           type: boolean
-          description: Whether this Beginnings has no active route yet, so Lineage
-            cannot be finished.
+          description: 'Whether no character can be finished here yet: it has no active
+            route or no species.'
           readOnly: true
       required:
       - allowed_base_species_ids
@@ -55640,6 +55607,7 @@ components:
         selected_origin_template:
           allOf:
           - $ref: '#/components/schemas/CGOriginTemplate'
+          nullable: true
           readOnly: true
         family_path:
           description: |-
@@ -56178,6 +56146,23 @@ components:
       required:
       - character
       - gift
+    CharacterHome:
+      type: object
+      description: One of a character's homes.
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        where:
+          type: string
+        is_house:
+          type: boolean
+      required:
+      - id
+      - is_house
+      - name
+      - where
     CharacterModifier:
       type: object
       properties:
@@ -57357,7 +57342,9 @@ components:
           maxLength: 200
         summary:
           type: string
-          description: Short summary for tooltips/modals (1-2 sentences).
+          description: 'One or two neutral sentences, shown in lists and searches
+            and above the lore in the pop-up. Do not copy them from the lore: a reader
+            sees both together.'
           maxLength: 300
         quote:
           type: string
@@ -57501,7 +57488,9 @@ components:
           maxLength: 200
         summary:
           type: string
-          description: Short summary for tooltips/modals (1-2 sentences).
+          description: 'One or two neutral sentences, shown in lists and searches
+            and above the lore in the pop-up. Do not copy them from the lore: a reader
+            sees both together.'
           maxLength: 300
         is_public:
           type: boolean
@@ -59320,6 +59309,10 @@ components:
           allOf:
           - $ref: '#/components/schemas/QualityTier'
           nullable: true
+        minimum_quality_tier:
+          allOf:
+          - $ref: '#/components/schemas/QualityTier'
+          nullable: true
         failure_risk:
           type: array
           items:
@@ -59337,6 +59330,7 @@ components:
       - costs
       - failure_risk
       - max_quality_tier
+      - minimum_quality_tier
       - station_status
     CraftingQuoteCost:
       type: object
@@ -62573,6 +62567,9 @@ components:
             type: string
           description: The names of the fighters a paused fight waits for (#5770).
           readOnly: true
+        other_duelist_away:
+          type: boolean
+          readOnly: true
         round_started_at:
           type: string
           format: date-time
@@ -62610,7 +62607,13 @@ components:
           readOnly: true
         is_participant:
           type: boolean
-          description: Check whether the requesting user has a character in this encounter.
+          description: Whether the character the request acts as has a seat in this
+            encounter.
+          readOnly: true
+        may_join_after_attack:
+          type: boolean
+          description: Whether a cast struck the acting character, who has no seat
+            and may still take one.
           readOnly: true
         is_gm:
           type: boolean
@@ -62770,8 +62773,10 @@ components:
       - is_lethal
       - is_participant
       - marks
+      - may_join_after_attack
       - objective
       - opponents
+      - other_duelist_away
       - outcome
       - participants
       - pending_attacks
@@ -63573,6 +63578,9 @@ components:
       type: object
       description: Serializer for creating events. Host is derived from the request.
       properties:
+        id:
+          type: integer
+          readOnly: true
         name:
           type: string
           maxLength: 255
@@ -63603,9 +63611,9 @@ components:
             * `dusk` - Dusk
             * `night` - Night
       required:
+      - id
       - location
       - name
-      - scheduled_ic_time
       - scheduled_real_time
     EventCreateRequest:
       type: object
@@ -63644,7 +63652,6 @@ components:
       required:
       - location
       - name
-      - scheduled_ic_time
       - scheduled_real_time
     EventDetail:
       type: object
@@ -63871,6 +63878,32 @@ components:
           type: string
           nullable: true
           readOnly: true
+        event:
+          type: integer
+          readOnly: true
+        event_name:
+          type: string
+          readOnly: true
+        event_scheduled_real_time:
+          type: string
+          format: date-time
+          readOnly: true
+        invited_by_name:
+          type: string
+          nullable: true
+          description: |-
+            The face that asked, told to the invitee only.
+
+            On a guest list others read, it could tie a mask to the host face beside it.
+          readOnly: true
+        viewer_character_id:
+          type: integer
+          nullable: true
+          description: |-
+            The viewer's own character this invitation was sent to, else None.
+
+            Only that character's player is told: for anyone else it would name who wears a face.
+          readOnly: true
         can_bring_guests:
           type: boolean
         response:
@@ -63887,12 +63920,17 @@ components:
           format: date-time
           readOnly: true
       required:
+      - event
+      - event_name
+      - event_scheduled_real_time
       - id
       - invited_at
+      - invited_by_name
       - responded_at
       - response
       - target_name
       - target_type
+      - viewer_character_id
     EventInvitationRequest:
       type: object
       properties:
@@ -65104,13 +65142,26 @@ components:
           type: boolean
         is_tenant:
           type: boolean
+        can_manage:
+          type: boolean
         is_primary_home_here:
           type: boolean
+        visitor_entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitorEntryRow'
+        resident_room:
+          allOf:
+          - $ref: '#/components/schemas/ResidentRoom'
+          nullable: true
       required:
       - building_id
+      - can_manage
       - is_owner
       - is_primary_home_here
       - is_tenant
+      - resident_room
+      - visitor_entries
     ForcedBurnBand:
       type: object
       description: One resist outcome and the share of her burn reach it forces into
@@ -67090,11 +67141,6 @@ components:
             type: integer
           description: For SPECIFIED reach, organizations whose members receive this
             gemit (may mix).
-        sender_account:
-          type: integer
-          readOnly: true
-          nullable: true
-          description: Null = system-generated.
         related_era:
           type: integer
           nullable: true
@@ -67110,7 +67156,6 @@ components:
       required:
       - body
       - id
-      - sender_account
       - sent_at
     GemitCreate:
       type: object
@@ -67725,6 +67770,8 @@ components:
           allOf:
           - $ref: '#/components/schemas/TrackView'
           nullable: true
+        waits_for_act:
+          type: boolean
       required:
       - asks_reader
       - conflict_mode
@@ -72504,6 +72551,7 @@ components:
       - rooms
       - instance
       - area
+      - home
       type: string
       description: |-
         * `anywhere` - Anywhere
@@ -72511,6 +72559,7 @@ components:
         * `rooms` - Authored Rooms
         * `instance` - Spawned Instance
         * `area` - Target Area
+        * `home` - Character's Home
     LossRiskEnum:
       enum:
       - risk
@@ -72745,6 +72794,8 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ManagerTenancy'
+        may_appoint_trustee:
+          type: boolean
       required:
       - description
       - floor
@@ -72753,6 +72804,7 @@ components:
       - id
       - is_entry
       - is_public
+      - may_appoint_trustee
       - name
       - size_name
       - size_units
@@ -73839,6 +73891,7 @@ components:
             * `rooms` - Authored Rooms
             * `instance` - Spawned Instance
             * `area` - Target Area
+            * `home` - Character's Home
         locations:
           type: array
           items:
@@ -73976,6 +74029,7 @@ components:
             * `rooms` - Authored Rooms
             * `instance` - Spawned Instance
             * `area` - Target Area
+            * `home` - Character's Home
         locations:
           type: array
           items:
@@ -76939,7 +76993,11 @@ components:
         * `justice` - Justice
     NarrativeMessage:
       type: object
-      description: Player-facing message representation. Excludes ooc_note.
+      description: |-
+        Player-facing message representation. Excludes ooc_note.
+
+        Of the sender it says only whether a person or the game sent the message (#5833):
+        no account number and no name.
       properties:
         id:
           type: integer
@@ -76952,11 +77010,9 @@ components:
           allOf:
           - $ref: '#/components/schemas/NarrativeCategoryEnum'
           readOnly: true
-        sender_account:
-          type: integer
+        sent_by_person:
+          type: boolean
           readOnly: true
-          nullable: true
-          description: Null = automated/system-sourced.
         related_story:
           type: integer
           readOnly: true
@@ -76980,10 +77036,12 @@ components:
       - related_beat_completion
       - related_episode_resolution
       - related_story
-      - sender_account
       - sent_at
+      - sent_by_person
     NarrativeMessageDelivery:
       type: object
+      description: One delivery, with whether the reader may open the story it is
+        about.
       properties:
         id:
           type: integer
@@ -76991,6 +77049,9 @@ components:
         message:
           allOf:
           - $ref: '#/components/schemas/NarrativeMessage'
+          readOnly: true
+        can_open_story:
+          type: boolean
           readOnly: true
         delivered_at:
           type: string
@@ -77009,6 +77070,7 @@ components:
             UI work.
       required:
       - acknowledged_at
+      - can_open_story
       - delivered_at
       - id
       - message
@@ -87176,6 +87238,7 @@ components:
             * `rooms` - Authored Rooms
             * `instance` - Spawned Instance
             * `area` - Target Area
+            * `home` - Character's Home
         locations:
           type: array
           items:
@@ -91073,8 +91136,8 @@ components:
           readOnly: true
         viewer_is_present:
           type: boolean
-          description: 'Whether the character the tab plays sits here under the face
-            worn now (#2156, #5774).'
+          description: 'Whether the character the tab plays sits here, under any face
+            (#2156, #5774).'
           readOnly: true
       required:
       - created_at
@@ -94974,6 +95037,21 @@ components:
       - sineater_strain_taken
       - sinner_stage_at_end
       - sinner_stage_at_start
+    ResidentRoom:
+      type: object
+      description: What the panel needs for the resident standing in their own apartment
+        room.
+      properties:
+        exit_id:
+          type: integer
+        allows_forcing:
+          type: boolean
+        has_own_text:
+          type: boolean
+      required:
+      - allows_forcing
+      - exit_id
+      - has_own_text
     ResistEffortEnum:
       enum:
       - very_low
@@ -102337,6 +102415,11 @@ components:
             The entry ``MyActiveStoriesView`` gives a player, so the author page reads one shape.
             ``current_episode_id`` is null until the story is started.
           readOnly: true
+        can_send_ooc:
+          type: boolean
+          description: Whether the reader may send this story's OOC notice, so the
+            page need not guess.
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -102358,6 +102441,7 @@ components:
             an archived covenant doesn''t cascade-delete its stories.'
       required:
       - active_gms
+      - can_send_ooc
       - chapters_count
       - character_sheet
       - completed_at
@@ -102692,17 +102776,20 @@ components:
         List + create serializer for StoryNote (append-only, GM/staff/owner only).
 
         ``author_account`` is set from the requesting account (Evennia AccountDB)
-        in ``create()`` — it is never accepted from client input.
+        in ``create()`` — it is never accepted from client input, and its number is
+        never sent: a reader gets ``author_name``.
       properties:
         id:
           type: integer
           readOnly: true
         story:
           type: integer
-        author_account:
-          type: integer
-          readOnly: true
+        author_name:
+          type: string
           nullable: true
+          description: A GM's account name. A player who owns the story is not named
+            (#5833).
+          readOnly: true
         body:
           type: string
         created_at:
@@ -102710,7 +102797,7 @@ components:
           format: date-time
           readOnly: true
       required:
-      - author_account
+      - author_name
       - body
       - created_at
       - id
@@ -102721,7 +102808,8 @@ components:
         List + create serializer for StoryNote (append-only, GM/staff/owner only).
 
         ``author_account`` is set from the requesting account (Evennia AccountDB)
-        in ``create()`` — it is never accepted from client input.
+        in ``create()`` — it is never accepted from client input, and its number is
+        never sent: a reader gets ``author_name``.
       properties:
         story:
           type: integer
@@ -105975,6 +106063,9 @@ components:
         next_tier_threshold:
           type: integer
           nullable: true
+        next_tier_cost:
+          type: integer
+          nullable: true
         breakdown:
           allOf:
           - $ref: '#/components/schemas/DepthBreakdown'
@@ -106004,6 +106095,7 @@ components:
       - is_own_side
       - is_soul_tether
       - labels
+      - next_tier_cost
       - next_tier_threshold
       - other_entry_id
       - other_sheet_id
@@ -106320,8 +106412,10 @@ components:
         description:
           type: string
           readOnly: true
-          description: Player-facing description of this tradition's philosophy and
-            practices.
+          description: 'The pitch a new player reads on this Tradition''s card in
+            character creation: why someone would want to join, in the Tradition''s
+            own voice. Do not copy the codex entry here; a member learns that after
+            joining.'
         is_active:
           type: boolean
           readOnly: true
@@ -108290,6 +108384,18 @@ components:
       - being
       - body
       - recipient
+    VisitorEntryRow:
+      type: object
+      description: 'One room the Visitor''s Entry lists: whose it is, and the number
+        to go by.'
+      properties:
+        room_id:
+          type: integer
+        name:
+          type: string
+      required:
+      - name
+      - room_id
     VitalsFatigue:
       type: object
       description: All three fatigue pools.

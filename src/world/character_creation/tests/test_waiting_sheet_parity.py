@@ -16,6 +16,7 @@ from django.test import TestCase
 from evennia.accounts.models import AccountDB
 
 from evennia_extensions.factories import RoomProfileFactory
+from world.apartments.models import ApartmentSite
 from world.buildings.factories import PropertyGrantProfileFactory
 from world.buildings.models import Building, BuildingSizeTier
 from world.character_creation.constants import (
@@ -154,7 +155,7 @@ _CREATED_ROW_FIELDS: dict[str, tuple[str, ...]] = {
     "magic": ("id",),
     "natural_weapons": ("id",),
     "secrets": ("id",),
-    "current_residence": (),
+    "current_residence": ("id",),
 }
 
 
@@ -178,11 +179,11 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         self._setup_finalization_base(self, prefix="Parity", height_min=700, height_max=800)
         # The heritage a Beginnings without one gives, as production holds it.
         Heritage.objects.get_or_create(name="Normal", defaults={"description": "Normal"})
-        # A starting area that grants a home in its starting room.
+        # A starting room, and apartments off a Circle for the Beginning (#5819).
         self.room = RoomProfileFactory()
         self.area.default_starting_room = self.room
-        self.area.grants_residence_tenancy = True
         self.area.save()
+        ApartmentSite.objects.create(circle=RoomProfileFactory(), beginnings=self.beginnings)
 
     def _card(self, name: str, **kwargs: Any):
         return DistinctionFactory(name=name, cost_per_rank=0, **kwargs)

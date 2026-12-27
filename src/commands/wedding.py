@@ -43,7 +43,7 @@ class CmdWedding(ArxCommand):  # noqa: COMMAND_FORMS - an account command: it an
         try:
             offer_id = int(rest)
         except ValueError:
-            self.msg("That's not a valid offer id.")
+            self.msg("That is not a valid offer number.")
             return
         result = RespondWeddingConsentOfferAction().run(
             actor=None,
@@ -61,7 +61,7 @@ class CmdWedding(ArxCommand):  # noqa: COMMAND_FORMS - an account command: it an
 
         offers = pending_wedding_consent_offers_for_account(self.account)
         if not offers:
-            self.msg("No wedding awaits your consent.")
+            self.msg("You have no wedding offers.")
             return
         lines = ["Pending wedding consent offers:"]
         for offer in offers:

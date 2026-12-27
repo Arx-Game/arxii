@@ -446,11 +446,15 @@ def approve_sheet_update_request(
     """Approve a PENDING SheetUpdateRequest: XP debit + change firing.
 
     Atomic. Preserves advancement gate + account resolution guards.
-    Fails loud if insufficient XP — request stays PENDING.
+    Fails loud if insufficient XP, or if a distinction gained since the request rules the
+    new one out (asked before the payment, #5828) — request stays PENDING.
     """
     from django.utils import timezone  # noqa: PLC0415
 
-    from world.distinctions.exceptions import SheetUpdateRequestError  # noqa: PLC0415
+    from world.distinctions.exceptions import (  # noqa: PLC0415
+        DistinctionExclusionError,
+        SheetUpdateRequestError,
+    )
     from world.distinctions.models import SheetUpdateRequest  # noqa: PLC0415
     from world.distinctions.types import (  # noqa: PLC0415
         SheetUpdateRequestStatus,
@@ -474,13 +478,19 @@ def approve_sheet_update_request(
             raise SheetUpdateRequestError(msg)
 
         try:
+            if locked_req.request_type == SheetUpdateRequestType.DISTINCTION_ADD:
+                check_distinction_exclusions(character_sheet, locked_req.target_distinction)
             spend_xp_for_character(
                 character_sheet,
                 locked_req.xp_cost,
                 f"Distinction change: {locked_req.get_request_type_display()}",
                 gm=gm_account,
             )
-        except (InsufficientXPError, NoAccountForCharacterError) as exc:
+        except (
+            DistinctionExclusionError,
+            InsufficientXPError,
+            NoAccountForCharacterError,
+        ) as exc:
             raise SheetUpdateRequestError(exc.user_message) from exc
 
         # Mark APPROVED before firing the change — remove_distinction checks

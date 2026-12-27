@@ -93,8 +93,9 @@ class PhaseSpec:
 
     Attributes:
         phase_number: 1-indexed phase number.
-        health_trigger_percentage: Health % at which this phase activates.
-            None (or 100.0) means the phase is active from full health.
+        health_trigger_percentage: Share of health, 0 to 1, at which this phase activates
+            (what ``CombatOpponent.health_percentage`` is compared with). None means the
+            phase is active from full health.
         soak_value: Toughness points inherited from the computed stat block (0 for a tier).
         probing_threshold: Probing threshold inherited from the computed stat block;
             None when the tier does not use probing.
@@ -187,8 +188,8 @@ def _build_boss_phases(
 
     Phase 1 is active from full health (health_trigger_percentage=None).
     Subsequent phases trigger at evenly-spaced descending thresholds:
-    phase k of N triggers at 100*(N-k+1)/N.
-    Example (N=3): phase 2 at ≈66.67, phase 3 at ≈33.33.
+    phase k of N triggers at (N-k+1)/N of its health.
+    Example (N=3): phase 2 at ≈0.67, phase 3 at ≈0.33.
     """
     if tier != OpponentTier.BOSS:
         return ()
@@ -201,7 +202,7 @@ def _build_boss_phases(
         )
     ]
     for k in range(2, phase_count + 1):
-        trigger = round(100.0 * (phase_count - k + 1) / phase_count, 2)
+        trigger = round((phase_count - k + 1) / phase_count, 4)
         phases.append(
             PhaseSpec(
                 phase_number=k,

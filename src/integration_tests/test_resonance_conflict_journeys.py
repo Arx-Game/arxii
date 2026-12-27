@@ -572,7 +572,7 @@ class AnEnchantedFlirtRollsFocusToo(ResonanceCacheIsolationMixin, JourneyCase):
         self.flirt_type = flirt.check_type
 
     def test_the_flirt_rolls_focus_once(self) -> None:
-        created = self.api(self.account_of(self.ysmay)).post(
+        created = self.api_as(self.ysmay).post(
             reverse("sceneactionrequest-list"),
             {
                 "scene": self.scene.pk,
@@ -582,7 +582,6 @@ class AnEnchantedFlirtRollsFocusToo(ResonanceCacheIsolationMixin, JourneyCase):
                 "technique_id": self.technique.pk,
             },
             format="json",
-            headers={"X-Character-ID": str(self.ysmay.pk)},
         )
         self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
         failure = CheckOutcome.objects.get(name="Failure")
@@ -591,11 +590,10 @@ class AnEnchantedFlirtRollsFocusToo(ResonanceCacheIsolationMixin, JourneyCase):
             _Recorder(focus_type=self.focus_type, cast_type=self.flirt_type) as rec,
             force_check_outcome(failure),
         ):
-            accepted = self.api(self.account_of(self.hobb)).post(
+            accepted = self.api_as(self.hobb).post(
                 reverse("sceneactionrequest-respond", args=[created.data["id"]]),
                 {"decision": "accept"},
                 format="json",
-                headers={"X-Character-ID": str(self.hobb.pk)},
             )
         self.assertEqual(accepted.status_code, status.HTTP_200_OK, accepted.data)
         self.assertEqual(rec.focus_difficulties, [28])

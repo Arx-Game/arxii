@@ -243,10 +243,10 @@ limits, IC-vs-UI placement, etc. — see [`design-tenets.md`](design-tenets.md).
   accessible equivalent; the Hall's visual direction is **Direction B, the Commonplace
   Book** (folio typography + squared hairline plates + modern scanning affordances —
   see the Three Halls comparison, session 2026-08-27); the character band is titled
-  **"Your Characters"** (not "Your People" — mixed OOC/IC terminology is deliberate,
+  **"Characters"** (not "Your People" — mixed OOC/IC terminology is deliberate,
   playing to player familiarity with MU conventions); the exit triad is Log out (account)
   / quit (telnet, leave world but stay selected) / **Clear Active Character** (drop
-  selection, control lives bottom-right of the Your Characters band — the header chip
+  selection, control lives bottom-right of the Characters band — the header chip
   deliberately carries no clear control); characters with multiple personas show
   **persona tiles beneath the portrait** (players correctly assume personas nest under
   characters — match that mental model, don't hide it behind a bare switch button);
@@ -291,7 +291,7 @@ limits, IC-vs-UI placement, etc. — see [`design-tenets.md`](design-tenets.md).
   Gatefold byte-identical; the zero-character remedy reuses `WelcomePanel` behind an
   `isLoading` gate so it never flashes for a character-having account): **Your
   Characters** (portrait cards, tidings `CountChip`s, `PersonaTiles`, select-on-click,
-  "Clear Active Character" disabled when empty), **Your Attention** (OOC mail group +
+  "Clear Active Character" disabled when empty), **Needs Attention** (OOC mail group +
   per-character pending groups: tidings, event-invitation respond, org-offer respond —
   **no boards row**, see seams below), **The World** (clock plate rendered plainly,
   upcoming occasions, the Crier as the state-2 tidings skim with no archive
@@ -306,7 +306,7 @@ limits, IC-vs-UI placement, etc. — see [`design-tenets.md`](design-tenets.md).
     ledger enforces four slots per account, one of them for a roster character with
     an activity requirement, at draft, application and approval; staff exempt.
   - **Seams still open:** no boards-index surface exists anywhere in the app
-    (`src/boards/` only mounts a `BoardPanel` at a room/org) — "Your Attention" ships
+    (`src/boards/` only mounts a `BoardPanel` at a room/org) — "Needs Attention" ships
     with **no boards row at all**, deliberately; a `/game` placeholder link was tried
     during review and ruled out as a false affordance, so the seam stays unbuilt
     rather than patched over. A full gemit-archive page is likewise absent, so the
@@ -337,7 +337,7 @@ limits, IC-vs-UI placement, etc. — see [`design-tenets.md`](design-tenets.md).
   Frontend: the Hall's `OffscreenActsPlate` (journal/goals link-out for the docked
   character); `MyRosterEntrySerializer` gained `lifecycle_state` (plain read-only
   mirror of the sheet column, no migration) so the plate can render world-voice
-  refusal prose (Garamond/serif body voice, PLACEHOLDER copy) for a
+  refusal prose (serif body voice, PLACEHOLDER copy) for a
   CAPTURED/DEAD/RETIRED/UNKNOWN docked character instead of the act rows; the
   persona-switcher's `setActivePersona` fetcher now surfaces the response's
   `{"detail"}` (via `readErrorDetail`) so a failed switch's toast carries the real

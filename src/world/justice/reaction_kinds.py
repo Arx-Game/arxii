@@ -35,11 +35,10 @@ REPORT_CHOICE = "report"
 INTERVENE_CHOICE = "intervene"
 IGNORE_CHOICE = "ignore"
 
-# PLACEHOLDER player-facing labels; rewrite in the project voice.
 _CHOICES = [
-    ReactionChoice(slug=REPORT_CHOICE, label="PLACEHOLDER: Report to authorities"),
-    ReactionChoice(slug=INTERVENE_CHOICE, label="PLACEHOLDER: Intervene"),
-    ReactionChoice(slug=IGNORE_CHOICE, label="PLACEHOLDER: Say nothing"),
+    ReactionChoice(slug=REPORT_CHOICE, label="Report to authorities"),
+    ReactionChoice(slug=INTERVENE_CHOICE, label="Intervene"),
+    ReactionChoice(slug=IGNORE_CHOICE, label="Say nothing"),
 ]
 
 

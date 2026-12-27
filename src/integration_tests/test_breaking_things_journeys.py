@@ -6,8 +6,8 @@ blow adds to the damage it has taken until the pool is spent and it breaks. A pr
 take away levels against a damage type and against area strikes. Striking something tougher than
 the striker costs her (a bare hand: health; a weapon: wear).
 
-The pure rules read their own small tables (HEALTH level 2 is 40; damage at level 3 is 4 to 8);
-the strikes read the seeded placeholder damage tables.
+Every number is read off the seeded placeholder tables: HEALTH is 20 at level 1 and 25 at level
+2, and damage at level 3 is 22 to 34.
 """
 
 from __future__ import annotations
@@ -19,10 +19,8 @@ from evennia.utils.idmapper.models import flush_cache
 
 from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
-from world.checks.constants import ModifierLane
 from world.checks.exceptions import ModifierConfigError
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
-from world.checks.modifier_models import ModifierLevelBaseline
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -54,22 +52,12 @@ from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.vitals.models import CharacterVitals
 
 
-def _lane(lane: str, **baselines: int) -> None:
-    for level, baseline in baselines.items():
-        ModifierLevelBaseline.objects.get_or_create(
-            lane=lane, level=int(level.removeprefix("level")), defaults={"baseline": baseline}
-        )
-
-
 class BreakingAThing(JourneyCase):
-    """The pure rules, on small tables the test writes."""
+    """The pure rules."""
 
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        _lane(ModifierLane.HEALTH, level1=20, level2=40, level3=60)
-        _lane(ModifierLane.DAMAGE_MIN, level1=1, level2=2, level3=4)
-        _lane(ModifierLane.DAMAGE_MAX, level1=2, level2=4, level3=8)
         cls.profile_pk = ResistanceProfile.objects.create(name="Old oak").pk
         cls.fire_pk = DamageTypeFactory(name="Scorching").pk
         cls.durable = PropertyFactory(name="Sturdy")
@@ -90,15 +78,15 @@ class BreakingAThing(JourneyCase):
         return ObjectDB.objects.get(pk=self.door_pk)
 
     def test_the_pool_is_the_healths_value_at_the_toughness_level(self) -> None:
-        self.assertEqual(thing_pool(self.door()), 40)
+        self.assertEqual(thing_pool(self.door()), 25)
 
     def test_blows_fill_the_pool_and_the_last_one_breaks_the_thing(self) -> None:
         taken = []
         for _blow in range(3):
-            row = damage_thing(self.door(), 15)
+            row = damage_thing(self.door(), 10)
             taken.append((row.damage_taken, row.broken_at is not None))
 
-        self.assertEqual(taken, [(15, False), (30, False), (45, True)])
+        self.assertEqual(taken, [(10, False), (20, False), (30, True)])
 
     def test_a_thing_with_no_durability_is_tough_by_the_default_row_and_breaks(self) -> None:
         plain = ObjectDB.objects.get(pk=self.plain_pk)
@@ -127,7 +115,8 @@ class BreakingAThing(JourneyCase):
             thing_toughness_level(plain, damage_type=None)
 
     def test_a_level_with_no_row_is_an_error(self) -> None:
-        ObjectPropertyFactory(object_id=self.plain_pk, property=self.durable, value=9)
+        # The rows end at level 30.
+        ObjectPropertyFactory(object_id=self.plain_pk, property=self.durable, value=31)
 
         with self.assertRaises(ModifierConfigError):
             thing_pool(ObjectDB.objects.get(pk=self.plain_pk))
@@ -155,7 +144,7 @@ class BreakingAThing(JourneyCase):
 
     def test_a_blow_against_something_tougher_costs_the_middle_of_the_gap_s_range(self) -> None:
         self.assertEqual(
-            recoil_damage(striking_toughness=Decimal(1), struck_toughness=Decimal(4)), 6
+            recoil_damage(striking_toughness=Decimal(1), struck_toughness=Decimal(4)), 28
         )
 
     def test_a_blow_against_something_no_tougher_costs_nothing(self) -> None:

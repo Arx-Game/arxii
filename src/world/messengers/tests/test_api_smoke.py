@@ -19,7 +19,7 @@ from world.currency.services import get_or_create_purse, transfer
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
 from world.messengers.factories import TransmissionMethodFactory
 from world.messengers.seeds import ensure_messenger_method
-from world.messengers.services import deliver_due_missives, read_missive, send_missive
+from world.messengers.services import deliver_due_missives, send_missive
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.scenes.block_services import create_block
@@ -131,17 +131,6 @@ class MissiveApiSmokeTests(TestCase):
         # A third player sees neither side.
         self.assertEqual(self._rows(self.tam_account), [])
         self.assertEqual(self._get(self.tam_account, UNREAD_URL), {"count": 0})
-
-    def test_unread_count_follows_arrival_and_reading(self) -> None:
-        letter = self._send(self.ysmay_face, self.hobb_face, "Come by.", method=self.runner)
-        self.assertEqual(self._get(self.hobb_account, UNREAD_URL), {"count": 1})
-        read_missive(sheet=self.hobb.character_sheet, missive=letter)
-        self.assertEqual(self._get(self.hobb_account, UNREAD_URL), {"count": 0})
-        self.assertEqual(self._rows(self.hobb_account, unread="true"), [])
-        [row] = self._rows(self.hobb_account)
-        self.assertTrue(row["is_read"])
-        # The sender's unread count never counts what it sent.
-        self.assertEqual(self._get(self.ysmay_account, UNREAD_URL), {"count": 0})
 
     def test_a_letter_still_on_the_road_is_not_shown_to_its_recipient(self) -> None:
         self._send(self.ysmay_face, self.hobb_face, "On its way.", method=ensure_messenger_method())

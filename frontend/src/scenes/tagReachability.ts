@@ -1,3 +1,4 @@
+import { fullNamesOf } from '@/game/composerLine';
 import type { RoomStateObject } from '@/hooks/types';
 import type { ViewerVenue } from './replyReachability';
 
@@ -51,7 +52,8 @@ function describeUnreachableTargets(names: string[]): string {
  * current Place.
  *
  * `firstTargetId` is the face behind the first name (`ComposerMode.targetPersonaId`). A pose
- * names a mask and the room list describes it, so that one is found by id (#5759).
+ * names a mask and the room list describes it, so that one is found by id (#5759). The others
+ * have only a name, which is looked for inside a mask's description too.
  */
 export function tagReachability(
   targetNames: string[],
@@ -65,7 +67,9 @@ export function tagReachability(
   }
 
   const byLowerName = new Map(
-    roomCharacters.map((character) => [character.name.toLowerCase(), character])
+    roomCharacters.flatMap((character) =>
+      fullNamesOf([character.name]).map((name) => [name.toLowerCase(), character] as const)
+    )
   );
   const occupantOf = (name: string) =>
     firstTargetId !== undefined && name === targetNames[0]

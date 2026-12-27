@@ -53,7 +53,7 @@ describe('TidingsFeed', () => {
     mockFeed([]);
     render(<TidingsFeed viewerId={1} />);
 
-    expect(screen.getByText(/no tidings circulating/i)).toBeInTheDocument();
+    expect(screen.getByText(/no tidings right now/i)).toBeInTheDocument();
   });
 
   it('prompts for an active character when there is none', () => {

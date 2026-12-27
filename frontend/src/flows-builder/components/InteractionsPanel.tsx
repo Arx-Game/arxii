@@ -102,7 +102,7 @@ export function InteractionsPanel({ interactions }: InteractionsPanelProps) {
           ) : (
             <ul className="space-y-1">
               {interactions.calls.map((name) => (
-                <li key={name} className="font-mono text-xs">
+                <li key={name} className="text-xs">
                   {name}
                 </li>
               ))}

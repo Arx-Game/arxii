@@ -12,6 +12,7 @@
  */
 
 import { useEffect } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -129,10 +130,12 @@ export function SineatingRow({ characterSheetId, inScene, value, onChange, class
                 onClick={() => onChange(pickSineating(value, option))}
                 testId={`sineating-option-${optionKey(option)}`}
               >
-                {sineatingOptionLabel(option)}
-                <span className={pressed ? 'opacity-80' : 'text-muted-foreground'}>
-                  {` · ${option.resonance_name}`}
-                </span>
+                <LabelParts>
+                  {sineatingOptionLabel(option)}
+                  <span className={pressed ? 'opacity-80' : 'text-muted-foreground'}>
+                    {option.resonance_name}
+                  </span>
+                </LabelParts>
               </Pill>
               {option.role === 'perform' ? (
                 <Button

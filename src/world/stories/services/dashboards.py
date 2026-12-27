@@ -13,6 +13,8 @@ Public API:
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from world.stories.constants import (
     ProgressStatus,
     SessionRequestStatus,
@@ -235,7 +237,7 @@ def progress_entry_for_story(story: Story) -> MyActiveStoryEntry | None:
     return _serialize_progress_entry(progress, story.owner)
 
 
-def _collect_character_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
+def _collect_character_stories(sheet_ids: Collection[int]) -> list[MyActiveStoryEntry]:
     """Return active CHARACTER-owned progress entries owned by these characters."""
     qs = StoryProgress.objects.filter(
         story__character_sheet_id__in=sheet_ids,
@@ -248,7 +250,7 @@ def _collect_character_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]
     return [_serialize_progress_entry(p, StoryOwner.CHARACTER) for p in qs]
 
 
-def _collect_group_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
+def _collect_group_stories(sheet_ids: Collection[int]) -> list[MyActiveStoryEntry]:
     """Return active GROUP-owned progress entries for tables these characters belong to.
 
     A covenant's story at such a table is there for its members (``stories_of_characters``).
@@ -272,7 +274,7 @@ def _collect_group_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
     return [_serialize_progress_entry(p, StoryOwner.GROUP) for p in qs]
 
 
-def _collect_global_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
+def _collect_global_stories(sheet_ids: Collection[int]) -> list[MyActiveStoryEntry]:
     """Return active GLOBAL-owned progress entries where these characters take part."""
     qs = (
         GlobalStoryProgress.objects.filter(
@@ -290,7 +292,7 @@ def _collect_global_stories(sheet_ids: list[int]) -> list[MyActiveStoryEntry]:
     return [_serialize_progress_entry(p, StoryOwner.GLOBAL) for p in qs]
 
 
-def active_stories_for_sheet_ids(sheet_ids: list[int]) -> MyActiveStoriesResult:
+def active_stories_for_sheet_ids(sheet_ids: Collection[int]) -> MyActiveStoriesResult:
     """Active stories across all three owners (CHARACTER / GROUP / GLOBAL) for the characters
     whose sheet ids are given (#5288).
 

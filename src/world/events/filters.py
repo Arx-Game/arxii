@@ -1,8 +1,15 @@
 from django.db.models import QuerySet
 import django_filters
 
-from world.events.constants import EventStatus
+from web.api.permissions import acting_entries
+from world.events.constants import (
+    RSVP_OPEN_STATUSES,
+    EventStatus,
+    InvitationResponse,
+    InvitationTargetType,
+)
 from world.events.models import Event, EventInvitation
+from world.events.services import invitations_not_hidden
 from world.societies.models import Organization, Society
 
 
@@ -30,10 +37,29 @@ class EventFilter(django_filters.FilterSet):
 
 class EventInvitationFilter(django_filters.FilterSet):
     event = django_filters.NumberFilter(field_name="event_id")
+    answerable = django_filters.BooleanFilter(method="filter_answerable")
 
     class Meta:
         model = EventInvitation
-        fields = ["event"]
+        fields = ["event", "answerable"]
+
+    def filter_answerable(
+        self, queryset: QuerySet[EventInvitation], name: str, value: bool
+    ) -> QuerySet[EventInvitation]:
+        """The invitations the requester can accept or decline now."""
+        if not value:
+            return queryset
+        answerable = queryset.filter(
+            target_type=InvitationTargetType.PERSONA,
+            target_persona__character_sheet_id__in=[
+                entry.character_sheet_id for entry in acting_entries(self.request.user)
+            ],
+            response=InvitationResponse.PENDING,
+            event__status__in=RSVP_OPEN_STATUSES,
+        )
+        # Here as well as in the view, which shows staff every row.
+        shown = invitations_not_hidden(answerable, self.request.user.player_data)
+        return queryset.filter(pk__in=[invitation.pk for invitation in shown])
 
 
 class OrganizationSearchFilter(django_filters.FilterSet):

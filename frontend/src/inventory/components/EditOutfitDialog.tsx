@@ -22,6 +22,7 @@ import {
   DialogTitle,
   NO_DESCRIPTION,
 } from '@/components/ui/dialog';
+import { LabelParts } from '@/components/LabelParts';
 import { Button } from '@/components/ui/button';
 import { Combobox, type ComboboxItem } from '@/components/ui/combobox';
 import { Input } from '@/components/ui/input';
@@ -213,7 +214,6 @@ export function EditOutfitDialog({
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
             />
-            <p className="text-xs text-muted-foreground">Supports formatting.</p>
           </div>
 
           <div className="flex justify-end">
@@ -234,7 +234,7 @@ export function EditOutfitDialog({
           <h3 className="text-sm font-semibold">Pieces</h3>
 
           {outfit.slots.length === 0 ? (
-            <p className="text-xs italic text-muted-foreground">No pieces yet: add one below.</p>
+            <p className="text-xs italic text-muted-foreground">No pieces yet.</p>
           ) : (
             <ul className="flex flex-col gap-2">
               {outfit.slots.map((slot) => (
@@ -294,7 +294,10 @@ function SlotRow({ slot, onRemove, isPending }: SlotRowProps) {
     >
       <span className="min-w-0 flex-1 truncate text-sm font-medium">{item.display_name}</span>
       <span className="shrink-0 text-xs text-muted-foreground">
-        {REGION_LABEL[slot.body_region]} · {LAYER_LABEL[slot.equipment_layer]}
+        <LabelParts>
+          {REGION_LABEL[slot.body_region]}
+          {LAYER_LABEL[slot.equipment_layer]}
+        </LabelParts>
       </span>
       <Button
         type="button"

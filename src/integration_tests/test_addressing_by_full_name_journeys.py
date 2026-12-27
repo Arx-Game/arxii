@@ -23,6 +23,7 @@ from world.conditions.factories import (
 )
 from world.scenes.factories import PlaceFactory, SceneFactory
 from world.scenes.models import Interaction
+from world.scenes.mute_services import set_mute
 from world.scenes.name_search import worn_persona
 from world.scenes.persona_display import resolve_display_for_viewer
 from world.scenes.place_services import join_place
@@ -168,6 +169,33 @@ class AddressingByFullNameJourneys(_HallCase):
                 self.assertIn(refusal, told)
                 self.assertNotIn("ing now", told + self.said(self.nyx))
                 self.assertEqual(content, "")
+
+    def test_a_private_line_the_person_cannot_receive_is_heard_by_nobody(self) -> None:
+        """Regression for a whisper and a mutter that were delivered, then refused.
+
+        Aldric has muted Wren, so a line to him is refused, as a pose to him is.
+        """
+        self.watch(self.aldric)
+        set_mute(
+            owner=self.account_of(self.aldric).player_data,
+            muted_persona=self.wren.sheet_data.primary_persona,
+            ic=True,
+            ooc=False,
+        )
+        lines = {
+            "pose": "pose @Ser Aldric quietly, meet me.",
+            "whisper": "whisper Ser Aldric=quietly, meet me.",
+            "mutter": "mutter Ser Aldric=quietly, meet me.",
+        }
+        for verb, line in lines.items():
+            with self.subTest(verb=verb):
+                heard = {who: self.said(who) for who in (self.aldric, self.nyx)}
+                told, content, _ = self.typed(line)
+                self.assertIn("The selected target is unavailable for this interaction.", told)
+                self.assertEqual(content, "")
+                for who, before in heard.items():
+                    self.assertEqual(self.said(who), before)
+                self.assertNotIn("meet", told)
 
     def test_a_malformed_list_of_names_addresses_nobody(self) -> None:
         """Regression for #5703. A socket leaves ``target_names`` unchecked."""

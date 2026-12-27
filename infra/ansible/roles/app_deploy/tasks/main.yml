@@ -312,8 +312,8 @@
 # --- Pre-migration dump (ADR-0237) -------------------------------------
 # The migrate task below applies whatever migration reached main, unattended.
 # Since alpha that means a RemoveField/DeleteModel can destroy authored content
-# holding no other copy, with no human in the loop and the nightly backup up to
-# ~24h stale. These four tasks take a verified local dump immediately before
+# holding no other copy, with no human in the loop and the last backup up to
+# ~6h stale. These four tasks take a verified local dump immediately before
 # migrate, and only when migrate actually has work to do.
 #
 # roles/backups also installs a client — but that role runs AFTER app_deploy in

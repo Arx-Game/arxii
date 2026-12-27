@@ -20,6 +20,7 @@ from world.combat.factories import CombatEncounterFactory
 from world.combat.services import add_participant
 from world.combat.views import CombatEncounterViewSet
 from world.roster.factories import RosterTenureFactory
+from world.roster.services.selection import set_selected_entry
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 
@@ -45,6 +46,7 @@ class EncounterReadVisibilityTests(TestCase):
             roster_entry__character_sheet__character=cls.fighter_character,
             player_data__account=cls.fighter_account,
         )
+        set_selected_entry(cls.fighter_tenure.player_data, cls.fighter_tenure.roster_entry)
 
         # outsider: neither SceneParticipation nor combat participant
         cls.outsider_account = AccountFactory(username="vis_outsider")

@@ -102,7 +102,9 @@ vi.mock('@/components/character', () => ({
   ApplicationSlot: () => <div data-testid="application-slot" />,
 }));
 vi.mock('@/narrative/components/MessagesSection', () => ({
-  MessagesSection: () => <div data-testid="messages-section" />,
+  MessagesSection: ({ characterId }: { characterId: number }) => (
+    <div data-testid="messages-section" data-character={characterId} />
+  ),
 }));
 vi.mock('@/friends/components/FriendButton', () => ({
   FriendButton: () => <button type="button">Friend</button>,
@@ -122,6 +124,7 @@ vi.mock('@/character_sheets/components/StatPointPanel', () => ({
 
 import { useRosterEntryQuery, useMyRosterEntriesQuery } from '../queries';
 import { useCharacterSheetQuery } from '@/character_sheets/queries';
+import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
 const mockUseRosterEntryQuery = vi.mocked(useRosterEntryQuery);
 const mockUseMyRosterEntriesQuery = vi.mocked(useMyRosterEntriesQuery);
@@ -142,89 +145,33 @@ const ENTRY: RosterEntryData = {
 };
 
 /** A payload with every gated section empty — what a stranger actually receives. */
-function makeSheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterSheetPayload {
-  return {
+function ilsavetSheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterSheetPayload {
+  const blank = makeCharacterSheet();
+  return makeCharacterSheet({
     id: 42,
-    can_edit: false,
-    staff_edit: null,
     identity: {
+      ...blank.identity,
       name: 'Ilsavet du Verane',
       fullname: 'Ilsavet du Verane',
       concept: 'A pawnbroker&apos;s daughter.',
       quote: 'Nothing in this city is lost.',
       age: 27,
-      birthday: null,
-      chronological_age: null,
-      biological_age: null,
-      withered_years: null,
       gender: { id: 1, name: 'Woman' },
-      pronouns: { subject: 'she', object: 'her', possessive: 'hers' },
       species: { id: 2, name: 'Human' },
-      heritage: null,
       beginnings: [{ id: 5, name: 'A Caretaker of Arx' }],
-      family: null,
-      tarot_card: null,
-      origin: null,
-      path: null,
-      worship: null,
-      worship_sincere: null,
-      mood: [],
-      vacancy: null,
     },
-    appearance: {
-      height_inches: null,
-      height_band: 'Tall',
-      build: null,
-      description: '',
-      form_traits: [],
-      striking_features: [],
-      unknown_lines: [],
-    },
-    stats: {},
-    buffed_stats: {},
-    bonuses: [],
-    skills: [],
-    path: null,
-    distinctions: [],
-    magic: null,
-    story: { background: '', origin_story_state: 'NOT_STARTED', origin_slots: [] },
-    actor_sheet: {
-      enemy_public_line: '',
-      enemy: null,
-      introductions: [],
-    },
-    goals: [],
-    quirks: [],
-    known_for: [],
-    beats: [],
-    personas: [],
-    theming: {},
-    profile_picture: null,
+    appearance: { ...blank.appearance, height_band: 'Tall' },
     viewer_is_friend: true,
-    current_residence: null,
-    looks: [],
-    plate_ink: 'ember',
-    worn: [],
-    natural_weapons: [],
-    combat_style: null,
-    mentors: [],
-    domains: [],
-    keyring: [],
-    standing: { memberships: [], reputations: [] },
-    covenants: [],
-    ties: [],
-    ties_ap_this_week: null,
-    secrets: [],
     ...overrides,
-  };
+  });
 }
 
-function mountSheet() {
+function mountSheet(address = '/1') {
   return renderWithProviders(
     <Routes>
       <Route path="/:id" element={<CharacterSheetPage />} />
     </Routes>,
-    { initialEntries: ['/1'] }
+    { initialEntries: [address] }
   );
 }
 
@@ -255,8 +202,28 @@ describe('CharacterSheetPage', () => {
     myLanguagesRows = [{ language_id: 1, name: 'Arvani', is_current: true, fluency: 80 }];
     setOwnership(false);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet(),
+      data: ilsavetSheet(),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
+  });
+
+  // Regression for #5796: the story message counts link here, and the Messages are the
+  // sheet's own character's, not those of whoever is played.
+  it('opens the Messages of the sheet’s character from the address', () => {
+    mockUseRosterEntryQuery.mockReturnValue({
+      data: ENTRY,
+      isLoading: false,
+    } as UseQueryResult<RosterEntryData>);
+    mockUseMyRosterEntriesQuery.mockReturnValue({
+      data: [{ id: 1 }],
+    } as unknown as ReturnType<typeof useMyRosterEntriesQuery>);
+    mockUseCharacterSheetQuery.mockReturnValue({
+      data: ilsavetSheet(),
+    } as unknown as ReturnType<typeof useCharacterSheetQuery>);
+    browsingEntryId = 2;
+
+    mountSheet('/1?section=growth');
+
+    expect(screen.getByTestId('messages-section')).toHaveAttribute('data-character', '42');
   });
 
   it('shows loading state', () => {
@@ -288,16 +255,17 @@ describe('CharacterSheetPage', () => {
     expect(within(nav).queryByRole('button', { name: 'Knowledge' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('button', { name: 'Estate' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('button', { name: 'Growth' })).not.toBeInTheDocument();
-    expect(within(nav).queryByText(/Yours only/i)).not.toBeInTheDocument();
   });
 
-  it('offers the owner all nine sections, set apart by the yours-only break', () => {
+  it('offers the owner all nine sections, with no caption between them', () => {
     setEntry(ENTRY);
     setOwnership(true);
     mountSheet();
     const nav = screen.getByRole('navigation', { name: /sections/i });
     expect(within(nav).getAllByRole('button')).toHaveLength(9);
-    expect(within(nav).getByText(/Yours only/i)).toBeInTheDocument();
+    expect(nav).toHaveTextContent(
+      /^SheetPhysicalTiesDistinctionsMagicGalleryKnowledgeEstateGrowth$/
+    );
   });
 
   it('keeps condition off the front page', () => {
@@ -329,7 +297,7 @@ describe('CharacterSheetPage', () => {
   it('shows the guidelines band when the payload carries an enemy line', () => {
     setEntry(ENTRY);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({
+      data: ilsavetSheet({
         actor_sheet: {
           enemy_public_line: 'The Rouault want her ruined.',
           enemy: null,
@@ -354,7 +322,7 @@ describe('CharacterSheetPage', () => {
   it('gives another player the "Known for" list the server sent, and nothing to work on (#5381)', () => {
     setEntry(ENTRY);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({
+      data: ilsavetSheet({
         known_for: [
           {
             entry_kind: 'like',
@@ -414,9 +382,9 @@ describe('CharacterSheetPage', () => {
     // archetype. The two are different fields and must not be interchangeable.
     setEntry(ENTRY);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({
+      data: ilsavetSheet({
         identity: {
-          ...makeSheet().identity,
+          ...ilsavetSheet().identity,
           beginnings: [{ id: 5, name: 'A Caretaker of Arx' }],
           origin: { id: 9, name: 'Arx, the Lantern Ward' },
         },
@@ -431,7 +399,7 @@ describe('CharacterSheetPage', () => {
     setEntry(ENTRY);
     setOwnership(true);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({ looks: LOOKS }),
+      data: ilsavetSheet({ looks: LOOKS }),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
     mountSheet();
     await userEvent.click(screen.getByRole('button', { name: 'Guarded' }));
@@ -442,7 +410,7 @@ describe('CharacterSheetPage', () => {
     setEntry(ENTRY);
     setOwnership(false);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({ looks: LOOKS }),
+      data: ilsavetSheet({ looks: LOOKS }),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
     mountSheet();
     await userEvent.click(screen.getByRole('button', { name: 'Guarded' }));
@@ -457,7 +425,7 @@ describe('CharacterSheetPage', () => {
     // payload carried `plate_ink` from the first day and nothing read it.
     setEntry(ENTRY);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({ plate_ink: 'verdigris' }),
+      data: ilsavetSheet({ plate_ink: 'verdigris' }),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
     const { container } = mountSheet();
     expect(container.querySelector('.refsheet')).toHaveAttribute('data-ink', 'verdigris');
@@ -469,7 +437,7 @@ describe('CharacterSheetPage', () => {
     setEntry(ENTRY);
     setOwnership(true);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({
+      data: ilsavetSheet({
         beats: [
           {
             beat_id: 1,
@@ -493,7 +461,6 @@ describe('CharacterSheetPage', () => {
       }),
     } as unknown as ReturnType<typeof useCharacterSheetQuery>);
     mountSheet();
-    expect(screen.getByRole('heading', { name: 'Public sheet' })).toBeInTheDocument();
     const region = screen.getByRole('region', { name: 'Private sheet' });
     expect(within(region).getByText('The household')).toBeInTheDocument();
     expect(within(region).getByText('Patient')).toBeInTheDocument();
@@ -503,12 +470,11 @@ describe('CharacterSheetPage', () => {
     expect(within(region).queryByText(/yours and staff/i)).toBeNull();
   });
 
-  it('draws no private sheet and no public heading when the payload carries no beats', () => {
+  it('draws no private sheet when the payload carries no beats', () => {
     setEntry(ENTRY);
     setOwnership(false);
     mountSheet();
     expect(screen.queryByRole('region', { name: 'Private sheet' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Public sheet' })).toBeNull();
   });
 
   it('offers the Journal door to a stranger, alongside the Friend button', () => {
@@ -548,7 +514,7 @@ describe('CharacterSheetPage', () => {
     setEntry(ENTRY);
     setOwnership(true);
     mockUseCharacterSheetQuery.mockReturnValue({
-      data: makeSheet({
+      data: ilsavetSheet({
         ties: [
           {
             relationship_id: 77,

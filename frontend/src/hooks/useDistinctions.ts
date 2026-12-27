@@ -314,6 +314,10 @@ export function useSyncDistinctions(draftId: number) {
   const mutation = useMutation({
     mutationKey: distinctionKeys.sync(draftId),
     mutationFn: (entries: SyncDistinctionEntry[]) => syncDistinctionsOnDraft(draftId, entries),
+    // A read of the list that is out was answered before this save: landing after it, it
+    // would put the old list back, and the next pick would let go of this one.
+    onMutate: () =>
+      queryClient.cancelQueries({ queryKey: distinctionKeys.draftDistinctions(draftId) }),
     onSuccess: (saved) => {
       // The save answers with the draft's whole list (#5134): put it in the cache
       // as it stands. Asking for the same list again made every card wait on a
@@ -356,6 +360,14 @@ export function useSyncDistinctions(draftId: number) {
       });
       // A card changed in revisions shows on the waiting sheet at once (#5206).
       queryClient.invalidateQueries({ queryKey: characterCreationKeys.waitingSheet(draftId) });
+    },
+    // A refused save was built on a list the draft no longer holds (another tab changed it):
+    // read it again, or every later pick sends the same list and is refused too.
+    onError: () => {
+      queryClient.invalidateQueries({ queryKey: distinctionKeys.draftDistinctions(draftId) });
+      queryClient.invalidateQueries({
+        queryKey: [...characterCreationKeys.all, 'draft-offers', draftId],
+      });
     },
   });
   // The picks a save in flight is writing, from this grid or any other on the page.

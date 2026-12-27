@@ -13,7 +13,7 @@ tick infrastructure.
 resonance tags are `LocationValueModifier` rows (`key_type=RESONANCE`,
 `source=ROOM_RESONANCE_TAG_SOURCE`) written by `tag_room_resonance`/
 `untag_room_resonance` (`world/magic/services/gain.py`) — no separate room-aura
-model exists; see `world/magic/CLAUDE.md` and `docs/systems/INDEX.md`. The
+model exists; see `world/magic/CLAUDE.md` and `docs/systems/magic.md`. The
 residence-declaration API in §4.1/§4.2 (a raw `PATCH .../character-sheets/<id>/`
 writing `current_residence_id`) was never built either — the shipped seam is
 action-based: `world.locations.services.set_primary_home` (via
@@ -1205,7 +1205,7 @@ granting resonance. A row holds `character_sheet`, `resonance`, `amount`, `sourc
 `outfit_item_facet` (a check constraint ties the FK to the source), `accrued_at` and `harvested_at`.
 A row with no `harvested_at` is waiting. Nothing reads the waiting rows as a balance, and
 `waiting_trickles(sheet)` sums them for display (the "waiting for your anima ritual" figure on the
-"Your resonances" panel and in telnet `resonance kindled`), so there is one store and no counter to drift.
+"Resonances" panel and in telnet `resonance kindled`), so there is one store and no counter to drift.
 
 An anima ritual with a partner harvests them (`harvest_trickles`, `services/ritual_bond.py`). The
 harvest runs on every ritual that reaches `apply_ritual_bond`, success or failure, because the trickle

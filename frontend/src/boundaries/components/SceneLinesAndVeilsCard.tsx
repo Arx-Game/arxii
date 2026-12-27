@@ -38,16 +38,12 @@ export function SceneLinesAndVeilsCard({ sceneId }: Props) {
         {tenureId != null && data && (
           <>
             {data.advisories.length === 0 && data.treasured_subjects.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Nothing shared for this scene&apos;s cast yet.
-              </p>
+              <p className="text-sm text-muted-foreground">Nothing shared yet.</p>
             ) : (
               <div className="space-y-3">
                 {data.advisories.length > 0 && (
                   <div>
-                    <h4 className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Advisories
-                    </h4>
+                    <h4 className="section-label mb-1">Advisories</h4>
                     <ul className="space-y-1">
                       {data.advisories.map((a, idx) => (
                         <li key={`${a.theme_name}-${idx}`} className="text-sm">
@@ -61,9 +57,7 @@ export function SceneLinesAndVeilsCard({ sceneId }: Props) {
 
                 {data.treasured_subjects.length > 0 && (
                   <div>
-                    <h4 className="mb-1 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                      Treasured subjects
-                    </h4>
+                    <h4 className="section-label mb-1">Treasured subjects</h4>
                     <ul className="space-y-1">
                       {data.treasured_subjects.map((t, idx) => (
                         <li key={`${t.subject_label}-${idx}`} className="text-sm">

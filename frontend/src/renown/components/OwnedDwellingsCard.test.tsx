@@ -15,7 +15,7 @@ function makeDwelling(overrides: Partial<OwnedDwelling> = {}): OwnedDwelling {
 describe('OwnedDwellingsCard', () => {
   it('shows empty state when persona owns no buildings', () => {
     render(<OwnedDwellingsCard dwellings={[]} />);
-    expect(screen.getByText(/owns no buildings/i)).toBeInTheDocument();
+    expect(screen.getByText('No buildings.')).toBeInTheDocument();
   });
 
   it('renders one building with name', () => {

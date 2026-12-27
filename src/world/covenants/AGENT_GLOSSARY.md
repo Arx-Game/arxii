@@ -135,7 +135,7 @@ fighting stance, defense profile (the removed per-vow table).
 **Style lapse**:
 A combat style's skill not counting on one roll because the character is not fighting its
 way (`StyleLapse`, `world.covenants.style_fit`, #4884): an attack with a weapon kind the
-style does not list, a defense in armor it does not list, or a held vow it does not list.
+style does not list, any roll in armor it does not list, or a held vow it does not list.
 The hit stat, defense type and armor share still apply; the breakdown strikes the style
 through and says why. Never a refusal.
 _Avoid_: style penalty (nothing is subtracted), off-style block.

@@ -21,7 +21,7 @@ class RiteNotAvailable(WorshipRiteError):
 class RiteIsCeremony(RiteNotAvailable):
     """A tier 3 rite is performed as a Ceremony, never as a solo act."""
 
-    user_message = "That rite is a ceremony: open one in the being's name."
+    user_message = "That rite is a ceremony. Open a ceremony in the being's name."
 
 
 class RiteGiftIsPartOfTheBody(WorshipRiteError):
@@ -33,7 +33,7 @@ class RiteGiftIsPartOfTheBody(WorshipRiteError):
 class RiteScenePrerequisiteFailed(WorshipRiteError):
     """A rite is a scene act: it needs an active scene the performer is in."""
 
-    user_message = "A rite is performed in a live scene you have entered."
+    user_message = "You can perform a rite only in a live scene that you have joined."
 
 
 class RiteActionPointsInsufficient(WorshipRiteError):
@@ -46,7 +46,7 @@ class RiteAwardMissing(WorshipRiteError):
     """No WorshipRiteTierAward row for this tier and outcome: a content gap,
     raised rather than paying 0 (the AnimaRitualBudgetAward convention)."""
 
-    user_message = "That rite's rewards are not configured yet; tell staff."
+    user_message = "That rite's rewards are not set up yet. Tell staff."
 
 
 class ConsecrationError(Exception):
@@ -65,7 +65,7 @@ class SiteNotHeld(ConsecrationError):
 
 
 class SiteAlreadyTaken(ConsecrationError):
-    user_message = "This place already carries a feature or dedication."
+    user_message = "This place already has a feature or a dedication."
 
 
 class SiteNotFound(ConsecrationError):
@@ -229,7 +229,7 @@ class PledgeNotReady(PledgeError):
 
 
 class PledgeSpanEnded(PledgeError):
-    user_message = "Your pledge's span has ended."
+    user_message = "Your pledge has run out of time."
 
 
 class SacrificeRefused(PledgeError):

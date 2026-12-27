@@ -35,6 +35,7 @@ from world.character_creation.constants import (
     OFFICIALLY_DEAD_KEY,
     OPTIONAL_STAGES,
     ORGANIZATIONS_KEY,
+    PERSONALIZATION_COPY_DEFAULTS,
     PERSONALIZATION_COPY_KEYS,
     PRESTIGE_STORIES_KEY,
     PRESTIGE_STORY_MAX_LENGTH,
@@ -86,6 +87,7 @@ from world.character_creation.offers import (
     career_minimum_age,
     career_points_unspent,
     draft_max_age,
+    offers_by_choice,
     schooling_training_points,
     youngest_age_for_points,
 )
@@ -318,11 +320,11 @@ class BeginningsSerializer(serializers.ModelSerializer):
         return visible_grant_entry_ids(self, obj)
 
     def get_not_yet_implemented(self, obj: Beginnings) -> bool:
-        """Whether this Beginnings has no active route yet, so Lineage cannot be finished."""
-        # Derived on every read (#5197), so the mark goes when a route is authored. False
-        # where the view gave no list of routed Beginnings (a nested payload).
-        routed = self.context.get("routed_beginning_ids")
-        return routed is not None and obj.pk not in routed
+        """Whether no character can be finished here yet: it has no active route or no species."""
+        # Derived on every read (#5197), so the mark goes when staff write what is missing.
+        # False where the view gave no list of the finishable ones (a nested payload).
+        finishable = self.context.get("finishable_beginning_ids")
+        return finishable is not None and obj.pk not in finishable
 
 
 class StartingAreaSerializer(serializers.ModelSerializer):
@@ -1362,6 +1364,10 @@ class CGOriginTemplateSerializer(serializers.ModelSerializer):
         count grows with the number of group questions. ``questionnaire.
         resolve_groups`` stays the draft-time resolver (SAME_AS / SERVED_HOUSE /
         OWN_FAMILY, and other single-slot callers) and is not used here.
+
+        The cards each answer opens come from the list view's ``offers_by_choice``. The
+        draft's own copy of its template has no such view, so it is read here, for the
+        ``draft`` in context: the Lineage page draws an answer's cards from that copy.
         """
         from world.character_creation.questionnaire import is_general_write_in  # noqa: PLC0415
 
@@ -1394,11 +1400,15 @@ class CGOriginTemplateSerializer(serializers.ModelSerializer):
             slot_id: [_group_payload(org) for org in orgs] for slot_id, orgs in orgs_by_slot.items()
         }
 
+        offers = self.context.get("offers_by_choice")
+        if offers is None:
+            offers = offers_by_choice([obj], draft=self.context.get("draft"))
         nested_context = {
             **self.context,
             "choices_by_slot": choices_by_slot,
             "branch_ids_by_slot": branch_ids_by_slot,
             "groups_by_slot": groups_by_slot,
+            "offers_by_choice": offers,
         }
         return OriginTemplateSlotSerializer(slots, many=True, context=nested_context).data
 
@@ -1487,7 +1497,12 @@ class DraftStrikingFeatureSerializer(serializers.ModelSerializer):
             )
         if not (draft.draft_data.get("form_traits") or {}).get(trait.name):
             raise serializers.ValidationError(
-                {"trait": f"Pick a {trait.display_name.lower()} before making it striking."}
+                {
+                    "trait": (
+                        f"Pick your character's {trait.display_name.lower()} "
+                        "before adding a striking feature."
+                    )
+                }
             )
 
 
@@ -1755,7 +1770,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     # The Upbringing and family path taken under it (#3617).
-    selected_origin_template = CGOriginTemplateSerializer(read_only=True)
+    selected_origin_template = serializers.SerializerMethodField()
     selected_origin_template_id = serializers.PrimaryKeyRelatedField(
         queryset=OriginTemplate.objects.filter(is_active=True),
         source="selected_origin_template",
@@ -2099,6 +2114,14 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         nested_context = dict(self.context)
         nested_context["beginning_id"] = obj.selected_beginnings_id
         return TraditionSerializer(obj.selected_tradition, context=nested_context).data
+
+    @extend_schema_field(CGOriginTemplateSerializer(allow_null=True))
+    def get_selected_origin_template(self, obj: CharacterDraft) -> dict | None:
+        """The draft's Upbringing, its answers' cards filtered for this draft."""
+        if obj.selected_origin_template is None:
+            return None
+        nested_context = {**self.context, "draft": obj}
+        return CGOriginTemplateSerializer(obj.selected_origin_template, context=nested_context).data
 
     def to_representation(self, instance: CharacterDraft) -> dict:
         """One validator pass per response (#5130).
@@ -2937,23 +2960,30 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         )
 
         if not isinstance(enemy, dict):
-            raise serializers.ValidationError({"enemy": "Must be an object."})
+            raise serializers.ValidationError(
+                {"enemy": "Your enemy was not understood. Pick them again."}
+            )
         if enemy.get("kind") not in EnemyKind.values:
-            raise serializers.ValidationError({"enemy": "kind must be person or group."})
-        if enemy.get("degree") not in EnemyDegree.values:
-            raise serializers.ValidationError({"enemy": "degree is not one of the four."})
+            raise serializers.ValidationError(
+                {"enemy": "Say whether your enemy is a person or a group."}
+            )
+        # Empty while it is unanswered: the stage saves as a whole, and a refusal here kept
+        # everything else on it from being saved. ``resolve_enemy`` counts it as nobody.
+        degree = enemy.get("degree", "")
+        if degree and degree not in EnemyDegree.values:
+            raise serializers.ValidationError({"enemy": "Pick how serious the quarrel is."})
         org_id = enemy.get("organization_id")
         if org_id is not None and not isinstance(org_id, int):
-            raise serializers.ValidationError({"enemy": "organization_id must be an id."})
+            raise serializers.ValidationError({"enemy": "Pick the group from the list."})
         tier = enemy.get("power_tier", "")
         if tier and tier not in EnemyPowerTier.values:
-            raise serializers.ValidationError({"enemy": "power_tier is not on the ladder."})
+            raise serializers.ValidationError({"enemy": "Pick how powerful your enemy is."})
         for key in ("name", "why", "public_line"):
             if not isinstance(enemy.get(key, ""), str):
-                raise serializers.ValidationError({"enemy": f"{key} must be text."})
+                raise serializers.ValidationError({"enemy": "Write your enemy's details as text."})
         reason_id = enemy.get("reason_id")
         if reason_id is not None and not isinstance(reason_id, int):
-            raise serializers.ValidationError({"enemy": "reason_id must be an id or null."})
+            raise serializers.ValidationError({"enemy": "Pick the reason from the list."})
 
     @staticmethod
     def _validate_introductions(intros: object) -> None:
@@ -3475,6 +3505,8 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
                 "first_name": obj.character_name or "Unknown",
                 "description": "",
                 "background": "",
+                "concept": "",
+                "quote": "",
                 "species": None,
                 "area": None,
                 "beginnings": None,
@@ -3495,6 +3527,8 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
             "first_name": draft.draft_data.get("first_name", ""),
             "description": draft.draft_data.get("description", ""),
             "background": draft.draft_data.get("background", ""),
+            "concept": draft.draft_data.get("concept", ""),
+            "quote": draft.draft_data.get("quote", ""),
             "species": (
                 layered_display_name(draft.selected_species, draft.layered_base_species)
                 if draft.selected_species
@@ -3543,20 +3577,12 @@ class DraftApplicationDetailSerializer(DraftApplicationSerializer):
 class CGExplanationsSerializer:
     """Serializes all CG explanatory text as a flat dict: {key: text, ...}."""
 
-    #: Mirrors `web.admin.tuning.required_content._PLACEHOLDER_MARK` /
-    #: `core_management.content_fixtures.PLACEHOLDER_MARK` - the same visible marker
-    #: convention, kept as its own copy here rather than importing across the
-    #: world -> web.admin layering boundary (#4099). Controller ruling: no seed-data
-    #: migration for `PERSONALIZATION_COPY_KEYS` - authored content lives in the
-    #: database only, so a key with no row is filled at read time instead.
-    _PLACEHOLDER_MARK = "PLACEHOLDER"
-
     @staticmethod
     def to_dict() -> dict[str, str]:
         explanations = {obj.key: obj.text for obj in CGExplanation.objects.all()}
         for key in PERSONALIZATION_COPY_KEYS:
             if key not in explanations or not explanations[key].strip():
-                explanations[key] = f"{CGExplanationsSerializer._PLACEHOLDER_MARK}: {key}"
+                explanations[key] = PERSONALIZATION_COPY_DEFAULTS.get(key, "")
         return explanations
 
 

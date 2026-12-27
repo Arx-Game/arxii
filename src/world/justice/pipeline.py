@@ -282,7 +282,7 @@ def _mint_breach_heat(encounter: GuardEncounter) -> int:
         slug=BREACH_OF_EXILE_CRIME_SLUG,
         defaults={
             "name": "Breach of Exile",
-            "description": "PLACEHOLDER: returning to an area under an active decree.",
+            "description": "Returning to an area while a decree bans you from it.",
         },
     )
     accrue_heat(persona=encounter.persona, crime_kind=kind, area=encounter.area)

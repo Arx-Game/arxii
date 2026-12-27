@@ -20,6 +20,7 @@ import { toast } from 'sonner';
 import { postSelectEntry } from '../api';
 import { useSelectCharacterMutation } from '../queries';
 import type { SelectedEntryResult } from '../types';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 function mockOkResponse(data: unknown) {
   return { ok: true, json: () => Promise.resolve(data) } as Response;
@@ -37,31 +38,7 @@ describe('postSelectEntry', () => {
   it('POSTs {entry_id} to /api/roster/entries/select/ and returns the fragment', async () => {
     const data: SelectedEntryResult = {
       selected_entry_id: 7,
-      selected_entry: {
-        id: 7,
-        name: 'Aria',
-        character_id: 42,
-        profile_picture_url: null,
-        loan: null,
-        npc_notes: null,
-        is_crowd_voice: false,
-        is_story_npc: false,
-        primary_persona_id: 1,
-        active_persona_id: 1,
-        unread_narrative_count: 0,
-        unread_direct: 0,
-        has_ambient_unread: false,
-        attention_as_of_id: 0,
-        lifecycle_state: 'ALIVE',
-        roster_type: 'ACTIVE',
-        character_type: 'PC',
-        activity_state: 'ACTIVE',
-        activity_requirement: 'NONE',
-        creation_provenance: 'player',
-        thaw_available_at: null,
-        session_count: 0,
-        room_name: null,
-      },
+      selected_entry: makeRosterEntry({ id: 7, primary_persona_id: 1, roster_type: 'ACTIVE' }),
     };
     vi.mocked(apiFetch).mockResolvedValue(mockOkResponse(data));
 
@@ -112,31 +89,7 @@ describe('useSelectCharacterMutation', () => {
   it('passes the entry id through to postSelectEntry', async () => {
     const data: SelectedEntryResult = {
       selected_entry_id: 7,
-      selected_entry: {
-        id: 7,
-        name: 'Aria',
-        character_id: 42,
-        profile_picture_url: null,
-        loan: null,
-        npc_notes: null,
-        is_crowd_voice: false,
-        is_story_npc: false,
-        primary_persona_id: 1,
-        active_persona_id: 1,
-        unread_narrative_count: 0,
-        unread_direct: 0,
-        has_ambient_unread: false,
-        attention_as_of_id: 0,
-        lifecycle_state: 'ALIVE',
-        roster_type: 'ACTIVE',
-        character_type: 'PC',
-        activity_state: 'ACTIVE',
-        activity_requirement: 'NONE',
-        creation_provenance: 'player',
-        thaw_available_at: null,
-        session_count: 0,
-        room_name: null,
-      },
+      selected_entry: makeRosterEntry({ id: 7, primary_persona_id: 1, roster_type: 'ACTIVE' }),
     };
     vi.mocked(apiFetch).mockResolvedValue(mockOkResponse(data));
 

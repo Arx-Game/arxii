@@ -43,16 +43,16 @@ if TYPE_CHECKING:
     from world.societies.houses.models import Domain
     from world.societies.models import Organization
 
-# PLACEHOLDER feed lines per stage, pending the content pass.
+# Feed lines per stage.
 _STAGE_HEADLINES: dict[str, str] = {
-    MenaceStage.RUMORS: "PLACEHOLDER Rumors of {band} stir near {region}.",
-    MenaceStage.LAWLESSNESS: "PLACEHOLDER Petty crime spreads where {band} rides.",
-    MenaceStage.ROBBERY: "PLACEHOLDER {band} robs the roads; coffers bleed.",
-    MenaceStage.RAIDS: "PLACEHOLDER {band} raids in force.",
-    MenaceStage.TERROR: "PLACEHOLDER {band} puts the countryside to terror.",
+    MenaceStage.RUMORS: "There are rumors of {band} near {region}.",
+    MenaceStage.LAWLESSNESS: "{band} is spreading petty crime.",
+    MenaceStage.ROBBERY: "{band} is robbing the roads. Coffers are losing money.",
+    MenaceStage.RAIDS: "{band} is raiding in large numbers.",
+    MenaceStage.TERROR: "{band} is terrorizing the countryside.",
 }
-_KNOCKDOWN_HEADLINE = "PLACEHOLDER {band} reels from a blow and falls back."
-_DISBAND_HEADLINE = "PLACEHOLDER {band} is broken and scattered."
+_KNOCKDOWN_HEADLINE = "{band} took a hard hit and fell back."
+_DISBAND_HEADLINE = "{band} has been broken up."
 
 
 def _record_event(band: PredatorBand, *, escalated: bool, headline: str | None = None) -> None:
@@ -274,7 +274,7 @@ def _maybe_spawn_band(*, rng: random.Random) -> PredatorBand | None:
             continue
         kind = rng.choice(kinds)
         band = PredatorBand.objects.create(
-            name=f"PLACEHOLDER {kind.name} of {realm.name}",
+            name=f"{kind.name} of {realm.name}",
             kind=kind,
             home_region=anchor,
             strength=kind.base_strength,

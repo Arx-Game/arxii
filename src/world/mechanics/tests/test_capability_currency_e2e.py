@@ -41,7 +41,7 @@ from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectTarget, EffectType
 from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import CapabilityTypeFactory
 from world.items.factories import ItemTemplateFactory, ItemTemplatePropertyFactory
 from world.items.models import ItemInstance
@@ -53,6 +53,7 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.magic.models import CharacterAnima
+from world.magic.models.anima import AnimaCostMultiplier
 from world.mechanics.factories import (
     ApplicationFactory,
     ChallengeApproachFactory,
@@ -104,6 +105,11 @@ class TechniqueToWorldToCurrencyE2ETests(TestCase):
             intensity_multiplier=1,
         )
         CharacterTechniqueFactory(character=cls.sheet, technique=cls.technique)
+        # Her control far outruns intensity 2, which the seeded rows make free. Price that
+        # lowest gap at x1 so that the cast this test is about pays its 2 anima.
+        lowest = AnimaCostMultiplier.objects.get(gap=-4)
+        lowest.multiplier = 1
+        lowest.save()
         # Igniting by the technique casts it (#5503), paid from her anima.
         CharacterAnimaFactory(character=cls.sheet, current=10, maximum=10)
 
@@ -185,16 +191,10 @@ class TechniqueToWorldToCurrencyE2ETests(TestCase):
         # resolve_challenge pipeline -- only the dice roll (perform_check) is patched.
         with patch(
             "world.mechanics.challenge_resolution.perform_check",
-            return_value=CheckResult(
-                check_type=self.approach.check_type,
+            return_value=make_check_result(
+                self.outcome_success.success_level,
                 outcome=self.outcome_success,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
+                check_type=self.approach.check_type,
             ),
         ):
             result = dispatch_player_action(self.character, ref, {})

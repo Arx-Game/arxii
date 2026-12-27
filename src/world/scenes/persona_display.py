@@ -116,8 +116,11 @@ def _with_indefinite_article(name: str) -> str:
 
     ``inflect`` (Evennia's own dependency) drops a leading "a"/"an" the player typed and
     picks the right one, so "a scarred sellsword" and "scarred sellsword" both read
-    "a scarred sellsword", and "owl mask" reads "an owl mask" (#4802).
+    "a scarred sellsword", and "owl mask" reads "an owl mask" (#4802). A name that begins
+    with "the" already has its article: "the Stag".
     """
+    if name.lower().startswith("the "):
+        return name
     return _INFLECT.a(name)
 
 

@@ -22,8 +22,13 @@ from actions.inputs.shapes import NamedRow
 from actions.prerequisites import HasCharacterSheetPrerequisite, Prerequisite
 from actions.target_menu_types import MenuTargetKind
 from actions.types import ActionContext, ActionResult, TargetType
-from world.scenes.place_models import Place, PlacePresence
-from world.scenes.place_services import active_places, join_place, leave_place
+from world.scenes.place_models import Place
+from world.scenes.place_services import (
+    active_places,
+    current_place_for,
+    join_place,
+    leave_place,
+)
 from world.scenes.services import active_persona_for_sheet
 
 if TYPE_CHECKING:
@@ -146,12 +151,7 @@ class LeavePlaceAction(_PlaceAction):
         if named is not None or MENU_TARGET_KEY in kwargs:
             return named
         persona = current_persona(actor)
-        presence = (
-            None
-            if persona is None
-            else PlacePresence.objects.filter(persona=persona).select_related("place").first()
-        )
-        return None if presence is None else presence.place
+        return None if persona is None else current_place_for(persona)
 
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any

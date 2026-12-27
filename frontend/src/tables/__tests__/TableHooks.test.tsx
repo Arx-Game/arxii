@@ -17,20 +17,9 @@ vi.mock('../queries', () => ({
 
 import { usePlayerHooks, useTableMembers } from '../queries';
 import { TableHooks } from '../components/TableHooks';
+import { makeGMTable } from '@/test/utils/tableFixtures';
 
-const table: GMTable = {
-  id: 1,
-  gm: 10,
-  gm_username: 'gmUser',
-  name: 'The Lantern',
-  description: '',
-  status: 'active',
-  created_at: '2026-01-01T00:00:00Z',
-  archived_at: null,
-  member_count: 1,
-  story_count: 0,
-  viewer_role: 'gm',
-};
+const table: GMTable = makeGMTable({ name: 'The Lantern', member_count: 1, story_count: 0 });
 
 const calista: GMTableMembership = {
   id: 5,

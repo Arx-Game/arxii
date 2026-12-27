@@ -274,6 +274,9 @@ class ResolveEncounterRoundAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from actions.errors import ActionDispatchError  # noqa: PLC0415
+        from world.combat.services.declarations.declaration_validation import (  # noqa: PLC0415
+            fight_moment_sentence,
+        )
         from world.combat.services.encounter.readiness import (  # noqa: PLC0415
             resolve_or_put_back,
         )
@@ -282,10 +285,7 @@ class ResolveEncounterRoundAction(Action):
         if error:
             return error
         if encounter.status != RoundStatus.DECLARING:
-            return ActionResult(
-                success=False,
-                message="The encounter is not gathering declarations.",
-            )
+            return ActionResult(success=False, message=fight_moment_sentence(encounter.status))
 
         try:
             resolve_or_put_back(encounter)

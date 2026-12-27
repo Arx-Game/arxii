@@ -618,7 +618,7 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
         species_id__in=layers, is_available_in_cg=True, is_required=True
     ).select_related("trait")
     errors.extend(
-        f"Select a {link.trait.display_name}"
+        f"Pick your character's {link.trait.display_name.lower()}"
         for link in required_links
         if not selections.get(link.trait.name)
     )
@@ -631,7 +631,7 @@ def _get_form_trait_errors(draft: CharacterDraft) -> list[str]:
         if row.trait_id is not None
     }
     errors.extend(
-        f"Pick a {display.lower()}, or remove its striking feature"
+        f"Pick your character's {display.lower()}, or remove the striking feature"
         for name, display in sorted(striking_traits.items())
         if not selections.get(name)
     )

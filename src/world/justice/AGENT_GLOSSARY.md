@@ -108,7 +108,7 @@
 - **Humiliation mark** — the fading half of a HUMILIATION sentence, distinct from
   the permanent brand above: `active_humiliation_mark(persona)`'s persona-scoped
   `PublicMark`, surfaced on `PersonaSerializer.humiliation_mark` for
-  examine/profile with neutral PLACEHOLDER copy
+  examine/profile with neutral copy
   (`constants.HUMILIATION_MARK_EXPLANATION`). Disappears at
   `HUMILIATION_TERM_DAYS`, the same tick `_sweep_humiliation_restores` restores
   the prestige hit.

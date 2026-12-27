@@ -40,7 +40,7 @@ existing mirror-`CombatOpponent` duel-damage path (so non-lethal PvP capping isn
 reimplemented) — a joust is "two normal attack checks, compared," not a new pipeline.
 
 > Status: accepted · Source: issue #1843 · Confidence: built & tested
-> (`world/companions/tests/test_mount_state.py`, `world/combat/tests/test_mounted_combat.py`,
+> (`integration_tests/fuzz/test_companion_properties.py`, `world/combat/tests/test_mounted_combat.py`,
 > Postgres tier); mount lifecycle in `world/companions/services.py` +
 > `world/companions/mount_content.py`; CHARGE/JOUST in `world/combat/services.py`
 > (`declare_charge`/`declare_joust`/`_resolve_charge_movement`/`_resolve_joust_pass`).

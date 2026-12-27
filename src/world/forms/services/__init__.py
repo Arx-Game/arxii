@@ -144,11 +144,19 @@ def revert_to_true_form(character: Any) -> None:
     """
     Revert a character to their true form.
 
-    Raises:
-        CharacterForm.DoesNotExist: If no true form exists
+    A character with no true form on record goes back to no active form, which is what
+    they had before any shift.
     """
-    true_form = CharacterForm.objects.get(character_id=character.pk, form_type=FormType.TRUE)
-    switch_form(character, true_form)
+    true_form = CharacterForm.objects.filter(
+        character_id=character.pk, form_type=FormType.TRUE
+    ).first()
+    if true_form is not None:
+        switch_form(character, true_form)
+        return
+    form_state = CharacterFormState.objects.filter(character_id=character.pk).first()
+    if form_state is not None:
+        form_state.active_form = None
+        form_state.save(update_fields=["active_form"])
 
 
 def _grant_stat_suite(

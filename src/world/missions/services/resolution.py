@@ -92,7 +92,7 @@ from world.missions.models import (
     MissionTrackProgress,
 )
 from world.missions.services._situation import mission_situation_ctx
-from world.missions.services.beat import on_mission_complete_for_beat
+from world.missions.services.beat import beat_outcome_for_route, on_mission_complete_for_beat
 from world.missions.services.challenge_options import (
     challenge_options_for_character,
     technique_to_cast,
@@ -190,7 +190,8 @@ def build_option_list(
         .order_by("order", "pk")
     )
     here = _current_room_profile(viewer.character.character)
-    local = [opt for opt in options if option_is_locally_live(opt, node, instance, here)]
+    home_id = viewer.character.current_residence_id
+    local = [opt for opt in options if option_is_locally_live(opt, node, instance, here, home_id)]
     return present_options_for_character(viewer.character.character, local)
 
 
@@ -210,6 +211,7 @@ def option_is_locally_live(
     node: MissionNode,
     instance: MissionInstance,
     current_room_profile: RoomProfile | None,
+    home_id: int | None = None,
 ) -> bool:
     """The location conjunct of option eligibility (#885, #888).
 
@@ -220,7 +222,8 @@ def option_is_locally_live(
     ANCHOR options); ROOMS → live in the node's authored ``locations``;
     AREA → live in any room whose area is the node's ``target_area`` or a
     descendant of it; INSTANCE → live only inside the room this run
-    spawned; nowhere before.
+    spawned; nowhere before. HOME → live in the acting character's home
+    (``home_id``), or in the node's ``locations`` when they have none.
     """
     override_ids = [room.pk for room in option.locations.all()]
     if override_ids:
@@ -240,7 +243,9 @@ def option_is_locally_live(
             and current_room_profile is not None
             and current_room_profile.area_id in area_subtree_pks(node.target_area)
         )
-    # NodeLocationMode.ROOMS
+    if node.location_mode == NodeLocationMode.HOME and home_id is not None:
+        return profile_pk == home_id
+    # NodeLocationMode.ROOMS, and HOME for a character with no home
     return profile_pk is not None and any(room.pk == profile_pk for room in node.locations.all())
 
 
@@ -348,13 +353,16 @@ def lock_run(instance: MissionInstance) -> tuple[str, int | None, bool]:
 def move_to_node(instance: MissionInstance, node: MissionNode) -> None:
     """Put the run on ``node``: every way a run reaches a node goes through here (#5780).
 
-    Writes the participants' snapshots, sets ``instance.current_node`` and starts a track
-    node at 0/0 (#3568: a re-entry is a fresh track).
+    Writes the participants' snapshots, drops the picks and votes of the node it leaves (an
+    act outside the mission can move a group that has not finished answering), sets
+    ``instance.current_node`` and starts a track node at 0/0 (#3568: a re-entry is a fresh
+    track).
 
     M1: operates on the ``node`` argument and only WRITES the FK; it never
     reads a possibly-stale cached ``instance.current_node``.
     """
     write_node_snapshots(instance, node, instance.participants.all())
+    instance.group_ballots.all().delete()
     instance.current_node = node
     instance.save()
 
@@ -742,6 +750,14 @@ def _finish_terminal(
         instance.save()
     teardown_spawned_room(instance)
     on_mission_complete_for_beat(instance, route=route, option=option, beat_outcome=beat_outcome)
+    # Apartment seam (#5819): a mission a site names gives each member a bedroom there.
+    from world.apartments.services import grant_for_mission  # noqa: PLC0415
+    from world.stories.constants import BeatOutcome  # noqa: PLC0415
+
+    # A run that ended in failure earns none. The rooms are made once the ending is saved, so
+    # an ending that rolls back leaves none behind in memory.
+    if (beat_outcome or beat_outcome_for_route(route)[0]) != BeatOutcome.FAILURE:
+        transaction.on_commit(lambda: grant_for_mission(instance))
     # Crisis seam (#2238): a run minted from a DomainCrisis resolves it on
     # terminal completion. Cheap no-op for every run without a source crisis.
     from world.societies.houses.crisis_services import (  # noqa: PLC0415

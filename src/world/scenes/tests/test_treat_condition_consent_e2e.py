@@ -20,10 +20,11 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework import status
-from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.constants import TARGET_EFFECT_CONDITION, TreatmentTargetKind
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -39,24 +40,6 @@ from world.roster.factories import (
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import SceneFactory
-from world.traits.factories import CheckOutcomeFactory
-
-
-def _make_check_result(success_level: int):
-    """Build a mock CheckResult with a real CheckOutcome row.
-
-    Copied from ``test_treatment_aftermath.py`` / ``test_treatment_mage_scar.py``:
-    pins only the non-deterministic ``perform_check`` outcome while leaving
-    every other gate + the reduction REAL.
-    """
-    outcome = CheckOutcomeFactory(
-        name=f"Outcome_sl_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
-    result = MagicMock()
-    result.outcome = outcome
-    result.success_level = success_level
-    return result
 
 
 def _give_account_character(account, character) -> None:
@@ -73,7 +56,7 @@ def _give_account_character(account, character) -> None:
     RosterTenureFactory(player_data=player_data, roster_entry=roster_entry)
 
 
-class TreatConditionWebConsentE2ETests(TestCase):
+class TreatConditionWebConsentE2ETests(ApiClientMixin, TestCase):
     """Web E2E: discovery → create (auto-resolves against the NPC target) runs the real
     reduction chain."""
 
@@ -120,7 +103,7 @@ class TreatConditionWebConsentE2ETests(TestCase):
             severity=5,
         )
 
-        self.client = APIClient()
+        self.client = self.api_as(self.helper_char)
 
     # ------------------------------------------------------------------
     # Helpers
@@ -139,7 +122,7 @@ class TreatConditionWebConsentE2ETests(TestCase):
         )
         check_patch = patch(
             "world.checks.services.perform_check",
-            return_value=_make_check_result(success_level=1),
+            return_value=make_check_result(1),
         )
         scene_patch.start()
         engagement_patch.start()
@@ -171,11 +154,8 @@ class TreatConditionWebConsentE2ETests(TestCase):
         self._gate_patches()
 
         # 1. Discovery: helper account + X-Character-ID header → candidates.
-        self.client.force_authenticate(user=self.helper_account)
         discovery_response = self.client.get(
-            self._discovery_url(),
-            {"target_persona_id": self.target_sheet.primary_persona.pk},
-            HTTP_X_CHARACTER_ID=str(self.helper_char.id),
+            self._discovery_url(), {"target_persona_id": self.target_sheet.primary_persona.pk}
         )
         assert discovery_response.status_code == status.HTTP_200_OK, discovery_response.data
         candidates = discovery_response.data["candidates"]

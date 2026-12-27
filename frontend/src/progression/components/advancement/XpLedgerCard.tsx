@@ -51,10 +51,10 @@ export function XpLedgerCard({
   return (
     <div className="refsheet-stack" data-testid="xp-ledger-card">
       <Subheading>Invested in this character</Subheading>
-      {isLoading && <Ledger>Reading the ledger…</Ledger>}
+      {isLoading && <Ledger>Loading…</Ledger>}
       {error && (
         <p className="refsheet-ledger" style={{ color: 'hsl(var(--destructive))' }}>
-          The XP ledger could not be read.
+          Could not load the XP ledger.
         </p>
       )}
       {data && (

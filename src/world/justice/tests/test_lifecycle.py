@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
+from web.api.test_helpers import ApiClientMixin
+from world.checks.test_helpers import make_check_result
 from world.justice.constants import (
     HEAT_DECAY_PER_DAY,
     LIE_LOW_DECAY_MULT,
@@ -91,15 +93,6 @@ class BribeTests(JusticeFixtureMixin, TestCase):
 
         return CheckTypeFactory(name=BRIBE_CHECK_TYPE_NAME)
 
-    def _result(self, level):
-        class _Outcome:
-            success_level = level
-
-        class _Result:
-            outcome = _Outcome()
-
-        return _Result()
-
     def test_cost_scales_with_heat(self):
         _heat(self.persona, self.kingdom, self.crown, 10)
         self.assertGreater(bribe_cost_for(self.persona, self.kingdom), 0)
@@ -108,7 +101,7 @@ class BribeTests(JusticeFixtureMixin, TestCase):
         self._check_type()
         row = _heat(self.persona, self.kingdom, self.crown, 40)
         purse = self._fund(1_000_000)
-        with patch("world.checks.services.perform_check", return_value=self._result(2)):
+        with patch("world.checks.services.perform_check", return_value=make_check_result(2)):
             outcome = attempt_bribe(self.persona, self.kingdom)
         row.refresh_from_db()
         purse.refresh_from_db()
@@ -120,7 +113,7 @@ class BribeTests(JusticeFixtureMixin, TestCase):
         self._check_type()
         row = _heat(self.persona, self.kingdom, self.crown, 40)
         self._fund(1_000_000)
-        with patch("world.checks.services.perform_check", return_value=self._result(-1)):
+        with patch("world.checks.services.perform_check", return_value=make_check_result(-1)):
             outcome = attempt_bribe(self.persona, self.kingdom)
         row.refresh_from_db()
         self.assertEqual(row.value, 40)
@@ -132,7 +125,7 @@ class BribeTests(JusticeFixtureMixin, TestCase):
         _heat(self.persona, self.kingdom, self.crown, 40)
         self._fund(1_000_000)
         with (
-            patch("world.checks.services.perform_check", return_value=self._result(-3)),
+            patch("world.checks.services.perform_check", return_value=make_check_result(-3)),
             patch("world.justice.services.accrue_heat") as mock_accrue,
         ):
             outcome = attempt_bribe(self.persona, self.kingdom)
@@ -227,7 +220,7 @@ class WantedVisibilityTests(JusticeFixtureMixin, TestCase):
         self.assertNotIn("value", rows[0])
 
 
-class WantedBoardApiTests(JusticeFixtureMixin, TestCase):
+class WantedBoardApiTests(ApiClientMixin, JusticeFixtureMixin, TestCase):
     """GET /api/justice/wanted/ — wanted rows, held captives, pardon gate (#1826/#2378)."""
 
     def _pc_entry(self):
@@ -237,26 +230,20 @@ class WantedBoardApiTests(JusticeFixtureMixin, TestCase):
         entry = tenure.roster_entry
         return tenure.player_data.account, entry
 
-    def _get(self, account, entry=None, **params):
-        from rest_framework.test import APIClient
-
-        client = APIClient()
-        client.force_authenticate(user=account)
-        if entry is not None:
-            client.credentials(HTTP_X_CHARACTER_ID=str(entry.character_sheet_id))
+    def _get(self, client, **params):
         query = "&".join(f"{k}={v}" for k, v in params.items())
         return client.get(f"/api/justice/wanted/?{query}")
 
     def test_board_carries_rows_held_and_gate(self):
         from world.justice.models import JusticeCase
 
-        account, entry = self._pc_entry()
+        _, entry = self._pc_entry()
         _heat(self.persona, self.kingdom, self.crown, WANTED_VALUE_FLOOR)
         captive = PersonaFactory()
         case = JusticeCase.objects.create(
             persona=captive, area=self.kingdom, society=self.crown, prosecution_weight=30
         )
-        response = self._get(account, entry, area=self.kingdom.pk)
+        response = self._get(self.api_as(entry.character_sheet.character), area=self.kingdom.pk)
         self.assertEqual(response.status_code, 200)
         row = response.data["wanted"][0]
         self.assertEqual(row["persona_id"], self.persona.pk)
@@ -272,18 +259,18 @@ class WantedBoardApiTests(JusticeFixtureMixin, TestCase):
         from world.societies.factories import OrganizationFactory
         from world.societies.office_services import appoint_office
 
-        account, entry = self._pc_entry()
+        _, entry = self._pc_entry()
         org = OrganizationFactory(society=self.crown)
         appoint_office(
             organization=org,
             slug=MAGISTRATE_OFFICE,
             holder=entry.character_sheet.primary_persona,
         )
-        response = self._get(account, entry, area=self.kingdom.pk)
+        response = self._get(self.api_as(entry.character_sheet.character), area=self.kingdom.pk)
         self.assertTrue(response.data["viewer_can_pardon"])
 
     def test_no_viewer_defaults_to_read_only(self):
         account, _ = self._pc_entry()
-        response = self._get(account, area=self.kingdom.pk)
+        response = self._get(self.api(account), area=self.kingdom.pk)
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.data["viewer_can_pardon"])

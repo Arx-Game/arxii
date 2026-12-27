@@ -1,5 +1,5 @@
 /**
- * "Your conditions" (#3771): what the panel shows after the room changes under its first read.
+ * "Conditions" (#3771): what the panel shows after the room changes under its first read.
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -51,7 +51,7 @@ describe('OwnConditionsPanel', () => {
     await act(async () => answerFirstRead([]));
 
     expect(await screen.findByTestId('own-conditions-panel')).toHaveTextContent(
-      'Pulled Instincts · Uneasy'
+      'Pulled Instincts Uneasy'
     );
   });
 
@@ -144,9 +144,7 @@ describe('OwnConditionsPanel', () => {
       </Provider>
     );
 
-    expect(await screen.findByTestId('condition-detail-4')).toHaveTextContent(
-      'Seething · Depth 2/3'
-    );
+    expect(await screen.findByTestId('condition-detail-4')).toHaveTextContent('Seething Depth 2/3');
     expect(screen.getByTestId('feeling-reason-4')).toHaveTextContent('The laugh again.');
     expect(screen.getByTestId('calm-4')).toHaveTextContent('Calm');
     expect(screen.queryByTestId('break-free-4')).not.toBeInTheDocument();

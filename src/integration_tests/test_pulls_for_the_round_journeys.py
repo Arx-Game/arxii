@@ -264,7 +264,7 @@ class PullingForDefense(_PullsInTheCellar):
         self.assertEqual(self.balance(), 10)
         self.assertTold(
             self.ondrelle,
-            "Your defensive pull finds no thread that is not already working for you.",
+            "You have no other thread to pull for defense.",
         )
 
 

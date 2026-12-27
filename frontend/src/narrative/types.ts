@@ -32,7 +32,6 @@ export interface PaginatedDeliveries {
 export interface Gemit {
   id: number;
   body: string;
-  sender_account: number | null;
   related_era: number | null;
   related_story: number | null;
   sent_at: string;

@@ -24,7 +24,12 @@ vi.mock('../api', () => ({
   acknowledgeDelivery: vi.fn(),
 }));
 
+vi.mock('@/gm-adjudication/useActiveCharacterId', () => ({
+  useActiveCharacterId: () => 42,
+}));
+
 import * as api from '../api';
+import { makeAccount } from '@/test/utils/accountFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -44,23 +49,11 @@ function createWrapper() {
     reducer: { auth: authSlice.reducer },
     preloadedState: {
       auth: {
-        account: {
-          id: 1,
+        account: makeAccount({
           username: 'test',
           display_name: 'test',
-          last_login: null,
-          email: 'test@example.com',
-          email_verified: true,
           can_create_characters: false,
-          character_slots: { total: 4, used: 0, activity_total: 1, activity_used: 0, holders: [] },
-          is_staff: false,
-          is_gm: false,
-          is_guide: false,
-          available_characters: [],
-          pending_applications: [],
-          selected_entry_id: null,
-          selected_entry: null,
-        },
+        }),
       },
     },
   });
@@ -80,12 +73,13 @@ const mockDelivery = {
     id: 10,
     body: 'The winds of change blow across the realm.',
     category: 'story' as const,
-    sender_account: null,
+    sent_by_person: false,
     related_story: 5,
     related_beat_completion: null,
     related_episode_resolution: null,
     sent_at: '2026-04-19T10:00:00Z',
   },
+  can_open_story: false,
   delivered_at: '2026-04-19T10:01:00Z',
   acknowledged_at: null,
 };
@@ -105,7 +99,7 @@ describe('Narrative Query Hooks', () => {
       };
       vi.mocked(api.getMyMessages).mockResolvedValue(mockData);
 
-      const { result } = renderHook(() => useMyMessages(), {
+      const { result } = renderHook(() => useMyMessages(42), {
         wrapper: createWrapper(),
       });
 
@@ -114,14 +108,14 @@ describe('Narrative Query Hooks', () => {
       });
 
       expect(result.current.data).toEqual(mockData);
-      expect(api.getMyMessages).toHaveBeenCalledWith(undefined);
+      expect(api.getMyMessages).toHaveBeenCalledWith(42, undefined);
     });
 
     it('passes category filter to API', async () => {
       const mockData = { count: 0, next: null, previous: null, results: [] };
       vi.mocked(api.getMyMessages).mockResolvedValue(mockData);
 
-      const { result } = renderHook(() => useMyMessages({ category: 'story' }), {
+      const { result } = renderHook(() => useMyMessages(42, { category: 'story' }), {
         wrapper: createWrapper(),
       });
 
@@ -129,14 +123,14 @@ describe('Narrative Query Hooks', () => {
         expect(result.current.isSuccess).toBe(true);
       });
 
-      expect(api.getMyMessages).toHaveBeenCalledWith({ category: 'story' });
+      expect(api.getMyMessages).toHaveBeenCalledWith(42, { category: 'story' });
     });
 
     it('passes acknowledged filter to API', async () => {
       const mockData = { count: 3, next: null, previous: null, results: [] };
       vi.mocked(api.getMyMessages).mockResolvedValue(mockData);
 
-      const { result } = renderHook(() => useMyMessages({ acknowledged: false }), {
+      const { result } = renderHook(() => useMyMessages(42, { acknowledged: false }), {
         wrapper: createWrapper(),
       });
 
@@ -144,7 +138,7 @@ describe('Narrative Query Hooks', () => {
         expect(result.current.isSuccess).toBe(true);
       });
 
-      expect(api.getMyMessages).toHaveBeenCalledWith({ acknowledged: false });
+      expect(api.getMyMessages).toHaveBeenCalledWith(42, { acknowledged: false });
     });
 
     it('enters error state on fetch failure', async () => {
@@ -152,7 +146,7 @@ describe('Narrative Query Hooks', () => {
 
       const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-      const { result } = renderHook(() => useMyMessages(), {
+      const { result } = renderHook(() => useMyMessages(42), {
         wrapper: createWrapper(),
       });
 
@@ -210,7 +204,7 @@ describe('Narrative Query Hooks', () => {
         expect(result.current).toBe(5);
       });
 
-      expect(api.getMyMessages).toHaveBeenCalledWith({ acknowledged: false });
+      expect(api.getMyMessages).toHaveBeenCalledWith(42, { acknowledged: false });
     });
 
     it('returns 0 when data is not yet loaded', () => {
@@ -227,15 +221,17 @@ describe('Narrative Query Hooks', () => {
   describe('narrativeKeys', () => {
     it('generates correct query keys', () => {
       expect(narrativeKeys.all).toEqual(['narrative']);
-      expect(narrativeKeys.myMessages()).toEqual(['narrative', 'my-messages', undefined]);
-      expect(narrativeKeys.myMessages({ category: 'story' })).toEqual([
+      expect(narrativeKeys.myMessages(42)).toEqual(['narrative', 'my-messages', 42, undefined]);
+      expect(narrativeKeys.myMessages(42, { category: 'story' })).toEqual([
         'narrative',
         'my-messages',
+        42,
         { category: 'story' },
       ]);
-      expect(narrativeKeys.myMessages({ acknowledged: false })).toEqual([
+      expect(narrativeKeys.messageList(42, { acknowledged: false })).toEqual([
         'narrative',
-        'my-messages',
+        'message-list',
+        42,
         { acknowledged: false },
       ]);
     });

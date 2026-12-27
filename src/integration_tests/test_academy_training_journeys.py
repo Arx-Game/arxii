@@ -172,6 +172,22 @@ class TrainingAtTheAcademy(JourneyCase):
             ActionPointPool.get_or_create_for_character(self.hobb).current, STARTING_AP
         )
 
+    @tag("regression")
+    def test_asking_again_while_training_takes_nothing_more(self) -> None:
+        """Regression for #5828. The second asking took the coin and the Hare again."""
+        self._ask_to_be_taught(self.hobb)
+        mint_favor_token(self.academy, self.hobb.sheet_data, provenance_note="another deed")
+
+        told = self._ask_to_be_taught(self.hobb)
+
+        self.assertIn(f"You are already training {self.technique.name}.", told)
+        self.assertEqual(get_or_create_purse(self.hobb.sheet_data).balance, 400 - PRICE)
+        self.assertEqual(get_or_create_treasury(self.academy).balance, PRICE)
+        self.assertEqual(FavorTokenDetails.objects.filter(redeemed_at__isnull=False).count(), 1)
+        self.assertEqual(
+            ActionPointPool.get_or_create_for_character(self.hobb).current, STARTING_AP
+        )
+
     def test_she_can_return_once_she_has_the_coin(self) -> None:
         self._ask_to_be_taught(self.ysmay)
         transfer(
@@ -334,7 +350,7 @@ class TrainingAtTheAcademy(JourneyCase):
             banked_ap=0,
         )
         told = strip_ansi(self.telnet(self.ysmay, f"learn technique {teaching.pk}"))
-        self.assertIn(f"You learn {self.technique.name}.", told)
+        self.assertIn(f"You begin training {self.technique.name}:", told)
         wren.move_to(self.make_room("The Road"), quiet=True)
 
         academy_roll, _ = self._train_once(self.hobb, by="telnet")
@@ -464,7 +480,7 @@ class TheLastTechniqueAGiftAllows(JourneyCase):
         self._in_training(self.third)
         result = self._train_on_the_web(self.third)
         self.assertTrue(result.success, result.message)
-        self.assertEqual(result.message, "Your training pays off — you've learned Ash Step!")
+        self.assertEqual(result.message, "Your training pays off. You have learned Ash Step!")
         self.assertEqual(self._known(), {"Ember Lance", "Cinder Veil", "Ash Step"})
         self.assertFalse(TechniqueProgress.objects.filter(character_sheet=self.sheet).exists())
         self._assert_ap(STARTING_AP - 1)
@@ -473,7 +489,7 @@ class TheLastTechniqueAGiftAllows(JourneyCase):
         self._in_training(self.third)
         with force_check_outcome(self.success):
             told = strip_ansi(self.telnet(self.ysmay, "train technique Ash Step=1"))
-        self.assertIn("you've learned Ash Step!", told)
+        self.assertIn("You have learned Ash Step!", told)
         self.assertEqual(self._known(), {"Ember Lance", "Cinder Veil", "Ash Step"})
         self._assert_ap(STARTING_AP - 1)
 

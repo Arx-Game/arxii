@@ -7,7 +7,7 @@
   ``end_interaction`` make up the in-memory interaction state machine.
   State is ephemeral — lives in the dataclass instance for the duration
   of one interaction and is never persisted. Durable side effects:
-  ``NPCStanding`` affection on close, ``OfferCooldown`` row on final
+  ``NPCStanding`` affection at each choice, ``OfferCooldown`` row on final
   grants whose offer carries a non-null cooldown, the effect handler's
   downstream object on each grant.
 
@@ -51,6 +51,10 @@ from world.npc_services.types import OfferPrice
 from world.predicates.predicates import CharacterPredicateContext, evaluate
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
+    from django.db.models import QuerySet
+
     from typeclasses.characters import Character
     from world.character_sheets.models import CharacterSheet
     from world.magic.types.teaching_fit import StudentTraits, TeachingFit
@@ -100,9 +104,9 @@ class InsufficientAPError(ResolveOfferError):
 #
 # Lives in the player's session for the duration of one interaction. NOT
 # persisted. Carries: starting rapport (role default + standing affection
-# for class 2-4 NPCs), the offers currently surfaced. On end_interaction
-# the standing row is updated for class 2-4 NPCs (the persistent affection
-# movement) and the session is discarded.
+# for class 2-4 NPCs), the offers currently surfaced. ``resolve_offer`` adds each
+# choice's affection movement to the standing row as it is made; on end_interaction
+# the session is discarded.
 #
 # Visibility and selectability collapse into one predicate (the offer's
 # ``eligibility_rule``) — if the predicate fails, the offer isn't surfaced.
@@ -206,14 +210,14 @@ class _EligibilityCache:
     persona_on_role_active: bool
 
 
-def _build_eligibility_cache(
+def _build_eligibility_caches(
     *,
-    role: NPCRole,
+    role_ids: Collection[int],
     persona: Persona,
     character: Character,
     now: object,
-) -> _EligibilityCache:
-    """Compute the three hoisted gates once per session for ``role``.
+) -> dict[int, _EligibilityCache]:
+    """Compute the three hoisted gates once for all of ``role_ids``, keyed by role.
 
     ``pc_at_npc_cap`` fails closed when the character has no CharacterSheet —
     the PC cap is a load-bearing gate and silently bypassing it (the old
@@ -222,9 +226,11 @@ def _build_eligibility_cache(
     ``MissionInstance.accepted_as_persona`` FK so ESTABLISHED personas don't
     inherit PRIMARY's commitments to the same role (spec AD#8).
     """
-    role_cooldown_active = NPCRoleCooldown.objects.filter(
-        role_id=role.pk, persona=persona, available_at__gt=now
-    ).exists()
+    cooling = set(
+        NPCRoleCooldown.objects.filter(
+            role_id__in=role_ids, persona=persona, available_at__gt=now
+        ).values_list("role_id", flat=True)
+    )
     sheet = character.character_sheet
     if sheet is None:
         pc_at_npc_cap = True
@@ -236,16 +242,21 @@ def _build_eligibility_cache(
             source_offer__isnull=False,
         ).count()
         pc_at_npc_cap = active_npc_count >= sheet.max_active_npc_missions
-    persona_on_role_active = MissionInstance.objects.filter(
-        accepted_as_persona=persona,
-        status=MissionStatus.ACTIVE,
-        source_offer__role_id=role.pk,
-    ).exists()
-    return _EligibilityCache(
-        role_cooldown_active=role_cooldown_active,
-        pc_at_npc_cap=pc_at_npc_cap,
-        persona_on_role_active=persona_on_role_active,
+    committed = set(
+        MissionInstance.objects.filter(
+            accepted_as_persona=persona,
+            status=MissionStatus.ACTIVE,
+            source_offer__role_id__in=role_ids,
+        ).values_list("source_offer__role_id", flat=True)
     )
+    return {
+        role_id: _EligibilityCache(
+            role_cooldown_active=role_id in cooling,
+            pc_at_npc_cap=pc_at_npc_cap,
+            persona_on_role_active=role_id in committed,
+        )
+        for role_id in role_ids
+    }
 
 
 def _is_offer_eligible(  # noqa: PLR0913
@@ -291,9 +302,9 @@ def _is_offer_eligible(  # noqa: PLR0913
         # Single-offer callers (e.g. `resolve_offer`, ad-hoc tests) skip the
         # ``available_offers`` cache plumbing; we lazy-build the per-call
         # cache so the eligibility logic stays in one place.
-        cache = _build_eligibility_cache(
-            role=offer.role, persona=persona, character=character, now=now
-        )
+        cache = _build_eligibility_caches(
+            role_ids=[offer.role_id], persona=persona, character=character, now=now
+        )[offer.role_id]
     if cache.role_cooldown_active:
         return False
     if (
@@ -469,7 +480,7 @@ def available_offers(
     Filtered by ``_is_offer_eligible`` (every gate; see its docstring).
     ``select_related("role")`` so the role doesn't get re-fetched per row.
     Role-/PC-scoped gates (NPCRoleCooldown, PC cap, per-(persona × role)
-    one-in-flight) are computed ONCE via ``_build_eligibility_cache`` and
+    one-in-flight) are computed ONCE via ``_build_eligibility_caches`` and
     passed into every offer's eligibility check — avoids the per-offer
     N+1 storm flagged by the #686 review.
 
@@ -486,12 +497,12 @@ def available_offers(
     if session.closed:
         return []
     now = timezone.now()
-    cache = _build_eligibility_cache(
-        role=session.role,
+    cache = _build_eligibility_caches(
+        role_ids=[session.role.pk],
         persona=session.persona,
         character=session.character,
         now=now,
-    )
+    )[session.role.pk]
     # select_related the PERMIT details + its building_kind so issue_permit
     # doesn't pay 2 extra queries per PERMIT offer (mixed-kind roles only
     # pay for unused reverse-OneToOne fetches on non-PERMIT offers, which
@@ -530,6 +541,40 @@ def available_offers(
     menu_offers = [o for o in eligible if o.draw_mode == DrawMode.MENU]
     pool_offers = [o for o in eligible if o.draw_mode == DrawMode.POOL]
     return menu_offers + _draw_pool_offers(pool_offers, pool_count)
+
+
+def missions_offered_by(
+    roles: QuerySet[NPCRole], *, persona: Persona, character: Character
+) -> list[NPCServiceOffer]:
+    """The missions these NPCs would offer ``character``, for a page that points her to them.
+
+    The rule of ``available_offers``, with the gates of every role read together. Nobody has
+    spoken to an NPC yet, so each starts at its role's rapport.
+    """
+    now = timezone.now()
+    offers = list(
+        NPCServiceOffer.objects.filter(role__in=roles, kind=OfferKind.MISSION)
+        .select_related("role__faction_affiliation", "mission_offer_details__mission_template")
+        .order_by("role_id", "pk")
+    )
+    caches = _build_eligibility_caches(
+        role_ids={offer.role_id for offer in offers},
+        persona=persona,
+        character=character,
+        now=now,
+    )
+    return [
+        offer
+        for offer in offers
+        if _is_offer_eligible(
+            offer,
+            persona=persona,
+            character=character,
+            current_rapport=offer.role.default_rapport_starting_value,
+            cache=caches[offer.role_id],
+            now=now,
+        )
+    ]
 
 
 @dataclass
@@ -738,7 +783,8 @@ def resolve_offer(
     session. The effect IS the payoff — rapport is not adjusted on final
     actions. Non-final actions roll the offer's ``check_type`` if set (or
     treat as auto-success otherwise) and apply ``rapport_delta_success`` /
-    ``rapport_delta_failure`` accordingly; session stays open.
+    ``rapport_delta_failure`` accordingly, to the session and to the NPC's lasting
+    affection; session stays open.
 
     Re-verifies eligibility at grant time so a stale UI can't grant an
     offer the PC no longer qualifies for. Raises a ``ResolveOfferError``
@@ -778,9 +824,14 @@ def resolve_offer(
 
     # Non-final: roll check (if configured), apply delta, leave session open.
     delta, _succeeded = _apply_check(offer, character=session.character)
-    session.current_rapport += delta
+    # The effect may still refuse, and a rollback does not undo the cached standing row,
+    # so nothing moves until it has succeeded.
     result = dispatch_offer_effect(offer, session.persona)
     session.results.append(result)
+    session.current_rapport += delta
+    # Kept at once, and only here: a reload leaves the conversation without ending it.
+    if delta and session.npc_persona is not None:
+        adjust_npc_affection(session.persona, session.npc_persona, delta=delta)
     return result
 
 
@@ -894,27 +945,20 @@ def record_petition_outcome(
 
 @transaction.atomic
 def end_interaction(session: InteractionSession) -> None:
-    """Close the session and persist final affection for class 2-4 NPCs.
+    """Close the session and make sure class 2-4 NPCs have a standing row.
 
-    ``start_interaction`` seeded ``current_rapport`` with
-    ``role.default_rapport_starting_value + existing_affection``. The new
-    durable affection is therefore ``current_rapport - role default`` —
-    overwritten on ``NPCStanding`` (not accumulated). No-op for class-1
-    (``npc_persona is None``).
-
-    Uses ``update_or_create`` inside the atomic so concurrent close paths
-    can't race a stale row in.
+    Writes no affection: ``resolve_offer`` adds each choice's rapport as it is made,
+    and affection that changed elsewhere while the conversation was open stands.
+    No-op for class-1 (``npc_persona is None``).
     """
     if session.closed:
         return
     session.closed = True
     if session.npc_persona is None:
         return
-    new_affection = session.current_rapport - session.role.default_rapport_starting_value
-    NPCStanding.objects.update_or_create(
+    NPCStanding.objects.get_or_create(
         persona=session.persona,
         npc_persona=session.npc_persona,
-        defaults={"affection": new_affection},
     )
 
 

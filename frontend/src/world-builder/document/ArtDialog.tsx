@@ -116,7 +116,7 @@ export function ArtDialog({
             </button>
           ))}
           {library != null && library.length === 0 && (
-            <p className="col-span-4 font-body text-sm italic text-muted-foreground">
+            <p className="col-span-4 font-serif text-sm italic text-muted-foreground">
               Nothing in the library yet — upload something.
             </p>
           )}

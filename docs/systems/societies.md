@@ -311,6 +311,18 @@ specific/dependent request models; they point at the general primitives
 - `can_resolve_org_appeals(persona, organization)` — active-membership +
   `rank__can_resolve_appeals` check, mirrors `houses.services.is_org_leader`.
 
+**Across a block or an IC mute (#5846).** An appeal is made to an organization and not to
+one person, so a block or a mute never refuses it. The appeal stands, and the petitioner
+reads the same line as anybody else. A leader whose block or mute covers the petitioner is
+not shown the open appeal, on the web list or in `appeal list`, and gets no notice of it
+(lodging sends no notice to anybody). Every other leader is shown it and can answer it. The
+same rule holds for a member who only signs on. It is the rule for waiting invitations:
+`asks_hidden_from_members` asks `closed_waiting_ids`, the row stays, answering by its
+number still works, and an answered appeal is listed again. An application to join is held
+to the same rule in `/api/societies/offers/`. An invitation is made to one person, so
+`invite_to_organization` refuses it across a block or mute. A player with several characters
+in the organization still sees it when one of them is not covered. Staff see every appeal.
+
 **No mechanical rewards** — the written answer is RP; an org acts on a
 granted appeal through existing levers (`OrgTask`, standing, coin). Composed,
 not wired, in this PR.
@@ -342,6 +354,29 @@ public `DossierPage` (readable by any authenticated player — the "Appeal to
 `<org>`" surface for an outsider who isn't a member).
 
 ---
+
+## Proclamations
+
+A proclamation (#2842, ADR-0178) is a public position that each society judges.
+`proclamations.issue_proclamation` rolls the first seeded check of Persuasion,
+Diplomacy, Oratory and Etiquette, at the level of the speaker's scene plus
+`levels_above` (#5405). The stance's six axes are compared with each society's
+principles:
+
+- A society that agrees gains nothing from a failed roll, and more the better the
+  roll.
+- A society that disagrees cools whatever the roll. A good roll softens the loss
+  and a botch deepens it.
+
+Speaking for an organization requires a rank with `can_manage_ranks`. The prose a
+player writes is shown and never read by any rule. A domain edict is a
+proclamation that also leaves a standing policy
+([houses.md](houses.md#domain-edicts-2842-adr-0178)).
+
+`GET /api/societies/proclamations/` is readable by any signed-in player.
+`POST /api/societies/proclamations/proclaim/` issues one through
+`IssueProclamationAction`, so a captured, unconscious or dead speaker is refused
+(ADR-0246). The `proclamations` seed cluster holds the stances and edict kinds.
 
 ## Principles System
 
@@ -863,7 +898,7 @@ under a gang (`gang`, `name`, outdoor `rooms`, `is_active`, `claimed_by`/`claime
 `clean` refuses indoor rooms). Staff author them; a player takes one at character creation
 by naming a crew from a Family Template with `founds_a_crew`: the CG template payload lists
 the open slots in the realm (`FamilyTemplateSerializer.crew_slots`, `crew_slots.open_crew_slots`),
-the Lineage page offers them as "Your corner", the draft stores `crew_slot_id`, the name-path
+the Lineage page offers them as "Corner", the draft stores `crew_slot_id`, the name-path
 validator requires one, and `build_family_org(crew_slot=)` runs `claim_crew_slot`: Turf on
 each room held by the new crew (`CREW_START_GRIP`), fealty to the slot's gang at the gang's
 default tithe, the slot closed. The slot's gang is the liege, so no open-liege choice exists.

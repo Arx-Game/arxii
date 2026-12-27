@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EncounterDetail } from '../types';
+import { ApiError } from '@/lib/errors';
 import { CompanionOrders } from '../sections/CompanionOrders';
+import { makeEncounter, makeOpponent, makeParticipant } from '@/test/utils/encounterFixtures';
 
 const { mutateAsync } = vi.hoisted(() => ({ mutateAsync: vi.fn() }));
 
@@ -23,16 +24,14 @@ vi.mock('../queries', () => ({
   useRegistryDispatch: () => ({ mutateAsync, isPending: false }),
 }));
 
-const encounter = {
+const encounter = makeEncounter({
   id: 3,
-  status: 'declaring',
-  is_participant: true,
   round_number: 2,
   opponents: [
-    { id: 22, objectdb_id: 11, name: 'Goblin', status: 'active', allegiance: 'enemy' },
-    { id: 23, objectdb_id: 12, name: 'Ogre', status: 'active', allegiance: 'enemy' },
+    makeOpponent({ id: 22, objectdb_id: 11, name: 'Goblin' }),
+    makeOpponent({ id: 23, objectdb_id: 12, name: 'Ogre' }),
   ],
-  participants: [{ id: 4, character_name: 'Mira', status: 'active' }],
+  participants: [makeParticipant({ id: 4, character_name: 'Mira' })],
   companion_orders: [
     {
       companion_id: 7,
@@ -42,7 +41,7 @@ const encounter = {
       defending_participant_id: null,
     },
   ],
-} as unknown as EncounterDetail;
+});
 
 describe('CompanionOrders', () => {
   beforeEach(() => {
@@ -74,5 +73,24 @@ describe('CompanionOrders', () => {
       registryKey: 'order_companion',
       kwargs: { companion_id: 7, order_kind: 'hold' },
     });
+  });
+
+  it.each([
+    [
+      new ApiError('The dead cannot do that.', {
+        status: 400,
+        detail: 'The dead cannot do that.',
+      }),
+      'The dead cannot do that.',
+    ],
+    [new TypeError('Failed to fetch'), 'The companion order could not be sent.'],
+  ])('shows the sentence for a request that fails with %s', async (failure, sentence) => {
+    mutateAsync.mockRejectedValue(failure);
+    const user = userEvent.setup();
+    render(<CompanionOrders encounter={encounter} encounterId={3} characterId={9} />);
+
+    await user.click(screen.getByTestId('companion-hold-7'));
+
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
   });
 });

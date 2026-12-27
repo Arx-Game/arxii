@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, cast
 
 from django.db import models, transaction
 from django.utils import timezone
 
 from core.table_cache import cached_table_rows
+from evennia_extensions.cached_property import fill_cold_lists
 from evennia_extensions.constants import RoomEnclosure
 from evennia_extensions.models import ObjectDisplayData, RoomProfile
 from evennia_extensions.services.exits import effective_enclosure_for_room
@@ -1328,6 +1329,21 @@ def is_owner(persona: Persona, room: DefaultObject) -> bool:
     return ownership_for(persona, room) is not None
 
 
+def rooms_owned_by(persona: Persona, profiles: list[RoomProfile]) -> set[int]:
+    """The pks of the rooms among ``profiles`` that ``is_owner`` gives ``persona``.
+
+    The rooms that keep no owner list yet are read together, so a page that lists a whole
+    building asks once, and nothing the next time.
+    """
+
+    def load(cold: list[int]) -> list[tuple[int, LocationOwnership]]:
+        rows = LocationOwnership.objects.filter(ended_at__isnull=True, room_profile_id__in=cold)
+        return [(row.room_profile_id, row) for row in rows]
+
+    fill_cold_lists(profiles, "cached_location_ownerships", load)
+    return {profile.pk for profile in profiles if is_owner(persona, profile.objectdb)}
+
+
 def tenancies_for(persona: Persona, room: DefaultObject) -> list[LocationTenancy]:
     """Return the currently-active tenancies that give this persona standing
     at this room.
@@ -1586,6 +1602,48 @@ def set_residence(*, character: DefaultObject, room: DefaultObject) -> None:
     recompute_comfort_regen_modifier(character)  # home comfort → AP-regen modifier (#1514)
 
 
+def leave_starting_city(character: DefaultObject) -> None:
+    """Move ``home`` out of a city the character started in and has now left (ADR-5747).
+
+    A Beginning may start its characters in a room of its own
+    (``Beginnings.starting_room_override``), and that room is their ``home`` from approval.
+    Once they stand outside that city, ``home`` becomes the room everybody else starts in, so
+    that neither the command nor a rescue takes them back. The city is the nearest area around
+    the room that is a Barony or larger, and all that lies in it. A room in no area, such as a
+    cell, says nothing about where they are, and neither does a room they only dream of. A home
+    they live in by choice (their ``current_residence``) stays.
+    """
+    from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
+
+    from world.areas.constants import AreaLevel  # noqa: PLC0415
+    from world.areas.services import containing_areas  # noqa: PLC0415
+    from world.character_creation.models import Beginnings  # noqa: PLC0415
+    from world.character_creation.services import (  # noqa: PLC0415
+        resolve_fallback_starting_room,
+    )
+    from world.vitals.services import perceives_dreamside  # noqa: PLC0415
+
+    home, room = character.home, character.location
+    if home is None or room is None or home == room:
+        return
+    if all(row.starting_room_override_id != home.pk for row in Beginnings.objects.cached_all()):
+        return
+    try:
+        home_area, area = home.room_profile.area, room.room_profile.area
+        residence = character.sheet_data.current_residence_id
+    except (AttributeError, ObjectDoesNotExist):
+        return
+    if area is None or residence == home.pk:
+        return
+    around_home = containing_areas(home_area)
+    city = next((each for each in around_home if each.level >= AreaLevel.BARONY), home_area)
+    if city in containing_areas(area) or perceives_dreamside(character.sheet_data):
+        return
+    city_center = resolve_fallback_starting_room()
+    if city_center is not None and city_center != home:
+        set_residence(character=character, room=cast("DefaultObject", city_center))
+
+
 def _has_chosen_residence(character: DefaultObject) -> bool:
     """Whether the character has a *real* residence vs none / the system default fall-back home.
 
@@ -1746,7 +1804,7 @@ def set_primary_home(*, persona: Persona, room: DefaultObject, notes: str = "") 
         # not a key someone handed them -- and granted_by stays None because the world
         # is minting it off existing standing rather than anyone handing it over.
         if not has_standing(persona, room, at_least=LocationRole.TENANT):
-            msg = "You'd need standing here first — this room isn't yours to live in."
+            msg = "You need standing here first. This room isn't yours to live in."
             raise RoomEditError(msg)
         tenancy = grant_tenancy(
             kind=LocationRole.TENANT,
@@ -1803,6 +1861,12 @@ def end_tenancy(
     tenancy.ends_at = ended_at if ended_at is not None else timezone.now()
     tenancy.save()
     _maybe_clear_residence_on_tenancy_end(tenancy)
+    if tenancy.tenant_persona is not None:
+        from world.buildings.polish_services import (  # noqa: PLC0415
+            recompute_persona_prestige_from_dwellings,
+        )
+
+        recompute_persona_prestige_from_dwellings(tenancy.tenant_persona)
     return tenancy
 
 
@@ -2066,7 +2130,7 @@ def set_room_display_data(  # noqa: PLR0913 — staff bypass adds one flag to th
         msg = "You don't own this room."
         raise RoomEditError(msg)
     if is_public is True and _has_active_non_public_scene(room):
-        msg = "A non-public scene is happening here; it must end before the room can be public."
+        msg = "A non-public scene is happening here. It must end before the room can be public."
         raise RoomEditError(msg)
 
     if name is not None or description is not None:
@@ -2080,6 +2144,11 @@ def set_room_display_data(  # noqa: PLR0913 — staff bypass adds one flag to th
         if description is not None:
             display.permanent_description = normalize_mush_markup(description)
         display.save()
+        from world.apartments.services import note_resident_text  # noqa: PLC0415
+
+        # An apartment bedroom its resident wrote is left alone by its template (#5819).
+        if room.room_profile_or_none is not None:
+            note_resident_text(room.room_profile_or_none)
     if is_public is not None:
         profile, _ = RoomProfile.objects.get_or_create(objectdb=room)
         profile.is_public = is_public

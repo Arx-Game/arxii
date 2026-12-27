@@ -10,6 +10,7 @@
 
 import { apiFetch } from '@/evennia_replacements/api';
 import type { components } from '@/generated/api';
+import { throwApiError } from '@/lib/errors';
 
 // ---------------------------------------------------------------------------
 // Generated type aliases
@@ -36,17 +37,13 @@ const ORG_BOOKS_URL = '/api/currency/org-books';
 /** GET /api/currency/org-books/ — orgs whose books the viewer may open. */
 export async function getMyBooksShelf(): Promise<MyBooksRow[]> {
   const res = await apiFetch(`${ORG_BOOKS_URL}/`);
-  if (!res.ok) throw new Error('Failed to load your organizations');
+  if (!res.ok) await throwApiError(res, 'Your organizations could not be loaded.');
   return res.json() as Promise<MyBooksRow[]>;
 }
 
 /** GET /api/currency/org-books/{orgId}/ — the whole books page in one read. */
 export async function getOrgBooks(orgId: number): Promise<OrgBooks> {
   const res = await apiFetch(`${ORG_BOOKS_URL}/${orgId}/`);
-  if (!res.ok) {
-    if (res.status === 403) throw new Error('You are not a member of that organization.');
-    if (res.status === 404) throw new Error('No such organization.');
-    throw new Error(`Failed to load books for organization ${orgId}`);
-  }
+  if (!res.ok) await throwApiError(res, 'The books could not be loaded.');
   return res.json() as Promise<OrgBooks>;
 }

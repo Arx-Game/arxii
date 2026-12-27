@@ -8,7 +8,7 @@
  *   <ChangeMyGMDialog story={story} />
  *
  * The dialog button label adapts:
- *   - Story has primary_table → "Change my GM"
+ *   - Story has primary_table → "Change GM"
  *   - Story has primary_table=null → "Offer to a GM"
  */
 
@@ -86,8 +86,8 @@ function WithdrawStep({ story, onSuccess, onCancel }: WithdrawStepProps) {
       <DialogHeader>
         <DialogTitle>Withdraw from current GM?</DialogTitle>
         <DialogDescription>
-          Withdraw &quot;{story.title}&quot; from {currentGMName}? Your story will enter
-          &quot;seeking GM&quot; state. Story history and progress are preserved.
+          Withdraw &quot;{story.title}&quot; from {currentGMName}? Your story will wait for a new
+          GM. Its history and progress are kept.
         </DialogDescription>
       </DialogHeader>
 
@@ -355,7 +355,7 @@ export function ChangeMyGMDialog({ story }: ChangeMyGMDialogProps) {
     setOpen(false);
   }
 
-  const buttonLabel = story.primary_table != null ? 'Change my GM' : 'Offer to a GM';
+  const buttonLabel = story.primary_table != null ? 'Change GM' : 'Offer to a GM';
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>

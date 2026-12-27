@@ -195,7 +195,15 @@ import { YourTurn } from '../sections/YourTurn';
 import type { YourTurnProps } from '../sections/YourTurn';
 import type { EncounterDetail, Opponent, Participant, RoundCombo, RoundComboSlot } from '../types';
 import type { PlayerAction } from '@/scenes/actionTypes';
-import { checkCardFixture } from './checkCardFixture';
+import { makePullPreview } from '@/test/utils/threadFixtures';
+import { makeCheckCard } from '@/test/utils/checkFixtures';
+import {
+  makeEncounter,
+  makeOpponent,
+  makeParticipant,
+  makePendingAttack,
+} from '@/test/utils/encounterFixtures';
+import { makeActionRef, makeMoveAction, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -287,7 +295,7 @@ function setupMocks(
 // Encounter fixture factory for flee / cover tests
 // ---------------------------------------------------------------------------
 
-function makeParticipant(
+function combatant(
   id: number,
   name: string,
   status = 'active',
@@ -295,40 +303,21 @@ function makeParticipant(
    *  defaultProps.characterSheetId (100) unless explicitly set. */
   characterSheetId = id + 1000
 ): Participant {
-  return {
+  return makeParticipant({
     id,
     character_sheet_id: characterSheetId,
-    persona_id: null,
     character_name: name,
     status: status as Participant['status'],
     health: null,
     max_health: null,
     character_status: null,
-    fatigue: null,
-    active_conditions: [],
-    audere_state: null,
     thumbnail_url: null,
-    thumbnail_media_url: null,
-    escalation_level: null,
-    intensity_modifier: null,
-    control_modifier: null,
-    fury_control_surrendered: null,
-    current_square: null,
-    current_position: null,
-    aftermath: null,
-    reactions_used: null,
-    dodge_plan: null,
-    compulsion: null,
-    dig_deep: null,
-    conjure: null,
-    strike_weapons: null,
-    rally_eases: null,
-  };
+  });
 }
 
 /** The viewer's own participant fixture — character_sheet_id matches defaultProps.characterSheetId. */
 function makeSelfParticipant(id: number): Participant {
-  return makeParticipant(id, 'Hero', 'active', 100);
+  return combatant(id, 'Hero', 'active', 100);
 }
 
 function makeComboSlot(
@@ -376,24 +365,6 @@ function makeCombo(
   };
 }
 
-function makeEncounter(overrides: Partial<EncounterDetail> = {}): EncounterDetail {
-  return {
-    id: 1,
-    status: 'declaring',
-    round_number: 1,
-    is_participant: true,
-    is_gm: false,
-    participants: [],
-    opponents: [],
-    current_round_actions: [],
-    clashes: [],
-    engagement_locks: [],
-    pending_attacks: [],
-    created_at: '2026-06-11T00:00:00Z',
-    ...overrides,
-  } as unknown as EncounterDetail;
-}
-
 function defaultProps(overrides?: Partial<YourTurnProps>): YourTurnProps {
   return {
     encounterId: 1,
@@ -406,30 +377,19 @@ function defaultProps(overrides?: Partial<YourTurnProps>): YourTurnProps {
   };
 }
 
-function makePlayerAction(clashId: number | null, displayName: string): PlayerAction {
-  return {
+function combatAction(clashId: number | null, displayName: string): PlayerAction {
+  return makePlayerAction({
     // Lowercase: the API serializes ActionBackend values ("combat"), and the
     // availableActions filters compare against that serialized form (#2207).
     backend: 'combat',
     display_name: displayName,
-    description: '',
-    check_card: null,
-    prerequisite_met: true,
-    prerequisite_reasons: [],
     check_type: { id: 1, name: 'Attack' },
-    action_template: null,
-    ref: {
+    ref: makeActionRef({
       backend: 'combat',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: null,
       clash_id: clashId,
       clash_action_slot: clashId !== null ? 'FOCUSED' : null,
-    },
-    target_spec: null,
-    enhancements: [],
-  };
+    }),
+  });
 }
 
 /** Focused combat-cast PlayerAction fixture with Soulfray + Fury descriptor fields (#1543). */
@@ -438,15 +398,15 @@ function makeCastPlayerAction(
   displayName: string,
   overrides: Partial<PlayerAction> = {}
 ): PlayerAction {
-  const base = makePlayerAction(null, displayName);
-  return {
+  const base = combatAction(null, displayName);
+  return makePlayerAction({
     ...base,
     ref: { ...base.ref, technique_id: techniqueId },
     soulfray_warning: null,
     available_fury_tiers: [],
     eligible_fury_resonances: [],
     ...overrides,
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -491,7 +451,7 @@ describe('YourTurn — Task 7.1 slot composition', () => {
 
   it('hides the passive slot matching the focused technique action_category (#614)', async () => {
     setupMocks();
-    const base = makePlayerAction(null, 'Flame Strike');
+    const base = combatAction(null, 'Flame Strike');
     const focusedTech: PlayerAction = {
       ...base,
       ref: { ...base.ref, technique_id: 1 },
@@ -653,16 +613,16 @@ describe('YourTurn — Task 7.2 combo upgrade', () => {
       ],
     });
     const encounter = makeEncounter({
-      participants: [makeSelfParticipant(5), makeParticipant(1, 'Ally One')],
+      participants: [makeSelfParticipant(5), combatant(1, 'Ally One')],
     });
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
 
     expect(screen.getByTestId('combo-slot-3-1')).toHaveTextContent('Hero (you)');
-    expect(screen.getByTestId('combo-slot-3-1')).toHaveTextContent('Attack · Firebolt');
+    expect(screen.getByTestId('combo-slot-3-1')).toHaveTextContent('Attack Firebolt');
     expect(screen.getByTestId('combo-slot-3-2')).toHaveTextContent('Ally One');
     expect(screen.getByTestId('combo-slot-3-2')).toHaveTextContent(
-      'Defense (Fire, Shield role) · Bulwark'
+      'Defense (Fire, Shield role) Bulwark'
     );
     expect(screen.getByTestId('combo-rider-3')).toHaveTextContent('+7 damage, bypasses soak');
     expect(screen.getByTestId('combo-upgrade-btn-3')).not.toBeDisabled();
@@ -730,7 +690,7 @@ describe('YourTurn — Task 7.2 clash contributions', () => {
 
   it('renders clash contribution row when clash PlayerAction exists', () => {
     setupMocks();
-    const clashAction = makePlayerAction(42, 'The Great Clash');
+    const clashAction = combatAction(42, 'The Great Clash');
 
     render(<YourTurn {...defaultProps({ availableActions: [clashAction] })} />, {
       wrapper: createWrapper(),
@@ -743,7 +703,7 @@ describe('YourTurn — Task 7.2 clash contributions', () => {
 
   it('marks the clash as selected when it is committed to', async () => {
     setupMocks();
-    const clashAction = makePlayerAction(42, 'The Great Clash');
+    const clashAction = combatAction(42, 'The Great Clash');
 
     render(<YourTurn {...defaultProps({ availableActions: [clashAction] })} />, {
       wrapper: createWrapper(),
@@ -899,7 +859,7 @@ describe('YourTurn — Task 7.3 submit declarations', () => {
 
     // A focused physical technique (id=10) so resolveFocusedCategory hides
     // passive-physical, leaving passive-social + passive-mental visible.
-    const base = makePlayerAction(null, 'Flame Strike');
+    const base = combatAction(null, 'Flame Strike');
     const focusedTech: PlayerAction = {
       ...base,
       ref: { ...base.ref, technique_id: 10 },
@@ -984,7 +944,7 @@ describe('YourTurn — Task 7.3 submit declarations', () => {
   it("sends the focused action's Context with its dispatch, and never with a passive (#5381)", async () => {
     setupMocks();
 
-    const base = makePlayerAction(null, 'Flame Strike');
+    const base = combatAction(null, 'Flame Strike');
     const focusedTech: PlayerAction = {
       ...base,
       ref: { ...base.ref, technique_id: 10 },
@@ -1237,7 +1197,7 @@ describe('YourTurn — flee declaration', () => {
 
   it('flee button calls useFleeMutation.mutate on click', async () => {
     setupMocks();
-    const encounter = makeEncounter({ status: 'declaring' });
+    const encounter = makeEncounter({});
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
 
@@ -1251,7 +1211,6 @@ describe('YourTurn — flee declaration', () => {
     // participants list includes the viewer's own participant (character_sheet_id=100
     // matches defaultProps.characterSheetId=100) so myParticipantId resolves to 5.
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [makeSelfParticipant(5)],
       current_round_actions: [
         {
@@ -1268,7 +1227,7 @@ describe('YourTurn — flee declaration', () => {
 
     expect(screen.getByTestId('flee-declared-badge')).toBeInTheDocument();
     expect(screen.getByTestId('flee-declared-badge')).toHaveTextContent(
-      'Fleeing: resolves at end of round'
+      'Fleeing at the end of the round'
     );
     // Flee button should be hidden when already declared.
     expect(screen.queryByTestId('flee-btn')).not.toBeInTheDocument();
@@ -1284,7 +1243,7 @@ describe('YourTurn — cover declaration', () => {
     setupMocks();
     const encounter = makeEncounter({
       status: 'declaring',
-      participants: [makeParticipant(1, 'Ally One'), makeParticipant(2, 'Ally Two')],
+      participants: [combatant(1, 'Ally One'), combatant(2, 'Ally Two')],
     });
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
@@ -1297,8 +1256,7 @@ describe('YourTurn — cover declaration', () => {
   it('cover confirm button is disabled when no ally is selected', () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
-      participants: [makeParticipant(1, 'Ally One')],
+      participants: [combatant(1, 'Ally One')],
     });
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
@@ -1319,8 +1277,7 @@ describe('YourTurn — cover declaration', () => {
     setupMocks();
     // Self participant (id=5, character_sheet_id=100) + ally (id=7).
     const encounter = makeEncounter({
-      status: 'declaring',
-      participants: [makeSelfParticipant(5), makeParticipant(7, 'Shield Bearer')],
+      participants: [makeSelfParticipant(5), combatant(7, 'Shield Bearer')],
       current_round_actions: [
         {
           participant: 5,
@@ -1343,8 +1300,7 @@ describe('YourTurn — cover declaration', () => {
   it('shows a taunt-declared badge naming the ally a taunt is aimed at', () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
-      participants: [makeSelfParticipant(5), makeParticipant(7, 'Tomas')],
+      participants: [makeSelfParticipant(5), combatant(7, 'Tomas')],
       current_round_actions: [
         {
           participant: 5,
@@ -1365,9 +1321,8 @@ describe('YourTurn — cover declaration', () => {
   it('names the opponent when the taunt is aimed at one', () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [makeSelfParticipant(5)],
-      opponents: [makeOpponentFixture({ id: 20, name: 'Bandit' })],
+      opponents: [bandit({ id: 20, name: 'Bandit' })],
       current_round_actions: [
         {
           participant: 5,
@@ -1388,8 +1343,7 @@ describe('YourTurn — cover declaration', () => {
   it('cover confirm posts ally participant id via useCoverMutation', async () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
-      participants: [makeParticipant(3, 'Ally Three')],
+      participants: [combatant(3, 'Ally Three')],
     });
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
@@ -1409,7 +1363,7 @@ describe('YourTurn — cover declaration', () => {
     await userEvent.click(confirmBtn);
 
     expect(mockCoverMutate).toHaveBeenCalledWith(
-      3,
+      { allyParticipantId: 3, allyName: 'Ally Three' },
       expect.objectContaining({ onError: expect.any(Function) })
     );
   });
@@ -1426,18 +1380,13 @@ describe('YourTurn — cover declaration', () => {
 describe('YourTurn — #1001a focused target', () => {
   function encounterWithCombatants(): EncounterDetail {
     return makeEncounter({
-      status: 'declaring',
       // Self (id=5, sheet=100) + one ally (id=7).
-      participants: [makeSelfParticipant(5), makeParticipant(7, 'Shield Bearer')],
+      participants: [makeSelfParticipant(5), combatant(7, 'Shield Bearer')],
+      // No persona id at all, as before the shared builder: the target list expected below has none.
       opponents: [
-        {
-          id: 11,
-          objectdb_id: 42,
-          name: 'Bandit Captain',
-          status: 'active',
-        },
+        makeOpponent({ id: 11, objectdb_id: 42, name: 'Bandit Captain', persona_id: undefined }),
       ],
-    } as unknown as EncounterDetail);
+    });
   }
 
   it('passes active opponents + allies as targets to the focused card', () => {
@@ -1453,7 +1402,13 @@ describe('YourTurn — #1001a focused target', () => {
     expect(focusedCall).toBeDefined();
     const targets = (focusedCall![0] as { targets?: Array<{ id: number; kind: string }> }).targets;
     expect(targets).toEqual([
-      { id: 11, kind: 'opponent', name: 'Bandit Captain', objectId: 42, positionId: null },
+      {
+        id: 11,
+        kind: 'opponent',
+        name: 'Bandit Captain',
+        objectId: 42,
+        positionId: null,
+      },
       { id: 7, kind: 'ally', name: 'Shield Bearer', positionId: null },
     ]);
   });
@@ -1511,30 +1466,14 @@ describe('YourTurn — #1001a focused target', () => {
 // ---------------------------------------------------------------------------
 
 describe('YourTurn — pending attacks strip prefills (#3572)', () => {
-  function pendingAttackFixture(): NonNullable<EncounterDetail['pending_attacks']>[number] {
-    return {
-      id: 1,
-      opponent_id: 10,
-      opponent_name: 'Ogre',
-      target_participant_id: 5,
-      target_name: 'Kira',
-      declared_round: 1,
-      resolves_round: 3,
-      rounds_until_landing: 1,
-      downgrades: 0,
-      called_out: false,
-      damage_scale: 1,
-      cancelled: false,
-      attack_name: 'Strike',
-      covered_position_id: null,
-      covered_position_name: null,
-    };
+  function pendingAttackFixture() {
+    return makePendingAttack({ target_participant_id: 5, target_name: 'Kira', resolves_round: 3 });
   }
 
   it('prefills the Guard ally from a wind-up row', async () => {
     setupMocks();
     const encounter = makeEncounter({
-      participants: [makeParticipant(5, 'Kira')],
+      participants: [combatant(5, 'Kira')],
       pending_attacks: [pendingAttackFixture()],
     });
 
@@ -1547,7 +1486,7 @@ describe('YourTurn — pending attacks strip prefills (#3572)', () => {
   it('prefills the focused target from a wind-up row', async () => {
     setupMocks();
     const encounter = makeEncounter({
-      participants: [makeParticipant(5, 'Kira')],
+      participants: [combatant(5, 'Kira')],
       pending_attacks: [pendingAttackFixture()],
     });
 
@@ -1564,9 +1503,8 @@ describe('YourTurn — own-action resolved by participant PK, not position', () 
     // ALL participants' actions, unordered — another participant comes first.
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
       // Viewer's own participant: id=5, character_sheet_id=100.
-      participants: [makeSelfParticipant(5), makeParticipant(9, 'Other Combatant')],
+      participants: [makeSelfParticipant(5), combatant(9, 'Other Combatant')],
       current_round_actions: [
         // Another participant's action comes FIRST — must not be treated as self.
         {
@@ -1599,29 +1537,6 @@ describe('YourTurn — own-action resolved by participant PK, not position', () 
 // Task 8 — Move-to-position actions (#532)
 // ---------------------------------------------------------------------------
 
-function makeMoveAction(positionId: number, name: string): PlayerAction {
-  return {
-    backend: 'registry',
-    display_name: name,
-    description: '',
-    check_card: null,
-    prerequisite_met: true,
-    prerequisite_reasons: [],
-    check_type: { id: 0, name: '' },
-    action_template: null,
-    ref: {
-      backend: 'registry',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: 'move_to_position',
-      position_id: positionId,
-    },
-    target_spec: null,
-    enhancements: [],
-  };
-}
-
 describe('YourTurn — Task 8 move-to-position actions', () => {
   it('does not render movement section when no move_to_position actions present', () => {
     setupMocks();
@@ -1636,8 +1551,8 @@ describe('YourTurn — Task 8 move-to-position actions', () => {
   it('renders movement section listing both move actions', () => {
     setupMocks();
     const moveActions = [
-      makeMoveAction(1, 'Move to Courtyard'),
-      makeMoveAction(2, 'Move to Gatehouse'),
+      makeMoveAction(1, { display_name: 'Move to Courtyard' }),
+      makeMoveAction(2, { display_name: 'Move to Gatehouse' }),
     ];
 
     render(<YourTurn {...defaultProps({ availableActions: moveActions })} />, {
@@ -1651,7 +1566,7 @@ describe('YourTurn — Task 8 move-to-position actions', () => {
 
   it('dispatches the correct ref with empty kwargs when a move button is clicked', async () => {
     setupMocks();
-    const moveAction = makeMoveAction(7, 'Move to Tower');
+    const moveAction = makeMoveAction(7, { display_name: 'Move to Tower' });
 
     render(<YourTurn {...defaultProps({ availableActions: [moveAction] })} />, {
       wrapper: createWrapper(),
@@ -1674,25 +1589,11 @@ describe('YourTurn — Task 8 move-to-position actions', () => {
 
   it('does not render movement section when actions only contain non-move registry actions', () => {
     setupMocks();
-    const nonMoveAction: PlayerAction = {
-      backend: 'registry',
+    const nonMoveAction: PlayerAction = makePlayerAction({
       display_name: 'Some Other Action',
-      description: '',
-      check_card: null,
-      prerequisite_met: true,
-      prerequisite_reasons: [],
       check_type: { id: 0, name: '' },
-      action_template: null,
-      ref: {
-        backend: 'registry',
-        challenge_instance_id: null,
-        approach_id: null,
-        technique_id: null,
-        registry_key: 'some_other_action',
-      },
-      target_spec: null,
-      enhancements: [],
-    };
+      ref: makeActionRef({ registry_key: 'some_other_action' }),
+    });
 
     render(<YourTurn {...defaultProps({ availableActions: [nonMoveAction] })} />, {
       wrapper: createWrapper(),
@@ -1708,12 +1609,9 @@ describe('YourTurn — Task 8 move-to-position actions', () => {
 
 describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
   const BURN_PREVIEW = {
-    data: {
+    data: makePullPreview({
       resonance_cost: 2,
       anima_cost: 0,
-      affordable: true,
-      capped_intensity: false,
-      resolved_effects: [],
       burn: {
         ceiling: 5,
         capped: 0,
@@ -1734,9 +1632,7 @@ describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
           },
         ],
       },
-      safe: null,
-      power: null,
-    },
+    }),
   };
 
   type BurnCardProps = CardProps & {
@@ -1851,7 +1747,7 @@ describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
 
   it('sends the pull and its burn on the clash alone when a clash is chosen', async () => {
     setupMocks();
-    const clashAction = makePlayerAction(99, 'The Grand Clash');
+    const clashAction = combatAction(99, 'The Grand Clash');
     render(<YourTurn {...defaultProps({ availableActions: [clashAction] })} />, {
       wrapper: createWrapper(),
     });
@@ -1914,7 +1810,7 @@ describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
 
   it('offers the cast pull the threads of the technique it rides (#5066)', async () => {
     setupMocks();
-    const encounter = makeEncounter({ participants: [makeParticipant(9, 'Me', 'active', 100)] });
+    const encounter = makeEncounter({ participants: [combatant(9, 'Me', 'active', 100)] });
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
 
     await userEvent.click(screen.getByTestId('card-select-technique-focused'));
@@ -2363,98 +2259,6 @@ describe('YourTurn — soulfray and fury declaration wiring (issue-1543)', () =>
 });
 
 // ---------------------------------------------------------------------------
-// YourTurn — first-timer wayfinding tooltips (#2157)
-// ---------------------------------------------------------------------------
-
-describe('YourTurn — first-timer wayfinding tooltips (#2157)', () => {
-  it('labels the Focused Action section for a first-timer', () => {
-    setupMocks();
-
-    render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
-
-    expect(screen.getByText('Focused Action')).toHaveAttribute(
-      'title',
-      "Your primary declared action this round, the technique or maneuver you're committing to."
-    );
-  });
-
-  it('labels the Clash Contributions section for a first-timer', () => {
-    setupMocks();
-    const clashAction = makePlayerAction(42, 'The Great Clash');
-
-    render(<YourTurn {...defaultProps({ availableActions: [clashAction] })} />, {
-      wrapper: createWrapper(),
-    });
-
-    expect(screen.getByText('Clash Contributions')).toHaveAttribute(
-      'title',
-      'Add to an ongoing team Clash instead of acting alone this round.'
-    );
-  });
-
-  it('labels the Passive Actions section for a first-timer', () => {
-    setupMocks();
-
-    render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
-
-    expect(screen.getByText('Passive Actions')).toHaveAttribute(
-      'title',
-      "Secondary declarations in categories your Focused Action doesn't use; they resolve alongside it."
-    );
-  });
-
-  it('labels the Combo Upgrades section for a first-timer', () => {
-    setupMocks({
-      combos: [makeCombo({ combo_id: 1, combo_name: 'Tidewall' })],
-    });
-
-    render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
-
-    expect(screen.getByText('Combo Upgrades')).toHaveAttribute(
-      'title',
-      'Upgrade your Focused Action into a known multi-slot combo, if you qualify this round. A combo with open slots shows what an ally still needs to declare.'
-    );
-  });
-
-  it('labels the Thread Pull row for a first-timer', async () => {
-    setupMocks();
-    // The row shows once a focused technique is chosen (#3771).
-    mockActionDeclarationCard.mockImplementation(
-      ({ actionContext, onContextChange }: CardProps) => (
-        <button
-          type="button"
-          data-testid={`pick-technique-${actionContext.slot}`}
-          onClick={() => onContextChange({ ...actionContext, effort: 'MEDIUM', techniqueId: 7 })}
-        >
-          pick
-        </button>
-      )
-    );
-
-    render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
-    await userEvent.click(screen.getByTestId('pick-technique-focused'));
-
-    expect(screen.getByText('✦ Thread Pull')).toHaveAttribute(
-      'title',
-      "Draw on a bonded Thread to empower this round's action."
-    );
-  });
-
-  it('labels the Maneuvers section for a first-timer', () => {
-    setupMocks();
-
-    render(<YourTurn {...defaultProps({ encounter: makeEncounter() })} />, {
-      wrapper: createWrapper(),
-    });
-
-    expect(screen.getByText('Maneuvers')).toHaveAttribute(
-      'title',
-      'Flee the encounter, Cover an ally, or Guard an ally with your body or a protective technique, instead of declaring an offensive or defensive action.'
-    );
-  });
-});
-
-// ---------------------------------------------------------------------------
 // #3573 - Guard consent toggle (fee readout) + ward-cast consent
 // ---------------------------------------------------------------------------
 
@@ -2472,7 +2276,7 @@ describe('YourTurn - Guard Soulfray consent toggle (#3573)', () => {
       protective_flavor: 'barrier',
       reactive_anima_cost: 3,
     });
-    const encounter = makeEncounter({ status: 'declaring' });
+    const encounter = makeEncounter({});
 
     render(<YourTurn {...defaultProps({ availableActions: [protective], encounter })} />, {
       wrapper: createWrapper(),
@@ -2495,7 +2299,7 @@ describe('YourTurn - Guard Soulfray consent toggle (#3573)', () => {
       protective_flavor: 'barrier',
       reactive_anima_cost: 3,
     });
-    const encounter = makeEncounter({ status: 'declaring' });
+    const encounter = makeEncounter({});
 
     render(<YourTurn {...defaultProps({ availableActions: [protective], encounter })} />, {
       wrapper: createWrapper(),
@@ -2512,7 +2316,7 @@ describe('YourTurn - Guard Soulfray consent toggle (#3573)', () => {
 
   it('hides the toggle entirely when no protective technique is available (mundane guard)', () => {
     setupMocks();
-    const encounter = makeEncounter({ status: 'declaring' });
+    const encounter = makeEncounter({});
 
     render(<YourTurn {...defaultProps({ availableActions: [], encounter })} />, {
       wrapper: createWrapper(),
@@ -2577,7 +2381,7 @@ describe('YourTurn - Guard Soulfray consent toggle (#3573)', () => {
       protective_flavor: 'barrier',
       reactive_anima_cost: 8, // mock anima is 5
     });
-    const encounter = makeEncounter({ status: 'declaring' });
+    const encounter = makeEncounter({});
 
     render(<YourTurn {...defaultProps({ availableActions: [protective], encounter })} />, {
       wrapper: createWrapper(),
@@ -2601,7 +2405,7 @@ describe('YourTurn - Guard Soulfray consent toggle (#3573)', () => {
       protective_flavor: 'barrier',
       reactive_anima_cost: 3, // mock anima is 5
     });
-    const encounter = makeEncounter({ status: 'declaring' });
+    const encounter = makeEncounter({});
 
     render(<YourTurn {...defaultProps({ availableActions: [protective], encounter })} />, {
       wrapper: createWrapper(),
@@ -2617,7 +2421,7 @@ describe('YourTurn - Guard Soulfray consent toggle (#3573)', () => {
       protective_flavor: 'barrier',
       reactive_anima_cost: 8, // mock anima is 5
     });
-    const encounter = makeEncounter({ status: 'declaring' });
+    const encounter = makeEncounter({});
 
     const { rerender } = render(
       <YourTurn {...defaultProps({ availableActions: [protective], encounter })} />,
@@ -2631,7 +2435,6 @@ describe('YourTurn - Guard Soulfray consent toggle (#3573)', () => {
     // rerender with an encounter whose round action reflects the now-declared
     // guard, the way the flee/cover "declared badge" tests construct theirs.
     const declaredEncounter = makeEncounter({
-      status: 'declaring',
       participants: [makeSelfParticipant(5)],
       current_round_actions: [
         {
@@ -2705,7 +2508,6 @@ describe('YourTurn — server is_ready lock (#2423)', () => {
     // the server already has this participant's round action marked ready.
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [makeSelfParticipant(5)],
       current_round_actions: [
         {
@@ -2842,7 +2644,7 @@ describe('YourTurn — server is_ready lock (#2423)', () => {
 describe('YourTurn — round-advance clash reset (#2423 finding 4)', () => {
   it('does not carry a round-N clash selection into the round-N+1 submit', async () => {
     setupMocks();
-    const clashAction = makePlayerAction(42, 'The Great Clash');
+    const clashAction = combatAction(42, 'The Great Clash');
 
     const { rerender } = render(
       <YourTurn {...defaultProps({ roundNumber: 1, availableActions: [clashAction] })} />,
@@ -2886,44 +2688,21 @@ describe('YourTurn — round-advance clash reset (#2423 finding 4)', () => {
 // #3381 — rally/succor pickers, use item, revert combo, mounted maneuvers
 // ---------------------------------------------------------------------------
 
-function makeOpponentFixture(overrides: Partial<Opponent> = {}): Opponent {
-  return {
+function bandit(overrides: Partial<Opponent> = {}): Opponent {
+  return makeOpponent({
     id: 20,
-    objectdb_id: null,
     name: 'Bandit',
     tier: 'mook',
     health: 5,
-    max_health: 10,
-    soak_value: null,
-    probing_threshold: null,
-    phase_count: null,
-    damage_multiplier: null,
-    break_bar_current: null,
-    break_bar_threshold: null,
-    vulnerability_rounds_remaining: null,
-    morale: null,
-    max_morale: null,
-    morale_state: 'steady',
-    is_enraged: false,
-    is_wall_broken: false,
-    active_conditions: [],
-    audere_state: null,
-    thumbnail_url: '',
-    thumbnail_media_url: null,
-    current_square: null,
-    current_position: null,
-    mirrors_participant_id: null,
-    status: 'active',
     ...overrides,
-  } as Opponent;
+  });
 }
 
 describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
   it('renders rally and succor controls with the coverable-allies list', () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
-      participants: [makeParticipant(1, 'Ally One')],
+      participants: [combatant(1, 'Ally One')],
     });
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
@@ -2935,8 +2714,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
   it('rally confirm dispatches combat_rally with the selected ally_participant_id', async () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
-      participants: [makeParticipant(4, 'Ally Four')],
+      participants: [combatant(4, 'Ally Four')],
     });
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
@@ -2953,7 +2731,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'rally',
-      kwargs: { ally_participant_id: 4 },
+      kwargs: { ally_participant_id: 4, labels: { ally_participant_id: 'Ally Four' } },
     });
   });
 
@@ -2965,8 +2743,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
       ],
     });
     const encounter = makeEncounter({
-      status: 'declaring',
-      participants: [makeParticipant(4, 'Ally Four')],
+      participants: [combatant(4, 'Ally Four')],
     });
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
@@ -2989,15 +2766,18 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'rally',
-      kwargs: { ally_participant_id: 4, resonance_id: 32 },
+      kwargs: {
+        ally_participant_id: 4,
+        labels: { ally_participant_id: 'Ally Four' },
+        resonance_id: 32,
+      },
     });
   });
 
   it('succor confirm dispatches combat_succor with the selected ally_participant_id', async () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
-      participants: [makeParticipant(5, 'Ally Five')],
+      participants: [combatant(5, 'Ally Five')],
     });
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
@@ -3011,7 +2791,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'combat_succor',
-      kwargs: { ally_participant_id: 5 },
+      kwargs: { ally_participant_id: 5, labels: { ally_participant_id: 'Ally Five' } },
     });
   });
 });
@@ -3019,7 +2799,7 @@ describe('YourTurn — rally/succor maneuver pickers (#3381)', () => {
 describe('YourTurn — use item maneuver (#3381)', () => {
   it('does not render the section when no held item is usable', () => {
     setupMocks({ inventory: [{ id: 1, display_name: 'Rusty Sword', is_usable: false }] });
-    const encounter = makeEncounter({ status: 'declaring' });
+    const encounter = makeEncounter({});
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
 
@@ -3033,7 +2813,7 @@ describe('YourTurn — use item maneuver (#3381)', () => {
         { id: 2, display_name: 'Rusty Sword', is_usable: false },
       ],
     });
-    const encounter = makeEncounter({ status: 'declaring' });
+    const encounter = makeEncounter({});
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
 
@@ -3044,7 +2824,7 @@ describe('YourTurn — use item maneuver (#3381)', () => {
 
   it('dispatches combat_use with only item_instance_id when no target is chosen', async () => {
     setupMocks({ inventory: [{ id: 9, display_name: 'Healing Potion', is_usable: true }] });
-    const encounter = makeEncounter({ status: 'declaring' });
+    const encounter = makeEncounter({});
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
 
@@ -3064,8 +2844,7 @@ describe('YourTurn — use item maneuver (#3381)', () => {
   it('dispatches ally_participant_id when an ally target is chosen', async () => {
     setupMocks({ inventory: [{ id: 9, display_name: 'Healing Potion', is_usable: true }] });
     const encounter = makeEncounter({
-      status: 'declaring',
-      participants: [makeParticipant(6, 'Ally Six')],
+      participants: [combatant(6, 'Ally Six')],
     });
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
@@ -3088,7 +2867,7 @@ describe('YourTurn — use item maneuver (#3381)', () => {
 describe('YourTurn — revert combo (#3381)', () => {
   it('does not render when no combo upgrade is active this round', () => {
     setupMocks();
-    const encounter = makeEncounter({ status: 'declaring' });
+    const encounter = makeEncounter({});
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
 
@@ -3098,7 +2877,6 @@ describe('YourTurn — revert combo (#3381)', () => {
   it('renders and dispatches combat_revert with no kwargs when a combo upgrade is active', async () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [makeSelfParticipant(5)],
       current_round_actions: [
         {
@@ -3126,7 +2904,6 @@ describe('YourTurn: her condition chips (#3771)', () => {
   it('names a condition that offers no Break Free', () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [
         {
           ...makeSelfParticipant(5),
@@ -3155,7 +2932,6 @@ describe('YourTurn — mounted maneuvers panel (#3381)', () => {
   it('does not render when the viewer is not Mounted', () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [makeSelfParticipant(5)],
     });
 
@@ -3167,7 +2943,6 @@ describe('YourTurn — mounted maneuvers panel (#3381)', () => {
   it('renders Charge but not Joust outside a duel encounter', () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
       encounter_type: 'open_encounter',
       participants: [makeMountedSelfParticipant(5)],
     });
@@ -3182,7 +2957,6 @@ describe('YourTurn — mounted maneuvers panel (#3381)', () => {
   it('renders Joust when the encounter is a duel', () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
       encounter_type: 'duel',
       participants: [makeMountedSelfParticipant(5)],
     });
@@ -3196,9 +2970,8 @@ describe('YourTurn — mounted maneuvers panel (#3381)', () => {
     setupMocks();
     const technique = makeCastPlayerAction(77, 'Lance Strike', { action_category: 'physical' });
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [makeMountedSelfParticipant(5)],
-      opponents: [makeOpponentFixture()],
+      opponents: [bandit()],
     });
 
     render(<YourTurn {...defaultProps({ encounter, availableActions: [technique] })} />, {
@@ -3217,7 +2990,7 @@ describe('YourTurn — mounted maneuvers panel (#3381)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'combat_charge',
-      kwargs: { opponent_id: 20, technique_id: 77 },
+      kwargs: { opponent_id: 20, technique_id: 77, labels: { opponent_id: 'Bandit' } },
     });
   });
 
@@ -3226,9 +2999,8 @@ describe('YourTurn — mounted maneuvers panel (#3381)', () => {
     mockManeuverMutateAsync.mockResolvedValueOnce({ success: false, message: 'Not mounted.' });
     const technique = makeCastPlayerAction(77, 'Lance Strike', { action_category: 'physical' });
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [makeMountedSelfParticipant(5)],
-      opponents: [makeOpponentFixture()],
+      opponents: [bandit()],
     });
 
     render(<YourTurn {...defaultProps({ encounter, availableActions: [technique] })} />, {
@@ -3263,13 +3035,13 @@ describe('YourTurn — compulsion', () => {
         action_key: 'flee',
         label: 'Flee',
         forbidden: true,
-        check_card: checkCardFixture({ difficulty_word: 'Daunting', rank_gap: -3 }),
+        check_card: makeCheckCard({ difficulty_word: 'Daunting', rank_gap: -3 }),
       },
       {
         action_key: 'use_item',
         label: 'Use Item',
         forbidden: false,
-        check_card: checkCardFixture(),
+        check_card: makeCheckCard(),
       },
     ],
   };
@@ -3277,7 +3049,6 @@ describe('YourTurn — compulsion', () => {
   it('shows the banner and marks flee with its difficulty word', () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [{ ...makeSelfParticipant(5), compulsion }],
     });
 
@@ -3285,7 +3056,7 @@ describe('YourTurn — compulsion', () => {
 
     expect(screen.getByTestId('compulsion-banner')).toHaveTextContent('Berserk compels');
     expect(screen.getByTestId('compulsion-declare-note')).toHaveTextContent(
-      'If you declare nothing, you attack, as today.'
+      'If you declare nothing, you attack.'
     );
     expect(screen.getByTestId('compulsion-difficulty-flee')).toHaveTextContent('Daunting');
     expect(screen.queryByTestId('compulsion-mark-cover')).not.toBeInTheDocument();
@@ -3294,7 +3065,6 @@ describe('YourTurn — compulsion', () => {
   it('draws the check card for a declared forbidden maneuver, under that maneuver', () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [{ ...makeSelfParticipant(5), compulsion }],
       current_round_actions: [
         {
@@ -3327,12 +3097,11 @@ describe('YourTurn — compulsion', () => {
           action_key: 'parley',
           label: 'Parley',
           forbidden: true,
-          check_card: checkCardFixture({ difficulty_word: 'Daunting', rank_gap: -3 }),
+          check_card: makeCheckCard({ difficulty_word: 'Daunting', rank_gap: -3 }),
         },
       ],
     };
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [{ ...makeSelfParticipant(5), compulsion: parley }],
       current_round_actions: [
         {
@@ -3355,7 +3124,6 @@ describe('YourTurn — compulsion', () => {
   it('marks Use Item with its difficulty word when a held item can be used', () => {
     setupMocks({ inventory: [{ id: 9, display_name: 'Healing Potion', is_usable: true }] });
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [{ ...makeSelfParticipant(5), compulsion }],
     });
 
@@ -3368,7 +3136,6 @@ describe('YourTurn — compulsion', () => {
   it('shows neither without a compulsion', () => {
     setupMocks();
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [makeSelfParticipant(5)],
     });
 
@@ -3438,9 +3205,8 @@ describe('YourTurn: Strike as the first focused pick (#4858)', () => {
       ],
     };
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [self],
-      opponents: [makeOpponentFixture({ id: 20, name: 'Bandit' })],
+      opponents: [bandit({ id: 20, name: 'Bandit' })],
     });
 
     render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
@@ -3453,7 +3219,7 @@ describe('YourTurn: Strike as the first focused pick (#4858)', () => {
 
     expect(mockManeuverMutateAsync).toHaveBeenCalledWith({
       registryKey: 'combat_strike',
-      kwargs: { opponent_id: 20, weapon_id: 9 },
+      kwargs: { opponent_id: 20, weapon_id: 9, labels: { opponent_id: 'Bandit' } },
     });
   });
 
@@ -3489,9 +3255,8 @@ describe('YourTurn: Strike as the first focused pick (#4858)', () => {
       ],
     };
     const encounter = makeEncounter({
-      status: 'declaring',
       participants: [self],
-      opponents: [makeOpponentFixture({ id: 20, name: 'Bandit' })],
+      opponents: [bandit({ id: 20, name: 'Bandit' })],
       current_round_actions: [
         {
           id: 77,

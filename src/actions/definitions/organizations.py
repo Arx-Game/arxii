@@ -24,14 +24,10 @@ if TYPE_CHECKING:
     from world.scenes.models import Persona
 from world.societies.exceptions import (
     AlreadyOrganizationMemberError,
-    CannotDemoteError,
-    CannotPromoteError,
     InvalidOrganizationPersonaError,
+    InviteeNotReceptiveError,
     NotAGenericOrganizationError,
     NotAuthorizedToInviteError,
-    NotAuthorizedToKickError,
-    NotAuthorizedToManageRanksError,
-    NotOrganizationMemberError,
     OrganizationMemberBlockError,
     OrganizationMembershipError,
     OrganizationOfferNotForYouError,
@@ -50,7 +46,7 @@ from world.societies.membership_services import (
 )
 from world.societies.models import Organization, OrganizationMembership, OrganizationMembershipOffer
 
-_MSG_NO_CHARACTER_IDENTITY = "You have no character identity."
+_MSG_NO_CHARACTER_IDENTITY = "You have no character."
 _MSG_NOT_A_MEMBER = "You are not a member of that organization."
 _MSG_TARGET_NOT_A_MEMBER = "That person is not a member of the organization."
 
@@ -110,7 +106,7 @@ def _tell_invitee(
         return
     character.msg(
         f"{actor_persona.name} invites you to join {organization.name}. "
-        "accept org to join, deny org to refuse."
+        "Type 'accept org' to join or 'deny org' to refuse."
     )
 
 
@@ -150,6 +146,7 @@ class OrgInviteAction(Action):
             NotAuthorizedToInviteError,
             AlreadyOrganizationMemberError,
             InvalidOrganizationPersonaError,
+            InviteeNotReceptiveError,
             OrganizationOfferPendingError,
             NotAGenericOrganizationError,
         ) as exc:
@@ -292,12 +289,11 @@ class OrgLeaveAction(Action):
         )
 
 
-def _run_membership_management(  # noqa: PLR0913
+def _run_membership_management(
     actor: ObjectDB,
     verb: str,
     preposition: str,
     service_fn: Callable[[OrganizationMembership, OrganizationMembership], Any],
-    errors: tuple[type[OrganizationMembershipError], ...],
     kwargs: dict[str, Any],
 ) -> ActionResult:
     """Execute a promote/demote/expel action after shared validation."""
@@ -317,7 +313,7 @@ def _run_membership_management(  # noqa: PLR0913
 
     try:
         service_fn(target_membership, actor_membership)
-    except errors as exc:
+    except OrganizationMembershipError as exc:
         return ActionResult(success=False, message=exc.user_message)
 
     return ActionResult(
@@ -353,11 +349,6 @@ class OrgPromoteAction(Action):
             verb="promote",
             preposition="in",
             service_fn=promote_member,
-            errors=(
-                NotOrganizationMemberError,
-                NotAuthorizedToManageRanksError,
-                CannotPromoteError,
-            ),
             kwargs=kwargs,
         )
 
@@ -389,11 +380,6 @@ class OrgDemoteAction(Action):
             verb="demote",
             preposition="in",
             service_fn=demote_member,
-            errors=(
-                NotOrganizationMemberError,
-                NotAuthorizedToManageRanksError,
-                CannotDemoteError,
-            ),
             kwargs=kwargs,
         )
 
@@ -425,10 +411,6 @@ class OrgExpelAction(Action):
             verb="expel",
             preposition="from",
             service_fn=expel_member,
-            errors=(
-                NotOrganizationMemberError,
-                NotAuthorizedToKickError,
-            ),
             kwargs=kwargs,
         )
 

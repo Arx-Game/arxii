@@ -6,6 +6,7 @@ from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
 from web.api.mixins import ActingPersonaMixin
+from world.scenes.block_services import closed_waiting_ids
 from world.travel.models import TravelHub, TravelMethod, Voyage, VoyageInvite
 from world.travel.serializers import (
     TravelHubSerializer,
@@ -73,7 +74,9 @@ class VoyageInviteViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         if persona is None:
             return VoyageInvite.objects.none()
         sheet = persona.character_sheet
-        return VoyageInvite.objects.filter(
+        pending = VoyageInvite.objects.filter(
             target_persona__character_sheet=sheet,
             response=VoyageInvite.Response.PENDING,
         ).select_related("voyage", "target_persona", "invited_by")
+        hidden = closed_waiting_ids((row.pk, row.invited_by, row.target_persona) for row in pending)
+        return pending.exclude(pk__in=hidden)

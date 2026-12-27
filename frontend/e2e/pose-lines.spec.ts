@@ -139,7 +139,7 @@ test.describe('a pose is a prose line (#4128)', () => {
     await expect(text).toHaveCount(0);
     await page.screenshot({ path: `${OUT}/folded-1600.png` });
 
-    await stub.getByRole('button', { name: /Nyx · / }).click({ button: 'right' });
+    await stub.getByRole('button', { name: /Nyx at / }).click({ button: 'right' });
     await expect(page.getByText('Nyx glances toward the noise, unhurried.')).toBeVisible();
   });
 
@@ -475,7 +475,7 @@ test.describe('a pose is a prose line (#4128)', () => {
     const row = historyNav.locator('.mt-2.rounded.border.p-2').filter({ hasText: 'Scene 412' });
     await row.getByRole('button', { name: /^Threads$/ }).click();
     await row.getByRole('button', { name: /Nyx leans back/ }).click();
-    await expect(page.getByText(/Reading history/)).toBeVisible();
+    await expect(page.getByText(/History:/)).toBeVisible();
 
     const feed = page.getByTestId('feed-scroll-container');
     const line = feed.getByTestId('pose-unit').filter({ hasText: 'leans back.' });

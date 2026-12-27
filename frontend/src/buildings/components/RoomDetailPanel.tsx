@@ -244,9 +244,7 @@ export function RoomDetailPanel({
       <div className="flex flex-col gap-2 rounded-md border border-destructive/40 p-2">
         <h4 className="text-sm font-semibold text-destructive">Remove room</h4>
         {isEntry ? (
-          <p className="text-xs text-muted-foreground">
-            The entry room can&apos;t be removed; it&apos;s the building&apos;s way in.
-          </p>
+          <p className="text-xs text-muted-foreground">The entry room can&apos;t be removed.</p>
         ) : (
           <AlertDialog>
             <AlertDialogTrigger asChild>

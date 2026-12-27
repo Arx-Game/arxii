@@ -35,14 +35,14 @@ from commands.syntax.forms import Form
 class CmdRelationship(ArxCommand):
     """Record and review your side of a tie with other characters.
 
-    `relationship` lists your ties and `relationship show <who>` details one, named by its
-    name or its number. `plus` and `neg` bump your regard for the person in front of you.
+    `relationship` lists your ties and `relationship show <who>` details one, named by its name
+    or its number. `plus` and `neg` raise or lower your regard for the person in front of you.
     `declare <who>=<type>` names a type on your side of a tie, Private unless you add
     `awareness=public` or `clandestine`. `shift <who>=<type> to=<type>` turns one label into
     another and takes `note=<text>`. `end <who>=<type>` ends a label, and `reveal <who>=<type>
-    awareness=<public>` lets more people know of it. `ap <who>=<n>` sets this week's
-    action points toward a tie, `advance <who>=<journal entry>` claims the next tier with
-    a capstone entry of yours, and `summary <who>=<text>` writes your own paragraph on it.
+    awareness=<public>` lets more people know of it. `ap <who>=<n>` sets this week's action
+    points toward a tie, `advance <who>=<journal entry>` claims the next tier with a capstone
+    entry of yours, and `summary <who>=<text>` writes your own paragraph on it.
     """
 
     key = "relationship"

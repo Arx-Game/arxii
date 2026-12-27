@@ -19,6 +19,7 @@ import contextvars
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from core.message_text import as_written
 from world.checks.services import (
     DifficultyTables,
     collect_check_modifiers,
@@ -818,7 +819,7 @@ def tell_roll_outside_round(
     scene = get_active_scene(room)
     if room is None or sheet is None or scene is None:
         if room is not None:
-            room.msg_contents(colored(seen), exclude=[character])
+            room.msg_contents(as_written(colored(seen)), exclude=[character])
         if own is not None:
             character.msg(colored(own))
         return

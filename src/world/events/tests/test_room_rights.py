@@ -183,11 +183,14 @@ class EventRoomRightsTests(APITestCase):
         response = self.start(self.scheduled_event(self.sheet, tenant_room))
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
-    def test_anyone_holds_an_event_in_a_public_room_even_with_a_scene_running(self) -> None:
+    def test_anyone_holds_an_event_in_a_public_room_once_it_is_free(self) -> None:
         tavern = RoomProfileFactory(is_public=True)
         self.assert_created(self.create(tavern))
-        SceneFactory(location=tavern, privacy_mode=ScenePrivacyMode.PUBLIC)
-        response = self.start(self.scheduled_event(self.sheet, tavern))
+        running = SceneFactory(location=tavern, privacy_mode=ScenePrivacyMode.PUBLIC)
+        event = self.scheduled_event(self.sheet, tavern)
+        self.assertEqual(self.start(event).status_code, status.HTTP_400_BAD_REQUEST)
+        running.finish_scene()
+        response = self.start(event)
         self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
 
     def test_staff_create_and_start_events_anywhere(self) -> None:

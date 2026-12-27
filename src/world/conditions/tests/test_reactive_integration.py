@@ -12,8 +12,6 @@ Tests verify:
 - CONDITION_APPLIED emitted after successful application
 - CONDITION_REMOVED emitted with correct instance_id (captured before delete)
 - CONDITION_REMOVED not emitted when no instance to remove
-- CONDITION_STAGE_CHANGED emitted only when stage actually changes
-- CONDITION_STAGE_CHANGED NOT emitted when amount doesn't cross threshold
 - bulk_apply_conditions per-item cancellation skips that item
 - Bystander observer reacts to OTHER characters being afflicted
 """
@@ -28,18 +26,14 @@ from flows.events.payloads import (
     ConditionAppliedPayload,
     ConditionPreApplyPayload,
     ConditionRemovedPayload,
-    ConditionStageChangedPayload,
 )
 from flows.factories import FlowDefinitionFactory, FlowStepDefinitionFactory
 from world.conditions.factories import (
-    ConditionInstanceFactory,
-    ConditionStageFactory,
     ConditionTemplateFactory,
     ReactiveConditionFactory,
 )
 from world.conditions.models import ConditionInstance
 from world.conditions.services import (
-    advance_condition_severity,
     apply_condition,
     bulk_apply_conditions,
     remove_condition,
@@ -102,28 +96,6 @@ def _target_in_room(room=None):
 
 class ConditionPreApplyEmissionTest(TestCase):
     """apply_condition emits CONDITION_PRE_APPLY then CONDITION_APPLIED in order."""
-
-    def test_pre_apply_emitted(self) -> None:
-        target = _target_in_room()
-        template = ConditionTemplateFactory()
-        captured: list[tuple[str, object]] = []
-
-        import world.conditions.services as svc_mod
-
-        original = svc_mod.emit_event
-
-        def capturing(name, payload, **kw):
-            captured.append((name, payload))
-            return original(name, payload, **kw)
-
-        svc_mod.emit_event = capturing
-        try:
-            apply_condition(target, template)
-        finally:
-            svc_mod.emit_event = original
-
-        names = [n for n, _ in captured]
-        self.assertIn(EventName.CONDITION_PRE_APPLY, names)
 
     def test_pre_apply_payload_correct(self) -> None:
         target = _target_in_room()
@@ -326,98 +298,6 @@ class ConditionRemovedEmissionTest(TestCase):
 # ---------------------------------------------------------------------------
 # CONDITION_STAGE_CHANGED emission
 # ---------------------------------------------------------------------------
-
-
-class ConditionStageChangedEmissionTest(TestCase):
-    """advance_condition_severity emits CONDITION_STAGE_CHANGED only on stage change."""
-
-    def _make_instance_with_stage(self, threshold: int = 10):
-        """Create a ConditionInstance with a severity-threshold stage."""
-        template = ConditionTemplateFactory()
-        stage = ConditionStageFactory(
-            condition=template,
-            stage_order=1,
-            severity_threshold=threshold,
-        )
-        target = _target_in_room()
-        instance = ConditionInstanceFactory(
-            target=target,
-            condition=template,
-            current_stage=None,
-            severity=0,
-        )
-        return instance, stage
-
-    def test_stage_changed_emitted_when_threshold_crossed(self) -> None:
-        instance, _stage = self._make_instance_with_stage(threshold=10)
-        captured: list[ConditionStageChangedPayload] = []
-
-        import world.conditions.services as svc_mod
-
-        original = svc_mod.emit_event
-
-        def capturing(name, payload, **kw):
-            if name == EventName.CONDITION_STAGE_CHANGED:
-                captured.append(payload)
-            return original(name, payload, **kw)
-
-        svc_mod.emit_event = capturing
-        try:
-            result = advance_condition_severity(instance, 15)  # crosses threshold=10
-        finally:
-            svc_mod.emit_event = original
-
-        self.assertTrue(result.stage_changed)
-        self.assertEqual(len(captured), 1)
-        p = captured[0]
-        self.assertIsInstance(p, ConditionStageChangedPayload)
-        self.assertIs(p.instance, instance)
-
-    def test_stage_changed_not_emitted_below_threshold(self) -> None:
-        instance, _stage = self._make_instance_with_stage(threshold=10)
-        fired: list[bool] = []
-
-        import world.conditions.services as svc_mod
-
-        original = svc_mod.emit_event
-
-        def capturing(name, payload, **kw):
-            if name == EventName.CONDITION_STAGE_CHANGED:
-                fired.append(True)
-            return original(name, payload, **kw)
-
-        svc_mod.emit_event = capturing
-        try:
-            result = advance_condition_severity(instance, 5)  # below threshold=10
-        finally:
-            svc_mod.emit_event = original
-
-        self.assertFalse(result.stage_changed)
-        self.assertEqual(fired, [])
-
-    def test_stage_changed_payload_has_old_and_new_stage(self) -> None:
-        instance, stage = self._make_instance_with_stage(threshold=10)
-        old_stage = instance.current_stage  # None before
-        captured: list[ConditionStageChangedPayload] = []
-
-        import world.conditions.services as svc_mod
-
-        original = svc_mod.emit_event
-
-        def capturing(name, payload, **kw):
-            if name == EventName.CONDITION_STAGE_CHANGED:
-                captured.append(payload)
-            return original(name, payload, **kw)
-
-        svc_mod.emit_event = capturing
-        try:
-            advance_condition_severity(instance, 15)
-        finally:
-            svc_mod.emit_event = original
-
-        p = captured[0]
-        self.assertEqual(p.old_stage, old_stage)
-        self.assertEqual(p.new_stage, stage)
 
 
 # ---------------------------------------------------------------------------

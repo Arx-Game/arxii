@@ -44,7 +44,7 @@ export function AgreementsPanel({ characterSheetId }: AgreementsPanelProps) {
         <Textarea
           value={testamentValue}
           onChange={(e) => setTestament(e.target.value)}
-          placeholder="The testament read aloud at your will-reading…"
+          placeholder="The testament read aloud at the will-reading…"
           disabled={frozen}
           rows={4}
         />
@@ -72,7 +72,7 @@ export function AgreementsPanel({ characterSheetId }: AgreementsPanelProps) {
 
       {settlements && settlements.length > 0 && (
         <section className="space-y-2">
-          <h3 className="text-xl font-semibold">Estates Awaiting You</h3>
+          <h3 className="text-xl font-semibold">Estates Awaiting Settlement</h3>
           <p className="text-sm text-muted-foreground">You are named executor.</p>
           <ul className="space-y-1">
             {settlements.map((s) => (
@@ -89,8 +89,8 @@ export function AgreementsPanel({ characterSheetId }: AgreementsPanelProps) {
         <section className="space-y-2">
           <h3 className="text-xl font-semibold">Inherited Claims</h3>
           <p className="text-sm text-muted-foreground">
-            Possessions stolen from the departed, never recovered. The record of what is owed passed
-            to you.
+            These items were stolen from the dead and never recovered. You inherited the claim to
+            them.
           </p>
           <ul className="space-y-1">
             {claims.map((c) => (

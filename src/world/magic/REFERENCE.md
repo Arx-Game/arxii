@@ -1357,12 +1357,10 @@ declaring a residence, tagging a room's aura, and reaching both without a manual
   `get_residence_resonances()` above. `end_tenancy()` clears `current_residence` when none of
   the character's personas may live in that room any more, and the tick pays nothing for a
   residence that a sold deed or an ended organization lease has left behind (#5677).
-- **Zero-manual-step CG on-ramp:** `StartingArea.grants_residence_tenancy` (BooleanField, default
-  True) — an authored per-area toggle — drives `_grant_cg_residence_tenancy()`
-  (`world/character_creation/services.py`, called from `finalize_character`): grants a
-  `LocationTenancy` at the starting room for areas that author it, which auto-defaults both
-  Evennia `home` and `current_residence` via `maybe_default_residence()`. A new character can
-  reach the trickle gate with zero manual player action (the "Academy auto-residence" story).
+- **Zero-manual-step CG on-ramp:** approval gives a new character an apartment room where their
+  Beginning has a site (#5819, `docs/systems/apartments.md`). The room becomes their Evennia
+  `home` and `current_residence`, so they can reach the trickle gate with no manual step. Nobody
+  becomes a tenant of the starting room.
 - **Intentional emergent synergy — sanctum Homecoming satisfies the same gate:** the Ritual of
   Homecoming (`perform_homecoming_ritual` → `apply_homecoming_gain`, `services/sanctum_rituals.py`
   / `services/sanctum_lvm.py`) grows a Sanctum's consecrated resonance by writing/incrementing a
@@ -1855,7 +1853,7 @@ the complementary half of the entrance moment).
 - **Deferral matrix** (why a success level isn't always known immediately): resolved
   inline → full hooks now; hostile → seeds/feeds combat, flourish only, suggestion
   deferred to combat round resolution (`from_entrance` marker, see
-  `docs/systems/INDEX.md`'s Combat section); PENDING consent/risk-gated →
+  `docs/systems/combat.md`, "How a fight starts"); PENDING consent/risk-gated →
   `SceneActionRequest.originated_as_entrance` defers all hooks to
   `resolve_accepted_cast`; soulfray gate unconfirmed → a `PendingCast` carrying an
   `"entrance"` marker re-dispatches through the `"entrance"` REGISTRY action (not
@@ -2025,7 +2023,7 @@ self), and `Gift.ultimate_techniques` (#4118: MINOR gifts only,
   `caller.ndb.ultimate_reveal_choice_keys`; `accept ultimate <n>` refuses and
   reprints rather than resolving blind if the pool changed since the snapshot.
 - **Deferred certain death:** see `world/vitals/CLAUDE.md`-adjacent coverage in
-  `docs/systems/INDEX.md`'s Vitals section - Soulfray's `character_loss` consequence
+  `docs/systems/vitals.md` - Soulfray's `character_loss` consequence
   now calls `defer_or_apply_certain_death`/`apply_pending_certain_death`
   (`world/vitals/services.py`) instead of killing synchronously, and only ever runs
   that path inside a combat encounter.
@@ -2163,7 +2161,7 @@ world-builder canvas: no owner/tenant standing check, no currency cost) /
 `portal_anchor_install`/`portal_anchor_dissolve` (`actions/definitions/portals.py`), telnet
 `CmdPortalAnchor` (`portal/install <kind>=<name>` / `portal/dissolve [<kind>]`). `PortalAnchor`
 also carries an optional nullable-unique `fixture_key` (#2451) for grid-bundle export/import —
-see the "Grid content export/import" area of `docs/systems/INDEX.md`. Discovery
+see `docs/systems/content-authoring.md`. Discovery
 API lives in `world.locations` (not this app) alongside `ComfortViewSet`: `GET
 /api/locations/portal-destinations/`. Seed:
 `ensure_portal_travel_content()` (`world/seeds/game_content/magic.py`) — the
@@ -2445,7 +2443,7 @@ bond is one situation among many. Full tour: `docs/systems/magic.md` "Kindled re
   `impulses` list beside `results`, see "Corruption impulses"), telnet `resonance kindled`,
   `GET /api/magic/reflectables/` (`views_reflection.py`) and telnet `reflect`, `pose/reflect`,
   `journal/reflect`. Reflections and the rite are in "Drift correction and the rite of settling"
-  above. The model map and `docs/systems/INDEX.md` list the signatures.
+  above. The signatures are in the docstrings.
 - **Admin.** Situations are authored inline on the Resonance and Affinity pages; the strength tiers,
   Rally strengths, deed amounts and harm property are one page, "Kindling config".
 

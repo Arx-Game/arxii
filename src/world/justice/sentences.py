@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 from django.db.models import Q
 from django.utils import timezone
 
+from core.message_text import as_written
 from world.justice.constants import (
     EXILE_PIN_DAYS,
     EXILE_PIN_VALUE,
@@ -129,7 +130,9 @@ def eject(case: JusticeCase) -> bool:
     if location is not None:
         # PLACEHOLDER copy (spec #2378 §5) — neutral wording pending a design pass.
         location.msg_contents(
-            f"{case.persona.name} is seized by the guard and cast out of {case.area.name}."
+            as_written(
+                f"{case.persona.name} is seized by the guard and cast out of {case.area.name}."
+            )
         )
     character.move_to(destination.objectdb, quiet=True, move_type="expel")
     return True

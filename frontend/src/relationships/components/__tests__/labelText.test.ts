@@ -23,16 +23,16 @@ describe('labelText', () => {
         is_former: false,
         is_mutual: false,
       })
-    ).toBe('Lover · Clandestine');
+    ).toBe('Lover (Clandestine)');
     expect(
       labelText({ type_name: 'Enemy', awareness: 'private', is_former: false, is_mutual: false })
-    ).toBe('Enemy · Private');
+    ).toBe('Enemy (Private)');
   });
 
   it('marks former over awareness', () => {
     expect(
       labelText({ type_name: 'Friend', awareness: 'public', is_former: true, is_mutual: false })
-    ).toBe('Friend · former');
+    ).toBe('Friend (former)');
   });
 });
 

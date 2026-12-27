@@ -145,7 +145,7 @@ describe('TreatActionPanel', () => {
 
     // Success confirmation surfaces the request id.
     await waitFor(() => {
-      expect(screen.getByText(/awaiting response \(request #999\)/)).toBeInTheDocument();
+      expect(screen.getByText(/offer sent/i)).toBeInTheDocument();
     });
   });
 
@@ -339,7 +339,7 @@ describe('TreatActionPanel', () => {
     render(<TreatActionPanel sceneId="42" targetPersonaId={null} targetName="Guard" />, {
       wrapper: createWrapper(),
     });
-    expect(screen.getByText('Select a target to offer treatment.')).toBeInTheDocument();
+    expect(screen.getByText('Choose a target.')).toBeInTheDocument();
     expect(fetchTreatmentCandidates).not.toHaveBeenCalled();
   });
 });

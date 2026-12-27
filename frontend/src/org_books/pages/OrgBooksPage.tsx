@@ -232,7 +232,7 @@ function OrgBooksInner({ orgId }: { orgId: number }) {
 
       <SectionCard title="Debts">
         {books.debts.length === 0 ? (
-          <EmptyRows label="The house owes no one. Enjoy it while it lasts." />
+          <EmptyRows label="No debts." />
         ) : (
           <Table>
             <TableHeader>
@@ -350,7 +350,7 @@ function OrgBooksInner({ orgId }: { orgId: number }) {
 
       <SectionCard title="Recent ledger">
         {books.ledger.length === 0 ? (
-          <EmptyRows label="No movements yet." />
+          <EmptyRows label="No entries yet." />
         ) : (
           <Table>
             <TableHeader>

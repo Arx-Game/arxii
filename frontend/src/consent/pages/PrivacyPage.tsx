@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -26,7 +26,11 @@ interface ConsentPanelProps {
 }
 
 function ConsentPanel({ tenureId }: ConsentPanelProps) {
-  const { data: preference, isLoading: prefLoading } = useConsentPreference(tenureId);
+  const {
+    data: preference,
+    isLoading: prefLoading,
+    refetch: refetchPreference,
+  } = useConsentPreference(tenureId);
   const { data: categories, isLoading: catLoading } = useConsentCategories();
   const { data: rulesData, isLoading: rulesLoading } = useCategoryRules(tenureId);
   const { data: modes } = useConsentModes();
@@ -38,13 +42,33 @@ function ConsentPanel({ tenureId }: ConsentPanelProps) {
   // Ensure a persisted preference row exists before mutating
   // -------------------------------------------------------------------------
 
-  async function ensurePreference(): Promise<number> {
-    if (preference?.id) {
-      return preference.id;
+  // Changes made before the first save finishes share it, so one row is made.
+  const firstSave = useRef<Promise<number> | null>(null);
+  // A player with no row has no rules: keep the rows on screen while the new row's load.
+  const hadNoRow = useRef(false);
+  if (preference && !preference.id) {
+    hadNoRow.current = true;
+  }
+
+  async function savedOrNewPreference(): Promise<number> {
+    // A list change, telnet or another tab may have made the row since the page read it.
+    const saved = (await refetchPreference()).data?.id;
+    if (saved) {
+      return saved;
     }
-    // The for-tenure endpoint returned a synthesised default without an id.
     const created = await createPreference.mutateAsync({ tenure: tenureId });
     return created.id;
+  }
+
+  function ensurePreference(): Promise<number> {
+    if (preference?.id) {
+      return Promise.resolve(preference.id);
+    }
+    firstSave.current ??= savedOrNewPreference().catch((error: unknown) => {
+      firstSave.current = null;
+      throw error;
+    });
+    return firstSave.current;
   }
 
   async function handleSwitchChange(checked: boolean) {
@@ -69,7 +93,6 @@ function ConsentPanel({ tenureId }: ConsentPanelProps) {
   const allowSocial = preference?.allow_social_actions ?? true;
   const allCategories = categories?.results ?? [];
   const rules = rulesData?.results ?? [];
-  const preferenceId = preference?.id;
 
   // Lookups shared by every row: the category tree, this player's rules by category, and the
   // per-mode guidance copy. Rows resolve their inherited mode by walking these (#2170).
@@ -102,14 +125,14 @@ function ConsentPanel({ tenureId }: ConsentPanelProps) {
         </CardContent>
       </Card>
 
-      {/* Per-category rules — only shown when we have a persisted preference */}
-      {preferenceId && allCategories.length > 0 && (
+      {/* Per-category rules: with no saved row, each shows the category's own default */}
+      {allCategories.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>Category permissions</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
-            {rulesLoading ? (
+            {rulesLoading && !hadNoRow.current ? (
               <>
                 <Skeleton className="h-10 w-full" />
                 <Skeleton className="h-10 w-full" />
@@ -119,7 +142,7 @@ function ConsentPanel({ tenureId }: ConsentPanelProps) {
                 <CategoryConsentRow
                   key={category.id}
                   tenureId={tenureId}
-                  preferenceId={preferenceId}
+                  ensurePreference={ensurePreference}
                   category={category}
                   rule={ruleByCategoryId.get(category.id)}
                   categoriesById={categoriesById}
@@ -146,7 +169,9 @@ function PrivacyPageInner() {
   return (
     <div className="mt-4 space-y-4">
       <MyTenureSelect value={selectedTenureId} onChange={setSelectedTenureId} label="Character" />
-      {selectedTenureId !== null && <ConsentPanel tenureId={selectedTenureId} />}
+      {selectedTenureId !== null && (
+        <ConsentPanel key={selectedTenureId} tenureId={selectedTenureId} />
+      )}
     </div>
   );
 }

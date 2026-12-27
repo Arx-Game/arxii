@@ -11,7 +11,7 @@ export const FIELD_LABEL_CLASS =
   'jr-sans jr-soft text-[.75rem] uppercase tracking-[.1em] text-muted-foreground';
 
 export const FIELD_INPUT_CLASS =
-  'w-full rounded-none border-0 border-b bg-transparent px-0 py-[.35rem] font-body ' +
+  'w-full rounded-none border-0 border-b bg-transparent px-0 py-[.35rem] font-serif ' +
   'text-foreground focus:border-b-primary focus:outline-none';
 
 export const PRIMARY_BUTTON_CLASS =

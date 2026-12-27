@@ -117,17 +117,14 @@ function BondRow({ relationshipId, callerSheetId, bondedCharacterNames }: BondRo
   if (isError || !data) {
     return (
       <p className="refsheet-ledger" style={{ color: 'hsl(var(--destructive))' }}>
-        That tether could not be read.
+        Could not load this tether.
       </p>
     );
   }
 
-  const { callerIsSineater, bondedSheetId } = deriveBondInfo(data, callerSheetId);
+  const { callerIsSineater } = deriveBondInfo(data, callerSheetId);
 
-  // Resolve bonded character name: prop map → sheet ID fallback
-  const bondedName =
-    bondedCharacterNames?.[relationshipId] ??
-    (bondedSheetId != null ? `#${bondedSheetId}` : 'Unknown');
+  const bondedName = bondedCharacterNames?.[relationshipId] ?? 'Unknown';
 
   const roleLabel = callerIsSineater ? 'Sineater' : 'Sinner';
 
@@ -135,9 +132,7 @@ function BondRow({ relationshipId, callerSheetId, bondedCharacterNames }: BondRo
     <Entry
       name={bondedName}
       aside={<span className="refsheet-note">{roleLabel}</span>}
-      gloss={
-        callerIsSineater ? `${data.sineater_lifetime_helped} units helped, all told.` : undefined
-      }
+      gloss={callerIsSineater ? `${data.sineater_lifetime_helped} units helped.` : undefined}
     >
       <HollowBar current={data.hollow_current} max={data.hollow_max} />
       {data.mire.map((carried) => (

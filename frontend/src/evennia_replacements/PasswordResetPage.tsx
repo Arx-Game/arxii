@@ -30,7 +30,7 @@ export function PasswordResetRequestPage() {
 
   return (
     <div className="mx-auto max-w-sm space-y-6">
-      <h1 className="text-2xl font-bold text-foreground">Reset your password</h1>
+      <h1 className="text-2xl font-bold text-foreground">Reset password</h1>
       {sent ? (
         <div role="status" className="space-y-3">
           <h2 className="font-semibold">Check your email</h2>

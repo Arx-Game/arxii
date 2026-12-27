@@ -5,6 +5,10 @@ from __future__ import annotations
 #: Group name to one plain sentence. A group that changes nothing in play until staff link its
 #: rows to something has no entry.
 GROUP_NOTES: dict[str, str] = {
+    "Thread rites": (
+        "Characters can weave and imbue threads. Both rites read PLACEHOLDER until they are "
+        "written."
+    ),
     "Kindling": "More situations in play set a character's resonances alight.",
     "Moment kindling": (
         "Clear moments, such as a clue found or a goal completed, kindle a Primal resonance by "
@@ -139,10 +143,19 @@ GROUP_NOTES: dict[str, str] = {
         "A deep enough relationship can move up to one of four tiers. The names read PLACEHOLDER "
         "until they are written."
     ),
-    "Fighting style settings": (
-        "Twelve fighting styles change which gear, vows and stat they use, how much armor counts, "
-        "and which Traditions teach them. Press this before you rename a style in admin, because "
-        "the press finds each style by the name it has now."
+    "Fighting styles": (
+        "Eleven fighting styles that every Tradition teaches. New characters can pick them in "
+        "creation at once. A vow gives nothing at all to a character whose style does not list "
+        "it. Which vows each style starts with is a suggestion, so check the ticks. A tick you "
+        "take off stays off, and a Tradition or vow added later is ticked by the next press."
+    ),
+    "Vow bonuses": (
+        "Eight vows get their strength in defense and offense, and the Lifeward in healing. It "
+        "counts from the day a vow is sworn. The sizes are suggestions."
+    ),
+    "Starter techniques": (
+        "Every Gift gets an offense, a defense and a utility on each Path, which new characters "
+        "can take at once. Each is named PLACEHOLDER and what it is until it is written."
     ),
     "Tradition fit": (
         "A character who had training gets extra points for magic skills when their Tradition "
@@ -177,9 +190,6 @@ GROUP_NOTES: dict[str, str] = {
     "Creation wording": 'Two headings in creation lose the word "Your".',
     "Harmful conditions": (
         "Sixteen conditions, such as Prone and Shamed, show in red as harm instead of in green."
-    ),
-    "Starting room tenancy": (
-        "A new character no longer becomes a tenant of the public square they arrive in."
     ),
     "Ceremony Rites": (
         "Leading a ceremony is a Faith roll instead of a Social roll, so bonuses and penalties to "

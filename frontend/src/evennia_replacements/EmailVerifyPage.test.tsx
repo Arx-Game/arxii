@@ -38,10 +38,7 @@ describe('EmailVerifyPage', () => {
 
     renderWithProviders(<EmailVerifyPage />);
 
-    expect(screen.getByText('Verifying Your Email')).toBeInTheDocument();
-    expect(
-      screen.getByText('Please wait while we verify your email address...')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Verifying Email')).toBeInTheDocument();
 
     // Let the verification finish inside act and show its result
     await act(async () => {
@@ -86,7 +83,7 @@ describe('EmailVerifyPage', () => {
       expect(screen.getByText('Verification Failed')).toBeInTheDocument();
     });
 
-    expect(screen.getByText('Invalid verification link - missing key')).toBeInTheDocument();
+    expect(screen.getByText('This verification link is not complete.')).toBeInTheDocument();
     expect(api.verifyEmail).not.toHaveBeenCalled();
   });
 
@@ -117,9 +114,7 @@ describe('EmailVerifyPage', () => {
       expect(screen.getByText('Verification Failed')).toBeInTheDocument();
     });
 
-    expect(
-      screen.getByText(/Failed to verify email. The link may be expired or invalid./)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/That link did not work. It may have expired./)).toBeInTheDocument();
   });
 
   it('provides link to resend verification email on error', async () => {

@@ -331,9 +331,7 @@ export function StagingPanel({ sceneId, battle, detail }: Props) {
         className="space-y-2 rounded border border-dashed border-border p-3"
         data-testid="staging-panel-create"
       >
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Create Battle
-        </p>
+        <p className="section-label">Create Battle</p>
         <form className="space-y-2" onSubmit={handleCreateBattle}>
           <input
             className={SELECT_CLASS}
@@ -394,7 +392,7 @@ export function StagingPanel({ sceneId, battle, detail }: Props) {
 
   return (
     <div className="space-y-3" data-testid="staging-panel">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Staging</p>
+      <p className="section-label">Staging</p>
       {feedbackLine}
 
       {stageBattleMapAction && (
@@ -419,9 +417,7 @@ export function StagingPanel({ sceneId, battle, detail }: Props) {
           </select>
           {confirmingReplace ? (
             <div className="space-y-1">
-              <p className="text-xs text-destructive">
-                This battle already has a staged map; applying will replace it.
-              </p>
+              <p className="text-xs text-destructive">Applying replaces the current map.</p>
               <div className="flex gap-1">
                 <button
                   type="button"

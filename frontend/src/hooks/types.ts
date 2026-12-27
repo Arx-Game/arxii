@@ -48,6 +48,8 @@ export const WS_MESSAGE_TYPE = {
   CHANNEL_MESSAGE_REMOVED: 'channel_message_removed',
   /** Inbound: slim ping: a trade of this character's changed; refetch it (#5758). */
   TRADE_STATE: 'trade_state',
+  /** Inbound: a story message was saved; read the list and the numbers again (#5796). */
+  STORY_MESSAGES_CHANGED: 'story_messages_changed',
   /** Inbound: an environmental hazard entered a damaging stage; show the response card (#2846). */
   HAZARD_PROMPT: 'hazard_prompt',
   REQUEST_ROOM_STATE: 'request_room_state',
@@ -149,7 +151,7 @@ export interface FeedNote {
   /** The line names a roll's result, so it waits for the wheel that decides the roll (#5373). */
   rollResult?: boolean;
   /**
-   * The note carries the "Settle your aura" button (#5124): the writer's own confirmation
+   * The note carries the "Settle the aura" button (#5124): the writer's own confirmation
    * that a reflection is recorded. Local to this client; nobody else is told.
    */
   settle?: boolean;

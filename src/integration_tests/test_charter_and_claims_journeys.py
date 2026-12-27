@@ -8,6 +8,7 @@ from __future__ import annotations
 from integration_tests.harness import JourneyCase
 from world.character_creation.factories import RealmFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.roster.factories import FamilyFactory, KinspersonFactory, UnionKindFactory
 from world.societies.factories import OrganizationFactory
 from world.societies.houses.almanach import assign_holder, plant_rung
 from world.societies.houses.almanach_reads import ladder_for_realm
@@ -104,6 +105,23 @@ class ChartersAndClaimsJourney(JourneyCase):
         dukes = OrganizationFactory(name="House Brittany")
         assign_holder(self.brittany, dukes)
         assert FealtyEdge.objects.get(vassal=dukes).liege_id == self.throne.pk
+
+    def test_a_spouse_waits_until_staff_have_set_up_marriage(self) -> None:
+        family = FamilyFactory(name="Crownfast")
+        house = OrganizationFactory(name="House Crownfast", family=family)
+        wedding = {
+            "org_id": house.pk,
+            "name": "Aldric",
+            "relation": "spouse",
+            "spouse_kinsperson_id": KinspersonFactory(family=family, name="Beatrys").pk,
+        }
+        refused = self.web(self.staff, "almanach_edit_kin", **wedding)
+        assert not refused.detail.success
+        assert refused.detail.message == "Staff have not set up marriage yet."
+
+        UnionKindFactory(name="Marriage")
+        recorded = self.web(self.staff, "almanach_edit_kin", **wedding)
+        assert recorded.detail.success, recorded.detail.message
 
     def test_a_player_is_refused_and_the_picker_lists_only_undefined_houses(self) -> None:
         for key, kwargs in (

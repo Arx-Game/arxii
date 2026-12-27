@@ -12,6 +12,7 @@
 
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { LabelParts } from '@/components/LabelParts';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -43,7 +44,7 @@ function DossierInner({ orgId }: { orgId: number }) {
     return (
       <Card>
         <CardContent className="py-8 text-center text-muted-foreground">
-          No dossier could be assembled for this house.
+          This dossier could not be loaded.
         </CardContent>
       </Card>
     );
@@ -75,12 +76,14 @@ function DossierInner({ orgId }: { orgId: number }) {
             </p>
           )}
           <p className="text-muted-foreground">
-            {data.realm_rank != null && data.realm_cohort_size != null && (
-              <>
-                Rank {data.realm_rank} of {data.realm_cohort_size} polities of the realm
-              </>
-            )}
-            {data.prestige_rank != null && <> · prestige rank {data.prestige_rank}</>}
+            <LabelParts>
+              {data.realm_rank != null && data.realm_cohort_size != null && (
+                <>
+                  Rank {data.realm_rank} of {data.realm_cohort_size} polities of the realm
+                </>
+              )}
+              {data.prestige_rank != null && <>Prestige rank {data.prestige_rank}</>}
+            </LabelParts>
           </p>
         </CardContent>
       </Card>
@@ -91,7 +94,7 @@ function DossierInner({ orgId }: { orgId: number }) {
         </CardHeader>
         <CardContent className="text-sm">
           {data.pacts.length === 0 && data.betrothals.length === 0 ? (
-            <p className="text-muted-foreground">No pacts stand. They face the dark alone.</p>
+            <p className="text-muted-foreground">No pacts.</p>
           ) : (
             <ul className="space-y-1">
               {data.pacts.map((pact) => (
@@ -127,7 +130,7 @@ function DossierInner({ orgId }: { orgId: number }) {
         </CardHeader>
         <CardContent className="text-sm">
           {data.open_crises.length === 0 ? (
-            <p className="text-muted-foreground">No troubles known. Spies might know better.</p>
+            <p className="text-muted-foreground">No known troubles.</p>
           ) : (
             <ul className="space-y-1">
               {data.open_crises.map((crisis) => (
@@ -144,7 +147,7 @@ function DossierInner({ orgId }: { orgId: number }) {
                   </span>
                   {crisis.known_covertly && (
                     <span className="text-xs italic text-muted-foreground">
-                      known through your spies
+                      known through spies
                     </span>
                   )}
                 </li>
@@ -181,7 +184,7 @@ function DossierInner({ orgId }: { orgId: number }) {
         </CardHeader>
         <CardContent className="text-sm">
           {data.recent_shifts.length === 0 ? (
-            <p className="text-muted-foreground">Their fortunes hold steady.</p>
+            <p className="text-muted-foreground">No recent changes.</p>
           ) : (
             <ul className="space-y-1">
               {data.recent_shifts.map((shift) => (
@@ -196,7 +199,7 @@ function DossierInner({ orgId }: { orgId: number }) {
                     )}
                   </span>
                   <span
-                    className={`font-mono ${shift.delta_perceived < 0 ? 'text-destructive' : ''}`}
+                    className={`tabular-nums ${shift.delta_perceived < 0 ? 'text-destructive' : ''}`}
                   >
                     {shift.delta_perceived > 0 ? '+' : ''}
                     {shift.delta_perceived}

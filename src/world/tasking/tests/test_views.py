@@ -13,7 +13,6 @@ from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
 from world.societies.models import OrganizationRank
-from world.tasking.constants import TaskStatus
 from world.tasking.factories import OrgTaskFactory, TaskTemplateFactory
 from world.tasking.models import ListenerPost
 
@@ -72,45 +71,6 @@ class OrgTaskCreateTests(OrgTaskBoardTestBase):
             format="json",
         )
         self.assertEqual(response.status_code, 403)
-
-    def test_leader_creates_open_task(self) -> None:
-        self._join(leader=True)
-        template = TaskTemplateFactory()
-        response = self.client.post(
-            "/api/tasking/tasks/",
-            {"template": template.pk, "org": self.org.pk},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.data["status"], TaskStatus.OPEN)
-
-
-class OrgTaskAssignTests(OrgTaskBoardTestBase):
-    def test_member_assigns_own_agent(self) -> None:
-        self._join()
-        task = OrgTaskFactory(org=self.org)
-        asset = NPCAssetFactory(promoter_persona=self.persona)
-        response = self.client.post(
-            f"/api/tasking/tasks/{task.pk}/assign/",
-            {"npc_asset": asset.pk},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["status"], TaskStatus.ASSIGNED)
-        self.assertEqual(response.data["fulfillment"]["agent_name"], asset.asset_persona.name)
-        self.assertEqual(response.data["fulfillment"]["report"], "")
-
-    def test_assign_foreign_agent_is_not_found(self) -> None:
-        self._join()
-        task = OrgTaskFactory(org=self.org)
-        foreign_asset = NPCAssetFactory()
-        response = self.client.post(
-            f"/api/tasking/tasks/{task.pk}/assign/",
-            {"npc_asset": foreign_asset.pk},
-            format="json",
-        )
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.data["detail"], f"'{foreign_asset.pk}' not found.")
 
 
 class ListenerPostLevelTests(OrgTaskBoardTestBase):

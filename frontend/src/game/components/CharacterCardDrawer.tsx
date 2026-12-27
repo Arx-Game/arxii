@@ -127,7 +127,7 @@ export function CharacterCardDrawer({
             socialRank={entry.character.social_rank}
           />
           <CharacterLink id={match.id} className="text-sm underline">
-            Full profile →
+            Full profile
           </CharacterLink>
         </div>
       );
@@ -140,7 +140,7 @@ export function CharacterCardDrawer({
             <p className="whitespace-pre-line text-sm">{menu.description}</p>
           </section>
         )}
-        <p className="mt-4 text-sm text-muted-foreground">This face isn't on the public roster.</p>
+        <p className="mt-4 text-sm text-muted-foreground">Not on the public roster.</p>
       </>
     );
   };

@@ -72,7 +72,16 @@ from commands.currency import CmdDeposit, CmdSecure, CmdSteal
 from commands.deeds import CmdDeed
 from commands.defenses import CmdDefense
 from commands.domains import CmdDomain
-from commands.door import CmdBreak, CmdLock, CmdPick, CmdUnlock
+from commands.door import (
+    CmdAllowForcing,
+    CmdBreak,
+    CmdForbidForcing,
+    CmdKnock,
+    CmdLock,
+    CmdPick,
+    CmdUnlock,
+    CmdVisit,
+)
 from commands.doorman import CmdDoorman  # #2989
 from commands.dramatic_moments import CmdMoment
 from commands.dreams import CmdSleep  # #2290
@@ -103,7 +112,7 @@ from commands.evennia_overrides.communication import (
     CmdTabletalk,
     CmdWhisper,
 )
-from commands.evennia_overrides.help import CmdSetHelp
+from commands.evennia_overrides.help import CmdHelp, CmdSetHelp
 from commands.evennia_overrides.items import (
     CmdPut,
     CmdRemove,
@@ -302,6 +311,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdBoot,
             # #5346: Evennia's sethelp, staff-only and able to add an entry only.
             CmdSetHelp,
+            CmdHelp,
             CmdGet,
             CmdDrop,
             CmdGive,
@@ -330,6 +340,10 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdUnlock,
             CmdPick,
             CmdBreak,
+            CmdAllowForcing,
+            CmdForbidForcing,
+            CmdKnock,
+            CmdVisit,
             CmdRepair,
             CmdOpenWindow,
             CmdCloseWindow,
@@ -727,6 +741,7 @@ class AccountCmdSet(default_cmds.AccountCmdSet):
         # #1463 — online roster: who's online, by active persona, coarse idle.
         self.add(CmdWho())
         self.add(CmdNick())
+        self.add(CmdHelp())
         self.add(CmdOption())
         self.add(CmdPromptReply())
         # #2122 — own-status-only roster check (browsing stays web-first).

@@ -41,9 +41,6 @@ if TYPE_CHECKING:
     from world.missions.models import MissionTemplate
     from world.scenes.models import Persona
 
-# Default re-offer cooldown when a drawn template carries no cooldown of its own.
-_DEFAULT_COOLDOWN = timezone.timedelta(hours=12)
-
 
 def maybe_dispatch_on_enter(character: ObjectDB, room: ObjectDB) -> MissionInstance | None:
     """ROOM_TRIGGER entry point — call from ``Character.at_post_move``."""
@@ -121,13 +118,23 @@ def _dispatch_from_giver(giver: MissionGiver, character: ObjectDB) -> MissionIns
 
 
 def _holds_active_trigger_mission(character: ObjectDB) -> bool:
-    """True if the character already holds a contract on an active trigger-sourced
-    mission (source_offer is null = not NPC-mediated)."""
+    """True if the character already holds a contract on an active mission that a place
+    can give: one in the pool of a room or detail giver, and not from an NPC.
+
+    ``source_offer`` alone is not enough: the mission the game hands out at the start has
+    none either.
+    """
     return MissionInstance.objects.filter(
         Q(participants__character_id=character.pk)
         & Q(participants__is_contract_holder=True)
         & Q(status=MissionStatus.ACTIVE)
         & Q(source_offer__isnull=True)
+        & Q(
+            template__givers__giver_kind__in=[
+                GiverKind.ROOM_TRIGGER,
+                GiverKind.ENVIRONMENTAL_DETAIL,
+            ]
+        )
     ).exists()
 
 
@@ -145,7 +152,7 @@ def _grant(
 def _write_cooldown(
     giver: MissionGiver, character: ObjectDB, template: MissionTemplate, now: datetime
 ) -> None:
-    available_at = now + (template.cooldown or _DEFAULT_COOLDOWN)
+    available_at = now + template.cooldown
     MissionGiverCooldown.objects.update_or_create(
         giver=giver, character=character.sheet_data, defaults={"available_at": available_at}
     )
@@ -156,7 +163,7 @@ def _announce(character: ObjectDB, template: MissionTemplate) -> None:
     try:
         send_narrative_message(
             recipients=[character.sheet_data],
-            body=f"Something here pulls you toward a task — {template.name}.",
+            body=f"Something here draws you toward a task: {template.name}.",
             category=NarrativeCategory.HAPPENSTANCE,
             ooc_note=f"Surfaced by a trigger giver (template #{template.pk}).",
         )

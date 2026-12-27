@@ -220,7 +220,7 @@ def calculate_training_development(
     base_gain = 5 * ap_spent * path_level
 
     if not mentor_has_agreed(allocation):
-        return int(base_gain)
+        return base_gain
 
     mentor_character = allocation.mentor.character_sheet
     teaching = _get_teaching_value(mentor_character, teaching_skill=_teaching_skill)
@@ -247,12 +247,12 @@ def calculate_training_development(
     if student_total == 0:
         student_total = 1
 
-    ratio = mentor_total / student_total
     effective_ap = ap_spent + teaching
     relationship_tier = get_relationship_tier(character, mentor_character, face_b=allocation.mentor)
-    mentor_bonus = effective_ap * ratio * (relationship_tier + 1)
+    # Whole numbers, divided once at the end: a ratio held as a float lost a point (#5828).
+    mentor_bonus = effective_ap * mentor_total * (relationship_tier + 1) // student_total
 
-    return int(base_gain + mentor_bonus)
+    return base_gain + mentor_bonus
 
 
 def total_allocated_training_ap(character_id: int, exclude_pk: int | None = None) -> int:
@@ -276,6 +276,16 @@ def total_allocated_training_ap(character_id: int, exclude_pk: int | None = None
     if exclude_pk is not None:
         qs = qs.exclude(pk=exclude_pk)
     return qs.aggregate(total=Sum("ap_amount"))["total"] or 0
+
+
+def remaining_weekly_training_ap(character_id: int) -> int:
+    """What is left of the week's budget for training, after training and ties (#5828).
+
+    The one read behind the training card, the serializer and the telnet list, so none of
+    them offers action points that the server then refuses.
+    """
+    committed = total_allocated_training_ap(character_id) + standing_tie_ap(character_id)
+    return max(0, ActionPointConfig.get_weekly_regen() - committed)
 
 
 def _trains_without_a_mentor(student_sheet_id: int, mentor: Persona | None) -> bool:
@@ -344,7 +354,8 @@ def create_training_allocation(
         The created TrainingAllocation instance.
 
     Raises:
-        ValueError: If ap_amount is <= 0, the character's standing allocations —
+        ValueError: If ap_amount is <= 0, this skill or specialization already has
+            training, the character's standing allocations —
             training AND ties, which share one weekly purse (#3957) — would exceed the
             weekly AP budget, or the Tradition rule refuses naming this mentor: a Magic
             skill needs a mentor, unless a distinction lets her teach herself, and the
@@ -353,6 +364,15 @@ def create_training_allocation(
     """
     if ap_amount <= 0:
         msg = "AP amount must be greater than 0."
+        raise ValueError(msg)
+
+    if TrainingAllocation.objects.filter(
+        character_id=character.pk, skill=skill, specialization=specialization
+    ).exists():
+        msg = (
+            f"You are already training {(skill or specialization).name}. "
+            "Change that training instead."
+        )
         raise ValueError(msg)
 
     refusal = _training_refusal(character.sheet_data, skill or specialization, mentor)
@@ -368,6 +388,8 @@ def create_training_allocation(
         )
         raise ValueError(msg)
 
+    _refuse_closed_mentor(character.sheet_data, mentor)
+
     allocation = TrainingAllocation.objects.create(
         character=character.sheet_data,
         skill=skill,
@@ -378,6 +400,15 @@ def create_training_allocation(
     if mentor_is_waiting(allocation):
         ask_mentor(allocation)
     return allocation
+
+
+def _refuse_closed_mentor(student: CharacterSheet, mentor: Persona | None) -> None:
+    """A block or mute refuses naming a mentor, before anything is saved or said (#5846)."""
+    from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL  # noqa: PLC0415
+    from world.scenes.block_services import closed_request_faces  # noqa: PLC0415
+
+    if mentor is not None and closed_request_faces(sender_sheet=student, faces=[mentor], flag=True):
+        raise ValueError(NOT_RECEPTIVE_REFUSAL.format(target=mentor.name))
 
 
 def update_training_allocation(
@@ -413,6 +444,11 @@ def update_training_allocation(
     if refusal is not None:
         raise ValueError(refusal)
 
+    mentor_changed = mentor is not _UNSET and _persona_pk(mentor) != allocation.mentor_id
+    if mentor_changed:
+        # Before anything is changed: the allocation is a shared instance (#5846).
+        _refuse_closed_mentor(allocation.character, mentor)
+
     if ap_amount is not None:
         if ap_amount <= 0:
             msg = "AP amount must be greater than 0."
@@ -430,7 +466,6 @@ def update_training_allocation(
             raise ValueError(msg)
         allocation.ap_amount = ap_amount
 
-    mentor_changed = mentor is not _UNSET and _persona_pk(mentor) != allocation.mentor_id
     if mentor_changed:
         tell_mentor_student_left(allocation)
         allocation.mentor = mentor
@@ -552,7 +587,7 @@ def skill_cap_message(name: str, stored_cap: int) -> str:
     """Message shown when development stops at the band's skill cap (#4585)."""
     return (
         f"{name} is at {stored_cap}, the cap for your current "
-        "level band. Development maintains it but cannot raise it further."
+        "level band. Training keeps it there but can't raise it."
     )
 
 
@@ -564,8 +599,8 @@ def _boundary_message(skill: Skill, next_rating: int) -> str:
 def boundary_message(name: str, next_rating: int) -> str:
     """The XP-boundary plateau message for a skill named ``name`` (#2115, #5010)."""
     return (
-        f"{name} is at threshold {next_rating} — training maintains, "
-        "does not advance until the breakthrough is unlocked."
+        f"{name} is at threshold {next_rating}. Training keeps it there and "
+        "can't raise it until you unlock the breakthrough."
     )
 
 
@@ -728,7 +763,7 @@ def purchase_skill_breakthrough(character: ObjectDB, skill: Skill) -> tuple[bool
     except TraitRatingUnlock.DoesNotExist:
         return (
             False,
-            f"No breakthrough authored for {skill.name} at this level — contact staff.",
+            f"There is no breakthrough for {skill.name} at this level. Contact staff.",
         )
 
     xp_cost = unlock.get_xp_cost_for_character(character)
@@ -759,7 +794,7 @@ def purchase_skill_breakthrough(character: ObjectDB, skill: Skill) -> tuple[bool
 
     return (
         True,
-        f"Breakthrough! {skill.name} rises to {target_rating} — training resumes.",
+        f"Breakthrough! {skill.name} rises to {target_rating}. Training resumes.",
     )
 
 

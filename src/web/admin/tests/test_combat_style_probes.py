@@ -1,6 +1,6 @@
 """Required-content probes for combat styles (#4884).
 
-A style with no skill, no hit stat or no weapon kind still works, with less on its
+A style with no skill, no hit stat or no gear kind still works, with less on its
 rolls, and a Tradition that teaches no style leaves its students without one. So
 these are TUNING rows that name each gap.
 """
@@ -31,7 +31,7 @@ class CombatStyleProbeDeclarationTests(TestCase):
         keys = (
             "combat-style-skills",
             "combat-style-hit-stats",
-            "combat-style-weapon-kinds",
+            "combat-style-gear-kinds",
             "traditions-teach-a-combat-style",
         )
         for key in keys:
@@ -64,6 +64,8 @@ class CombatStyleSkillProbeTests(TestCase):
 class CombatStyleHitStatProbeTests(TestCase):
     def test_lists_a_style_with_no_hit_stat(self) -> None:
         bare = CombatStyleFactory(name="No Stat Style")
+        CombatStyleGearFactory(style=bare, gear_archetype=GearArchetype.RANGED)
+        CombatStyleFactory(name="Magic Alone")
         full = CombatStyleFactory(name="Stat Style", hit_stat=StatTraitFactory())
 
         result = _resolve("combat-style-hit-stats")
@@ -72,8 +74,9 @@ class CombatStyleHitStatProbeTests(TestCase):
         self.assertNotIn(full.name, result.missing)
 
 
-class CombatStyleWeaponKindProbeTests(TestCase):
-    def test_a_style_listing_only_armor_is_listed(self) -> None:
+class CombatStyleGearKindProbeTests(TestCase):
+    def test_only_a_style_with_no_gear_kind_is_listed(self) -> None:
+        empty = CombatStyleFactory(name="Empty Style")
         armor_only = CombatStyleFactory(name="Armor Only")
         CombatStyleGearFactory(style=armor_only, gear_archetype=GearArchetype.HEAVY_ARMOR)
         armed = CombatStyleFactory(name="Armed")
@@ -82,9 +85,9 @@ class CombatStyleWeaponKindProbeTests(TestCase):
         bare_hands = CombatStyleFactory(name="Bare Hands")
         CombatStyleGearFactory(style=bare_hands, gear_archetype=GearArchetype.UNARMED)
 
-        result = _resolve("combat-style-weapon-kinds")
+        result = _resolve("combat-style-gear-kinds")
 
-        self.assertEqual(result.missing, (armor_only.name,))
+        self.assertEqual(result.missing, (empty.name,))
 
 
 class TraditionTeachesAStyleProbeTests(TestCase):

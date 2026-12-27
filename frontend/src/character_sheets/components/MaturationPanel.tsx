@@ -50,9 +50,9 @@ interface MaturationPanelProps {
  */
 function waitingLine(nextMilestoneYear: number | null | undefined): string {
   if (nextMilestoneYear === null || nextMilestoneYear === undefined) {
-    return 'No points waiting, and no milestones remain.';
+    return 'No milestones remain.';
   }
-  return `No points waiting. The next milestone arrives at age ${nextMilestoneYear}.`;
+  return `Next milestone at age ${nextMilestoneYear}.`;
 }
 
 export function MaturationPanel({ sheetId }: MaturationPanelProps) {
@@ -82,7 +82,7 @@ export function MaturationPanel({ sheetId }: MaturationPanelProps) {
       <Subheading>Maturation</Subheading>
       <p className="refsheet-ledger">
         {data.available_points > 0
-          ? `${data.available_points} ${pointNoun} earned by the years; spend them below.`
+          ? `${data.available_points} ${pointNoun} to spend.`
           : waitingLine(data.next_milestone_year)}
       </p>
       {error && (

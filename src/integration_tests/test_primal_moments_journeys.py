@@ -436,7 +436,7 @@ class RevelationKindles(PrimalMomentsScenario):
 
         self.assertShownRow(self.watcher, "finding cracks")
         self.assertShownRow(self.watcher, "shares a vision with")
-        self.assertShownRow(self.second, "you cannot tell by whom")
+        self.assertShownRow(self.second, "you cannot tell who")
         self.assertNotReadBy(self.second, "Isolde")
         self.assertEqual(self.kindled(self.watcher), WEAKNESS_FOUND)
         self.assertEqual(self.kindled(self.second), {})
@@ -971,7 +971,7 @@ class SpectacleKindles(PrimalMomentsScenario):
         self.assertKindled({}, self.second)
         # The display's own line names the caster and the technique.
         self.assertShownRow(self.finder, "is shaken by Isolde's Long Look")
-        self.assertShownRow(self.watcher, "you cannot tell by whom")
+        self.assertShownRow(self.watcher, "you cannot tell who")
         self.assertShownRow(self.second, "Wyrm")
         for onlooker in (self.watcher, self.second):
             self.assertNotReadBy(onlooker, "Isolde", "Long Look")
@@ -1078,7 +1078,7 @@ class SpectacleKindles(PrimalMomentsScenario):
         self.assertKindled(expected, self.finder, self.watcher)
         self.assertKindled({}, self.second)
         # Each onlooker was sent her line, so the checks below are not true of silence.
-        self.assertShownRow(self.watcher, "you cannot tell by whom")
+        self.assertShownRow(self.watcher, "you cannot tell who")
         self.assertShownRow(self.second, "Something takes hold of Corvin.")
         for onlooker in (self.watcher, self.second):
             self.assertNotReadBy(onlooker, "Isolde")

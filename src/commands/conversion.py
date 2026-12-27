@@ -45,7 +45,7 @@ class CmdConversion(ArxCommand):  # noqa: COMMAND_FORMS - an account command: it
         try:
             offer_id = int(rest)
         except ValueError:
-            self.msg("That's not a valid offer id.")
+            self.msg("That is not an offer number.")
             return
         result = RespondConversionOfferAction().run(
             actor=None,

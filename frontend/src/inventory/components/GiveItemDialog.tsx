@@ -14,10 +14,10 @@ import { Users } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -60,16 +60,15 @@ export function GiveItemDialog({ open, onOpenChange, recipients, onConfirm }: Gi
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent {...NO_DESCRIPTION} className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Give item</DialogTitle>
-          <DialogDescription>Choose who to hand this to.</DialogDescription>
         </DialogHeader>
 
         {hasNoRecipients ? (
           <div className="flex flex-col items-center justify-center gap-3 px-4 py-8 text-center">
             <Users className="h-8 w-8 text-muted-foreground/50" aria-hidden="true" />
-            <p className="text-sm text-muted-foreground">Nobody else is here to give this to.</p>
+            <p className="text-sm text-muted-foreground">No one else is here.</p>
           </div>
         ) : (
           <Select value={recipientKey} onValueChange={setRecipientKey}>

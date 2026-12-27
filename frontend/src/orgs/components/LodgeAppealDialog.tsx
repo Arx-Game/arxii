@@ -68,20 +68,14 @@ export function LodgeAppealDialog({ orgId, orgName }: { orgId: number; orgName: 
         <div className="space-y-3">
           <div className="space-y-2">
             <Label htmlFor="appeal-title">Title</Label>
-            <Input
-              id="appeal-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Aid against bandits on the road"
-            />
+            <Input id="appeal-title" value={title} onChange={(e) => setTitle(e.target.value)} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="appeal-body">Your appeal</Label>
+            <Label htmlFor="appeal-body">Appeal</Label>
             <Textarea
               id="appeal-body"
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="Our village has been raided twice this month..."
               rows={5}
             />
           </div>

@@ -28,10 +28,13 @@ from world.items.factories import (
     wire_enchanting_crafting,
 )
 from world.items.models import ItemInstance, OwnershipEvent
+from world.items.trade.exceptions import TradeNotReceptive
 from world.items.trade.models import TradeSession
+from world.items.trade.services import propose_trade
 from world.roster.factories import RosterFactory
 from world.roster.models.choices import RosterType
 from world.scenes.block_services import create_block
+from world.scenes.models import BlockContactFlag
 from world.scenes.services import create_mask, set_active_persona
 from world.traits.factories import CharacterTraitValueFactory, CheckOutcomeFactory
 from world.traits.models import Trait
@@ -244,7 +247,9 @@ class TradingAcrossTheTable(OnTheMarketSteps):
 
         result = self.web(self.ysmay, "confirm_trade", session_id=session_id)
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertIn("Confirmed. Waiting on the other side.", result.detail.message)
+        self.assertIn(
+            "You have confirmed. The other side has not confirmed yet.", result.detail.message
+        )
         self.assertFalse(result.detail.data["completed"])
         self.assertEqual(holder_of(self.brooch), sheet_of(self.ysmay).pk)
 
@@ -291,7 +296,7 @@ class TradingAcrossTheTable(OnTheMarketSteps):
         )
         result = self.web(self.hobb, "unstage_trade_item", stake_id=staged.detail.data["stake_id"])
         self.assertFalse(result.detail.success)
-        self.assertIn("That's not yours to unstage.", result.detail.message)
+        self.assertIn("You can only unstage your own items.", result.detail.message)
         result = self.web(self.hobb, "unstage_trade_item", stake_id=999999)
         self.assertFalse(result.detail.success)
         self.assertIn("That item is not on the table.", result.detail.message)
@@ -513,6 +518,48 @@ class BothPagesFollowTheTrade(OnTheMarketSteps):
         self.assertEqual(holder_of(self.brooch), sheet_of(self.hobb).pk)
         self.assertEqual((purse_balance(self.ysmay), purse_balance(self.hobb)), (170, 20))
 
+    def test_a_traded_bag_leaves_what_its_owner_keeps_in_it(self) -> None:
+        """Regression for a traded bag that took along what was in it. The ring in it was not
+        on the table, stayed Ysmay's on record, and neither of the two could get it out."""
+        bag = {"is_container": True, "container_capacity": 5, "container_max_item_size": 5}
+        satchel = held_item(self.ysmay, "Satchel", **bag)
+        ring = held_item(self.ysmay, "Ring")
+        self.telnet(self.ysmay, "put Ring in Satchel")
+        self.assertEqual(ring.contained_in, satchel)
+
+        session_id = self.opened()
+        self.act(
+            self.ysmay, "stage_trade_item", session_id=session_id, target=satchel.game_object.pk
+        )
+        for character in (self.ysmay, self.hobb):
+            detail = self.act(character, "confirm_trade", session_id=session_id)
+            self.assertTrue(detail.success, detail.message)
+        self.assertEqual(holder_of(satchel), sheet_of(self.hobb).pk)
+        self.assertEqual(satchel.game_object.location, self.hobb)
+        self.assertIn("You drop Ring.", self.telnet(self.ysmay, "drop Ring"))
+
+    def test_what_the_receiver_keeps_in_a_traded_bag_goes_along(self) -> None:
+        """Regression for a traded bag that emptied out the receiver's own things. Hobb put his
+        ring in Ysmay's bag, and trading him the bag put his ring in her pack."""
+        bag = {"is_container": True, "container_capacity": 5, "container_max_item_size": 5}
+        satchel = held_item(self.ysmay, "Satchel", **bag)
+        ring = held_item(self.hobb, "Ring")
+        self.telnet(self.ysmay, "drop Satchel")
+        self.telnet(self.hobb, "put Ring in Satchel")
+        self.assertEqual(ring.contained_in, satchel)
+        self.telnet(self.ysmay, "get Satchel")
+
+        session_id = self.opened()
+        self.act(
+            self.ysmay, "stage_trade_item", session_id=session_id, target=satchel.game_object.pk
+        )
+        for character in (self.ysmay, self.hobb):
+            detail = self.act(character, "confirm_trade", session_id=session_id)
+            self.assertTrue(detail.success, detail.message)
+        self.assertEqual(holder_of(satchel), sheet_of(self.hobb).pk)
+        self.assertEqual(ring.contained_in, satchel)
+        self.assertIn("You take Ring out.", self.telnet(self.hobb, "get Ring from Satchel"))
+
     def test_the_one_who_can_pay_is_told_who_cannot_and_no_sum(self) -> None:
         """Regression for #5758. Hobb spends most of what he offered. Ysmay confirms last, and
         reads that Hobb can't pay, without what is left in his purse."""
@@ -542,7 +589,9 @@ class BothPagesFollowTheTrade(OnTheMarketSteps):
         (row,) = self.shown_to(self.hobb)
         self.assertEqual((row["item_stakes"], row["counterparty_confirmed"]), ([], False))
         waiting = self.act(self.ysmay, "confirm_trade", session_id=session_id)
-        self.assertEqual(waiting.message, "Confirmed. Waiting on the other side.")
+        self.assertEqual(
+            waiting.message, "You have confirmed. The other side has not confirmed yet."
+        )
         self.assertEqual((purse_balance(self.ysmay), purse_balance(self.hobb)), (0, 100))
 
     def test_what_is_eaten_leaves_the_table(self) -> None:
@@ -614,6 +663,20 @@ class BothPagesFollowTheTrade(OnTheMarketSteps):
             self.assertEqual(refused.message, f"{face.name} is not receptive.")
             self.assertEqual((self.frames(self.ysmay), self.frames(self.hobb)), ([], []))
             self.assertEqual(self.shown_to(viewer), [])
+
+    def test_the_refused_offer_leaves_its_note_for_staff(self) -> None:
+        """Regression for an offer that the trade service itself refuses because of a block: the
+        note for staff was undone with it."""
+        create_block(
+            blocker_account=self.account_of(self.hobb),
+            blocker_persona=self.face_of(self.hobb),
+            blocked_persona=self.face_of(self.ysmay),
+            reason="journey",
+        )
+        with self.assertRaises(TradeNotReceptive):
+            propose_trade(sheet_of(self.ysmay), sheet_of(self.hobb))
+        self.assertEqual(BlockContactFlag.objects.count(), 1)
+        self.assertFalse(TradeSession.objects.exists())
 
     def test_a_story_npc_trades_only_while_somebody_plays_it(self) -> None:
         """Regression for #5758. A story NPC stands here and its GM is away: no Trade, and a

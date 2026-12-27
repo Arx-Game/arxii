@@ -106,6 +106,22 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 
 ---
 
+### On a phone, and on a bad connection
+
+- **The stage list is folded on a narrow window** (up to 58rem, where `cg.css` puts it above
+  the stage), and folds again when a stage is chosen. Beside the stage it is always open
+  (`folio/ContentsRail.tsx`).
+- **A swatch previews its name for a mouse and for the keyboard, never for a touch**
+  (`folio/SwatchRow.tsx`). The name prints above the row, so a preview at the start of a tap
+  moves the row and the click lands beside the swatch.
+- **A draft save that fails says so in a toast**, in the server's own words when it gave any
+  (`useUpdateDraft`). The page goes back to what it showed before and reads the draft again.
+- **A read that fails is not an answer.** When the page cannot read the draft, or whether the
+  player may create a character, it shows the error page with Try again, and never the Begin
+  door or the refusal (`CharacterCreationPage.tsx`).
+- **A submit reads the application again even when it fails**, because the answer can be lost
+  after the server took the character in (`useSubmitDraft`).
+
 ## Key Methods
 
 ### CGPointBudget
@@ -122,7 +138,6 @@ CGPointBudget.get_active_conversion_rate() # Returns int (default 2 XP per CG po
 ```python
 from world.character_creation.models import CharacterDraft
 
-draft.is_expired                        # True if > 60 days inactive (staff exempt)
 draft.get_starting_room()               # Beginnings override -> area default -> canonical
                                          # fallback room (logged loudly) -> None (#2121);
                                          # the fallback is services.
@@ -229,7 +244,8 @@ its own savepoint and puts the identity-mapped `sheet.family` back on a refusal;
 `bind_vacancy(sheet, vacancy, *, created_by)` takes an opening (kin position, then
 membership); `set_organization_reputation(sheet, organization, value)` sets an opinion
 within the clamp through `bump_organization_reputation`. Refusals are `SheetWriteError`.
-Finalize's `_grant_cg_residence_tenancy`, `_grant_property_house_if_eligible`,
+Finalize's apartment grant (`world.apartments.services.grant_for_beginnings`, #5819, see
+[apartments.md](apartments.md)), `_grant_property_house_if_eligible`,
 `_found_defined_house` stops the finalize when the house is refused (#5773), and `_bind_vacancy` keeps its best-effort logging; the
 draft-bound kin claim (pools, adoption, invented parents) and the questionnaire reputation
 seed stay in finalize.
@@ -248,7 +264,13 @@ from world.character_creation.services import (
     resubmit_draft,               # Re-submit after revisions
     withdraw_draft,               # Withdraw; stamps expires_at, on which nothing is deleted
     claim_application,            # Staff: claim for IN_REVIEW
-    approve_application,          # Staff: approve and finalize (atomic)
+    approve_application,          # Staff: approve and finalize (atomic). Refuses, naming the row,
+                                  #   a Beginning that leads to no room, and a first mission or
+                                  #   Academy orientation mission with no entry node or one
+                                  #   that pays into a project
+                                  #   (_require_playable_start). The character
+                                  #   waits off the grid until it is first played
+                                  #   (_wait_off_the_grid): prelogout_location holds the room
     request_revisions,            # Staff: send back with feedback
     deny_application,             # Staff: deny; stamps expires_at, on which nothing is deleted
     add_application_comment,      # Add message to thread
@@ -1048,7 +1070,7 @@ new character a gift on the Path; `?beginning_id=` tests that Beginning's Tradit
 never narrows the list), `GET /api/character-creation/traditions/` (true when the Tradition
 offers no gift on the Path named by `?path_id=`, or on any Path when none is named), and
 `GET /api/character-creation/beginnings/` (true when the Beginnings has no active
-`OriginTemplate`). A marked row is still served and still selectable. The first two read
+`OriginTemplate` or allows no species). A marked row is still served and still selectable. The first two read
 `cg_catalog.cg_gift_offerings()` once per list; see `docs/systems/magic.md`.
 
 ### Lookup Data
@@ -1076,7 +1098,11 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
   SAME_AS/SERVED_HOUSE/OWN_FAMILY, which the frontend resolves from the draft instead, #3660
   ruling D). Each choice (`OriginTemplateSlotChoiceSerializer`) carries `offers` (list of
   `DistinctionOffer` rows this answer opens, #3675, built per-request in
-  `CGOriginTemplateViewSet.list()`); `reputation_seed` stays server-side, never serialized to
+  `CGOriginTemplateViewSet.list()`; the draft's own `selected_origin_template`, which the
+  Lineage page draws an answer's cards from, reads them in
+  `CGOriginTemplateSerializer.get_slots`, both through `offers.offers_by_choice`; the draft's
+  copy leaves out a card the route closes or the species already has, as `visible_offers` does);
+  `reputation_seed` stays server-side, never serialized to
   the player (#3660 ruling E)
 - `GET /api/character-creation/genders/` - Gender options
 - `GET /api/character-creation/pronouns/` - Pronoun sets
@@ -1524,7 +1550,7 @@ labelled from one read of the house's kin (`kinship.load_kin_record`), never one
 then the seat's description when staff wrote one. "(name set)" is gone; a named seat whose
 name the player may change shows it with an asterisk. No parents are asked for on the
 claim path, and `_bind_invented_parents` skips it: a seat's parents are the ones staff
-wrote, and a player who wants their own picks "Your own family". Whether a picked seat is
+wrote, and a player who wants their own picks "A new family". Whether a picked seat is
 still open is finalize's question, as for a Vacancy. The Service panel (a retainer
 Vacancy) is available on any resolved path except when a kin Vacancy is already chosen.
 A click on a seat or a Vacancy shows at once: `useUpdateDraft`'s optimistic merge carries
@@ -1555,6 +1581,14 @@ extended to a second consumer).
 named, then `_bind_vacancy` (takes the Vacancy, claims/mints its kin link, joins the
 org) before `_bind_kinship_node`, so a kin Vacancy's node exists when the self-serve
 kinship fallback looks. `finalize_gm_character` mirrors both calls for GM drafts.
+
+**A creation or approval that fails leaves nothing behind.** A rollback restores the tables,
+not the copies in memory or a room's contents. The new character and each new door are taken
+out with `forget_objects` (`world.apartments.services`). The rows that were there before are
+put back by `claimed_rows.keep_claimed_rows`: the draft, the opening, the chosen place or
+pool of places with its parents, the crew corner, and the titles, areas and domains of a house
+of the player's own. A new write to such a row is added there. A game master's character is
+made in no room, so there only the rows matter.
 
 ### Question kinds and connections (#3660)
 
@@ -1615,7 +1649,7 @@ builder's answers table ("New family starts at").
 
 **A crew (#4061 slice 3).** A Family Template with `founds_a_crew` names a crew that claims
 an authored `CrewSlot`, a corner under a gang: the template payload lists the open slots in
-its realm (`crew_slots`), the Lineage page offers them as "Your corner" (`crew_slot_heading`
+its realm (`crew_slots`), the Lineage page offers them as "Corner" (`crew_slot_heading`
 copy key), the draft stores `crew_slot_id`, `_get_named_path_errors` requires one, and
 finalize's `build_family_org(crew_slot=)` claims it (Turf on the rooms, fealty to the slot's
 gang; the template's liege and served house do not apply). See societies.md.

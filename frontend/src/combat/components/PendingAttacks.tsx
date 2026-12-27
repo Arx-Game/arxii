@@ -60,7 +60,7 @@ export function PendingAttacks({
   if (attacks.length === 0) return null;
   return (
     <div className="space-y-1" data-testid="pending-attacks">
-      <p className="text-xs font-semibold uppercase tracking-wide text-amber-300">Wind-ups</p>
+      <p className="section-label text-amber-300">Wind-ups</p>
       {attacks.map((attack) => {
         const targetId = attack.target_participant_id;
         const canGuard = onGuard != null && targetId != null && targetId !== viewerParticipantId;
@@ -76,19 +76,15 @@ export function PendingAttacks({
             )}
           >
             <span className="font-medium">
-              {attack.opponent_name} {'→'} {attack.target_name ?? 'no one in particular'}
+              {attack.opponent_name} {'→'} {attack.target_name ?? 'no target'}
             </span>
             <span className="text-muted-foreground">{landingLabel(attack)}</span>
             <DowngradePips downgrades={attack.downgrades} />
             {attack.called_out && (
-              <span className="rounded border border-amber-400 px-1 text-[10px] uppercase">
-                called out
-              </span>
+              <span className="rounded border border-amber-400 px-1 text-xs">called out</span>
             )}
             {attack.cancelled && (
-              <span className="rounded border border-muted-foreground px-1 text-[10px] uppercase">
-                broken
-              </span>
+              <span className="rounded border border-muted-foreground px-1 text-xs">broken</span>
             )}
             {canGuard && (
               <button

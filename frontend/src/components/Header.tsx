@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { Menu } from 'lucide-react';
 import { SiteTitle } from './SiteTitle';
 import { UserNav } from './UserNav';
@@ -103,14 +104,15 @@ const dropdownGroups: NavDropdown[] = [
     children: [
       { to: '/scenes', label: 'Scenes' },
       { to: '/events', label: 'Events' },
-      { to: '/stories/my-active', label: 'My Stories', requires: 'auth' },
+      { to: '/stories/my-active', label: 'Stories', requires: 'auth' },
       { to: '/tables', label: 'Tables', requires: 'not-gm' },
+      { to: '/stories/browse', label: 'Browse Stories', requires: 'auth' },
       { to: '/books', label: 'Books', requires: 'auth' },
       { to: '/channels', label: 'Channels', requires: 'auth' },
     ],
   },
   // #4188: story design and tracking. What waits on a GM lives on the
-  // Dashboard's "Waiting on you" strip, not here (ADR-4188); the trigger
+  // Dashboard's "Needs attention" strip, not here (ADR-4188); the trigger
   // carries one count of all of it.
   {
     type: 'dropdown',
@@ -137,6 +139,7 @@ const dropdownGroups: NavDropdown[] = [
       { to: '/tidings', label: 'Tidings' },
       { to: '/journals', label: 'Journals' },
       { to: '/realms', label: 'Realms' },
+      { to: '/market', label: 'Market', requires: 'auth' },
     ],
   },
 ];
@@ -151,6 +154,10 @@ export function Header() {
   const badgeCounts: Record<NonNullable<NavDropdown['badge']>, number> = {
     'gm-attention': attention?.total ?? 0,
   };
+  // The phone menu is open at one visit to one page, so following any link in it closes it,
+  // a link to the page already open included.
+  const { key: visit } = useLocation();
+  const [menuOpenAt, setMenuOpenAt] = useState<string | null>(null);
   const { data: inboxSessions } = useRitualSessionInbox();
   const pendingInvitationCount = account ? (inboxSessions?.length ?? 0) : 0;
 
@@ -285,7 +292,10 @@ export function Header() {
           </NavigationMenuList>
         </NavigationMenu>
         <div className="order-2 shrink-0 md:hidden">
-          <Sheet>
+          <Sheet
+            open={menuOpenAt === visit}
+            onOpenChange={(open) => setMenuOpenAt(open ? visit : null)}
+          >
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon">
                 <Menu className="h-5 w-5" />

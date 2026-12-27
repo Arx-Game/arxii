@@ -136,6 +136,23 @@ real home.
 
 ---
 
+## A Tradition's description is its pitch, and its entry is what a member learns
+
+Owner ruling of 2026-12-27: the two texts say different things and are never copies.
+
+| Text | What it says | Where a player reads it |
+|---|---|---|
+| `Tradition.description` | Why someone would want to join, in the Tradition's own voice | The Tradition's card in character creation, before the pick. Nowhere in play |
+| `CodexEntry.summary` | One or two neutral sentences, not lifted from the lore | Codex lists and searches, the front page for a featured entry, and above the lore in `CodexModal.tsx` |
+| `CodexEntry.lore_content` | What a member finds out after joining: its founding, teachers, feuds and secrets | The entry's page and `CodexModal.tsx` |
+
+A new character learns every entry their Tradition grants when creation finishes, so an
+entry that repeats the description gives the player nothing new. The help text of the three
+fields states the rule, and a writer reads it on the admin forms and under each box of the
+Authoring Workbench.
+
+---
+
 ## Perspective entries (#3277, #3281; ADR-0222, ADR-0224)
 
 A `BeginningsCodexGrant` or `TraditionCodexGrant` row with `is_perspective=True`

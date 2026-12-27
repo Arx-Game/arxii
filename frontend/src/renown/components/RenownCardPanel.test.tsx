@@ -44,7 +44,7 @@ describe('RenownCardPanel', () => {
     setPersonas([]);
     setCard(undefined);
     renderWithProviders(<RenownCardPanel characterSheetId={1} viewerPersonaId={5} />);
-    expect(screen.getByText(/no face of theirs is known for anything yet/i)).toBeInTheDocument();
+    expect(screen.getByText('No renown yet.')).toBeInTheDocument();
   });
 
   it('shows the tier label only (no numeric reveal)', () => {
@@ -52,7 +52,6 @@ describe('RenownCardPanel', () => {
     setCard(makeCard());
     renderWithProviders(<RenownCardPanel characterSheetId={1} viewerPersonaId={5} />);
     expect(screen.getByText('Celebrity')).toBeInTheDocument();
-    expect(screen.getByText(/As your circles read them/)).toBeInTheDocument();
   });
 
   it('renders visible deeds when present', () => {

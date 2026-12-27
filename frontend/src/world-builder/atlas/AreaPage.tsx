@@ -163,9 +163,7 @@ export function AreaPage({
   return (
     <section className="max-w-5xl px-8 py-6" data-testid="area-page">
       <header className="flex items-baseline gap-3">
-        <h2 className="theme-heading text-2xl font-semibold [font-variant:small-caps]">
-          {area.name}
-        </h2>
+        <h2 className="theme-heading text-2xl font-semibold">{area.name}</h2>
         <Button
           type="button"
           variant="ghost"
@@ -188,7 +186,7 @@ export function AreaPage({
           </Button>
         )}
       </header>
-      <p className="mt-1 font-body text-sm italic text-muted-foreground">
+      <p className="mt-1 font-serif text-sm italic text-muted-foreground">
         {area.description || 'Nothing written yet.'}
       </p>
 
@@ -249,11 +247,11 @@ function ChildAreaRow({ area, onSelect }: ChildAreaRowProps) {
       onClick={() => onSelect({ kind: areaViewKind(area.level), id: area.id })}
       data-testid="ledger-area-row"
     >
-      <span className="theme-heading text-base [font-variant:small-caps]">{area.name}</span>
-      <PlateHead as="span" className="text-[0.65rem] tracking-wide" data-testid="ledger-area-kind">
+      <span className="theme-heading text-base">{area.name}</span>
+      <PlateHead as="span" data-testid="ledger-area-kind">
         {kindMeta}
       </PlateHead>
-      <span className="font-body text-xs italic text-muted-foreground">
+      <span className="font-serif text-xs italic text-muted-foreground">
         {renderUnpublishedCount()}
       </span>
     </button>
@@ -277,11 +275,9 @@ function LedgerRoomRow({ room, onSelect }: LedgerRoomRowProps) {
       onClick={() => onSelect({ kind: 'roomdoc', id: room.id })}
       data-testid="ledger-room-row"
     >
-      <span className="theme-heading text-base [font-variant:small-caps]">{room.name}</span>
-      <PlateHead as="span" className="text-[0.65rem] tracking-wide">
-        open-air room
-      </PlateHead>
-      <span className="font-body text-xs italic text-muted-foreground">
+      <span className="theme-heading text-base">{room.name}</span>
+      <PlateHead as="span">open-air room</PlateHead>
+      <span className="font-serif text-xs italic text-muted-foreground">
         {unpublished ? 'unpublished' : 'published'}
       </span>
     </button>

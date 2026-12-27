@@ -32,10 +32,13 @@ from world.items.trade.exceptions import (
     TradeItemUnavailable,
     TradeNotActive,
     TradeNotProposed,
+    TradeNotReceptive,
     TradeSessionOpenAlready,
 )
 from world.items.trade.models import TradeItemStake, TradeSession
 from world.items.trade.notifications import notify_trade_changed_on_commit
+from world.scenes.block_services import closed_request_targets
+from world.scenes.interaction_services import get_active_scene
 from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
@@ -80,21 +83,31 @@ def _reset_confirms(session: TradeSession) -> None:
 
 
 def require_can_propose(
-    initiator_sheet: CharacterSheet, counterparty_sheet: CharacterSheet
+    initiator_sheet: CharacterSheet, counterparty_sheet: CharacterSheet, *, flag: bool = True
 ) -> None:
     """Raise when ``propose_trade`` would refuse these two.
 
     The one rule for the service, the action's prerequisite and the menu on a name (#5758).
+    ``flag`` tells staff of an offer to a player who blocked the sender, refused or not. The
+    menu turns it off: to open it is not to offer.
 
     Raises:
         SelfTradeNotAllowed: The two are the same character.
         RecipientNotAdjacent: They are not in the same place.
+        TradeNotReceptive: A block or mute closes it (#5846).
         TradeSessionOpenAlready: The faces they wear already have an open trade.
     """
     if initiator_sheet.pk == counterparty_sheet.pk:
         raise SelfTradeNotAllowed
     if initiator_sheet.character.location != counterparty_sheet.character.location:
         raise RecipientNotAdjacent
+    if closed_request_targets(
+        sender_sheet=initiator_sheet,
+        target_sheets=[counterparty_sheet],
+        flag=flag,
+        scene=get_active_scene(initiator_sheet.character.location),
+    ):
+        raise TradeNotReceptive
     mine = worn_persona_of_sheet(initiator_sheet)
     theirs = worn_persona_of_sheet(counterparty_sheet)
     # Between these two faces (#5403): refusing across faces would say they are one person.
@@ -120,8 +133,9 @@ def propose_trade(
     to ``ACTIVE`` — nobody gets items shoved at them by a target who never
     agreed to negotiate.
     """
+    # Outside the transaction, so that a refusal keeps the note it writes for staff.
+    require_can_propose(initiator_sheet, counterparty_sheet)
     with transaction.atomic():
-        require_can_propose(initiator_sheet, counterparty_sheet)
         session = TradeSession.objects.create(
             initiator_sheet=initiator_sheet,
             initiator_persona=worn_persona_of_sheet(initiator_sheet),
@@ -326,8 +340,12 @@ def _execute_unless_a_racing_confirm_did(session: TradeSession) -> None:
 def _relocate_staked_item(
     item: ItemInstance, *, to_sheet: CharacterSheet, session: TradeSession
 ) -> None:
-    """Hand one staked item to the other party and record the trade on it."""
-    from world.items.services.holding import hand_item_over  # noqa: PLC0415
+    """Hand one staked item to the other party and record the trade on it.
+
+    What is in a staked bag was not on the table, so it stays with the bag's owner, as in a
+    sale. What already belongs to the receiver goes along.
+    """
+    from world.items.services.holding import hand_item_over, leave_contents  # noqa: PLC0415
 
     previous_holder_sheet = item.holder_character_sheet
     # The faces the two traded as (#5403), so the item's history names who each side saw.
@@ -345,6 +363,12 @@ def _relocate_staked_item(
     )
     try:
         hand_item_over(item, to_sheet, event=event)
+        if previous_holder_sheet is not None:
+            leave_contents(
+                item,
+                previous_holder_sheet.character,
+                stays=lambda inner: inner.holder_character_sheet_id != to_sheet.pk,
+            )
     except NotReachable as exc:
         raise TradeItemUnavailable from exc
 
@@ -418,19 +442,17 @@ def _require_staged_coin(locked_session: TradeSession) -> None:
     moves first, so the counterparty may pay out of it, as in ``_transfer_staged_coin``.
     The refusal says who can't pay and no sum: the other side reads it too.
     """
-    from world.currency.models import CharacterPurse  # noqa: PLC0415
-    from world.currency.services import get_or_create_purse  # noqa: PLC0415
+    from world.currency.services import get_or_create_purse, lock_holders  # noqa: PLC0415
 
+    parties = (locked_session.initiator_sheet, locked_session.counterparty_sheet)
+    offers = (locked_session.initiator_coppers, locked_session.counterparty_coppers)
+    if not any(offers):
+        return
+    purses = lock_holders(*(get_or_create_purse(sheet) for sheet in parties))
     received = 0
-    for sheet, offered in (
-        (locked_session.initiator_sheet, locked_session.initiator_coppers),
-        (locked_session.counterparty_sheet, locked_session.counterparty_coppers),
-    ):
-        if offered:
-            purse_pk = get_or_create_purse(sheet).pk
-            purse = CharacterPurse.objects.select_for_update().get(pk=purse_pk)
-            if purse.balance + received < offered:
-                raise TradeCoinShort(locked_session.name_of(sheet.pk))
+    for sheet, offered, purse in zip(parties, offers, purses, strict=True):
+        if offered and purse.balance + received < offered:
+            raise TradeCoinShort(locked_session.name_of(sheet.pk))
         received = offered
 
 

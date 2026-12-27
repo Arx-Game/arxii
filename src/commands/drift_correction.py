@@ -18,15 +18,16 @@ from commands.syntax.forms import Form
 
 
 class CmdAura(ArxCommand):
-    """See your aura and the reflections waiting, or perform the rite of settling.
+    """See your aura and your waiting reflections, or perform the rite of settling.
 
-    Bare `aura` shows who you are in words, whether you are unsettled, the reflections you
-    have written that wait for the rite, the deeds you have not reflected on yet, and your
-    open chance to atone. `settle` performs the rite of settling: it takes the carried item
-    you name as its offering, rolls once, and carries out every waiting reflection by what
-    the roll earns. It needs at least one waiting reflection. Write a reflection with
-    `pose/reflect` or `journal/reflect` (see `reflect`). While staff have not set the rite
-    up, `aura` and `aura settle` say so.
+    'aura' by itself describes who you are and whether you are unsettled. It also lists the
+    reflections waiting for the rite, the deeds you have not reflected on yet and your open
+    chance to atone.
+
+    'aura settle' performs the rite of settling. You offer a carried item that you name, roll
+    once, and the roll decides how every waiting reflection turns out. You need at least one
+    waiting reflection. To write one, use 'pose/reflect' or 'journal/reflect' (see 'reflect').
+    If staff have not set up the rite yet, 'aura' and 'aura settle' tell you.
     """
 
     key = "aura"

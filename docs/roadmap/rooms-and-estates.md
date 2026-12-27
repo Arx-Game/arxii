@@ -156,10 +156,12 @@
   the same aura a resident's residence trickle reads. Gated by `IsRoomTenantPrerequisite`,
   widened to owner-OR-tenant standing (previously a direct tenancy row only); tagging
   additionally requires the caller has claimed that resonance.
-- **Zero-manual-step CG on-ramp:** `StartingArea.grants_residence_tenancy` (an authored
-  per-area toggle) auto-grants a starting-room `LocationTenancy` at CG finalization,
-  which auto-defaults both Evennia `home` and `current_residence` — a new character
-  reaches the trickle gate with no manual player step.
+- **Apartment rooms (#5819):** every approved character gets a bedroom of their own in
+  their Beginning's apartment building, which becomes their home; nobody is a tenant of the
+  starting room. Built: the grant, mission grants, door rules and absent residents' doors.
+  Knocking, the Visitor's Entry, the Homes list on the sheet, a mission step that leads
+  home, and leaving apartment halls and bedrooms out of room searches and pickers are
+  built.
 - See `world/magic/CLAUDE.md` "Residence declaration + room aura tagging" for the full
   declare→tag→tick mechanism, including the intentional emergent synergy where a
   Sanctum's Ritual of Homecoming writes the same `LocationValueModifier` row shape onto
@@ -198,6 +200,12 @@ defenses:
   ownership-role-gated *installation rights* beyond the existing owner/tenant Project
   gate (see "Ownership design notes" below).
 
+## Built (2026-12-25, #5866, a whole grid from one table)
+
+- The Import Data page takes a city's areas, rooms and exits as one pasted table, previews every
+  row and makes them all or none (`web/admin/import_hub/grid.py`). It adds only. The rooms are
+  drafts unless staff tick the box that opens them. The Atlas stays the place to edit them.
+
 ## Built (2026-07-17, epic #2436 slice 1 / #2448 — grid identity + export/import)
 
 - **Authored-vs-runtime grid identity (ADR-0140):** `Area` gained a permanent unique
@@ -234,8 +242,8 @@ defenses:
   `docs/roadmap/gm-system.md`), #2451 (discovery/portal authoring, since built —
   see `docs/roadmap/tooling.md`), #2452 (player room-building constraints,
   resolved — see docs/roadmap/tooling.md).
-- **Details:** see `docs/systems/INDEX.md`'s "Areas" + "Grid content export/import"
-  entries, `docs/adr/0140-grid-content-exports-as-graph-aware-area-bundles.md`.
+- **Details:** see `docs/systems/INDEX.md`'s "Areas" entry,
+  `docs/systems/content-authoring.md`, `docs/adr/0140-grid-content-exports-as-graph-aware-area-bundles.md`.
 
 ## Built (2026-08-15, #2989 — servant daily-life behaviors)
 
@@ -458,7 +466,7 @@ ledger in issue **#1514**; security/access half (windows-as-egress, guards/defen
   world-wide on recurring IC dates — the GM-lever automation.
 - **Wind-as-mechanic combat consumer (#1555, ADR-0129, done):** `wind_penalty(felt)` banded
   SCENE check modifier (CALM/BREEZY/WINDY/GALE) on missile offense checks and the symmetric
-  PC defense bonus vs. a MISSILE NPC attack — see `docs/systems/INDEX.md`'s "Combat" section.
+  PC defense bonus vs. a MISSILE NPC attack — see `docs/systems/combat.md`, "Damage".
 - **Later slices:** comfort→**Conditions** ("Chilled/Soaked", Tehom-coordinated `comfort_penalty`),
   re-seed-as-upsert for edited emits, the web owner **build-HUD**, and inhabitant/owner surfacing.
 
@@ -475,7 +483,7 @@ ledger in issue **#1514**; security/access half (windows-as-egress, guards/defen
   `RoomDecoration.source_item_instance`, `crafted_decoration_amenity`) lets a crafted
   `ItemInstance`'s `quality_tier` scale the placed amenity per ADR-0192, riding the shipped
   crafting substrate rather than a parallel path — furniture recipe *content* stays lore-repo
-  authored. See `docs/systems/INDEX.md`'s "Buildings" section.
+  authored. See `docs/systems/buildings.md`.
 - Estate-level aggregation — "ownership of all rooms in this area"
 - ~~Servant entity~~ — **built** (#2276 fetch, #2989 assignment + pampering
   ambience). No distinct entity was needed: the existing SERVANT
@@ -493,7 +501,7 @@ ledger in issue **#1514**; security/access half (windows-as-egress, guards/defen
   cascade: staff/content-curated sale inventory only (mirrors `PropertyGrantProfile`'s
   shape), sink coin into a ward/crown `OrganizationTreasury`. **Deferred:** player-to-player
   resale (an owner listing their own building, `WareListing`-style) — a real follow-up once
-  the from-inventory loop is proven. See `docs/systems/INDEX.md`'s "Buildings" section.
+  the from-inventory loop is proven. See `docs/systems/buildings.md`.
 - Per-room stat application during scenes (events use room stats for
   bonuses) — partially covered: room-state now surfaces `decorations`/`comfort_level`
   (#2991) so decor is legible in scenes; the RP/prestige *consequence* of high comfort

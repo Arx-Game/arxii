@@ -117,9 +117,14 @@ class ChannelSubscriptionSerializer(serializers.ModelSerializer):
     def create(self, validated_data: dict[str, Any]) -> ChannelSubscription:
         account = self.context["request"].user
         channel = validated_data.pop("channel")
+        acting = self.context["view"].acting_persona
         with transaction.atomic():
             try:
-                subscription = subscribe(account, channel)
+                subscription = subscribe(
+                    account,
+                    channel,
+                    speaker_sheet_id=None if acting is None else acting.character_sheet.pk,
+                )
             except ChannelError as exc:
                 raise serializers.ValidationError({"channel": exc.user_message}) from exc
             return self._apply_preferences(subscription, validated_data)

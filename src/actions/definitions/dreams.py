@@ -55,7 +55,7 @@ class SleepAction(Action):
         if template is None:
             return ActionResult(
                 success=False,
-                message="The dream realm is not yet available.",
+                message="You cannot enter the dream realm yet.",
             )
 
         apply_condition(target=actor, condition=template)

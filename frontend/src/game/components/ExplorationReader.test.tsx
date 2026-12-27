@@ -35,7 +35,7 @@ const room = {
 describe('ExplorationReader', () => {
   it('shows a structured entry state without a transcript', () => {
     render(<ExplorationReader room={null} lifecycleState="entering" />);
-    expect(screen.getByRole('heading', { name: 'Finding your place' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Entering the world' })).toBeInTheDocument();
     expect(screen.getByTestId('exploration-reader')).not.toHaveTextContent('[');
   });
 

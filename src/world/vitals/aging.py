@@ -49,14 +49,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# PLACEHOLDER copy — player-visible; admin/lore pass pending (Apostate rewrite).
 MILESTONE_MESSAGE = (
-    "|wPLACEHOLDER|n Another year settles into your bones — and with it, a "
-    "Maturation Point. Spend it from your character sheet."
+    "|wYou are older now.|n You gain a Maturation Point. Spend it from your character sheet."
 )
 DYING_WINDOW_MESSAGE = (
-    "|rPLACEHOLDER|n Age has finally caught you: your body is failing. The "
-    "time that remains is yours to settle your affairs."
+    "|rYou are dying of old age.|n Use the time you have left to settle your affairs."
 )
 
 

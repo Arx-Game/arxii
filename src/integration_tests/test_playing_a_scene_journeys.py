@@ -167,7 +167,7 @@ class RunningAScene(JourneyCase):
 
         # The poses caught before the scene opened stay with its owners (#3069).
         self.assertIn(
-            "Only the scene's owner or staff can truncate its captured poses.",
+            "Only the scene's owner or staff can remove poses captured before it started.",
             self.telnet(self.bram, "scene capture"),
         )
         self.web(self.hobb, "start_round")
@@ -505,7 +505,7 @@ class RollingAtTheTable(JourneyCase):
         self.assertIn(room_line, told)
         self.assertEqual(feed_of(self.scene)[-1], (InteractionMode.OUTCOME, room_line))
         call = CheckCall.objects.get(scene=self.scene)
-        prompt = f"check answer {call.pk} to roll, check decline {call.pk} to refuse."
+        prompt = f"Type 'check answer {call.pk}' to roll or 'check decline {call.pk}' to refuse."
         # Each target is told their own word.
         self.assertTold(self.ysmay, "] Ravenna calls for a check. " + prompt)
         self.assertTold(self.hobb, "] Ravenna calls for a check. " + prompt)
@@ -696,7 +696,7 @@ class ReactingToAPose(JourneyCase):
             "You cannot react to your own moment.", self.telnet(self.hobb, "react kudos Hobb")
         )
         told = self.telnet(self.ysmay, "react")
-        self.assertIn("Open reactable events in this scene:", told)
+        self.assertIn("You can react to these in this scene:", told)
         self.assertIn("#kudos bows low.", told)
 
     def test_a_wrong_pose_number_or_kind_is_named_back(self) -> None:
@@ -705,7 +705,7 @@ class ReactingToAPose(JourneyCase):
             self.telnet(self.ysmay, "react favorite Hobb pose=4"),
         )
         self.assertIn(
-            "No endorseable poses from Ysmay visible to you in this scene.",
+            "You can see no pose by Ysmay here that you can endorse.",
             self.telnet(self.hobb, "react favorite Ysmay"),
         )
         self.assertIn("react favorite <face>", self.telnet(self.ysmay, "react applause Hobb"))
@@ -716,7 +716,7 @@ class ReactingToAPose(JourneyCase):
         stray = CharacterFactory(db_key="Stray", location=self.lantern)
         CharacterSheetFactory(character=stray)
         self.assertIn(
-            "You have no roster entry to favorite with.",
+            "Only a character on the roster can favorite a pose.",
             self.telnet(stray, "react favorite Hobb"),
         )
         self.assertIn(
@@ -770,7 +770,8 @@ class PacingTheRoom(JourneyCase):
         result = self.web(self.ysmay, "start_round", mode="strict")
         self.assertFalse(result.detail.success)
         self.assertIn(
-            "Only a scene GM/owner can choose the round mode at start (start a scene first).",
+            "Only the scene's GM or an owner can choose the round mode at the start. "
+            "Start a scene first.",
             result.detail.message,
         )
         self.assertEqual(self.web(self.ysmay, "start_round").detail.message, "A round begins.")
@@ -782,7 +783,7 @@ class PacingTheRoom(JourneyCase):
             (cfg.default_mode, cfg.advance_quorum_pct, cfg.max_actions_per_round),
         )
         self.assertIn(
-            "Mode ordering needs an active scene here; start one first.",
+            "You need an active scene here to set the round mode. Start one first.",
             self.telnet(self.ysmay, "scene round open"),
         )
 
@@ -859,6 +860,44 @@ class PacingTheRoom(JourneyCase):
         self.assertEqual(self.web(self.hobb, "end_round").detail.message, "The round ends.")
 
     @tag("regression")
+    def test_somebody_who_left_a_round_can_join_it_again(self) -> None:
+        """Regression for a join that said "You join the round." and gave no seat, because the
+        seat of somebody who had left stayed marked as left."""
+        self.web(self.ysmay, "start_round")
+        self.web(self.hobb, "join_round")
+        for back in ("join_round", "start_round"):
+            with self.subTest(back=back):
+                for key in ("leave_round", back):
+                    self.assertTrue(self.web(self.hobb, key).detail.success)
+                self.assertEqual(self.web(self.hobb, "pass_round").detail.message, "You pass.")
+
+    @tag("regression")
+    def test_the_one_in_danger_does_not_leave_the_round(self) -> None:
+        """Regression for a round that lost its danger when the one in danger left it: the
+        peril stopped moving, and an onlooker could end the round."""
+        bleeding_out = ConditionTemplateFactory(name="Bleeding Out")
+        designate_unset_peril_conditions(bleed_out=bleeding_out)
+        self.telnet(self.ysmay, "scene start")
+        self.web(self.ysmay, "start_round")
+        self.web(self.hobb, "join_round")
+        self.assertTrue(self.web(self.ysmay, "leave_round").detail.success)
+
+        # Danger seats her again, though she had left the round before it came.
+        peril = ConditionInstanceFactory(target=self.ysmay, condition=bleeding_out)
+        rnd = ensure_round_for_acute_condition(self.ysmay.sheet_data)
+        self.assert_not_cut_short(rnd)
+        self.assertEqual(
+            self.web(self.ysmay, "leave_round").detail.message,
+            "You cannot leave the round while you are in danger.",
+        )
+        self.assert_not_cut_short(rnd)
+
+        # An onlooker still leaves as they like, and she does once the danger is over.
+        self.assertTrue(self.web(self.hobb, "leave_round").detail.success)
+        peril.delete()
+        self.assertTrue(self.web(self.ysmay, "leave_round").detail.success)
+
+    @tag("regression")
     def test_a_blow_on_its_way_keeps_its_round(self) -> None:
         """Regression for #5034. A blow that a friend may still take waits in the round, and the
         blow was gone when an onlooker ended that round."""
@@ -880,7 +919,10 @@ class PacingTheRoom(JourneyCase):
         )
         self.assertTrue(self.web(garrow, "force_resolve_round").detail.success)
         vitals.refresh_from_db()
-        self.assertEqual(vitals.health, 100 - amount)
+        # The beam's 10 reads as damage level 1, and her toughness of 0.5 takes 32.5 percent
+        # off: 6.75, so 7.
+        self.assertEqual(amount, 10)
+        self.assertEqual(vitals.health, 93)
 
     def assert_not_cut_short(self, rnd: SceneRound) -> None:
         """Hobb, who is no GM here, can neither end the round, force it on nor reset its pace."""

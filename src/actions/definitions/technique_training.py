@@ -150,7 +150,7 @@ class TrainTechniqueAction(Action):
                 success=False,
                 message=(
                     "You aren't training that technique. Accept a teaching offer or "
-                    "an Academy TRAIN offer to start a meter first."
+                    "an Academy TRAIN offer to start training it first."
                 ),
             )
 
@@ -188,8 +188,8 @@ class TrainTechniqueAction(Action):
             return ActionResult(
                 success=False,
                 message=(
-                    f"Your training in {technique_name} just completed. "
-                    "There's no meter left to train."
+                    f"You have just finished training {technique_name}. "
+                    "There is nothing left to train."
                 ),
             )
 
@@ -203,7 +203,7 @@ class TrainTechniqueAction(Action):
             ).get(pk=progress.pk)
 
         if result.technique_acquired is not None:
-            message = f"Your training pays off — you've learned {technique_name}!"
+            message = f"Your training pays off. You have learned {technique_name}!"
         else:
             message = (
                 f"You train {technique_name} ({result.outcome_name}): "
@@ -245,7 +245,7 @@ class ListTechniqueMetersAction(Action):
         )
         if not meters:
             return ActionResult(success=True, message="You aren't training any techniques.")
-        lines = ["Your in-progress technique meters:"]
+        lines = ["Techniques you are training:"]
         for meter in meters:
             tenure = meter.teacher_tenure
             teacher_name = tenure.display_name if tenure is not None else "-"

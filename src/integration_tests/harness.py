@@ -2,7 +2,7 @@
 
 A journey test proves a story a player or staff member lives through, on the
 seams they reach it by: a typed line through the real command handler, a web
-action through ``dispatch_player_action``, a REST call through ``APIClient``.
+action through ``dispatch_player_action``, a REST call through ``api_as``.
 It asserts what the game told the player, not only what the database holds
 (the ``running-tests`` rule: never assume player omniscience).
 
@@ -31,24 +31,29 @@ A journey that drives the admin extends ``AdminJourneyCase``: staff are signed i
 and ``change_post(url)`` gives the page's form as a browser would post it untouched.
 ``untouched_post`` and ``untouched_fields`` build the same post for a page or a
 formset the test fetched itself; ``sign_in_staff`` signs staff in on any journey.
+``form_fields``, ``new_row_fields`` and ``template_fields`` read the same post out of a page's
+HTML, for a staff page that is not one of Django's own change forms
+(``integration_tests.builder_pages``).
 ``shown_rows`` and ``assertNotShownRow`` read the interaction rows pushed to a browser.
 """
 
 from __future__ import annotations
 
+from html.parser import HTMLParser
+import re
 import sys
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, create_autospec, patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, tag
-from rest_framework.test import APIClient
 from twisted.python.failure import Failure
 
 from actions.constants import ActionBackend
 from actions.types import ActionRef
 from commands.tests.message_capture import message_text
 from evennia_extensions.factories import CharacterFactory, RoomFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
@@ -129,9 +134,149 @@ def untouched_post(page: _MonkeyPatchedWSGIResponse) -> dict[str, str | list[str
     return data
 
 
+class _FormFields(HTMLParser):
+    """Collects what a browser would post from one form, and what the page's "+ Add" buttons
+    would clone out of its ``<template>``s. Read through the functions below."""
+
+    def __init__(self, form_id: str | None) -> None:
+        super().__init__()
+        self.form_id = form_id
+        self.found = False
+        self.inside = False
+        self.templates = 0
+        self.fields: dict[str, list[str]] = {}
+        self.blank_rows: dict[str, list[str]] = {}
+        self._select: dict[str, str] | None = None
+        self._options: list[str] = []
+        self._first_option: str | None = None
+        self._textarea: str | None = None
+
+    def _is_wanted(self, attr: dict[str, str]) -> bool:
+        if self.form_id is not None:
+            return attr.get("id") == self.form_id
+        return attr.get("method", "").lower() == "post" and "action" not in attr
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr = {key: value or "" for key, value in attrs}
+        if tag == "form":
+            self.inside = self._is_wanted(attr)
+            self.found = self.found or self.inside
+        elif tag == "template":
+            self.templates += 1
+        elif (self.inside or self.templates) and "form" not in attr and "disabled" not in attr:
+            self._start_field(tag, attr)
+
+    @property
+    def _posted(self) -> dict[str, list[str]]:
+        return self.blank_rows if self.templates else self.fields
+
+    def _start_field(self, tag: str, attr: dict[str, str]) -> None:
+        name = attr.get("name", "")
+        if tag == "option" and self._select is not None:
+            value = attr.get("value", "")
+            if self._first_option is None:
+                self._first_option = value
+            if "selected" in attr:
+                self._options.append(value)
+        elif not name:
+            return
+        elif tag == "input":
+            self._input(name, attr)
+        elif tag == "select":
+            self._select, self._options, self._first_option = attr, [], None
+        elif tag == "textarea":
+            self._textarea = name
+            self._posted.setdefault(name, []).append("")
+
+    def _input(self, name: str, attr: dict[str, str]) -> None:
+        kind = attr.get("type", "text")
+        if kind in ("checkbox", "radio"):
+            if "checked" in attr:
+                self._posted.setdefault(name, []).append(attr.get("value") or "on")
+        elif kind not in ("submit", "button", "reset", "image", "file"):
+            self._posted.setdefault(name, []).append(attr.get("value", ""))
+
+    def handle_data(self, data: str) -> None:
+        if self._textarea is not None:
+            self._posted[self._textarea][-1] += data
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "form":
+            self.inside = False
+        elif tag == "template":
+            self.templates -= 1
+        elif tag == "select" and self._select is not None:
+            chosen = self._options
+            if not chosen and "multiple" not in self._select and self._first_option is not None:
+                chosen = [self._first_option]
+            if chosen:
+                self._posted.setdefault(self._select["name"], []).extend(chosen)
+            self._select = None
+        elif tag == "textarea" and self._textarea is not None:
+            # HTML drops one newline right after the opening tag; Django always writes one.
+            values = self._posted[self._textarea]
+            values[-1] = values[-1].removeprefix("\n")
+            self._textarea = None
+
+
+def form_fields(html: str, form_id: str | None = None) -> dict[str, list[str]]:
+    """What a browser posts from one form of a rendered page with nothing edited.
+
+    The form is the one with ``form_id``, or with none given the page's own form: the one
+    that posts back to the page it is on. A field in a ``<template>``, a disabled field and
+    a field that names another form (``form="..."``) are left out, as a browser does.
+    """
+    parser = _FormFields(form_id)
+    parser.feed(html)
+    if not parser.found:
+        msg = f"the page has no form {form_id!r}" if form_id else "the page has no form of its own"
+        raise AssertionError(msg)
+    return parser.fields
+
+
+def new_row_fields(html: str, prefix: str, index: int) -> dict[str, list[str]]:
+    """What the row a page's "+ Add" button clones for the formset ``prefix`` would post."""
+    parser = _FormFields(None)
+    parser.feed(html)
+    blank = f"{prefix}-__prefix__-"
+    row = {
+        f"{prefix}-{index}-{name.removeprefix(blank)}": list(values)
+        for name, values in parser.blank_rows.items()
+        if name.startswith(blank)
+    }
+    if not row:
+        msg = f"the page has no blank row to add for {prefix!r}"
+        raise AssertionError(msg)
+    return row
+
+
+def template_fields(html: str, template_id: str, *swaps: tuple[str, str]) -> dict[str, list[str]]:
+    """What the fields a page's script clones from its ``<template id=template_id>`` would post.
+
+    ``swaps`` are the script's own placeholder replacements, applied in order. Raises for a
+    template the page does not draw, or one with no fields.
+    """
+    found = re.search(rf'<template id="{re.escape(template_id)}">(.*?)</template>', html, re.DOTALL)
+    if not found:
+        msg = f"the page has no template {template_id!r}"
+        raise AssertionError(msg)
+    body = found.group(1)
+    for placeholder, value in swaps:
+        body = body.replace(placeholder, value)
+    parser = _FormFields(None)
+    parser.feed(f"<template>{body}</template>")
+    if not parser.blank_rows:
+        msg = f"the template {template_id!r} has no fields"
+        raise AssertionError(msg)
+    return parser.blank_rows
+
+
 @tag("postgres")
-class JourneyCase(TestCase):
-    """Base class for journey tests. See the module docstring for the shape."""
+class JourneyCase(ApiClientMixin, TestCase):
+    """Base class for journey tests. See the module docstring for the shape.
+
+    The REST seam, ``api_as(character)`` and ``api(account)``, comes from ``ApiClientMixin``.
+    """
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -394,14 +539,6 @@ class JourneyCase(TestCase):
         ref = ActionRef(backend=ActionBackend.REGISTRY, registry_key=key)
         return dispatch_player_action(character, ref, dict(kwargs))
 
-    @staticmethod
-    def api(account: AccountDB | None = None) -> APIClient:
-        """A REST client, signed in as ``account`` when one is given."""
-        client = APIClient()
-        if account is not None:
-            client.force_authenticate(user=account)
-        return client
-
 
 class ComesAndGoes(JourneyCase):
     """How a player arrives at and leaves the game, through the hooks the Server runs."""
@@ -429,7 +566,7 @@ class ComesAndGoes(JourneyCase):
         the Server takes it off the account afterwards."""
         session = self.windows[character.pk].pop(0)
         with self.captureOnCommitCallbacks(execute=True):
-            character.at_post_unpuppet(session=session)
+            character.at_post_unpuppet(character.db_account, session=session)
         self._account_sessions[character.db_account.pk].remove(session)
 
 

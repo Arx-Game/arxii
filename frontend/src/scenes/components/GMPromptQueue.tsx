@@ -28,9 +28,7 @@ export function GMPromptQueue({
       data-testid="gm-prompt-queue"
       className="space-y-1 rounded-md border border-border bg-card p-3"
     >
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        GM prompts
-      </h3>
+      <h3 className="section-label">GM prompts</h3>
       {isError && (
         <p role="alert" className="text-sm text-destructive">
           {error instanceof Error ? error.message : 'Failed to load GM prompts'}

@@ -51,13 +51,11 @@ export function PreviewDialog({
                 data-testid="preview-art"
               />
             )}
-            <h3 className="theme-heading text-lg [font-variant:small-caps]">
-              {name || 'unnamed room'}
-            </h3>
+            <h3 className="theme-heading text-lg">{name || 'unnamed room'}</h3>
             {locationLine && (
-              <p className="font-body text-xs italic text-muted-foreground">{locationLine}</p>
+              <p className="font-serif text-xs italic text-muted-foreground">{locationLine}</p>
             )}
-            <p className="mt-2 font-body text-sm">{description || '(no description yet)'}</p>
+            <p className="mt-2 font-serif text-sm">{description || '(no description yet)'}</p>
             <p className="mt-3 text-xs text-muted-foreground">
               <span className="font-medium">Exits:</span> {exitsLine}
             </p>

@@ -15,6 +15,8 @@ from decimal import Decimal
 from django.test import override_settings, tag
 from rest_framework.test import APITestCase
 
+from web.api.test_helpers import ApiClientMixin
+
 # ---------------------------------------------------------------------------
 # Shared helpers
 # ---------------------------------------------------------------------------
@@ -249,7 +251,7 @@ class SoulTetherDetailViewTests(APITestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
-class SoulTetherDissolveViewTests(APITestCase):
+class SoulTetherDissolveViewTests(ApiClientMixin, APITestCase):
     """Tests for POST /api/magic/soul-tether/dissolve/.
 
     Each test that needs an active tether calls ``_form_tether()`` to create
@@ -267,7 +269,7 @@ class SoulTetherDissolveViewTests(APITestCase):
         cls.track = RelationshipTypeFactory()
 
     def _form_tether(self):
-        """Form a fresh Soul Tether per-test and return (account, sinner_sheet, relationship)."""
+        """Form a fresh Soul Tether per-test and return (sinner_sheet, relationship)."""
         from world.magic.services.soul_tether import accept_soul_tether
         from world.magic.types.soul_tether import SoulTetherRole
         from world.relationships.models import CharacterRelationship
@@ -287,17 +289,17 @@ class SoulTetherDissolveViewTests(APITestCase):
             target=sineater_sheet,
             is_soul_tether=True,
         )
-        return sinner_tenure.player_data.account, sinner_sheet, relationship
+        return sinner_sheet, relationship
 
-    def _post(self, data, *, as_sheet=None):
-        extra = {} if as_sheet is None else {"HTTP_X_CHARACTER_ID": str(as_sheet.pk)}
-        return self.client.post("/api/magic/soul-tether/dissolve/", data, format="json", **extra)
+    def _post(self, client, data):
+        return client.post("/api/magic/soul-tether/dissolve/", data, format="json")
 
     def test_happy_path_dissolves_and_returns_204(self) -> None:
         """POST with valid relationship_id dissolves the tether and returns 204."""
-        account, sinner_sheet, relationship = self._form_tether()
-        self.client.force_authenticate(user=account)
-        response = self._post({"relationship_id": relationship.pk}, as_sheet=sinner_sheet)
+        sinner_sheet, relationship = self._form_tether()
+        response = self._post(
+            self.api_as(sinner_sheet.character), {"relationship_id": relationship.pk}
+        )
         self.assertEqual(response.status_code, 204, response.content)
         relationship.refresh_from_db()
         self.assertFalse(relationship.is_soul_tether)
@@ -307,11 +309,11 @@ class SoulTetherDissolveViewTests(APITestCase):
         """Regression for #5593. Only the tether's own two characters may end it."""
         from world.roster.factories import RosterTenureFactory
 
-        _account, _sinner_sheet, relationship = self._form_tether()
+        _sinner_sheet, relationship = self._form_tether()
         stranger = RosterTenureFactory()
-        self.client.force_authenticate(user=stranger.player_data.account)
         response = self._post(
-            {"relationship_id": relationship.pk}, as_sheet=stranger.roster_entry.character_sheet
+            self.api_as(stranger.roster_entry.character_sheet.character),
+            {"relationship_id": relationship.pk},
         )
         self.assertEqual(response.status_code, 400, response.content)
         relationship.refresh_from_db()
@@ -329,13 +331,12 @@ class SoulTetherDissolveViewTests(APITestCase):
         normal_rel = CharacterRelationshipFactory(
             source=sheet, target=other_sheet, is_soul_tether=False
         )
-        self.client.force_authenticate(user=tenure.player_data.account)
-        response = self._post({"relationship_id": normal_rel.pk}, as_sheet=sheet)
+        response = self._post(self.api_as(sheet.character), {"relationship_id": normal_rel.pk})
         self.assertEqual(response.status_code, 400, response.content)
 
     def test_unauthenticated_returns_403(self) -> None:
         """Unauthenticated requests are rejected."""
-        response = self._post({"relationship_id": 1})
+        response = self._post(self.api(), {"relationship_id": 1})
         self.assertIn(response.status_code, (401, 403))
 
 
@@ -345,7 +346,7 @@ class SoulTetherDissolveViewTests(APITestCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
-class SoulTetherRescueViewTests(APITestCase):
+class SoulTetherRescueViewTests(ApiClientMixin, APITestCase):
     """Tests for POST /api/magic/soul-tether/rescue/.
 
     The rescue has strict gates (Sinner must be at corruption stage 3+, both
@@ -367,7 +368,6 @@ class SoulTetherRescueViewTests(APITestCase):
         cls.sinner_sheet = cls.sinner_tenure.roster_entry.character_sheet
         cls.sineater_sheet = cls.sineater_tenure.roster_entry.character_sheet
         cls.sinner_account = cls.sinner_tenure.player_data.account
-        cls.sineater_account = cls.sineater_tenure.player_data.account
 
         accept_soul_tether(
             initiator_sheet=cls.sinner_sheet,
@@ -387,37 +387,35 @@ class SoulTetherRescueViewTests(APITestCase):
         )
         cls.scene = place_in_active_scene(cls.sinner_sheet, cls.sineater_sheet)
 
-    def _post(self, data, *, as_sheet=None):
-        extra = {} if as_sheet is None else {"HTTP_X_CHARACTER_ID": str(as_sheet.pk)}
-        return self.client.post("/api/magic/soul-tether/rescue/", data, format="json", **extra)
+    def _post(self, client, data, **extra):
+        return client.post("/api/magic/soul-tether/rescue/", data, format="json", **extra)
 
     def test_gate_failure_sinner_not_stage_3_returns_400(self) -> None:
         """Rescue requires Sinner at corruption stage 3+; below that returns 400."""
-        self.client.force_authenticate(user=self.sineater_account)
         response = self._post(
+            self.api_as(self.sineater_sheet.character),
             {
                 "sinner_sheet_id": self.sinner_sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "scene_id": self.scene.pk,
             },
-            as_sheet=self.sineater_sheet,
         )
         self.assertEqual(response.status_code, 400, response.content)
 
     def test_unauthenticated_returns_403(self) -> None:
         """Unauthenticated requests are rejected."""
-        response = self._post({})
+        response = self._post(self.api(), {})
         self.assertIn(response.status_code, (401, 403))
 
     def test_wrong_owner_actor_returns_403(self) -> None:
         """A tab naming a character the requesting account does not play is refused."""
-        self.client.force_authenticate(user=self.sinner_account)
         response = self._post(
+            self.api(self.sinner_account),
             {
                 "sinner_sheet_id": self.sinner_sheet.pk,
                 "resonance_id": self.resonance.pk,
                 "scene_id": self.scene.pk,
             },
-            as_sheet=self.sineater_sheet,
+            HTTP_X_CHARACTER_ID=str(self.sineater_sheet.pk),
         )
         self.assertEqual(response.status_code, 403, response.content)

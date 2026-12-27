@@ -194,12 +194,7 @@ export function reviewGroups(
     {
       stage: Stage.GIFT,
       rows: giftRows(draft, sheet),
-      prose: [
-        ...prose(
-          copy?.review_glimpse_label ?? 'What your character would speak of themselves',
-          data.glimpse_story
-        ),
-      ],
+      prose: [...prose(copy?.review_glimpse_label ?? 'The Glimpse', data.glimpse_story)],
     },
     { stage: Stage.ATTRIBUTES, rows: attributeRows(sheet), prose: [] },
     {
@@ -251,7 +246,7 @@ export function unspentItems(
   const data = draft.draft_data;
   if (cgRemaining > 0) {
     items.push({
-      text: `${countNoun(cgRemaining, 'CG point')}, which become ${cgRemaining * conversionRate} XP when the character is approved`,
+      text: `${countNoun(cgRemaining, 'CG point')} (${cgRemaining * conversionRate} XP at approval)`,
     });
   }
   if (draft.career_points_unspent > 0) {

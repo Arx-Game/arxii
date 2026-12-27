@@ -223,7 +223,7 @@ class ListAlternateSelvesAction(Action):
             lines.append("You have no alternate selves.")
         # Only a player character rolls; an NPC changes back with no roll.
         if has_compulsion(sheet.character) and is_player_character(sheet):
-            lines.append("You are compelled; changing back takes a roll against it.")
+            lines.append("Something compels you. You must win a roll to change back.")
         return ActionResult(success=True, message="\n".join(lines))
 
     @staticmethod

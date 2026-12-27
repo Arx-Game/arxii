@@ -188,7 +188,7 @@ function BeatRowAuthor({ beat }: BeatRowAuthorProps) {
     <li data-testid="beat-row-author">
       <div className="flex items-center justify-between py-1 pl-8 text-xs">
         <span>
-          <span className="font-mono text-muted-foreground">#{beat.id}</span>{' '}
+          <span className="text-muted-foreground">#{beat.id}</span>{' '}
           <span className="inline-block max-w-[200px] truncate align-bottom">
             {beat.internal_description?.slice(0, 60) ?? '(no description)'}
           </span>

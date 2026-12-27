@@ -71,7 +71,7 @@ export function FashionPresentationPanel({ eventId }: FashionPresentationPanelPr
       <ul className="space-y-2" data-testid="fashion-rows">
         {(presentations ?? []).map((p) => {
           const isOwn = mySheetId !== null && p.presenter === mySheetId;
-          const name = p.presenter_name || `Presenter #${p.id}`;
+          const name = p.presenter_name || 'Unknown presenter';
           return (
             <li
               key={p.id}
@@ -129,7 +129,7 @@ export function FashionPresentationPanel({ eventId }: FashionPresentationPanelPr
             onClick={handlePresent}
             disabled={presentMutation.isPending || mySheetId === null || hasPresented}
           >
-            {hasPresented ? 'Already presented' : 'Present my look'}
+            {hasPresented ? 'Already presented' : 'Present this look'}
           </Button>
         </div>
 

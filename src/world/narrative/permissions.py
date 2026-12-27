@@ -50,14 +50,9 @@ class IsStoryLeadGMOrStaff(BasePermission):
         obj: "Story",
     ) -> bool:
         """Check Lead GM (primary_table.gm) or staff."""
-        if not request.user.is_authenticated:
-            return False
-        if request.user.is_staff:
-            return True
+        from world.stories.permissions import user_may_send_story_ooc  # noqa: PLC0415
 
-        from world.stories.permissions import user_leads_story  # noqa: PLC0415
-
-        return user_leads_story(request.user, obj)
+        return user_may_send_story_ooc(request.user, obj)
 
 
 class IsOwnStoryMuteOrStaff(BasePermission):

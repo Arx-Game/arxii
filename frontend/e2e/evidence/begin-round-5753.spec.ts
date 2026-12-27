@@ -210,6 +210,18 @@ for (const [name, size] of [
     await expect(begin).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: testInfo.outputPath(`between-rounds-${name}.png`) });
 
+    // Regression for a Pace select too narrow for its words.
+    const pace = controls.getByTestId('encounter-pace-select');
+    const [needed, shown] = await pace.evaluate((box) => [box.scrollWidth, box.clientWidth]);
+    expect(needed).toBeLessThanOrEqual(shown);
+    const words = await pace
+      .locator('span')
+      .first()
+      .evaluate((span) => {
+        return span.getClientRects().length && span.getBoundingClientRect().height;
+      });
+    expect(words).toBeLessThan(24);
+
     await begin.click();
 
     await expect(begin).toHaveCount(0);

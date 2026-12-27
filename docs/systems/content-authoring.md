@@ -126,6 +126,40 @@ Two doors into the same backlog:
   The list of boxes is under "Rarely used boxes are folded away" in
   `src/web/admin/REFERENCE.md`.
 
+## Marking unwritten rows as PLACEHOLDER
+
+So that players do not take a sample gift or mission for finished work, a superuser can put
+the word in front of its name. On the workbench queue, tick rows, or choose a model and tick
+**Every row**, then press **Mark as PLACEHOLDER**. The page that opens shows how many names
+change, the new names, and the rows left out with the reason. Nothing is written until you
+press the button there, and nothing at all if the rows changed in between. **Take the mark
+off** works the same way. A row whose table has no name column has no box to tick.
+
+The mark goes into the row's own `name` (`PLACEHOLDER <name>`), so every place that reads the
+name from the row shows it. Items already made from an item template take the new name too,
+unless they have a name of their own. The row stays unwritten, and each one gets a line in
+the admin log. When you rename a marked row in the admin, it is credited to you as usual. A
+player who types a marked technique's name types the mark too.
+
+A row keeps its name when:
+
+- its table is not in `MARKABLE_TABLES`. Traits, check types, conditions, capabilities,
+  properties, resonances, modifier targets, codex entries, species, flows and tarot cards are among
+  those left out, because mission rules, room triggers, flow steps, drafts and codex links in other rows
+  hold their names. Add a table only after checking that nothing stores its rows' names;
+- its name is a string in the server's code (`names_in_code`, read from the compiled files
+  of everything but tests), or it is a default row;
+- the code builds the name from parts (`_COMPOSED_NAMES`). A new `name=f"..."` lookup on a
+  markable table has to be added there. A journey marks every table and runs the Big
+  Button's seeds again, and fails when a seed's name is missing;
+- a player or a GM made it (`_OWNED_ROWS`), somebody wrote it, or it has the mark;
+- the new name is too long for the column, or taken.
+
+The view is `authoring_placeholder_marks` (POST, `_authoring/placeholder-marks/`,
+`admin_authoring_placeholder_marks`). The rules are in
+`src/web/admin/authoring/placeholder_marks.py` and the tests in
+`src/integration_tests/test_placeholder_marks_journeys.py`.
+
 ## Editing, crediting, reviewing
 
 The workbench editor sits at the top of the page, above the queue. For a row
@@ -182,7 +216,7 @@ request for the whole batch. Merge that PR in the content repo and the
 loop closes: the corpus now matches the database, so the freeze on those
 rows dissolves naturally - the next load finds no difference.
 
-A few builder-domain models (ItemTemplate, NPCRole, BuildingKind,
+A few builder-domain models (ItemTemplate, BuildingKind,
 DecorationKind) carry credit but are database-only; the editor says so in
 place of the export handoff, and that is expected.
 
@@ -203,11 +237,71 @@ content repo (`design/`, `world_bibles/`) and the Arx I dump (`arx1/`
 sibling directory). Missing roots are silently omitted, so database search
 works with no content repo configured at all.
 
+## How a load works
+
+`load_world_content` (`core_management/content_fixtures.py`) is the one driver behind the
+admin button and `tools/build_content_fixtures.py --load`. It runs in this order:
+
+1. Renames from `fixtures/RENAMES.json` (`{"app_label.model": {"Old": "New"}}`), because a
+   load by natural key never renames a row. Only a single-field `name` key can be renamed.
+2. The content files, with an unresolved natural-key link queued instead of skipped.
+3. The grid bundles (`core_management/grid_import.py`), which create the rooms that content
+   files may name (ADR-0140).
+4. The queued rows again, pass after pass while a pass still resolves something, then once
+   with skipping on, so a real gap is reported.
+
+A link to many rows that cannot be resolved defers or skips the whole entry, so no row is
+written half filled. An entry that names a field the model no longer has is skipped
+whole, with a warning, and the rest still load.
+
+`--strict` (with `--load`) exits 7 when a skipped entry matches no line of
+`fixtures/KNOWN_DRIFT.txt`. The command-line load always prints a health report of the
+skips.
+
+`seed_dev_database()` loads content before any seed cluster and raises `ContentError` when
+`CONTENT_REPO_PATH` is unset or invalid (ADR-0142).
+
+### What the content repo holds
+
+- Flat fixture JSON under `fixtures/`, and build domains listed in `DOMAIN_BUILDERS`.
+- Four prose domains written as one markdown file per entry: `content/codex_entries`,
+  `content/beginnings`, `content/starting_areas`, and `content/traditions`. A codex entry
+  has a `## Lore` section, a `## Mechanics` section, or both. These four are exported as
+  markdown only, and only the fields an author owns, so values tuned in admin are not
+  written back or overwritten.
+- One grid bundle per authored area, `fixtures/grid/<area-slug>.json`. An authored room must
+  sit in an authored area, or the export refuses it
+  (`grid_export.find_unhoused_authored_rooms`). A load never deletes an authored area, room,
+  or exit that the bundles lack; it reports it.
+
+`CONTENT_MODELS` is an allowlist by model. `EXPORT_FILTERS` and `EXPORT_FIELD_EXCLUSIONS`
+(`content_export.py`) also keep per-player rows and some columns out of an export (ADR-0171).
+
+## The dev seed
+
+`seed_dev_database()` (`world/seeds/database.py`) fills a developer install. It is
+idempotent, and the seed clusters create only what is missing. The content load upserts and
+overwrites any row nobody is credited on, so run it on an empty database only. It runs from `arx seed dev`
+and from the superuser **Load sane defaults** button (`web/admin/seed_views.py`).
+
+1. `CONFIG_PREREQUISITES` (`config_prerequisites.py`) creates the rows the code names by
+   string, before the content load, so a content fixture for the same row wins (ADR-0171).
+2. The content repo loads.
+3. Each seeder in `CLUSTER_SEEDERS` (`clusters.py`) runs in order. `checks` is first, and a
+   new cluster is a new entry there. `character_creation` comes after `magic`, whose starter
+   Gift and resonance it needs.
+
+The **Game Setup** hub shows what each cluster holds (`seeded_models_by_cluster`); see
+`src/web/admin/REFERENCE.md`. Sample world content is made only under `SEED_SAMPLE_CONTENT`
+(ADR-0142, ADR-0168).
+
 ## Where the deeper detail lives
 
-- `src/web/admin/CLAUDE.md` - the full admin-surface reference (load
-  conflicts, row export, session branch, workbench, stock-admin
-  complement).
+- `src/web/admin/CLAUDE.md` and `src/web/admin/REFERENCE.md` - the full
+  admin-surface reference (load conflicts, row export, session branch,
+  workbench, stock-admin complement).
+- `src/core_management/CLAUDE.md` - credit, additions withheld from an export,
+  load conflicts, and the session branch.
 - ADR-0191 (export addition gate), ADR-0201 (credited-row load freeze),
   ADR-0142 (content vs config in the dev seed).
 - Issues #3017-#3020 - the approved specs for each part of this program.

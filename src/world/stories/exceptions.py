@@ -50,6 +50,12 @@ class StoryGMOfferError(StoryError):
     HAS_A_TABLE = "Withdraw from the current GM's table before offering this story to another GM."
 
 
+class StoryGMOfferWaitingError(StoryGMOfferError):
+    """Raised for a second offer of a story to a GM who has one waiting."""
+
+    _SAFE_MESSAGE = "An offer of this story to this GM is already waiting."
+
+
 class GroupStoryRequestError(StoryError):
     _SAFE_MESSAGE = "This group story request cannot be processed in its current state."
 

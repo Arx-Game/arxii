@@ -15,6 +15,8 @@ from evennia_extensions.factories import AccountFactory, ObjectDBFactory, RoomPr
 from flows.object_states.base_state import BaseState
 from flows.scene_data_manager import SceneDataManager
 from world.checks.factories import ConsequenceFactory
+from world.checks.scale_config import CheckScaleConfig
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import CapabilityTypeFactory
 from world.forms.factories import FormTraitFactory, FormTraitOptionFactory
 from world.items.constants import BodyRegion, EquipmentLayer
@@ -319,7 +321,7 @@ class TargetMenuAPITests(TestCase):
             "menu_target": {"kind": "items", "target_id": ground.pk}
         }
         exits = self.entries(self.read("exits", self.exit))
-        assert set(exits) == {"look", "traverse_exit"}
+        assert set(exits) == {"look", "traverse_exit", "knock"}
         assert all(
             row["kwargs"] == {"menu_target": {"kind": "exits", "target_id": self.exit.pk}}
             for row in exits.values()
@@ -641,6 +643,9 @@ class TargetMenuAPITests(TestCase):
         assert candidate_ids == [option.pk for option in options]
 
     def authored_fixture(self):
+        # The level term of a card reads this row and creates it if missing, which a menu
+        # read must not be seen to do.
+        CheckScaleConfig.get_singleton()
         capability = CapabilityTypeFactory(innate_level_tenths=0)
         technique = TechniqueFactory(intensity=2)
         TechniqueCapabilityGrantFactory(
@@ -860,7 +865,6 @@ class TargetMenuAPITests(TestCase):
     def test_authored_real_dispatch_effect(self):
         from world.checks.constants import EffectTarget, EffectType
         from world.checks.factories import ConsequenceEffectFactory
-        from world.checks.types import CheckResult
 
         _, template, approach, _, _ = self.authored_fixture()
         success = CheckOutcomeFactory(success_level=1)
@@ -879,16 +883,8 @@ class TargetMenuAPITests(TestCase):
         entry = next(
             row for row in self.read("objects", self.obj)["entries"] if row["group"] == "authored"
         )
-        check = CheckResult(
-            check_type=approach.check_type,
-            outcome=success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        check = make_check_result(
+            success.success_level, outcome=success, check_type=approach.check_type
         )
         with patch("world.mechanics.challenge_resolution.perform_check", return_value=check):
             response = self.dispatch(entry)

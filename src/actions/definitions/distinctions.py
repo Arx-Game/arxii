@@ -362,7 +362,6 @@ class SubmitSheetUpdateRequestAction(Action):
     ``request_type=<"distinction_add"|"distinction_remove">``,
     ``distinction_slug=<str>`` (for add) or
     ``character_distinction_id=<int>`` (for remove),
-    optional ``rank=<int>`` (for add),
     ``justification=<str>``.
     """
 
@@ -400,10 +399,7 @@ class SubmitSheetUpdateRequestAction(Action):
         if not request_type_str or not justification:
             return ActionResult(
                 success=False,
-                message=(
-                    "Usage: submit_sheet_update "
-                    "request_type=<distinction_add|distinction_remove>,justification=<text>"
-                ),
+                message="Choose to add or remove a distinction. Give your reason.",
             )
 
         type_map = {
@@ -414,7 +410,7 @@ class SubmitSheetUpdateRequestAction(Action):
         if request_type is None:
             return ActionResult(
                 success=False,
-                message="request_type must be 'distinction_add' or 'distinction_remove'.",
+                message="You can ask to add a distinction or to remove one.",
             )
 
         account = actor.account
@@ -488,14 +484,14 @@ class SubmitSheetUpdateRequestAction(Action):
 
         distinction_slug = (kwargs.get("distinction_slug") or "").strip()
         if not distinction_slug:
-            return ActionResult(success=False, message="distinction_slug required for add.")
+            return ActionResult(success=False, message="Name the distinction to add.")
         distinction = _distinction_cls.objects.filter(
             slug__iexact=distinction_slug, is_active=True
         ).first()
         if distinction is None:
             return ActionResult(
                 success=False,
-                message=f"No active distinction found with slug '{distinction_slug}'.",
+                message=f"No distinction '{distinction_slug}' was found.",
             )
         try:
             return _create_req(
@@ -527,7 +523,8 @@ class SubmitSheetUpdateRequestAction(Action):
 
         Args:
             sheet: The submitting character's ``CharacterSheet``.
-            kwargs: The raw action kwargs (read for ``character_distinction_id``).
+            kwargs: The raw action kwargs: ``character_distinction_id`` (web), or
+                ``distinction_slug`` (telnet), naming a distinction the character has.
             justification: The player-provided justification text.
             account: The submitting player's ``AccountDB``.
             _character_distinction_cls: ``CharacterDistinction`` model class.
@@ -542,23 +539,25 @@ class SubmitSheetUpdateRequestAction(Action):
         from world.distinctions.types import SheetUpdateRequestType  # noqa: PLC0415
 
         cd_id = kwargs.get("character_distinction_id")
-        if cd_id is None:
+        slug = (kwargs.get("distinction_slug") or "").strip()
+        held = _character_distinction_cls.objects.filter(character=sheet)
+        if cd_id is not None:
+            try:
+                cd_id_int = int(cd_id)
+            except (TypeError, ValueError):
+                return ActionResult(success=False, message="Pick the distinction to remove.")
+            char_distinction = held.filter(pk=cd_id_int).first()
+            missing = "That distinction was not found on your character."
+        elif slug:
+            char_distinction = held.filter(distinction__slug__iexact=slug).first()
+            missing = f"You have no distinction '{slug}'. You can ask to remove one that you have."
+        else:
             return ActionResult(
                 success=False,
-                message="character_distinction_id required for remove.",
+                message="Pick the distinction to remove.",
             )
-        try:
-            cd_id_int = int(cd_id)
-        except (TypeError, ValueError):
-            return ActionResult(success=False, message="character_distinction_id must be a number.")
-        char_distinction = _character_distinction_cls.objects.filter(
-            pk=cd_id_int, character=sheet
-        ).first()
         if char_distinction is None:
-            return ActionResult(
-                success=False,
-                message=f"CharacterDistinction #{cd_id_int} not found for your character.",
-            )
+            return ActionResult(success=False, message=missing)
         try:
             return _create_req(
                 sheet,

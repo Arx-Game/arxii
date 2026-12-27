@@ -35,7 +35,7 @@ Character-specific UI components:
   Story Builder, Tables, Lead GM Queue, plus a Staff section holding Story Workload)
   shows for `is_gm || is_staff`; its trigger carries one count, `total` from
   `useGMAttention` (`gm/queries.ts`, `GET /api/gm/attention/`), the same payload the
-  Dashboard's "Waiting on you" strip reads, so badge and strip never disagree
+  Dashboard's "Needs attention" strip reads, so badge and strip never disagree
   (ADR-4188). World is the lore shelf (Codex, Tidings, Journals, Realms); Crossover is
   reached from the Dashboard strip. Story also holds Channels (`/channels`, auth only,
   #3299). The phone sheet mirrors the groups and shows the count in the group label.

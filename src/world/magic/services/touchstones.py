@@ -20,6 +20,20 @@ if TYPE_CHECKING:
     from world.magic.models import Ritual
 
 
+def attunable_items(character_sheet: CharacterSheet) -> list[ItemInstance]:
+    """The items ``attune_touchstone`` would bind to this character now (#5765)."""
+    from world.items.models import ItemInstance  # noqa: PLC0415
+    from world.magic.models import CharacterResonance  # noqa: PLC0415
+
+    claimed = CharacterResonance.objects.filter(character_sheet=character_sheet)
+    rows = ItemInstance.objects.in_play().filter(
+        holder_character_sheet=character_sheet,
+        attuned_to_character_sheet__isnull=True,
+        template__tied_resonance__in=claimed.values("resonance_id"),
+    )
+    return list(rows.select_related("template").order_by("pk"))
+
+
 def attune_touchstone(
     *,
     character_sheet: CharacterSheet,

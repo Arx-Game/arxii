@@ -43,6 +43,20 @@ def _unlink_one_to_one_targets(row: Model, kept_relations: dict[str, object]) ->
             reverse.delete_cached_value(target)
 
 
+def copy_column_onto_held_rows(model: type[SharedMemoryModel], field: str) -> None:
+    """Give every row of ``model`` this process holds the value the table now has.
+
+    For a write made as one ``UPDATE`` with an ``F()`` expression, which changes the table
+    and never the identity-mapped rows. Without this a reader sees the old value, and the
+    next save writes it back over the new one (#5557, #5828).
+    """
+    held = {row.pk: row for row in model.get_all_cached_instances()}
+    if not held:
+        return
+    for pk, value in model.objects.filter(pk__in=held).values_list("pk", field):
+        setattr(held[pk], field, value)
+
+
 class CacheGuard:
     """Puts identity-mapped rows back as they were when a POST does not commit.
 

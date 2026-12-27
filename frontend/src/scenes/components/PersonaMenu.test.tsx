@@ -72,6 +72,7 @@ import { useCreateMute, useCreateBlock } from '@/social/queries';
 import { createActionRequest, fetchPeopleHere } from '../actionQueries';
 import { toast } from 'sonner';
 import { PersonaCardContext } from '@/game/persona-menu/PersonaCardContext';
+import { makePlayerAction, makeActionRef } from '@/test/utils/playerActionFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -115,25 +116,11 @@ const ITEM_LABELS: Record<string, string> = {
 
 /** A single scene_action fixture (server PlayerAction shape) shared by the
  * delivery-submenu / Attach-to-Pose / unmet-prerequisite tests below. */
-const BASE_INTIMIDATE_ACTION = {
+const BASE_INTIMIDATE_ACTION = makePlayerAction({
   backend: 'template',
   display_name: 'Intimidate',
-  description: '',
-  difficulty: null,
-  prerequisite_met: true,
-  prerequisite_reasons: [],
-  check_type: { id: 1, name: 'Standard' },
   action_template: { id: 1, name: 'Intimidate', default_delivery: 'pose' },
-  ref: {
-    backend: 'template',
-    challenge_instance_id: null,
-    approach_id: null,
-    technique_id: null,
-    registry_key: null,
-  },
-  target_spec: null,
-  enhancements: [],
-};
+});
 
 function item(key: string, overrides: Partial<PersonaMenuItemData> = {}): PersonaMenuItemData {
   return {
@@ -770,7 +757,7 @@ describe('PersonaMenu', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
-  it('self menu shows the notice, the "how others see you" Look hint, and no action groups', async () => {
+  it('self menu shows the notice, and no action groups', async () => {
     mockMenu({
       is_self: true,
       notice: 'This is your own face.',
@@ -781,21 +768,19 @@ describe('PersonaMenu', () => {
     fireEvent.contextMenu(screen.getByText('Cassia Vell'));
     const menu = await screen.findByRole('menu');
     expect(within(menu).getByText('This is your own face.')).toBeInTheDocument();
-    expect(within(menu).getByText('how others see you')).toBeInTheDocument();
     // Demo Screen 1b: the popup menu's own header reads "<name> (you)".
     expect(within(menu).getByText('Cassia Vell (you)')).toBeInTheDocument();
     const labels = within(menu)
       .getAllByRole('menuitem')
       .map((el) => el.textContent);
-    expect(labels).toEqual(['Lookhow others see you', 'Glance', 'View sheet']);
+    expect(labels).toEqual(['Look', 'Glance', 'View sheet']);
   });
 
-  it('does not show the "how others see you" hint or the "(you)" header suffix on a non-self menu', async () => {
+  it('does not show the "(you)" header suffix on a non-self menu', async () => {
     mockMenu({ is_self: false, items: [item('look')] });
     renderMenu();
     fireEvent.contextMenu(screen.getByText('Cassia Vell'));
     const menu = await screen.findByRole('menu');
-    expect(within(menu).queryByText('how others see you')).not.toBeInTheDocument();
     expect(within(menu).queryByText('Cassia Vell (you)')).not.toBeInTheDocument();
     expect(within(menu).getByText('Cassia Vell')).toBeInTheDocument();
   });
@@ -814,25 +799,11 @@ describe('PersonaMenu', () => {
       scene_id: 7,
       items: [item('look')],
       scene_actions: [
-        {
+        makePlayerAction({
           backend: 'template',
           display_name: 'Intimidate',
-          description: '',
-          difficulty: null,
-          prerequisite_met: true,
-          prerequisite_reasons: [],
-          check_type: { id: 1, name: 'Standard' },
           action_template: { id: 1, name: 'Intimidate', default_delivery: 'pose' },
-          ref: {
-            backend: 'template',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: null,
-          },
-          target_spec: null,
-          enhancements: [],
-        },
+        }),
       ] as unknown as PersonaMenuData['scene_actions'],
     });
     renderMenu({ personaId: 10 });
@@ -907,24 +878,17 @@ describe('PersonaMenu', () => {
   });
 
   function menuAction(display_name: string, backend: string, registry_key: string | null) {
-    return {
+    return makePlayerAction({
       backend,
       display_name,
-      description: '',
-      prerequisite_met: true,
-      prerequisite_reasons: [],
-      check_type: { id: 1, name: 'Standard' },
       action_template: { id: 1, name: display_name, default_delivery: 'pose' },
-      ref: {
+      ref: makeActionRef({
         backend,
-        challenge_instance_id: null,
-        approach_id: null,
         technique_id: backend === 'combat' ? 12 : null,
         registry_key,
-      },
+      }),
       target_spec: { kind: 'persona', cardinality: 'single' },
-      enhancements: [],
-    };
+    });
   }
 
   // Regression for #5777.
@@ -977,25 +941,11 @@ describe('PersonaMenu', () => {
       scene_id: 7,
       items: [item('look')],
       scene_actions: [
-        {
+        makePlayerAction({
           backend: 'template',
           display_name: 'Intimidate',
-          description: '',
-          difficulty: null,
-          prerequisite_met: true,
-          prerequisite_reasons: [],
-          check_type: { id: 1, name: 'Standard' },
           action_template: { id: 1, name: 'Intimidate', default_delivery: 'pose' },
-          ref: {
-            backend: 'template',
-            challenge_instance_id: null,
-            approach_id: null,
-            technique_id: null,
-            registry_key: null,
-          },
-          target_spec: null,
-          enhancements: [],
-        },
+        }),
       ] as unknown as PersonaMenuData['scene_actions'],
     });
     renderMenu({ personaId: 10, onAttachAction });
@@ -1049,9 +999,9 @@ describe('PersonaMenu', () => {
     });
   });
 
-  it('fires "At your table" with table_talk delivery (#903)', async () => {
+  it('fires "At the table" with table_talk delivery (#903)', async () => {
     const { user } = await openIntimidateSubmenu();
-    await user.click(screen.getByText('At your table'));
+    await user.click(screen.getByText('At the table'));
 
     await waitFor(() => {
       expect(createActionRequest).toHaveBeenCalledWith(

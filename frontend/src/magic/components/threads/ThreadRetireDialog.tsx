@@ -41,8 +41,7 @@ export function ThreadRetireDialog({ thread, open, onOpenChange }: ThreadRetireD
         <DialogHeader>
           <DialogTitle>Retire Thread?</DialogTitle>
           <DialogDescription data-testid="thread-retire-description">
-            Retired threads stop pulling and never grant passive effects. They remain in your
-            history. This cannot be undone.
+            A retired thread stops pulling and grants no passive effects. This cannot be undone.
           </DialogDescription>
         </DialogHeader>
 

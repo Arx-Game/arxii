@@ -6,7 +6,7 @@
  *   ┌──────────────────────────────────────────────────────────────────┐
  *   │  Wardrobe                                       [+ Save look]    │
  *   │                                                                   │
- *   │  My Outfits                                                       │
+ *   │  Outfits                                                          │
  *   │  ─────────                                                        │
  *   │  [grid of OutfitCard]                                             │
  *   │                                                                   │
@@ -355,7 +355,7 @@ export function WardrobePage() {
       </header>
 
       <section aria-labelledby="outfits-heading" className="space-y-4">
-        <SectionHeader id="outfits-heading">My Outfits</SectionHeader>
+        <SectionHeader id="outfits-heading">Outfits</SectionHeader>
         {outfits.length === 0 ? (
           <EmptyOutfitsState
             onSaveLook={() => setSaveOpen(true)}
@@ -537,18 +537,13 @@ function EmptyOutfitsState({ onSaveLook, hasWardrobe }: EmptyOutfitsStateProps) 
       <p className="mb-1 text-muted-foreground">No saved outfits yet.</p>
       {hasWardrobe ? (
         <>
-          <p className="mb-4 text-sm text-muted-foreground">
-            Save your current look as your first outfit.
-          </p>
           <Button onClick={onSaveLook} variant="outline" size="sm">
             <Plus className="mr-2 h-4 w-4" />
             Save look
           </Button>
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">
-          You&apos;ll need a wardrobe item before you can save outfits.
-        </p>
+        <p className="text-sm text-muted-foreground">Saving outfits needs a wardrobe.</p>
       )}
     </div>
   );
@@ -567,7 +562,7 @@ function NoActiveCharacterState() {
   return (
     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed px-6 py-16 text-center">
       <Shirt className="mb-4 h-12 w-12 text-muted-foreground/50" aria-hidden="true" />
-      <p className="mb-1 text-muted-foreground">Pick a character to manage their wardrobe.</p>
+      <p className="mb-1 text-muted-foreground">No character selected.</p>
     </div>
   );
 }

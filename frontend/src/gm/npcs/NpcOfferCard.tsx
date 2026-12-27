@@ -18,7 +18,7 @@ export function NpcOfferCard({ loan, characterId }: NpcOfferCardProps) {
   return (
     <Card data-testid="npc-offer-card">
       <CardHeader className="pb-2">
-        <CardTitle className="font-display text-base">
+        <CardTitle className="font-serif text-base">
           {loan.name}, offered by {loan.offered_by_name}
         </CardTitle>
         {loan.scene_title && <p className="text-xs text-muted-foreground">{loan.scene_title}</p>}

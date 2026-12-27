@@ -17,7 +17,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from web.admin.tests.test_distinction_builder import (
+from web.admin.tests.support import (
     emitted_classes,
     reachable_css,
     stylesheet_hrefs,

@@ -53,7 +53,7 @@ describe('LoginPage', () => {
       expect(
         await screen.findByRole('button', { name: 'Resend Verification Email' })
       ).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('Enter your email address')).toHaveValue(email);
+      expect(screen.getByPlaceholderText('Email address')).toHaveValue(email);
     }
   );
 

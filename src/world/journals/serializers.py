@@ -3,12 +3,14 @@
 from django.core.exceptions import ObjectDoesNotExist
 from rest_framework import serializers
 
+from world.character_sheets.models import CharacterSheet
 from world.character_sheets.types import PosthumousJournalDisposition, RetortConsent
 from world.game_clock.serializers import IcDateDisplayField
 from world.journals.constants import PosthumousOverride, ResponseType
 from world.journals.models import JournalEntry, JournalTag
-from world.journals.services import can_retort
+from world.journals.services import can_retort, player_for_sheet
 from world.magic.serializers_reflection import ReachFieldsMixin, ReflectionFieldsMixin
+from world.scenes.mute_services import account_muted
 from world.scenes.persona_display import identity_revealed_to_viewer
 
 # Serializer field names, extracted to satisfy the string-literal lint
@@ -151,6 +153,26 @@ class JournalEntryListSerializer(_ViewerFieldsMixin, serializers.ModelSerializer
         return obj.revealed_at is not None
 
 
+def responses_the_author_reads(
+    sheet: CharacterSheet, responses: list[JournalEntry]
+) -> list[JournalEntry]:
+    """An entry's responses as its author reads them: without the players they muted.
+
+    A muted response is still written and every other reader sees it (write-then-filter).
+    """
+    author_player = player_for_sheet(sheet)
+    if author_player is None or not responses:
+        return responses
+    return [
+        response
+        for response in responses
+        if not (
+            (responder := player_for_sheet(response.author)) is not None
+            and account_muted(viewer_player=author_player, target_player=responder)
+        )
+    ]
+
+
 class JournalEntryDetailSerializer(_ViewerFieldsMixin, serializers.ModelSerializer):
     """Full serializer for reading a single journal entry."""
 
@@ -200,8 +222,16 @@ class JournalEntryDetailSerializer(_ViewerFieldsMixin, serializers.ModelSerializ
         return JournalTagSerializer(obj.cached_tags, many=True).data
 
     def get_responses(self, obj: JournalEntry) -> list[dict]:
-        """Return lightweight list of responses."""
-        responses = sorted(obj.cached_responses, key=lambda r: r.created_at, reverse=True)
+        """The responses, less those of players the entry's own author has muted (#2996).
+
+        Every answer that carries the entry is cut here: opening it, and editing it. The kept
+        list on the entry is every reader's (#5796), so it is never cut in place.
+        """
+        shown = obj.cached_responses
+        sheet = self.context.get("viewer_sheet")
+        if sheet is not None and obj.author_id == sheet.pk:
+            shown = responses_the_author_reads(sheet, shown)
+        responses = sorted(shown, key=lambda r: r.created_at, reverse=True)
         return JournalEntryListSerializer(responses, many=True, context=self.context).data
 
     def get_is_posthumous(self, obj: JournalEntry) -> bool:
@@ -216,7 +246,7 @@ class JournalEntryCreateSerializer(ReflectionFieldsMixin, ReachFieldsMixin):
     body = serializers.CharField()
     is_public = serializers.BooleanField(default=False)
     tags = serializers.ListField(
-        child=serializers.CharField(max_length=100),
+        child=serializers.CharField(max_length=100, allow_blank=True),
         required=False,
         default=list,
     )
@@ -269,7 +299,7 @@ class JournalEntryEditSerializer(serializers.Serializer):
             or _ABOUT_PERSONA_FIELD in attrs
         )
         if not has_content and not has_override:
-            msg = "At least one of title, body, posthumous_override, or about is required."
+            msg = "Change at least one part of the entry."
             raise serializers.ValidationError(msg)
         return attrs
 
@@ -289,6 +319,6 @@ class JournalSettingsSerializer(serializers.Serializer):
 
     def validate(self, attrs: dict) -> dict:
         if _DISPOSITION_FIELD not in attrs and _RETORT_CONSENT_FIELD not in attrs:
-            msg = "At least one of disposition or retort_consent is required."
+            msg = "Change at least one setting."
             raise serializers.ValidationError(msg)
         return attrs

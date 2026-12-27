@@ -9,7 +9,7 @@ to the character, the style or the opponent never rewrites the record.
 
 The breakdown follows demo screen 5, "Defending in plate": a heading naming the attacker,
 the defense skill and its rating, the style skill (or the style struck through with the
-reason it lapsed), "Armor, N of 10" with "the style's armor share" when the defender has a
+reason it lapsed), "Armor, N% effective" with "the style's armor share" when the defender has a
 style, then the result. A barrier's re-roll of the same check is not recorded: one roll,
 one row.
 
@@ -190,9 +190,8 @@ def defense_roll_breakdowns(outcomes: Sequence[ConsequenceOutcome]) -> dict[int,
         if style_line is not None:
             lines.append(style_line)
         if o.armor_share_tenths is not None:
-            lines.append(
-                RollLine(f"Armor, {o.armor_share_tenths} of 10", "", "the style's armor share")
-            )
+            label = f"Armor, {o.armor_share_tenths * 10}% effective"
+            lines.append(RollLine(label, "", "the style's armor share"))
         breakdowns[o.pk] = RollBreakdown(
             heading=f"Defense against {o.against_label}" if o.against_label else "Defense roll",
             lines=lines,

@@ -51,13 +51,10 @@ ACTIVE_GAME = NamedRow(TavernGame, _active_games)
 
 def _place_of(actor: ObjectDB) -> Place | None:
     """The place the actor's active persona sits at, or None."""
-    from world.scenes.place_models import PlacePresence  # noqa: PLC0415
+    from world.scenes.place_services import current_place_for  # noqa: PLC0415
 
     persona = _active_persona(actor)
-    if persona is None:
-        return None
-    presence = PlacePresence.objects.filter(persona=persona).select_related("place").first()
-    return None if presence is None else presence.place
+    return None if persona is None else current_place_for(persona)
 
 
 def _open_session_at(place: Place) -> GameSession | None:

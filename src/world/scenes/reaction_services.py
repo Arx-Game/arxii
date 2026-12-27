@@ -132,7 +132,7 @@ def react_to_window(
     domain rules (raise ValidationError → the reaction rolls back).
     """
     if not window.is_open or not window.scene.is_active:
-        msg = "This moment has passed — the scene has moved on."
+        msg = "This moment has passed. The scene has moved on."
         raise ValidationError(msg)
 
     interaction = window.interaction

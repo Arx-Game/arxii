@@ -58,6 +58,7 @@ vi.mock('../queries', () => ({
   useContributeToBeat: vi.fn(),
   // Required by BeatRow → MarkBeatDialog for gm_marked beats (Wave 6)
   useMarkBeat: vi.fn(),
+  useSendStoryOOC: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
   // Wave 5: ChangeMyGMDialog hooks
   useDetachStoryFromTable: vi.fn(),
   useOfferStoryToGM: vi.fn(),
@@ -74,6 +75,7 @@ vi.mock('../queries', () => ({
 }));
 
 import * as queries from '../queries';
+import { makeBeat } from '@/test/utils/storyFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -95,6 +97,7 @@ const mockStory = {
   completed_at: null,
   primary_table: null,
   progress: null,
+  can_send_ooc: false,
 };
 
 const mockActiveEntry = {
@@ -124,30 +127,11 @@ const mockEpisode = {
   updated_at: '2026-04-19T00:00:00Z',
 };
 
-const mockBeat = {
+const mockBeat = makeBeat({
   id: 100,
-  episode: 10,
-  predicate_type: 'gm_marked',
-  outcome: 'unsatisfied',
-  visibility: 'hinted',
   internal_description: 'GM internal view',
   player_hint: 'Find the lost sword',
-  player_resolution_text: null,
-  order: 1,
-  required_level: null,
-  required_achievement: null,
-  required_condition_template: null,
-  required_codex_entry: null,
-  referenced_story: null,
-  referenced_milestone_type: null,
-  referenced_chapter: null,
-  referenced_episode: null,
-  required_points: null,
-  agm_eligible: false,
-  deadline: null,
-  created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-04-19T00:00:00Z',
-};
+});
 
 function setupMocks(
   opts: {
@@ -468,4 +452,23 @@ describe('BeatRow outcome states', () => {
       expect(screen.getByText(label)).toBeInTheDocument();
     });
   }
+
+  it.each([
+    [false, 0],
+    [true, 1],
+  ])('offers "Send OOC notice" as the server says: %s (#5837)', (canSend, buttons) => {
+    setupMocks();
+    vi.mocked(queries.useStory).mockReturnValue({
+      data: { ...mockStory, primary_table: 4, can_send_ooc: canSend },
+      isLoading: false,
+    } as unknown as ReturnType<typeof queries.useStory>);
+    renderWithProviders(
+      <Routes>
+        <Route path="/stories/:id" element={<StoryDetailPage />} />
+      </Routes>,
+      { initialEntries: ['/stories/1'] }
+    );
+
+    expect(screen.queryAllByRole('button', { name: 'Send OOC notice' })).toHaveLength(buttons);
+  });
 });

@@ -22,7 +22,7 @@ from __future__ import annotations
 from itertools import count
 
 from django.test import tag
-from hypothesis import given, settings, strategies as st
+from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.consent.constants import ConsentMode, ConsentOutcome
@@ -133,6 +133,16 @@ class ConsentDecisionProperties(HypothesisTestCase):
         friend=st.booleans(),
         has_preference=st.booleans(),
     )
+    # Under RIVALS a whitelisted actor passes and a mere friend does not.
+    @example("everyone", "everyone", "leaf", "rivals", True, False, True)
+    @example("everyone", "everyone", "leaf", "rivals", False, True, True)
+    # With no rule, the group's own default decides, with or without a preference row.
+    @example("allowlist", "everyone", "none", "everyone", False, False, True)
+    @example("everyone", "allowlist", "none", "everyone", False, False, True)
+    @example("everyone", "allowlist", "none", "everyone", False, False, False)
+    # A rule beats the group's default, and a rule on the group above reaches down.
+    @example("everyone", "allowlist", "leaf", "everyone", False, False, True)
+    @example("friends_whitelist", "everyone", "root", "rivals", False, False, True)
     @settings(max_examples=60, deadline=None)
     def test_the_nearest_rule_else_the_groups_own_default_decides(  # noqa: PLR0913
         self,
@@ -183,6 +193,8 @@ class ConsentDecisionProperties(HypothesisTestCase):
         whitelisted=st.booleans(),
         friend=st.booleans(),
     )
+    @example("friends_whitelist", "everyone", "allowlist", "everyone", False, False)
+    @example("friends_whitelist", "everyone", "everyone", "allowlist", False, False)
     @settings(max_examples=60, deadline=None)
     def test_a_rule_on_the_group_beats_a_rule_on_the_group_above_it(  # noqa: PLR0913
         self,

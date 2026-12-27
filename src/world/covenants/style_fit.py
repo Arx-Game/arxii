@@ -4,10 +4,9 @@ A ``CombatStyle`` adds its own skill to the Strike, to a technique's hit roll an
 defense roll, but only while the character fights the way it teaches. The bonus lapses:
 
 - on an attack roll (a Strike or a technique), when the weapon used is not one of the
-  style's weapon kinds, or a held vow is not on the style's list. A technique cast with no
-  weapon in hand has no weapon to test; only the vow test applies;
-- on a defense roll, when any worn armor piece's kind is not one of the style's armor
-  kinds, or a held vow is not on the list.
+  style's weapon kinds. A technique cast with no weapon in hand has no weapon to test;
+- on either roll, when any worn armor piece's kind is not one of the style's armor kinds
+  (owner ruling, 2026-12-27), or a held vow is not on the list.
 
 Bare hands are the Unarmed weapon kind. A "held vow" is every engaged PRIMARY covenant
 role (``currently_engaged_primary_roles``); a sub-role counts as listed when it or its
@@ -194,9 +193,19 @@ def style_gear_reach(character: Character) -> StyleGearReach:
     if style is None:
         return StyleGearReach()
     return StyleGearReach(
-        kinds=frozenset(style.gear.values_list("gear_archetype", flat=True)),
+        kinds=_gear_kinds(style),
         vow_ids=frozenset(style_vow_ids(style)),
     )
+
+
+def _gear_kinds(style: CombatStyle) -> frozenset[str]:
+    return frozenset(style.gear.values_list("gear_archetype", flat=True))
+
+
+def style_covers_armor(style: CombatStyle | None, kinds: Sequence[str]) -> bool:
+    """Whether ``style`` lists every armor kind in ``kinds``. Other gear fits every style."""
+    armor = ARMOR_ARCHETYPES.intersection(kinds)
+    return style is None or not armor or _gear_kinds(style).issuperset(armor)
 
 
 def _gear_note(archetype: str) -> str:
@@ -206,24 +215,22 @@ def _gear_note(archetype: str) -> str:
     return f"{words} not this style's"
 
 
-def _fit(
-    character: Character,
-    gear_test: frozenset[str],
-    kinds_used: list[str],
-    lapse_kind: StyleLapse,
-) -> StyleFit:
-    """The style fit when ``kinds_used`` must all be in the style's ``gear_test`` kinds."""
+def style_fit_for_attack(character: Character, weapon_archetype: str | None) -> StyleFit:
+    """The style fit for an attack made with ``weapon_archetype`` in the armor worn now.
+
+    A Strike always names its kind (bare hands are ``UNARMED``). ``None`` is a technique
+    cast with no weapon in hand: there is no weapon to test, only the armor and the vow.
+    """
     style = _style_of(character)
     if style is None or style.skill is None or not style.skill.is_active:
         return StyleFit(style=style)
-    listed = (
-        {kind for kind in style.gear.values_list("gear_archetype", flat=True) if kind in gear_test}
-        if kinds_used
-        else set()
-    )
-    for kind in kinds_used:
+    used = [(StyleLapse.ARMOR, kind) for kind in worn_armor_kinds(character)]
+    if weapon_archetype is not None:
+        used.insert(0, (StyleLapse.WEAPON, weapon_archetype))
+    listed = _gear_kinds(style) if used else frozenset()
+    for lapse, kind in used:
         if kind not in listed:
-            return StyleFit(style=style, lapse=lapse_kind, lapse_note=_gear_note(kind))
+            return StyleFit(style=style, lapse=lapse, lapse_note=_gear_note(kind))
     vow = _unlisted_vow(style, character)
     if vow is not None:
         return StyleFit(
@@ -232,20 +239,11 @@ def _fit(
     return StyleFit(style=style)
 
 
-def style_fit_for_attack(character: Character, weapon_archetype: str | None) -> StyleFit:
-    """The style fit for an attack made with ``weapon_archetype``.
-
-    A Strike always names its kind (bare hands are ``UNARMED``). ``None`` is a technique
-    cast with no weapon in hand: there is no weapon to test, so only the vow test applies
-    and a caster keeps the style skill on every spell.
-    """
-    kinds = [weapon_archetype] if weapon_archetype is not None else []
-    return _fit(character, WEAPON_ARCHETYPES, kinds, StyleLapse.WEAPON)
-
-
 def worn_armor_kinds(character: Character) -> list[str]:
     """The gear kind of each armor piece ``character`` wears, in equipped order, once each."""
     kinds: list[str] = []
+    if not hasattr(character, "equipped_items"):
+        return kinds
     for equipped in character.equipped_items:
         kind = equipped.item_instance.template.gear_archetype
         if kind in ARMOR_ARCHETYPES and kind not in kinds:
@@ -255,6 +253,4 @@ def worn_armor_kinds(character: Character) -> list[str]:
 
 def style_fit_for_defense(character: Character) -> StyleFit:
     """The style fit for a defense roll in what ``character`` wears now."""
-    if not hasattr(character, "equipped_items"):
-        return _fit(character, ARMOR_ARCHETYPES, [], StyleLapse.ARMOR)
-    return _fit(character, ARMOR_ARCHETYPES, worn_armor_kinds(character), StyleLapse.ARMOR)
+    return style_fit_for_attack(character, None)

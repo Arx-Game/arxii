@@ -26,15 +26,16 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
     from world.roster.models import RosterTenure
 
-NOT_ROSTERED = "Only a rostered character can change visibility."
+NOT_ROSTERED = "Only a character on the roster can change visibility."
 NOW_AFK = "You are now marked |yaway|n. Type afk again when you're back."
 NO_LONGER_AFK = "You are no longer marked away."
 NOW_HIDDEN = (
-    "You are now |yhidden|n, appearing offline. You're off where/who and "
-    "unpageable except to your allowlist; OOC messages, missions, and channels "
-    "still work, and people in your room still see you. Type online to come back."
+    "You are now |yhidden|n and appear offline. 'where' and 'who' do not list you, and "
+    "only people on your allowlist can page you. OOC messages, missions, and "
+    "channels still work, and people in your room still see you. Type online to "
+    "come back."
 )
-NO_LONGER_HIDDEN = "You are no longer hidden; you appear online again."
+NO_LONGER_HIDDEN = "You are no longer hidden. You appear online again."
 
 
 def _current_tenure(actor: ObjectDB) -> RosterTenure | None:  # noqa: OBJECTDB_PARAM - the acting character

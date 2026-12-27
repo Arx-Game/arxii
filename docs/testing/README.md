@@ -6,8 +6,8 @@ The suite protects three things, in this order (#3657, ADR-3657):
    test that drives it on the seam they reach it by and asserts what the game
    told them. `src/integration_tests/harness.py` (`JourneyCase`) is the one
    harness: `telnet()` types a line through the real command handler, `web()`
-   runs a registry action through `dispatch_player_action`, `api()` is a
-   signed-in REST client, `watch()` / `assertTold()` read what each character
+   runs a registry action through `dispatch_player_action`, `api_as()` is a
+   REST client acting as a character, `watch()` / `assertTold()` read what each character
    was told, and `connect_session()` / `session_frames()` give an account a
    browser (`websocket`) or MUD (`telnet`) session and read what was pushed to
    it in the form the Server puts on the wire (channel frames and lines go to
@@ -30,6 +30,13 @@ spec, the docstring or a ruling, and then the unit test goes (#5471, ADR-5471).
 A stale unit test that a journey or property already covers is deleted, not
 repaired.
 
+## Rows every test database already has
+
+Every test database is created with the level, modifier, damage and anima rows, the opponent
+tier templates, the effort modifiers and the location stat limits already in it
+(`seed_test_database()` in `src/core/testing.py`), so a test changes the existing row instead
+of creating a second one, and deletes rows only when it is about a missing one.
+
 ## The files here
 
 | File | What it is | Who edits it |
@@ -37,6 +44,7 @@ repaired.
 | `journeys.md` | The curated list of stories the suite protects: seam, covering test, gaps | people, in tandem with the change (CLAUDE.md "Docs Are Directives") |
 | `journey-inventory.md` | Every surface the registries know (actions, commands, API routes, frontend routes) and the tests naming it | nobody: `uv run python tools/journey_inventory.py > docs/testing/journey-inventory.md` |
 | `ledger/<app>.csv` | The confirmed ledger for an app, written in its removal tranche: the tool's columns plus `confirmed` (the grade a person settled on) and `note` (why, and which journey covers a removal). These files record the hand grades made before ADR-4248; a removal is now shown by naming the journey or property test that replaces it (ADR-5471). A package ruled on over several tranches (`commands.csv`, `actions.csv`) carries every module; a row with an empty `confirmed` is still the tool's proposal, not a ruling | the tranche's PR |
+| `ledger/removed-tests-<group>.csv` | The removed tests of one cleanup pull request (#5697, #5676) whose list is too long for a pull request body: each old test, the assertion that replaces it and the value both expect. Line numbers are those of the day it was written | that pull request |
 
 ## Where the browser specs run
 
@@ -251,6 +259,17 @@ them, and a test starts from that builder and changes only what it is about.
   `self.new_fight(round_number=3)` and names only what differs from the class's fight.
   Call `make_fight` directly only when no fight is shared by the class's tests, or when
   the fight seats a character the test made first.
+- **A fixed check result: `make_check_result`** in `world/checks/test_helpers.py` (#5681).
+  A test that patches or injects a roll gets its result here. `make_check_result(2)` is a
+  real `CheckResult` that landed at success level 2. A test names only what it varies:
+  `check_type=`, `total_points=`, `effective_roll=`, `rank_difference=`, or `outcome=` for a saved `CheckOutcome`
+  the test compares with, as in `make_check_result(crit.success_level, outcome=crit)`. The
+  level and the outcome's level have to match, or it raises. A roll whose chart gave no
+  outcome is `make_check_result(0).with_outcome(None)`. Never write a `MagicMock` or
+  a `SimpleNamespace` with a `success_level`, and never write `CheckResult(...)` in a test: a
+  mock lets a test pass on a field the real result does not have, and each copy needs an
+  edit when `CheckResult` gains a field. To compute the real points and chart and fix only
+  the outcome, use `force_check_outcome` from the same file.
 - **Do not copy the builder into a test file.** A private `_make_encounter` or
   `_make_vitals` helper is the sign: 41 combat test files each had one before #5584. When
   the builder cannot make what a test needs, add a keyword to the builder so the next test
@@ -264,6 +283,26 @@ them, and a test starts from that builder and changes only what it is about.
   somewhere else, and it breaks when that rule is tuned.
 - **A new area gets its builder when its second test file needs the same rows.** Put it
   in the package's `test_helpers.py` and name it here.
+- **A web request made as a character: `self.api_as(character)`**, from `ApiClientMixin` in
+  `web/api/test_helpers.py` (#5683). It returns a REST client signed in as the account
+  playing that character, and every request the client sends names the character, as a
+  browser tab's do: `self.api_as(self.character).get(url)`. `JourneyCase` has it already. Any
+  other test class lists the mixin first: `class MyTests(ApiClientMixin, APITestCase)`. The
+  character needs a current tenure (`RosterTenureFactory`), and `api_as` raises an error when
+  nobody plays them. When a test holds a sheet, it passes `sheet.character`. A class whose
+  tests all act as one character sets `self.client = self.api_as(self.character)` in `setUp`.
+  - `self.api(account)` is the same client with no character named, for a test of an account
+    that has none or of the saved selection. `self.api()` is signed out.
+  - Write the `X-Character-ID` header by hand only to test the header itself: one that names
+    a character the account does not play, an unknown id, or a signed-out request. Before
+    #5683 each test file wrote it by hand, in one of three spellings, so #5643 had to edit
+    105 test setups when it changed how a request names its character.
+- **Frontend: the `make*` builders** in `frontend/src/test/utils/*Fixtures.ts` (#5682).
+  Each builds one object the server sends: `makeEncounter`, `makeInteraction`,
+  `makePlayerAction` and so on. It returns a complete object and takes an `overrides`
+  argument, so a test writes `makeParticipant({ health: 4 })`. The default has the type the
+  page itself uses, so a new required field is one compile error in the builder's file.
+  `frontend/src/test/utils/README.md` says how to find them and how to add one.
 
 Two kinds of test are not written. A test that pins a query count fails whenever a
 feature adds a query, and performance is tracked by audits instead. A test that only

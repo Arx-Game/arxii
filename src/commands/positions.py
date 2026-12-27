@@ -27,7 +27,7 @@ from commands.syntax.forms import Form
 
 
 class CmdPosition(ArxCommand):
-    """Enter or move within your current room's tactical position graph.
+    """Move between the positions in the room you are in.
 
     Bare ``position`` lists the places here, who stands in each, and which an enemy
     holds against you in a fight ("held by <name>": stepping in stops you there).

@@ -24,6 +24,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from web.api.permissions import readable_sheet_ids
 from world.checks.exceptions import ModifierConfigError, log_missing_row
 from world.combat.constants import OpponentStatus
 from world.combat.models import ClashContribution, CombatRoundAction
@@ -477,7 +478,7 @@ def _build_outcome_effects(
         encounter = action.participant.encounter
         # Staff and the encounter's GM read every row; a player reads as the bearer.
         runs_it = user.is_staff or encounter.scene.is_gm(user)
-        bearer_ids = None if runs_it else frozenset(user.played_character_sheet_ids)
+        bearer_ids = None if runs_it else readable_sheet_ids(user)
         return _build_round_action_detail(
             action, action_interaction_id, ledger, interaction, bearer_ids
         )

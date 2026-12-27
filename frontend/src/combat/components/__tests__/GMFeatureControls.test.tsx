@@ -29,14 +29,9 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { toast } from 'sonner';
 import { GMFeatureControls } from '../GMFeatureControls';
+import { makeActionRef } from '@/test/utils/playerActionFixtures';
 
-const ATTACH_REF = {
-  backend: 'registry',
-  challenge_instance_id: null,
-  approach_id: null,
-  technique_id: null,
-  registry_key: 'gm_attach_feature',
-};
+const ATTACH_REF = makeActionRef({ registry_key: 'gm_attach_feature' });
 
 function withActions(keys: string[]) {
   mockUseAvailableActions.mockReturnValue({
@@ -135,7 +130,7 @@ describe('GMFeatureControls', () => {
     const user = userEvent.setup();
     renderControls();
 
-    expect(screen.getByTestId('gm-feature-11')).toHaveTextContent('Chandelier · Floor');
+    expect(screen.getByTestId('gm-feature-11')).toHaveTextContent('Chandelier Floor');
     await user.click(screen.getByRole('button', { name: 'Remove Chandelier from Floor' }));
 
     expect(mockDispatch).toHaveBeenCalledWith({

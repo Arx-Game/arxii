@@ -76,7 +76,7 @@ with the reader's lights. Nothing mechanical appears on it: no health, no fatigu
 attributes.
 
 **Nine sections** replace the old sixteen tabs. Six are public — Sheet, Physical,
-Ties, Distinctions, Magic, Gallery (#4151) — then a visible break labelled "Yours only" and three the
+Ties, Distinctions, Magic, Gallery (#4151) — then a visible break and three the
 character's own player reads: Knowledge (their own secrets, clues, gossip), Estate (purse,
 carried, property, the land their organizations hold, agreements, the law) and Growth
 (advancement, sheet-change requests, languages, origin story). Estate is named for what
@@ -165,7 +165,7 @@ staff `_build_worn` leaves a natural weapon out of Wearing, since its own block 
 anyone else still sees it there as a thing worn on the skin. Physical draws it as the
 Natural weapons block (`NaturalWeapons.tsx`): the name, an Unarmed tag, "From the species
 gift X." or "From the gift X.", and one line of damage, facets ("Keenness, 1 of 1") and
-"cannot be taken from you".
+"cannot be taken away".
 
 **`combat_style`** (#4921, slice 5 of #4844) is the owner's and staff's too: the
 `CharacterSheet.combat_style` chosen in character creation, or null (for anyone else, and

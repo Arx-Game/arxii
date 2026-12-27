@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 
 import type { PlayerAction } from '@/scenes/actionTypes';
 import type { BattleDetail, BattleMapBlueprint, BattleUnitTemplate } from '../types';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
 
 // ---------------------------------------------------------------------------
 // Mocks — must come before importing the component under test
@@ -90,6 +91,7 @@ import { fetchAvailableActions } from '@/scenes/actionQueries';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { useBattleMapBlueprintsQuery, useBattleUnitTemplatesQuery } from '../queries';
 import { StagingPanel } from './StagingPanel';
+import { makeActionRef, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -104,25 +106,16 @@ function createWrapper() {
   };
 }
 
-const MOCK_SCENE = {
+const MOCK_SCENE = makeSceneDetail({
   id: 10,
-  name: 'Test Scene',
-  description: '',
   date_started: '',
   location: null,
-  participants: [],
-  is_active: true,
-  is_owner: false,
   viewer_can_gm: true,
-  positions: [],
-  position_adjacency: [],
-  persona_positions: [],
-  active_round: null,
   personas: [
     { id: 1, name: 'Alice Persona', character_sheet: 501 },
     { id: 2, name: 'Bob Persona', character_sheet: 502 },
   ],
-};
+});
 
 const MOCK_BLUEPRINTS: BattleMapBlueprint[] = [
   { id: 1, name: 'Siege of the Wall', description: '', is_active: true, places: [] },
@@ -179,25 +172,10 @@ const MOCK_BATTLE_DETAIL: BattleDetail = {
 };
 
 function makeStagingAction(registryKey: string, displayName: string): PlayerAction {
-  return {
-    backend: 'registry',
+  return makePlayerAction({
     display_name: displayName,
-    description: '',
-    check_card: null,
-    prerequisite_met: true,
-    prerequisite_reasons: [],
-    check_type: { id: 1, name: 'Standard' },
-    action_template: null,
-    ref: {
-      backend: 'registry',
-      challenge_instance_id: null,
-      approach_id: null,
-      technique_id: null,
-      registry_key: registryKey,
-    },
-    target_spec: null,
-    enhancements: [],
-  };
+    ref: makeActionRef({ registry_key: registryKey }),
+  });
 }
 
 // ---------------------------------------------------------------------------

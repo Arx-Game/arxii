@@ -7,7 +7,12 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.errors import TARGET_INVALID_MESSAGE, TARGET_MISSING_MESSAGE, RefusalReason
+from actions.errors import (
+    NOT_IN_ROOM_MESSAGE,
+    TARGET_INVALID_MESSAGE,
+    TARGET_MISSING_MESSAGE,
+    RefusalReason,
+)
 from actions.inputs.kinds import InputKind, Record
 from actions.inputs.requirements import Miss, Requirement
 from actions.inputs.shapes import Shape, best_named
@@ -173,8 +178,7 @@ class SearchAction(Action):
 
     The thin action wrapper over ``world.clues.services.search_room``: charges the
     declarative AP + mental-fatigue cost (base ``run()``), resolves the seeded Search
-    CheckType, and reports what the searcher turns up. All player-visible result text is
-    PLACEHOLDER — rewrite in voice before launch.
+    CheckType, and reports what the searcher turns up.
     """
 
     key: str = "search"
@@ -200,17 +204,15 @@ class SearchAction(Action):
 
         room = actor.location
         if room is None:
-            return ActionResult(success=False, message="PLACEHOLDER There's nowhere to search.")
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
         try:
             room_profile = room.room_profile
         except RoomProfile.DoesNotExist:
-            return ActionResult(
-                success=False, message="PLACEHOLDER There's nothing to search here."
-            )
+            return ActionResult(success=False, message="There's nothing to search here.")
         try:
             search_check = CheckType.objects.get(name=SEARCH_CHECK_TYPE_NAME)
         except CheckType.DoesNotExist:
-            return ActionResult(success=False, message="PLACEHOLDER You can't search right now.")
+            return ActionResult(success=False, message="You can't search right now.")
 
         found = search_room(actor, room_profile, search_check)
 
@@ -222,13 +224,13 @@ class SearchAction(Action):
         found_traps = search_room_traps(actor, room_profile)
 
         if not found and not found_traps:
-            return ActionResult(success=True, message="PLACEHOLDER You search but turn up nothing.")
+            return ActionResult(success=True, message="You search but turn up nothing.")
         lines = []
         if found:
-            lines.append("PLACEHOLDER You uncover something:")
+            lines.append("You uncover something:")
             lines += [f"  {clue.name} - {clue.description}" for clue in found]
         if found_traps:
-            lines.append("PLACEHOLDER You spot a trap:")
+            lines.append("You spot a trap:")
             lines += [f"  {trap.name}" for trap in found_traps]
         return ActionResult(success=True, message="\n".join(lines))
 
@@ -290,7 +292,7 @@ class ListResearchLeadsAction(Action):
     ) -> ActionResult:
         clues = researchable_clues(actor)
         if not clues:
-            return ActionResult(success=True, message="You hold no leads that want researching.")
+            return ActionResult(success=True, message="You have no leads to research.")
         lines = ["|wLeads you could research:|n"]
         lines += [f"  {index}. {clue.name}" for index, clue in enumerate(clues, 1)]
         lines.append("Use |wsearch start <lead>|n at a research lab to open the investigation.")
@@ -346,7 +348,7 @@ class StartInvestigationAction(Action):
         if not self._standing_at_lab(actor):
             return ActionResult(
                 success=False,
-                message="PLACEHOLDER You need a research lab to run an investigation from.",
+                message="You need to be in a research lab to start an investigation.",
             )
         clue = self._resolve_clue(sheet, kwargs)
         if isinstance(clue, ActionResult):
@@ -359,14 +361,17 @@ class StartInvestigationAction(Action):
         if duplicate:
             return ActionResult(
                 success=False,
-                message="That trail is already under investigation; lend your checks to it.",
+                message=(
+                    "That trail is already being investigated. "
+                    "Help with that investigation instead."
+                ),
             )
         project = start_research_project(clue, active_persona_for_sheet(sheet))
         return ActionResult(
             success=True,
             message=(
-                f"PLACEHOLDER You open an investigation: {clue.name}. "
-                f"Advance it with |wproject/check {project.pk}|n contributions."
+                f"You open an investigation: {clue.name}. "
+                f"Advance it with |wproject/check {project.pk}|n."
             ),
             data={"project_id": project.pk},
         )
@@ -436,13 +441,14 @@ class StartInvestigationAction(Action):
         )
         if claim is None:
             return ActionResult(
-                success=False, message="That evidence anchors no accusation to unravel."
+                success=False, message="That evidence does not support any accusation."
             )
         clue = Clue.objects.filter(
             target_kind=ClueTargetKind.SECRET, target_secret=claim.secret
         ).first()
         if clue is None:
             return ActionResult(
-                success=False, message="No investigable trail leads from that evidence yet."
+                success=False,
+                message="That evidence does not lead to anything you can investigate yet.",
             )
         return clue

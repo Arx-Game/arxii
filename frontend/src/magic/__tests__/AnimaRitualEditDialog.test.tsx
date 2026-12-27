@@ -18,6 +18,7 @@ import type { RitualWithSchema } from '@/rituals/types';
 import * as ritualQueries from '@/rituals/queries';
 import * as cgQueries from '@/character-creation/queries';
 import type { AnimaRitualChoices } from '@/rituals/api';
+import { makeRitual } from '@/test/utils/ritualFixtures';
 
 // ---------------------------------------------------------------------------
 // Mock usePatchRitual
@@ -152,14 +153,13 @@ function createWrapper() {
   };
 }
 
-const baseRitual: RitualWithSchema = {
+const baseRitual: RitualWithSchema = makeRitual({
   id: 7,
   name: 'My Anima Ritual',
   description: 'A personal recovery rite.',
   narrative_prose: 'Breath in, breath out, let the soul mend.',
   input_schema: null,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-} as any;
+});
 
 /** A ritual whose check config names willpower and Ritualism, as the payload carries it. */
 const configuredRitual: RitualWithSchema = {
@@ -440,7 +440,7 @@ describe('AnimaRitualEditDialog', () => {
 
     await userEvent.click(screen.getByTestId('anima-ritual-attune-button'));
 
-    expect(screen.getByText('Attune your ritual')).toBeInTheDocument();
+    expect(screen.getByText('Attune the ritual')).toBeInTheDocument();
     const costs = screen.getByTestId('anima-ritual-attune-costs');
     expect(costs).toHaveTextContent('Anima2');
     expect(costs).toHaveTextContent('Resonance cost5');
@@ -462,7 +462,7 @@ describe('AnimaRitualEditDialog', () => {
     );
 
     await userEvent.click(screen.getByTestId('anima-ritual-attune-button'));
-    const dialog = screen.getByRole('dialog', { name: 'Attune your ritual' });
+    const dialog = screen.getByRole('dialog', { name: 'Attune the ritual' });
     const attuneButton = within(dialog).getByRole('button', { name: 'Attune' });
     expect(attuneButton).toBeDisabled();
 
@@ -539,7 +539,7 @@ describe('AnimaRitualEditDialog', () => {
     );
 
     await userEvent.click(screen.getByTestId('anima-ritual-attune-button'));
-    const dialog = screen.getByRole('dialog', { name: 'Attune your ritual' });
+    const dialog = screen.getByRole('dialog', { name: 'Attune the ritual' });
     const kept = within(dialog).getByRole('button', { name: 'Thrill' });
     expect(kept).toBeDisabled();
     expect(kept).toHaveAttribute('aria-pressed', 'true');

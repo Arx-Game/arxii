@@ -171,9 +171,7 @@ class AMaskedFighterIsNotNamedByASheetId(JourneyCase):
 
     def roster_as(self, player: ObjectDB) -> list[dict[str, object]]:
         """The roster as ``player``'s browser asks for it: as the character the tab plays."""
-        response = self.api(self.account_of(player)).get(
-            f"/api/battles/{self.battle.pk}/", HTTP_X_CHARACTER_ID=str(player.pk)
-        )
+        response = self.api_as(player).get(f"/api/battles/{self.battle.pk}/")
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()["participants"]
 

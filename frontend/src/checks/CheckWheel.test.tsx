@@ -7,6 +7,7 @@ import { authSlice } from '@/store/authSlice';
 import { enqueueRoulette, rouletteSlice } from '@/store/rouletteSlice';
 import { CheckWheel } from './CheckWheel';
 import type { CheckWheelPayload } from './types';
+import { makeCheckWheel } from '@/test/utils/checkFixtures';
 
 const mockViewerPersonaIds = vi.fn<() => ReadonlySet<number>>();
 vi.mock('./useViewerPersonaIds', async (importOriginal) => ({
@@ -18,7 +19,7 @@ const LEVEL_SPIN_MS = 6000;
 const OUTCOME_SPIN_MS = 4000;
 
 function wheel(overrides: Partial<CheckWheelPayload> = {}): CheckWheelPayload {
-  return {
+  return makeCheckWheel({
     title: '<A cast gone wrong>',
     roller_name: '<Mara>',
     roller_persona_id: 7,
@@ -49,12 +50,9 @@ function wheel(overrides: Partial<CheckWheelPayload> = {}): CheckWheelPayload {
         ],
       },
     ],
-    landed_level: 1,
     landed_outcome_index: 0,
-    revealed_label: null,
-    discovery: null,
     ...overrides,
-  };
+  });
 }
 
 function renderWheels(...payloads: CheckWheelPayload[]) {
@@ -140,7 +138,9 @@ describe('CheckWheel', () => {
 
     expect(screen.getByTestId('check-wheel-result')).toHaveTextContent('<Glass in the blood>');
     expect(screen.queryByText('?')).not.toBeInTheDocument();
-    expect(screen.getByText('Discovery · <Glass in the blood>')).toBeInTheDocument();
+    expect(screen.getByTestId('check-wheel-discovery')).toHaveTextContent(
+      'Discovery <Glass in the blood>'
+    );
     expect(screen.getByText('First found by <Mara>')).toBeInTheDocument();
   });
 
@@ -271,12 +271,6 @@ describe('CheckWheel', () => {
       );
     }
 
-    it('is offered no skip', () => {
-      ownLethalWheel();
-
-      expect(screen.queryByText('Click to skip')).not.toBeInTheDocument();
-    });
-
     it('keeps spinning when clicked or when Escape is pressed', () => {
       ownLethalWheel();
 
@@ -318,18 +312,18 @@ describe('CheckWheel', () => {
       wheel({ title: '<Mine>', roller_persona_id: 7 })
     );
 
-    expect(screen.getByText('<Mara> · <Mine>')).toBeInTheDocument();
-    expect(screen.queryByText('<Mara> · <Theirs>')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '<Mara> <Mine>' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '<Mara> <Theirs>' })).not.toBeInTheDocument();
   });
 
   it('opens the next queued wheel after the first is dismissed', () => {
     savePlayPreferences({ ...DEFAULT_PLAY_PREFERENCES, wheelAnimation: false });
     renderWheels(wheel({ title: '<First>' }), wheel({ title: '<Second>' }));
 
-    expect(screen.getByText('<Mara> · <First>')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '<Mara> <First>' })).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
 
-    expect(screen.getByText('<Mara> · <Second>')).toBeInTheDocument();
-    expect(screen.queryByText('<Mara> · <First>')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '<Mara> <Second>' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '<Mara> <First>' })).not.toBeInTheDocument();
   });
 });

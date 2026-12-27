@@ -27,7 +27,8 @@ RP hubs over one crowded square; the description belongs to the player
 - **`FinishingPass`** — the buyer's one-shot right to name/describe the
   piece (stamps designer credit).
 - **`CraftingServiceOffer`** — crafter, `recipe_kind`
-  (`CraftingRecipeKind`), `shop_room`, fee: executes only at the shop.
+  (`CraftingRecipeKind`), `shop_room`, fee: executes only at the shop. A crafter offers
+  facet or style work, the two kinds a buyer can name a target for.
   `min_regard` (#2995, nullable) is the same reserved-access gate, a no-op
   when `crafter_persona` is a PC (`NpcRegard` never holds a PC's opinion,
   ADR-0085).
@@ -42,7 +43,11 @@ RP hubs over one crowded square; the description belongs to the player
 
 `purchase_stock` (sink + mint), `list_ware` (seller must hold + have
 crafted it, and it must be unfinished), `purchase_ware` (transfer + pass
-mint + host cut), `finish_ware` (consumes pass; player prose supersedes;
+mint + host cut), `finish_ware` (consumes pass; player prose supersedes the template's, and
+never words that somebody else wrote on the piece since the sale. A piece whose designer is somebody
+else is refused whole, so their words and their credit stay together, and
+`GET /api/items/finishing-passes/` lists only what the buyer may still name
+(`market.services.still_nameable`);
 designer credit; a new name also reaches the game object's key, which `look`
 reads, #4338), `set_service_offer`, `run_service_craft` (wraps the real
 attachment pipeline `run_crafting_recipe` with the **offering crafter as
@@ -65,14 +70,14 @@ the materials are still spent, and effects on the shop still land.
 with their uses (`create_item_for_character`), and `purchase_ware` hands the piece over
 (`hand_item_over`): it leaves the seller's pack and body. See "One function creates an item"
 in `docs/systems/items.md`. A ware is sold only while its seller owns and carries it
-("They are no longer holding that piece."): `holding.can_hand_over` is asked with the item's
+("The seller no longer has that piece."): `holding.can_hand_over` is asked with the item's
 row locked, as a trade locks it. Only the piece is sold. What the seller keeps in a bag stays
-with the seller (`holding.leave_contents`).
+with the seller (`holding.leave_contents`). What in it already belongs to the buyer goes along.
 
 **A refusal costs nothing (#5757).** A rollback restores the row and not the purse in memory
 (ADR-0008), so every check comes before the first payment. `run_service_craft` calls
 `prepare_craft` (every check of the work), takes the fee and then calls `perform_craft`.
-`purchase_ware` asks `currency.services.require_funds` for the whole price before it pays
+`purchase_ware` locks every purse it pays from and to (`currency.services.lock_holders`), then asks `currency.services.require_funds` for the whole price before it pays
 the seller and the stall's host in two transfers. A buyer whose crafter is short of action
 points or anima reads a line about the crafter, without the crafter's numbers (#5775).
 
@@ -140,19 +145,19 @@ unchanged.
 
 ## Surfaces
 
-- Actions (REGISTRY): `market_buy_stock`, `market_buy_ware`,
+- Actions (REGISTRY): `market_browse`, `market_buy_stock`, `market_buy_ware`,
   `market_list_ware`, `market_finish_ware`, `market_set_service_offer`,
-  `market_service_craft`.
+  `market_service_craft`, `market_sell_fence`, `sell_materials`.
 - REST (read-only): `/api/items/market-squares/` (stalls + live listings),
   `/api/items/service-offers/` (shop directory — advertises only; using a
   service means visiting the shop), `/api/items/finishing-passes/` (the bought pieces that
   still wait for a name from the face the request acts as, #5757).
-- Web: `/market` — `MarketPage` (browse/buy + directory + the bought pieces that
+- Web: `/market`, linked in the header's World menu for a signed-in player — `MarketPage` (browse/buy + directory + the bought pieces that
   wait for a name, with `FinishWareForm`, which opens when one is bought, #5757 +
   `CommissionDialog`, the commission form with Name, Description, Dedicate to and an
   examine preview, #4512).
 - Telnet: `market` namespace (`market`, `/buy`, `/buyware`, `/list`,
-  `/finish`, `/offer`, `/commission`).
+  `/finish`, `/offer`, `/commission`, `/fence`).
 - Seeds: cluster `market` — PLACEHOLDER capital square + NPC stock stall.
 
 ## Economy invariants
@@ -167,6 +172,10 @@ The game's first **sell-to-NPC** path — the market is otherwise buy-only, and
 `stall_kind` is `FENCE` buys anything with a template value at `FENCE_RATE_PCT`
 (PLACEHOLDER 40%), paid as a coin **mint** (the inverse of the purchase sink),
 and asks no questions about provenance — that is what a fence is for.
+
+A seller's natural weapon and a destroyed item are refused. Selling bulk material is
+separate: `sell_materials` needs no stall or NPC (see [items.md](items.md), "Gems and bulk
+materials").
 
 The price of dealing dirt is heat. `sell_to_fence` mints the previously-dormant
 `contraband` CrimeKind for vice (any template whose on-use pool carries an

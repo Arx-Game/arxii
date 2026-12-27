@@ -62,6 +62,7 @@ function sheetPayload() {
   return {
     id: SHEET_ID,
     can_edit: false,
+    staff_edit: null,
     identity: {
       name: 'Kathryn mar Katta',
       fullname: 'Kathryn mar Katta',
@@ -83,7 +84,7 @@ function sheetPayload() {
       path: null,
       worship: null,
       worship_sincere: null,
-      current_mood: null,
+      mood: [],
       vacancy: null,
     },
     appearance: {
@@ -93,26 +94,32 @@ function sheetPayload() {
       description: '',
       form_traits: [],
       striking_features: [],
+      unknown_lines: [],
     },
     stats: {},
+    buffed_stats: {},
+    bonuses: [],
     skills: [],
     path: null,
     distinctions: [],
     magic: null,
     story: { background: '', origin_story_state: 'NOT_STARTED', origin_slots: [] },
     actor_sheet: {
-      never_do: 'Strike first at a table.',
-      protect: '',
-      fear: '',
       enemy_public_line: '',
       enemy: null,
       introductions: [],
     },
     goals: [],
+    quirks: [],
+    known_for: [],
     beats: [],
+    secrets: [],
+    natural_weapons: [],
+    combat_style: null,
     personas: [],
     theming: {},
     profile_picture: null,
+    viewer_is_friend: true,
     current_residence: null,
     looks: [],
     plate_ink: 'ember',
@@ -151,10 +158,13 @@ function kinTree(houseStyled: boolean) {
       standing: null,
       inherited: { aspects: [], features: [], liege_name: '' },
     },
+    house: null,
+    realm_name: '',
     nodes: [
       {
         id: 101,
-        name: 'Kathryn mar Katta',
+        full_name: 'Kathryn mar Katta',
+        short_name: 'Kathryn',
         tier: 'pc',
         family_id: FAMILY_ID,
         is_deceased: false,
@@ -167,7 +177,8 @@ function kinTree(houseStyled: boolean) {
       },
       {
         id: 102,
-        name: 'Maren mar Katta',
+        full_name: 'Maren mar Katta',
+        short_name: 'Maren',
         tier: 'pc',
         family_id: FAMILY_ID,
         is_deceased: false,
@@ -180,7 +191,8 @@ function kinTree(houseStyled: boolean) {
       },
       {
         id: 103,
-        name: 'Aldous mar Katta',
+        full_name: 'Aldous mar Katta',
+        short_name: 'Aldous',
         tier: 'described',
         family_id: FAMILY_ID,
         is_deceased: true,
@@ -193,7 +205,8 @@ function kinTree(houseStyled: boolean) {
       },
       {
         id: 104,
-        name: 'Ismay mar Katta',
+        full_name: 'Ismay mar Katta',
+        short_name: 'Ismay',
         tier: 'name_only',
         family_id: FAMILY_ID,
         is_deceased: false,
@@ -246,6 +259,11 @@ async function mockSheet(page: Page, { houseStyled }: { houseStyled: boolean }) 
   });
 }
 
+/** Choose a person in the tree. A click on the name follows its link to their sheet. */
+async function choose(page: Page, nodeId: number) {
+  await page.locator(`[data-node-id="${nodeId}"]`).press('Enter');
+}
+
 async function openTies(page: Page) {
   await page
     .getByRole('navigation', { name: 'Character sheet sections' })
@@ -262,7 +280,6 @@ test.describe('The family on the sheet (#4210) on the production bundle', () => 
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(`/characters/${ENTRY_ID}`);
-    await expect(page.getByText('Strike first at a table.')).toBeVisible();
     await expect(page.getByText('Katta', { exact: true })).toBeVisible();
     await expect(page.locator('a[href^="/orgs/"]')).toHaveCount(0);
     await page.screenshot({ path: shot('01-sheet-front-house-row-1280.png'), fullPage: true });
@@ -285,16 +302,16 @@ test.describe('The family on the sheet (#4210) on the production bundle', () => 
       fullPage: true,
     });
 
-    await page.locator('[data-node-id="102"]').click();
+    await choose(page, 102);
     const sister = page.getByRole('link', { name: 'Maren mar Katta' });
     await expect(sister).toBeVisible();
     await expect(sister).toHaveAttribute('href', `/characters/${SISTER_ENTRY_ID}`);
     await expect(page.getByText('Related as sibling.')).toBeVisible();
     await page.screenshot({ path: shot('03-kin-selected-sister-link-1280.png'), fullPage: true });
 
-    await page.locator('[data-node-id="103"]').click();
+    await choose(page, 103);
     await expect(page.getByRole('link', { name: 'Aldous mar Katta' })).toHaveCount(0);
-    await expect(page.getByText(/Nobody on the roster answers to this person/)).toBeVisible();
+    await expect(page.getByText(/This person is not on the roster/)).toBeVisible();
     await page.screenshot({ path: shot('04-kin-selected-npc-no-link-1280.png'), fullPage: true });
     expect(errors).toEqual([]);
   });
@@ -315,7 +332,7 @@ test.describe('The family on the sheet (#4210) on the production bundle', () => 
     await page.goto(`/characters/${ENTRY_ID}`);
     await openTies(page);
     await expect(page.getByText('House Katta')).toBeVisible();
-    await page.locator('[data-node-id="102"]').click();
+    await choose(page, 102);
     await expect(page.getByRole('link', { name: 'Maren mar Katta' })).toHaveAttribute(
       'href',
       `/characters/${SISTER_ENTRY_ID}`

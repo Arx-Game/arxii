@@ -177,7 +177,7 @@ function placeVolatileChips({
   let cursor = firstY;
   let below = bottom + 15;
   for (const object of volatiles) {
-    const full = `${object.name} · volatile`;
+    const full = `${object.name} (volatile)`;
     const text = fitChipText(full, chipRoom);
     const width = chipWidth(text);
     let y = cursor;
@@ -225,7 +225,7 @@ function PlaceArea({
   const nameText = fitChipText(node.name, chipRoom);
   const heldFull = held ? `Held by ${holders!.join(', ')}` : null;
   const heldText = heldFull ? fitChipText(heldFull, chipRoom) : null;
-  // Each volatile object is one compact chip, "<name> · volatile"; its description is the
+  // Each volatile object is one compact chip, "<name> (volatile)"; its description is the
   // hover title. A chip sits in the first band below the labels that no token covers.
   const volatileChips = placeVolatileChips({
     volatiles,
@@ -236,8 +236,8 @@ function PlaceArea({
   });
   const volatileLines = volatiles.flatMap((object) =>
     object.description === ''
-      ? [`${object.name} · volatile`]
-      : [`${object.name} · volatile: ${object.description}`]
+      ? [`${object.name} (volatile)`]
+      : [`${object.name} (volatile): ${object.description}`]
   );
   const cut =
     nameText !== node.name ||

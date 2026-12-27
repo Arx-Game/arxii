@@ -11,9 +11,16 @@ so it shares no arithmetic with the code's ``Decimal`` fraction.
 
 The same module states the other end of the rule: damage taken out of a fight, or by a body with
 no sheet, makes no minor wound at all.
+
+A mend may bring a smaller share of its own (#4600, ADR-0156): "the fraction is the mend's own
+... None means the ceiling, and a fraction above it is held to it, so no wound ever heals to
+full ... the total never passes the highest fraction any mend on the wound used: a low mend
+after a high one finds no room", and health never passes its maximum.
 """
 
 from __future__ import annotations
+
+from decimal import Decimal
 
 from evennia.utils.idmapper.models import flush_cache
 from hypothesis import example, given, settings, strategies as st
@@ -23,6 +30,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.scenes.constants import RoundStatus
 from world.vitals.constants import WoundKind
+from world.vitals.exceptions import NotAWoundError
 from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.models import Wound
 from world.vitals.services import mend_wound
@@ -134,6 +142,70 @@ class TheShareOfAWound(HypothesisTestCase):
         assert done == min(offered, left)
         wound.refresh_from_db()
         assert wound.health_mended_total <= max(mended, share)
+
+    @settings(max_examples=60)
+    @given(
+        size=sizes,
+        missing=st.integers(0, 600),
+        mends=st.lists(
+            st.tuples(st.integers(0, 300), st.one_of(st.none(), st.integers(0, 20))),
+            min_size=1,
+            max_size=5,
+        ),
+    )
+    @example(size=100, missing=80, mends=[(200, None)])
+    @example(size=100, missing=190, mends=[(50, None), (50, None), (50, None)])
+    @example(size=100, missing=1, mends=[(50, None)])
+    @example(size=20, missing=90, mends=[(50, 8), (50, 14), (50, 8)])
+    @example(size=20, missing=90, mends=[(50, 14), (50, 8)])
+    @example(size=20, missing=90, mends=[(50, 19)])
+    @example(size=20, missing=90, mends=[(50, 0)])
+    @example(size=20, missing=90, mends=[(50, 10), (50, 15)])
+    def test_several_healers_together_reach_only_the_best_share_among_them(
+        self, size: int, missing: int, mends: list[tuple[int, int | None]]
+    ) -> None:
+        """Each mend is an amount and its own share, in twentieths of the wound."""
+        flush_cache()
+        wound = Wound.objects.create(
+            character_sheet=CharacterSheetFactory(), kind=WoundKind.MAJOR, damage_taken=size
+        )
+        vitals = CharacterVitalsFactory(
+            character_sheet=wound.character_sheet, health=1000 - missing, max_health=1000
+        )
+
+        total = 0
+        for offered, twentieths in mends:
+            share = None if twentieths is None else Decimal(twentieths) / 20
+            done = mend_wound(
+                CharacterSheetFactory(),
+                vitals.character_sheet,
+                wound,
+                amount=offered,
+                cap_fraction=share,
+            )
+
+            reach = size * min(15, 15 if twentieths is None else twentieths) // 20
+            assert done == max(0, min(offered, reach - total, missing - total))
+            total += done
+            vitals.refresh_from_db()
+            wound.refresh_from_db()
+            assert vitals.health == 1000 - missing + total
+            assert wound.health_mended_total == total
+
+    @settings(max_examples=15)
+    @given(size=sizes, offered=st.integers(0, 300))
+    def test_nobody_is_mended_by_tending_someone_elses_wound(self, size: int, offered: int) -> None:
+        flush_cache()
+        wound = Wound.objects.create(
+            character_sheet=CharacterSheetFactory(), kind=WoundKind.MAJOR, damage_taken=size
+        )
+        other = CharacterVitalsFactory(health=50, max_health=100)
+
+        with self.assertRaises(NotAWoundError):
+            mend_wound(CharacterSheetFactory(), other.character_sheet, wound, amount=offered)
+
+        other.refresh_from_db()
+        assert other.health == 50
 
 
 class DamageThatMakesNoMinorWound(HypothesisTestCase):

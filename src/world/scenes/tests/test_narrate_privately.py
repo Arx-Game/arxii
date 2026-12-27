@@ -1,8 +1,8 @@
-"""narrate_privately: one Narrator line to one character, both channels (#3574)."""
+"""The Narrator's lines, to one character (#3574) and to a room."""
 
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia.objects.objects import ObjectSessionHandler
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
@@ -10,7 +10,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.scenes.constants import InteractionMode
 from world.scenes.interaction_services import narrate_privately
 from world.scenes.models import Interaction
-from world.scenes.narrator import NARRATOR_PERSONA_NAME
+from world.scenes.narrator import NARRATOR_PERSONA_NAME, narrate_room_outcome
 
 
 class NarratePrivatelyTests(TestCase):
@@ -64,3 +64,13 @@ class NarratePrivatelyTests(TestCase):
             narrate_privately(loner, "nothing to say")
         msg.assert_not_called()
         self.assertFalse(Interaction.objects.filter(content="nothing to say").exists())
+
+    @tag("regression")
+    def test_a_line_to_a_room_reads_as_it_was_written(self) -> None:
+        """Regression for #5859. A name in a room's line was read as a part of a template."""
+        for name in ("Ysmay $You()", "Ysmay {caller}", "Ysmay $space(3)"):
+            line = f"{name} leaves the house."
+            with self.subTest(name=name), mock.patch.object(self.character, "msg") as heard:
+                narrate_room_outcome(self.room, line)
+                texts = [c.kwargs["text"][0] for c in heard.call_args_list if "text" in c.kwargs]
+                self.assertEqual(texts, [line])

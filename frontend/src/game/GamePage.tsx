@@ -46,7 +46,9 @@ import { useFocusStack, type FocusEntry } from '@/inventory/hooks/useFocusStack'
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAccount } from '@/store/hooks';
 import { useAppSelector, useAppDispatch } from '@/store/hooks';
-import type { AppDispatch } from '@/store/store';
+import type { AppDispatch, RootState } from '@/store/store';
+import { useStore } from 'react-redux';
+import { saveBeforeSocket, unsavedEntryId } from '@/store/switchTabCharacter';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useWakeResume } from './hooks/useWakeResume';
 import {
@@ -89,6 +91,7 @@ import { pendingNpcResponse, poseCarryingAction } from '@/gm/npcs/pendingNpcResp
 import { useNpcOffersQuery } from '@/gm/npcs/queries';
 import { useLoanEndFallback } from '@/gm/npcs/useLoanEndFallback';
 import { ConsentPrompt } from '@/scenes/components/ConsentPrompt';
+import { CheckCallPromptCard } from '@/scenes/components/CheckCallPromptCard';
 import { NudgeConsentPrompt } from '@/conditions/NudgeConsentPrompt';
 import { AnimaRitualEndorsementCard } from '@/magic/components/AnimaRitualEndorsementCard';
 import { TradeWindow } from '@/trade';
@@ -141,7 +144,7 @@ function deriveRoomTabLabel(focus: FocusEntry, roomName: string | undefined): st
 
 /** The composer mode All resets to when it is selected. */
 function roomComposerMode(roomName: string): ComposerMode {
-  return { command: 'pose', targets: [], label: `Pose → ${roomName}` };
+  return { command: 'pose', targets: [], label: `Pose in ${roomName}` };
 }
 
 /** The feed props GameWindow takes, present only when we are inside a scene. */
@@ -311,6 +314,7 @@ function useAutoStartSession(
   dispatch: AppDispatch,
   connect: (name: string) => Promise<unknown>
 ): void {
+  const store = useStore<RootState>();
   const autoStartSpent = useRef(false);
   const hasActiveSession = active ? Boolean(sessions[active]) : false;
   useEffect(() => {
@@ -318,8 +322,19 @@ function useAutoStartSession(
     autoStartSpent.current = true;
     if (hasActiveSession) return;
     dispatch(startSession(active));
-    connect(active).catch(() => {});
-  }, [active, hasActiveSession, dispatch, connect]);
+    const open = () => void connect(active).catch(() => {});
+    // #5844: login puts the socket on the saved character, so it has to be this one.
+    const { auth } = store.getState();
+    const entryId = unsavedEntryId(auth.account, active);
+    if (entryId === undefined) {
+      open();
+      return;
+    }
+    void saveBeforeSocket(entryId).then(() => {
+      // The player may have left the world while the save was out.
+      if (store.getState().game.sessions[active]) open();
+    });
+  }, [active, hasActiveSession, dispatch, connect, store]);
 }
 
 interface SceneThreadStateSyncArgs {
@@ -457,6 +472,7 @@ function GameCenter({
       <NudgeConsentPrompt characterId={characterId} />
       <TradeWindow characterId={characterId} present={present} />
       {sceneId && <ConsentPrompt sceneId={sceneId} />}
+      {sceneId && <CheckCallPromptCard />}
       {sceneId && <AnimaRitualEndorsementCard sceneId={sceneId} />}
       {sceneId && mapEncounterId ? (
         <CombatMainMap sceneId={Number(sceneId)} encounterId={mapEncounterId} yieldsHeight />
@@ -476,6 +492,10 @@ interface ReferencePageParam {
 /** Keep the historical reader and browser navigation in sync. */
 function usePlayReference() {
   const [searchParams, setSearchParams] = useSearchParams();
+  // The address bar holds the conversation's key and never its title, so the titles opened
+  // here are kept by key. A link opened fresh has none, and the banner then names no title:
+  // the key ("scene:412") is not a name a player knows.
+  const titles = useRef(new Map<string, string>());
   const [reference, setReference] = useState<{
     kind: string;
     key: string;
@@ -489,7 +509,7 @@ function usePlayReference() {
       ? {
           kind,
           key,
-          title: searchParams.get('referenceTitle') ?? key,
+          title: searchParams.get('referenceTitle') ?? '',
           poseId: searchParams.get('referencePose') ?? undefined,
           timestamp: searchParams.get('referenceTimestamp') ?? undefined,
         }
@@ -505,7 +525,7 @@ function usePlayReference() {
         ? {
             kind,
             key,
-            title: searchParams.get('referenceTitle') ?? key,
+            title: searchParams.get('referenceTitle') ?? titles.current.get(key) ?? '',
             poseId: searchParams.get('referencePose') ?? undefined,
             timestamp: searchParams.get('referenceTimestamp') ?? undefined,
           }
@@ -515,6 +535,7 @@ function usePlayReference() {
 
   const openReference = useCallback(
     (next: { kind: string; key: string; title: string; poseId?: string; timestamp?: string }) => {
+      titles.current.set(next.key, next.title);
       setReference(next);
       setSearchParams((current) => {
         const params = new URLSearchParams(current);
@@ -1096,7 +1117,7 @@ export function GamePage() {
         command: 'whisper',
         targets: [name],
         targetPersonaId: id,
-        label: `Whisper → ${name}`,
+        label: `Whisper to ${name}`,
       });
       setCardPersona(null);
       setReplyTarget(null);

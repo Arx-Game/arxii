@@ -545,12 +545,10 @@ describe('CharacterCreationPage', () => {
       });
 
       expect(screen.queryByText('Your Distinctions')).not.toBeInTheDocument();
-      // The fallback chapter is Origin, so its own record rail ledger reads
-      // "Stage 1 of 10" - stageEyebrow's clamp (fix round 1) keeps this in
-      // agreement with the page's own default-arm fallback rather than a
-      // "Stage 0 of 10" mismatch. Scoped to the ledger's own class: the
-      // contents rail's summary line names the same stage in different markup.
-      expect(screen.getByText('Stage 1 of 10', { selector: '.rail-ledger' })).toBeInTheDocument();
+      // The fallback chapter is Origin, so its eyebrow reads "Stage 1 of 10" -
+      // stageEyebrow's clamp keeps this in agreement with the page's own default-arm
+      // fallback rather than a "Stage 0 of 10" mismatch.
+      expect(screen.getByText('Stage 1 of 10', { selector: '.chapter-no' })).toBeInTheDocument();
     });
 
     it("lands Lineage's Next control on Path, the stage that follows it now", async () => {

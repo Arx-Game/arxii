@@ -280,7 +280,7 @@ class DeliverCollectionAction(_BankAction):
         deposited = len(transits) - kept
         message = f"You deliver {deposited} item(s) to {organization.name}'s vault."
         if kept:
-            message += " PLACEHOLDER: some of the take never reached the vault."
+            message += " Some of the take did not go into the vault."
         return ActionResult(success=True, message=message)
 
 

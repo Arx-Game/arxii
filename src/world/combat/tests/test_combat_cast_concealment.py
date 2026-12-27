@@ -686,7 +686,7 @@ class BroadcastActionOutcomeAudienceTests(TestCase):
         self.assertEqual(len(outcomes), 2)
         vague = outcomes[1]
         self.assertEqual(self._receivers(vague), [self.marginal.pk])
-        self.assertIn("cannot tell by whom", vague.content)
+        self.assertIn("cannot tell who", vague.content)
         self.assertNotIn("Ilyra", vague.content)
 
     def test_empty_narration_still_returns_none_with_an_audience(self) -> None:

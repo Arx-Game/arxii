@@ -76,7 +76,7 @@ def _board_payload(display: RankingDisplay, viewer_persona) -> dict:
         return {
             "display_id": display.pk,
             "ranking_type": display.ranking_type,
-            "title": "PLACEHOLDER The Academy's most legendary",
+            "title": "The Academy's most legendary",
             "cloaked": False,
             "rows": [{"persona_name": r.persona_name, "band_label": r.band_label} for r in rows],
         }
@@ -85,20 +85,16 @@ def _board_payload(display: RankingDisplay, viewer_persona) -> dict:
         return {
             "display_id": display.pk,
             "ranking_type": display.ranking_type,
-            "title": (
-                f"PLACEHOLDER The names of {society.name} are not for your ears"
-                if society
-                else "PLACEHOLDER An empty board"
-            ),
+            "title": (f"{society.name}: members only" if society else "An empty board"),
             "cloaked": True,
             "rows": [],
         }
     if display.ranking_type == RankingDisplay.RankingType.FASHION:
         rows = get_society_fashion_top_n(society, n=display.top_n)
-        title = f"PLACEHOLDER Those {society.name} holds best-dressed"
+        title = f"{society.name}: best dressed"
     else:
         rows = get_society_prestige_top_n(society, n=display.top_n)
-        title = f"PLACEHOLDER Those {society.name} holds highest"
+        title = f"{society.name}: highest prestige"
     return {
         "display_id": display.pk,
         "ranking_type": display.ranking_type,

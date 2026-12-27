@@ -156,6 +156,8 @@ MIDDLEWARE += [
     # After the last middleware that can sign a request in (#5679).
     "web.banned_account.BannedAccountMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
+    # A write from the web page counts as input for the idle time (#5840).
+    "web.web_input.WebInputMiddleware",
     # Lists the wheels a request sent to its own account in X-Wheels (#5373).
     "web.wheel_header.WheelHeaderMiddleware",
 ]

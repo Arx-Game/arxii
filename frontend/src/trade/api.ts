@@ -89,7 +89,7 @@ export async function proposeTrade(
     target_persona_id: targetPersonaId,
   });
   const sessionId = data?.session_id;
-  if (typeof sessionId !== 'number') throw new Error('Trade proposed, but no session id returned.');
+  if (typeof sessionId !== 'number') throw new Error('The trade did not start.');
   return sessionId;
 }
 

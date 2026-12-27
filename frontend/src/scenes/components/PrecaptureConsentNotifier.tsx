@@ -57,7 +57,7 @@ function PrecaptureConsentToastBody({ toastId, request, onResolved }: ToastBodyP
       data-testid="precapture-consent-toast"
     >
       <p className="text-sm text-foreground">
-        A scene at <span className="font-semibold">{room}</span> would like to fold in{' '}
+        A scene at <span className="font-semibold">{room}</span> wants to include{' '}
         <span className="font-semibold">
           {count} of your recent pose{plural}
         </span>{' '}

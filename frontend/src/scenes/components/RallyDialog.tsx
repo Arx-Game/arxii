@@ -3,15 +3,16 @@
  * against. The list is the persona menu's own `rally` item; the Rally takes the social action.
  * An item that lists no condition is sent without this dialog (`useRally`).
  */
+import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import type { PersonaMenuItemData } from '@/game/persona-menu/personaMenuApi';
 import { cn } from '@/lib/utils';
@@ -50,10 +51,9 @@ export function RallyDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent {...NO_DESCRIPTION}>
         <DialogHeader>
           <DialogTitle>Rally {targetPersonaName}</DialogTitle>
-          <DialogDescription>Social action</DialogDescription>
         </DialogHeader>
         <div role="radiogroup" aria-label={`Rally ${targetPersonaName}`} className="space-y-1.5">
           {conditions.map((condition) => {
@@ -71,8 +71,10 @@ export function RallyDialog({
                   selected ? 'border-primary ring-1 ring-inset ring-primary' : 'border-border'
                 )}
               >
-                {condition.name}
-                {condition.stage_name ? ` · ${condition.stage_name}` : ''}
+                <LabelParts>
+                  {condition.name}
+                  {condition.stage_name}
+                </LabelParts>
               </button>
             );
           })}

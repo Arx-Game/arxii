@@ -2,7 +2,7 @@
  * Abilities (#3898) — attributes and skills, in a folding band on the front.
  *
  * These are instruments: a player operates them rather than reads them, so they keep
- * the UI sans and tabular figures while everything around them is Garamond. The band
+ * the sans and tabular figures while everything around them is in the serif. The band
  * puts them one fold away on the page the player opens most, instead of a tab of their
  * own — Dan's call, on the grounds that the numbers are the thing you check, not the
  * thing you visit.

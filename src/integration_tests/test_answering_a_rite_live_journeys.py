@@ -145,3 +145,5 @@ class AGMAnswersARiteLive(JourneyCase):
 
         self.assertEqual(refused, "Your GM level does not allow editing an answer.")
         self.assertFalse(Vision.objects.filter(recipient=self.orla.sheet_data).exists())
+        # The prompt still waits for his answer.
+        self.assertIn("Being answer", self.telnet(self.hobb, "gm prompts"))

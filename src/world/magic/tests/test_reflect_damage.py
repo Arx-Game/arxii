@@ -69,7 +69,11 @@ class ReflectDamagePrimaryBounceTests(TestCase):
     """Primary bounce: NPC attacker → payload zeroed, opponent health drops."""
 
     def test_bounce_zeroes_payload_and_debits_opponent_health(self) -> None:
-        """20 incoming from a MOOK → payload.amount==0, opponent health drops 20."""
+        """20 incoming from a MOOK → payload.amount==0, and the 20 lands on the opponent.
+
+        It meets the opponent's own toughness (level 1): 20 reads as damage level 2.16, and a gap
+        of 1.16 takes 23.4 percent off. 20 x 0.766 is 15.3.
+        """
         bearer, _anima, _instance = _make_bearer(anima_current=10, reactive_anima_cost=2)
         opponent = CombatOpponentFactory(health=50, soak_value=0)
 
@@ -84,7 +88,7 @@ class ReflectDamagePrimaryBounceTests(TestCase):
 
         self.assertEqual(payload.amount, 0)
         opponent.refresh_from_db()
-        self.assertEqual(opponent.health, 30)  # 50 - 20
+        self.assertEqual(opponent.health, 50 - 15)
 
     def test_anima_cost_debited_on_successful_reflect(self) -> None:
         """Reactive anima cost is debited when reflect fires."""
@@ -195,5 +199,5 @@ class ReflectDamageLoopSafetyTests(TestCase):
 
         self.assertEqual(payload.amount, 0)
         opponent.refresh_from_db()
-        # Health drops exactly once (by 20) — not recursed or re-bounced.
-        self.assertEqual(opponent.health, 30)
+        # Health drops exactly once (the 20 through toughness is 15) — not recursed or re-bounced.
+        self.assertEqual(opponent.health, 50 - 15)

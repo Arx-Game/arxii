@@ -187,7 +187,7 @@ test('#5114: the tree seats the couple by birth, names the head by the title, an
   console.log('tree rows:', JSON.stringify(read));
   expect(read).toEqual([
     { name: 'Alarysa mar Katta', rel: '' },
-    { name: 'Galleron mal Katta', rel: 'consort · head of house' },
+    { name: 'Galleron mal Katta', rel: 'consort, head of house' },
     { name: 'Alyssa mar Katta', rel: 'child' },
     { name: 'Kathryn mar Katta', rel: 'child' },
   ]);

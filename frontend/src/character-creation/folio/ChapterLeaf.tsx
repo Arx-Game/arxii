@@ -14,12 +14,12 @@ interface ChapterLeafProps {
   intro?: string;
   /** The `CGExplanation` key of the intro, so staff can edit or empty it in place (#5346). */
   introKey?: string;
-  /** The right-hand panel: the "CG selections" every stage shows, then the stage's notes. */
+  /** The right-hand panel: the "Selections" every stage shows, then the stage's notes. */
   aside?: ReactNode;
   /**
    * The leaf is grids and takes the whole room instead of a reading column, and the
    * panel ends with a slot the stage fills from deep inside itself with
-   * `useChapterRail` (the life page's choices, under the same "CG selections" as every
+   * `useChapterRail` (the life page's choices, under the same "Selections" as every
    * other stage; #5148).
    */
   railSlot?: boolean;
@@ -65,7 +65,7 @@ export function ChapterLeaf({
         <ChapterRailContext.Provider value={slot}>{children}</ChapterRailContext.Provider>
       </div>
       {(aside || railSlot) && (
-        <aside aria-label="Marginalia">
+        <aside aria-label="Notes">
           <HelpPanelSlot />
           {aside}
           {railSlot && <div className="rail-slot" ref={setSlot} />}

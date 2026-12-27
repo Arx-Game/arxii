@@ -18,10 +18,10 @@ from commands.syntax.forms import Form
 
 
 class CmdComfort(ArxCommand):
-    """Check how comfortable you are where you're standing.
+    """Check how comfortable you are where you are standing.
 
-    Shows your personal comfort band and what's biting (after your clothing), then the room's own
-    comfort level.
+    It shows how comfortable you are in your clothing and what is bothering you, then how
+    comfortable the room itself is.
     """
 
     key = "comfort"

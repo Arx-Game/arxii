@@ -132,6 +132,9 @@ scene-reaction witness gate, "did this persona actually perceive the event").
 itself is a general scenes primitive, not magic-specific — any future feature needing
 "only the characters who actually perceived this" can reuse it directly.
 
+A favorite belongs to one character: the one the request acts as (`acting_persona`,
+#5593). The list, the toggle and `is_favorited` in the feed all read that character.
+
 **Not perception-gated:** favoriting (`InteractionFavoriteViewSet`) and emoji-reacting
 (`InteractionReactionViewSet`) to an interaction — the OOC reader-appreciation layer
 from #1341 — are a private bookmark and an account-keyed emoji reaction, not a claim of
@@ -211,7 +214,17 @@ to its own writer, a dramatic-moment tag on one's own sheet.
 
 **The short description's noun is the gender the face presents (#5403).** `compose_sdesc`
 reads it through `forms.services.appearance.face_kinds`, so a mask or kit that claims no
-gender reads "a person wearing ...", whatever the character's own gender is.
+gender reads "a person wearing ...", whatever the character's own gender is. A mask's name gets
+"a" or "an", and a name that begins with "the" keeps it and gets no other article.
+
+**`page` answers from what the sender can see.** The sender always reads their own line back.
+When the person does not seem to be online, a second line says so: "X does not seem to be online.
+This may not reach them." That is so while no session plays the character
+(`roster.services.presence.session_count`), while they are concealed from the sender
+(`is_concealed` and not `can_perceive`), while they wear a face that the sender has not traced to
+them, and in quiet mode. The page still reaches somebody who is concealed or masked. The answer
+never depends on whether a block, a mute or quiet mode held the page back, so a page tells nobody
+of any of the three, nor that somebody hidden is here.
 
 ### Watching a transformation (#5403, ADR-5403-D)
 
@@ -403,9 +416,31 @@ account is staff or the GM who owns the story area or scene room (`may_hold_even
 `create_event` and `start_event` both ask, because standing can end in between. When a GM
 schedules a session, the host's own tenancy counts only if the GM plays the host. The host
 may start that session in a room that is the story GM's.
-`start_event` also refuses (`EventError.SCENE_ALREADY_ACTIVE`) while another scene is
-active in a room that is not publicly listed, or while any scene that is not public is
-active in the room: the event's scene would take over the room's lines.
+`start_event` also refuses (`EventError.SCENE_ALREADY_ACTIVE`) while any scene is active
+in the room, public or not: a room has one scene at a time, as with Start Scene, and the
+event needs a scene of its own, which completing the event finishes.
+
+**Who owns an event's scene (#5795):** in the transaction that creates it, `start_event`
+makes every present character's account a co-owner and flags present table GMs, with the
+functions `StartSceneAction` uses. A host elsewhere gets no `SceneParticipation` row, because
+the weekly random scene and death kudos read one as having shared the scene. Such a host
+finishes the scene by completing the event.
+
+**Which character an event request acts as (#5795):** creating one uses the character the
+tab plays (`ActingPersonaMixin`), with the face they wear. Hosting and being invited count
+every face of the account's characters (`Account.cached_persona_ids`,
+`is_event_host`). An answer to an invitation is given by the character it names, under
+whichever face (`respond_to_invitation` compares character sheets).
+
+**Invitations (#5795):** `invited_by` is always recorded: the `by=` face, which must be one
+of the sender's own (staff may name any), else the sender's own host face, else (a staff
+sender) the primary host. Only the invitee is told who asked (`invited_by_name`). An invitee who blocked or
+muted that sender's account gets no notice and does not see the invitation or a private
+event through it (`invitations_not_hidden`, `invited_event_ids`); the sender is not told.
+`GET /api/events/invitations/?answerable=true` lists the pending invitations the account
+can answer now, which the Hall shows. `viewer_character_id` is filled only on the viewer's
+own invitations. The typed `event` list holds scheduled and active events, soonest first,
+and the viewer's own drafts.
 
 **Out of scope:**
 
@@ -558,7 +593,7 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
   `taunt` resolver (`world/scenes/taunt_resolver.py`, registered through `register_resolver`)
   lays the designated Taunted on the target at the taunter's success level once the roll
   lands, for a player character's answer and for an NPC resolved at once. See
-  `docs/systems/INDEX.md`, "One Taunt".
+  [combat.md](combat.md#social-maneuvers).
 - **The scene reads that she is trying it** (#5381, owner rulings 2026-12-05 and
   2026-12-06, ADR-5381-M). While a request waits for its target, the feed row of the
   interaction it was sent with carries `pending_actions: [{action_name, target_name, line}]`,
@@ -752,6 +787,10 @@ is charged, before a hostile cast starts a fight and before one waits for its ta
 asked again when the target agrees. A technique for one ally cast with nobody named
 ("Self / Room") lands on the caster (`resolve_targets`); an attack with nobody named still
 strikes nobody.
+
+A technique that harms everybody in a room is refused outside a fight
+(`HOSTILE_AREA_MESSAGE`) only while somebody else is in the caster's room, the hidden
+included. Alone, it is cast like any other and reaches nobody.
 
 ### Played NPCs: no consent, a flipped roll, and the cast list (#4418, ADR-4418)
 
@@ -997,8 +1036,9 @@ and `_accrue_engagement_for_persona` (additional targets) record a social-engage
 The credit amount is `KudosDifficultyWeight.weight_for(band) × KudosSourceCategory.default_amount`
 and is added to the defender's `WeeklySocialEngagement` pending ledger via
 `progression.services.engagement.accrue()`. Anti-farm guards: NPC defenders/initiators and
-self-targeting are skipped. At weekly rollover (`grant_social_engagement_kudos()`), ledgers
-with `distinct_initiators >= MIN_ENGAGEMENT_BAR` (currently 2) are granted Kudos and marked.
+self-targeting are skipped. At weekly rollover (`grant_social_engagement_kudos()`), each
+ledger rolls the diminishing-chance curve once for each accepted act and is marked granted;
+the curve is in `consent.md`, "Good-sport kudos curve" (#1698).
 
 ### Boon: the structured social ask (#2540)
 
@@ -1329,6 +1369,12 @@ player's private-scene poses, while an account that was in the scene (a `ScenePa
 pinned writer or receiver) keeps its history. The REST detail has no object permission of its own
 (`CanViewInteraction` was removed), so it opens exactly what the list shows.
 
+Every arm of `visible_to` reads up to one day ahead of the clock and no further. The interaction
+table has a partition for each month until the end of 2030, and a read with no upper bound makes
+Postgres plan all of them. A new arm, or a new sub-query on the table, takes the same bound. A
+filter on top of the gate matches lines by id (`pk__in`, as `relevant=1` does): joined to a table
+with many rows for one line, the statement needs a `DISTINCT` and takes longer to plan than to run.
+
 Deleting a line (`delete_interaction`) and marking it very private (`mark_very_private`) ask two
 things (#5741): the line is this player's own, and the player still plays that character. The next
 player of the character may do neither, and a player who has left may do neither. `InteractionQuerySet.written_by_player` finds
@@ -1599,15 +1645,10 @@ add_present_as_co_owners(scene, room) -> None
 ```python
 from world.scenes.scene_admin_services import finish_scene_full
 
-# Full scene-finish orchestration. Idempotent — returns immediately if already finished.
-# Steps: scene.finish_scene() → clear scene.running_beat if set (#3425) →
-#        on_scene_finished() → deferred fatigue resets →
-#        teardown conjured obstacles/ramparts → revalidate Durance engagements →
-#        clear speaker queue → expire_scene_scoped_conditions(participants) (#2514) →
-#        broadcast_scene_message(scene, SceneAction.END), when the transaction commits.
-# The one path a room's scene ends by (#5774): the End Scene button, `scene finish`, a
-# completed event and the last person leaving. A fight or duel does not end its scene.
-# by_account is accepted for call-site symmetry but is not forwarded downstream.
+# Full scene-finish orchestration. Idempotent: returns at once on a finished scene.
+# Every step and its order is listed in the function's docstring.
+# The one path a room's scene ends by, a completed event and an emptied room included (#5774).
+# A fight or duel does not end its scene. Telnet players in the room are told in a line of text.
 finish_scene_full(scene, by_account=None) -> None
 ```
 
@@ -1619,9 +1660,47 @@ from world.scenes.round_services import maybe_finish_empty_scene
 # Skips a scene with a live CombatEncounter/Battle attached (that scene's
 # lifecycle belongs to the encounter/battle outcome, not room emptiness — and
 # such scenes lack the account/participant data finish_scene_full needs).
-# Called from Room.at_object_leave (movement) and Character.at_post_unpuppet
-# (disconnect, after Evennia's own base-class relocation has already run).
-maybe_finish_empty_scene(room, *, leaving=None) -> None
+# Called from Room.at_object_leave (walking out) through finish_scene_walked_out_of, and
+# from finish_empty_scene_after_wait once its wait is over.
+maybe_finish_empty_scene(room, *, leaving=None, played_only=False) -> None
+```
+
+```python
+from world.scenes.round_services import (
+    end_scene_left_to_a_stranger,
+    finish_empty_scene_after_wait,
+    finish_scene_walked_out_of,
+    wait_on_scenes_left_running,
+)
+
+# A character who leaves the game (a lost connection, a page loaded again, quitting) does
+# not end the scene at once: maybe_finish_empty_scene is asked about the room after
+# EMPTY_SCENE_WAIT_SECONDS (120). The wait is kept in memory, as a mark on the room, so
+# only the latest departure's timer counts, and only for the scene it was started for. The
+# mark stays when the scene goes on, because it holds the players who left during that scene.
+# A server start forgets it. No table. The end of a wait leaves the scene of an ACTIVE event
+# alone, because the event cannot start again, unless a player walked out during the wait.
+# Otherwise complete_event finishes it. Deleting a room ends
+# its scene (Room.at_object_delete, end_scene_of_deleted_room), because nobody can come back.
+finish_empty_scene_after_wait(room, left: AccountDB | None) -> None
+# Walking out ends an empty scene at once, but a character nobody plays never ends the scene
+# of an ACTIVE event by leaving. While a wait runs, the wait decides instead:
+# somebody whose page is loading may be back in a moment.
+finish_scene_walked_out_of(room, leaving) -> None
+# Called from at_server_start: timers die with a server, so every running scene's room
+# gets the wait again, and only a character with a session holds it there (a killed server
+# leaves characters on the grid). A scene nobody comes back to then ends.
+wait_on_scenes_left_running() -> None
+# Called when somebody who plays a character walks in (Room.at_object_receive), enters the
+# game (Character.at_post_puppet) or is put there with no walk (Character.place_directly_in,
+# a deeper dream). A pose makes its writer a participant, who reads the whole log, so a
+# stranger who is alone in the room of a private scene ends it. No stranger is a participant,
+# a player who left the game there while the scene ran (EmptySceneWait, the mark on the room,
+# names the scene and holds their accounts), a guest of the scene's event, or whoever may
+# read a line of it. A public scene and a scene with no line kept go on. A running event's
+# scene ends here too: its guests can begin another one, and the stranger reads nothing of
+# theirs.
+end_scene_left_to_a_stranger(room, arriving) -> None
 ```
 
 ### GM enrollment (#2113)
@@ -1645,9 +1724,14 @@ from world.scenes.scene_admin_services import enroll_present_table_gms
 enroll_present_table_gms(scene, room) -> None
 ```
 
-Called from `StartSceneAction.execute()` right after `add_present_as_co_owners` (new scene) and
-again on the mid-scene join branch (existing scene), so a table-owning GM arriving after scene
-start still gets flagged.
+Called from `StartSceneAction.execute()` right after `add_present_as_co_owners` (new scene),
+on the mid-scene join branch (existing scene), and by `Room.at_object_receive` for every
+character who arrives while a scene runs. So the GM runs the scene whoever was in the room first:
+a GM who starts a session from the event's page and walks in, or who begins the scene alone and
+waits for the players.
+
+A check such a GM calls is answered from `CheckCallPromptCard`, on the scene's page and on the
+game page, where the players are.
 
 **`GrantSceneGMAction`** (`key="grant_scene_gm"`, `src/actions/definitions/scenes.py`) is the
 fallback for cases auto-detection can't reach (pickup games, guest players, an Assistant GM the
@@ -1811,7 +1895,7 @@ needs explicit consent first; the starter gets truncate/cutoff controls. All of 
 branch (right after `enroll_present_table_gms` — see above) so telnet and web converge on the
 one call site (post-#3074).
 
-**Capture** — `capture_prescene_interactions(scene, room)`:
+**Capture** — `capture_prescene_interactions(scene, room, starter)`:
 
 - Candidates: `Interaction.objects.filter(scene__isnull=True, timestamp__gte=scene.date_started
   - PRECAPTURE_WINDOW, timestamp__lt=scene.date_started)`, written in the scene's own room
@@ -1827,6 +1911,10 @@ one call site (post-#3074).
 - A present author's candidates attach immediately (`interaction.scene = scene`). Everyone else
   gets one `PrecaptureConsentRequest` row per (scene, account) — never per interaction; nothing
   attaches until they accept.
+- **Across a block or an IC mute** (#5846): every character whose lines the request would take is
+  judged against the starter. When one of them is closed, the player is not asked and none of
+  their lines are taken. The request row does not store the starter, so accepting could not tell
+  that character's lines from the others.
 - A candidate with no `writer_account` (pre-#1219 rows, or an account-less NPC-only persona) is
   skipped outright — left unattached, never guessed into either bucket.
 
@@ -1978,7 +2066,9 @@ React-side parity for `scene round` (telnet, #1445).
   ordinary STRICT round and `set_scene_round_mode` accepts knob/mode changes for it like
   any other round (web/telnet parity, #1328, #1476). While somebody in the round carries a
   danger condition, `SetRoundModeAction` takes changes only from the scene's GM or staff, as
-  `EndRoundAction` and `ForceResolveRoundAction` do (`round_holds_danger`, #5034). When
+  `EndRoundAction` and `ForceResolveRoundAction` do (`round_holds_danger`, #5034). The one in
+  danger cannot leave the round (`peril_rides_on`), and a new danger seats them again if they had
+  left (`seat_in_round`, which `JoinRoundAction` uses too). When
   `active_round.is_danger` is true the dialog shows a note that says so; it does **not** lock
   anything itself.
 - On Save, dispatches `useSetRoundMode` → `POST /api/scenes/{id}/set-round-mode/` with a
@@ -2008,9 +2098,9 @@ informational note above, never to disable controls (#1476 cleared the old dange
 ### Web GM adjudication panel — GMAdjudicationPanel (#3070)
 
 Before this, the GM adjudication toolkit (`gm_invoke_check`/`gm_award_progression`/
-`gm_apply_condition`/`set_situation`/`place_challenge` — see "Adjudication toolkit" in
-`docs/systems/INDEX.md`'s GM section) had zero web callers: a GM had to type `gm ...`
-into the scene composer, which poses the text to the room as an IC line instead of
+`gm_apply_condition`/`set_situation`/`place_challenge` — see
+[the adjudication toolkit](gm.md#adjudication-toolkit)) had zero web callers: a GM had to type
+`gm ...` into the scene composer, which poses the text to the room as an IC line instead of
 running the action.
 
 `GMAdjudicationPanel` (`frontend/src/scenes/components/GMAdjudicationPanel.tsx`) closes
@@ -2101,7 +2191,9 @@ untyped text is gone. Above the column sit the player's filter chips (#3856 PR 2
 `frontend/src/game/feedChips.ts`, `FeedChipStrip.tsx`): each chip owns a set of
 kinds, a press shows or hides them, All is the master switch, a right-click edits
 the chip (name, kinds, wake, delete), up to three custom chips; a kind no chip owns
-still shows unless All is off. Showing and waking are separate: only kinds under a
+still shows unless All is off. Below 768px the chips are one row that scrolls sideways, with
+All always in sight, and the empty writing box is two lines and not five, so that the story
+keeps the height; the box still grows with what is written. Showing and waking are separate: only kinds under a
 chip set to wake badge the top bar and puppet tabs. Any block minimizes to a stub or
 leaves the viewer's own view (`FeedBlockFrame`); nothing is deleted for others. In the
 live column, `Show hidden` below the chips clears the active character's dismissed
@@ -2155,15 +2247,23 @@ in the character's room (`get_active_scene`). A running scene that resolver leav
 battle's, or one with no location) takes poses only from those already in it: for a battle, the
 characters who enlisted in it and the GM's account, wherever they stand; for any other, its participants. A finished scene takes none. A retry of a pose
 that already landed skips the check and is answered as a replay. `PlaceSerializer.viewer_is_present`
-(`place_views.py`) is a `SerializerMethodField` reporting whether one of the
-seats at that place (`PlacePresence`) is held by the face worn now by the character the tab
-plays (`ActingPersonaMixin`, #5774), read from rows cached on the account
-so a places-list response never re-queries per row. Scene poses submitted from
+(`place_views.py`) says whether that place is where the character the tab plays sits
+(`ActingPersonaMixin`, `place_services.current_place_for`, #5774). Scene poses submitted from
 `/game` take the REST `submit-pose` path, keyed by `scene_id` — a pose belongs to
 a scene, not a room, so this is unrelated to room id.
 
 **Whose seat (#5774).** `join` and `leave` act for that same character, and `PlaceBar` shows
-the server's refusal.
+the server's refusal. A seat counts only in the room the character stands in: `tt`, the pose's
+place, the place menu, `places leave`, `viewer_is_present` and the tavern games read it through
+`place_services.current_place_for`. A seat an older move left in another room says and hears
+nothing, and the next move removes it. The seat is the character's under any face: speaking,
+leaving, playing and sitting down elsewhere all find one that was taken before a mask went on.
+Of two such seats in one room, only the one taken last counts
+(`place_services.counted_seats`): the room list, the count at each table, who hears and who can be
+addressed all read it, and leaving a table gives up every seat in the room. The face at a
+table is the one its character wears now (`place_services.faces_seated_at`), so that is the face
+a line can be addressed to. An action's table-talk result reads `kept_place_for`: when the
+person who tried it has logged out, the result still goes to their table and not to the room.
 
 **A feed row's `check_context` (#5381).** `submit-pose` takes `tag_goal_id` and
 `tag_quirk_id`, a tag on a pose with no roll. Every feed row carries `check_context`,
@@ -2208,7 +2308,13 @@ inside it. The right sidebar keeps Here and History only. The composer's audienc
 `tabKeyToComposerMode` (in `threadToComposerMode.ts`) translates the selected key
 into a locked `ComposerMode` every render (a page row to `page <name>=`), which is
 the mis-send guard (a stale composer audience surviving a switch is the failure
-mode this closes). The find box at the rail's foot narrows what the session holds
+mode this closes). In a whisper, table talk, a page or a channel, a line that opens with a
+verb ("say nothing to her") is a sentence of that conversation, unless it is `page` or
+`whisper` with a name and `=`. A typed command is never posted to a channel and never posed
+by a companion: it goes as the character's own. A companion's pose is refused in a whisper,
+table talk and a page, since the room would read it. The composer is mounted anew for each character (`key`), and `useAttachedAction`
+lets go of its action, so nothing one character picked goes out with the next one's line.
+The find box at the rail's foot narrows what the session holds
 to lines containing the text, within the selection and chips, matches marked
 (`feedFind.ts`); History's search is untouched. All's
 own default is derived the same way (#3857): with no mode chosen it is Pose, so a
@@ -2218,13 +2324,18 @@ command too (#4346); `@` with someone in the room addresses them (in a scene the
 composer sends the names as the pose endpoint's `target_names` and keeps them in
 the text; a say and table talk carry `target_names` on their action). The target is the
 longest name of someone here that the line spells out in full, else one word, on the web
-and in telnet's `pose`, `say`, `emit` and `tt` alike (#5703). Only people the writer
+and in telnet's `pose`, `say`, `emit` and `tt` alike (#5703). One word reaches the one person
+who has it in their name (`@Bram` for Bram Holloway) and nobody when two people have it
+(`name_search.someone_called`). Only people the writer
 perceives, by names the writer may know, are matched (`name_search.people_here` and
 `names_here`), so an unseen person's name answers as a name nobody has. A mask answers to its
 own name and to the words the room list shows for it. A person present
 wins over a command of the same name; in pose or emit, `@` with neither is held in the composer with a note, never posted
 (`frontend/src/game/composerLine.ts`). A say or table talk is never held for a name, though
-the server can refuse one addressed to somebody it cannot reach, and the text stays. Staff have a Commands mode whose lines go as typed and
+the server can refuse one addressed to somebody it cannot reach, and the text stays. Every
+addressed line, a whisper and a mutter too, is recorded before anybody hears it
+(`_record_and_broadcast`, `actions/definitions/communication.py`), so a refused one reaches
+nobody. Staff have a Commands mode whose lines go as typed and
 whose answers land in the staff console (`StaffConsole.tsx`), tagged `console` by
 `server/conf/serversession.py` while `server/conf/inputfuncs.py:text` runs the
 line, never in the player-facing column. Nothing about the selection is
@@ -2293,6 +2404,74 @@ nothing here merges or unions what two of an account's characters can
 perceive.
 
 ---
+
+## Scene rounds, Succor and Interpose
+
+The round modes (`OPEN`, `POSE_ORDER`, `STRICT`), the declaration ledger, the quorum rules, the
+downed-victim and abandonment rules and the empty-scene auto-close are described service by
+service in [the scenes reference](../../src/world/scenes/REFERENCE.md). Three points sit beside
+them:
+
+- `scene succor <ally>` and `scene interpose <ally>` are the telnet faces of `SuccorSceneAction`
+  (`scene_succor`) and `InterposeSceneAction` (`scene_interpose`), which the web dispatches too.
+  Both name one ally; neither has an "anyone" form.
+- Sudden harm outside a fight (`sudden_harm.arm_or_apply_sudden_harm`) is held for an Interpose
+  only when it reaches `sudden_harm_interpose_threshold` and a bystander is there to help. With
+  no declaration that round, the full harm lands, so an absent player is never worse off.
+- `PendingSuddenHarm.source_sheet` keeps who caused the harm, so a delayed landing still names
+  them.
+
+## Reaction windows
+
+A `ReactionWindow` is a set of choices attached to one interaction. Each present persona may
+react once. `reaction_services` is the only writer.
+
+- **Kinds** (`ReactionWindowKind`: entrance, kudos, spread assist, witness) register a
+  `ReactionKindConfig` with `register_reaction_kind`, from the owning app's `AppConfig.ready()`,
+  so scenes never imports the apps that use it. The config supplies the choices, `on_reaction`
+  (runs inside the reaction's transaction; raising `ValidationError` rolls the reaction back),
+  an optional `on_settle` (runs once when the scene closes), `public` and `lazy_open`.
+- **Who may react:** the window is open and its scene active, the reactor is a scene participant
+  who passes `can_view_interaction` on the line, is not its writer, and has not reacted yet.
+- **Opening:** `react_to_interaction` opens a window on demand only for a `lazy_open` kind
+  (kudos, for example). Other kinds are opened by the code that owns them.
+- **Extra data for one kind** goes in a 1:1 sidecar model (`societies.SpreadAssistTarget`,
+  `justice.WitnessReactionTarget`), not in new columns on `ReactionWindow`.
+- **Hidden kinds** (`public=False`) show choices and counts in the feed but never who reacted.
+  The witness kind is one. A player also finds its windows at `GET /api/reaction-windows/pending/` (`kind` defaults to `witness`). It
+  answers for the caller's active persona, with the same eligibility as reacting, leaves out the
+  persona's own deed and windows already answered or settled, and never lists who reacted, so a
+  report stays anonymous. When a witness window opens, and what "report" does, is in
+  [justice.md](justice.md).
+
+## Places
+
+A `Place` is a named spot inside a room, and a `PlacePresence` row says which persona is at it.
+
+- Staff author places (the world builder). `PlaceViewSet` refuses creation, so a player can only
+  join or leave.
+- Joining a place leaves any other seat in the same room. Moving to another room by any way
+  gives up the seat (`Character.settle_into_room`, `leave_places_elsewhere`, #5774). Logging
+  out and changing face keep it (`carry_seat_to_face`).
+- The web and telnet (`places`) both go through `JoinPlaceAction` and `LeavePlaceAction`.
+- A table-talk line needs a real `PlacePresence` at the place the client names (see
+  "Place-presence authorization for tabletalk" below).
+
+## Speaker queue
+
+A speaker queue keeps turns at a gathering such as court or a sermon. It gates nothing: anyone
+may still pose, say or react. `speaker_queue_services` is the only writer.
+
+- One active queue per room, with entries ordered by join. Position 1 is the current speaker. An
+  entry holds the face the speaker joined with.
+- **Who may do what:** anyone with a character opens, joins and leaves. Anyone may `skip` a
+  person in the queue, which is the way past an absent speaker. The current speaker, the opener
+  or a staff account may `advance`. Only the opener or a staff account may `close`. A scene GM has
+  no extra authority here.
+- The queue closes when its scene finishes. Leaving the room or disconnecting removes the entry
+  for the face worn at that moment; an entry joined under another face stays.
+- The telnet command is `queue open|close|join|leave|next|skip <name>`, and the web uses
+  `SpeakerQueueViewSet` with `SpeakerQueueBar`. Both run the same actions.
 
 ## Perception & altered reality (#2997)
 
@@ -2582,7 +2761,7 @@ command-layer resolution step, so `PoseAction`/`_resolve_pose_place` mirrors the
 established `_resolve_room()` REST/WS-dispatch pattern: an already-resolved `Place`
 instance passes through unchanged (telnet/legacy call shape), and a raw int pk (the
 WS dispatch shape) is resolved here. Unlike `_resolve_room()`, this also requires
-the actor's active persona to have a genuine `PlacePresence` at the resolved place —
+the actor's active persona to sit at the resolved place, in its room (`current_place_for`):
 a plain pk lookup alone would let a client assert presence at an arbitrary table by
 guessing its id, which the telnet path never allows. Not-found and not-present
 collapse to the same message ("You are not at that place.") — no existence probe
@@ -2609,7 +2788,9 @@ stored, so its answer goes out with no `reply_to`.
   included. An answer at a table still goes through after somebody leaves, and is refused after
   somebody new sits down. A mutter to two people is answered with a whisper to its speaker. An
   answered line keeps its own holder in the child thread, so table talk about a pose to the room
-  can be answered at the table.
+  can be answered at the table. A mutter or a private emit that was answered before this rule
+  sits in a thread of its scene. It stays there with its old public answers, and each new answer
+  opens a child thread for its own party.
 
 A whisper sent while the banner names a line the room heard goes out with no `reply_to`: it is
 not part of the room's thread. A private line the Narrator wrote (`narrate_privately`) has nobody
@@ -2622,7 +2803,16 @@ with receivers, or at a place, to the writer and those people alone (`_record_ep
 In whisper and table talk, a typed `say ...` or `pose ...` is part of the sentence; `/say` is
 the command. A companion's pose goes to the room, so the composer refuses to send one there.
 Table talk also reaches everybody in the room as a plain "At <place>, ..." line (ADR-0306);
-that is so for an answer as for any other table talk.
+that is so for an answer as for any other table talk. For the people at the place that line is
+the echo of the row (`echo_to`), so no page shows table talk twice.
+
+The words that leak from a mutter are drawn once (`mutter_fragment`), so the telnet line, the
+live row and the log hold the same ones.
+
+Private words are recorded before anyone hears them: a whisper or a mutter that is refused (a
+block, an IC mute) reaches nobody, on telnet either. `idempotent_record_interaction(broadcast=...)`
+tells the telnet listeners the line after the ledger row and before the row's own push, so
+"This happened to you." always follows the line it is about.
 
 On the scene page, Tabletalk follows `viewer_place_id` in the live room state while the
 character stands in the scene's room, so a seat taken by a typed command or in another client

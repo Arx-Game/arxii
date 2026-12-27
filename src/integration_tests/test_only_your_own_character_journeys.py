@@ -55,12 +55,11 @@ class OnlyYourOwnCharacter(JourneyCase):
     def will_of(self, character: ObjectDB) -> Will:
         return Will.objects.create(character_sheet=character.sheet_data)
 
-    def assert_answered_as_missing(self, response: Response, field: str, named: int) -> None:
+    def assert_answered_as_missing(self, response: Response, field: str) -> None:
         """The request was refused as if what ``field`` names were not there."""
+        words = {"character_sheet": "character"}.get(field, field)
         self.assertEqual(response.status_code, 400, response.content)
-        self.assertEqual(
-            response.json(), {field: [f'Invalid pk "{named}" - object does not exist.']}
-        )
+        self.assertEqual(response.json(), {field: [f"That {words} was not found."]})
 
     # -- wills ------------------------------------------------------------------
 
@@ -70,7 +69,7 @@ class OnlyYourOwnCharacter(JourneyCase):
         body = {"character_sheet": self.ysmay.pk, "testament_text": "All to the crows."}
 
         self.assert_answered_as_missing(
-            self.as_hobb.post(url, body, format="json"), "character_sheet", self.ysmay.pk
+            self.as_hobb.post(url, body, format="json"), "character_sheet"
         )
         self.assertFalse(Will.objects.filter(character_sheet=self.ysmay.sheet_data).exists())
 
@@ -79,10 +78,12 @@ class OnlyYourOwnCharacter(JourneyCase):
 
         # Hobb is told the same once she has a will. Ysmay is told she already wrote one.
         self.assert_answered_as_missing(
-            self.as_hobb.post(url, body, format="json"), "character_sheet", self.ysmay.pk
+            self.as_hobb.post(url, body, format="json"), "character_sheet"
         )
         again = self.as_ysmay.post(url, body, format="json")
-        self.assertEqual(again.json(), {"character_sheet": ["This field must be unique."]})
+        self.assertEqual(
+            again.json(), {"character_sheet": ["There is already one with that character."]}
+        )
 
     def test_an_executor_is_named_by_the_characters_own_player(self) -> None:
         """Regression for #5690."""
@@ -90,18 +91,14 @@ class OnlyYourOwnCharacter(JourneyCase):
         url = "/api/estates/executors/"
         body = {"will": will.pk, "persona": self.face(self.hobb)}
 
-        self.assert_answered_as_missing(
-            self.as_hobb.post(url, body, format="json"), "will", will.pk
-        )
+        self.assert_answered_as_missing(self.as_hobb.post(url, body, format="json"), "will")
         self.assertFalse(WillExecutor.objects.filter(will=will).exists())
 
         named = self.as_ysmay.post(url, body, format="json")
         self.assertEqual(named.status_code, 201, named.content)
 
         # Hobb is told the same once he is her executor. Ysmay is told she already named him.
-        self.assert_answered_as_missing(
-            self.as_hobb.post(url, body, format="json"), "will", will.pk
-        )
+        self.assert_answered_as_missing(self.as_hobb.post(url, body, format="json"), "will")
         again = self.as_ysmay.post(url, body, format="json")
         self.assertEqual(again.status_code, 400, again.content)
         self.assertIn("non_field_errors", again.json())
@@ -116,9 +113,7 @@ class OnlyYourOwnCharacter(JourneyCase):
             "recipient_persona": self.face(self.hobb),
         }
 
-        self.assert_answered_as_missing(
-            self.as_hobb.post(url, body, format="json"), "will", will.pk
-        )
+        self.assert_answered_as_missing(self.as_hobb.post(url, body, format="json"), "will")
         self.assertFalse(Bequest.objects.filter(will=will).exists())
 
         made = self.as_ysmay.post(url, body, format="json")
@@ -148,7 +143,7 @@ class OnlyYourOwnCharacter(JourneyCase):
         ):
             with self.subTest(url=url):
                 self.assert_answered_as_missing(
-                    self.as_hobb.patch(url, {field: not_his}, format="json"), field, not_his
+                    self.as_hobb.patch(url, {field: not_his}, format="json"), field
                 )
                 kept = self.as_hobb.patch(url, {field: also_his}, format="json")
                 self.assertEqual(kept.status_code, 200, kept.content)

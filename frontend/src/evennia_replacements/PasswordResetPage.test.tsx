@@ -58,7 +58,7 @@ describe('Password recovery', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This link has expired.');
     expect(screen.queryByLabelText('New password')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: 'Request a new reset link' }));
-    expect(await screen.findByRole('heading', { name: 'Reset your password' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Reset password' })).toBeInTheDocument();
   });
 
   it('resets from a valid email link, handles validation, and leaves a stable login action', async () => {

@@ -31,10 +31,9 @@ from world.items.crafting.cost import StagedCost, consume_cost, stage_and_assert
 from world.items.crafting.models import (
     CraftedItemRecipe,
     CraftingRecipe,
-    CraftingSkillCap,
     ItemAccent,
 )
-from world.items.crafting.quality import resolve_capped_tier
+from world.items.crafting.quality import best_reachable_tier, resolve_capped_tier
 from world.items.crafting.registry import get_handler
 from world.items.exceptions import (
     CraftingNotConfigured,
@@ -164,6 +163,8 @@ class CraftingQuote:
     station_status: StationStatus | None = None
     #: The recipe's check, as the quote names it ("" when the recipe has none).
     check_name: str = ""
+    #: The new item's template minimum, when the skill cap is below it; else None (#5839).
+    minimum_quality_tier: QualityTier | None = None
 
 
 def _station_status_snapshot(station: object | None) -> tuple[StationStatus, bool]:
@@ -299,7 +300,8 @@ def build_crafting_quote(
 
     * ``costs``: AP, Anima, and material requirements with current holdings.
     * ``affordable``: True iff all cost vectors are satisfied.
-    * ``max_quality_tier``: Skill-capped ceiling quality tier (None if uncapped).
+    * ``max_quality_tier``: The best quality within reach, by skill and woven threads
+      (None if nothing limits it).
     * ``failure_risk``: Consequence pool rows mapped to risk summaries.
     * ``station_status``: LAB station snapshot (#1234) when ``recipe.requires_station``
       is True (None otherwise). ``affordable`` is narrowed to False when the
@@ -340,11 +342,14 @@ def build_crafting_quote(
     # 5. Affordability ---
     affordable = ap_have >= ap_cost and anima_have >= anima_cost and all_materials_satisfied
 
-    # 6. Max quality tier from skill cap ---
-    max_quality_tier: QualityTier | None = None
-    if recipe.skill_trait is not None:
-        skill = crafter_character.traits.get_trait_value(recipe.skill_trait.name)
-        max_quality_tier = CraftingSkillCap.for_skill(recipe, skill)
+    # 6. Best quality within reach: the limits the craft itself applies ---
+    max_quality_tier = best_reachable_tier(recipe, crafter_character)
+
+    minimum_above_cap: QualityTier | None = None
+    if kind == CraftingRecipeKind.ITEM_CREATE and max_quality_tier is not None:
+        minimum = recipe.output_item_template.minimum_quality_tier
+        if minimum is not None and minimum.sort_order > max_quality_tier.sort_order:
+            minimum_above_cap = minimum
 
     # 6.5. Station status (#1234) ---
     station_status: StationStatus | None = None
@@ -382,6 +387,7 @@ def build_crafting_quote(
         failure_risk=tuple(failure_risk),
         station_status=station_status,
         check_name=recipe.check_type.name if recipe.check_type_id else "",
+        minimum_quality_tier=minimum_above_cap,
     )
 
 
@@ -814,20 +820,31 @@ def _resolve_outcome_tier(  # noqa: PLR0913 — orchestrator context passthrough
     ITEM_CREATE therefore lands at the ladder's floor — the player then
     chooses: recycle and retry, or refine it up the long road. Attach kinds
     keep failure semantics (None — nothing is lost there).
+
+    A newly made item is never below its template's ``minimum_quality_tier``,
+    whatever the roll, skill cap or thread ceiling say (#5839).
     """
-    if check_result.success_level >= recipe.min_success_level:
-        return resolve_capped_tier(
+    succeeded = check_result.success_level >= recipe.min_success_level
+    if not succeeded and kind != CraftingRecipeKind.ITEM_CREATE:
+        return None
+    from world.items.models import QualityTier  # noqa: PLC0415
+
+    if succeeded:
+        tier = resolve_capped_tier(
             recipe=recipe,
             crafter_character=crafter_character,
             check_result=check_result,
             material_grade_bonus=_material_grade_bonus(staged),
             thread_count=thread_count,
         )
-    if kind == CraftingRecipeKind.ITEM_CREATE:
-        from world.items.models import QualityTier  # noqa: PLC0415
-
-        return QualityTier.objects.order_by("sort_order").first()
-    return None
+    else:
+        tier = QualityTier.objects.order_by("sort_order").first()
+    if kind != CraftingRecipeKind.ITEM_CREATE or tier is None:
+        return tier
+    minimum = recipe.output_item_template.minimum_quality_tier
+    if minimum is not None and minimum.sort_order > tier.sort_order:
+        return minimum
+    return tier
 
 
 def _material_grade_bonus(staged: StagedCost) -> int:

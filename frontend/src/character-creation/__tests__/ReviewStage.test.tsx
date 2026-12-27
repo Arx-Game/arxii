@@ -89,24 +89,8 @@ vi.mock('react-router-dom', async (importOriginal) => ({
 
 import { useTables } from '@/tables/queries';
 import { useDraftApplication } from '../queries';
-import type { GMTable } from '@/tables/types';
-
-function makeGMTable(overrides: Partial<GMTable> = {}): GMTable {
-  return {
-    id: 1,
-    gm: 10,
-    gm_username: 'gmUser',
-    name: 'Test Table',
-    description: '',
-    status: 'active',
-    created_at: '2026-01-01T00:00:00Z',
-    archived_at: null,
-    member_count: 2,
-    story_count: 1,
-    viewer_role: 'gm',
-    ...overrides,
-  } as GMTable;
-}
+import { makeGMTable } from '@/test/utils/tableFixtures';
+import { makeDraftDistinction } from '@/test/utils/characterCreationFixtures';
 
 /** A whole character with nothing in it, as the server builds one for an empty draft. */
 const emptySheet: ReviewSheet = {
@@ -264,20 +248,15 @@ describe('ReviewStage', () => {
   });
 
   it('marks only the exception on a held card: a rank above one, a card not picked (#5203)', () => {
-    const card = (over: Partial<DraftDistinctionEntry>): DraftDistinctionEntry => ({
-      distinction_id: 10,
-      distinction_name: 'Keen Senses',
-      distinction_slug: 'keen-senses',
-      category_slug: 'advantages',
-      rank: 1,
-      max_rank: 1,
-      cost: 2,
-      notes: '',
-      offer_ids: [201],
-      sources: ['Wonder'],
-      arrivals: ['choice'],
-      ...over,
-    });
+    const card = (over: Partial<DraftDistinctionEntry>): DraftDistinctionEntry =>
+      makeDraftDistinction({
+        distinction_id: 10,
+        category_slug: 'advantages',
+        cost: 2,
+        offer_ids: [201],
+        sources: ['Wonder'],
+        ...over,
+      });
     draftDistinctions = [
       card({}),
       card({ distinction_id: 11, distinction_name: 'Old Debts', rank: 2, max_rank: 3 }),
@@ -289,7 +268,7 @@ describe('ReviewStage', () => {
       }),
     ];
     renderReview(mockCompleteDraft);
-    expect(screen.getByText('What you carry')).toBeInTheDocument();
+    expect(screen.getByText('Distinctions')).toBeInTheDocument();
     const row = (name: string) => screen.getByText(name).closest('li')!.textContent;
     // A one-rank card the player picked carries neither "Rank 1" nor "choice".
     expect(row('Keen Senses')).toBe('Keen Senses');
@@ -301,19 +280,13 @@ describe('ReviewStage', () => {
 
   it('the arrival words route through their own copy keys (#3675 final fix F5)', () => {
     draftDistinctions = [
-      {
+      makeDraftDistinction({
         distinction_id: 10,
-        distinction_name: 'Keen Senses',
-        distinction_slug: 'keen-senses',
         category_slug: 'advantages',
-        rank: 1,
-        max_rank: 1,
-        cost: 0,
-        notes: '',
         offer_ids: [201],
         sources: ['Wonder'],
         arrivals: ['bundled'],
-      },
+      }),
     ];
     renderReview(mockCompleteDraft, {
       explanations: { ...mockCGExplanations, review_arrival_bundled: 'Inclus' },
@@ -395,24 +368,18 @@ describe('ReviewStage', () => {
   it('prints no distinctions ledger when the draft carries none', () => {
     draftDistinctions = [];
     renderReview(mockCompleteDraft);
-    expect(screen.queryByText('What you carry')).not.toBeInTheDocument();
+    expect(screen.queryByText('Distinctions')).not.toBeInTheDocument();
   });
 
   it('emits no class hook that cg.css has no rule for, in the distinctions ledger (#3667 shape)', () => {
     draftDistinctions = [
-      {
+      makeDraftDistinction({
         distinction_id: 10,
-        distinction_name: 'Keen Senses',
-        distinction_slug: 'keen-senses',
         category_slug: 'advantages',
-        rank: 1,
-        max_rank: 1,
         cost: 2,
-        notes: '',
         offer_ids: [201],
         sources: ['Wonder'],
-        arrivals: ['choice'],
-      },
+      }),
     ];
     const queryClient = createTestQueryClient();
     seedCharacterCreationQueries(queryClient, { explanations: mockCGExplanations });
@@ -437,6 +404,11 @@ describe('ReviewStage', () => {
       'quiet-link',
       'record-frame',
       'unwritten',
+      // LabelParts: Tailwind utilities, not cg.css.
+      'inline-flex',
+      'flex-wrap',
+      'items-baseline',
+      'gap-x-3',
     ]);
     expect(unreachableClasses(container, styledElsewhere)).toEqual([]);
   });
@@ -459,7 +431,7 @@ describe('ReviewStage', () => {
     expect(within(lineage).getByText('Tarot card').closest('.row')!.textContent).toBe(
       'Tarot cardTwo of Cups'
     );
-    expect(screen.getByText(/Cup/, { selector: '.plate-kicker' })).toBeInTheDocument();
+    expect(screen.getByText('Cup', { selector: '.plate-kicker *' })).toBeInTheDocument();
   });
 
   it('shows every stage as a group, each opening its stage, filled from the whole character (#5203)', async () => {
@@ -614,7 +586,7 @@ describe('ReviewStage', () => {
       });
       renderReview(draft, { onStageSelect });
       expect(listed()).toEqual([
-        '15 CG points, which become 30 XP when the character is approved',
+        '15 CG points (30 XP at approval)',
         '1 career point',
         '30 skill points',
         '2 technique picks',
@@ -641,7 +613,7 @@ describe('ReviewStage', () => {
       renderReview(draft, { account: mockPlayerAccount });
       await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
       expect(screen.getByRole('heading', { name: 'Unspent' })).toBeInTheDocument();
-      expect(screen.getByText(/Left unspent: 2 career points\./)).toBeInTheDocument();
+      expect(screen.getByText('2 career points', { selector: 'p' })).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: /submit anyway/i }));
       expect(submit).toHaveBeenCalled();
     });
@@ -848,11 +820,11 @@ describe('ReviewStage', () => {
     });
   });
 
-  describe('Finalize for My Table (#3268)', () => {
+  describe('Finalize for a Table (#3268)', () => {
     it('does not show the door when the account owns no active GM table', () => {
       renderReview(mockCompleteDraft, { isStaff: false, account: mockPlayerAccount });
       expect(
-        screen.queryByRole('button', { name: /finalize for my table/i })
+        screen.queryByRole('button', { name: /finalize for a table/i })
       ).not.toBeInTheDocument();
     });
 
@@ -861,7 +833,7 @@ describe('ReviewStage', () => {
         data: { results: [makeGMTable()] },
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockCompleteDraft, { isStaff: false, account: mockPlayerAccount });
-      expect(screen.getByRole('button', { name: /finalize for my table/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /finalize for a table/i })).toBeInTheDocument();
     });
 
     it('closes the door while stages are incomplete (reuses the Submit condition)', () => {
@@ -869,7 +841,7 @@ describe('ReviewStage', () => {
         data: { results: [makeGMTable()] },
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockIncompleteDraft, { isStaff: false, account: mockPlayerAccount });
-      expect(screen.getByRole('button', { name: /finalize for my table/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /finalize for a table/i })).toBeDisabled();
     });
 
     it('ignores tables where the account is not the GM (viewer_role !== "gm")', () => {
@@ -878,7 +850,7 @@ describe('ReviewStage', () => {
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockCompleteDraft, { isStaff: false, account: mockPlayerAccount });
       expect(
-        screen.queryByRole('button', { name: /finalize for my table/i })
+        screen.queryByRole('button', { name: /finalize for a table/i })
       ).not.toBeInTheDocument();
     });
 
@@ -888,7 +860,7 @@ describe('ReviewStage', () => {
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockCompleteDraft, { isStaff: true, account: mockStaffAccount });
       expect(
-        screen.queryByRole('button', { name: /finalize for my table/i })
+        screen.queryByRole('button', { name: /finalize for a table/i })
       ).not.toBeInTheDocument();
     });
 
@@ -897,7 +869,7 @@ describe('ReviewStage', () => {
         data: { results: [makeGMTable()] },
       } as unknown as ReturnType<typeof useTables>);
       renderReview(mockCompleteDraft, { isStaff: false, account: mockPlayerAccount });
-      await userEvent.click(screen.getByRole('button', { name: /finalize for my table/i }));
+      await userEvent.click(screen.getByRole('button', { name: /finalize for a table/i }));
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       expect(screen.getByText('Story Title *')).toBeInTheDocument();
     });

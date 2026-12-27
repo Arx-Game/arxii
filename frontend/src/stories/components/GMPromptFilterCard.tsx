@@ -2,13 +2,13 @@
  * GMPromptFilterCard — "GM settings · narration prompts" (#4101, demo Screen 5).
  *
  * One row per `GMPromptGroup` (always exactly five, server-synthesized) with
- * a "Prompt me" checkbox, plus a fixed final "Player actions" row with no
+ * a "Prompt" checkbox, plus a fixed final "Player actions" row with no
  * checkbox — players always write their own lines; a GM is never prompted
  * for those.
  *
  * Demo-fidelity fix round (F7): rows are divider-separated (the demo's
- * `.admin-field` border-bottom), the checkbox sits before its "Prompt me"
- * label (the demo's "☑ Prompt me"), and the checkbox's accent colour comes
+ * `.admin-field` border-bottom), the checkbox sits before its "Prompt"
+ * label (the demo's "☑ Prompt"), and the checkbox's accent colour comes
  * from the theme's `--primary` token (`accent-primary`, the repo's
  * established checkbox pattern -- see `CategoryMultiSelect.tsx`) instead of
  * the browser default blue. Each checkbox keeps its own distinct accessible
@@ -16,7 +16,7 @@
  *
  * Demo-fidelity fix round 2 (F7b): rows are a label/value grid
  * (`.admin-field`'s `minmax(8rem, 10rem) 1fr` column pair), not
- * `justify-between` -- "☑ Prompt me" sits right after the label column
+ * `justify-between` -- "☑ Prompt" sits right after the label column
  * instead of pinned to the row's far-right edge.
  *
  * #4101 final review: group labels are small and muted (F7c, the demo's
@@ -89,10 +89,10 @@ function FilterRow({
           checked={row.enabled}
           disabled={saving}
           onChange={() => onToggle({ group: row.group, enabled: !row.enabled })}
-          aria-label={`Prompt me: ${row.label}`}
+          aria-label={`Prompt: ${row.label}`}
           className="h-4 w-4 rounded border-border accent-primary"
         />
-        Prompt me
+        Prompt
       </label>
     </li>
   );

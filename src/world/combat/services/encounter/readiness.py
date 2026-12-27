@@ -8,9 +8,16 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 
 from core.outgoing import sent_on_commit
-from world.combat.constants import OpponentStatus, PaceMode, ParticipantStatus
+from world.combat.constants import (
+    CombatManeuver,
+    OpponentStatus,
+    PaceMode,
+    ParticipantStatus,
+    SustainedKind,
+)
 from world.combat.models import (
     CombatEncounter,
+    CombatOpponent,
     CombatParticipant,
     CombatRoundAction,
     SustainedAction,
@@ -177,6 +184,11 @@ def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatPartic
     - one still busy with a technique or ritual declared in an earlier round, who may
       declare nothing until it is done.
 
+    The player whom the opening cast struck is waited for as well, until they join
+    (``opponent_yet_to_join``), but not when everybody else flees or holds a ritual together.
+    Neither strikes anybody, no compulsion may pick them as a target, a flight is the only way
+    out of a fight that they never join, and a ritual has to end before its performer can flee.
+
     The answer is False while a fighter decides an Audere Majora crossing, which
     ``resolve_round`` refuses to run through.
     """
@@ -198,7 +210,9 @@ def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatPartic
             resolves_round__gte=encounter.round_number,
         ).values_list("participant_id", flat=True)
     )
-    if settled != set(able_ids) or _a_player_has_no_seat_yet(encounter):
+    if settled != set(able_ids):
+        return False
+    if opponent_yet_to_join(encounter) is not None and not _nobody_strikes(encounter, able_ids):
         return False
     seated = CombatParticipant.objects.filter(
         encounter=encounter, status=ParticipantStatus.ACTIVE
@@ -208,8 +222,24 @@ def _nobody_left_to_wait_for(encounter: CombatEncounter, able: list[CombatPartic
     )
 
 
-def _a_player_has_no_seat_yet(encounter: CombatEncounter) -> bool:
-    """Whether the player character whom the cast that began this fight struck has yet to join.
+def _nobody_strikes(encounter: CombatEncounter, able_ids: list[int]) -> bool:
+    """Whether every one of these fighters flees this round or holds a ritual together."""
+    fleeing = CombatRoundAction.objects.filter(
+        participant_id__in=able_ids,
+        round_number=encounter.round_number,
+        maneuver=CombatManeuver.FLEE,
+    )
+    in_a_ritual = SustainedAction.objects.filter(
+        participant_id__in=able_ids,
+        sustained_kind=SustainedKind.RITUAL,
+        resolves_round__gte=encounter.round_number,
+    )
+    harmless = {row.participant_id for rows in (fleeing, in_a_ritual) for row in rows}
+    return harmless == set(able_ids)
+
+
+def opponent_yet_to_join(encounter: CombatEncounter) -> CombatOpponent | None:
+    """The opponent for the player character whom the opening cast struck, while unjoined.
 
     A hostile cast makes its target an opponent and seats only the caster. The target has a
     choice to make as well, and makes it by joining the fight. One who had a seat and fled
@@ -220,7 +250,7 @@ def _a_player_has_no_seat_yet(encounter: CombatEncounter) -> bool:
     from world.vitals.services import can_act  # noqa: PLC0415
 
     if not encounter.initiated_by_pc_side:
-        return False
+        return None
     struck_first = encounter.opponents.select_related("objectdb").order_by("pk").first()
     if (
         struck_first is None
@@ -228,11 +258,13 @@ def _a_player_has_no_seat_yet(encounter: CombatEncounter) -> bool:
         or struck_first.objectdb is None
         or struck_first.objectdb_is_ephemeral
     ):
-        return False
+        return None
     sheet = struck_first.objectdb.character_sheet
-    return (
-        sheet is not None
-        and not encounter.participants.filter(character_sheet=sheet).exists()
-        and is_player_character(sheet)
-        and can_act(sheet)
-    )
+    if (
+        sheet is None
+        or encounter.participants.filter(character_sheet=sheet).exists()
+        or not is_player_character(sheet)
+        or not can_act(sheet)
+    ):
+        return None
+    return struck_first

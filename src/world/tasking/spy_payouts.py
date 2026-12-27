@@ -447,10 +447,7 @@ def _unmask(task: OrgTask, fulfillment: TaskFulfillment) -> list[str]:
         target_persona_linked=true_face,
         defaults={
             "name": "The Face Beneath",
-            "description": (
-                "PLACEHOLDER Threads pulled from a dozen small slips, and the "
-                "mask comes away in your hands."
-            ),
+            "description": ("The small slips added up. You know who is behind the mask."),
             "resolution_mode": ClueResolution.AUTOMATIC,
         },
     )
@@ -584,13 +581,10 @@ def _incriminate(task: OrgTask, fulfillment: TaskFulfillment, level: int) -> lis
         subject_persona=handler,
         provenance=SecretProvenance.GM_AUTHORED,
         level=min(4, max(1, level)),
-        content=(
-            f"PLACEHOLDER {handler.name} arranged {task.template.name} "
-            f"against {target_label(task)}."
-        ),
+        content=(f"{handler.name} arranged {task.template.name} against {target_label(task)}."),
         consequences=(
-            "PLACEHOLDER The work was done — but done sloppily enough that a "
-            "patient investigator could pull the thread back to its buyer."
+            "The job was done carelessly. A patient investigator "
+            "could trace it back to whoever paid for it."
         ),
     )
     _name_residue_victim(task, secret)

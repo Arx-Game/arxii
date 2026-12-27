@@ -17,11 +17,7 @@ export function TraditionStep({ draft }: TraditionStepProps) {
   const beginningId = draft.selected_beginnings?.id;
 
   if (!beginningId) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Select a Beginning in the Heritage stage to see available traditions.
-      </p>
-    );
+    return <p className="text-sm text-muted-foreground">No Beginning chosen.</p>;
   }
 
   return <TraditionPicker draft={draft} beginningId={beginningId} />;

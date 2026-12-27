@@ -8,6 +8,7 @@
  */
 
 import { useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
+import { readSwapAgain } from '@/trade/queries';
 import {
   dispatchMarketAction,
   finishingPassesQuery,
@@ -51,10 +53,6 @@ export function MarketPage() {
     <div className="mx-auto max-w-5xl space-y-8 p-6">
       <div>
         <h1 className="theme-heading text-3xl font-bold">The Markets</h1>
-        <p className="mt-2 text-muted-foreground">
-          Materials and ready wares trade in the squares. Unfinished pieces are yours to name and
-          describe. For custom work, commission a crafter at their shop.
-        </p>
       </div>
 
       {isLoading && <div className="h-24 animate-pulse rounded bg-muted" />}
@@ -76,15 +74,15 @@ export function MarketPage() {
         </CardHeader>
         <CardContent>
           {offers.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No standing service offers yet.</p>
+            <p className="text-sm text-muted-foreground">No offers yet.</p>
           ) : (
             <ul className="space-y-1 text-sm">
               {offers.map((offer) => (
                 <li key={offer.id} className="flex items-baseline justify-between">
-                  <span>
-                    <span className="font-medium">{offer.crafter_name}</span> -{' '}
+                  <LabelParts>
+                    <span className="font-medium">{offer.crafter_name}</span>
                     {offer.recipe_kind.replace('_', ' ')}
-                  </span>
+                  </LabelParts>
                   <span className="flex items-center gap-2 text-muted-foreground">
                     {offer.fee}c
                     <Button
@@ -100,9 +98,6 @@ export function MarketPage() {
               ))}
             </ul>
           )}
-          <p className="mt-3 text-xs text-muted-foreground">
-            A commission runs in the crafter&apos;s shop: you must be standing there to commission.
-          </p>
         </CardContent>
       </Card>
 
@@ -137,8 +132,7 @@ function SquareSection({ square, characterId, onNaming }: SquareSectionProps) {
       runMarketAction(characterId!, key, { listing_id: listing.id }),
     onSuccess: ({ message, data }, purchase) => {
       void queryClient.invalidateQueries({ queryKey: ['market-squares'] });
-      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
-      void queryClient.invalidateQueries({ queryKey: ['status', 'purse'] });
+      readSwapAgain(queryClient);
       if (purchase.key === 'market_buy_stock') return toast.success(message);
       void queryClient.invalidateQueries({ queryKey: finishingPassesQuery(characterId).queryKey });
       // The form that opens is the answer; the message gives the telnet line for it.
@@ -189,7 +183,7 @@ function SquareSection({ square, characterId, onNaming }: SquareSectionProps) {
                 />
               ))}
               {stall.stock_listings.length === 0 && stall.ware_listings.length === 0 && (
-                <li className="text-muted-foreground">Nothing on the shelves.</li>
+                <li className="text-muted-foreground">Nothing for sale.</li>
               )}
             </ul>
           </div>
@@ -211,7 +205,7 @@ function WareRow({ ware, disabled, onBuy }: WareRowProps) {
       <span>
         {ware.item_name}
         <Badge variant="outline" className="ml-2">
-          unfinished: you describe it
+          unfinished: buyer describes it
         </Badge>
         <span className="ml-2 text-xs text-muted-foreground">by {ware.seller_name}</span>
       </span>
@@ -302,7 +296,7 @@ function FinishWareForm({
     onSuccess: (message) => {
       toast.success(message);
       void queryClient.invalidateQueries({ queryKey: finishingPassesQuery(characterId).queryKey });
-      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      readSwapAgain(queryClient);
       onFinished();
     },
     onError: (error: Error) => toast.error(error.message),
@@ -319,7 +313,7 @@ function FinishWareForm({
       />
       <Label htmlFor="finish-description">Description</Label>
       <Textarea
-        placeholder="Describe it in your own words; this prose is yours."
+        placeholder="Describe the piece"
         value={description}
         onChange={(event) => setDescription(event.target.value)}
         id="finish-description"

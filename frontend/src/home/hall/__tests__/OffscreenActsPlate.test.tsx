@@ -14,58 +14,16 @@ import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { store } from '@/store/store';
 import { setBrowsingIdentity, resetGame } from '@/store/gameSlice';
 import type { MyRosterEntry } from '@/roster/types';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
-const aria: MyRosterEntry = {
-  id: 1,
-  name: 'Aria',
-  character_id: 42,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+const aria: MyRosterEntry = makeRosterEntry();
 
-const bianca: MyRosterEntry = {
+const bianca: MyRosterEntry = makeRosterEntry({
   id: 2,
   name: 'Bianca',
   character_id: 43,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
   primary_persona_id: 8,
-  active_persona_id: 8,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+});
 
 describe('OffscreenActsPlate', () => {
   afterEach(() => {
@@ -91,14 +49,11 @@ describe('OffscreenActsPlate', () => {
     renderWithProviders(<OffscreenActsPlate characters={[aria, bianca]} />);
 
     expect(screen.getByText('Offscreen Acts')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Your journal' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Journal' })).toHaveAttribute(
       'href',
       '/journals?mine=1'
     );
-    expect(screen.getByRole('link', { name: 'Set your goals' })).toHaveAttribute(
-      'href',
-      '/xp-kudos'
-    );
+    expect(screen.getByRole('link', { name: 'Set goals' })).toHaveAttribute('href', '/xp-kudos');
   });
 
   it('never renders a proclamation row (no FE compose surface exists)', () => {
@@ -120,7 +75,7 @@ describe('OffscreenActsPlate', () => {
     store.dispatch(setBrowsingIdentity(1));
     renderWithProviders(<OffscreenActsPlate characters={[inComa]} />);
 
-    expect(screen.getByRole('link', { name: 'Your journal' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Journal' })).toBeInTheDocument();
   });
 
   it.each([
@@ -136,8 +91,8 @@ describe('OffscreenActsPlate', () => {
       renderWithProviders(<OffscreenActsPlate characters={[degraded]} />);
 
       expect(screen.getByText(expectedText)).toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Your journal' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: 'Set your goals' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Journal' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'Set goals' })).not.toBeInTheDocument();
     }
   );
 });

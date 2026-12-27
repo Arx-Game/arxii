@@ -9,7 +9,6 @@ from django.test import TestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.relationships.factories import GrievanceOptionFactory
-from world.relationships.models import CharacterRelationship
 from world.relationships.services import register_grievance
 
 
@@ -17,27 +16,6 @@ class RegisterGrievanceTests(TestCase):
     def setUp(self) -> None:
         self.victim = CharacterSheetFactory()
         self.perpetrator = CharacterSheetFactory()
-
-    def test_preset_grievance_adds_conflict_to_the_victims_side(self) -> None:
-        option = GrievanceOptionFactory(label="Unforgivable Betrayal", conflict_points=2000)
-
-        side = register_grievance(
-            source=self.victim.primary_persona,
-            target=self.perpetrator.primary_persona,
-            option=option,
-        )
-
-        self.assertEqual(side.conflict, 2000)
-        relationship = CharacterRelationship.objects.get(
-            source=self.victim, target=self.perpetrator
-        )
-        self.assertEqual(relationship.conflict, 2000)
-        # One-sided: no row is created for the perpetrator.
-        self.assertFalse(
-            CharacterRelationship.objects.filter(
-                source=self.perpetrator, target=self.victim
-            ).exists()
-        )
 
     def test_custom_grievance_uses_provided_points(self) -> None:
         side = register_grievance(

@@ -648,7 +648,7 @@ def _abyssal_kindling(facts: Facts) -> list[DefaultSpec]:
 
 
 #: Each Path with the arena its casters work in and the stat a cast on it rolls.
-_PATH_WIRING = (
+PATH_WIRING = (
     ("Path of Steel", ActionCategory.PHYSICAL, "stamina"),
     ("Path of Whispers", ActionCategory.PHYSICAL, "composure"),
     ("Path of the Voice", ActionCategory.SOCIAL, "charm"),
@@ -668,7 +668,7 @@ def _path_wiring() -> list[DefaultSpec]:
             column="action_category",
             value=category.value,
         )
-        for path, category, _ in _PATH_WIRING
+        for path, category, _ in PATH_WIRING
     ]
     # The Path admin form allows no more stats than the stage number: a full Path is left.
     specs += [
@@ -681,7 +681,7 @@ def _path_wiring() -> list[DefaultSpec]:
             capped_by="stage",
             on_link=_forget_path_stats,
         )
-        for path, _, stat in _PATH_WIRING
+        for path, _, stat in PATH_WIRING
     ]
     return specs
 

@@ -57,12 +57,11 @@ function HazardPromptToastBody({ toastId, payload }: ToastBodyProps) {
     >
       <p className="text-sm font-semibold text-foreground">
         {payload.condition_name}
-        {payload.stage_name ? `; ${payload.stage_name}` : ''}
+        {payload.stage_name ? ` (${payload.stage_name})` : ''}
       </p>
       <p className="mt-1 text-sm text-foreground">{payload.player_text}</p>
       <p className="mt-1 text-xs text-muted-foreground">
-        Cover up or find shade where you are, or choose below. Do nothing, and your instincts will
-        carry you to shelter.
+        Cover up, find shade, or choose below. If you do nothing, you head to shelter.
       </p>
       <div className="mt-2 flex gap-2">
         <button
@@ -74,7 +73,7 @@ function HazardPromptToastBody({ toastId, payload }: ToastBodyProps) {
           data-testid="hazard-toast-retreat-btn"
           className="rounded border border-emerald-500/60 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {isPending ? 'Dispatching…' : 'Retreat To Safety'}
+          {isPending ? 'Sending…' : 'Retreat To Safety'}
         </button>
         <button
           type="button"
@@ -85,7 +84,7 @@ function HazardPromptToastBody({ toastId, payload }: ToastBodyProps) {
           data-testid="hazard-toast-endure-btn"
           className="rounded border border-orange-500/60 bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-300 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {isPending ? 'Dispatching…' : 'Tough It Out'}
+          {isPending ? 'Sending…' : 'Tough It Out'}
         </button>
       </div>
       {error !== null && (

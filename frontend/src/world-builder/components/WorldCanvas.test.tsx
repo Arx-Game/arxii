@@ -1,47 +1,19 @@
 import type { WorldBuilderPortalAnchor, WorldBuilderRoom } from '../types';
 import { pairPortalAnchors } from './WorldCanvas';
+import { makeWorldBuilderRoom } from '@/test/utils/worldBuilderFixtures';
 
-const baseRoom: WorldBuilderRoom = {
+const baseRoom: WorldBuilderRoom = makeWorldBuilderRoom({
   id: 1,
   name: 'Golden Hart Taproom',
-  description: '',
-  is_public: true,
   is_social_hub: true,
-  is_outdoor: false,
-  enclosure: 'walled',
-  size_name: null,
-  grid_x: 0,
-  grid_y: 0,
-  floor: 0,
-  fixture_key: null,
-  origin: 'authored',
-  exported_at: null,
-  published_at: null,
-  needs_prose: false,
-  art_url: null,
-  stats: [],
-  area_id: 1,
-  size_units: null,
-  default_blueprint: null,
-  places: [],
-  feature: null,
-  functionaries: [],
-  ambient_counts: { lines: 0, emits: 0 },
-  travel_hub: null,
-  starting_bindings: [],
-  occupant_count: 0,
-  clues: [],
-  clue_triggers: [],
-  portal_anchors: [],
-  desc_variants: [],
-};
+});
 
 function anchor(id: number, kindName: string, name = kindName): WorldBuilderPortalAnchor {
   return { id, kind_name: kindName, name, fixture_key: null };
 }
 
 function room(id: number, portalAnchors: WorldBuilderPortalAnchor[]): WorldBuilderRoom {
-  return { ...baseRoom, id, portal_anchors: portalAnchors };
+  return makeWorldBuilderRoom({ ...baseRoom, id, portal_anchors: portalAnchors });
 }
 
 describe('pairPortalAnchors', () => {

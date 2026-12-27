@@ -1,0 +1,195 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHarness';
+
+/**
+ * Review evidence for #5840: a duel's one button reads "End the duel" while the other player
+ * is away, and Yield again when they are back.
+ *
+ * Expected, from the issue: "While the other duelist is away, the button in the fight panel
+ * reads End the duel in place of Yield." and "You end the duel. Nobody wins it."
+ *
+ * REST is answered here, and so is the frame that says a fight changed. That the server says
+ * who is away and ends the duel with no winner is what
+ * `src/integration_tests/test_ending_a_duel_journeys.py` shows.
+ */
+
+const ENCOUNTER_ID = 77;
+const EMPTY = { count: 0, next: null, previous: null, results: [] };
+
+function duelist(id: number, sheet: number, name: string) {
+  return {
+    id,
+    character_sheet_id: sheet,
+    persona_id: null,
+    character_name: name,
+    status: 'active',
+    health: 40,
+    max_health: 50,
+    character_status: 'healthy',
+    available_strain: null,
+    fatigue: null,
+    active_conditions: [],
+    thumbnail_url: '',
+    thumbnail_media_url: null,
+    escalation_level: null,
+    intensity_modifier: null,
+    control_modifier: null,
+    current_position: null,
+    current_square: null,
+    aftermath: null,
+    reactions_used: null,
+    reactions_remaining: null,
+    dodge_plan: null,
+  };
+}
+
+function duel(here: { other_duelist_away: boolean; waiting_for?: string[] }) {
+  const waiting = here.waiting_for ?? [];
+  return {
+    id: ENCOUNTER_ID,
+    scene: 1,
+    room: null,
+    encounter_type: 'duel',
+    status: 'declaring',
+    outcome: '',
+    completed_at: null,
+    round_number: 2,
+    risk_level: 'moderate',
+    stakes_level: 'local',
+    pace_mode: 'ready',
+    pace_timer_minutes: 10,
+    is_paused: waiting.length > 0,
+    waiting_for: waiting,
+    other_duelist_away: here.other_duelist_away,
+    round_started_at: '2026-12-25T12:00:00Z',
+    created_at: '2026-12-25T11:50:00Z',
+    participants: [duelist(501, CHARACTER.character_id, 'Wynn'), duelist(502, 22, 'Tobias')],
+    opponents: [],
+    current_round_actions: [],
+    surge_beats: [],
+    is_participant: true,
+    is_gm: false,
+    clashes: [],
+    engagement_locks: [],
+    marks: [],
+    pending_attacks: [],
+    companion_orders: [],
+    resolution_order: [],
+    escalation_curve: null,
+    escalation_curve_name: null,
+    escalation_start_round: null,
+    escalation_tick_narration: null,
+    forced_escape: false,
+    position_adjacency: [],
+    position_nodes: [],
+    position_edges: [],
+    volatile_objects: [],
+    objective: null,
+    pending_selections: [],
+    sustained_actions: [],
+    protection_commitments: [],
+    standoff: null,
+    gm_standoff: null,
+    standoff_summary: null,
+    is_lethal: false,
+    duel_winner: null,
+  };
+}
+
+async function openTheDuel(page: Page, first: Parameters<typeof duel>[0]) {
+  await mockRestRoutes(page, { activeEncounterId: ENCOUNTER_ID });
+  await page.route(`**/api/combat/${ENCOUNTER_ID}/`, (route) =>
+    route.fulfill({ json: duel(first) })
+  );
+  for (const [path, json] of [
+    [`combat/${ENCOUNTER_ID}/available_combos/`, []],
+    ['magic/applicable-pulls/', []],
+    ['checks/consequence-outcomes/**', EMPTY],
+    [`actions/characters/${CHARACTER.character_id}/available/**`, EMPTY],
+    ['items/inventory/**', EMPTY],
+    ['magic/character-anima/**', EMPTY],
+    ['magic/threads/**', EMPTY],
+    ['magic/audere/pending/', EMPTY],
+    ['magic/audere-majora/pending/', EMPTY],
+  ] as const) {
+    await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  return reachReadySession(page);
+}
+
+async function openCombat(page: Page) {
+  await page
+    .getByRole('navigation', { name: 'Sidebar modes' })
+    .getByRole('button', { name: 'Combat', exact: true })
+    .click();
+}
+
+for (const [name, size] of [
+  ['wide', { width: 1440, height: 1000 }],
+  ['phone', { width: 390, height: 844 }],
+] as const) {
+  test(`with the other player away, the button ends the duel, ${name}`, async ({
+    page,
+  }, testInfo) => {
+    await openTheDuel(page, { other_duelist_away: true, waiting_for: ['Tobias'] });
+    // The shared harness needs a wide screen to enter; the page is resized before any check.
+    await page.setViewportSize(size);
+    if (name === 'phone') await page.getByRole('button', { name: 'Sidebar', exact: true }).click();
+    await openCombat(page);
+
+    const button = page.getByRole('button', { name: 'End the duel', exact: true });
+    await expect(button).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Yield Duel' })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`away-${name}.png`) });
+  });
+}
+
+test('the button on an open page changes when the other player returns', async ({
+  page,
+}, testInfo) => {
+  const [connection] = await openTheDuel(page, {
+    other_duelist_away: true,
+    waiting_for: ['Tobias'],
+  });
+  await openCombat(page);
+  await expect(page.getByRole('button', { name: 'End the duel' })).toBeVisible();
+
+  await page.route(`**/api/combat/${ENCOUNTER_ID}/`, (route) =>
+    route.fulfill({ json: duel({ other_duelist_away: false }) })
+  );
+  connection.route.send(
+    JSON.stringify(['combat_encounter_state', [], { encounter_id: ENCOUNTER_ID, round_number: 2 }])
+  );
+
+  await expect(page.getByRole('button', { name: 'Yield Duel' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'End the duel' })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('back-again.png') });
+});
+
+test('a press says that nobody wins', async ({ page }, testInfo) => {
+  await openTheDuel(page, { other_duelist_away: true });
+  let sent: unknown = null;
+  await page.route(`**/api/actions/characters/${CHARACTER.character_id}/dispatch/`, (route) => {
+    sent = route.request().postDataJSON();
+    return route.fulfill({
+      json: {
+        backend: 'registry',
+        deferred: false,
+        success: true,
+        message: 'You end the duel. Nobody wins it.',
+        data: null,
+      },
+    });
+  });
+  await openCombat(page);
+
+  await page.getByRole('button', { name: 'End the duel' }).click();
+
+  await expect(page.getByTestId('duel-yield-confirmed')).toHaveText(
+    'You end the duel. Nobody wins it.'
+  );
+  expect(sent).toMatchObject({ kwargs: { end_without_winner: true } });
+  await page.screenshot({ path: testInfo.outputPath('ended.png') });
+});

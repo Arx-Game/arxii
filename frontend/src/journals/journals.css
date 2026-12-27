@@ -18,14 +18,11 @@
  */
 
 .journals {
-  font-family: 'EB Garamond', Georgia, serif;
+  font-family: theme('fontFamily.serif');
   font-size: 1.125rem;
   line-height: 1.55;
   color: hsl(var(--foreground));
   background: hsl(var(--background));
-
-  /* Instruments (meta, labels, the index) keep the UI sans; everything read is Garamond. */
-  --jr-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
 .journals a:focus-visible,
@@ -37,7 +34,7 @@
 
 /* The sans voice: meta lines, bands, labels, the index. */
 .journals .jr-sans {
-  font-family: var(--jr-sans);
+  font-family: theme('fontFamily.sans');
 }
 
 /* An entry keeps the line breaks its writer typed. */

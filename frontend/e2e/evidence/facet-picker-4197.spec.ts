@@ -6,7 +6,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
  * Review evidence for #4197: the deity edit page on the production bundle, every `/api/**`
  * call answered by fixtures shaped like the serializers. Readings: the Favored facets
  * picker as staff with a vocabulary of three; typing a spelling that resolves to nothing
- * ("Sickles") and reading the "Did you mean" answer and the Create item; creating it and
+ * ("Sickles") and reading the "Similar facets" answer and the Create item; creating it and
  * reading the chip; typing a spelling that resolves ("scythes") and reading that Create is
  * not offered.
  */
@@ -116,7 +116,7 @@ test.describe('The facet picker (#4197) on the production bundle', () => {
     await page.getByRole('button', { name: '+ Add facet' }).click();
     const input = page.getByRole('combobox', { name: 'Add facet' });
     await input.fill('Sickles');
-    await expect(page.getByText('Did you mean')).toBeVisible();
+    await expect(page.getByText('Similar facets')).toBeVisible();
     await expect(page.getByText('Scythe')).toBeVisible();
     await expect(page.getByText('Create “Sickles”')).toBeVisible();
     await page.screenshot({ path: shot('01-near-and-create-1280.png') });

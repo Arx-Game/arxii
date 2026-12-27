@@ -1,4 +1,5 @@
 import { apiFetch } from '@/evennia_replacements/api';
+import { readErrorDetail } from '@/lib/errors';
 import type {
   AreaListItem,
   AreaRoom,
@@ -16,13 +17,13 @@ export async function fetchEvents(
 ): Promise<PaginatedResponse<EventListItem>> {
   const query = new URLSearchParams(params).toString();
   const res = await apiFetch(`/api/events/?${query}`);
-  if (!res.ok) throw new Error('Failed to load events');
+  if (!res.ok) await readErrorDetail(res, 'Failed to load events');
   return res.json();
 }
 
 export async function fetchEvent(id: string): Promise<EventDetailData> {
   const res = await apiFetch(`/api/events/${id}/`);
-  if (!res.ok) throw new Error('Failed to load event');
+  if (!res.ok) await readErrorDetail(res, 'Failed to load event');
   return res.json();
 }
 
@@ -31,10 +32,7 @@ export async function createEvent(data: EventCreateData): Promise<EventDetailDat
     method: 'POST',
     body: JSON.stringify(data),
   });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.detail || err.non_field_errors?.[0] || 'Failed to create event');
-  }
+  if (!res.ok) await readErrorDetail(res, 'Failed to create event');
   return res.json();
 }
 
@@ -43,10 +41,7 @@ export async function updateEvent(id: string, data: EventUpdateData): Promise<Ev
     method: 'PATCH',
     body: JSON.stringify(data),
   });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.detail || err.non_field_errors?.[0] || 'Failed to update event');
-  }
+  if (!res.ok) await readErrorDetail(res, 'Failed to update event');
   return res.json();
 }
 
@@ -55,10 +50,7 @@ export async function eventLifecycleAction(
   action: 'schedule' | 'start' | 'complete' | 'cancel'
 ): Promise<EventDetailData> {
   const res = await apiFetch(`/api/events/${id}/${action}/`, { method: 'POST' });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.detail || `Failed to ${action} event`);
-  }
+  if (!res.ok) await readErrorDetail(res, `Failed to ${action} event`);
   return res.json();
 }
 
@@ -77,24 +69,17 @@ export async function inviteToEvent(
       invited_by_persona: invitedByPersona,
     }),
   });
-  if (!res.ok) {
-    const err = await res.json();
-    throw new Error(err.detail || 'Failed to send invitation');
-  }
+  if (!res.ok) await readErrorDetail(res, 'Failed to send invitation');
   return res.json();
 }
 
 /**
- * Every `EventInvitation` visible to the caller (#3412 — Hall Attention band).
- * `EventInvitationViewSet.list` already scopes server-side to invitations
- * targeting the caller's own personas or events they host (`_apply_list_visibility`,
- * `world/events/views.py`) — no `response`/pending filter exists on
- * `EventInvitationFilter` (verified #3412 T1), so callers filter to pending +
- * "mine" client-side, mirroring `EventInvitations.tsx`'s own persona-matching.
+ * The invitations the viewer can accept or decline now (#3412 — Hall Attention band).
+ * The server's ``answerable`` filter does the choosing.
  */
 export async function fetchMyEventInvitations(): Promise<PaginatedResponse<EventInvitation>> {
-  const res = await apiFetch('/api/events/invitations/');
-  if (!res.ok) throw new Error('Failed to load invitations');
+  const res = await apiFetch('/api/events/invitations/?answerable=true');
+  if (!res.ok) await readErrorDetail(res, 'Failed to load invitations');
   return res.json();
 }
 
@@ -102,10 +87,7 @@ export async function removeInvitation(invitationId: number): Promise<void> {
   const res = await apiFetch(`/api/events/invitations/${invitationId}/`, {
     method: 'DELETE',
   });
-  if (res.status !== 204) {
-    const err = await res.json();
-    throw new Error(err.detail || 'Failed to remove invitation');
-  }
+  if (res.status !== 204) await readErrorDetail(res, 'Failed to remove invitation');
 }
 
 /**
@@ -124,11 +106,8 @@ export async function respondToInvitation(
     method: 'POST',
     body: JSON.stringify({ response }),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data.detail || 'Failed to send your RSVP');
-  }
-  return data;
+  if (!res.ok) await readErrorDetail(res, 'Failed to send your RSVP');
+  return res.json();
 }
 
 /**
@@ -181,7 +160,7 @@ export interface PersonaSearchResult {
 
 export async function searchPersonas(query: string): Promise<PersonaSearchResult[]> {
   const res = await apiFetch(`/api/personas/?search=${encodeURIComponent(query)}`);
-  if (!res.ok) throw new Error('Failed to search personas');
+  if (!res.ok) await readErrorDetail(res, 'Failed to search personas');
   const data = await res.json();
   const results = Array.isArray(data) ? data : data.results;
   return results.map((p: { id: number; name: string; character_sheet: number | null }) => ({
@@ -193,7 +172,7 @@ export async function searchPersonas(query: string): Promise<PersonaSearchResult
 
 export async function searchOrganizations(query: string): Promise<{ id: number; name: string }[]> {
   const res = await apiFetch(`/api/events/organizations/?search=${encodeURIComponent(query)}`);
-  if (!res.ok) throw new Error('Failed to search organizations');
+  if (!res.ok) await readErrorDetail(res, 'Failed to search organizations');
   const data = await res.json();
   const results = Array.isArray(data) ? data : data.results;
   return results.map((o: { id: number; name: string }) => ({ id: o.id, name: o.name }));
@@ -201,7 +180,7 @@ export async function searchOrganizations(query: string): Promise<{ id: number; 
 
 export async function searchSocieties(query: string): Promise<{ id: number; name: string }[]> {
   const res = await apiFetch(`/api/events/societies/?search=${encodeURIComponent(query)}`);
-  if (!res.ok) throw new Error('Failed to search societies');
+  if (!res.ok) await readErrorDetail(res, 'Failed to search societies');
   const data = await res.json();
   const results = Array.isArray(data) ? data : data.results;
   return results.map((s: { id: number; name: string }) => ({ id: s.id, name: s.name }));
@@ -210,7 +189,7 @@ export async function searchSocieties(query: string): Promise<{ id: number; name
 export async function fetchAreas(parentId?: number): Promise<AreaListItem[]> {
   const params = parentId != null ? `?parent=${parentId}` : '?has_parent=false';
   const res = await apiFetch(`/api/areas/${params}`);
-  if (!res.ok) throw new Error('Failed to load areas');
+  if (!res.ok) await readErrorDetail(res, 'Failed to load areas');
   const data = await res.json();
   // Handle paginated response from AreaViewSet
   return Array.isArray(data) ? data : data.results;
@@ -218,7 +197,7 @@ export async function fetchAreas(parentId?: number): Promise<AreaListItem[]> {
 
 export async function fetchAreaRooms(areaId: number): Promise<AreaRoom[]> {
   const res = await apiFetch(`/api/areas/rooms/?area=${areaId}`);
-  if (!res.ok) throw new Error('Failed to load rooms');
+  if (!res.ok) await readErrorDetail(res, 'Failed to load rooms');
   const data = await res.json();
   return Array.isArray(data) ? data : data.results;
 }

@@ -65,10 +65,12 @@ class RetireCharacterAction(Action):
         try:
             retire_character(sheet)
         except ValueError:
-            return ActionResult(success=False, message="Only the dead may shuffle off.")
+            return ActionResult(
+                success=False, message="You can only retire a character who has died."
+            )
         return ActionResult(
             success=True,
-            message="You let go. This character is at rest; thank you for their story.",
+            message="You let go. This character is at rest. Thank you for their story.",
         )
 
     @staticmethod

@@ -25,6 +25,7 @@ from world.relationships.models import (
     RelationshipTier,
     RelationshipType,
 )
+from world.relationships.services import tier_claim_cost
 from world.relationships.types import DepthBreakdown, TieStreamItem
 
 if TYPE_CHECKING:
@@ -246,7 +247,7 @@ def build_tie_page(
 
     Returns one dict per side: ``side`` (the model instance, never mutated), ``audience``,
     ``labels`` (a list of ``label_payload`` dicts), ``depth``, ``tier``,
-    ``next_tier_threshold``, ``breakdown``, ``ap_this_week``, ``thread``
+    ``next_tier_threshold``, ``next_tier_cost``, ``breakdown``, ``ap_this_week``, ``thread``
     (``{"level":..,"resonance_name":..}`` or None).
     """
     reverse_by_pair = _reverse_sides_by_pair(sides)
@@ -387,6 +388,8 @@ def _tie_page_row(  # noqa: PLR0913 - one row needs its side, its pair and the p
         "depth": pair_depth if numbers else None,
         "tier": side.tier if numbers else None,
         "next_tier_threshold": next_tier.depth_threshold if next_tier else None,
+        # The config row is cached (``cached_singleton``): no query per row.
+        "next_tier_cost": tier_claim_cost(next_tier.tier_number) if next_tier else None,
         "breakdown": _depth_breakdown_from(side, reverse, audience),
         "ap_this_week": ap_this_week,
         "thread": thread_payload,

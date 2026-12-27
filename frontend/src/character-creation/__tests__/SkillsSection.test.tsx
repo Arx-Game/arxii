@@ -162,7 +162,7 @@ describe('SkillsSection', () => {
   it("states the ledger head's left text as the server's specialization threshold", () => {
     renderSkillsSection(draft);
 
-    expect(screen.getByText('Specialization at 20 in parent skill.')).toBeInTheDocument();
+    expect(screen.getByText('Specializations open at 20 in a skill')).toBeInTheDocument();
     expect(screen.queryByText(/steps of ten/i)).not.toBeInTheDocument();
   });
 
@@ -190,7 +190,7 @@ describe('SkillsSection', () => {
 
     expect(screen.getByRole('button', { name: /raise blades/i })).toHaveAttribute(
       'title',
-      'At 30, the most it can be'
+      'Already at 30'
     );
   });
 
@@ -204,7 +204,7 @@ describe('SkillsSection', () => {
 
     expect(screen.getByRole('button', { name: /raise blades/i })).toHaveAttribute(
       'title',
-      'No skill points remain; lower another to raise this one'
+      'No skill points remain'
     );
   });
 
@@ -286,10 +286,10 @@ describe('SkillsSection', () => {
         },
       });
 
-      expect(screen.getByText('From your Tradition training')).toBeInTheDocument();
+      expect(screen.getByText('From Tradition training')).toBeInTheDocument();
       expect(screen.getByLabelText('Occult')).toHaveTextContent('30');
       expect(screen.getByLabelText('Ritualism')).toHaveTextContent('10');
-      expect(screen.queryByText(/your magic skills start untrained/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/magic skills start untrained/i)).not.toBeInTheDocument();
     });
 
     it('says the Magic skills start untrained when nothing is allocated', () => {
@@ -297,11 +297,11 @@ describe('SkillsSection', () => {
 
       expect(
         screen.getByText(
-          'Your Magic skills start untrained. They grow with use and weekly training, faster with a mentor, and an Academy course speeds that up.'
+          'Magic skills start untrained. Use and weekly training raise them. A mentor or an Academy course makes that faster.'
         )
       ).toBeInTheDocument();
       expect(screen.queryByLabelText('Occult')).not.toBeInTheDocument();
-      expect(screen.queryByText('From your Tradition training')).not.toBeInTheDocument();
+      expect(screen.queryByText('From Tradition training')).not.toBeInTheDocument();
     });
 
     // #5394: the Path's skill starts at 10 with nothing spent on it, so the group lists
@@ -320,8 +320,8 @@ describe('SkillsSection', () => {
 
       expect(screen.getByLabelText('Occult')).toHaveTextContent('10');
       expect(screen.getByLabelText('Ritualism')).toHaveTextContent('0');
-      expect(screen.queryByText(/your magic skills start untrained/i)).not.toBeInTheDocument();
-      expect(screen.queryByText('From your Tradition training')).not.toBeInTheDocument();
+      expect(screen.queryByText(/magic skills start untrained/i)).not.toBeInTheDocument();
+      expect(screen.queryByText('From Tradition training')).not.toBeInTheDocument();
     });
 
     it("adds the training spent on the Path's skill to its 10", () => {
@@ -337,7 +337,7 @@ describe('SkillsSection', () => {
       });
 
       expect(screen.getByLabelText('Occult')).toHaveTextContent('20');
-      expect(screen.getByText('From your Tradition training')).toBeInTheDocument();
+      expect(screen.getByText('From Tradition training')).toBeInTheDocument();
     });
 
     it('reads both lines from the explanation copy when staff wrote them', () => {

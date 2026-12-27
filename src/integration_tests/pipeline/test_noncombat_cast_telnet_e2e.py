@@ -31,7 +31,7 @@ from evennia.utils.idmapper import models as idmapper_models
 from actions.factories import ActionTemplateFactory
 from commands.combat import CmdDeclareTechnique
 from flows.constants import EventName
-from world.checks.test_helpers import recordable_check_double
+from world.checks.test_helpers import make_check_result
 from world.magic.factories import BinaryEffectTypeFactory, CharacterAnimaFactory, TechniqueFactory
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import PersonaFactory, SceneFactory
@@ -70,11 +70,11 @@ class NoncombatCastTelnetE2ETests(TestCase):
         self.character.db_location = self.room
         self.character.save()
 
-        # anima_cost=20 ensures effective_cost > 0 even with the unengaged social-safety
-        # bonus (+10 control) applied by _get_social_safety_bonus(). Without this, the
-        # delta formula floors at 0 and deduct_anima is called with 0 — no deduction.
+        # Intensity 11 meets her control (1, plus the unengaged social-safety bonus of 10), so
+        # the seeded multiplier at gap 0 is 1 and the cast costs its full 20 anima.
         self.technique = TechniqueFactory(
             anima_cost=20,
+            intensity=11,
             effect_type=BinaryEffectTypeFactory(),
             damage_profile=False,
             action_template=ActionTemplateFactory(),
@@ -95,11 +95,7 @@ class NoncombatCastTelnetE2ETests(TestCase):
 
         self._check_patcher = patch(
             "actions.services.perform_check",
-            return_value=recordable_check_double(
-                success_level=2,
-                outcome=None,
-                outcome_name="Success",
-            ),
+            return_value=make_check_result(2),
         )
         self._check_patcher.start()
         self._accrue_patcher = patch("world.scenes.action_services.accrue")

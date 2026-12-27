@@ -177,7 +177,7 @@ Part titles are larger, and a part shows its explanation under the title once th
 writes one. "Skip for now" is gone.
 
 A part not answered in character creation gives its card when it is written on the
-character in play: the sheet's "Finish your Glimpse" editor stages the picks, shows the
+character in play: the sheet's "Finish the Glimpse" editor stages the picks, shows the
 card on each answer and saves on one confirm, and an answered part is then final for the
 player. With no memory the player cannot write the Glimpse at all, and after a blackout
 not The Reflection or Tone; the server refuses the write. Staff set the memory in the staff

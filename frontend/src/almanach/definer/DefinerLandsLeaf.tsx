@@ -153,7 +153,7 @@ export function DefinerLandsLeaf({
             {swornCounties.length > 0 ? (
               swornCounties.map((row, index) => (
                 <Fragment key={row.title_id}>
-                  {index > 0 && ' · '}
+                  {index > 0 && ', '}
                   {row.is_defined ? row.name : <span className="chip undef">Undefined</span>}
                 </Fragment>
               ))
@@ -252,7 +252,7 @@ export function DefinerLandsLeaf({
         ))}
       </div>
       <div className="field">
-        <label htmlFor="definer-land-prose">the land, in your words</label>
+        <label htmlFor="definer-land-prose">land description</label>
         <textarea
           id="definer-land-prose"
           className="prose"

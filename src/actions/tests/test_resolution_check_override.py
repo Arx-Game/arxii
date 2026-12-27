@@ -13,6 +13,7 @@ from actions.constants import Pipeline, ResolutionPhase
 from actions.factories import ActionTemplateFactory
 from actions.services import start_action_resolution
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.checks.types import ResolutionContext
 
 
@@ -34,12 +35,9 @@ class CheckOverrideTests(TestCase):
     @patch("actions.services.perform_check")
     def test_override_check_type_used_when_provided(self, mock_perform_check: MagicMock) -> None:
         """When check_type is provided, the override check_type is rolled."""
-        from world.checks.types import CheckResult
-
-        fake_result = MagicMock(spec=CheckResult)
-        fake_result.check_type = self.override_check
-        fake_result.outcome = None
-        mock_perform_check.return_value = fake_result
+        mock_perform_check.return_value = make_check_result(
+            0, check_type=self.override_check
+        ).with_outcome(None)
 
         character = MagicMock()
         character.pk = 1
@@ -67,12 +65,9 @@ class CheckOverrideTests(TestCase):
     @patch("actions.services.perform_check")
     def test_template_check_type_used_when_no_override(self, mock_perform_check: MagicMock) -> None:
         """When no check_type override is provided, template.check_type is used."""
-        from world.checks.types import CheckResult
-
-        fake_result = MagicMock(spec=CheckResult)
-        fake_result.check_type = self.template_check
-        fake_result.outcome = None
-        mock_perform_check.return_value = fake_result
+        mock_perform_check.return_value = make_check_result(
+            0, check_type=self.template_check
+        ).with_outcome(None)
 
         character = MagicMock()
         character.pk = 1

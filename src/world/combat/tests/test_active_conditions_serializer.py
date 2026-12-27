@@ -7,6 +7,7 @@ from rest_framework.test import APIClient, APIRequestFactory
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.character_sheets.models import CharacterSheet
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -17,7 +18,8 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
-from world.forms.models import DetailsBox, HiddenFeature
+from world.forms.models import DetailsBox, HiddenFeature, LookOutcomeAward
+from world.forms.services.looks import look_key
 from world.items.constants import BodyRegion, EquipmentLayer
 from world.items.factories import (
     EquippedItemFactory,
@@ -30,6 +32,7 @@ from world.magic.factories import (
     MagicalAlterationTemplateFactory,
 )
 from world.roster.factories import RosterTenureFactory
+from world.traits.factories import CheckOutcomeFactory
 
 
 class ParticipantActiveConditionsTests(TestCase):
@@ -306,22 +309,35 @@ class OtherFightersCorruptionTests(TestCase):
 
     def setUp(self) -> None:
         self.other_account = AccountFactory()
-        other_sheet = CharacterSheetFactory()
-        RosterTenureFactory(
-            roster_entry__character_sheet__character=other_sheet.character,
-            player_data__account=self.other_account,
-        )
         self.sheet = CharacterSheetFactory()
         self.encounter = CombatEncounterFactory()
-        for sheet in (self.sheet, other_sheet):
-            CombatParticipantFactory(encounter=self.encounter, character_sheet=sheet)
+        CombatParticipantFactory(encounter=self.encounter, character_sheet=self.sheet)
+        self.other_sheet = self._fighter_of_the_other_account()
         self.corruption = CorruptionConditionTemplateFactory(is_visible_to_others=True)
         ConditionInstanceFactory(target=self.sheet.character, condition=self.corruption)
 
-    def _rows_read_by_the_other_fighter(self) -> list[dict]:
+    def _fighter_of_the_other_account(self) -> CharacterSheet:
+        sheet = CharacterSheetFactory()
+        RosterTenureFactory(
+            roster_entry__character_sheet__character=sheet.character,
+            player_data=self.other_account.player_data,
+        )
+        CombatParticipantFactory(encounter=self.encounter, character_sheet=sheet)
+        return sheet
+
+    def _hide_it(self) -> None:
+        box = DetailsBox.objects.create(persona=self.sheet.primary_persona)
+        HiddenFeature.objects.create(
+            box=box, corruption_condition=self.corruption, how="<under paint>"
+        )
+
+    def _rows_read_by_the_other_fighter(self, tab: CharacterSheet | None = None) -> list[dict]:
         client = APIClient()
         client.force_authenticate(user=self.other_account)
-        response = client.get(f"/api/combat/{self.encounter.pk}/")
+        tab = tab or self.other_sheet
+        response = client.get(
+            f"/api/combat/{self.encounter.pk}/", headers={"X-Character-ID": str(tab.pk)}
+        )
         self.assertEqual(response.status_code, 200)
         [row] = [
             row
@@ -335,9 +351,18 @@ class OtherFightersCorruptionTests(TestCase):
     ) -> None:
         self.assertEqual(len(self._rows_read_by_the_other_fighter()), 1)
 
-        box = DetailsBox.objects.create(persona=self.sheet.primary_persona)
-        HiddenFeature.objects.create(
-            box=box, corruption_condition=self.corruption, how="<under paint>"
-        )
+        self._hide_it()
 
         self.assertEqual(self._rows_read_by_the_other_fighter(), [])
+
+    def test_what_a_look_found_shows_in_the_tab_of_the_one_who_looked(self) -> None:
+        """Regression for a found mark gone from the page once a second fighter of the same
+        player had joined."""
+        self._hide_it()
+        great = CheckOutcomeFactory(name="Great", success_level=3)
+        LookOutcomeAward.objects.create(outcome_tier=great, detail_chance_percent=100)
+        look_key(self.other_sheet, self.sheet).store(3)
+        second = self._fighter_of_the_other_account()
+
+        self.assertEqual(len(self._rows_read_by_the_other_fighter(self.other_sheet)), 1)
+        self.assertEqual(self._rows_read_by_the_other_fighter(second), [])

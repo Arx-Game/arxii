@@ -18,7 +18,12 @@ const { usePersonaSearchQuery } = await import('../queries');
  * tenancy; now a key and a trusteeship are the same click with a different rung.
  */
 function roomWith(tenancies: ManagerRoom['tenancies']): ManagerRoom {
-  return { id: 7, name: 'The Blue Parlour', tenancies } as unknown as ManagerRoom;
+  return {
+    id: 7,
+    name: 'The Blue Parlour',
+    may_appoint_trustee: true,
+    tenancies,
+  } as unknown as ManagerRoom;
 }
 
 function renderSection(tenancies: ManagerRoom['tenancies'] = []) {

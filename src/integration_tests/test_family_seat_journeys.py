@@ -16,7 +16,7 @@ from world.character_creation.factories import OriginTemplateFactory
 from world.character_creation.services import finalize_character
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.roster.constants import RelationshipType
-from world.roster.factories import FamilyFactory
+from world.roster.factories import FamilyFactory, KinSlotPoolFactory
 from world.roster.models import Kinsperson, ParentageEdge
 from world.roster.services import kinship
 from world.societies.factories import OrganizationFactory
@@ -85,6 +85,14 @@ class JoiningAnEstablishedFamily(FinalizationTestMixin, JourneyCase):
     def _offered(self) -> dict[str, bool]:
         rows = self.client.get("/api/roster/families/").json()
         return {row["name"]: row["has_open_seat"] for row in rows}
+
+    def test_a_place_in_a_pool_of_seats_completes_the_stage_too(self) -> None:
+        draft = self._draft()
+        pool = KinSlotPoolFactory(family=self.katta)
+        body = self._patch(draft, {"family_id": self.katta.pk})
+        self.assertIn(CHOOSE_A_PLACE, self._lineage_errors(body))
+        body = self._patch(draft, {"claimed_kin_pool_id": pool.pk})
+        self.assertEqual(self._lineage_errors(body), [])
 
     def test_the_family_is_joined_through_its_open_seat(self) -> None:
         draft = self._draft()

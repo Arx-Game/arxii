@@ -14,6 +14,7 @@ from actions.registry import get_action
 from evennia_extensions.constants import RoomEnclosure
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from evennia_extensions.models import RoomProfile
+from web.api.test_helpers import ApiClientMixin
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.buildings.factories import BuildingFactory
@@ -150,15 +151,14 @@ class FixtureActionTests(ComfortHudBase):
         self.assertFalse(result.success)
 
 
-class RoomComfortEndpointTests(ComfortHudBase):
+class RoomComfortEndpointTests(ApiClientMixin, ComfortHudBase):
     def _url(self) -> str:
         return f"/api/buildings/manager/room/{self.room.pk}/comfort/"
 
     def test_owner_reads_the_hud(self) -> None:
         self._chill(6)
         get_action("place_room_fixture").run(actor=self.actor, kind=HEARTH)
-        self.client.force_authenticate(user=self.account)
-        response = self.client.get(self._url(), HTTP_X_CHARACTER_ID=str(self.sheet.pk))
+        response = self.api_as(self.sheet.character).get(self._url())
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         data = response.json()
         self.assertEqual(data["enclosure"], RoomEnclosure.WALLED)
@@ -176,6 +176,5 @@ class RoomComfortEndpointTests(ComfortHudBase):
         RosterTenureFactory(
             roster_entry=entry, player_data=PlayerDataFactory(account=other_account)
         )
-        self.client.force_authenticate(user=other_account)
-        response = self.client.get(self._url(), HTTP_X_CHARACTER_ID=str(other_sheet.pk))
+        response = self.api_as(other_sheet.character).get(self._url())
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)

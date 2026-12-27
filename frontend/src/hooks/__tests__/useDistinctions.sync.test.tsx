@@ -17,25 +17,24 @@ vi.mock('@/evennia_replacements/api', () => ({
 }));
 
 import { apiFetch } from '@/evennia_replacements/api';
-import { distinctionKeys, usePendingSync, useSyncDistinctions } from '../useDistinctions';
+import {
+  distinctionKeys,
+  useDraftDistinctions,
+  usePendingSync,
+  useSyncDistinctions,
+} from '../useDistinctions';
 import type { DraftDistinctionEntry, SyncDistinctionEntry } from '@/types/distinctions';
+import { makeDraftDistinction } from '@/test/utils/characterCreationFixtures';
 
 const DRAFT_ID = 7;
 const picks: SyncDistinctionEntry[] = [{ id: 1, rank: 1, offer_id: 101 }];
 const saved: DraftDistinctionEntry[] = [
-  {
-    distinction_id: 1,
+  makeDraftDistinction({
     distinction_name: 'Silver Tongue',
-    distinction_slug: 'silver-tongue',
-    category_slug: 'social',
-    rank: 1,
-    max_rank: 1,
     cost: 10,
-    notes: '',
     offer_ids: [101],
     sources: ['Mark'],
-    arrivals: ['choice'],
-  },
+  }),
 ];
 
 function setUp() {
@@ -72,6 +71,35 @@ describe('useSyncDistinctions', () => {
       '/api/distinctions/drafts/7/distinctions/sync/',
     ]);
     await waitFor(() => expect(result.current.pendingEntries).toBeNull());
+  });
+
+  // Regression for a pick that the next one let go of: the list had been asked for before the
+  // first was saved, and the old list came last.
+  it('keeps the saved list when an older read of it answers last', async () => {
+    let answerTheRead: (list: DraftDistinctionEntry[]) => void = () => {};
+    vi.mocked(apiFetch).mockImplementation((_url, init) => {
+      const answer = (body: unknown) =>
+        ({ ok: true, json: () => Promise.resolve(body) }) as Response;
+      if (init?.method === 'PUT') {
+        return Promise.resolve(answer({ distinctions: saved, stat_adjustments: [] }));
+      }
+      return new Promise((resolve) => {
+        answerTheRead = (list) => resolve(answer(list));
+      });
+    });
+    const { queryClient, wrapper } = setUp();
+    const { result } = renderHook(
+      () => ({ held: useDraftDistinctions(DRAFT_ID), save: useSyncDistinctions(DRAFT_ID) }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.held.isFetching).toBe(true));
+
+    act(() => result.current.save.mutate(picks));
+    await waitFor(() => expect(result.current.save.isSuccess).toBe(true));
+    await act(async () => answerTheRead([]));
+
+    expect(result.current.held.data).toEqual(saved);
+    expect(queryClient.getQueryData(distinctionKeys.draftDistinctions(DRAFT_ID))).toEqual(saved);
   });
 
   it('every grid on the page sees the picks a save in flight is writing', async () => {

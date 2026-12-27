@@ -662,6 +662,12 @@ def _deal_damage(
     try:
         _ = target.sheet_data.vitals
     except (AttributeError, ObjectDoesNotExist):
+        if _damage_foe_without_sheet(effect, context, target):
+            return AppliedEffect(
+                effect_type=EffectType.DEAL_DAMAGE,
+                description=f"Dealt {effect.damage_amount} damage to a foe in a fight",
+                applied=True,
+            )
         return AppliedEffect(
             effect_type=EffectType.DEAL_DAMAGE,
             description="Target has no vitals",
@@ -685,6 +691,34 @@ def _deal_damage(
         ),
         applied=True,
     )
+
+
+def _damage_foe_without_sheet(
+    effect: "ConsequenceEffect",
+    context: "ResolutionContext",
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM - a foe made for one fight has no sheet
+) -> bool:
+    """Harm ``target`` through its row in the fight; ``False`` when it is in none (#5965).
+
+    A foe made for a fight has no sheet, so its health is on its ``CombatOpponent``.
+    """
+    from world.combat.constants import OpponentStatus  # noqa: PLC0415
+    from world.combat.models import CombatOpponent  # noqa: PLC0415
+    from world.combat.services import apply_damage_to_opponent  # noqa: PLC0415
+
+    foe = CombatOpponent.objects.filter(objectdb=target, status=OpponentStatus.ACTIVE).first()
+    if foe is None or effect.damage_amount is None:
+        return False
+    source = context.cause_of_harm_to(target)
+    apply_damage_to_opponent(
+        foe,
+        effect.damage_amount,
+        damage_type=effect.damage_type,
+        source_sheet=source.character_sheet if source is not None else None,
+        flat=True,
+        probes=False,
+    )
+    return True
 
 
 def _launch_attack(
@@ -975,6 +1009,16 @@ def _settle_authored_legend(
     if encounter is not None:
         from world.combat.legend_settlement import encounter_claim_parts  # noqa: PLC0415
 
+        if context.encounter is None:
+            # A fight found through one earner prices only those enlisted in it.
+            sheets = [
+                sheet
+                for sheet in sheets
+                if any(
+                    row.encounter_id == encounter.pk for row in sheet.cached_combat_participations
+                )
+            ]
+
         participants, units, fight_size = encounter_claim_parts(encounter, sheets)
         return settle_legend_for(
             LegendClaim(
@@ -998,7 +1042,8 @@ def _fight_of(
     """The fight an effect fired in: the context's, else the one its earners are fighting in.
 
     Mid-round triggers (a volatile object, a clash) carry no encounter on their context, but
-    the characters the deed credits are enlisted in one that has not completed.
+    the characters the deed credits are enlisted in one that has not completed. A fight found
+    this way pays only the credited characters enlisted in it.
     """
     if context.encounter is not None:
         return context.encounter

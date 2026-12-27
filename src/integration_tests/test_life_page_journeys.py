@@ -136,6 +136,20 @@ class TheLifePage(FinalizationTestMixin, JourneyCase):
         self.assertEqual(terms["martial"]["definition"], "The fighting arts.")
         self.assertEqual(terms["allure"]["definition"], "How much people want to be near you.")
 
+    def test_a_part_left_unremembered_lets_its_card_go_and_refuses_it_after(self) -> None:
+        """The page keeps no card the draft let go: sent along with a pick, it refuses both."""
+        draft = self._create_base_draft()
+        self.assertEqual(self._sync(draft, [self.hard]).status_code, 200)
+
+        answer = self._patch(draft, {"beats": {str(self.household.pk): {"unknown": True}}})
+
+        self.assertEqual(answer.status_code, 200, answer.content)
+        self.assertEqual(answer.json()["draft_data"]["distinctions"], [])
+        refused = self._sync(draft, [self.hard, self.rival])
+        self.assertEqual(refused.status_code, 400, refused.content)
+        self.assertIn("is not offered to you here", refused.json()["detail"])
+        self.assertEqual(self._sync(draft, [self.rival]).status_code, 200)
+
     def test_the_background_an_unknown_stage_a_secret_with_a_cover_and_a_figure_reach_the_sheet(
         self,
     ) -> None:

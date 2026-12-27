@@ -163,8 +163,8 @@ retries the send, and staff can hand over a verification link directly (below).
 | `/api/staff/invites/{id}/revoke/` | POST | Staff | Revoke an un-redeemed invite |
 | `/api/staff/invites/{id}/resend/` | POST | Staff | Email the redemption link again. 400 if the invite is not redeemable (a redeemed, revoked or expired invite has no working link to send); 502 if the send itself fails, so staff know to fall back to Copy Link |
 | `/api/staff/verification-link/` | POST | Staff | `{email}` → `{email, link}` — the email-verification URL for an unverified account (#3193). 404 unknown address, 400 already verified. Generation is audit-logged |
-| `/api/register/availability/` | GET | Public, `AccountLookupThrottle` | `?username=` says whether the name is free. It takes no email address (#5692) |
-| `/api/auth/browser/v1/auth/email/request` | POST | Public, `AccountLookupThrottle` | Sends the verification mail again. Signed out, every address gets the same answer (#5692); signed in, it is the account's own address |
+| `/api/register/availability/` | GET | Public, `AccountLookupThrottle` | `?username=` says whether the name is free. It takes no email address (#5692). 400 for text no name can hold. Spaces around the name are cut, as sign-up cuts them |
+| `/api/auth/browser/v1/auth/email/request` | POST | Public, `AccountLookupThrottle` | Sends the verification mail again. Signed out, every address gets the same answer (#5692); signed in, it is the account's own address. 400 for text no address can hold. Spaces around the address are cut, as sign-up cuts them |
 | `/api/auth/browser/v1/auth/signup` | POST | Public (gated) | allauth headless signup — the frontend posts `{username, email, password, invite_token?}` here; `invite_token` is omitted entirely when the signup form's Invite Code field is empty |
 
 ---
@@ -522,21 +522,18 @@ Researched 2026-09-03 against allauth 65.14.1 and the prod infra in
 
 ## Testing
 
-- `world/registration/tests/test_models.py` — singleton accessor, `AccountInvite`
-  status derivation.
-- `world/registration/tests/test_services.py` — issue dedup/fresh-row, revoke,
-  `signup_allowed`, `redeem_invite`.
-- `world/registration/tests/test_adapter.py` — `is_open_for_signup` unit tests via
-  `RequestFactory` with a raw JSON body.
 - `world/registration/tests/test_signup_journey.py` — journey tests at the real
   headless signup endpoint (closed+no-invite, valid invite+matching email, wrong
   email, open, reused invite, expired/revoked with the same neutral response).
-- `world/registration/tests/test_api.py` — `RegistrationStatusView` +
-  `AccountInviteViewSet` permission (staff/player/anonymous) and issue/list/revoke
-  journeys.
-- `world/registration/tests/test_adapter.py` also carries `ClientIpTests`
-  (#3591): `get_client_ip` prefers `X-Real-IP` and ignores a forged
-  `X-Forwarded-For`.
+- `integration_tests/test_inviting_a_player_journeys.py` — a staff invite from the
+  mail to the account it opens, a revoked or expired one replaced, a mail that cannot
+  be sent, and a player's own invite to a friend.
+- `integration_tests/fuzz/test_account_gate_properties.py` — an invite's status for any
+  mix of dates, any request body while registration is closed, and `get_client_ip`
+  (#3591), which prefers `X-Real-IP` and ignores a forged `X-Forwarded-For`.
+- `world/registration/tests/test_adapter.py` — a signup makes the game's own account class.
+- `world/registration/tests/test_api.py` and `test_email_service.py` — who may list,
+  issue and resend invites, and the staff verification link.
 
 **Account settings (#3591):**
 

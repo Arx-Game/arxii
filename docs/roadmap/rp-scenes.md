@@ -47,7 +47,7 @@ The core RP experience — how players interact in scenes. Arx II replaces arcan
 ### Scene Actions — DONE (PR #348)
 - **Models:** SceneActionRequest (consent flow for targeted actions)
 - **Services:** Action request creation, consent handling, resolution
-- **Actions:** Social actions (flirt, taunt, etc.) in actions/definitions/social.py. Taunt (#5328) is also the fight's declared taunt: one `taunt` action, a Taunting consent group under All Antagonism, and a designated Taunted condition left on a landed taunt (`docs/systems/INDEX.md`, "One Taunt").
+- **Actions:** Social actions (flirt, taunt, etc.) in actions/definitions/social.py. Taunt (#5328) is also the fight's declared taunt: one `taunt` action, a Taunting consent group under All Antagonism, and a designated Taunted condition left on a landed taunt (`docs/systems/combat.md`, "Social maneuvers").
 - **Frontend:** ActionPanel, ConsentPrompt, PersonaContextMenu components
 - **Constants:** SceneActionRequestStatus, SceneActionType
 
@@ -211,7 +211,7 @@ the starter gets truncate/cutoff controls.
 
 **What shipped:**
 
-- **Capture:** `capture_prescene_interactions(scene, room)` (`world/scenes/precapture_services.py`),
+- **Capture:** `capture_prescene_interactions(scene, room, starter)` (`world/scenes/precapture_services.py`),
   called from `StartSceneAction.execute()`'s new-scene branch (the one seam telnet + web share).
   A present author's unattached poses (bounded to a 24h `PRECAPTURE_WINDOW` implementation
   constant) attach immediately; everyone else gets a `PrecaptureConsentRequest`.

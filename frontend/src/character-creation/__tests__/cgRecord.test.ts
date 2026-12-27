@@ -1,5 +1,5 @@
 /**
- * The one "CG selections" record every stage shows (#5199).
+ * The one "Selections" record every stage shows (#5199).
  */
 import { cgRecord } from '../cgRecord';
 import type { CharacterDraft, OriginTemplate } from '../types';
@@ -90,9 +90,9 @@ describe('cgRecord', () => {
 
   it("takes the Gift stage's fuller tradition line", () => {
     expect(value(mockEmptyDraft, 'Tradition')).toBeUndefined();
-    const row = cgRecord(mockEmptyDraft, { tradition: 'The Vigil · Sworn' }).head.find(
+    const row = cgRecord(mockEmptyDraft, { tradition: 'The Vigil (Sworn)' }).head.find(
       (r) => r.label === 'Tradition'
     );
-    expect(row?.value).toBe('The Vigil · Sworn');
+    expect(row?.value).toBe('The Vigil (Sworn)');
   });
 });

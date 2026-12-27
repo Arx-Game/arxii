@@ -10,6 +10,7 @@
  * written about one person — and "Written about them" is its reverse, one
  * click away rather than a second page to find.
  */
+import { LabelParts } from '@/components/LabelParts';
 import type { AboutSubject } from '../rows';
 import { PillButton } from './Pill';
 
@@ -50,20 +51,21 @@ export function WriterPlate({
   return (
     <div data-writer-id={writerId}>
       <div className="jr-plate grid gap-2 p-[clamp(1.25rem,4vw,2.5rem)]">
-        <div className="jr-sans jr-plate-soft text-[.6875rem] uppercase tracking-[.14em]">
-          Journal of
-        </div>
-        <h1 className="jr-plate-strong m-0 font-display text-[clamp(1.6rem,4vw,2.4rem)] font-semibold tracking-[.04em]">
+        <div className="section-label jr-sans jr-plate-soft">Journal of</div>
+        <h1 className="jr-plate-strong m-0 font-serif text-[clamp(1.6rem,4vw,2.4rem)] font-semibold">
           {name ?? 'No entries yet'}
         </h1>
         <div className="jr-sans jr-plate-soft text-[.875rem]">
-          <b className="jr-plate-strong font-semibold">{counts.entries}</b> entries
-          {counts.black !== null && counts.black > 0 ? (
+          <LabelParts>
             <>
-              {' · '}
-              <b className="jr-plate-strong font-semibold">{counts.black}</b> black
+              <b className="jr-plate-strong font-semibold">{counts.entries}</b> entries
             </>
-          ) : null}
+            {counts.black !== null && counts.black > 0 ? (
+              <>
+                <b className="jr-plate-strong font-semibold">{counts.black}</b> black
+              </>
+            ) : null}
+          </LabelParts>
         </div>
       </div>
 
@@ -80,14 +82,20 @@ export function WriterPlate({
             pressed={isSameFilter(filter, { kind: 'about', aboutId: subject.id })}
             onClick={() => onFilter({ kind: 'about', aboutId: subject.id })}
           >
-            About {subject.name} · {subject.count}
+            <LabelParts>
+              {`About ${subject.name}`}
+              {subject.count}
+            </LabelParts>
           </PillButton>
         ))}
         <PillButton
           pressed={isSameFilter(filter, { kind: 'reverse' })}
           onClick={() => onFilter({ kind: 'reverse' })}
         >
-          Written about them{reverseCount != null && reverseCount > 0 ? ` · ${reverseCount}` : ''}
+          <LabelParts>
+            Written about them
+            {reverseCount != null && reverseCount > 0 ? reverseCount : null}
+          </LabelParts>
         </PillButton>
       </div>
     </div>

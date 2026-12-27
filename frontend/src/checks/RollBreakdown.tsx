@@ -31,7 +31,7 @@ export function RollBreakdown({ breakdown }: { breakdown: RollBreakdown }) {
             >
               {line.label}
               {line.value !== '' && (
-                <span className="ml-1.5 font-mono text-muted-foreground">{line.value}</span>
+                <span className="ml-1.5 text-muted-foreground">{line.value}</span>
               )}
             </span>
             <span className="text-right text-[11px] text-muted-foreground">{line.detail}</span>

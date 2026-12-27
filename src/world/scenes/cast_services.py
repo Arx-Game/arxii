@@ -37,6 +37,7 @@ from world.combat.cast_seed import (
     refuse_caster_removed_by_gm,
     seat_caster_for_benign_intervention,
     seed_or_feed_encounter_from_cast,
+    share_a_fight,
 )
 from world.combat.services import acknowledge_encounter_risk
 from world.conditions.sight import is_sight
@@ -72,6 +73,7 @@ from world.scenes.action_constants import (
     ActionRequestStatus,
 )
 from world.scenes.action_models import SceneActionRequest
+from world.scenes.block_services import closed_request_targets
 from world.scenes.constants import InteractionMode, InteractionVisibility
 from world.scenes.interaction_services import (
     create_interaction,
@@ -80,6 +82,7 @@ from world.scenes.interaction_services import (
 )
 from world.scenes.narrator import get_or_create_narrator_persona
 from world.scenes.request_prompts import tell_waiting_target
+from world.scenes.round_services import _present_character_sheets
 from world.scenes.types import CastResult, EnhancedSceneActionResult
 
 if TYPE_CHECKING:
@@ -101,6 +104,20 @@ if TYPE_CHECKING:
     from world.vitals.models import Wound
 
 HOSTILE_AREA_MESSAGE = "A spell that harms everybody in a room can only be cast in a fight."
+
+
+def _somebody_else_in_the_room(initiator_persona: Persona) -> bool:
+    """Whether anyone but the caster is in their room, the hidden ones included.
+
+    A caster who is nowhere counts as in company, so no harm is let through unasked.
+    """
+    room = initiator_persona.character_sheet.character.location
+    if room is None:
+        return True
+    return any(
+        sheet.pk != initiator_persona.character_sheet_id
+        for sheet in _present_character_sheets(room)
+    )
 
 
 def _supplied_or_single(
@@ -1145,10 +1162,7 @@ def _route_filtered_group_cast(  # noqa: PLR0913
     if is_technique_hostile(technique):
         # TODO(#1321 follow-up): multi-target hostile FILTERED_GROUP needs
         # per-target combat seeds; not yet supported.
-        msg = (
-            "Multi-target hostile FILTERED_GROUP casts are not yet supported standalone; "
-            "use combat targeting instead."
-        )
+        msg = "You can't cast a hostile technique on several chosen targets outside a fight."
         raise InvalidCastTarget(msg)
     return _route_immediate_cast(
         scene=scene,
@@ -1261,6 +1275,35 @@ def _not_able_line(caster: CharacterSheet, technique: Technique) -> str:
     return InputRefused(NOT_ABLE_MESSAGE, reason, {"act": technique.name, **values}).user_message
 
 
+def _refuse_closed_cast_targets(
+    scene: Scene, caster: CharacterSheet, targets: list[Persona]
+) -> None:
+    """Refuse a cast naming a player's character across a block or mute (#5846).
+
+    A fight both are already in goes on as it is, healing included. A cast that names nobody,
+    an area cast among them, is not asked, and a character that does not answer for itself
+    takes the cast as before.
+    """
+    from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
+    from world.scenes.action_services import not_receptive_refusal  # noqa: PLC0415
+
+    asked = [
+        persona
+        for persona in targets
+        if persona.character_sheet_id != caster.pk and answers_for_itself(persona.character_sheet)
+    ]
+    closed = closed_request_targets(
+        sender_sheet=caster,
+        target_sheets=[persona.character_sheet for persona in asked],
+        flag=True,
+        scene=scene,
+        unless=lambda sheet: share_a_fight(scene, caster, sheet),
+    )
+    if closed:
+        persona = next(persona for persona in asked if persona.character_sheet == closed[0])
+        raise InvalidCastTarget(not_receptive_refusal(persona))
+
+
 def request_technique_cast(  # noqa: PLR0913
     *,
     scene: Scene,
@@ -1341,8 +1384,8 @@ def request_technique_cast(  # noqa: PLR0913
         TechniqueNotCastable: If the technique has no action template.
         InvalidCastTarget: If ``supplied_personas`` is provided for a hostile
             FILTERED_GROUP technique (a deferred path), if a hostile AREA technique is cast
-            with nobody picked, if somebody picked is not here for the caster to see, or if a
-            pull is declared on a hostile cast (#5774).
+            with nobody picked and somebody else in the room, if somebody picked is not here
+            for the caster to see, or if a pull is declared on a hostile cast (#5774).
     """
     knows_technique = CharacterTechnique.objects.filter(
         character_id=initiator_persona.character_sheet_id,
@@ -1380,6 +1423,13 @@ def request_technique_cast(  # noqa: PLR0913
         initiator_persona=initiator_persona,
         target_personas=[target_persona] if target_persona is not None else [],
     )
+
+    # Whoever the cast names: the one it is aimed at, whatever the technique reaches, and
+    # for a group the people picked (#5846).
+    named = [target_persona] if target_persona is not None else []
+    if technique.target_type == ActionTargetType.FILTERED_GROUP:
+        named += supplied_personas or []
+    _refuse_closed_cast_targets(scene, initiator_persona.character_sheet, named)
 
     if supplied_personas is not None and technique.target_type == ActionTargetType.FILTERED_GROUP:
         return _route_filtered_group_cast(
@@ -1424,7 +1474,11 @@ def request_technique_cast(  # noqa: PLR0913
             chosen_wound=chosen_wound,
         )
 
-    if technique.target_type == ActionTargetType.AREA and is_technique_hostile(technique):
+    if (
+        technique.target_type == ActionTargetType.AREA
+        and is_technique_hostile(technique)
+        and _somebody_else_in_the_room(initiator_persona)
+    ):
         # Harm to other people starts or joins a fight, and this route does neither (#5774).
         raise InvalidCastTarget(HOSTILE_AREA_MESSAGE)
 

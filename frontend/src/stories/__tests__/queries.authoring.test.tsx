@@ -87,7 +87,7 @@ const mockStory = {
 const mockStoryNote = {
   id: 7,
   story: 1,
-  author_account: 3,
+  author_name: 'hobb',
   body: 'Remember to foreshadow the betrayal.',
   created_at: '2026-04-19T11:00:00Z',
 };

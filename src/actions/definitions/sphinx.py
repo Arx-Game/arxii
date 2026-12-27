@@ -91,7 +91,7 @@ def _style_line(verdict: SphinxVerdict) -> list[str]:
         return []
     if verdict.style.suits:
         return ["Your style suits it."]
-    return ["Your style does not suit it: no style benefits while it is active."]
+    return ["Your style does not suit it, so the vow gives you nothing."]
 
 
 def _answered_lines(verdict: SphinxVerdict) -> list[str]:

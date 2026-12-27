@@ -2,7 +2,13 @@
  * Narrative React Query hooks
  */
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import {
   acknowledgeDelivery,
   broadcastGemit,
@@ -15,6 +21,7 @@ import {
   unmuteCategory,
   unmuteStory,
 } from './api';
+import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { useAppSelector } from '@/store/hooks';
 import type {
   BroadcastGemitBody,
@@ -26,29 +33,46 @@ import type {
 
 export const narrativeKeys = {
   all: ['narrative'] as const,
-  myMessages: (filters?: MyMessagesQueryParams) =>
-    [...narrativeKeys.all, 'my-messages', filters] as const,
+  myMessages: (characterId: number | null, filters?: MyMessagesQueryParams) =>
+    [...narrativeKeys.all, 'my-messages', characterId, filters] as const,
+  messageList: (characterId: number, filters: MyMessagesQueryParams) =>
+    [...narrativeKeys.all, 'message-list', characterId, filters] as const,
   gemits: (params?: GemitListParams) => [...narrativeKeys.all, 'gemits', params] as const,
   storyMutes: () => [...narrativeKeys.all, 'story-mutes'] as const,
   categoryMutes: () => [...narrativeKeys.all, 'category-mutes'] as const,
 };
 
-// Alias for the gemit list root — used by ChatWindow to invalidate on gemit push.
+// Alias for the gemit list root, invalidated when a gemit arrives on the game socket.
 export const gemitKeys = {
   all: ['narrative', 'gemits'] as const,
 };
 
-export function useMyMessages(filters?: MyMessagesQueryParams) {
+/** The first page of one character's story messages; idle while there is no character. */
+export function useMyMessages(characterId: number | null, filters?: MyMessagesQueryParams) {
   // The badge that consumes this hook is rendered unconditionally in the
   // global Header, so without an auth guard the query fires on the login
-  // page itself, gets 403, and `throwOnError: true` blows the page up via
-  // the error boundary. Guard on the cached account so unauthenticated
-  // page loads stay quiet.
+  // page itself and gets 403. No `throwOnError`: a character the account can
+  // no longer play is answered 404, and a count in the header must fail
+  // silent rather than take the page down.
   const account = useAppSelector((s) => s.auth.account);
   return useQuery({
-    queryKey: narrativeKeys.myMessages(filters),
-    queryFn: () => getMyMessages(filters),
-    enabled: !!account,
+    queryKey: narrativeKeys.myMessages(characterId, filters),
+    queryFn: () => getMyMessages(characterId as number, filters),
+    enabled: !!account && characterId !== null,
+  });
+}
+
+/**
+ * One character's story messages, a page added below the last on each "Load more". A
+ * refetch walks the pages again from the first, so a page that has emptied (its last unread
+ * message was acknowledged) is not asked for.
+ */
+export function useMessageList(characterId: number, filters: MyMessagesQueryParams) {
+  return useInfiniteQuery({
+    queryKey: narrativeKeys.messageList(characterId, filters),
+    queryFn: ({ pageParam }) => getMyMessages(characterId, { ...filters, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, pages) => (lastPage.next ? pages.length + 1 : undefined),
     throwOnError: true,
   });
 }
@@ -57,14 +81,19 @@ export function useAcknowledgeDelivery() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: acknowledgeDelivery,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: narrativeKeys.all }).catch(() => {});
-    },
+    onSuccess: () => refreshStoryMessages(queryClient),
   });
 }
 
+/** The story messages, their number in the header, and each character's number in the Hall. */
+export function refreshStoryMessages(queryClient: QueryClient) {
+  queryClient.invalidateQueries({ queryKey: narrativeKeys.all }).catch(() => {});
+  queryClient.invalidateQueries({ queryKey: ['my-roster-entries'] }).catch(() => {});
+}
+
+/** The number of unread story messages of the character that is played. */
 export function useUnreadNarrativeCount() {
-  const { data } = useMyMessages({ acknowledged: false });
+  const { data } = useMyMessages(useActiveCharacterId(), { acknowledged: false });
   return data?.count ?? 0;
 }
 

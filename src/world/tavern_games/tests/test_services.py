@@ -15,8 +15,7 @@ from django.test import TestCase, tag
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.currency.services import get_or_create_purse, transfer
-from world.scenes.factories import PlaceFactory
-from world.scenes.place_models import PlacePresence
+from world.scenes.factories import PlaceFactory, PlacePresenceFactory
 from world.tavern_games.constants import GameSessionState
 from world.tavern_games.exceptions import (
     AlreadyRolledError,
@@ -59,7 +58,7 @@ def _persona_at_place(place, *, name: str, funded: int = 0):
     sheet.save(update_fields=["active_persona"])
     if funded:
         _fund(sheet, funded)
-    PlacePresence.objects.create(place=place, persona=persona)
+    PlacePresenceFactory(place=place, persona=persona)
     return persona
 
 

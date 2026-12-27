@@ -118,6 +118,22 @@ def go_on_if_everyone_is_back(encounter: CombatEncounter) -> None:
         _resume(encounter)
 
 
+def wait_for_the_players_of_old_pauses() -> None:
+    """Let the fights that an older release paused go on once their players are back.
+
+    Before #5770 a lost connection paused a fight and kept no reason, and that server also paused
+    every open fight as it stopped for the deploy. Read as a GM's pause, those would wait for
+    ever, some with no GM to end them. A GM's own pause from that release cannot be told apart
+    and waits for the players too. Runs once, from ``at_server_start``: a migration would come
+    too early, since the old server is still running then.
+    """
+    for encounter in CombatEncounter.objects.filter(
+        is_paused=True, paused_for_absence=False, completed_at__isnull=True
+    ):
+        encounter.paused_for_absence = True
+        encounter.save(update_fields=["paused_for_absence"])
+
+
 def settle_fight_pause(character_sheet: CharacterSheet, *, leaving: bool = False) -> None:
     """A connection to ``character_sheet`` was lost for good, or came back.
 

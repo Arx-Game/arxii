@@ -1,5 +1,6 @@
 """Tests for the Authoring Workbench row editor fragments (#3019 Task 5)."""
 
+import html
 import re
 from unittest.mock import patch
 
@@ -16,6 +17,7 @@ from world.codex.factories import CodexEntryFactory
 from world.codex.models import CodexEntry
 from world.contributors.factories import ContentContributorFactory
 from world.items.factories import ItemTemplateFactory
+from world.magic.factories import TraditionFactory
 from world.missions.factories import MissionNodeFactory
 from world.skills.factories import SkillFactory
 from world.traits.models import Trait, TraitCategory, TraitType
@@ -77,9 +79,9 @@ class TestAuthoringEditorGet(AuthoringEditorTestCase):
 
         self.assertEqual(resp.status_code, 200)
         body = resp.content.decode()
-        self.assertIn('<textarea name="summary" id="id_summary" autofocus>', body)
-        self.assertIn('<textarea name="lore_content" id="id_lore_content">', body)
-        self.assertIn('<textarea name="mechanics_content" id="id_mechanics_content">', body)
+        self.assertRegex(body, r'<textarea name="summary" id="id_summary"[^>]* autofocus>')
+        self.assertIn('<textarea name="lore_content" id="id_lore_content"', body)
+        self.assertIn('<textarea name="mechanics_content" id="id_mechanics_content"', body)
         self.assertIn("The old lore text.", body)
 
     def test_a_proxy_label_opens_its_concrete_row(self) -> None:
@@ -262,7 +264,7 @@ class TestAuthoringEditorGet(AuthoringEditorTestCase):
             reverse("admin_authoring_editor"), {"model": "codex.CodexEntry", "pk": entry.pk}
         ).content.decode()
 
-        self.assertIn('<textarea name="summary" id="id_summary" autofocus>', body)
+        self.assertRegex(body, r'<textarea name="summary" id="id_summary"[^>]* autofocus>')
         self.assertEqual(body.count("autofocus"), 1)
 
     def test_mechanical_fields_collapse_in_a_details_block(self) -> None:
@@ -1081,3 +1083,52 @@ class TestARefusedEditLeavesTheCachedRowAsStored(AuthoringEditorTestCase):
                     self._post(view)
 
                 self.assertIsNone(getattr(CodexEntry.objects.get(pk=self.entry.pk), stamp))
+
+
+class TestAWriterIsToldWhatEachTraditionTextIsFor(AuthoringEditorTestCase):
+    """A Tradition's description is its pitch; its codex entry is what a member learns.
+
+    Owner ruling of 2026-12-27 ("Pitch, then lore"): the two are never copies. The writer
+    reads that beside each box, on the Workbench and on the row's own admin page.
+    """
+
+    PITCH = "why someone would want to join"
+    LORE = "member finds out after joining"
+    SUMMARY = "Do not copy them from the lore"
+
+    def setUp(self) -> None:
+        self.tradition = TraditionFactory(name="Tide Readers", description="Come and listen.")
+        self.entry = self._entry(name="Tide Readers", lore_content="Founded in a drowned house.")
+        self.client.force_login(self.super)
+
+    def _workbench(self, label: str, pk: int) -> str:
+        response = self.client.get(reverse("admin_authoring_editor"), {"model": label, "pk": pk})
+        return html.unescape(response.content.decode())
+
+    def _admin_page(self, name: str, pk: int) -> str:
+        response = self.client.get(reverse(f"admin:arxii_{name}_change", args=[pk]))
+        return html.unescape(response.content.decode())
+
+    def test_each_box_carries_its_own_hint_on_both_forms(self) -> None:
+        for page in (
+            self._workbench("magic.Tradition", self.tradition.pk),
+            self._admin_page("tradition", self.tradition.pk),
+        ):
+            self.assertIn(self.PITCH, page)
+            self.assertNotIn(self.LORE, page)
+        for page in (
+            self._workbench("codex.CodexEntry", self.entry.pk),
+            self._admin_page("codexentry", self.entry.pk),
+        ):
+            self.assertIn(self.LORE, page)
+            self.assertIn(self.SUMMARY, page)
+            self.assertNotIn(self.PITCH, page)
+
+    def test_a_screen_reader_hears_the_hint_with_its_box_and_a_box_with_none_names_none(
+        self,
+    ) -> None:
+        page = self._workbench("codex.CodexEntry", self.entry.pk)
+        described = re.findall(r'aria-describedby="([^"]+)"', page)
+        self.assertIn("id_lore_content_help", described)
+        for hint_id in described:
+            self.assertEqual(page.count(f'id="{hint_id}"'), 1)

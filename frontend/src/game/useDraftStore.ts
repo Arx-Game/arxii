@@ -40,9 +40,13 @@ export interface Draft {
   status: 'clean' | 'pending' | 'rejected' | 'unknown';
   rejectionReason: string | null;
   mode: DraftMode | null;
+  /** An unsent letter's subject; its message is `content`. Absent until something is written. */
+  subject?: string;
+  /** Who a letter form was addressed to and from, so that the form opens on them again. */
+  addressed?: { recipient: number | null; display: string; sender: number | null };
 }
 
-const EMPTY_DRAFT: Draft = {
+export const EMPTY_DRAFT: Draft = {
   content: '',
   languageId: null,
   recipients: [],
@@ -90,7 +94,7 @@ export function readStoredDraft(key: DraftKey): Draft {
  * pretending the draft is durable — it works for this tab only either way,
  * but the player should be told.
  */
-function persist(key: DraftKey, draft: Draft): boolean {
+export function writeStoredDraft(key: DraftKey, draft: Draft): boolean {
   if (key.memoryOnly) {
     memoryDrafts.set(draftStorageKey(key), draft);
     return true;
@@ -101,6 +105,19 @@ function persist(key: DraftKey, draft: Draft): boolean {
   } catch {
     return false;
   }
+}
+
+/** The composers that are open, each told when a draft is put in the store from outside. */
+const openStores = new Set<(storageKey: string, draft: Draft) => void>();
+
+/**
+ * Puts a draft in the store and in whatever composer is open on it. A letter that the server
+ * takes after its form was reopened is put away like this: a plain `writeStoredDraft` would be
+ * overwritten by the open form's next keystroke.
+ */
+export function replaceDraft(key: DraftKey, draft: Draft): void {
+  writeStoredDraft(key, draft);
+  openStores.forEach((show) => show(draftStorageKey(key), draft));
 }
 
 /**
@@ -257,7 +274,7 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
   const { provisional = false, conversation } = settling;
   const [draft, setDraft] = useState<Draft>(() => readStoredDraft(key));
   // Whether the MOST RECENT write attempt failed (e.g. private-browsing
-  // sessionStorage quota) -- reflects the latest `persist()` call, not a
+  // sessionStorage quota) -- reflects the latest `writeStoredDraft()` call, not a
   // one-shot capability probe, since availability can change mid-session.
   const [storageUnavailable, setStorageUnavailable] = useState(false);
   const lastSentContentRef = useRef<string | null>(initialLastSentContent(draft));
@@ -266,7 +283,7 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
   // `key` change (e.g. `CommandInput` never remounts when its conversation
   // changes — see its own `previousDraftKey`/re-hydration effect, the exact
   // same problem, in `CommandInput.tsx`) would otherwise keep the OLD
-  // conversation's `draft` in memory while `persist()`/`acknowledge()`/etc.
+  // conversation's `draft` in memory while `writeStoredDraft()`/`acknowledge()`/etc.
   // write under the NEW key: silently mixing draft state across
   // conversations (#3760 Task 8 review finding, fixed here rather than at
   // every call site). Compares the derived storage-key STRING, not `key`
@@ -310,7 +327,7 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
         // worse failure than an older draft being dropped. It needs a
         // reload mid-room to happen at all (type during entry into a room
         // that already had a stored draft from before the reload).
-        setStorageUnavailable(!persist(key, previousDraft));
+        setStorageUnavailable(!writeStoredDraft(key, previousDraft));
         removeAtStorageKey(previousStorageKey);
         return previousDraft;
       }
@@ -322,6 +339,18 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
       return nextDraft;
     });
   }, [key, provisional, conversation]);
+
+  useEffect(() => {
+    const show = (storageKey: string, replaced: Draft) => {
+      if (storageKey !== draftStorageKey(key)) return;
+      lastSentContentRef.current = initialLastSentContent(replaced);
+      setDraft(replaced);
+    };
+    openStores.add(show);
+    return () => {
+      openStores.delete(show);
+    };
+  }, [key]);
 
   // The scene turned out to be a temporary one (#5482): its draft moves to memory and
   // anything an earlier write left in sessionStorage, before the scene was known, goes.
@@ -349,7 +378,7 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
     (patch: Partial<Draft> | ((previous: Draft) => Partial<Draft>)) => {
       setDraft((prev) => {
         const next = { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) };
-        setStorageUnavailable(!persist(key, next));
+        setStorageUnavailable(!writeStoredDraft(key, next));
         return next;
       });
     },
@@ -412,7 +441,7 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
         rejectionReason: null,
         mode,
       };
-      setStorageUnavailable(!persist(key, next));
+      setStorageUnavailable(!writeStoredDraft(key, next));
       setDraft(next);
       return id;
     },
@@ -423,7 +452,7 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
     (clientRequestId: string) => {
       setDraft((prev) => {
         if (prev.clientRequestId !== clientRequestId) return prev; // stale ack, ignore
-        setStorageUnavailable(!persist(key, EMPTY_DRAFT));
+        setStorageUnavailable(!writeStoredDraft(key, EMPTY_DRAFT));
         return EMPTY_DRAFT;
       });
     },
@@ -435,7 +464,7 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
       setDraft((prev) => {
         if (prev.clientRequestId !== clientRequestId) return prev;
         const next: Draft = { ...prev, status: 'rejected', rejectionReason: reason };
-        setStorageUnavailable(!persist(key, next));
+        setStorageUnavailable(!writeStoredDraft(key, next));
         return next;
       });
     },
@@ -447,7 +476,7 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
       setDraft((prev) => {
         if (prev.clientRequestId !== clientRequestId) return prev;
         const next: Draft = { ...prev, status: 'unknown' };
-        setStorageUnavailable(!persist(key, next));
+        setStorageUnavailable(!writeStoredDraft(key, next));
         return next;
       });
     },
@@ -455,12 +484,13 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
   );
 
   const discard = useCallback(() => {
-    setStorageUnavailable(!persist(key, EMPTY_DRAFT));
+    setStorageUnavailable(!writeStoredDraft(key, EMPTY_DRAFT));
     setDraft(EMPTY_DRAFT);
   }, [key]);
 
   return {
     draft,
+    update,
     setContent,
     beginSend,
     acknowledge,

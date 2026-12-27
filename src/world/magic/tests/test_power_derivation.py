@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
@@ -996,13 +996,17 @@ class CovenantRoleBlendPowerTermTests(TestCase):
         technique = self._technique("sword")
         self.assertEqual(covenant_role_blend_power_term(self._ctx(technique)), 0)
 
-    def test_no_threads_returns_zero(self):
+    @tag("regression")
+    def test_a_vow_sworn_today_counts_at_the_first_rung(self):
+        """Regression for #5967. A vow's strengths "should start immediately" (owner,
+        2026-12-27), so no vow thread reads as one at its first rung."""
         from world.magic.services.power_terms import covenant_role_blend_power_term
 
         self._thread(level=110)  # a thread of another kind is not the vow thread
         self._engage_role(sword=Decimal("0.6"), crown=Decimal("0.4"), thread=False)
         technique = self._technique("sword")
-        self.assertEqual(covenant_role_blend_power_term(self._ctx(technique)), 0)
+        # width(1)=8: 8 * 0.6 = 4.8 -> 4
+        self.assertEqual(covenant_role_blend_power_term(self._ctx(technique)), 4)
 
     def test_no_technique_returns_zero(self):
         from world.magic.services.power_terms import covenant_role_blend_power_term
@@ -1238,8 +1242,8 @@ class CovenantRoleSpecialtyPowerTermTests(TestCase):
         )
         technique = TechniqueFactory()
         TechniqueFunctionTagFactory(technique=technique, function=TechniqueFunction.WEAKEN)
-        # A retired vow thread is no vow thread: the specialty adds nothing.
-        self.assertEqual(covenant_role_specialty_power_term(self._ctx(technique)), 0)
+        # A retired vow thread is no vow thread, so the vow counts as one sworn today (#5967).
+        self.assertEqual(covenant_role_specialty_power_term(self._ctx(technique)), 8)
 
     def test_specialty_at_default_multiplier_not_more_than_blend_at_weight_one(self):
         """Ratified 0.5-1.0x-of-baseline frame: specialty <= blend for the same character

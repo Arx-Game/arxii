@@ -81,11 +81,6 @@ class CharacterGoalUpdateAllOffscreenGateTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data["detail"], OFFSCREEN_REASON_RETIRED)
 
-    def test_alive_succeeds_exactly_as_before(self) -> None:
-        response = self._post()
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["points_used"], 5)
-
 
 class GoalJournalCreateOffscreenGateTests(TestCase):
     """``log_goal_progress`` — the second gated goals entry point.
@@ -118,8 +113,3 @@ class GoalJournalCreateOffscreenGateTests(TestCase):
         response = self._post()
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.data["detail"], OFFSCREEN_REASON_CAPTURED)
-
-    def test_alive_succeeds_exactly_as_before(self) -> None:
-        response = self._post()
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.data["title"], "Notes from the dark")

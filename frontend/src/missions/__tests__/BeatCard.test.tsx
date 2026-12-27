@@ -114,7 +114,7 @@ describe('BeatCard because reasons', () => {
     render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
 
     expect(screen.getByTestId('option-feeds').textContent).toBe(
-      'Pays you Mercy at once: this option is about sparing them.'
+      'Mercy paid at once: this option is about sparing them.'
     );
   });
 
@@ -132,8 +132,8 @@ describe('BeatCard because reasons', () => {
     render(withProviders(<BeatCard instanceId={7} roomKey="Gate" />));
 
     expect(screen.getAllByTestId('option-feeds').map((line) => line.textContent)).toEqual([
-      'Pays you Mercy at once.',
-      'Pays you Valor at once: you stood alone.',
+      'Mercy paid at once.',
+      'Valor paid at once: you stood alone.',
     ]);
   });
 });

@@ -265,7 +265,7 @@ function CallCheckTab({
         </select>
         {shiftKind !== '' && (
           <Input
-            placeholder="Why?"
+            placeholder="Reason"
             value={shiftReason}
             onChange={(e) => setShiftReason(e.target.value)}
             data-testid="gm-check-shift-reason"
@@ -439,7 +439,7 @@ function AwardTab({ characterId, targetCharacterId }: TabProps) {
           <Label htmlFor="gm-award-trait">Trait</Label>
           <Input
             id="gm-award-trait"
-            placeholder="Trait name"
+
             value={traitRef}
             onChange={(e) => setTraitRef(e.target.value)}
           />
@@ -450,7 +450,7 @@ function AwardTab({ characterId, targetCharacterId }: TabProps) {
           <Label htmlFor="gm-award-org">Organization</Label>
           <Input
             id="gm-award-org"
-            placeholder="Organization name"
+
             value={orgRef}
             onChange={(e) => setOrgRef(e.target.value)}
           />
@@ -461,7 +461,7 @@ function AwardTab({ characterId, targetCharacterId }: TabProps) {
           <Label htmlFor="gm-award-technique">Technique</Label>
           <Input
             id="gm-award-technique"
-            placeholder="Technique name"
+
             value={techniqueRef}
             onChange={(e) => setTechniqueRef(e.target.value)}
           />
@@ -471,7 +471,7 @@ function AwardTab({ characterId, targetCharacterId }: TabProps) {
         <Label htmlFor="gm-award-description">Description</Label>
         <Input
           id="gm-award-description"
-          placeholder="Why this award?"
+
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
@@ -599,7 +599,7 @@ function ConditionTab({ characterId, targetCharacterId }: TabProps) {
           data-testid="gm-condition-mode-select"
         >
           <option value="apply">Apply</option>
-          <option value="remove">Remove (#3431)</option>
+          <option value="remove">Remove</option>
         </select>
       </div>
       {mode === 'apply' ? (
@@ -660,10 +660,10 @@ function ConditionTab({ characterId, targetCharacterId }: TabProps) {
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor="gm-condition-note">Note</Label>
+            <Label htmlFor="gm-condition-note">Note (no mechanical effect)</Label>
             <Input
               id="gm-condition-note"
-              placeholder="Narration only — never a mechanical effect"
+
               value={note}
               onChange={(e) => setNote(e.target.value)}
             />
@@ -695,7 +695,7 @@ function ConditionTab({ characterId, targetCharacterId }: TabProps) {
             <Label htmlFor="gm-condition-remove-reason">Reason</Label>
             <Input
               id="gm-condition-remove-reason"
-              placeholder="Why does this end now?"
+
               value={removeReason}
               onChange={(e) => setRemoveReason(e.target.value)}
               data-testid="gm-condition-remove-reason"
@@ -866,7 +866,7 @@ function SituationTab({
             <Label htmlFor="gm-challenge-target-name">What embodies it</Label>
             <Input
               id="gm-challenge-target-name"
-              placeholder="e.g. the barred gate"
+
               value={targetObjectName}
               onChange={(e) => setTargetObjectName(e.target.value)}
             />
@@ -885,7 +885,7 @@ function SituationTab({
             </select>
             {shiftKind !== '' && (
               <Input
-                placeholder="Why?"
+                placeholder="Reason"
                 value={shiftReason}
                 onChange={(e) => setShiftReason(e.target.value)}
               />
@@ -919,7 +919,7 @@ function DramaticBeatTab({ characterId, targetCharacterId }: TabProps) {
         ref: { backend: 'registry', registry_key: 'gm_trigger_dramatic_beat' },
         kwargs: { target: targetCharacterId, reason: reason.trim() },
       })
-      .then((result) => reportResult(result, 'The spotlight turns.'))
+      .then((result) => reportResult(result, 'Dramatic beat triggered.'))
       .catch(() => toast.error('Could not trigger the dramatic beat.'));
   }
 
@@ -929,7 +929,7 @@ function DramaticBeatTab({ characterId, targetCharacterId }: TabProps) {
         <Label htmlFor="gm-dramaticbeat-reason">Reason</Label>
         <Input
           id="gm-dramaticbeat-reason"
-          placeholder="Why does this moment escalate?"
+
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           data-testid="gm-dramaticbeat-reason"
@@ -957,7 +957,7 @@ function SummonTab({ characterId, targetCharacterId }: TabProps) {
         ref: { backend: 'registry', registry_key: 'summon_player' },
         kwargs: { target: targetCharacterId },
       })
-      .then((result) => reportResult(result, 'Invitation sent — they must accept to be moved.'))
+      .then((result) => reportResult(result, 'Invitation sent. They must accept it first.'))
       .catch(() => toast.error('Could not summon that character.'));
   }
 
@@ -1361,7 +1361,7 @@ function StageTab({ characterId, targetCharacterId }: TabProps) {
             <Label htmlFor="gm-stage-property-name">Property</Label>
             <Input
               id="gm-stage-property-name"
-              placeholder="e.g. dark"
+
               value={propertyName}
               onChange={(e) => setPropertyName(e.target.value)}
               data-testid="gm-stage-property-name"
@@ -1563,13 +1563,13 @@ function RunBeatTab({ characterId }: { characterId: number }) {
         {beats.map((beat) => {
           let descriptor: string;
           if (beat.staged_battle_name) {
-            descriptor = ` - battle: ${beat.staged_battle_name}`;
+            descriptor = ` (battle: ${beat.staged_battle_name})`;
           } else if (beat.kind === 'encounter') {
-            descriptor = ` - ${beat.opponent_line_count} opponent line(s)`;
+            descriptor = ` (opponent lines: ${beat.opponent_line_count})`;
           } else {
-            descriptor = ` - ${beat.staged_template_count} staged template(s)`;
+            descriptor = ` (staged templates: ${beat.staged_template_count})`;
           }
-          if (beat.clock_size > 0) descriptor += ` - clock ${beat.clock_size}`;
+          if (beat.clock_size > 0) descriptor += ` (clock ${beat.clock_size})`;
           let runLabel: string;
           if (runningId === beat.id) {
             runLabel = 'Running…';
@@ -1585,7 +1585,7 @@ function RunBeatTab({ characterId }: { characterId: number }) {
               data-testid={`gm-runbeat-row-${beat.id}`}
             >
               <span className="text-sm">
-                {beat.story_title} / {beat.episode_title} ({beat.kind}, risk={beat.risk})
+                {beat.story_title} / {beat.episode_title} ({beat.kind}, {beat.risk} risk)
                 {descriptor}
               </span>
               <Button

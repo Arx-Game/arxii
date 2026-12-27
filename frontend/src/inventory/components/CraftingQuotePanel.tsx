@@ -1,28 +1,30 @@
 /**
  * CraftingQuotePanel — cost / materials / check / skill-cap / failure-risk summary for a
- * crafting quote. Each material is a row: "Fire Primum · 1, Common or better" and what the
+ * crafting quote. Each material is a row: "1× Fire Primum, Common or better" and what the
  * crafter holds that counts; an optional one is a box she ticks to bring it (#5125).
  *
  * Shared by AttachFacetDialog (facet/style attach) and CreateItemDialog (mint),
  * which quote through the same build_crafting_quote seam (#1031, #2240).
  */
 
+import { LabelParts } from '@/components/LabelParts';
+
 import type { CraftingQuote } from '../api';
 
 type QuoteMaterial = CraftingQuote['costs']['materials'][number];
 
-/** "Fire Primum · 1, Common or better (optional)". */
+/** "1× Fire Primum, Common or better (optional)". */
 function materialLabel(mat: QuoteMaterial): string {
   const floor = mat.min_quality_name ? `, ${mat.min_quality_name} or better` : '';
   const optional = mat.is_optional ? ' (optional)' : '';
-  return `${mat.name} · ${mat.quantity_required}${floor}${optional}`;
+  return `${mat.quantity_required}× ${mat.name}${floor}${optional}`;
 }
 import { LabStationStatusCard } from './LabStationStatusCard';
 
 const CONSUMPTION_LABELS: Record<string, string> = {
   none: 'nothing lost',
-  partial: 'some materials/effort lost',
-  full: 'all materials & effort lost',
+  partial: 'some materials and effort lost',
+  full: 'all materials and effort lost',
 };
 
 interface CraftingQuotePanelProps {
@@ -48,7 +50,7 @@ export function CraftingQuotePanel({
   }
   if (!quote) return null;
 
-  const { costs, affordable, max_quality_tier, failure_risk } = quote;
+  const { costs, affordable, max_quality_tier, minimum_quality_tier, failure_risk } = quote;
 
   const costParts: string[] = [];
   if (costs.action_points > 0) {
@@ -70,7 +72,7 @@ export function CraftingQuotePanel({
       {costParts.length > 0 && (
         <p>
           <span className="font-medium">Costs:</span>{' '}
-          <span className={affordable ? '' : 'text-destructive'}>{costParts.join(' · ')}</span>
+          <LabelParts className={affordable ? '' : 'text-destructive'}>{costParts}</LabelParts>
         </p>
       )}
       {requiredMaterials.length > 0 && (
@@ -129,6 +131,11 @@ export function CraftingQuotePanel({
         </p>
       ) : (
         <p className="text-muted-foreground">No skill cap</p>
+      )}
+      {minimum_quality_tier != null && (
+        <p>
+          <span className="font-medium">Minimum quality:</span> {minimum_quality_tier.name}
+        </p>
       )}
       {failure_risk.length > 0 && (
         <p>

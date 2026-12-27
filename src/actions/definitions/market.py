@@ -8,6 +8,7 @@ REST (read-only); every mutation converges here.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from evennia.objects.models import ObjectDB
@@ -31,6 +32,13 @@ if TYPE_CHECKING:
     from actions.types import ActionContext
 
 _MSG_NO_PERSONA = "You have no active character."
+
+
+class OrderedWork(StrEnum):
+    """The work a buyer can order at a shop: what ``CraftTarget`` can name a target for."""
+
+    FACET_ATTACH = CraftingRecipeKind.FACET_ATTACH.value
+    STYLE_ATTACH = CraftingRecipeKind.STYLE_ATTACH.value
 
 
 def _active_persona(actor: ObjectDB):
@@ -391,7 +399,7 @@ class BuyWareAction(_MarketAction):
             success=True,
             message=(
                 f"You buy {listing.item_instance.display_name} for {listing.price} "
-                "coppers. It is yours to name and describe; finish it with "
+                "coppers. It is yours to name and describe. Finish it with "
                 f"'market/finish {finishing_pass.pk} name=<name> description=<description>'."
             ),
             data={"finishing_pass_id": finishing_pass.pk},
@@ -467,6 +475,7 @@ class FinishWareAction(_MarketAction):
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
+        from world.items.exceptions import ItemError  # noqa: PLC0415
         from world.items.market.services import (  # noqa: PLC0415
             MarketServiceError,
             dual_provenance_line,
@@ -483,7 +492,7 @@ class FinishWareAction(_MarketAction):
                 name=(kwargs.get("name") or "").strip(),
                 description=(kwargs.get("description") or "").strip(),
             )
-        except MarketServiceError as exc:
+        except (MarketServiceError, ItemError) as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
             success=True,
@@ -503,7 +512,7 @@ class SetServiceOfferAction(_MarketAction):
     icon: str = "hammer"
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "recipe_kind": Choice(CraftingRecipeKind, label="service"),
+        "recipe_kind": Choice(OrderedWork, label="service"),
         "fee": Number(minimum=0),
     }
 
@@ -598,7 +607,7 @@ class ServiceCraftAction(_MarketAction):
         except ValidationError as exc:
             return ActionResult(success=False, message="; ".join(exc.messages))
         if not result.attached:
-            suffix = f" — {result.consequence_label}." if result.consequence_label else "."
+            suffix = f": {result.consequence_label}." if result.consequence_label else "."
             msg = f"The attempt fails{suffix} You paid {fee} coppers regardless."
             return ActionResult(success=False, message=msg)
         tier = f" ({result.quality_tier})" if result.quality_tier else ""

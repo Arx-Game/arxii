@@ -1,7 +1,9 @@
 # Items & Equipment System
 
-Items, equipment, inventory, and currency. Provides the data model foundation for
-everything characters can own, wear, wield, and interact with.
+Items, equipment and inventory: the data model foundation for everything characters can own,
+wear, wield, and interact with. Ledger money and physical coin are in
+[currency.md](currency.md), and so is the org item vault ([Org vault](currency.md#org-vault)).
+The market is in [market.md](market.md) and player trade in [trade.md](trade.md).
 
 **Source:** `src/world/items/`
 **API Base:** `/api/items/`
@@ -40,7 +42,7 @@ from world.items.constants import (
 |-------|---------|------------|
 | `Keepsake` (#4530) | An item a player declared stands for a tie, a deed, a being, an organization, a person or a place, in their own words | `item_instance`, `character_sheet`, `subject_kind` + the one matching `subject_*` field, `text`, `shown_on_examine`, `created_at`; unique per (item, character); see "Keepsakes, trophies and the items a being asks for" |
 | `DistinctionItemGrant` (#4398) | A keepsake a distinction mints into its holder's inventory at finalize, as every new item a character gets (`create_item_for_character`); sidecar on the items side (ADR-0010), sibling of `currency.DistinctionStartingGrant`; see `docs/systems/distinctions.md` | `distinction` (FK), `item_template` (FK, PROTECT); unique `(distinction, item_template)`; natural key the same; a kit is several rows; a retired template (`is_active=False`) is neither minted nor advertised |
-| `ItemTemplate` | Archetype definition for an item type | `name`, `description`, `weight`, `size`, `value`, `is_active`, `is_revealing` (#2846 — a garment whose covered regions still expose skin: contributes no sun coverage in `world.species.sun_exposure` and does not conceal body markings, #2985 — both read the shared `covered_regions` predicate), container fields, stacking fields, consumable fields, crafting fields, `interactions` (M2M to InteractionType), `minimum_quality_tier` (FK), `tied_resonance` (FK to `magic.Resonance`, nullable — marks a template as a *touchstone*) + `resonance_tier` (FK to `magic.ResonanceTier`, nullable — potency floor; `CheckConstraint` requires both set together or both null, #707), `weapon_class` (FK to `WeaponClass`, `PROTECT`, nullable — #2879; null falls back to the coarser `gear_archetype` stat map; see `world.combat.stat_mapping.weapon_stat_override`), `requires_attunement` (BooleanField, default `False` — #3430; gates `ItemCheckModifier`/on-use eligibility on `ItemInstance.attuned_to_character_sheet`, see "Enchantment authoring" below), `can_be_thrown` (#5026; a one-handed melee weapon its wielder may also throw, picking per Strike; CheckConstraint `items_thrown_requires_one_handed_melee`), `also_protects_against` (#5026; M2M to `DamageType`: the types besides Physical this armor's soak stands against; empty is ordinary armor, which stops Physical only, see `docs/systems/COMBAT_DEFENSES.md`) |
+| `ItemTemplate` | Archetype definition for an item type | `name`, `description`, `weight`, `size`, `value`, `is_active`, `is_revealing` (#2846 — a garment whose covered regions still expose skin: contributes no sun coverage in `world.species.sun_exposure` and does not conceal body markings, #2985 — both read the shared `covered_regions` predicate), container fields, stacking fields, consumable fields, crafting fields, `interactions` (M2M to InteractionType), `minimum_quality_tier` (FK; the lowest quality a newly made item can have, #5839: `ITEM_CREATE` raises the tier to it whatever the roll, skill cap or thread ceiling gave, and a facet or style put on an existing item is unaffected), `tied_resonance` (FK to `magic.Resonance`, nullable — marks a template as a *touchstone*) + `resonance_tier` (FK to `magic.ResonanceTier`, nullable — potency floor; `CheckConstraint` requires both set together or both null, #707), `weapon_class` (FK to `WeaponClass`, `PROTECT`, nullable — #2879; null falls back to the coarser `gear_archetype` stat map; see `world.combat.stat_mapping.weapon_stat_override`), `requires_attunement` (BooleanField, default `False` — #3430; gates `ItemCheckModifier`/on-use eligibility on `ItemInstance.attuned_to_character_sheet`, see "Enchantment authoring" below), `can_be_thrown` (#5026; a one-handed melee weapon its wielder may also throw, picking per Strike; CheckConstraint `items_thrown_requires_one_handed_melee`), `also_protects_against` (#5026; M2M to `DamageType`: the types besides Physical this armor's soak stands against; empty is ordinary armor, which stops Physical only, see `docs/systems/COMBAT_DEFENSES.md`) |
 | `WeaponTemplate`, `ArmorTemplate`, `ShieldTemplate`, `WornTemplate` (#5041) | Proxy models on `ItemTemplate` (no table): one item template family each, for its own admin authoring page | `family_kinds` (the family's gear archetypes, from `world/items/constants.py`); `objects` is an `ItemTemplateFamilyManager` filtering `gear_archetype__in` them. Every FK still points at `ItemTemplate` |
 | `TemplateSlot` | Body region + layer an item occupies | `template` (FK), `body_region`, `equipment_layer` |
 | `TemplateInteraction` | Flavor text for a specific interaction on a template | `template` (FK), `interaction_type` (FK), `flavor_text` |
@@ -70,7 +72,14 @@ from world.items.constants import (
 | `/api/items/interaction-types/` | `InteractionTypeViewSet` | List interaction types |
 | `/api/items/templates/` | `ItemTemplateViewSet` | List/detail with nested slots and interaction bindings |
 | `GET /api/items/inventory/` | `ItemInstanceViewSet` | Read-only inventory list; filtered to `.in_play()` |
-| `POST /api/items/inventory/<pk>/use/` | `ItemInstanceViewSet` | Use item; owner-or-staff gated; returns `UseItemResult` |
+| `POST /api/items/inventory/<pk>/use/` | `ItemInstanceViewSet` | Use item on its holder; owner-or-staff gated; runs `UseItemAction`, so a refusal (HTTP 400) is the `use` command's |
+| `GET /api/items/equipped-items/` | `EquippedItemViewSet` | Read-only. Equip and unequip go through the action layer (web `execute_action` with `equip` / `unequip`, telnet `wear` / `remove` / `get` / `drop`) |
+| `/api/items/item-facets/`, `/api/items/item-styles/` | `ItemFacetViewSet`, `ItemStyleCraftViewSet` | List, attach (201 on attach, 200 on a failed roll), `quote/`; facets also remove |
+| `/api/items/crafting/create/` | `ItemCreateCraftViewSet` | `recipes/` (open patterns and ones learned), `quote/`, and `POST` to make the item; the web `CreateItemDialog` |
+| `/api/items/gem-cuts/` | `GemCutViewSet` | Cut a held gem, with `quote/` |
+| `/api/items/reclamation-claims/` | `ReclamationClaimViewSet` | See "Theft reclamation" |
+| `/api/items/makeover-requests/` | `MakeoverConsentRequestViewSet` | See "Makeover consent ask" |
+| `/api/items/lab-stations/` | `LabStationViewSet` | See "Crafting-Station Gate/Wear" |
 
 ---
 
@@ -145,7 +154,7 @@ Its quality, facets and fittings use the ordinary item paths; a faceted piece co
 however many slots it fills (`CharacterEquipmentHandler.item_facets_for`), and so does a
 weapon's covenant role bonus for weapon damage (`covenant_role_bonus`; armor stays per slot,
 as its soak is summed per worn row). It is struck like
-any equipped Unarmed weapon (see the Strike in `docs/systems/INDEX.md`), listed before bare
+any equipped Unarmed weapon (see [the basic Strike](combat.md#the-basic-strike)), listed before bare
 hands; the room hears it named with no article ("Hobb strikes Bandit with Khati Claws.").
 The owner and staff read it on the character sheet's Physical section in its own Natural
 weapons block (the sheet payload's `natural_weapons`, see docs/systems/character_sheets.md),
@@ -179,6 +188,72 @@ rows are removed alongside the item on purge. This supports investigation mechan
 theft tracking, and provenance queries for items that matter.
 
 ---
+
+## Taking, theft and containers (#1909)
+
+A plain `pick_up` or `take_out` refuses an item that is someone else's to lose. The one test is
+`take_requires_steal(taker_sheet, item_instance)` in `flows/service_functions/inventory.py`:
+
+- A room item held by another character needs `steal`. A dead owner's trusted friend may still
+  take it.
+- In a container, the container's `access_policy` (`ContainerAccessPolicy`: open, friends or
+  owner only) decides whether the taker may take at all. An item owned by neither the taker nor
+  the container's owner needs `steal` even when the policy passes, because it is not the owner's
+  to lend. The container owner's own items can be borrowed under a passing policy.
+- A vault room refuses a taker without vault access, and an actively placed decoration is fixed
+  in place. Neither plain take nor `steal` moves a placed decoration; remove the fixture, or
+  recover it through a theft claim.
+- An actor with no character sheet (GM and staff tooling) skips the ownership and container
+  checks, because theft consequences are tied to a sheet. A vault room and a placed decoration
+  still refuse it.
+
+Only the owner of a container may change its policy (`set_container_policy`,
+`SetContainerPolicyAction`, telnet `secure <container>=<open|friends|owner_only>`).
+
+`steal(character, item)` is the deliberate way past the refusal (`StealAction`, telnet
+`steal <item> [from <container>]`). It moves the item, writes a `STOLEN` `OwnershipEvent` and
+never destroys anything. It also records a concealed, crime-tagged theft deed (worth no Legend,
+#3463) with the Stealth roll that sheds witnesses, so an unseen theft spreads only when found.
+
+Who may be stolen from is `steal_permitted`, the same predicate the action's prerequisite
+reads. It is decided on the target's side only:
+
+- There must be a refusal for `steal` to get past.
+- Holdings of a character nobody plays, or of an org, are always allowed.
+- A player's holdings need their opt-in in the `theft` consent category (default deny).
+- An unheld item in a vault room is judged by the vault founder's consent.
+
+The `steal` path alone can also reach the carried belongings of a co-located character who
+cannot act (ADR-0184). Worn gear stays on the body, and plain `get` never reaches it.
+
+The inventory payload carries `access_policy`, `is_currency_instrument` and `can_steal`
+(`steal_permitted` for the viewer), which drive the web affordances.
+
+## Theft reclamation (#2368)
+
+The ownership ledger already records who took what, so a `ReclamationClaim` lets the wronged
+follow it hop by hop (`world/items/services/reclamation.py`).
+
+- Only the provenance victim may file (`file_theft_claim`), one open claim per item
+  for each claimant.
+- `advance_trace` rolls the tracing check and reveals one hop on a success. A botch chills the
+  trail for `TRACE_CHILL_HOURS`. With no tracing check seeded it succeeds, so the mystery never
+  hard-blocks.
+- Once the trace reaches the holder there are two routes. `file_reclamation_accusation` reports
+  them, which only puts receiving-stolen-goods heat on the holder, under local law.
+  `record_steal_back` takes the item back quietly, which only the original claimant may do. It
+  writes a `RECOVERED` event, which clears the stolen flag for later holders.
+- A destroyed (fenced) item cannot be returned yet. The report reads `last_holder` for it.
+- The holder is never told a claim exists.
+
+`/api/items/reclamation-claims/` (list, `claimable/`, `file/`, `advance/`, `report/`,
+`take-back/`) shows only the caller's own claims, and the web page is `/reclamation`.
+
+Three pieces are built but nothing calls them: `assign_claim` (a claim sold on moves the trail
+and the lawful route, never the right to take the item back),
+`open_trace_for_estate_claim` (an heir's grievance opens the same trace) and
+`execute_lawful_seizure` (the authorities returning the item, meant for a justice sentence).
+`has_reclamation_standing` is not consulted by the theft crime-tagging either.
 
 ## Capability grants: a carried item gives a capability (#4445) [BUILT & WIRED]
 
@@ -575,10 +650,9 @@ requires an external target and, if so, what kind:
 
 `PERSONA` and any unhandled `TargetKind` values fail closed.
 
-**Visibility proxy (MVP):** reachability is confirmed via `_is_visible_to` in
-`actions/prerequisites.py`, which checks same-location presence (`target.location in
-(actor.location, actor)`). This is an MVP placeholder — there is no perception, stealth, or
-darkness system. A real visibility system will replace it when built.
+**Visibility:** reachability goes through `_is_visible_to` in `actions/prerequisites.py`, which
+calls `can_perceive`: same location, and every active concealing condition on the target
+detected by the actor (ADR-0083 keeps players told that someone unseen is there).
 
 ### UseItemAction (Action Layer)
 `UseItemAction` (`key="use_item"`, `src/actions/definitions/items.py`) is the action-layer entry
@@ -750,6 +824,46 @@ adds 10. PLACEHOLDER scale — revisit during playtest tuning.
 
 ---
 
+## Carried load (#2862)
+
+`world/items/services/encumbrance.py` is where `ItemTemplate.weight` is read.
+
+- Loose inventory counts, and so does a carried body. Worn items weigh nothing.
+- At or under capacity (a base plus strength) moving costs nothing.
+- Over capacity, each room moved costs physical fatigue, and the player is told.
+- Past twice capacity and physically exhausted, movement is refused with the reason. Dropping
+  something always works.
+- `inventory` shows a line with the load and capacity while over capacity, and nothing otherwise.
+
+## Consumables and cooking (#2852, ADR-0184)
+
+A food or drink is pure content: a consumable template with an on-use pool. Three consequence
+effect types carry it. `RESTORE_FATIGUE` calls `fatigue.services.recover_fatigue`.
+`RESTORE_ANIMA` restores up to the maximum and is consumption, never regeneration.
+`INTOXICATE` calls `imbibe` (see [conditions.md](conditions.md)).
+`seed_consumable_catalog` (`world/seeds/game_content/items.py`) seeds sample rows. The Cooking
+check and the quality and accent ladders are seeded, and the recipes themselves are content (see
+"Production data path").
+
+## Event catering and grandeur (#2869, #2357)
+
+Both add to an event host's standing when the event completes (`world/events/services.py`).
+Neither mints Legend (#3463). Each calls `apply_grand_display` for the primary host's house once
+its score passes a minimum.
+
+**Catering** tags containers, not dishes (ADR-0186). `designate_catering_container` (telnet
+`event cater <container>`) flags a vessel for a scheduled or active event. From then on a
+consumable put into it through the ordinary put-in path is tagged (`tag_catered_provision`).
+Nothing is consumed. The tag is permanent and counted once per event and item, so moving food in
+and out cannot raise the score. Both vessels and provisions show their catering history on
+examine.
+
+**Grandeur** is coin spent on the event (`contribute_grandeur`, `ContributeGrandeurAction`,
+telnet `event grandeur`, `GrandeurPanel` on the event page), tagged venue, entertainment, favors
+or decor. Food belongs to catering. The money leaves the economy. The score grows with the
+square root of the total and is capped. A cancelled event refunds nothing. Spending from an org
+treasury is checked in the action, not in the service.
+
 ## Authoring pages (#5041)
 
 Item templates are authored on five admin pages. Four are family pages, one per proxy
@@ -828,7 +942,7 @@ from a house's collection and an item out of an org vault or a letter use it (#5
 the receiver already carries stays where it is, and only the record changes. An estate leaves
 an item that will not move with the deceased and settles the rest.
 `holding.leave_contents(bag, place, *, stays)` then takes out what does not go along with a bag
-that was sold, inherited or reclaimed, and `holding.can_hand_over(item, giver, receiver)` says
+that was sold, traded, inherited or reclaimed, and `holding.can_hand_over(item, giver, receiver)` says
 whether the giver still holds an item and may give it. `usage.unequip_everywhere(item)` is the
 one way to take an item off whoever wears it.
 
@@ -871,6 +985,13 @@ them) — `GMAdjudicationPanel`'s Stage tab (`frontend/src/scenes/components/`).
 
 ## Integration with Magic / Threads (Spec A)
 
+- **Facets on an item** - `ItemTemplate.facet_capacity` limits the facets a crafter may
+  attach. `ItemTemplate.inherent_facets` are facets every instance of the archetype carries.
+  `ItemInstance.save` stamps them on creation (`stamp_inherent_facets`, marked
+  `ItemFacet.is_inherent`, at the lowest quality tier), and they do not count against the
+  capacity. Facet and style attachments each have their own quality tier.
+- **Equipped items** - `character.equipped_items` (`CharacterEquipmentHandler`) is the cached
+  read of worn items and their facets; writers call its `invalidate()`.
 - **Items as thread anchors** — The `Thread` model in `world.magic` supports an `ITEM`
   anchor kind (`thread.item` FK → `ItemInstance`). Thread-bearing items accrue
   resonance and level independently of their wielder.
@@ -945,11 +1066,11 @@ flagged template's mechanics are live for a given holder:
 - `requires_attunement` is staff/admin-only — it is not exposed on any player-facing
   serializer.
 
-### Narrative acquisition — no shop/merchant system exists (#707)
+### Narrative acquisition (#707)
 
-There is no `Shop`/`Vendor`/`Merchant` model or purchase service anywhere in this
-codebase. Touchstones and reagents (and any other story-earned item) are acquired
-narratively, through two channels:
+A story-earned item (a touchstone, a reagent) is acquired through the story, not bought. Three
+channels create it directly: a GM grant, a mission reward and a won stake's ITEM line. The
+market ([market.md](market.md)) sells authored stock.
 
 - **GM grant** — `grant_touchstone_item_to_character(*, character_sheet, template,
   granted_by=None)` (`world.items.services.narrative_grants`) creates one `ItemInstance`
@@ -969,11 +1090,50 @@ narratively, through two channels:
   when `kind=IMMEDIATE, sink=ITEM`, granting `line.item_template` to the recipient's sheet.
   `MissionDeedRewardLine.item_template` is required iff `sink=ITEM` (model `clean()`).
 
-A shop/vendor economy is a separate, unrelated future feature (`docs/roadmap/planned-systems.md`,
-"Store / shop / vendor" — #923); these two channels are this framework's *only* acquisition
-path today.
-
 ---
+
+## Gems and bulk materials
+
+Gem types are ordinary `ItemTemplate` rows with a `GemDetails` sidecar (`quality_level` 1 to 15),
+so they can be required and consumed like any material. A gem item carries `GemInstanceDetails`:
+a size, purity and cut `GemGrade`. Worth is template value times the three grade multipliers
+(`compute_gem_worth`), which `appraise` reads.
+
+- **Cutting** (`cut_gem`, `CutGemAction`, telnet `craft cut item=<id>`) rolls the `GEM_CUT`
+  recipe's check and spends its action points first. A success moves the cut up the grade ladder
+  by the success level. A botch shatters the stone.
+- **Setting** (`adorn_item`) puts a gem into a piece, up to `adornment_capacity`, and adds the
+  gem's worth to the piece's `lore_value`. `pry_adornment` takes it out: the stone leaves the
+  piece whatever the roll, and a botch shatters it. `adorned_materials` is the read for magic.
+  Nothing calls setting or prying yet.
+
+Bulk material from holdings is never made into items. It is a value per `MaterialCategory`: a character's
+`MaterialBucket` or an org's `OrgMaterialStock`.
+
+- `credit_materials` and `spend_materials` (`gems/buckets.py`) are the bucket's writers, both
+  under a row lock. A requirement with `required_value` is paid from the bucket, and a named
+  stone is never taken automatically.
+- A character sells bucket value with `sell_materials` (`SellMaterialsAction`) at
+  `MATERIAL_SALE_RATE_PCT`, with no stall or NPC (ADR-0234). A sale that would pay nothing is
+  refused before the bucket is touched.
+- An org's stock is shared out and sold by the collection dispatch, and a steward can grant it:
+  see [currency.md](currency.md).
+
+### Holding production and collection (#2540)
+
+The weekly economy calls `accrue_holding_materials` (`materials_production.py`) for every
+`DomainHolding` with a `HoldingMaterialSource`. A dormant payee accrues nothing.
+
+- A bulk source yields quality times `BULK_YIELD_PER_QUALITY`.
+- A gem mine calls `roll_gem_haul` (`gems/mining.py`): a common value, plus rarely one to four
+  uncut stones. Mine quality raises the chance and every axis roll. Size and purity of a found
+  stone are floored above the lowest grade; its type is not.
+
+Everything waits uncollected on the holding's income stream (`StreamMaterialPool`, and
+`PendingRareFind` for stones), and a holding with no stream accrues nothing. Only the active
+collection of coin gathers it (`collect_org_materials`), under the same outcome band, graft and
+catastrophe. Net common value goes to the org's stock. Surviving stones go into the collector's
+hands, each with a `VaultTransit` row that owes it to the [org vault](currency.md#org-vault).
 
 ## Crafting Framework (Spec D PR2 / #1031)
 
@@ -1000,7 +1160,7 @@ handler — no schema change required.
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `CraftingRecipe` | Top-level recipe; one per `kind` (unique) | `name`, `kind` (unique FK), `check_type` (FK; null = disabled), `base_difficulty`, `success_level_step`, `min_success_level`, `skill_trait` (FK to Trait, nullable), `action_point_cost`, `anima_cost`, `default_cost_consumption` |
+| `CraftingRecipe` | Top-level recipe; unique per `kind` and `output_item_template` | `name`, `kind`, `check_type` (FK; null = disabled), `base_difficulty`, `success_level_step`, `min_success_level`, `skill_trait` (FK to Trait, nullable), `action_point_cost`, `anima_cost`, `default_cost_consumption` |
 | `CraftingMaterialRequirement` | Ingredient rows for a recipe | `recipe` (FK), `item_template` (FK) or `material_category` (FK), `quantity`, `min_quality_tier` (FK, nullable), `required_value` (bulk mode), `is_optional` (#5125) |
 | `CraftingSkillCap` | Maps a skill-rank band to a quality ceiling | `recipe` (FK), `min_skill_value`, `max_quality_tier` (FK); unique on (recipe, min_skill_value) |
 | `CraftingRecipeConsequence` | Weighted consequence pool entry per recipe | `recipe` (FK), `consequence` (FK), `weight_override` (nullable), `cost_consumption`; unique on (recipe, consequence) |
@@ -1086,7 +1246,9 @@ everyone. A worn or held item adds to a cast only for a caster whose gift works 
 (`item_substance_rows`). `build_crafting_quote` quotes template, category and bulk-value rows
 (`requirement_id`, `material_category_id`, `item_template_id`, `name`, `quantity_required`,
 `have`, `is_optional`, `min_quality_name`: the requirement's `min_quality_tier` name, "" for
-any), and names the recipe's check (`check_name`). A required Primum row with a
+any), and names the recipe's check (`check_name`). `max_quality_tier` is what the craft itself
+clamps to (`quality.best_reachable_tier`): the lower of the skill cap and the thread ceiling.
+A required Primum row with a
 `min_quality_tier` counts only Primum of that quality or better (`meets_quality_tier`; an item
 with no quality never counts). `CraftingQuotePanel` draws each material as a row ("Fire Primum ·
 1, Common or better", then "have N") and a "Check: <name>" line.
@@ -1115,8 +1277,9 @@ Both concrete handlers are registered at module-import time:
 is the single transactional entry point. Pipeline (all inside one `@transaction.atomic`
 block):
 
-1. **Resolve recipe** — `CraftingRecipe.objects.get(kind=kind)`; raise
-   `CraftingNotConfigured` if missing or `check_type` is null.
+1. **Resolve recipe** — by kind (and output template for a making); raise
+   `CraftingNotConfigured` if missing or `check_type` is null. A gated pattern the crafter has
+   not learned raises `RecipeNotKnown` (see "Recipe knowledge").
 2. **Pre-validate** — `handler.pre_validate(item_instance, target)` before any roll;
    a capacity/duplicate error never wastes a crafting attempt.
 3. **Stage affordability** — `stage_and_assert_affordable(recipe, crafter_character,
@@ -1152,6 +1315,19 @@ shortfall.
 - `FULL` — all AP, Anima, and materials consumed.
 
 Returns `{"action_points": n, "anima": n, "materials": k}`.
+
+### Recipe knowledge and room requirements (#2242, #2862)
+
+A recipe is open unless `requires_knowledge` is set. A gated one is listed and crafted only
+by a character with a `CharacterRecipeKnowledge` row (`world/items/crafting/knowledge.py`):
+`grant_recipe_knowledge` gives one, and `teach_recipe` requires the teacher to know it.
+Neither has a player-facing caller yet. `CraftingRecipe.required_feature_kind` separately
+requires an active room feature of that kind in the crafter's room (illicit refinement
+needs the Workshop of Iniquity).
+
+`appraise(instance)` (`services/pricing.py`) is a suggested price shown as
+`suggested_value`, never enforced: template value times the quality tier's multiplier (for a
+gem, its grades), plus `lore_value`.
 
 ### Quality Resolution (`crafting/quality.py`)
 
@@ -1203,10 +1379,10 @@ Returns `{"action_points": n, "anima": n, "materials": k}`.
 - **Prestige**: `recompute_persona_prestige_from_items` prices worn instances
   (value × quality multiplier ÷ `PRESTIGE_VALUE_DIVISOR` + accent rungs ×
   `ACCENT_PRESTIGE_WEIGHT` + `legend_value`) on the same equip-event recompute.
-- **Fame at first making** (`crafting/reward.py`): `award_crafting_fame` mints
-  solo legend deeds to BOTH maker and designer personas (ITEM_CREATE path
-  only), valued `base × (multiplier − 1) × (1 + weight × Σ accent rungs)` —
-  the old hard masterwork threshold is emergent, not authored.
+- **No fame for safe work** (`crafting/reward.py`, #3463): `award_crafting_fame` mints
+  nothing, because an ordinary masterwork risks nothing. `_working_was_perilous` always
+  returns False. It is the named place for a future crafting-under-stakes surface, and
+  `crafting_deed_value` is kept to size such a deed.
 - **Generic materials** (`world/seeds/crafting_materials.py`, cluster
   `crafting_materials`): 5 categories + 21 graded ladder templates; named
   canon materials await the curation worksheet (#2878 Phase F).
@@ -1241,6 +1417,11 @@ Returns `{"action_points": n, "anima": n, "materials": k}`.
   (`_resolve_styles_at_create` — a weak roll makes the piece without the
   register). STYLE_ATTACH remains the *restyle* path for existing pieces —
   a dress is Lycene from the first stitch, or re-cut later.
+- **Audacity** (#2029) - `Style.audacity` (`StyleAudacity`: understated, expressive, bold,
+  outrageous; expressive by default) scales how much a style pays. The `AudacityTuning`
+  singleton holds the per-tier multipliers. The passive motif-coherence bonus
+  (`world/mechanics/services.py`) multiplies each matched worn item by it, and a peer style
+  endorsement is scaled by the most daring matching style worn.
 - **`Style` re-ruled cultural/historical** — `origin` (PLACEHOLDER text),
   `era` (`StyleEra`: current/ancient — ancient registers live outside all
   starting knowledge and return through investigation), `founder` (persona FK
@@ -1337,10 +1518,13 @@ Returns `{"action_points": n, "anima": n, "materials": k}`.
 Used by both crafting (`stage_and_assert_affordable`) and the ritual path
 (`PerformRitualAction`):
 
-- `gather_consumable_pks(*, available, requirements) -> list[int]` — validates inventory
-  against requirements, returns PKs to delete; raises `InsufficientMaterials` on first
-  shortfall.
-- `consume_pks(pks) -> None` — deletes `ItemInstance` rows by PK.
+- `gather_consumable_pks(*, available, requirements)` — validates inventory and returns
+  `(instance, amount)` allocations, taking only what is needed from a stack; raises
+  `InsufficientMaterials` on first shortfall. A requirement matches by `material_category`
+  (any member template) when set, else by template. A `MaterialCategory` is only the
+  eligibility axis.
+- `consume_materials(allocations)` — lowers each stack; an emptied one goes through
+  `destroy_consumed_item_instance`.
 - `meets_quality_tier(inst, requirement) -> bool` — True when the instance satisfies
   the requirement's `min_quality_tier` (or when no minimum is set).
 
@@ -1405,6 +1589,8 @@ is a read-only cost snapshot — no mutation, no roll. Returns:
   holdings.
 - `affordable` (bool): True iff all vectors are satisfied.
 - `max_quality_tier`: Skill-capped ceiling tier (None if no cap rows exist).
+- `minimum_quality_tier`: for `ITEM_CREATE`, the template's minimum when the skill cap is
+  below it, else None (#5839).
 - `failure_risk`: List of `CraftingQuoteRisk(outcome_name, cost_consumption, label)` from
   the consequence pool.
 
@@ -1471,6 +1657,3 @@ Telnet: `CmdLabStation` (`lab`, `src/commands/crafting_station.py`) — `lab`
 ## What's Not Yet Built
 
 - **Unified action aggregation** — frontend layer merging challenge actions, item interactions, and basic actions
-- **Real perception/visibility system** — `_is_visible_to` in `prerequisites.py` is a same-location
-  MVP proxy; perception, stealth, and darkness mechanics will replace it
-- **Time-based cleanup** — cron purge of soft-deleted, non-lore-critical item instances

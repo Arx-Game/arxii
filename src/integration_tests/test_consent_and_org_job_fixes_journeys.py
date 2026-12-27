@@ -360,7 +360,7 @@ class NamesWithoutTheirType(LeadingTheLedger):
             provenance=SecretProvenance.ACCUSATION,
             author_persona=self.hobb.sheet_data.primary_persona,
         )
-        self.assertNamesOnly(nullify_accusation(charge).authorship_secret.content, "by Hobb.")
+        self.assertNamesOnly(nullify_accusation(charge).authorship_secret.content, "Hobb made up")
 
 
 class JobsAgainstAPredatorBand(LeadingTheLedger):

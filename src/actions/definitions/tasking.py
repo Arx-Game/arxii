@@ -236,7 +236,7 @@ class IssueOrgTaskAction(Action):
         except ValidationError:
             return ActionResult(
                 success=False,
-                message="That target does not fit the template's target kind.",
+                message="This kind of task cannot have that target.",
             )
         return ActionResult(
             success=True,
@@ -440,7 +440,7 @@ class CollectHarvestAction(Action):
         if clue is None:
             return ActionResult(
                 success=True,
-                message="Your agent has little of substance: talk, but nothing solid.",
+                message="Your agent has heard some talk but nothing solid.",
             )
         return ActionResult(success=True, message=f"Your agent leans close: {clue.name}.")
 
@@ -513,7 +513,7 @@ class FlipListenerAction(Action):
         if success:
             return ActionResult(
                 success=True,
-                message="Their loyalties quietly change hands. They are yours now.",
+                message="They secretly work for you now.",
             )
         return ActionResult(success=False, message="They resist your charms.")
 
@@ -568,7 +568,7 @@ class PlantRedHerringAction(Action):
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
             success=True,
-            message="The lie is seeded. Their next collection will carry it.",
+            message="You plant the lie. The next report they collect will include it.",
         )
 
 

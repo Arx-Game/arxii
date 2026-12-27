@@ -51,6 +51,7 @@ from world.scenes.interaction_services import (
     write_target_personas,
 )
 from world.scenes.models import Interaction, Persona, Scene
+from world.scenes.place_services import current_place_for, kept_place_for
 from world.scenes.real_person import player_tenure_behind
 from world.scenes.request_prompts import tell_waiting_target
 from world.scenes.types import EnhancedSceneActionResult, SocialPullRolls
@@ -317,14 +318,6 @@ def resolve_delivery(*, requested: str, template: ActionTemplate | None) -> str:
     return ActionDelivery.POSE
 
 
-def current_place_for(persona: Persona) -> Place | None:
-    """The place the persona is presently at, or None."""
-    from world.scenes.place_models import PlacePresence  # noqa: PLC0415
-
-    presence = PlacePresence.objects.filter(persona=persona).select_related("place").first()
-    return presence.place if presence is not None else None
-
-
 # Cache for social_engagement category - initialized on first access.
 _SOCIAL_ENGAGEMENT_CATEGORY: KudosSourceCategory | None = None
 
@@ -502,6 +495,11 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
         scene=scene,
     )
 
+    if action_template is None or action_template.category != ActionCategory.SOCIAL:
+        # A social action was asked above, through its consent path. Treatment and the anima
+        # ritual have none, so a block or mute is asked here (#5846).
+        _refuse_closed_requests(initiator_persona=initiator_persona, targets=targets, scene=scene)
+
     if action_template is not None and action_template.settles_allegiance:
         from world.npc_services.allegiance import allegiance_instance_on  # noqa: PLC0415
 
@@ -517,7 +515,7 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
         )
 
         if action_key not in BOON_ACTION_KEYS:
-            msg = "PLACEHOLDER: that request cannot carry a boon."
+            msg = "That request cannot carry a boon. Use a boon request instead."
             raise ValidationError(msg)
         validate_boon_ask(
             ask=boon,
@@ -790,6 +788,32 @@ def _refuse_closed_social_targets(
                 initiator_persona=initiator_persona, target_persona=target, scene=scene
             )
             raise ValidationError(not_receptive_refusal(target))
+
+
+def _refuse_closed_requests(
+    *, initiator_persona: Persona, targets: list[Persona | None], scene: Scene | None
+) -> None:
+    """Refuse a request with no social consent path across a block or mute (#5846).
+
+    A target that does not answer for itself takes what is done to it, as with a social
+    action.
+    """
+    from django.core.exceptions import ValidationError  # noqa: PLC0415
+
+    from world.scenes.block_services import closed_request_targets  # noqa: PLC0415
+
+    asked = [
+        target for target in targets if target is not None and _target_answers_for_itself(target)
+    ]
+    closed = closed_request_targets(
+        sender_sheet=initiator_persona.character_sheet,
+        target_sheets=[target.character_sheet for target in asked],
+        flag=True,
+        scene=scene,
+    )
+    if closed:
+        target = next(t for t in asked if t.character_sheet == closed[0])
+        raise ValidationError(not_receptive_refusal(target))
 
 
 def _validated_aim_and_source(
@@ -1485,7 +1509,7 @@ def request_refusal_text(
         return "; ".join(exc.messages)
     if isinstance(exc, (MagicError, ResistOnlyError, TreatmentError)):
         return exc.user_message
-    return "Unable to process this action request."
+    return "That action request could not be carried out."
 
 
 def npc_acts_on_pc(
@@ -2877,7 +2901,7 @@ def _route_delivery(
         explicit = list(action_request.delivery_receivers.all())
         return InteractionMode.MUTTER, None, explicit or receivers
     if delivery == ActionDelivery.TABLE_TALK:
-        place = current_place_for(action_request.initiator_persona)
+        place = kept_place_for(action_request.initiator_persona)
         if place is not None:
             # receivers=None (not []) → create_interaction auto-populates the
             # audience from PlacePresence. The distinction is load-bearing.

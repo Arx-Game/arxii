@@ -140,6 +140,7 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
     )
     opponent_labels = _opponent_labels(outcome)
     target_opponent_id = target.pk if target is not None else None
+    landed_without_damage = _landed_without_damage(technique, combat_result)
     narration = render_action_outcome_narration(
         actor_label=caster_persona.name,
         technique_name=technique_display_name(caster_character, technique),
@@ -152,6 +153,7 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         miss_text=technique.miss_narration,
         target_opponent_id=target_opponent_id,
         opponent_labels=opponent_labels,
+        landed_without_damage=landed_without_damage,
     )
     # Rendered unconditionally rather than under `if audience.concealed`: it is a pure
     # string build over data already in hand, and branching here would put the
@@ -161,6 +163,7 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         outcome=outcome,
         target_opponent_id=target_opponent_id,
         opponent_labels=opponent_labels,
+        landed_without_damage=landed_without_damage,
     )
     broadcast_action_outcome(
         encounter=participant.encounter,
@@ -178,6 +181,19 @@ def _record_and_broadcast_pc_action(  # noqa: PLR0913
         scene=participant.encounter.scene,
     )
     _kindle_cast_spectacle(participant, combat_result, audience)
+
+
+def _landed_without_damage(
+    technique: Technique,
+    combat_result: CombatTechniqueResult | None,
+) -> bool:
+    """Whether a technique that deals no damage succeeded, so its line is not told as a miss."""
+    from world.combat.services.techniques.kindled_deed import _technique_check  # noqa: PLC0415
+
+    if combat_result is None or technique.cached_damage_profiles:
+        return False
+    check = _technique_check(combat_result)
+    return check is not None and check.success_level > 0
 
 
 def _kindle_cast_spectacle(

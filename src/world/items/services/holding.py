@@ -95,7 +95,7 @@ def leave_contents(
 ) -> None:
     """Take out of ``bag`` what does not change hands with it, and lay it at ``place``.
 
-    A sale, an inheritance and a reclaimed bag use it, after ``hand_item_over``, with the
+    A sale, a trade, an inheritance and a reclaimed bag use it, after ``hand_item_over``, with the
     ``carrier_of`` the bag had before. ``stays`` says which piece stays behind, every piece
     unless one is given. One that stays keeps its holder and what is in it. One that goes
     along is asked the same about its own contents. Raises ``NotReachable`` when a piece will

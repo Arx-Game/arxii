@@ -4,22 +4,20 @@ from django.urls import reverse
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory
+from web.api.test_helpers import ApiClientMixin
 from world.roster.factories import PlayerDataFactory, RosterTenureFactory
 from world.scenes.friend_services import add_friend
 from world.scenes.models import Block, Friendship
 
 
-class FriendApiTests(APITestCase):
+class FriendApiTests(ApiClientMixin, APITestCase):
     def setUp(self) -> None:
         self.account = AccountFactory()
         self.player = PlayerDataFactory(account=self.account)
         self.my_tenure = RosterTenureFactory(player_data=self.player)
         self.target_tenure = RosterTenureFactory()
-        self.client.force_authenticate(user=self.account)
-        # The tab plays my character; the friending character is never a request field.
-        self.client.credentials(
-            HTTP_X_CHARACTER_ID=str(self.my_tenure.roster_entry.character_sheet_id)
-        )
+        # The friending character is who the request acts as, never a request field.
+        self.client = self.api_as(self.my_tenure.roster_entry.character_sheet.character)
 
     def test_create_lists_and_delete(self) -> None:
         # Add.

@@ -4,7 +4,7 @@ ruling 2).
 A DISENGAGED-but-active covenant role never buffs its holder (ruling 1's
 stark-power rule, untouched), but slice 3's ruling 2 says that silence must
 be LOUD: the exact moment a disengaged perk's situations would have held, the
-holder is told so directly - ``"your vow lies dormant - {perk.name} would
+holder is told so directly - ``"Your vow is not engaged, so {perk.name} did
 have answered here"`` — HOLDER-only, never the room.
 
 ``perks.services.dormant_perk_firings`` is the enumeration half (the inverted
@@ -239,7 +239,7 @@ class AnnounceDormantPerksTests(TestCase):
         # Both dispatch channels (the WS interaction push + the telnet
         # companion) land on the SAME holder object. The telnet companion goes to
         # the holder's telnet session (#4418), so find that text call.
-        text = "your vow lies dormant - Last Bulwark would have answered here"
+        text = "Your vow is not engaged, so Last Bulwark did nothing here."
         text_calls = [c for c in mock_subject_msg.call_args_list if c.args == (text,)]
         assert len(text_calls) == 1
         assert text_calls[0].kwargs.get("session") == [telnet]

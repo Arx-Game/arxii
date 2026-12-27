@@ -306,17 +306,34 @@ def _require_access(account: AccountDB, channel: Channel) -> None:
         raise ChannelError(ChannelError.NO_ACCESS)
 
 
-def subscribe(account: AccountDB, channel: Channel) -> ChannelSubscription:
+def subscribe(
+    account: AccountDB, channel: Channel, *, speaker_sheet_id: int | None = None
+) -> ChannelSubscription:
     """Join ``channel`` (idempotent), pre-filling the speaking identity. A new subscriber
-    starts caught up: what was said before they joined is history, not unread."""
+    starts caught up: what was said before they joined is history, not unread.
+
+    ``speaker_sheet_id`` is the character the request acts as (a web tab, #5593). It is
+    offered when it may speak here, and nobody otherwise. Without it the identity is
+    ``default_tenure_for``."""
     _require_access(account, channel)
     existing = ChannelSubscription.objects.filter(account=account, channel=channel).first()
     if existing is not None:
         return existing
+    if speaker_sheet_id is None:
+        speaker = default_tenure_for(account, channel)
+    else:
+        speaker = next(
+            (
+                tenure
+                for tenure in eligible_tenures(account, channel)
+                if tenure.roster_entry.character_sheet_id == speaker_sheet_id
+            ),
+            None,
+        )
     return ChannelSubscription.objects.create(
         account=account,
         channel=channel,
-        display_tenure=default_tenure_for(account, channel),
+        display_tenure=speaker,
         last_read_at=timezone.now(),
     )
 

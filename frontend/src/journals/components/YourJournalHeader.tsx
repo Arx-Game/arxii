@@ -41,17 +41,15 @@ export function YourJournalHeader({ name, onWrite }: YourJournalHeaderProps) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-3">
       <div>
-        <div className="jr-sans text-[.6875rem] uppercase tracking-[.14em] text-muted-foreground">
-          Your journal
-        </div>
-        <h1 className="m-0 font-display text-[1.6rem] font-semibold tracking-[.04em]">{name}</h1>
+        <div className="section-label jr-sans">Journal</div>
+        <h1 className="m-0 font-serif text-[1.6rem] font-semibold">{name}</h1>
       </div>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
         {settings ? (
           <>
             <span className="jr-sans text-[.8125rem] text-muted-foreground">
-              Black journal after your death
+              Black journal after death
             </span>
             <div className="flex flex-wrap gap-1.5">
               <PillButton

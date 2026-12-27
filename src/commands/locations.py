@@ -8,6 +8,7 @@ in the actions and services; no business logic lives here.
 
 from __future__ import annotations
 
+from actions.definitions.apartments import RestoreRoomTemplateAction
 from actions.definitions.locations import (
     AssignRoomKeyAction,
     AssignRoomTenantAction,
@@ -45,11 +46,12 @@ from commands.syntax.forms import Form
 class CmdRoom(ArxCommand):
     """Shape and manage rooms: dig, describe, resize, connect, and call one home.
 
-    Owners restructure; tenants redescribe the room they live in. A room, exit, size, style,
+    An owner can change how rooms are built. A tenant can
+    change the description of the room they live in. A room, exit, size, style,
     fixture, template or character is found by its name (or the start of it).
 
     Switches: dig, name, desc, public, size, drop, addexit, removeexit, renameexit, map,
-    home, tenant, key, trustee, evict, extend, decorate, style, fixture, removefixture,
+    home, restore, tenant, key, trustee, evict, extend, decorate, style, fixture, removefixture,
     renovate, settle, refurbish, prepare, ultraupkeep, aura. `drop`, `settle`, `refurbish`
     and `prepare` do nothing but show the cost until you add the `/confirm` switch
     (`room/drop/confirm`). `room/aura clear <resonance>` takes an aura off.
@@ -78,6 +80,7 @@ class CmdRoom(ArxCommand):
         Form("<exit>=<name>", RenameExitAction, sub_verb="renameexit"),
         Form("", RoomMapAction, sub_verb="map"),
         Form("", SetPrimaryHomeAction, sub_verb="home"),
+        Form("", RestoreRoomTemplateAction, sub_verb="restore"),
         Form("<tenant>", AssignRoomTenantAction, sub_verb="tenant"),
         Form("<tenant>", AssignRoomKeyAction, sub_verb="key"),
         Form("<tenant>", AssignRoomTrusteeAction, sub_verb="trustee"),

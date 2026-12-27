@@ -44,6 +44,23 @@ spend is quoted beside it. A spend belongs on `deduct_anima` followed by
 reactive spend the player did not choose may fizzle when its Soulfray consent was not
 given (#3573); say which consent field it reads.
 
+**A refusal the caller does not turn into words is the same fault (#5837).** A GM marking a
+covenant's legend beat read "An unexpected error occurred": the pool guard raised a societies
+error that no serializer asked about and no view caught. A second offer of a story reached the
+database's unique constraint the same way, and resolving a story with no current episode read
+an attribute of `None`. For every service a request reaches, name what it raises for each row
+the request can send, and where that becomes a sentence on the web and on telnet. A guard that
+fires after a `SharedMemoryModel` row was changed is a finding too: the rollback restores the
+database and leaves the cached row changed, so ask the guard before the write.
+
+**A refusal on a path that play drives is a stuck game (#5849).** The same pool guard raised
+inside the end of a fight, a decisive check, a battle and a mission, where nobody is there to
+read a refusal: the fight could not end. For every guard reached from a completion, a trigger
+handler, a clock or a cron, the answer is never a raise. It skips the part that cannot be done,
+logs why and lets the rest happen. Ask what the guard sees on each of those paths when nobody
+is named, and whether the thing that was to price or pay the effect is still findable at that
+moment (a finished fight no longer counts as the fight its fighters are in).
+
 **What to check in the diff.** For every helper that raises on a subset of its input type,
 new or newly called:
 

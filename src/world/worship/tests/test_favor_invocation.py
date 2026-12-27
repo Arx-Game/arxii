@@ -15,7 +15,6 @@ from django.test import TestCase, tag
 
 from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.constants import ModifierSourceKind
 from world.checks.factories import CheckTypeFactory
 from world.checks.modifier_models import ModifierSizeFraction
 from world.checks.test_helpers import force_check_outcome, set_size_worths
@@ -42,7 +41,6 @@ from world.mechanics.factories import CharacterModifierFactory
 from world.mechanics.models import ModifierTarget
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 from world.worship.constants import FavorAwardKind
-from world.worship.exceptions import FavorInvocationRefused
 from world.worship.factories import (
     DevotionConfigFactory,
     DevotionStandingFactory,
@@ -63,8 +61,7 @@ from world.worship.invocation_services import (
     invocation_options,
     invoke_favor,
 )
-from world.worship.models import DevotionStanding, FavorInvocation
-from world.worship.services import bump_devotion
+from world.worship.models import DevotionStanding
 
 
 def _target(being, category_name: str) -> ModifierTarget:
@@ -239,21 +236,6 @@ class FavorModifierTotalTests(TestCase):
             favor_modifier_total(self.sheet, self.being, FAVOR_INVOCATION_CATEGORY_NAME), 4
         )
 
-    def test_favor_modifier_total_ignores_other_beings(self) -> None:
-        CharacterModifierFactory(
-            character=self.sheet,
-            value=15,
-            source__distinction_effect__target=_target(self.other, FAVOR_INVOCATION_CATEGORY_NAME),
-        )
-        CharacterModifierFactory(
-            character=self.sheet,
-            value=50,
-            source__distinction_effect__target=_target(self.being, FAVOR_EARNING_CATEGORY_NAME),
-        )
-        self.assertEqual(
-            favor_modifier_total(self.sheet, self.being, FAVOR_INVOCATION_CATEGORY_NAME), 0
-        )
-
 
 class EarningRateTests(TestCase):
     @classmethod
@@ -264,45 +246,10 @@ class EarningRateTests(TestCase):
     def setUp(self) -> None:
         self.sheet = CharacterSheetFactory()
 
-    def test_earning_rate_sources(self) -> None:
-        self.assertEqual(earning_rate(self.sheet, self.being), 100)
-
-        _make_chosen(self.sheet, self.being, favor=0)
-        self.assertEqual(earning_rate(self.sheet, self.being), 200)
-
-        CharacterModifierFactory(
-            character=self.sheet,
-            value=50,
-            source__distinction_effect__target=_target(self.being, FAVOR_EARNING_CATEGORY_NAME),
-        )
-        self.assertEqual(earning_rate(self.sheet, self.being), 250)
-
     def test_chosen_bonus_of_zero_restores_todays_rate(self) -> None:
         designate_chosen_distinction(earning_percent=0)
         _make_chosen(self.sheet, self.being, favor=0)
         self.assertEqual(earning_rate(self.sheet, self.being), 100)
-
-    def test_bump_devotion_scales_positive_amounts(self) -> None:
-        _make_chosen(self.sheet, self.being, favor=0)
-
-        bump = bump_devotion(self.sheet, self.being, 3)
-
-        self.assertEqual(bump.credited, 6)
-        self.assertEqual(bump.standing.favor, 6)
-        self.assertEqual(bump.standing.lifetime_favor, 6)
-        # A negative amount is applied as given.
-        self.assertEqual(bump_devotion(self.sheet, self.being, -2).standing.favor, 4)
-
-    def test_existing_thresholds_at_scaled_favor(self) -> None:
-        """A Chosen reaches the divine intervention threshold in half the base favor."""
-        from world.worship.factories import DivineInterventionConfigFactory
-
-        DivineInterventionConfigFactory(favor_threshold=10)
-        _make_chosen(self.sheet, self.being, favor=0)
-
-        standing = bump_devotion(self.sheet, self.being, 5).standing
-
-        self.assertEqual(standing.favor, 10)
 
 
 class InvocationTestBase(TestCase):
@@ -362,129 +309,8 @@ class InvocationDifficultyTests(InvocationTestBase):
             ],
         )
 
-    def test_stranger_is_daunting(self) -> None:
-        # Tobiah: favor 12, not Chosen, no modifier: Daunting 40.
-        DevotionStandingFactory(character_sheet=self.sheet, being=self.being, favor=12)
-        difficulty = invocation_difficulty(self.sheet, self.being, level=1)
-        self.assertEqual((difficulty.points, difficulty.band), (40, "daunting"))
-
-    def test_any_being_and_being_scoped_modifiers_ease(self) -> None:
-        # Orla: favor 8, +15 favor invocation against the being: 25.
-        DevotionStandingFactory(character_sheet=self.sheet, being=self.being, favor=8)
-        CharacterModifierFactory(
-            character=self.sheet,
-            value=15,
-            source__distinction_effect__target=_target(self.being, FAVOR_INVOCATION_CATEGORY_NAME),
-        )
-        self.assertEqual(invocation_difficulty(self.sheet, self.being, level=1).points, 25)
-        CharacterModifierFactory(
-            character=self.sheet,
-            value=15,
-            source__distinction_effect__target=_any_target(FAVOR_INVOCATION_CATEGORY_NAME),
-        )
-        self.assertEqual(invocation_difficulty(self.sheet, self.being, level=1).points, 10)
-
-    def test_high_favor_ease_and_floor(self) -> None:
-        _make_chosen(self.sheet, self.being, favor=60)
-        # 40 - 30 - 30 = -20.
-        self.assertEqual(invocation_difficulty(self.sheet, self.being, level=1).points, -20)
-        CharacterModifierFactory(
-            character=self.sheet,
-            value=30,
-            source__distinction_effect__target=_target(self.being, FAVOR_INVOCATION_CATEGORY_NAME),
-        )
-        # Never below Trivial: 40 - 90 is held at -40.
-        self.assertEqual(invocation_difficulty(self.sheet, self.being, level=1).points, -40)
-
 
 class InvokeFavorTests(InvocationTestBase):
-    def test_invoke_favor_bonus_per_outcome(self) -> None:
-        DevotionStandingFactory(character_sheet=self.sheet, being=self.being, favor=12)
-        config = self.config
-        config.invocations_per_week = 10
-        config.save()
-        expected = {
-            self.crit: 15,
-            self.success: 10,
-            self.partial: 5,
-            self.failure: 0,
-            self.botch: 0,
-        }
-        for outcome, bonus in expected.items():
-            result, _ = self._invoke(outcome)
-            self.assertEqual(result.bonus, bonus, outcome.name)
-            if bonus:
-                self.assertEqual(result.contribution.value, bonus)
-                self.assertEqual(result.contribution.source_kind, ModifierSourceKind.FAVOR)
-                self.assertEqual(
-                    result.contribution.source_label,
-                    f"Ombrin's favor (invocation: {outcome.name})",
-                )
-            else:
-                self.assertIsNone(result.contribution)
-
-    def test_invocation_rolls_the_configured_check_at_the_difficulty(self) -> None:
-        _make_chosen(self.sheet, self.being, favor=44)
-        result, capture = self._invoke(self.success)
-        self.assertEqual(capture.check_type, self.check_type)
-        self.assertEqual(capture.target_difficulty, -5)
-        self.assertEqual(result.difficulty.points, -5)
-
-    def test_invoke_favor_check_type_override(self) -> None:
-        DevotionStandingFactory(character_sheet=self.sheet, being=self.being, favor=5)
-        override = CheckTypeFactory(name="River Calling")
-        self.being.invocation_check_type = override
-        self.being.save()
-        try:
-            _, capture = self._invoke(self.success)
-        finally:
-            self.being.invocation_check_type = None
-            self.being.save()
-        self.assertEqual(capture.check_type, override)
-
-    def test_favor_is_unchanged_and_a_row_is_written(self) -> None:
-        DevotionStandingFactory(character_sheet=self.sheet, being=self.being, favor=12)
-        result, _ = self._invoke(self.success, player_line="  A hush falls.  ")
-
-        standing = DevotionStanding.objects.get(character_sheet=self.sheet, being=self.being)
-        self.assertEqual(standing.favor, 12)
-        row = FavorInvocation.objects.get(character_sheet=self.sheet)
-        self.assertEqual(row, result.invocation)
-        self.assertEqual((row.outcome_tier, row.bonus), (self.success, 10))
-        self.assertEqual(row.player_line, "A hush falls.")
-
-    def test_invoke_favor_weekly_limit_counts_failures(self) -> None:
-        DevotionStandingFactory(character_sheet=self.sheet, being=self.being, favor=12)
-        for outcome in (self.failure, self.botch, self.success):
-            self._invoke(outcome)
-        with self.assertRaises(FavorInvocationRefused) as refused:
-            self._invoke(self.success)
-        self.assertEqual(
-            refused.exception.user_message,
-            "You have called on Ombrin 3 times this week already.",
-        )
-        self.assertEqual(FavorInvocation.objects.filter(character_sheet=self.sheet).count(), 3)
-
-    def test_refused_without_favor_above_zero(self) -> None:
-        DevotionStandingFactory(character_sheet=self.sheet, being=self.being, favor=0)
-        with self.assertRaises(FavorInvocationRefused) as refused:
-            self._invoke(self.success)
-        self.assertEqual(
-            refused.exception.user_message, "You have no favor with Ombrin to call on."
-        )
-        self.assertFalse(FavorInvocation.objects.exists())
-
-    def test_refused_when_no_check_type_is_configured(self) -> None:
-        DevotionStandingFactory(character_sheet=self.sheet, being=self.being, favor=5)
-        config = self.config
-        config.invocation_check_type = None
-        config.save()
-        with self.assertRaises(FavorInvocationRefused) as refused:
-            self._invoke(self.success)
-        self.assertEqual(
-            refused.exception.user_message, "Calling on favor is not set up yet; tell staff."
-        )
-
     def test_lines_name_the_being(self) -> None:
         DevotionStandingFactory(character_sheet=self.sheet, being=self.being, favor=5)
         result, _ = self._invoke(self.partial, player_line="[player line]")

@@ -64,23 +64,7 @@ vi.mock('../../queries', async (importOriginal) => {
 });
 
 import * as queries from '../../queries';
-
-function makeTable(overrides: Partial<GMTable> = {}): GMTable {
-  return {
-    id: 1,
-    gm: 10,
-    gm_username: 'gmUser',
-    name: 'The Salt Road',
-    description: '',
-    status: 'active',
-    created_at: '2026-01-01T00:00:00Z',
-    archived_at: null,
-    member_count: 2,
-    story_count: 1,
-    viewer_role: 'gm',
-    ...overrides,
-  } as GMTable;
-}
+import { makeGMTable } from '@/test/utils/tableFixtures';
 
 function makeQueryClient(): QueryClient {
   return new QueryClient({
@@ -93,7 +77,10 @@ function makeQueryClient(): QueryClient {
  * check cache side effects (the unmount-cleanup safety net, #3268 review fix)
  * need a handle on the same client instance the component reads/writes.
  */
-function renderDialog(tables: GMTable[] = [makeTable()], client: QueryClient = makeQueryClient()) {
+function renderDialog(
+  tables: GMTable[] = [makeGMTable({ name: 'The Salt Road' })],
+  client: QueryClient = makeQueryClient()
+) {
   const utils = render(
     <QueryClientProvider client={client}>
       <MemoryRouter>
@@ -118,7 +105,7 @@ describe('FinalizeForTableDialog', () => {
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
     await user.type(screen.getByLabelText(/story description/i), 'A caravan crosses the wastes.');
-    await user.click(screen.getByRole('button', { name: /^finalize for my table$/i }));
+    await user.click(screen.getByRole('button', { name: /^finalize for a table$/i }));
 
     expect(mutateFn).toHaveBeenCalledWith(
       {
@@ -146,7 +133,7 @@ describe('FinalizeForTableDialog', () => {
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
-    await user.click(screen.getByRole('button', { name: /^finalize for my table$/i }));
+    await user.click(screen.getByRole('button', { name: /^finalize for a table$/i }));
 
     expect(mutateFn).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -175,7 +162,7 @@ describe('FinalizeForTableDialog', () => {
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
-    await user.click(screen.getByRole('button', { name: /^finalize for my table$/i }));
+    await user.click(screen.getByRole('button', { name: /^finalize for a table$/i }));
 
     expect(await screen.findByText('That draft is not complete yet.')).toBeInTheDocument();
   });
@@ -195,16 +182,16 @@ describe('FinalizeForTableDialog', () => {
     } as unknown as ReturnType<typeof queries.useFinalizeDraftForTable>);
 
     const user = userEvent.setup();
-    renderDialog([makeTable({ id: 42 })]);
+    renderDialog([makeGMTable({ id: 42, name: 'The Salt Road' })]);
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '42');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
-    await user.click(screen.getByRole('button', { name: /^finalize for my table$/i }));
+    await user.click(screen.getByRole('button', { name: /^finalize for a table$/i }));
 
     expect(
       await screen.findByText('GM character created on the Available roster.')
     ).toBeInTheDocument();
-    const link = screen.getByRole('link', { name: /go to my table/i });
+    const link = screen.getByRole('link', { name: /go to the table/i });
     expect(link).toHaveAttribute('href', '/tables/42');
   });
 
@@ -225,12 +212,12 @@ describe('FinalizeForTableDialog', () => {
     const user = userEvent.setup();
     const client = makeQueryClient();
     client.setQueryData(characterCreationKeys.draft(), { id: 7 });
-    renderDialog([makeTable()], client);
+    renderDialog([makeGMTable({ name: 'The Salt Road' })], client);
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
-    await user.click(screen.getByRole('button', { name: /^finalize for my table$/i }));
-    await user.click(await screen.findByRole('link', { name: /go to my table/i }));
+    await user.click(screen.getByRole('button', { name: /^finalize for a table$/i }));
+    await user.click(await screen.findByRole('link', { name: /go to the table/i }));
 
     expect(client.getQueryData(characterCreationKeys.draft())).toBeNull();
   });
@@ -252,11 +239,11 @@ describe('FinalizeForTableDialog', () => {
     const user = userEvent.setup();
     const client = makeQueryClient();
     client.setQueryData(characterCreationKeys.draft(), { id: 7 });
-    const { unmount } = renderDialog([makeTable()], client);
+    const { unmount } = renderDialog([makeGMTable({ name: 'The Salt Road' })], client);
 
     await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');
     await user.type(screen.getByLabelText(/story title/i), 'The Long Road Home');
-    await user.click(screen.getByRole('button', { name: /^finalize for my table$/i }));
+    await user.click(screen.getByRole('button', { name: /^finalize for a table$/i }));
     await screen.findByText('GM character created on the Available roster.');
 
     // Simulates a router navigation away (e.g. browser Back) that unmounts
@@ -275,7 +262,7 @@ describe('FinalizeForTableDialog', () => {
     const client = makeQueryClient();
     const sentinelDraft = { id: 7 };
     client.setQueryData(characterCreationKeys.draft(), sentinelDraft);
-    const { unmount } = renderDialog([makeTable()], client);
+    const { unmount } = renderDialog([makeGMTable({ name: 'The Salt Road' })], client);
 
     unmount();
 
@@ -292,7 +279,7 @@ describe('FinalizeForTableDialog', () => {
       const user = userEvent.setup();
       renderDialog();
 
-      const submitButton = screen.getByRole('button', { name: /^finalize for my table$/i });
+      const submitButton = screen.getByRole('button', { name: /^finalize for a table$/i });
       expect(submitButton).toBeDisabled();
 
       await userEvent.selectOptions(screen.getByTestId('mock-select'), '1');

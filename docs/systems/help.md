@@ -101,6 +101,11 @@ it replaces and credits the operator's contributor when one is linked. `CGExplan
 runs `before_text_change`, so an edit there keeps versions and keeps a reworded heading's
 help entry too.
 
+**Telnet `help <word>` shows the command before the category.** `combat`, `travel`, `account`,
+`gm` and `progression` are the names of both a command and a category. `CmdHelp` in
+`commands/evennia_overrides/help.py` answers with the command. The plain `help` list still shows
+each category.
+
 **Telnet `sethelp` adds an entry and nothing else** (owner ruling 2026-11-29).
 `commands/evennia_overrides/help.py` replaces Evennia's command: it is locked to staff
 (`cmd:is_staff()`, a lock function in `server/conf/lockfuncs.py` that reads the account's

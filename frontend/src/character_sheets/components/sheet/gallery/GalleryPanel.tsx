@@ -12,6 +12,7 @@
  * plain picture again.
  */
 import { type DragEvent, useMemo, useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { toast } from 'sonner';
 import {
   type GalleryPicture,
@@ -269,8 +270,10 @@ export function GalleryPanel({
       <div className="gallery-head">
         <span className="refsheet-eyebrow">Gallery</span>
         <span className="gallery-count">
-          {pictures.length === 1 ? '1 picture' : `${pictures.length} pictures`}
-          {usage && ` · ${formatBytes(usage.used_bytes)} of ${formatBytes(usage.quota_bytes)}`}
+          <LabelParts>
+            {pictures.length === 1 ? '1 picture' : `${pictures.length} pictures`}
+            {usage && `${formatBytes(usage.used_bytes)} of ${formatBytes(usage.quota_bytes)}`}
+          </LabelParts>
         </span>
       </div>
 

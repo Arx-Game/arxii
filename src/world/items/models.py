@@ -709,6 +709,7 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                 check=(
                     models.Q(
                         gear_archetype__in=[
+                            GearArchetype.MELEE_SMALL,
                             GearArchetype.MELEE_ONE_HAND,
                             GearArchetype.MELEE_TWO_HAND,
                             GearArchetype.RANGED,
@@ -742,6 +743,7 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
                     models.Q(item_level__isnull=True)
                     | models.Q(
                         gear_archetype__in=[
+                            GearArchetype.MELEE_SMALL,
                             GearArchetype.MELEE_ONE_HAND,
                             GearArchetype.MELEE_TWO_HAND,
                             GearArchetype.RANGED,
@@ -761,7 +763,12 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
             models.CheckConstraint(
                 check=(
                     models.Q(can_be_thrown=False)
-                    | models.Q(gear_archetype=GearArchetype.MELEE_ONE_HAND)
+                    | models.Q(
+                        gear_archetype__in=[
+                            GearArchetype.MELEE_SMALL,
+                            GearArchetype.MELEE_ONE_HAND,
+                        ]
+                    )
                 ),
                 name="items_thrown_requires_one_handed_melee",
                 violation_error_message="Only one-handed melee weapons can also be thrown.",

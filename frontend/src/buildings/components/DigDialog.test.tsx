@@ -18,6 +18,7 @@ const fromRoom: ManagerRoom = {
   floor: 0,
   is_entry: true,
   tenancies: [],
+  may_appoint_trustee: true,
 };
 
 const tiers: RoomSizeTier[] = [

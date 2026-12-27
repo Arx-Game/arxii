@@ -16,6 +16,7 @@ from decimal import Decimal
 from django.test import TestCase, override_settings
 from rest_framework.test import APITestCase
 
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
@@ -227,9 +228,7 @@ class SineatingPleaTests(SineatingCase):
         # Both directional rows carry the tether flag; only the Sinner's own side may plead.
         with self.assertRaises(SineatingValidationError) as ctx:
             request_sineating(self.sineater, self.sinner, 2)
-        self.assertEqual(
-            ctx.exception.user_message, "No active Soul Tether exists between these characters."
-        )
+        self.assertEqual(ctx.exception.user_message, "These two characters have no Soul Tether.")
         self.assertFalse(SineatingPendingOffer.objects.exists())
 
     def test_one_account_playing_both_sides_can_neither_plead_nor_perform(self) -> None:
@@ -481,7 +480,7 @@ class SineatingRitualTests(SineatingCase):
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
-class SineatingPendingOfferViewSetTests(APITestCase):
+class SineatingPendingOfferViewSetTests(ApiClientMixin, APITestCase):
     """GET /api/magic/soul-tether/sineating/pending/ is scoped to the caller as Sineater."""
 
     @classmethod
@@ -529,15 +528,14 @@ class SineatingPendingOfferViewSetTests(APITestCase):
         self._seed(self.sinner_sheet_a, self.sineater_sheet_a, self.resonance_a)
         url = "/api/magic/soul-tether/sineating/decline/"
         body = {"sinner_sheet_id": self.sinner_sheet_a.pk}
-        as_sineater = str(self.sineater_sheet_a.pk)
 
-        self.client.force_authenticate(user=self.sineater_account_b)
-        refused = self.client.post(url, body, format="json", HTTP_X_CHARACTER_ID=as_sineater)
+        refused = self.api(self.sineater_account_b).post(
+            url, body, format="json", HTTP_X_CHARACTER_ID=str(self.sineater_sheet_a.pk)
+        )
         self.assertEqual(refused.status_code, 403, refused.content)
         self.assertTrue(SineatingPendingOffer.objects.exists())
 
-        self.client.force_authenticate(user=self.sineater_account_a)
-        declined = self.client.post(url, body, format="json", HTTP_X_CHARACTER_ID=as_sineater)
+        declined = self.api_as(self.sineater_sheet_a.character).post(url, body, format="json")
 
         self.assertEqual(declined.status_code, 200, declined.content)
         self.assertEqual(

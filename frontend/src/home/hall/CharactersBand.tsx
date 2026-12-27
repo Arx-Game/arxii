@@ -1,5 +1,5 @@
 /**
- * "Your Characters" band (#3412 slice 2) — the Hall's portrait-forward roster
+ * "Characters" band (#3412 slice 2) — the Hall's portrait-forward roster
  * of the account's playable characters. Clicking a card sets the account's
  * durable server-side selection (`useSelectCharacterMutation`); the docked
  * card gets a primary top rule + a presence meta line that states the
@@ -34,7 +34,7 @@
  */
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { CountChip, PersonaTiles, Plate, PlateHead } from '@/components/folio';
+import { PersonaTiles, Plate, PlateHead } from '@/components/folio';
 import { cn } from '@/lib/utils';
 import { useSelectCharacterMutation } from '@/roster/queries';
 import type { MyRosterEntry } from '@/roster/types';
@@ -51,6 +51,7 @@ import { writeTabIdentity, clearTabIdentity } from '@/store/browsingIdentity';
 import { CharacterActionsMenu } from './CharacterActionsMenu';
 import { GMSlot } from './GMSlot';
 import { NewCharacterTile } from './NewCharacterTile';
+import { StoryMessageChip } from './StoryMessageChip';
 
 function getInitials(name: string): string {
   return name
@@ -77,11 +78,7 @@ function CharacterCard({ entry, isDocked, onSelect }: CharacterCardProps) {
     <Plate
       className={cn('relative overflow-hidden p-3', isDocked && 'border-t-2 border-t-primary')}
     >
-      <CountChip
-        count={entry.unread_narrative_count}
-        label="tidings waiting"
-        className="absolute right-2 top-2"
-      />
+      <StoryMessageChip entry={entry} className="absolute right-2 top-2" />
       <CharacterActionsMenu entry={entry} />
       <button
         type="button"
@@ -94,16 +91,14 @@ function CharacterCard({ entry, isDocked, onSelect }: CharacterCardProps) {
             {getInitials(entry.name)}
           </AvatarFallback>
         </Avatar>
-        <span className="theme-heading text-sm font-semibold [font-variant:small-caps]">
-          {entry.name}
-        </span>
+        <span className="theme-heading text-sm font-semibold">{entry.name}</span>
         {isDocked && (
-          <span className="font-body text-xs text-muted-foreground">
+          <span className="font-serif text-xs text-muted-foreground">
             {inWorld ? 'In the world' : dockedStateLabel(entry.lifecycle_state)}
           </span>
         )}
         {entry.activity_state === 'FROZEN' && (
-          <span className="font-body text-xs text-muted-foreground">Frozen</span>
+          <span className="font-serif text-xs text-muted-foreground">Frozen</span>
         )}
       </button>
       <PersonaTiles
@@ -147,7 +142,7 @@ export function CharactersBand({ characters }: { characters: MyRosterEntry[] }) 
   return (
     <Plate className="p-4">
       <PlateHead as="h2" className="mb-3">
-        Your Characters
+        Characters
       </PlateHead>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {pcs.map((entry) => (

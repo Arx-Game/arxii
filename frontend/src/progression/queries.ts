@@ -119,7 +119,8 @@ export function useJoinDuranceSessionMutation() {
 /** What this character has earned and what has been spent on them. Owner-only. */
 export function useCharacterXpLedgerQuery(sheetId: number) {
   return useQuery({
-    queryKey: ['xp-ledger', sheetId],
+    // Under the account's key, so whatever reads the balance again reads this too (#5828).
+    queryKey: ['account-progression', 'xp-ledger', sheetId],
     queryFn: () => fetchCharacterXpLedger(sheetId),
     enabled: !!sheetId,
   });

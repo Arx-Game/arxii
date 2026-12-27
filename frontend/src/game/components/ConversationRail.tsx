@@ -244,9 +244,7 @@ export function ConversationRail({
   const group = (label: string, rows: RailRow[], testId: string) =>
     rows.length > 0 && (
       <section className="mt-2" aria-label={label} data-testid={testId}>
-        <h3 className="px-2 py-0.5 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
-          {label}
-        </h3>
+        <h3 className="px-2 py-0.5 text-xs font-medium text-muted-foreground">{label}</h3>
         {rows.map((row) => (
           <Row
             key={row.key}
@@ -267,9 +265,7 @@ export function ConversationRail({
       data-testid="conversation-rail"
     >
       <div className="flex shrink-0 items-center justify-between py-2 pl-3 pr-2">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-          Conversations
-        </h2>
+        <h2 className="section-label">Conversations</h2>
         <button
           type="button"
           aria-label="Collapse the rail"

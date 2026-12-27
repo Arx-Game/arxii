@@ -51,7 +51,7 @@ export function BreakthroughsCard() {
         )}
         {!isLoading && !error && items.length === 0 && (
           <p className="text-sm text-muted-foreground" data-testid="breakthroughs-empty">
-            Nothing is parked at a breakthrough right now.
+            No breakthroughs waiting.
           </p>
         )}
         {items.map((item) => (

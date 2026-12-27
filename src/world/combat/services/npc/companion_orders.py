@@ -2,28 +2,20 @@
 
 from __future__ import annotations
 
-from world.combat.constants import CombatAllegiance
 from world.combat.models import CombatOpponent
 
 
 def _get_companion_order(opponent: CombatOpponent, round_number: int) -> object | None:
-    """Fetch the CompanionOrder for an ALLY summon this round, if any (#1921).
+    """The CompanionOrder given to the companion behind ``opponent`` this round (#1921).
 
-    Returns None for non-summons or when no order exists.
+    Returns None for anything that is nobody's companion, or when no order exists.
     """
-    if opponent.summoned_by_id is None or opponent.allegiance != CombatAllegiance.ALLY:
+    from world.companions.models import CompanionOrder  # noqa: PLC0415
+    from world.companions.services import resolve_bonded_companion  # noqa: PLC0415
+
+    companion = resolve_bonded_companion(opponent)
+    if companion is None:
         return None
-
-    from world.companions.models import Companion, CompanionOrder  # noqa: PLC0415
-
-    try:
-        companion = Companion.objects.get(
-            owner_id=opponent.summoned_by_id,
-            released_at__isnull=True,
-        )
-    except (Companion.DoesNotExist, Companion.MultipleObjectsReturned):
-        return None
-
     return CompanionOrder.objects.filter(
         companion=companion,
         encounter=opponent.encounter,

@@ -1,11 +1,10 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Search, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useMyRosterEntriesQuery } from '@/roster/queries';
 import {
   inviteToEvent,
   removeInvitation,
@@ -75,20 +74,8 @@ export function EventInvitations({ event, canManage }: EventInvitationsProps) {
     },
   });
 
-  // #3069 — the invitee-side RSVP surface. `event.invitations` already lists
-  // every invite for the event to any viewer (unrelated to this fix), so we
-  // only need to recognize which rows are the viewer's own to offer
-  // Accept/Decline on them.
-  const { data: myRosterEntries } = useMyRosterEntriesQuery();
-  const myPersonaIds = useMemo(() => {
-    const ids = new Set<number>();
-    for (const entry of myRosterEntries ?? []) {
-      if (entry.active_persona_id != null) ids.add(entry.active_persona_id);
-      if (entry.primary_persona_id != null) ids.add(entry.primary_persona_id);
-    }
-    return ids;
-  }, [myRosterEntries]);
-
+  // #3069 — the invitee-side RSVP surface. The server marks the viewer's own rows
+  // (`viewer_character_id`), under whichever face the invitation was sent to.
   const respondMutation = useMutation({
     mutationFn: ({ id, response }: { id: number; response: 'accept' | 'decline' }) =>
       respondToInvitation(id, response),
@@ -196,10 +183,7 @@ export function EventInvitations({ event, canManage }: EventInvitationsProps) {
         {event.invitations.length > 0 ? (
           <ul className="space-y-1">
             {event.invitations.map((inv: EventInvitation) => {
-              const isMine =
-                inv.target_type === 'persona' &&
-                inv.target_persona != null &&
-                myPersonaIds.has(inv.target_persona);
+              const isMine = inv.viewer_character_id != null;
               return (
                 <li key={inv.id} className="flex items-center justify-between text-sm">
                   <div className="flex items-center gap-2">
@@ -236,7 +220,7 @@ export function EventInvitations({ event, canManage }: EventInvitationsProps) {
                     )}
                     {isMine && inv.response !== 'pending' && (
                       <span className="rounded bg-muted px-1.5 py-0.5 text-xs capitalize text-muted-foreground">
-                        You {inv.response}
+                        {inv.response}
                       </span>
                     )}
                     {canManage && (

@@ -3,8 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import type { WorldBuilderArea, WorldBuilderAreaManager } from '../../types';
+import type { WorldBuilderArea } from '../../types';
 import { AreaDocument } from '../AreaDocument';
+import {
+  makeWorldBuilderArea,
+  makeWorldBuilderAreaManager,
+} from '@/test/utils/worldBuilderFixtures';
 
 // AreaDocument's tests cover its wiring (draft restore, which action gets
 // which kwargs, the metadata door, delete). `EditAreaDialog` has its own
@@ -21,54 +25,22 @@ vi.mock('../../components/EditAreaDialog', () => ({
 
 const { useAreaManagerQuery, useWorldBuilderAction } = await import('../../queries');
 
-function makeArea(overrides: Partial<WorldBuilderArea> = {}): WorldBuilderArea {
-  return {
+function wardArea(overrides: Partial<WorldBuilderArea> = {}): WorldBuilderArea {
+  return makeWorldBuilderArea({
     id: 7,
     name: 'The Lowers',
-    slug: null,
-    level: 30,
-    level_display: 'Ward',
-    origin: 'authored',
     parent: 3,
     children_count: 2,
-    grid_x: null,
-    grid_y: null,
-    realm: null,
-    climate: null,
-    dominant_society: null,
     effective_climate: 'temperate',
-    art_url: null,
     description: 'A ward of narrow streets.',
-    color: '',
-    permit_eligibility: 'open',
     ...overrides,
-  };
+  });
 }
 
-function makeManager(area: WorldBuilderArea): WorldBuilderAreaManager {
-  return {
-    area,
-    catalogs: {
-      species: [],
-      resonances: [],
-      distinctions: [],
-      fame_tiers: [],
-      realms: [],
-      climates: [],
-      societies: [],
-      permit_options: [],
-      feature_kinds: [],
-      npc_roles: [],
-      blueprints: [],
-      size_tiers: [],
-      starting_areas: [],
-      beginnings: [],
-    },
-    breadcrumb: [],
-    rooms: [],
-    resonances: [],
-    exits: [],
-  };
+/** The ward's page as the server answers it. */
+function showWard(overrides: Partial<WorldBuilderArea> = {}) {
+  const data = makeWorldBuilderAreaManager({ area: wardArea(overrides) });
+  vi.mocked(useAreaManagerQuery).mockReturnValue({ data } as never);
 }
 
 describe('AreaDocument', () => {
@@ -88,7 +60,7 @@ describe('AreaDocument', () => {
   });
 
   it('starts from the server name/description when no draft exists', () => {
-    vi.mocked(useAreaManagerQuery).mockReturnValue({ data: makeManager(makeArea()) } as never);
+    showWard();
     renderWithProviders(<AreaDocument areaId={7} onDeleted={vi.fn()} />);
     expect(screen.getByTestId('area-name-input')).toHaveValue('The Lowers');
     expect(screen.getByTestId('area-description-input')).toHaveValue('A ward of narrow streets.');
@@ -99,7 +71,7 @@ describe('AreaDocument', () => {
     // namespace separates them. The room's draft must NOT leak in.
     window.localStorage.setItem('world-builder-draft:7:name', 'A room named seven');
     window.localStorage.setItem('world-builder-draft:7:area-name', 'The Renamed Lowers');
-    vi.mocked(useAreaManagerQuery).mockReturnValue({ data: makeManager(makeArea()) } as never);
+    showWard();
 
     renderWithProviders(<AreaDocument areaId={7} onDeleted={vi.fn()} />);
 
@@ -107,7 +79,7 @@ describe('AreaDocument', () => {
   });
 
   it('Save dispatches edit_area with the drafted text and clears drafts on success', async () => {
-    vi.mocked(useAreaManagerQuery).mockReturnValue({ data: makeManager(makeArea()) } as never);
+    showWard();
     renderWithProviders(<AreaDocument areaId={7} onDeleted={vi.fn()} />);
 
     const nameInput = screen.getByTestId('area-name-input');
@@ -133,7 +105,7 @@ describe('AreaDocument', () => {
   });
 
   it('Save does NOT clear the draft on a business-rule refusal', async () => {
-    vi.mocked(useAreaManagerQuery).mockReturnValue({ data: makeManager(makeArea()) } as never);
+    showWard();
     renderWithProviders(<AreaDocument areaId={7} onDeleted={vi.fn()} />);
     await userEvent.type(screen.getByTestId('area-name-input'), ' extra');
     await userEvent.click(screen.getByTestId('area-save-button'));
@@ -144,7 +116,7 @@ describe('AreaDocument', () => {
   });
 
   it('the marginalia door opens the reused EditAreaDialog', async () => {
-    vi.mocked(useAreaManagerQuery).mockReturnValue({ data: makeManager(makeArea()) } as never);
+    showWard();
     renderWithProviders(<AreaDocument areaId={7} onDeleted={vi.fn()} />);
 
     expect(screen.queryByTestId('mock-edit-area-dialog')).not.toBeInTheDocument();
@@ -153,21 +125,19 @@ describe('AreaDocument', () => {
   });
 
   it('marginalia shows the inherited climate when the area sets none', () => {
-    vi.mocked(useAreaManagerQuery).mockReturnValue({ data: makeManager(makeArea()) } as never);
+    showWard();
     renderWithProviders(<AreaDocument areaId={7} onDeleted={vi.fn()} />);
     expect(screen.getByText('temperate (inherited)')).toBeInTheDocument();
   });
 
   it("marginalia shows the area's own climate untagged when set", () => {
-    vi.mocked(useAreaManagerQuery).mockReturnValue({
-      data: makeManager(makeArea({ climate: 'alpine' })),
-    } as never);
+    showWard({ climate: 'alpine' });
     renderWithProviders(<AreaDocument areaId={7} onDeleted={vi.fn()} />);
     expect(screen.getByText('alpine')).toBeInTheDocument();
   });
 
   it('delete: confirming dispatches staff_remove_area and reports the parent on success', async () => {
-    vi.mocked(useAreaManagerQuery).mockReturnValue({ data: makeManager(makeArea()) } as never);
+    showWard();
     const onDeleted = vi.fn();
 
     renderWithProviders(<AreaDocument areaId={7} onDeleted={onDeleted} />);
@@ -185,9 +155,7 @@ describe('AreaDocument', () => {
   });
 
   it('delete: a root area reports null as its parent', async () => {
-    vi.mocked(useAreaManagerQuery).mockReturnValue({
-      data: makeManager(makeArea({ parent: null })),
-    } as never);
+    showWard({ parent: null });
     const onDeleted = vi.fn();
 
     renderWithProviders(<AreaDocument areaId={7} onDeleted={onDeleted} />);
@@ -200,7 +168,7 @@ describe('AreaDocument', () => {
   });
 
   it('delete: a refusal does not call onDeleted', async () => {
-    vi.mocked(useAreaManagerQuery).mockReturnValue({ data: makeManager(makeArea()) } as never);
+    showWard();
     const onDeleted = vi.fn();
 
     renderWithProviders(<AreaDocument areaId={7} onDeleted={onDeleted} />);

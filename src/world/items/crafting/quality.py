@@ -43,24 +43,26 @@ def thread_count_for_skill(crafter_character: ObjectDB, skill_trait: Trait | Non
     ).count()
 
 
-def _recipe_specialization_value(crafter_character: ObjectDB, recipe: CraftingRecipe) -> int:
-    """The crafter's value in the recipe's specialization, or 0 (#2886).
+def crafter_skill_value(crafter_character: ObjectDB, recipe: CraftingRecipe) -> int:
+    """The value the recipe's skill cap is read with: the skill plus its specialization.
 
     Specialization is ADDITIVE with the skill everywhere (Apostate: skill 50 +
-    spec 50 ≡ skill 100) — this feeds the cap lookup; the roll gets it via
-    the runtime-specialization path in perform_check.
+    spec 50 ≡ skill 100) (#2886) — this feeds the cap lookup, for the quote and the
+    craft alike; the roll gets it via the runtime-specialization path in
+    perform_check. The recipe must name a ``skill_trait``.
     """
+    value = crafter_character.traits.get_trait_value(recipe.skill_trait.name)
     if recipe.specialization_id is None:
-        return 0
+        return value
     from world.skills.services import get_specialization_value  # noqa: PLC0415
 
-    return get_specialization_value(crafter_character, recipe.specialization)
+    return value + get_specialization_value(crafter_character, recipe.specialization)
 
 
-def _thread_ceiling_clamp(score: int, allowed_rung: int) -> int:
-    """Clamp ``score`` to the top of the highest quality rung ≤ ``allowed_rung``.
+def _thread_ceiling(allowed_rung: int) -> QualityTier | None:
+    """The highest quality rung ≤ ``allowed_rung``, or None when nothing lies above it.
 
-    Rung = ``QualityTier.sort_order``. No-op when the ladder has no rows above
+    Rung = ``QualityTier.sort_order``. None when the ladder has no rows above
     the allowed rung (short test ladders, unconfigured deployments) — the cap
     only bites when there is genuinely a tier the crafter cannot reach.
     """
@@ -68,13 +70,34 @@ def _thread_ceiling_clamp(score: int, allowed_rung: int) -> int:
 
     beyond = QualityTier.objects.filter(sort_order__gt=allowed_rung).exists()
     if not beyond:
-        return score
-    ceiling = (
-        QualityTier.objects.filter(sort_order__lte=allowed_rung).order_by("-sort_order").first()
+        return None
+    return QualityTier.objects.filter(sort_order__lte=allowed_rung).order_by("-sort_order").first()
+
+
+def best_reachable_tier(
+    recipe: CraftingRecipe, crafter_character: ObjectDB, *, thread_count: int | None = None
+) -> QualityTier | None:
+    """The best quality this crafter can reach with ``recipe``; None when nothing limits them.
+
+    The lower of two limits: the skill cap of the recipe, and the rung their woven threads
+    allow (``BASE_MAX_QUALITY_RUNG`` plus one per thread, #2878). The quote names it and the
+    craft clamps to it.
+    """
+    limits = []
+    if recipe.skill_trait is not None:
+        skill = crafter_skill_value(crafter_character, recipe)
+        limits.append(CraftingSkillCap.for_skill(recipe, skill))
+    threads = (
+        thread_count
+        if thread_count is not None
+        else thread_count_for_skill(crafter_character, recipe.skill_trait)
     )
-    if ceiling is None:
-        return score
-    return min(score, ceiling.numeric_max)
+    limits.append(_thread_ceiling(BASE_MAX_QUALITY_RUNG + threads))
+    return min(
+        (tier for tier in limits if tier is not None),
+        key=lambda tier: tier.numeric_max,
+        default=None,
+    )
 
 
 def resolve_capped_tier(
@@ -92,12 +115,9 @@ def resolve_capped_tier(
        materials' grade term (#2878) — the material's head start toward the
        fixed quality landscape. Divine silk is a master's good day; divine
        plain cloth means the roll covered the whole distance unaided.
-    2. Look up the crafter's rank in ``recipe.skill_trait``; find the highest
-       ``CraftingSkillCap`` band the crafter qualifies for.
-    3. If a cap exists, clamp the score to ``cap.numeric_max``.
-    4. Clamp to the thread-capped rung (#2878): base rung
-       ``BASE_MAX_QUALITY_RUNG`` plus one per thread woven into the skill.
-    5. Resolve the (possibly clamped) score to a ``QualityTier`` and return it.
+    2. Clamp it to the best quality the crafter can reach (``best_reachable_tier``): their
+       skill cap and the rung their woven threads allow.
+    3. Resolve the (possibly clamped) score to a ``QualityTier`` and return it.
 
     Args:
         recipe: The ``CraftingRecipe`` driving this attempt.
@@ -125,19 +145,9 @@ def resolve_capped_tier(
         + material_grade_bonus
     )
 
-    if recipe.skill_trait is not None:
-        skill = crafter_character.traits.get_trait_value(recipe.skill_trait.name)
-        skill += _recipe_specialization_value(crafter_character, recipe)
-        cap_tier = CraftingSkillCap.for_skill(recipe, skill)
-        if cap_tier is not None:
-            score = min(score, cap_tier.numeric_max)
-
-    threads = (
-        thread_count
-        if thread_count is not None
-        else thread_count_for_skill(crafter_character, recipe.skill_trait)
-    )
-    score = _thread_ceiling_clamp(score, BASE_MAX_QUALITY_RUNG + threads)
+    best = best_reachable_tier(recipe, crafter_character, thread_count=thread_count)
+    if best is not None:
+        score = min(score, best.numeric_max)
 
     tier = QualityTier.for_score(score)
     if tier is None:

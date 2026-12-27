@@ -16,9 +16,9 @@ from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import (
     SeededLevelLadderMixin,
     force_check_outcome,
+    make_check_result,
     make_player_character,
 )
-from world.checks.types import CheckResult
 from world.combat.constants import (
     ActionCategory,
     CombatManeuver,
@@ -314,7 +314,7 @@ class DeclareActionTest(FightSetup, TestCase):
             condition=condition, capability=awareness, level_tenths=-100
         )
         apply_condition(target=self.participant.character_sheet.character, condition=condition)
-        with self.assertRaisesRegex(ValueError, "dead or incapacitated"):
+        with self.assertRaisesRegex(ValueError, "You are in no state to act"):
             declare_action(
                 self.participant,
                 focused_action=self.technique,
@@ -393,7 +393,7 @@ class LeaveEncounterTest(TestCase):
 
     def test_leave_blocked_when_not_between_rounds(self) -> None:
         participant = make_fight().participant
-        with pytest.raises(ValueError, match="Between Rounds"):
+        with pytest.raises(ValueError, match="taking declarations"):
             leave_encounter(participant)
 
     def test_leave_last_participant_triggers_abandoned(self) -> None:
@@ -416,12 +416,12 @@ class LeaveEncounterTest(TestCase):
         _encounter, participant = self._make_between_rounds_encounter()
         participant.status = ParticipantStatus.REMOVED
         participant.save(update_fields=["status"])
-        with pytest.raises(ValueError, match="participant status"):
+        with pytest.raises(ValueError, match="already left this fight"):
             leave_encounter(participant)
 
     def test_leave_blocked_when_party_combat(self) -> None:
         participant = make_fight(status=RoundStatus.BETWEEN_ROUNDS).participant
-        with pytest.raises(ValueError, match="Open Encounter"):
+        with pytest.raises(ValueError, match="only leave an open fight"):
             leave_encounter(participant)
 
 
@@ -451,7 +451,7 @@ class DeclareFleeTest(TestCase):
 
     def test_cannot_flee_outside_declaring(self) -> None:
         participant = self._make_participant(status=RoundStatus.BETWEEN_ROUNDS)
-        with pytest.raises(ValueError, match="expected 'Declaring'"):
+        with pytest.raises(ValueError, match="The fight is between rounds"):
             declare_flee(participant)
 
     def test_cannot_flee_when_dead(self) -> None:
@@ -545,7 +545,7 @@ class DeclareCoverTest(FightSetup, TestCase):
         """Cannot cover outside DECLARING status."""
         self.encounter.status = RoundStatus.BETWEEN_ROUNDS
         self.encounter.save(update_fields=["status"])
-        with pytest.raises(ValueError, match="expected 'Declaring'"):
+        with pytest.raises(ValueError, match="The fight is between rounds"):
             declare_cover(self.participant, self.ally)
 
     def test_cannot_cover_when_already_fled(self) -> None:
@@ -777,16 +777,8 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
         declare_flee(fleer)
 
         success = CheckOutcomeFactory(name="FleeTestCover", success_level=0)
-        forced_result = CheckResult(
-            check_type=config.check_type,
-            outcome=success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        forced_result = make_check_result(
+            success.success_level, outcome=success, check_type=config.check_type
         )
         with patch(
             "world.checks.consequence_resolution.perform_check",
@@ -796,7 +788,8 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
 
         mock_check.assert_called_once()
         extra_modifiers = mock_check.call_args.args[3]
-        assert extra_modifiers == 2 * self.COVER_ESCAPE
+        # The seeded taper counts the second bonus at seven eighths: 7 + 6.125 = 13.
+        assert extra_modifiers == 13
 
         fleer.refresh_from_db()
         assert fleer.status == ParticipantStatus.FLED

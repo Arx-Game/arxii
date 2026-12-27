@@ -1,5 +1,5 @@
 /**
- * AttentionBand tests (#3412 slice 2) — the Hall's "Your Attention" band:
+ * AttentionBand tests (#3412 slice 2) — the Hall's "Needs Attention" band:
  * route-by-relatedness grouping (OOC group always present, per-character
  * groups only for characters with pending items), and respond flows firing
  * the correct endpoints.
@@ -13,6 +13,7 @@ import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import type { MyRosterEntry } from '@/roster/types';
 import type { EventInvitation } from '@/events/types';
 import type { OrganizationMembershipOffer } from '@/societies/types';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const mockUnreadMail = vi.fn(() => 0);
 const mockMailQuery = vi.fn();
@@ -35,57 +36,14 @@ vi.mock('@/societies/queries', () => ({
   useRespondToMembershipOffer: () => ({ mutate: mockRespondOfferMutate, isPending: false }),
 }));
 
-const aria: MyRosterEntry = {
-  id: 1,
-  name: 'Aria',
-  character_id: 42,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+const aria: MyRosterEntry = makeRosterEntry();
 
-const bianca: MyRosterEntry = {
+const bianca: MyRosterEntry = makeRosterEntry({
   id: 2,
   name: 'Bianca',
   character_id: 43,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
   primary_persona_id: 8,
-  active_persona_id: 8,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+});
 
 const invitation: EventInvitation = {
   id: 100,
@@ -93,7 +51,12 @@ const invitation: EventInvitation = {
   target_persona: 7,
   target_organization: null,
   target_society: null,
-  target_name: "The Lamplighter's Ball",
+  target_name: 'Aria',
+  event: 31,
+  event_name: "The Lamplighter's Ball",
+  event_scheduled_real_time: '2026-08-10T20:00:00Z',
+  invited_by_name: 'Mistress Quill',
+  viewer_character_id: 42,
   can_bring_guests: false,
   response: 'pending',
   responded_at: null,
@@ -149,6 +112,14 @@ describe('AttentionBand', () => {
     expect(screen.getByTitle('3 unread messages')).toBeInTheDocument();
   });
 
+  it('writes one unread message in the singular', () => {
+    setDefaultMocks();
+    mockUnreadMail.mockReturnValue(1);
+    renderWithProviders(<AttentionBand characters={[]} />);
+
+    expect(screen.getByTitle('1 unread message')).toBeInTheDocument();
+  });
+
   it('an empty mailbox reads "Empty, alas." and no character groups render', async () => {
     setDefaultMocks();
     renderWithProviders(<AttentionBand characters={[aria, bianca]} />);
@@ -180,7 +151,7 @@ describe('AttentionBand', () => {
     expect(screen.queryByText('Nothing unread.')).not.toBeInTheDocument();
   });
 
-  it('groups a pending tidings count under its own character, not others', async () => {
+  it('groups an unread story message count under its own character, not others', async () => {
     setDefaultMocks();
     renderWithProviders(
       <AttentionBand characters={[{ ...aria, unread_narrative_count: 2 }, bianca]} />
@@ -189,7 +160,7 @@ describe('AttentionBand', () => {
     await waitFor(() => {
       expect(screen.getByText('Aria')).toBeInTheDocument();
     });
-    expect(screen.getByTitle('2 tidings waiting')).toBeInTheDocument();
+    expect(screen.getByTitle('2 unread story messages')).toBeInTheDocument();
     expect(screen.queryByText('Bianca')).not.toBeInTheDocument();
   });
 
@@ -206,6 +177,28 @@ describe('AttentionBand', () => {
     expect(await screen.findByText('Aria')).toBeInTheDocument();
     expect(screen.getByText(/Lamplighter's Ball/)).toBeInTheDocument();
     expect(screen.queryByText('Bianca')).not.toBeInTheDocument();
+  });
+
+  it('a row links to the event and names its time and who asked (#5795)', async () => {
+    setDefaultMocks();
+    mockFetchInvitations.mockResolvedValue({
+      count: 1,
+      next: null,
+      previous: null,
+      results: [invitation],
+    });
+    renderWithProviders(<AttentionBand characters={[aria]} />);
+
+    const link = await screen.findByRole('link', { name: "The Lamplighter's Ball" });
+    expect(link).toHaveAttribute('href', '/events/31');
+    const when = new Date(invitation.event_scheduled_real_time).toLocaleString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    expect(screen.getByText(`${when}. Invited by Mistress Quill.`)).toBeInTheDocument();
   });
 
   it('accepting an invitation calls respondToInvitation with accept', async () => {

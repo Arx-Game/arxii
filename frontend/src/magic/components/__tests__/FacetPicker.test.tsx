@@ -63,7 +63,7 @@ describe('FacetPicker', () => {
     const { onPick } = renderPicker({ canCreate: true });
     await userEvent.click(screen.getByRole('button', { name: '+ Add facet' }));
     await userEvent.type(screen.getByLabelText('Add facet'), 'Sickles');
-    await waitFor(() => expect(screen.getByText('Did you mean')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('Similar facets')).toBeInTheDocument());
     expect(screen.getByText('Sickle Blade')).toBeInTheDocument();
     await userEvent.click(screen.getByText('Create “Sickles”'));
     await waitFor(() => expect(create).toHaveBeenCalledWith('Sickles'));

@@ -24,10 +24,10 @@ from commands.syntax.forms import Form
 
 
 class CmdEndure(ArxCommand):
-    """Stand your ground against a hazard that is harming you.
+    """Stay where you are while a hazard is harming you.
 
-    You stay exactly where you are and take what comes. Your instincts stop
-    dragging you to safety for a while, which is the point, and the risk.
+    You take what comes. For a while your instincts will not pull you to safety, so the hazard
+    can keep harming you.
     """
 
     key = "hazard endure"
@@ -41,8 +41,7 @@ class CmdEndure(ArxCommand):
 class CmdRetreat(ArxCommand):
     """Retreat from a hazard to the nearest shelter.
 
-    The same pathing your instincts would use if you froze, taken
-    deliberately, and immediately.
+    You go at once, by the same route your instincts would take if you froze.
     """
 
     key = "hazard retreat"

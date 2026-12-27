@@ -24,7 +24,7 @@ export function BeatsBand({ beats }: { beats: CharacterSheetBeat[] }) {
   if (beats.length === 0) return null;
   const stages = STAGE_ORDER.filter((stage) => beats.some((b) => b.life_stage === stage));
   return (
-    <Band title="The beats">
+    <Band title="Beats">
       <div className="refsheet-columns-3">
         {stages.map((stage) => (
           <div key={stage} className="refsheet-prompt" data-testid={`beats-${stage}`}>

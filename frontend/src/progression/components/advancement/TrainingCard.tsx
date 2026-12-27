@@ -22,6 +22,7 @@
  */
 
 import { useState } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -137,8 +138,8 @@ function AddAllocationForm() {
 
   return (
     <div className="space-y-2 rounded-lg border border-dashed p-3" data-testid="training-add-form">
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_4.5rem_minmax(0,1.4fr)]">
-        <div className="space-y-1">
+      <div className="grid gap-2 sm:grid-cols-[4.5rem_minmax(0,1fr)]">
+        <div className="space-y-1 sm:col-span-2">
           <Label htmlFor="training-add-skill">Skill</Label>
           <select
             id="training-add-skill"
@@ -206,8 +207,10 @@ function MentorLine({ allocation }: { allocation: TrainingAllocation }) {
   if (allocation.mentor) {
     return (
       <span data-testid="training-mentor-line">
-        Mentor: {allocation.mentor.name}
-        {allocation.mentor_waiting && ` · waiting for ${allocation.mentor.name} to agree`}
+        <LabelParts>
+          {`Mentor: ${allocation.mentor.name}`}
+          {allocation.mentor_waiting && `waiting for ${allocation.mentor.name} to agree`}
+        </LabelParts>
       </span>
     );
   }

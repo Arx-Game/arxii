@@ -150,6 +150,18 @@ class Shape(ABC):
     # prints what ``offered`` returns. A shape opts in; the default prints nothing.
     lists_choices: bool = False
 
+    def closed_to(
+        self,
+        actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
+    ) -> str | None:
+        """Why the actor cannot name anything of this shape now, or None when they can.
+
+        ``bind_inputs`` refuses with it before looking anything up, so a closed moment never
+        reads as a name not found. An optional input with no default that was left out is not
+        asked, so an action that also works without it is not refused.
+        """
+        return None
+
     @property
     def reads(self) -> tuple[str, ...]:
         """The names of the inputs this shape reads from ``bound``. An action declares each
@@ -394,10 +406,16 @@ class Present(Shape):
         return person or raw
 
     def _things(self, actor: ObjectDB, where: Iterable[ObjectDB]) -> list[ObjectDB]:
+        from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+
+        # An absent resident's apartment door is not named to a stranger (#5819).
+        doors = hidden_door_ids(actor.location, actor)
         return [
             each
             for each in where
-            if each.character_sheet is None and self._thing_admitted(actor, each)
+            if each.character_sheet is None
+            and each.pk not in doors
+            and self._thing_admitted(actor, each)
         ]
 
     def named(self, actor: ObjectDB, text: str, bound: dict[str, Any]) -> list[Any]:
@@ -424,9 +442,12 @@ class Present(Shape):
         room = actor.location
         if room is None:
             return []
+        from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+
         rows: list[Any] = []
+        doors = hidden_door_ids(room, actor)
         for each in room.contents:
-            if each.pk == actor.pk:
+            if each.pk == actor.pk or each.pk in doors:
                 continue
             person = _as_person(each) if each.character_sheet is not None else None
             if person is not None:
@@ -1027,12 +1048,17 @@ class NamedRow(Shape):
             value = getattr(value, part)
         return [str(value)]
 
-    def label(self, value: object) -> str:
-        return self._names(value)[0] if isinstance(value, self.model) else label_of(value)
+    def _is_row(self, value: Any) -> bool:
+        """Whether ``value`` is a row of the model's table. A row of a proxy model may be held
+        in memory as its base class (a ``Skill`` as its ``Trait``), so that class is asked for."""
+        return isinstance(value, self.model._meta.concrete_model)  # noqa: SLF001
 
-    def admits(self, actor: ObjectDB, value: object, bound: dict[str, Any]) -> bool:
+    def label(self, value: object) -> str:
+        return self._names(value)[0] if self._is_row(value) else label_of(value)
+
+    def admits(self, actor: ObjectDB, value: Any, bound: dict[str, Any]) -> bool:
         return (
-            isinstance(value, self.model)
+            self._is_row(value)
             and value.pk is not None
             and self.scope(actor).filter(pk=value.pk).exists()
         )

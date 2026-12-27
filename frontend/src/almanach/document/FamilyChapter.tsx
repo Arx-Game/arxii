@@ -79,7 +79,7 @@ export interface FamilyChapterProps {
   requireRelativeAnchor?: boolean;
   /**
    * Replaces the built-in `.row3` stat fields (#3983 Plan B Task 5) — the
-   * definer plate's own "family you may define"/"household" counts have no
+   * definer plate's own "family slots"/"household" counts have no
    * relationship to this component's "on record"/"open positions"/"hidden
    * truths" trio, which stays hardcoded for every other (staff) caller.
    * Omitted keeps the built-in three fields.
@@ -93,7 +93,7 @@ export interface FamilyChapterProps {
   relationOverrides?: Record<number, string>;
   /** Node id -> `.who .st` text/class, overriding the structural
    * deceased/hidden-truth/tier status this component would otherwise
-   * compute — only the definer's own row needs one ("your character",
+   * compute — only the definer's own row needs one ("player character",
    * `st you`). Omitted keeps the built-in status text. */
   statusOverrides?: Record<number, { text: string; className: string }>;
   /** Rendered at the end of the `<main className="chapter">` this component
@@ -321,7 +321,7 @@ export function FamilyChapter({
     gender: '',
     isDeceased: row.is_deceased,
     believedDeceased: row.believed_deceased,
-    inTheHouseAs: `household · ${row.position}`,
+    inTheHouseAs: `household, ${row.position}`,
     bornInto: '',
     description: '',
   });
@@ -350,7 +350,7 @@ export function FamilyChapter({
     const placed = relationOverrides?.[node.id] ?? relationOverride ?? relationLabel(depth);
     const relation =
       node.id === family.head_id
-        ? [placed, HEAD_OF_HOUSE].filter((word) => word !== '').join(' · ')
+        ? [placed, HEAD_OF_HOUSE].filter((word) => word !== '').join(', ')
         : placed;
     const selected = selectedId === node.id;
     // A consort rendered beside their partner never carries the union's

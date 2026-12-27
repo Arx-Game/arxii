@@ -1,5 +1,7 @@
 from django.db import models
 
+from core_management.content_fixtures import PLACEHOLDER_MARK
+
 
 class ImportAction(models.TextChoices):
     SKIP = "skip", "Skip"
@@ -25,3 +27,10 @@ class BacklogStatusFilter(models.TextChoices):
 #: What the queue shows when the URL carries no `?status=` at all (#3828): a
 #: writing session opens on the work, not on the whole backlog.
 DEFAULT_BACKLOG_STATUS = BacklogStatusFilter.UNWRITTEN
+
+
+class MarkAction(models.TextChoices):
+    """The backlog queue's two buttons for the names of unwritten rows."""
+
+    MARK = "mark", f"Mark as {PLACEHOLDER_MARK}"
+    UNMARK = "unmark", "Take the mark off"

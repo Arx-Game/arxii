@@ -79,7 +79,7 @@ IC writing by players — journals, praises, retorts, and weekly XP awards. Jour
   Write. Writing (screen 5) picks White/Black first, then title/body, About + tags, then the
   after-death choice for Black, with the week's rewarded-post count shown. Staff read black
   entries in the same stream, banded, with no separate tool (`is_staff`, the Codex precedent).
-  Linked from the World menu, the Hall (relabelled "Your journal"), and every character sheet
+  Linked from the World menu, the Hall (labelled "Journal"), and every character sheet
   (the link shows for every viewer; it leads only to what they may read). The user-ratified
   decisions the demo settled are ADR-0307 and issue #3941's Decisions list.
 - **Relationship journals (#3941)** — `JournalEntry.about`, a nullable FK to `CharacterSheet`

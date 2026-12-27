@@ -20,7 +20,8 @@
  * no longer applicable, and surfaces a notice via onAutoRevertNotice if provided.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { LabelParts } from '@/components/LabelParts';
 import { extractErrorMessage } from '@/lib/errors';
 import { cn } from '@/lib/utils';
 import { useApplicablePulls, useThreads } from '@/magic/queries';
@@ -78,9 +79,14 @@ export interface ThreadPullPickerProps {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function anchorDescription(thread: Thread): string {
+function anchorDescription(thread: Thread): ReactNode {
   const kind = thread.target_kind.replace(/_/g, ' ');
-  return `${kind} · ${thread.resonance_name}`;
+  return (
+    <LabelParts>
+      {kind}
+      {thread.resonance_name}
+    </LabelParts>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -202,7 +208,7 @@ function TierStrip({
     <div
       className="flex items-center gap-1.5"
       role="radiogroup"
-      aria-label={`Tier selection for thread ${threadId}`}
+      aria-label={`Tier for ${thread.display_name}`}
     >
       <span className="mr-1 text-xs text-muted-foreground">Tier</span>
       {tiers.map((tier) => {
@@ -218,7 +224,7 @@ function TierStrip({
         if (isTier0) {
           tooltipText = 'Always-on passive (no cost)';
         } else if (isUnaffordable && paidPreview !== null) {
-          tooltipText = `Need ${paidPreview.resonance_cost} ${resonanceName}; have ${currentBalance}`;
+          tooltipText = `Needs ${paidPreview.resonance_cost} ${resonanceName}. You have ${currentBalance}.`;
           if (showsPayerChoice(thread, optionsFor(paidPreview, threadId))) {
             tooltipText = 'No resonance you hold can pay this tier';
           }
@@ -305,9 +311,7 @@ function ApplicableRow({
       {/* Head */}
       <div>
         <p className="text-sm font-semibold text-foreground">{thread.display_name}</p>
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-          {anchorDescription(thread)}
-        </p>
+        <p className="section-label">{anchorDescription(thread)}</p>
         <ThreadMakeup thread={thread} />
       </div>
 
@@ -353,7 +357,10 @@ function ApplicableRow({
       {hasPaidTier && selectedPreview !== null && (
         <div className="flex items-center gap-2">
           <p className="text-xs text-amber-400">
-            {`−${selectedPreview.resonance_cost} resonance · −${selectedPreview.anima_cost} anima`}
+            <LabelParts>
+              {`−${selectedPreview.resonance_cost} resonance`}
+              {`−${selectedPreview.anima_cost} anima`}
+            </LabelParts>
           </p>
           <button
             type="button"
@@ -361,7 +368,7 @@ function ApplicableRow({
             className="text-xs text-primary/80 transition-colors hover:text-primary"
             data-testid={`details-btn-${thread.id}`}
           >
-            ▸ details
+            Details
           </button>
         </div>
       )}
@@ -387,15 +394,13 @@ function InapplicableRow({ thread, applicabilityRow }: InapplicableRowProps) {
       {/* Head */}
       <div>
         <p className="text-sm font-semibold text-foreground">{thread.display_name}</p>
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-          {anchorDescription(thread)}
-        </p>
+        <p className="section-label">{anchorDescription(thread)}</p>
       </div>
 
       {/* Reason chip */}
       {applicabilityRow.inapplicable_reason_label && (
         <span
-          className="inline-block rounded border border-border/50 bg-muted/40 px-2 py-0.5 text-[10px] uppercase tracking-wide text-muted-foreground"
+          className="inline-block rounded border border-border/50 bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
           data-testid={`inapplicable-reason-chip-${thread.id}`}
         >
           {applicabilityRow.inapplicable_reason_label}
@@ -497,7 +502,7 @@ export function ThreadPullPicker({
       } else {
         reverted++;
         const thread = threadById.get(tid);
-        revertedNames.push(thread?.display_name ?? `Thread #${tid}`);
+        revertedNames.push(thread?.display_name ?? 'Unknown thread');
       }
     }
 
@@ -579,14 +584,15 @@ export function ThreadPullPicker({
         <h4 className="text-sm font-semibold text-foreground">
           Thread pulls{' '}
           <span className="text-xs font-normal text-muted-foreground">
-            : {isLoading ? '…' : `${applicableCount} applicable`}
+            {isLoading ? '…' : `${applicableCount} applicable`}
           </span>
         </h4>
         {(pulledCount > 0 || passiveCount > 0) && (
           <p className="text-xs text-muted-foreground">
-            {pulledCount > 0 && `${pulledCount} pulled`}
-            {pulledCount > 0 && passiveCount > 0 && ' · '}
-            {passiveCount > 0 && `${passiveCount} passive`}
+            <LabelParts>
+              {pulledCount > 0 && `${pulledCount} pulled`}
+              {passiveCount > 0 && `${passiveCount} passive`}
+            </LabelParts>
           </p>
         )}
       </div>
@@ -626,9 +632,7 @@ export function ThreadPullPicker({
         <>
           <div className="flex items-center gap-2">
             <div className="flex-1 border-t border-border/50" />
-            <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-              Inapplicable
-            </span>
+            <span className="section-label">Inapplicable</span>
             <div className="flex-1 border-t border-border/50" />
           </div>
           <div className="space-y-2" data-testid="inapplicable-rows">

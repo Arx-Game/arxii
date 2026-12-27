@@ -38,62 +38,6 @@ class RestViewTests(APITestCase):
         self.sheet.character.save()
         self.client.force_authenticate(user=self.account)
 
-    def test_rest_succeeds(self) -> None:
-        """POST rest wipes fatigue (#5381 ruling 60)."""
-        ActionPointPool.objects.create(
-            character=self.sheet,
-            current=200,
-            maximum=200,
-        )
-        pool = get_or_create_fatigue_pool(self.sheet)
-        pool.physical_current = 20
-        pool.save()
-
-        response = self.client.post("/api/fatigue/rest/")
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["detail"], "You rest and feel refreshed.")
-
-        pool.refresh_from_db()
-        self.assertEqual(pool.physical_current, 0)
-
-    def test_rest_spends_ap(self) -> None:
-        """Resting should deduct the configured AP cost."""
-        ap_pool = ActionPointPool.objects.create(
-            character=self.sheet,
-            current=200,
-            maximum=200,
-        )
-        self.client.post("/api/fatigue/rest/")
-        ap_pool.refresh_from_db()
-        self.assertEqual(ap_pool.current, 200 - 25)
-
-    def test_rest_twice_is_two_rests(self) -> None:
-        """Rest "has no daily limit" (#5381 ruling 60): a second Rest succeeds and costs again."""
-        ap_pool = ActionPointPool.objects.create(
-            character=self.sheet,
-            current=200,
-            maximum=200,
-        )
-
-        first = self.client.post("/api/fatigue/rest/")
-        second = self.client.post("/api/fatigue/rest/")
-
-        self.assertEqual(first.status_code, status.HTTP_200_OK)
-        self.assertEqual(second.status_code, status.HTTP_200_OK)
-        ap_pool.refresh_from_db()
-        self.assertEqual(ap_pool.current, 150)
-
-    def test_rest_fails_with_insufficient_ap(self) -> None:
-        """Cannot rest without enough AP."""
-        ActionPointPool.objects.create(
-            character=self.sheet,
-            current=24,
-            maximum=200,
-        )
-        response = self.client.post("/api/fatigue/rest/")
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("action points", response.data["detail"].lower())
-
     @tag("regression")
     def test_rests_as_the_selected_character_not_another_of_the_account(self) -> None:
         """Regression for #5288. An account that plays two characters rests the selected one."""

@@ -60,6 +60,10 @@ _MISSION = Record(RowByNumber(MissionInstance, _own_missions))
 _INVITE = Record(RowByNumber(MissionInvite, _own_invites))
 
 
+# The web beat cards say the same (``BeatCard``).
+_WAITS_FOR_ACT = "This step ends when your character does what it asks."
+
+
 def _option_line(ordinal: int, option: BeatOption) -> str:
     """One numbered option: the check's head and what can kill, as the other telnet lines
     carry a check ("[Climb · Hard (-1)] Climb the face. A Failure can kill."), else the label
@@ -95,7 +99,7 @@ def _require_group_beat(instance: MissionInstance) -> None:
 
     if not is_group_beat(instance):
         msg = (
-            f"Mission #{instance.pk} isn't a group decision — use "
+            f"Mission #{instance.pk} isn't a group decision. Use "
             f"'mission resolve {instance.pk} option=<n>'."
         )
         raise CommandError(msg)
@@ -106,7 +110,11 @@ def _beat_lines(instance: MissionInstance, beat: Any) -> list[str]:
     if beat.flavor_text:
         lines.append(beat.flavor_text)
     if not beat.options:
-        lines.append("(No options here; follow where the compass points.)")
+        lines.append(
+            f"({_WAITS_FOR_ACT})"
+            if beat.waits_for_act
+            else "(There are no options here. Follow where the compass points.)"
+        )
     for i, opt in enumerate(beat.options, 1):
         lines.append(_option_line(i, opt))
         lines.extend(_feeds_lines(opt))
@@ -149,7 +157,9 @@ def _group_result_lines(instance: MissionInstance, result: Any) -> list[str]:
     lines = [f"|wGroup decision — {view.node_key}|n (phase: {view.phase})"]
     if view.flavor_text:
         lines.append(view.flavor_text)
-    if view.asks_reader:
+    if view.asks_reader and not view.options and view.waits_for_act:
+        lines.append(f"({_WAITS_FOR_ACT})")
+    elif view.asks_reader:
         for i, opt in enumerate(view.options, 1):
             lines.append(_option_line(i, opt))
             lines.extend(_feeds_lines(opt))
@@ -217,17 +227,18 @@ def _journal_entry_lines(entry: JournalEntry) -> list[str]:
 def _pending_invite_lines(actor: ObjectDB) -> list[str]:  # noqa: OBJECTDB_PARAM - the acting character
     """The pending invites addressed to any face the character owns (#887): a private
     self-view, so an invite sent to the primary still shows while the player is an alt."""
-    pending = (
-        MissionInvite.objects.filter(
-            target_persona__character_sheet=actor.sheet_data,
-            response=MissionInvite.Response.PENDING,
-        )
-        .select_related("instance__template")
-        .values_list("pk", "instance__template__name", "target_persona__name")
-    )
+    from world.scenes.block_services import closed_waiting_ids  # noqa: PLC0415
+
+    pending = MissionInvite.objects.filter(
+        target_persona__character_sheet=actor.sheet_data,
+        response=MissionInvite.Response.PENDING,
+    ).select_related("instance__template", "target_persona", "invited_by")
+    hidden = closed_waiting_ids((row.pk, row.invited_by, row.target_persona) for row in pending)
     return [
-        f"  [invite #{pk}] {name} ({face}) — 'mission accept {pk}' / 'mission decline {pk}'"
-        for pk, name, face in pending
+        f"  [invite #{row.pk}] {row.instance.template.name} ({row.target_persona.name}) "
+        f"— 'mission accept {row.pk}' / 'mission decline {row.pk}'"
+        for row in pending
+        if row.pk not in hidden
     ]
 
 
@@ -684,5 +695,5 @@ class MissionOpportunitiesAction(MissionCommandAction):
                 lines.append(f"|w{heading}:|n")
                 lines.extend(f"  {row.name} - {row.pointer}" for row in rows)
         if not (result.here or result.nearby or result.your_organizations):
-            lines.append("  Nothing pulls at you right now.")
+            lines.append("  There is nothing for you to follow up right now.")
         return lines

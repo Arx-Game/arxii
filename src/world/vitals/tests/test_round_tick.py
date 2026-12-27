@@ -34,12 +34,14 @@ class RoundTickDamageThreadReductionTests(TestCase):
         result = RoundTickResult(damage_dealt=[(None, 10)])
         _apply_round_tick_damage(target, result)
         target.sheet_data.vitals.refresh_from_db()
-        dr = apply_damage_reduction_from_threads(target, 10)
-        self.assertEqual(target.sheet_data.vitals.health, before - dr)
-        self.assertLess(dr, 10)
+        # Three level 10 threads score 3, and the tuning row takes 20 x 3 / (3 + 8), 5 of the 10.
+        # Any amount below 12.5 reads as damage level 1, and level 1 against a toughness of 0.5
+        # loses 32.5 percent: 5 x 0.675 is 3.4.
+        self.assertEqual(apply_damage_reduction_from_threads(target, 10), 5)
+        self.assertEqual(target.sheet_data.vitals.health, before - 3)
 
     def test_dot_tick_unchanged_without_threads(self) -> None:
-        """A character without threads takes the full authored DoT damage (baseline 0)."""
+        """With no threads only toughness lowers the authored DoT damage."""
         seed_thread_survivability_tuning()
         sheet = CharacterSheetFactory()
         CharacterVitalsFactory(character_sheet=sheet, health=100, max_health=100)
@@ -48,7 +50,8 @@ class RoundTickDamageThreadReductionTests(TestCase):
         result = RoundTickResult(damage_dealt=[(None, 10)])
         _apply_round_tick_damage(target, result)
         target.sheet_data.vitals.refresh_from_db()
-        self.assertEqual(target.sheet_data.vitals.health, before - 10)
+        # 10 reads as damage level 1, and a toughness of 0.5 takes 32.5 percent off: 6.75.
+        self.assertEqual(target.sheet_data.vitals.health, before - 7)
 
     def test_zero_amount_skipped(self) -> None:
         """A zero-amount entry in damage_dealt is skipped without touching health."""

@@ -754,7 +754,7 @@ export function Lattice({
           <legend className="sr-only">Floors of this build</legend>
           <button
             type="button"
-            className="px-1 font-body text-xs italic text-muted-foreground hover:text-primary"
+            className="px-1 font-serif text-xs italic text-muted-foreground hover:text-primary"
             title="a build grows floors as you dig them"
             onClick={() => growFloorRail('up')}
             data-testid="lattice-floor-grow-up"
@@ -778,7 +778,7 @@ export function Lattice({
           ))}
           <button
             type="button"
-            className="px-1 font-body text-xs italic text-muted-foreground hover:text-primary"
+            className="px-1 font-serif text-xs italic text-muted-foreground hover:text-primary"
             title="a build grows floors as you dig them"
             onClick={() => growFloorRail('down')}
             data-testid="lattice-floor-grow-down"
@@ -854,7 +854,7 @@ export function Lattice({
                     >
                       <span
                         className={cn(
-                          'theme-heading text-sm [font-variant:small-caps]',
+                          'theme-heading text-sm',
                           tile.unpublished && 'text-muted-foreground'
                         )}
                       >
@@ -970,7 +970,7 @@ export function Lattice({
           >
             −
           </Button>
-          <span className="w-10 text-center font-body text-xs tabular-nums text-muted-foreground">
+          <span className="w-10 text-center font-serif text-xs tabular-nums text-muted-foreground">
             {Math.round(view.zoom * 100)}%
           </span>
           <Button
@@ -995,20 +995,20 @@ export function Lattice({
         </span>
         {mode === 'rooms' && (
           <span
-            className="font-body text-xs italic text-muted-foreground"
+            className="font-serif text-xs italic text-muted-foreground"
             data-testid="lattice-connect-note"
           >
             {renderConnecting()}
           </span>
         )}
       </div>
-      <p className="mt-1 font-body text-xs italic text-muted-foreground">
+      <p className="mt-1 font-serif text-xs italic text-muted-foreground">
         ❧ rough positions, not measurements — drag a room to arrange, drag the ground to pan, wheel
         to zoom, click empty ground to plan, right-click to carve.
       </p>
       {childLevelLabel && (
         <p
-          className="mt-1 font-body text-xs italic text-muted-foreground"
+          className="mt-1 font-serif text-xs italic text-muted-foreground"
           data-testid="lattice-ladder-hint"
         >
           a planned square here becomes a {childLevelLabel.toLowerCase()}, a lower level, or a room

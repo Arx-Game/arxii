@@ -34,6 +34,14 @@ settings through telnet, and the #5412 live seed made the row with the service. 
 no seed sent the page's own first body. The frontend unit test mocked `createPreference`.
 The serializer validated cleanly, so nothing between the browser and the KeyError objected.
 
+**The other way it happens: a serializer field nobody declared (#5795).**
+`EventCreateSerializer` inherited a mixin that wrote
+`scheduled_ic_time = serializers.DateTimeField(required=False)`. The mixin was not a
+`Serializer`, so DRF never collected the field, the ModelSerializer built it from the model
+as required, and every event the web form sent answered 400. The tests all sent the date.
+For each field declared on a class that is not a `Serializer` subclass, say that DRF
+ignores it, and check `Serializer().fields[name].required` against the page's body.
+
 **What to check in the diff.**
 
 1. **List every `validated_data["key"]` the view reads.** For each key, open the serializer.

@@ -35,11 +35,12 @@ kind}))`), whose dict becomes the frame's kwargs; a sibling keyword would leave 
   and connects again. **The close code must be 1000 or 3000-4999**: a browser
   throws `InvalidAccessError` for anything else, and a socket that was already
   removed from `sockets` then stays open for good (the server's auto-ping keeps
-  it alive). That is what 1001 did, one leaked session per resume. The caller is
-  `game/hooks/useWakeResume.ts`, which resumes only on evidence of a freeze: the
+  it alive). That is what 1001 did, one leaked session per resume. It has two callers,
+  and each needs evidence. `game/hooks/useWakeResume.ts` needs evidence of a freeze: the
   Page Lifecycle `resume` event, or a heartbeat timer that went silent for
   `FROZEN_GAP_MS`. Time spent in another window is not evidence and must never
-  trigger it. The test mock rejects illegal close codes the way a browser does.
+  trigger it. `executeAction` needs an action with a request id that got no
+  `ACTION_RESULT` within `ANSWER_WAIT_MS` on the socket it was sent on. The test mock rejects illegal close codes the way a browser does.
 - **A session the server ends on purpose leaves the world.** Every close the server
   makes is reconnected (#4007: a close code never says who meant it), with one
   exception: the server gives a typed `quit` the reason `quit` or `quit/all`, and a

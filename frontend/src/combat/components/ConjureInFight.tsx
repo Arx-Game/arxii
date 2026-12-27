@@ -88,7 +88,9 @@ export function ConjureInFight({
           )}
         </div>
       ))}
-      <p className="text-xs text-muted-foreground">Once a round. Not your action for the round.</p>
+      <p className="text-xs text-muted-foreground">
+        Once a round. Does not use the round&apos;s action.
+      </p>
     </section>
   );
 }

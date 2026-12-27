@@ -365,6 +365,12 @@ a branch heads past it, take these in order:
    approval of the spec covers them all, and each body says what steps 1 and 2
    took out.
 
+**Being under the limit is not proof of being small.** Before a PR with code opens,
+and before a push that makes an open one bigger, run `lean-diff-reviewer` with the
+requester's own words and act on its verdict. In a cloud session, where the agents
+in `tools/agents/` are not installed, start a fresh general-purpose agent and tell
+it to read `tools/agents/lean-diff-reviewer.md` and follow it.
+
 Below the limit an approved spec ships as one PR that closes its issue. Its
 numbered scope items are the build order, and a gate inside the work, such as a
 demo the maintainer approves, is a pause in that PR.

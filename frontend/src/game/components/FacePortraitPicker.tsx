@@ -4,6 +4,7 @@
  * (one file here) and a grid of the player's pictures. A pick is stored as its own copy, so
  * it adds the picture's size to the storage total, and the tile says so.
  */
+import { LabelParts } from '@/components/LabelParts';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
@@ -63,12 +64,12 @@ export function FacePortraitPicker({
         </DialogHeader>
         <div className="gallery">
           <div className="gallery-head justify-between">
-            <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-              Your pictures
-            </span>
+            <span className="section-label">Pictures</span>
             <span className="gallery-count">
-              {pictures.length === 1 ? '1 picture' : `${pictures.length} pictures`}
-              {usage && ` · ${formatBytes(usage.used_bytes)} of ${formatBytes(usage.quota_bytes)}`}
+              <LabelParts>
+                {pictures.length === 1 ? '1 picture' : `${pictures.length} pictures`}
+                {usage && `${formatBytes(usage.used_bytes)} of ${formatBytes(usage.quota_bytes)}`}
+              </LabelParts>
             </span>
           </div>
           <DropZone

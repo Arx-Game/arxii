@@ -426,7 +426,7 @@ class ImbuingWithAResonance(JourneyCase):
         self.telnet(self.ysmay, "ritual Rite of Imbuing")
         told = strip_ansi(self.telnet(self.ysmay, "thread imbue thread=Flame amount=3"))
 
-        self.assertIn("More than one match for 'Flame' (please narrow target):", told)
+        self.assertIn("More than one match for 'Flame' (name the target more exactly):", told)
         self.assertEqual(self.balance(self.ember), 10)
         self.assertEqual(self.balance(self.veil), 10)
 
@@ -464,7 +464,7 @@ class ImbuingWithAResonance(JourneyCase):
         self.telnet(self.ysmay, "ritual Rite of Imbuing")
         told = strip_ansi(self.telnet(self.ysmay, "thread imbue thread=Flame amount=3"))
 
-        self.assertIn("More than one match for 'Flame' (please narrow target):", told)
+        self.assertIn("More than one match for 'Flame' (name the target more exactly):", told)
         self.assertEqual(self.balance(self.veil), 10)
 
     def test_threads_lists_the_mix_in_words(self) -> None:

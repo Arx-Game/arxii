@@ -53,14 +53,14 @@ def condition_intensity_by_target(
     with nothing feeding is absent from the result. Names are sorted for a stable line.
     """
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
-    from world.conditions.services import _not_suppressed_q  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
 
     ids = set(character_ids)
     if not ids:
         return {}
     instances = (
         ConditionInstance.objects.filter(
-            _not_suppressed_q(),
+            in_force_q(),
             target_id__in=ids,
             resolved_at__isnull=True,
             current_stage__intensity_per_round__gt=0,

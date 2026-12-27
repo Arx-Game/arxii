@@ -18,6 +18,7 @@
  * explains nothing (Decision 8).
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { HelpWord } from '@/help/HelpWord';
 import { useCallback, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -25,7 +26,7 @@ import { useStageFormSave } from '../useStageFormSave';
 import type { ReactNode } from 'react';
 import { useDraftDistinctions } from '@/hooks/useDistinctions';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
-import { ChapterLeaf, Entry, EntryList, RecordRail, type RecordRow, stageEyebrow } from '../folio';
+import { ChapterLeaf, Entry, EntryList, RecordRail, type RecordRow } from '../folio';
 import {
   useCGExplanations,
   useCGCombatStyles,
@@ -145,15 +146,16 @@ function schoolingPickName(
  * free and the CG points never move because of it.
  *
  * The cards are the server's list of what the Glimpse gave the draft (`glimpse_cards`
- * on the chapter's offers). While that list is being fetched again after a click, the
- * card printed on the answer itself (the catalogue's) stands in, so the row does not
- * read "no card" for the length of a request.
+ * on the chapter's offers). For an answer picked since that list was read, the card
+ * printed on the answer itself (the catalogue's) stands in, so the row does not read
+ * "no card" for the length of a request. An answer in `read`, the answers the list was
+ * read for, never gets it: the list has said that it gives none.
  */
 function glimpseRailRows(
   memory: GlimpseMemory,
   answers: GlimpseTagOption[],
   cards: GlimpseCard[] | undefined,
-  isRefreshing: boolean,
+  read: Set<number>,
   copy: CGExplanations | undefined
 ): RecordRow[] {
   const asked = (step: GlimpseAxisStep) =>
@@ -172,7 +174,7 @@ function glimpseRailRows(
       continue;
     }
     const given = cards?.find((card) => card.axis === step.axis)?.name;
-    const card = given ?? (isRefreshing || !cards ? answer.offers[0]?.name : undefined);
+    const card = given ?? (read.has(answer.id) ? undefined : answer.offers[0]?.name);
     rows.push(
       card
         ? { label, value: card }
@@ -305,24 +307,29 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   // picked (the tradition step's own SchoolingStances, #3675): the same "How
   // you came to it" line the tradition step itself asks.
   const schoolingName = schoolingPickName(draft.selected_tradition, draftDistinctions);
-  const traditionValue = draft.selected_tradition
-    ? [draft.selected_tradition.name, schoolingName].filter(Boolean).join(' · ')
-    : undefined;
+  const traditionValue = draft.selected_tradition ? (
+    <LabelParts>
+      {draft.selected_tradition.name}
+      {schoolingName}
+    </LabelParts>
+  ) : undefined;
 
   // The Glimpse's rows (#5292): the card each part's answer gave, from the chapter's
   // own list of what the Glimpse gave this draft. The answers are read from the draft,
   // so a click shows at once.
-  const { data: glimpseOffersData, isFetching: glimpseCardsRefreshing } = useDraftOffers(
+  const { data: glimpseOffersData, dataUpdatedAt: cardsReadAt } = useDraftOffers(
     draft.id,
     'glimpse'
   );
   const { data: glimpseTags } = useGlimpseTags(draft.selected_path?.id);
   const glimpseAnswerIds = new Set(draft.draft_data.glimpse_tag_ids ?? []);
+  const [cardsRead, setCardsRead] = useState({ at: 0, answers: new Set<number>() });
+  if (cardsReadAt !== cardsRead.at) setCardsRead({ at: cardsReadAt, answers: glimpseAnswerIds });
   const glimpseRows = glimpseRailRows(
     draftGlimpseMemory(draft),
     (glimpseTags ?? []).filter((tag) => glimpseAnswerIds.has(tag.id)),
     glimpseOffersData?.glimpse_cards,
-    glimpseCardsRefreshing,
+    cardsRead.answers,
     copy
   );
 
@@ -378,7 +385,6 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
         ...glimpseRows,
         record.points,
       ]}
-      ledger={stageEyebrow(draft.current_stage)}
     />
   );
 
@@ -440,11 +446,11 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
         <FunnelStep
           n={4}
           total={stepCount}
-          name="Your Resonance"
+          name="Resonance"
           value={resonanceName}
           done={completion.resonance}
           gated={!completion.techniques}
-          gateReason="Choose your techniques first"
+          gateReason="Choose techniques first"
           open={completion.techniques && (!completion.resonance || resonancePicked)}
         >
           <StrengthStep

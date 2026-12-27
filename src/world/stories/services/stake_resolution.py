@@ -28,6 +28,7 @@ from world.stories.constants import (
     StakeResolutionColumn,
     StakeRewardSink,
     StakeSubjectKind,
+    StoryOwner,
 )
 from world.stories.models import StakeOutcome, StakeResolution, StakeRewardLine
 from world.stories.types import StakePayloadProblem
@@ -333,10 +334,16 @@ def resolve_stakes_for_withdrawal(
     if activation is None:
         return []
     owner = progress.story.owner
+    branches = [
+        (stake, _branch_for_column(stake, StakeResolutionColumn.WITHDRAWAL))
+        for stake in _open_stakes_for(beat)
+    ]
+    # A fled or abandoned fight must end too: legend nobody can get is left out (#5849).
+    skip_effect_types = _unpayable_legend_skip(beat, branches, owner, participants)
     outcomes = [
         _fire_branch_and_record(
             stake=stake,
-            resolution=_branch_for_column(stake, StakeResolutionColumn.WITHDRAWAL),
+            resolution=resolution,
             column=StakeResolutionColumn.WITHDRAWAL,
             method=StakeOutcomeMethod.MACHINE,
             activation=activation,
@@ -344,11 +351,34 @@ def resolve_stakes_for_withdrawal(
             owner=owner,
             participants=participants,
             outcome_tier=None,
+            skip_effect_types=skip_effect_types,
         )
-        for stake in _open_stakes_for(beat)
+        for stake, resolution in branches
     ]
     resolve_open_activation(beat)
     return outcomes
+
+
+def _unpayable_legend_skip(
+    beat: Beat,
+    branches: list[tuple[Stake, StakeResolution | None]],
+    owner: str,
+    participants: list[Persona],
+) -> frozenset[str]:
+    """LEGEND_AWARD, logged, when a branch awards legend that nobody can be given."""
+    from world.checks.constants import EffectType  # noqa: PLC0415
+    from world.stories.services.beats import _pool_has_legend_award  # noqa: PLC0415
+
+    if owner != StoryOwner.GLOBAL and participants:
+        return frozenset()
+    if any(
+        resolution is not None
+        and resolution.consequence_pool_id is not None
+        and _pool_has_legend_award(resolution.consequence_pool)
+        for _stake, resolution in branches
+    ):
+        logger.warning("Beat %s: walking away pays no legend, nobody can be given it.", beat.pk)
+    return frozenset({EffectType.LEGEND_AWARD})
 
 
 def _select_stake_resolution(

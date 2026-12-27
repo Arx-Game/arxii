@@ -123,8 +123,8 @@ function LogProgressDialog({
           // (`create_goal_journal`), and records one past it with no XP.
           toast.success(
             entry.xp_awarded > 0
-              ? `Logged — earned ${entry.xp_awarded} XP.`
-              : 'Logged — no XP awarded (weekly cap reached).'
+              ? `Logged. Earned ${entry.xp_awarded} XP.`
+              : 'Logged. No XP (weekly cap reached).'
           );
           handleOpenChange(false);
         },

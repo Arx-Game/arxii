@@ -54,6 +54,11 @@ class PublicFeedItem:
     occurred_at: datetime
     category: str | None = None
 
+    @property
+    def label(self) -> str:
+        """What a reader is shown the row is: its category, else its kind's words (#5796)."""
+        return self.category or FeedItemKind(self.kind).label
+
 
 # Which way a stature shift reads in the public feed.
 _STATURE_RISES = "rises"
@@ -183,9 +188,7 @@ def _menace_items(*, limit: int) -> list[PublicFeedItem]:
     items.extend(
         PublicFeedItem(
             kind=FeedItemKind.MENACE,
-            headline=(
-                f"PLACEHOLDER Ill omens in {sign.domain.name}: signs of {sign.crisis_type.name}."
-            ),
+            headline=(f"Signs of {sign.crisis_type.name} in {sign.domain.name}."),
             subject=sign.domain.name,
             occurred_at=sign.created_at,
             category=None,
@@ -270,7 +273,7 @@ def _verdict_items(society_ids: set[int], *, limit: int) -> list[PublicFeedItem]
         PublicFeedItem(
             kind=FeedItemKind.VERDICT,
             headline=(
-                f"PLACEHOLDER: {case.persona.name} sentenced "
+                f"{case.persona.name} sentenced "
                 # JusticeCase.sentence_kind carries no `choices=` (unlike
                 # SentenceLadderRung's), so get_FOO_display() doesn't exist —
                 # the TextChoices member's own .label is the display string.

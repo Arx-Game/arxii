@@ -20,8 +20,7 @@ from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.outcome_models import ConsequenceOutcome
-from world.checks.test_helpers import set_size_worths
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result, set_size_worths
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision, DifficultyChoice
 from world.scenes.action_services import create_action_request, respond_to_action_request
@@ -56,15 +55,11 @@ class _RollRecorder:
 
     def __call__(self, _character, check_type, target_difficulty=0, extra_modifiers=0, **_kw):
         self.rolls.append((check_type.name, target_difficulty, extra_modifiers))
-        return CheckResult(
+        outcome = self.outcomes.pop(0)
+        return make_check_result(
+            outcome.success_level,
+            outcome=outcome,
             check_type=check_type,
-            outcome=self.outcomes.pop(0),
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
             total_points=extra_modifiers,
         )
 

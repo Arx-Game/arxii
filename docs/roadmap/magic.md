@@ -469,7 +469,7 @@ conjuring is priced as one step for one shared anima cost with no resonance char
 2. **Her cast conjures it.** Where the substance is missing, the cast conjures it (now only
    to Trace): its anima rides the cast's own cost before control, so social-scene casts usually
    stay free. The room changes for everyone while she stays. Never refused for anima.
-3. **No technique.** "Your gift" on the scene panel, Conjure beside Dig deep in a fight
+3. **No technique.** "Gift" on the scene panel, Conjure beside Dig deep in a fight
    (once a round, not her action), telnet `conjure`.
 4. **Other surroundings.** A DESIGN restriction may need a reading its gift does not make;
    unmet, a heavy named roll penalty, never a refusal.
@@ -522,7 +522,7 @@ Design record #5121. Built in one PR, in this order:
    success names the strongest substance, a good success all of them, until she leaves. A
    substance she has not perceived reads "Something here works against your ice" or "Something
    here strengthens your ice". Her own gift's substance is always perceived. The room panel
-   lists "You sense" and `look` ends with the sentence.
+   lists "Sensed" and `look` ends with the sentence.
 4. **Conjuring.** One step, one shared anima cost, one generated room line.
 5. **Harvesting.** Anyone with the new harvest skill rolls a check; a matching GIFT thread
    adds `harvest_thread_bonus x thread_level_multiplier`; every attempt, good roll or bad, costs
@@ -600,8 +600,8 @@ never overwrite a staff-adjusted row.
   strong, only slower. Resonance earning and spending are untouched (see ADR-0137 for
   the rejected resonance-halving alternative).
 - Rationale + rejected alternatives: ADR-0137. Full model/service detail:
-  `docs/systems/magic.md`, `docs/systems/societies.md`, `docs/systems/INDEX.md`
-  ("NPC Services", "Currency", "Societies" entries).
+  `docs/systems/magic.md`, `docs/systems/societies.md`, `docs/systems/currency.md`,
+  `docs/systems/npc-services.md` and `docs/systems/societies.md`.
 
 ## CG starter catalog rides the content pipeline, not a seed function (#2474 — BUILT, 2026-07-18)
 
@@ -638,7 +638,7 @@ lore-repo content, not synthetic in-repo seed data — closing the gap left when
 - Rationale + rejected alternative (a synthetic sample-content fallback baked
   into arxii seeds): ADR-0142. Full detail: `docs/systems/magic.md`'s "CG
   Starter Gift/Technique Catalog" + "Content-vs-config boundary" sections,
-  `docs/systems/INDEX.md`'s "Content-repo load" entry.
+  `docs/systems/content-authoring.md`.
 
 ---
 
@@ -988,7 +988,7 @@ Audere into the moment a character's magic reaches powers otherwise out of reach
   ultimates - `UltimateRevealDialog`/`UltimateRevealGate`, the telnet `ultimate`
   reveal handler (snapshot-guarded against a stale listing), and `SpellbookTab`.
 - Full record: `docs/systems/magic.md`'s "Ultimates" section;
-  `docs/systems/INDEX.md`'s Magic and Vitals sections;
+  `docs/systems/vitals.md`;
   `docs/architecture/runtime-modifiers-audere.md`'s "Ultimate Reveal During Audere"
   and "Certain Death Deferral" sections; ADR-4098.
 
@@ -1188,7 +1188,7 @@ skill, and a character who starts behind catches up in play, fastest through an 
   list and `TraditionSerializer.get_schooling` cut to those ranks; a pick the state no longer opens
   is dropped by reconcile. A stance offer saved without its stance is never offered.
 - CG refuses points in a Magic skill and in a specialization of one; the skills step shows Magic
-  skills as a read-only "From your Tradition training" group (or a muted untrained line), drops Path
+  skills as a read-only "From Tradition training" group (or a muted untrained line), drops Path
   suggestions naming one, and ignores Magic ids on an older draft.
 - Tradition slate page: a "Magic skill floor" input per stance (refused above the creation skill cap)
   with a read-only line naming the Magic skills it trains. Three Required content TUNING rows:
@@ -1603,7 +1603,7 @@ Built as one PR (spec in the issue body; #5129's settling rite folded in):
   waiting reflection out with one offering and one roll; the chance to atone no longer lapses with
   the scene; the click-to-accept, atone and decline paths are gone.
 - **Surfaces.** Admin (situations on the Resonance and Affinity pages, one Kindling config page),
-  the "Your resonances" panel, the Reflecting on row, the sheet's reflections card and the rite
+  the "Resonances" panel, the Reflecting on row, the sheet's reflections card and the rite
   dialog, telnet `resonance kindled`, `reflect`, `pose/reflect`, `journal/reflect`, `aura settle`.
 - **Not built (by design).** No GM is needed for kindling; a Rally or GM kindling never earns by
   itself; nothing is earned for an outcome alone. Staff must author the situations: until they do,
@@ -1818,7 +1818,7 @@ Built as one PR (the numbered parts were the build order):
   only confirms.
 - **Trickles wait.** The residence and worn-piece ticks write `TrickleAccrual` rows. An anima ritual,
   successful or not, harvests them as one `TRICKLE_HARVEST` grant per resonance with one bonus check per
-  affinity, and the ritual line and the "Your resonances" panel (and telnet `resonance kindled`) say what waits.
+  affinity, and the ritual line and the "Resonances" panel (and telnet `resonance kindled`) say what waits.
   A harvest earns no pledge favor.
 - **Spending has a worth.** A pull rolls one worth check per paying affinity and scales every effect it
   bought; a kindled cast rolls one for its resonance. The result sets `ResonanceCheckAward.spend_worth_percent`,

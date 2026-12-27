@@ -71,6 +71,7 @@ from world.character_creation.offers import (
     glimpse_cards,
     glimpse_effect_lines,
     load_default_life,
+    offers_by_choice,
     offers_for,
     reconcile_offer_picks,
     terms_for,
@@ -212,25 +213,6 @@ def _claimable_kind_ids_by_template(templates: list[OriginTemplate]) -> dict[int
     return grouping
 
 
-def _offers_by_choice(templates: list[OriginTemplate]) -> dict[int, list[DistinctionOffer]]:
-    """One flat query for every Lineage ``DistinctionOffer`` across ``templates`` (#3675).
-
-    Grouped by ``OriginTemplateSlotChoice`` id in Python, mirroring
-    ``_claimable_kind_ids_by_template``. Bounded to exactly one query regardless of
-    how many templates are being listed - see ``CGOriginTemplateViewSet.list()``.
-    """
-    grouping: dict[int, list[DistinctionOffer]] = defaultdict(list)
-    if not templates:
-        return grouping
-    rows = DistinctionOffer.objects.filter(
-        origin_choice__slot__template__in=[t.pk for t in templates],
-        is_active=True,
-    ).select_related("distinction")
-    for offer in rows:
-        grouping[offer.origin_choice_id].append(offer)
-    return grouping
-
-
 class StartingAreaViewSet(viewsets.ReadOnlyModelViewSet):
     """ViewSet for listing starting areas."""
 
@@ -271,14 +253,16 @@ class BeginningsViewSet(CodexLinksMixin, viewsets.ReadOnlyModelViewSet):
     filterset_fields = ["starting_area"]
 
     def get_serializer_context(self) -> dict[str, Any]:
-        """Add the ids of the Beginnings that have an active route (#5197).
+        """Add the ids of the Beginnings a character can be finished in (#5197).
 
-        A Beginning with none cannot pass the Lineage stage yet; the serializer marks it
-        ``not_yet_implemented``. One query for the whole list.
+        One has an active route, for the Lineage stage, and allows a species. The serializer
+        marks the others ``not_yet_implemented``. One query for the whole list.
         """
         context = super().get_serializer_context()
-        context["routed_beginning_ids"] = frozenset(
-            OriginTemplate.objects.filter(is_active=True).values_list("beginning_id", flat=True)
+        context["finishable_beginning_ids"] = frozenset(
+            OriginTemplate.objects.filter(
+                is_active=True, beginning__allowed_species__isnull=False
+            ).values_list("beginning_id", flat=True)
         )
         return context
 
@@ -970,7 +954,7 @@ class CGOriginTemplateViewSet(viewsets.ReadOnlyModelViewSet):
             {
                 **self.get_serializer_context(),
                 "claimable_kind_ids_by_template": _claimable_kind_ids_by_template(templates),
-                "offers_by_choice": _offers_by_choice(templates),
+                "offers_by_choice": offers_by_choice(templates),
             }
         )
         serializer = self.get_serializer_class()(templates, many=True, context=context)
@@ -1355,7 +1339,7 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
         story_title = (request.data.get("story_title") or "").strip()
         if table_id is None or not story_title:
             return Response(
-                {"detail": "target_table and story_title are required."},
+                {"detail": "Pick a table and give the story a title."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         table = GMTable.objects.filter(pk=table_id).first()

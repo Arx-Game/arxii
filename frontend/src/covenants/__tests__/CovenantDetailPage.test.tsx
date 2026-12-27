@@ -109,6 +109,7 @@ vi.mock('@/gm-adjudication/useActiveCharacterId', () => ({
 
 import { useCovenantDetail, useCovenantMembers, useCovenantRanks } from '@/covenants/queries';
 import { useRituals } from '@/rituals/queries';
+import { makeRitual } from '@/test/utils/ritualFixtures';
 
 // ---------------------------------------------------------------------------
 // Wrapper
@@ -213,13 +214,12 @@ function mockRanks(ranks: Array<{ id: number; name: string; tier: number }>) {
   } as never);
 }
 
-const INDUCTION_RITUAL = {
+const INDUCTION_RITUAL = makeRitual({
   id: 99,
   name: 'Covenant Induction',
   participation_rule: 'INDUCTION',
-  input_schema: null,
-  narrative_prose: null,
-};
+  narrative_prose: null as unknown as string,
+});
 
 function mockRitualsWithInduction() {
   vi.mocked(useRituals).mockReturnValue({
@@ -245,7 +245,7 @@ describe('CovenantDetailPage (CovenantDetailInner)', () => {
 
     expect(screen.getByText('The Iron Banner')).toBeInTheDocument();
     expect(screen.getByTestId('member-roster')).toBeInTheDocument();
-    expect(screen.getByText('Character #42')).toBeInTheDocument();
+    expect(screen.getByText('Unknown character')).toBeInTheDocument();
   });
 
   it('mounts BattleStateBanner, RitesPanel, RolePowersPanel, and RankManagementPanel', () => {

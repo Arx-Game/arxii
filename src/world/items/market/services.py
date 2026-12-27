@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from world.items.market.models import (
@@ -22,9 +23,10 @@ from world.items.market.models import (
     WareListing,
 )
 from world.items.services.holding import can_hand_over, hand_item_over, leave_contents
-from world.items.services.materialize import create_item_for_character
+from world.items.services.materialize import create_item_for_character, require_name_fits
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -33,9 +35,6 @@ if TYPE_CHECKING:
     from world.items.models import ItemInstance, ItemTemplate, MaterialCategory
     from world.scenes.models import Persona
 
-
-#: The longest name an item can have: its game object's key (``ObjectDB.db_key``) holds no more.
-ITEM_NAME_MAX_LENGTH = 255
 
 _ALREADY_SOLD_MSG = "That piece has already sold."
 _CRAFTER_SPENT_MSG = (
@@ -241,18 +240,24 @@ def _check_seller_can_hand_over(listing: WareListing, buyer: Persona) -> None:
         listing.item_instance, listing.seller_persona.character_sheet, buyer.character_sheet
     ):
         msg = f"seller of ware listing {listing.pk} no longer has the piece"
-        raise MarketServiceError(msg, user_message="They are no longer holding that piece.")
+        raise MarketServiceError(msg, user_message="The seller no longer has that piece.")
 
 
 @transaction.atomic
 def purchase_ware(*, listing: WareListing, buyer: Persona) -> FinishingPass:
     """Buy an unfinished ware: transfer item + coin, mint the finishing pass.
 
-    Only the piece is sold: what the seller keeps in it stays with the seller.
+    Only the piece is sold: what is kept in it stays with the seller, except what already
+    belongs to the buyer, which goes along.
     Every refusal comes before the first payment, the buyer's means for the whole price
     included, because a rollback does not restore a purse in memory (ADR-0008, #5757).
     """
-    from world.currency.services import require_funds, transfer  # noqa: PLC0415
+    from world.currency.services import (  # noqa: PLC0415
+        get_or_create_treasury,
+        lock_holders,
+        require_funds,
+        transfer,
+    )
     from world.items.models import ItemInstance  # noqa: PLC0415
 
     # Two buyers at once: the second waits here and then reads the sale.
@@ -266,19 +271,20 @@ def purchase_ware(*, listing: WareListing, buyer: Persona) -> FinishingPass:
     # A trade of the same piece at once: it locks this row too, so one of the two waits.
     instance = ItemInstance.objects.select_for_update().get(pk=listing.item_instance_id)
     _check_seller_can_hand_over(listing, buyer)
+    cut = _host_cut(listing.stall, listing.price)
+    treasury = get_or_create_treasury(listing.stall.host_org) if cut else None
+    lock_holders(_purse(buyer), _purse(listing.seller_persona), *([treasury] if treasury else []))
     require_funds(_purse(buyer), listing.price)
     hand_item_over(instance, buyer.character_sheet, event=None)
-    leave_contents(instance, listing.seller_persona.character_sheet.character)
+    leave_contents(
+        instance,
+        listing.seller_persona.character_sheet.character,
+        stays=lambda inner: inner.holder_character_sheet_id != buyer.character_sheet_id,
+    )
 
-    cut = _host_cut(listing.stall, listing.price)
     if listing.price > cut:
         _pay(buyer, listing.seller_persona, listing.price - cut, "market ware sale")
-    if cut:
-        from world.currency.models import OrganizationTreasury  # noqa: PLC0415
-
-        treasury, _ = OrganizationTreasury.objects.get_or_create(
-            organization=listing.stall.host_org
-        )
+    if treasury is not None:
         transfer(
             amount=cut,
             reason=f"stall cut: {listing.stall.name}",
@@ -311,7 +317,9 @@ def finish_ware(
 
     The prose is the player's own (design tenet — never generated). Open
     style/facet slots are exercised separately through the normal crafting
-    actions; this pass covers identity.
+    actions; this pass covers identity. The piece may have a new owner by now, so words
+    that somebody else wrote on it stay, and a piece somebody else is the designer of is
+    refused whole, their words and their credit together (``DesignAlreadyWritten``).
     """
     if finishing_pass.buyer_persona_id != actor.pk:
         msg = "not the pass holder"
@@ -322,8 +330,12 @@ def finish_ware(
     if not name and not description:
         msg = "empty finishing"
         raise MarketServiceError(msg, user_message="Give the piece a name, a description, or both.")
-    _check_name_length(name)
     instance = finishing_pass.listing.item_instance
+    if instance.designer_character_sheet_id not in (None, actor.character_sheet_id):
+        from world.items.exceptions import DesignAlreadyWritten  # noqa: PLC0415
+
+        raise DesignAlreadyWritten
+    _check_commission_words(instance, actor, name=name, description=description)
     if name:
         instance.custom_name = name
     if description:
@@ -347,6 +359,23 @@ def finish_ware(
     return instance
 
 
+def still_nameable(passes: QuerySet[FinishingPass], buyer: Persona) -> QuerySet[FinishingPass]:
+    """The ``passes`` whose piece ``finish_ware`` would still let ``buyer`` write on.
+
+    It leaves out a piece somebody else is the designer of, and one with no designer whose
+    name and description are both written already.
+    """
+    another = Q(listing__item_instance__designer_character_sheet__isnull=False) & ~Q(
+        listing__item_instance__designer_character_sheet=buyer.character_sheet_id
+    )
+    no_blank = (
+        Q(listing__item_instance__designer_character_sheet__isnull=True)
+        & ~Q(listing__item_instance__custom_name="")
+        & ~Q(listing__item_instance__custom_description="")
+    )
+    return passes.exclude(another).exclude(no_blank)
+
+
 @transaction.atomic
 def set_service_offer(
     *,
@@ -366,16 +395,6 @@ def set_service_offer(
     return offer
 
 
-def _check_name_length(name: str) -> None:
-    """Refuse a name the item's game object cannot keep, before anything is written."""
-    if len(name) > ITEM_NAME_MAX_LENGTH:
-        msg = f"name of {len(name)} characters"
-        raise MarketServiceError(
-            msg,
-            user_message=f"A name can be at most {ITEM_NAME_MAX_LENGTH} characters long.",
-        )
-
-
 def _may_write(instance: ItemInstance, buyer: Persona, *, current: str) -> bool:
     """Whether ``buyer`` may write a name or description field: it is empty, or they are
     already the item's designer."""
@@ -388,7 +407,7 @@ def _check_commission_words(
     """Refuse text that would overwrite someone else's design (#4512)."""
     from world.items.exceptions import DesignAlreadyWritten  # noqa: PLC0415
 
-    _check_name_length(name)
+    require_name_fits(name)
     if name and not _may_write(instance, buyer, current=instance.custom_name):
         raise DesignAlreadyWritten
     if description and not _may_write(instance, buyer, current=instance.custom_description):

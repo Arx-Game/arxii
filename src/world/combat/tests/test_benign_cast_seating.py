@@ -15,6 +15,7 @@ from unittest.mock import MagicMock, patch
 from evennia.utils.test_resources import EvenniaTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     CombatAllegiance,
     EncounterType,
@@ -231,7 +232,7 @@ class MaybeSeatCasterAfterBenignCastTests(EvenniaTestCase):
     def _make_mock_result(self, success_level=3):
         """Build a mock EnhancedSceneActionResult with the given success level."""
         result = MagicMock()
-        result.action_resolution.main_result.check_result.success_level = success_level
+        result.action_resolution.main_result.check_result = make_check_result(success_level)
         return result
 
     def test_failed_cast_does_not_seat(self):

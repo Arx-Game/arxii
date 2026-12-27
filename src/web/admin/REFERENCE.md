@@ -14,7 +14,7 @@ builder and dashboard does, its files, URLs, tests and change history. Rules and
 `web/admin/import_hub/views.py`, `templates/admin/import_hub.html`; `staff_member_required`)
 listing every way authored content comes in, each with its own preview and confirm: the table
 pastes (superuser-only cards: distinctions, `admin_distinction_paste`; place names,
-`admin_place_name_paste`), the JSON fixture upload (`admin_import_upload`, unchanged, labelled
+`admin_place_name_paste`; a grid, `admin_grid_paste`), the JSON fixture upload (`admin_import_upload`, unchanged, labelled
 disaster recovery because its merge/replace can overwrite credited rows, ADR-0201), and the
 private content-repo load (`admin_content_load`, empty databases only). Game Setup's import
 links point at the hub.
@@ -28,6 +28,19 @@ links point at the hub.
   exists), or repeated earlier in the table, is skipped; a name a `Title` bears creates with a note (the layout tool skips it at
   draw). Create writes one transaction and one admin `LogEntry` per culture. This is how the
   banks reach production; `world/seeds/place_names.py` loads them on an empty database.
+
+- **Grid from a table** (#5866) - `web/admin/import_hub/grid.py` (`grid_paste`, `admin_grid_paste`,
+  template `import_hub/grid.html`): `area`, `room` and `exit` rows, told apart by the first cell. The
+  page lists each kind's columns. An area is found by its `slug` and a room by its `fixture_key`
+  (`area-slug/room-slug`). One that exists is skipped; an exit row makes the pair, there and back.
+  Errors: a name that resolves to nothing, a map square already taken, a way out already in use, an
+  area no smaller than its parent, an area staff did not build. Rooms go through
+  `grid_services.create_room` as AUTHORED drafts, open-air when marked outdoors. The "Open the new
+  rooms to players now" box publishes them, and owned buildings that waited for a street open on
+  the new ones (`open_waiting_ways_in`). Creates wait for each other, so a double press makes one
+  grid. A slug or key used twice in one table is an error. The preview makes four queries however long the table
+  is. One admin `LogEntry` per area counts its rooms and exits. This is how a city's outline reaches production; its text never
+  enters this repository.
 
 **Export Data** (the header's other button) saves game configuration as a portable JSON
 fixture; the fixture upload on the hub loads one.
@@ -427,9 +440,10 @@ If an agent is asked about any of these topics, this is the system:
 backlog across every credited content model in one place - a worst-first
 queue (placeholder text first, then unwritten, then unreviewed), a row
 editor whose heading is the row's own name, editable, for any model
-`identity_field_for` names (else the plain title), plus its prose fields,
-and reference search - instead of a writer hunting through the stock Django
-admin's per-model change lists one model at a time.
+`identity_field_for` names (else the plain title), plus its prose fields
+with each field's help text under its box, and reference search - instead of
+a writer hunting through the stock Django admin's per-model change lists one
+model at a time.
 
 **Location:** header link ("Authoring Workbench" button, superuser-only,
 beside Tuning/Ops) and a "Author content" link on the Game Setup hub, both
@@ -901,10 +915,11 @@ others.
   .DistinctionOfferFormSetMixin` and set their own `owner_noun`.
 - Tests: `web/admin/tests/test_authoring_builders_panel.py` (the panel's five
   rows and their option lists, the setup-gate absence, the four pick
-  routes' redirects and 400s, and the panel's own styling guard); the
-  cross-link assertions live beside each builder's own tests
-  (`test_distinction_builder.py`, `test_tradition_slate.py`,
-  `test_upbringing_builder.py`).
+  routes' redirects and 400s, and the panel's own styling guard). Each builder page has a
+  journey module under `src/integration_tests/` (`test_*_builder_journeys.py`,
+  `test_tradition_slate_journeys.py`, `test_standoff_pages_journeys.py`). The rules these pages
+  share are asserted once, in `builder_pages.py` there; the Power Builder and the Volatile Object
+  Kind builder journeys do not take them.
 - Deliberate no-ADR: recorded in the approved #3675 spec, the same precedent
   the Builder pages set above.
 
@@ -969,9 +984,9 @@ in the builder.
   live rail right), the question header chips, the live lines, the checks list and the
   rail's stat rows. #3660 shipped `{{ form.as_div }}` and hand-written `<p><label>`
   rows instead, which admin's stylesheet does not target, so the page rendered with
-  browser defaults on production (#3667). `BuilderStylingTest` is the guard: it asserts
-  the admin contract and that every class the templates emit has a rule on the
-  rendered page.
+  browser defaults on production (#3667). `BuilderPageCase.open`
+  (`src/integration_tests/builder_pages.py`) guards the stylesheet for each journey that
+  extends `BuilderPageCase`: it fails when the page does not link `forms.css`.
 - **URLs** (all superuser-only): `_upbringing_builder/new/` ->
   `admin_upbringing_builder_new` (`?beginning=<id>`), `_upbringing_builder/pick/` ->
   `admin_upbringing_builder_pick` (`?pk=`, GET redirect, 400 on a missing/unknown
@@ -1136,7 +1151,7 @@ forms, `base_site.html`, a page-owned `extrastyle` link to `forms.css`.
   not teach its skill, each row `offer: role, skill`), and the consequence of `magic-skill-courses` now says
   that without a course characters raise those skills only through a mentor whose Tradition teaches them,
   unless a distinction lets them teach themselves. Tests:
-  `web/admin/tests/test_tradition_slate.py`, `test_magic_skill_probes.py`.
+  `src/integration_tests/test_tradition_slate_journeys.py`, `test_magic_skill_probes.py`.
 - **Stats on each active Path (#5394, ADR-5394)** - the TUNING row `path-stat-counts`
   (`_probe_path_stat_counts`, label "Stats on each active Path", admin model `Path`) lists every
   active Path whose number of stats (`Path.stats`) is not its stage number. A magic check adds
@@ -1160,10 +1175,9 @@ forms, `base_site.html`, a page-owned `extrastyle` link to `forms.css`.
   every `DistinctionOffer` row `_sync_schooling_offers` touches (below) - a
   `DistinctionOffer` is `CreditedContent` in its own right, not just the line
   that opens it (#3675 review Important 1: this was missing on first cut).
-  `BeginningTradition` carries no authorship fields, so slate rows are never
-  stamped. "Mark reviewed" likewise stamps every standard line, not the
-  Beginning's own slate rows - the standard lines are shared, so review here
-  is not per-Beginning.
+  A slate row the save changed is credited too (`BeginningTradition` is `CreditedContent`).
+  "Mark reviewed" stamps every standard line and none of the Beginning's own slate
+  rows - the standard lines are shared, so review here is not per-Beginning.
 - **A refused save drops the lines from the identity map** - validating a ModelForm writes
   the posted values onto the shared `SchoolingLine`/`TraditionStateLine`/`BeginningTradition`
   instances, so `_save_slate` renders the errors first and then calls
@@ -1171,7 +1185,8 @@ forms, `base_site.html`, a page-owned `extrastyle` link to `forms.css`.
   Distinction Builder and Upbringing Builder do the same). Without it the next load showed
   the refused values and the corrected save found no change and skipped the write while
   reporting success (#4457 real-testing). Guard:
-  `SchoolingFloorTest.test_a_correction_after_a_refused_save_is_written_to_the_database`.
+  `TraditionSlate.test_a_correction_after_a_refused_save_is_written`
+  (`src/integration_tests/test_tradition_slate_journeys.py`).
   Reviewer: `tools/agents/idmapper-form-binding-reviewer.md`.
 - **Stock admin pages** are covered site-wide; see "A refused stock admin save is put back
   in place" below.
@@ -1284,8 +1299,8 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
   the answer is listed under on the life page),
   resolves every name against existing rows (`_one`: unknown or ambiguous is
   an error), marks a row `create`, `skip` (slug exists, or the slug repeats
-  in the table) or `error`; `table_digest` hashes exactly what the preview
-  showed; the create POST re-parses, refuses a stale digest, any error row, or a username
+  in the table) or `error`; `table_digest` hashes every column of every row as
+  it was read, so an edit after the preview is refused; the create POST re-parses, refuses a stale digest, any error row, or a username
   that is already another account's contributor (an operator with no contributor is linked
   to one on the spot, #5001), then `_create_rows` writes
   everything in one `transaction.atomic()` (distinction, effects, offer
@@ -1335,7 +1350,13 @@ gate, plain Django forms, `base_site.html`, a page-owned `extrastyle` link.
   field it lists and `page.html` does not draw is posted absent and saved as off, 0 or
   blank. The page shipped without `final_touches_prompt` and two fields since removed
   (#5283): none could be authored here, and every save cleared them.
-  `BuilderEveryFieldTest` walks `DistinctionForm.base_fields` against the rendered page.
+  `test_every_field_the_card_saves_is_on_the_page`
+  (`src/integration_tests/test_distinction_builder_journeys.py`) looks for each of the
+  form's fields on the page. The journeys that use `builder_pages.py` also save a page as it
+  was drawn and compare every stored column
+  (`SuperuserPageRules.test_saving_the_page_untouched_changes_nothing`). That comparison
+  misses a text field with a model default, which keeps its stored value when it is not
+  posted.
   The slug is not required: blank means "made from the name" (`clean_slug`, as the table
   paste makes it), because a required field under the folded "More" cannot be focused and
   the browser then stops Save with no message.
@@ -1582,8 +1603,8 @@ slice 7 (#4932).
   for the function tags, the priced techniques with their payload prefetches, one for the
   rank peers (`TechniqueFunctionTag` by function and level, `_peer_figures`), then the
   evaluator's own reads. The count is the same with one shown technique or three, and a
-  fourth, unshown one adds none (`VowPowerPreviewTests`); the first load on a new catalog
-  revision also evaluates the catalog once.
+  fourth, unshown one adds none; the first load on a new catalog revision also evaluates
+  the catalog once.
 - **Combat styles that work with this vow (#4932)** - a main-column module after the focus
   picks, read only: Style (linked to its change page) / Works with this vow (a "works" or
   "does not work" chip, `.vb-fit`) / Skill / Holders using it (this vow's live primary
@@ -1604,13 +1625,11 @@ slice 7 (#4932).
   `builder_label`, "Open the vow page").
 - **Not done here** - a perk's level change is not warned for (only cost changes and
   deletes are), and a new vow is made on the stock add form.
-- Tests: `web/admin/tests/test_vow_builder.py` (journeys through the test client, the
-  refused and warned saves leaving the cached pick as stored, `VowBuilderStylingTest`: in
-  both states every class under `#vow-builder-root`, `<template>` contents included, has a
-  rule reaching the page, no bare `<button>` in a `.submit-row`, one `<h1>` in `#content`)
-  and `test_vow_builder_live.py` (holders by pick, holder impact, pick changes).
-  `VowPageRestoreTests` checks each refusal shape and a save that raises through a fresh
-  read, a membership the handler loaded before the POST and a sub-role's `parent_role`.
+- Tests: `src/integration_tests/test_vow_builder_journeys.py` (one save, a held perk's new
+  price and its holders, what cannot be deleted, the power preview and its ranks, the combat
+  styles). `test_a_save_that_writes_nothing_leaves_every_reader_on_the_stored_vow` checks each
+  refusal shape and a save that raises through a fresh read, a membership the handler loaded
+  before the POST and a sub-role's `parent_role`.
   Deliberate no-ADR: the page layout and the warn-then-confirm save follow the approved
   #4843 spec and its 2026-11-01 rulings.
 
@@ -1925,8 +1944,7 @@ with `forms.css`/`widgets.css` linked by the page itself, `builder_formsets.js` 
   are not credited content. A refused save drops the template and the posted drive and rule
   rows from the identity map, since validating a ModelForm writes the posted values onto the
   shared instance.
-- **Guard** - `web/admin/tests/test_standoff_profile_builder.py`'s styling test, the same
-  "the rule must reach the page" check as the other Builders.
+- **Tests** - `StandoffProfile` in `src/integration_tests/test_standoff_pages_journeys.py`.
 
 ## Placement page, Faction Rules page and the predicate widget (#4361)
 
@@ -1959,8 +1977,8 @@ with `forms.css`/`widgets.css` linked by the page itself, `builder_formsets.js` 
 - **Shared styling** - all three standoff pages include
   `admin/standoff_profile/_css.html`, now scoped to a `.sp-root` class (each page's root keeps
   its own id), which also carries the widget's `.pred-*` rules.
-- **Guard** - `web/admin/tests/test_faction_rules_page.py` (render, save, character test,
-  links, and the same styling test for both new template directories).
+- **Tests** - `FactionRulesPage` and `PlacementPage` in
+  `src/integration_tests/test_standoff_pages_journeys.py`.
 
 ## Being Service builder and Answer builder (#4333)
 
@@ -1988,9 +2006,8 @@ contributor gate, `base_site.html` with `forms.css`/`widgets.css` linked by the 
 - **Ways in** - the being's change form (`admin/arxii/worshippedbeing/change_form_object_tools.html`
   adds "Open the Answer builder" beside `change_form.html`'s Being Service link), each
   builder's object tools, and the Deity Editor's Overview card.
-- **Guards** - `web/admin/tests/test_being_service_builder.py` and
-  `web/admin/tests/test_answer_builder.py`, each with the "the rule must reach the page"
-  styling test.
+- **Tests** - `test_being_service_builder_journeys.py` and `test_answer_builder_journeys.py`
+  in `src/integration_tests/`.
 
 ## Soulfray Stage Builder (#4089)
 
@@ -2023,7 +2040,7 @@ page in one transaction. Pattern mirrors the Distinction and Upbringing Builders
   `related_name="+"` ones included, so a technique's clash pool, a trap's or an item's never
   shows; a pool some non-Soulfray stage holds, or some pool other than a Soulfray stage's
   own inherits from, is held too). The relations are UNIONed into one subquery, so the
-  list is one query however many pools or consumers exist (pinned by `assertNumQueries`).
+  list is one query however many pools or consumers exist.
   The parent select never offers the stage's own pool. A switched pool whose parent
   select the author left alone keeps its own parent (`clean` swaps it in, and the page
   script resets the select to the chosen pool's parent from the `sf-pool-parents` JSON), and
@@ -2057,18 +2074,17 @@ page in one transaction. Pattern mirrors the Distinction and Upbringing Builders
 - **Stylesheets** - the page links `admin/css/forms.css` and `admin/css/widgets.css`
   itself, in its own `extrastyle` block (the same obligation every custom admin page
   extending `base_site.html` carries, #3667), plus the jsi18n script and the shared
-  `admin/js/builder_formsets.js`. `SoulfrayBuilderStylingTest`
-  (`web/admin/tests/test_soulfray_builder.py`) is the guard - it asserts the stylesheet
-  link reaches the page, never that a class name merely appears in the markup.
+  `admin/js/builder_formsets.js`. `BuilderPageCase.open`
+  (`src/integration_tests/builder_pages.py`) guards the `forms.css` link only, never that a
+  class name merely appears in the markup.
 - **Rendering** - every form row is admin's aligned row (`_form_row.html`, the markup
   `admin/includes/fieldset.html` emits): the label and an `.sf-field` holding the widget
   share one `.flex-container`, so `forms.css` puts the label in its 160px column with the
   widget beside it, and the help line sits under the widget. A row with a second widget
   (Resist check and its difficulty, Applied on entry, the pool and its "inherits" pick)
   keeps them inside the one `.sf-field`, whose own labels `_css.html` sizes to their text.
-  The styling test reads the rendered tree for that shape and requires the forms.css rules
-  that lay it out; #4089's demo-fidelity review caught the first build stacking every label
-  above its field because the `.flex-container` was missing.
+  #4089's demo-fidelity review caught the first build stacking every label above its field
+  because the `.flex-container` was missing.
 - **URLs** (all superuser-only): `_soulfray_builder/` -> `admin_soulfray_builder_index`;
   `_soulfray_builder/pick/` -> `admin_soulfray_builder_pick` (`?pk=`, GET redirect, 400
   on a missing, unknown or non-Soulfray pk - the Builders panel's own picker);
@@ -2226,7 +2242,7 @@ existed (`world/magic/admin.py`); this only adds an inline and a preview line.
 **Purpose:** staff write lore, names and descriptions and adjust numbers. They no longer type the
 rows the code finds by a name, a key or a tier, the settings the authoring guide gives in full, or
 the values a new row was left with by the code that made it. The list is the package
-`world.seeds.default_rows`; `docs/systems/INDEX.md` says what each of its files holds.
+`world.seeds.default_rows`; each file's docstring says what it holds.
 
 - **Page** - **"Create the missing default rows"**, superuser-only, at `_default_rows/`
   (`admin_default_rows`, `web/admin/default_rows_views.py`, template `admin/default_rows.html`,
@@ -2375,7 +2391,7 @@ Defined in `services.py` as `HARDCODED_EXCLUDED_APPS` (canonical location, impor
 
 - `_export_preview/` - Export preview page with model inventory
 - `_export/` - POST endpoint that accepts selected models and returns fixture JSON
-- `_import/` - the Import Data hub (#5001); `_import/place_names/` - place names from a table
+- `_import/` - the Import Data hub (#5001); `_import/grid/` - a grid from a table (#5866); `_import/place_names/` - place names from a table
 - `_import_upload/` - File upload form / fixture analysis
 - `_import_execute/` - Execute import with per-model actions
 - `_exclude/` - Toggle model exclusion
@@ -2445,4 +2461,4 @@ option's change page through `authoring.links.builder_url`.
   when anything blocks.
 - The page owns four effect slots per tier (codex 0, training 1, cost 2, reward 3); other effects on
   the consequence are left and moved after them. A consequence another row also uses is read-only.
-- Links `admin/css/forms.css` itself (#3667); `StylingTests` assert the stylesheet reaches the page.
+- Links `admin/css/forms.css` itself (#3667). Tests: `src/integration_tests/test_trial_builder_journeys.py`.

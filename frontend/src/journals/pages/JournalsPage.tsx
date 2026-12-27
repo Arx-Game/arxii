@@ -47,7 +47,7 @@ function Stream({ rows, viewer, openId, onToggleRow, isLoading }: StreamProps) {
     return <p className="jr-sans text-[.875rem] text-muted-foreground">Loading…</p>;
   }
   if (rows.length === 0) {
-    return <p className="jr-sans text-[.875rem] text-muted-foreground">Nothing here yet.</p>;
+    return <p className="jr-sans text-[.875rem] text-muted-foreground">No entries yet.</p>;
   }
   return (
     <div>
@@ -137,7 +137,7 @@ function StreamBody({
 
   // The reader's previous visit is only knowable from the FIRST response: that request
   // moved the mark to now, so every response after it reports a mark of a moment ago and
-  // a count of nothing. Held here, so pressing "Since your last visit" three filters
+  // a count of nothing. Held here, so pressing "Since last visit" three filters
   // later still means the visit before this one.
   const data = query.data;
   useEffect(() => {
@@ -321,8 +321,15 @@ export function JournalsPage() {
       return <MineBody viewer={viewer} openId={openId} onOpenRow={setOpenId} />;
     }
     if (writerId !== null && !Number.isNaN(writerId)) {
+      // Keyed by writer: another writer's journal starts on all their entries, page one.
       return (
-        <WriterBody writerId={writerId} viewer={viewer} openId={openId} onOpenRow={setOpenId} />
+        <WriterBody
+          key={writerId}
+          writerId={writerId}
+          viewer={viewer}
+          openId={openId}
+          onOpenRow={setOpenId}
+        />
       );
     }
     return (
@@ -338,7 +345,7 @@ export function JournalsPage() {
 
   const onStream = !mine && (writerId === null || Number.isNaN(writerId));
   // Screen 2's plate stands as its own header (demo screen 2 never shows a page-level
-  // heading or the Search/Write/Your journal row above it), so the writer view renders
+  // heading or the Search/Write/Own journal row above it), so the writer view renders
   // no `<header>` at all — same treatment `mine` already gets via `YourJournalHeader`.
   const isWriterView = writerId !== null && !Number.isNaN(writerId);
 
@@ -356,7 +363,7 @@ export function JournalsPage() {
     }
     return (
       <header className="mb-4 flex flex-wrap items-baseline justify-between gap-4">
-        <h1 className="m-0 font-display text-[1.6rem] font-semibold tracking-[.04em]">Journals</h1>
+        <h1 className="m-0 font-serif text-[1.6rem] font-semibold">Journals</h1>
         <div className="flex flex-wrap items-center gap-2">
           {onStream ? (
             <button
@@ -380,7 +387,7 @@ export function JournalsPage() {
           ) : null}
           {docked ? (
             <Link to="/journals?mine=1" className={`${PRIMARY_BUTTON_CLASS} no-underline`}>
-              Your journal
+              Own journal
             </Link>
           ) : null}
         </div>

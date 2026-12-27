@@ -3,8 +3,10 @@
 from django.test import TestCase
 from rest_framework.test import APITestCase
 
+from web.api.test_helpers import ApiClientMixin
 
-class PoseEndorsementViewTests(APITestCase):
+
+class PoseEndorsementViewTests(ApiClientMixin, APITestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         from world.character_sheets.factories import CharacterSheetFactory
@@ -48,17 +50,15 @@ class PoseEndorsementViewTests(APITestCase):
     def test_create_happy_path(self) -> None:
         from world.magic.models import PoseEndorsement
 
-        endorser, _, _, interaction, resonance, account = self._endorser_scenario()
-        self.client.force_authenticate(user=account)
+        endorser, _, _, interaction, resonance, _ = self._endorser_scenario()
 
-        response = self.client.post(
+        response = self.api_as(endorser.character).post(
             "/api/magic/pose-endorsements/",
             data={
                 "interaction": interaction.pk,
                 "resonance": resonance.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(endorser.pk),
         )
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(PoseEndorsement.objects.count(), 1)
@@ -67,19 +67,17 @@ class PoseEndorsementViewTests(APITestCase):
         """Whisper interaction should return 400 with user_message."""
         from world.scenes.constants import InteractionMode
 
-        endorser, _, _, interaction, resonance, account = self._endorser_scenario()
+        endorser, _, _, interaction, resonance, _ = self._endorser_scenario()
         interaction.mode = InteractionMode.WHISPER
         interaction.save(update_fields=["mode"])
-        self.client.force_authenticate(user=account)
 
-        response = self.client.post(
+        response = self.api_as(endorser.character).post(
             "/api/magic/pose-endorsements/",
             data={
                 "interaction": interaction.pk,
                 "resonance": resonance.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(endorser.pk),
         )
         self.assertEqual(response.status_code, 400)
 
@@ -119,7 +117,7 @@ class PoseEndorsementViewTests(APITestCase):
         self.assertIn(response.status_code, (401, 403))
 
 
-class SceneEntryEndorsementViewTests(APITestCase):
+class SceneEntryEndorsementViewTests(ApiClientMixin, APITestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         from world.character_sheets.factories import CharacterSheetFactory
@@ -170,10 +168,9 @@ class SceneEntryEndorsementViewTests(APITestCase):
     def test_create_happy_path(self) -> None:
         from world.magic.models import SceneEntryEndorsement
 
-        endorser, endorsee, scene, resonance, account = self._scenario()
-        self.client.force_authenticate(user=account)
+        endorser, endorsee, scene, resonance, _ = self._scenario()
 
-        response = self.client.post(
+        response = self.api_as(endorser.character).post(
             "/api/magic/scene-entry-endorsements/",
             data={
                 "endorsee_sheet": endorsee.pk,
@@ -181,7 +178,6 @@ class SceneEntryEndorsementViewTests(APITestCase):
                 "resonance": resonance.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(endorser.pk),
         )
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(SceneEntryEndorsement.objects.count(), 1)
@@ -189,12 +185,11 @@ class SceneEntryEndorsementViewTests(APITestCase):
     def test_create_missing_entry_pose_returns_400(self) -> None:
         from world.scenes.models import Interaction
 
-        endorser, endorsee, scene, resonance, account = self._scenario()
+        endorser, endorsee, scene, resonance, _ = self._scenario()
         # Nuke the entry pose
         Interaction.objects.filter(scene=scene).delete()
-        self.client.force_authenticate(user=account)
 
-        response = self.client.post(
+        response = self.api_as(endorser.character).post(
             "/api/magic/scene-entry-endorsements/",
             data={
                 "endorsee_sheet": endorsee.pk,
@@ -202,7 +197,6 @@ class SceneEntryEndorsementViewTests(APITestCase):
                 "resonance": resonance.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(endorser.pk),
         )
         self.assertEqual(response.status_code, 400)
 
@@ -355,7 +349,7 @@ class ResonanceGrantListTests(APITestCase):
         self.assertEqual(response.status_code, 405)
 
 
-class StylePresentationEndorsementViewTests(APITestCase):
+class StylePresentationEndorsementViewTests(ApiClientMixin, APITestCase):
     """POST /api/magic/style-presentation-endorsements/ — eligible → 201; ineligible → 400."""
 
     def _build_scenario(self, *, private_scene: bool = False):
@@ -428,14 +422,12 @@ class StylePresentationEndorsementViewTests(APITestCase):
     def test_create_happy_path_returns_201_and_fires_grant(self) -> None:
         from world.magic.models import CharacterResonance, StylePresentationEndorsement
 
-        endorser, endorsee, scene, resonance, account = self._build_scenario()
-        self.client.force_authenticate(user=account)
+        endorser, endorsee, scene, resonance, _ = self._build_scenario()
 
-        response = self.client.post(
+        response = self.api_as(endorser.character).post(
             "/api/magic/style-presentation-endorsements/",
             data={"endorsee_sheet": endorsee.pk, "scene": scene.pk, "resonance": resonance.pk},
             format="json",
-            HTTP_X_CHARACTER_ID=str(endorser.pk),
         )
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(StylePresentationEndorsement.objects.count(), 1)
@@ -444,15 +436,14 @@ class StylePresentationEndorsementViewTests(APITestCase):
 
     def test_create_ineligible_private_non_participant_returns_400(self) -> None:
         """Private scene non-participant → 400 with validation detail."""
-        endorser, endorsee, _scene, resonance, account = self._build_scenario(private_scene=False)
+        endorser, endorsee, _scene, resonance, _ = self._build_scenario(private_scene=False)
         # Make the scene private without adding endorser as participant.
         from world.scenes.constants import ScenePrivacyMode
         from world.scenes.factories import SceneFactory
 
         private_scene = SceneFactory(privacy_mode=ScenePrivacyMode.PRIVATE)
-        self.client.force_authenticate(user=account)
 
-        response = self.client.post(
+        response = self.api_as(endorser.character).post(
             "/api/magic/style-presentation-endorsements/",
             data={
                 "endorsee_sheet": endorsee.pk,
@@ -460,7 +451,6 @@ class StylePresentationEndorsementViewTests(APITestCase):
                 "resonance": resonance.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(endorser.pk),
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("detail", response.json())
@@ -469,14 +459,12 @@ class StylePresentationEndorsementViewTests(APITestCase):
         """Endorsee doesn't wear any item bound to the resonance → 400."""
         from world.character_sheets.factories import CharacterSheetFactory
         from world.magic.factories import CharacterResonanceFactory, ResonanceFactory
-        from world.magic.services.gain import account_for_sheet
         from world.roster.factories import RosterTenureFactory
         from world.scenes.constants import ScenePrivacyMode
         from world.scenes.factories import SceneFactory
 
         endorser_tenure = RosterTenureFactory()
         endorser_sheet = endorser_tenure.roster_entry.character_sheet
-        account = account_for_sheet(endorser_sheet)
 
         endorsee_sheet = CharacterSheetFactory()
         resonance = ResonanceFactory()
@@ -484,9 +472,8 @@ class StylePresentationEndorsementViewTests(APITestCase):
         # No MotifResonanceStyle binding → ineligible.
 
         scene = SceneFactory(privacy_mode=ScenePrivacyMode.PUBLIC)
-        self.client.force_authenticate(user=account)
 
-        response = self.client.post(
+        response = self.api_as(endorser_sheet.character).post(
             "/api/magic/style-presentation-endorsements/",
             data={
                 "endorsee_sheet": endorsee_sheet.pk,
@@ -494,7 +481,6 @@ class StylePresentationEndorsementViewTests(APITestCase):
                 "resonance": resonance.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(endorser_sheet.pk),
         )
         self.assertEqual(response.status_code, 400)
 

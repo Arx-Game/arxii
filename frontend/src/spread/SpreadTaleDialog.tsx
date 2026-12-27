@@ -40,8 +40,8 @@ const NO_FORM = 'none';
 const EFFORT_OPTIONS = [
   { value: 'low', label: 'Lightly' },
   { value: 'medium', label: 'Measured' },
-  { value: 'high', label: 'Pour yourself in' },
-  { value: 'extreme', label: 'Everything you have' },
+  { value: 'high', label: 'Wholehearted' },
+  { value: 'extreme', label: 'All out' },
 ];
 
 export function SpreadTaleDialog({ personaId }: { personaId: number }) {
@@ -63,7 +63,7 @@ export function SpreadTaleDialog({ personaId }: { personaId: number }) {
         </DialogHeader>
         {sceneId === null ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
-            You must be in a scene to tell a tale. Step into a room and try again.
+            Telling a tale needs a scene.
           </p>
         ) : (
           <SpreadForm
@@ -107,11 +107,7 @@ function SpreadForm({ personaId, sceneId, open, onDone }: FormProps) {
   }
 
   if (!deeds || deeds.length === 0) {
-    return (
-      <p className="py-6 text-center text-sm text-muted-foreground">
-        You know of no tales worth telling here.
-      </p>
-    );
+    return <p className="py-6 text-center text-sm text-muted-foreground">No tales to tell.</p>;
   }
 
   if (result) {
@@ -119,8 +115,7 @@ function SpreadForm({ personaId, sceneId, open, onDone }: FormProps) {
     return (
       <div className="space-y-4">
         <p className="text-sm">
-          The telling lands: <strong>{result.outcome}</strong>, in a {result.band.toLowerCase()}{' '}
-          room.
+          <strong>{result.outcome}</strong>. The room is {result.band.toLowerCase()}.
         </p>
         {canSaveAccount &&
           (saveStory.isSuccess ? (
@@ -133,7 +128,7 @@ function SpreadForm({ personaId, sceneId, open, onDone }: FormProps) {
                 disabled={saveStory.isPending}
                 onClick={() => saveStory.mutate({ deed: deedId, text: pose })}
               >
-                {saveStory.isPending ? 'Saving…' : 'Save this telling as your account'}
+                {saveStory.isPending ? 'Saving…' : 'Save this telling'}
               </Button>
               {saveStory.isError && (
                 <p className="text-sm text-destructive">{(saveStory.error as Error).message}</p>
@@ -171,7 +166,7 @@ function SpreadForm({ personaId, sceneId, open, onDone }: FormProps) {
 
       <Select value={deedId?.toString() ?? ''} onValueChange={(v) => setDeedId(Number(v))}>
         <SelectTrigger aria-label="Tale to spread">
-          <SelectValue placeholder="Choose a tale to tell" />
+          <SelectValue placeholder="Choose a tale" />
         </SelectTrigger>
         <SelectContent>
           {deeds.map((d) => (
@@ -201,7 +196,7 @@ function SpreadForm({ personaId, sceneId, open, onDone }: FormProps) {
       <Textarea
         value={pose}
         onChange={(e) => setPose(e.target.value)}
-        placeholder="How do you tell it? A song, a rousing speech, a whispered rumor..."
+        placeholder="How the tale is told"
         aria-label="How you tell it"
         maxLength={2000}
         rows={4}

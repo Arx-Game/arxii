@@ -174,7 +174,7 @@ export function GlimpseEditorDialog({
         data-testid="glimpse-editor-dialog"
       >
         <DialogHeader>
-          <DialogTitle>{staff ? 'The Glimpse' : 'Finish your Glimpse'}</DialogTitle>
+          <DialogTitle>{staff ? 'The Glimpse' : 'Finish the Glimpse'}</DialogTitle>
         </DialogHeader>
         <GlimpseFlow
           tags={tags ?? []}
@@ -196,7 +196,7 @@ export function GlimpseEditorDialog({
                 </li>
               ))}
             </ul>
-            {!staff && <p>These answers are final. A part you answer cannot be changed.</p>}
+            {!staff && <p>Answers are final.</p>}
             <div className="flex gap-2">
               <Button
                 type="button"
@@ -232,7 +232,7 @@ export function GlimpseEditorDialog({
           distinctions={linkableDistinctions}
           linkedIds={new Set(linkedDistinctionIds)}
           onToggle={handleToggleDistinctionLink}
-          label="Link a distinction to your glimpse"
+          label="Link a distinction to the Glimpse"
         />
         <DialogFooter>
           <Button

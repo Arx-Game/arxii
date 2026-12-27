@@ -27,16 +27,16 @@ from unittest.mock import patch
 
 from django.test import TestCase
 from evennia.objects.models import ObjectDB
-from rest_framework.test import APIClient
 
 from integration_tests.harness import JourneyCase
+from web.api.test_helpers import ApiClientMixin
 from world.checks.factories import (
     CheckTypeCapabilityModifierFactory,
     CheckTypeFactory,
     ConsequenceFactory,
 )
 from world.checks.services import _calculate_capability_points
-from world.checks.test_helpers import seed_doubling_ladder
+from world.checks.test_helpers import make_check_result, seed_doubling_ladder
 from world.checks.types import CheckResult
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -68,7 +68,7 @@ WEAK_ROW_POINTS = 20
 STRONG_ROW_POINTS = 140
 
 
-class CapabilityGatesAssertions:
+class CapabilityGatesAssertions(ApiClientMixin):
     """The river crossing and what a capability does and does not do to it."""
 
     def build_river(self) -> None:
@@ -107,15 +107,10 @@ class CapabilityGatesAssertions:
         apply_condition(character, strokes)
         return character
 
-    def client_for(self, character: ObjectDB) -> APIClient:
-        client = APIClient()
-        client.force_authenticate(user=character.db_account)
-        return client
-
     def offered_approaches(self, character: ObjectDB) -> list[int]:
         """The approach ids the actions API lists for ``character`` on the live challenge."""
         with patch(DESCRIBE_CARD, autospec=True, return_value=fake_check_card(0)):
-            response = self.client_for(character).get(
+            response = self.api_as(character).get(
                 f"/api/actions/characters/{character.pk}/available/"
             )
         self.assertEqual(response.status_code, 200, response.content)
@@ -137,19 +132,11 @@ class CapabilityGatesAssertions:
     def roll_modifiers(self, character: ObjectDB) -> int:
         """The ``extra_modifiers`` the challenge roll is made with, dispatched through the API."""
         instance = self.new_instance()
-        rolled = CheckResult(
-            check_type=self.check_type,
-            outcome=self.outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        rolled = make_check_result(
+            self.outcome.success_level, outcome=self.outcome, check_type=self.check_type
         )
         with patch(CHALLENGE_PERFORM_CHECK, return_value=rolled) as check:
-            response = self.client_for(character).post(
+            response = self.api_as(character).post(
                 f"/api/actions/characters/{character.pk}/dispatch/",
                 {
                     "ref": {
@@ -178,7 +165,7 @@ class CapabilityGatesAssertions:
 
         seen_modifiers: list[int] = []
         with patch(CHALLENGE_PERFORM_CHECK, side_effect=real):
-            response = self.client_for(character).post(
+            response = self.api_as(character).post(
                 f"/api/actions/characters/{character.pk}/dispatch/",
                 {
                     "ref": {

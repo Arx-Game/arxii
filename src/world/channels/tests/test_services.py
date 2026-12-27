@@ -1,9 +1,10 @@
 """Unit tests for player channel services (#3299).
 
 Only what the journeys in ``integration_tests/test_channels_journeys.py`` cannot reach
-through a player's seam: the prune cap, the ORG identity cascade edge cases, covenant and
-name-clash provisioning, an ineligible puppet's default identity and post-time
-revalidation after a tenure ends or an org turns covert.
+through a player's seam: the ORG identity cascade edge cases, covenant and name-clash
+provisioning, an ineligible puppet's default identity and post-time revalidation after a
+tenure ends or an org turns covert. The prune cap is a property in
+``integration_tests/fuzz/test_channel_history_properties.py``.
 """
 
 from unittest import mock
@@ -14,10 +15,9 @@ from django.utils import timezone
 from world.channels.constants import PUBLIC_CHANNEL_NAME, ChannelKind
 from world.channels.factories import (
     ChannelFactory,
-    ChannelMessageFactory,
     ChannelSubscriptionFactory,
 )
-from world.channels.models import Channel, ChannelMessage
+from world.channels.models import Channel
 from world.channels.services import (
     accessible_channels_for,
     can_access_channel,
@@ -27,7 +27,6 @@ from world.channels.services import (
     post_to_channel,
     provision_missing_org_channels,
     provision_org_channel,
-    prune_channel_history,
 )
 from world.channels.types import ChannelError
 from world.covenants.factories import CovenantFactory
@@ -41,28 +40,6 @@ def _member(tenure, organization):
         organization=organization,
         persona=tenure.roster_entry.character_sheet.primary_persona,
     )
-
-
-class PruneChannelHistoryTests(TestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.busy = ChannelFactory()
-        cls.quiet = ChannelFactory()
-        cls.busy_ids = [ChannelMessageFactory(channel=cls.busy).pk for _ in range(5)]
-        cls.quiet_ids = [ChannelMessageFactory(channel=cls.quiet).pk for _ in range(2)]
-
-    def test_keeps_newest_cap_per_channel(self) -> None:
-        deleted = prune_channel_history(cap=3)
-
-        self.assertEqual(deleted, 2)
-        busy_left = set(
-            ChannelMessage.objects.filter(channel=self.busy).values_list("pk", flat=True)
-        )
-        self.assertEqual(busy_left, set(self.busy_ids[-3:]))
-        quiet_left = set(
-            ChannelMessage.objects.filter(channel=self.quiet).values_list("pk", flat=True)
-        )
-        self.assertEqual(quiet_left, set(self.quiet_ids))
 
 
 class OrgIdentityTests(TestCase):

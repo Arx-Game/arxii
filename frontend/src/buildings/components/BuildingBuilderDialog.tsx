@@ -25,6 +25,8 @@ interface BuildingBuilderDialogProps {
   buildingId: number;
   /** The active puppet's ObjectDB pk (viewer context for reads + dispatch). */
   characterId: number;
+  /** The style is the owner's alone to set; a trustee is not offered it. */
+  isOwner: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -36,13 +38,14 @@ interface DigRequest {
 }
 
 /**
- * The owner's building manager (#670): full-screen dialog hosting the map
+ * The building manager for the owner and trustees (#670): full-screen dialog hosting the map
  * canvas and the room detail panel. Mounted from RoomPanel so the game
  * websocket session stays alive underneath.
  */
 export function BuildingBuilderDialog({
   buildingId,
   characterId,
+  isOwner,
   open,
   onOpenChange,
 }: BuildingBuilderDialogProps) {
@@ -125,14 +128,16 @@ export function BuildingBuilderDialog({
             >
               Renovate
             </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setStyleOpen(true)}
-              disabled={entryRoomId == null}
-            >
-              Style
-            </Button>
+            {isOwner && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setStyleOpen(true)}
+                disabled={entryRoomId == null}
+              >
+                Style
+              </Button>
+            )}
             {payload && <BudgetMeter building={payload.building} />}
           </div>
         </DialogHeader>
@@ -160,7 +165,7 @@ export function BuildingBuilderDialog({
               />
             </div>
             <div className="w-80 shrink-0 overflow-y-auto rounded-md border p-3">
-              {selectedRoom ? (
+              {selectedRoom && (
                 <RoomDetailPanel
                   room={selectedRoom}
                   characterId={characterId}
@@ -178,11 +183,6 @@ export function BuildingBuilderDialog({
                     setDecorateOpen(true);
                   }}
                 />
-              ) : (
-                <div className="text-sm text-muted-foreground">
-                  Select a room on the map to edit it, click a + cell to dig, or drag rooms to
-                  rearrange the map.
-                </div>
               )}
             </div>
           </div>

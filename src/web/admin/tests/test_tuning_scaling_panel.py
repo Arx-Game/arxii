@@ -199,6 +199,15 @@ class ScalingPanelReaderTests(TestCase):
 
 
 class ScalingPanelEmptyDatabaseTests(TestCase):
+    def setUp(self) -> None:
+        for model in (
+            ModifierLevelBaseline,
+            ModifierSizeFraction,
+            LevelTier,
+            FatigueConfig,
+        ):
+            model.objects.all().delete()
+
     def test_a_database_with_no_rows_reads_not_set_and_never_raises(self) -> None:
         panel = build_scaling_settings_panel()
         self.assertFalse(CheckScaleConfig.objects.exists())

@@ -78,7 +78,7 @@ class PerkCombatDamageE2ETests(TestCase):
         random.seed(1728)
         self.addCleanup(random.setstate, saved_state)
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = MagicMock(success_level=2, outcome=None)
+            mock_perform.return_value = make_check_result(2)
             result = resolve_combat_technique(
                 participant=participant,
                 action=action,

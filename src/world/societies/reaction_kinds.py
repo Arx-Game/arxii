@@ -25,8 +25,7 @@ if TYPE_CHECKING:
 ACCLAIM_CHOICE = "acclaim"
 SPREAD_ASSIST_KUDOS_CATEGORY = "spread_assist"
 
-# PLACEHOLDER player-facing label — rewrite in the project voice.
-_CHOICES = [ReactionChoice(slug=ACCLAIM_CHOICE, label="PLACEHOLDER: Acclaim this telling")]
+_CHOICES = [ReactionChoice(slug=ACCLAIM_CHOICE, label="Praise this story")]
 
 
 def _spread_assist_choices(window: ReactionWindow) -> list[ReactionChoice]:  # noqa: ARG001

@@ -16,6 +16,7 @@ import type {
   EncounterDetail,
   EncounterListItem,
 } from './types';
+import { shownLabel } from './types';
 
 // ---------------------------------------------------------------------------
 // Re-exported generated types for consequence outcomes
@@ -593,7 +594,7 @@ export async function postUpgradeCombo(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ combo_id: comboId }),
   });
-  if (!res.ok) throw new Error('Failed to upgrade combo');
+  if (!res.ok) await throwApiError(res, 'Failed to upgrade combo');
   return res.json() as Promise<EncounterDetail>;
 }
 
@@ -680,12 +681,16 @@ export async function postEndEncounter(encounterId: number): Promise<EncounterDe
  */
 export async function postCover(
   encounterId: number,
-  allyParticipantId: number
+  allyParticipantId: number,
+  allyName?: string
 ): Promise<EncounterDetail> {
   const res = await apiFetch(`/api/combat/${encounterId}/cover/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ally_participant_id: allyParticipantId }),
+    body: JSON.stringify({
+      ally_participant_id: allyParticipantId,
+      ...shownLabel('ally_participant_id', allyName),
+    }),
   });
   if (!res.ok) await throwApiError(res, 'Failed to declare cover');
   return res.json() as Promise<EncounterDetail>;

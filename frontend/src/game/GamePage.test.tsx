@@ -1,3 +1,4 @@
+import * as checksApi from '@/checks/api';
 import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, vi, beforeEach, afterEach, expect } from 'vitest';
@@ -38,10 +39,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fetchPlayContext } from './playQueries';
 import { wsPayloadToInteraction } from '@/scenes/hooks/useSceneInteractions';
 import * as playQueries from './playQueries';
-import type { EncounterDetail } from '@/combat/types';
 import { toast } from 'sonner';
 import { throwApiError } from '@/lib/errors';
 import type { ActionAttachmentInfo } from '@/scenes/actionTypes';
+import { makeSceneDetail, makeSceneSummary } from '@/test/utils/sceneFixtures';
+import { makeEncounter } from '@/test/utils/encounterFixtures';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const ACTIVE_NAME = 'Aria';
 
@@ -60,60 +63,17 @@ function dispatch(action: Parameters<typeof store.dispatch>[0]): void {
 // call the same hook.
 // ---------------------------------------------------------------------------
 
-const rosterEntry: MyRosterEntry = {
-  id: 1,
-  name: ACTIVE_NAME,
-  character_id: 42,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+const rosterEntry: MyRosterEntry = makeRosterEntry({ name: ACTIVE_NAME });
 
 // A second puppet (#2156 review fix — multi-puppet threading/baseline tests
 // below need a real second roster entry so `active` can validly switch to it).
 const SECOND_NAME = 'Bianca';
-const rosterEntry2: MyRosterEntry = {
+const rosterEntry2: MyRosterEntry = makeRosterEntry({
   id: 2,
   name: SECOND_NAME,
   character_id: 43,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
   primary_persona_id: 8,
-  active_persona_id: 8,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+});
 
 vi.mock('@/roster/queries', () => ({
   useMyRosterEntriesQuery: vi.fn(() => ({
@@ -162,6 +122,7 @@ const executeActionMock = vi.fn();
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({
     connect: connectMock,
+    reconnect: vi.fn(() => Promise.resolve()),
     send: sendMock,
     sendConsole: vi.fn(),
     disconnect: vi.fn(),
@@ -386,12 +347,10 @@ function seedActiveSceneWithPose() {
   dispatch(
     setSessionScene({
       character: ACTIVE_NAME,
-      scene: {
+      scene: makeSceneSummary({
         id: 100,
         name: 'The Grand Ballroom',
-        description: '',
-        has_unseen_observer: false,
-      },
+      }),
     })
   );
   const interaction: InteractionWsPayload = {
@@ -455,12 +414,10 @@ function seedActiveSceneWithRoom(viewerPlaceId: number | null = null) {
   dispatch(
     setSessionScene({
       character: ACTIVE_NAME,
-      scene: {
+      scene: makeSceneSummary({
         id: 100,
         name: 'The Grand Ballroom',
-        description: '',
-        has_unseen_observer: false,
-      },
+      }),
     })
   );
 }
@@ -876,12 +833,10 @@ describe('GamePage', () => {
       dispatch(
         setSessionScene({
           character: ACTIVE_NAME,
-          scene: {
+          scene: makeSceneSummary({
             id: 300,
             name: 'The Garden',
-            description: '',
-            has_unseen_observer: false,
-          },
+          }),
         })
       );
       dispatch(
@@ -923,12 +878,10 @@ describe('GamePage', () => {
       dispatch(
         setSessionScene({
           character: SECOND_NAME,
-          scene: {
+          scene: makeSceneSummary({
             id: 200,
             name: 'The Kitchen',
-            description: '',
-            has_unseen_observer: false,
-          },
+          }),
         })
       );
       // startSession(SECOND_NAME) above made Bianca active — switch back to
@@ -1002,12 +955,10 @@ describe('GamePage', () => {
       dispatch(
         setSessionScene({
           character: ACTIVE_NAME,
-          scene: {
+          scene: makeSceneSummary({
             id: 200,
             name: 'An Empty Hall',
-            description: '',
-            has_unseen_observer: false,
-          },
+          }),
         })
       );
       // No interactions seeded — the scene is empty at load.
@@ -1051,7 +1002,7 @@ describe('GamePage', () => {
 
       renderWithProviders(<GamePage />);
 
-      expect(screen.getByText(/no messages yet/i)).toBeInTheDocument();
+      expect(screen.getByText('Entering the world')).toBeInTheDocument();
       const rail = screen.getByLabelText('Conversations');
       expect(within(rail).getAllByTestId('rail-row')).toHaveLength(2);
       expect(screen.queryByTestId('pose-unit')).not.toBeInTheDocument();
@@ -1093,7 +1044,7 @@ describe('GamePage', () => {
         'true'
       );
       fireEvent.click(within(strip).getByRole('button', { name: 'All' }));
-      expect(screen.getByTestId('feed-all-off')).toHaveTextContent('Everything is switched off.');
+      expect(screen.getByTestId('feed-all-off')).toHaveTextContent('All filters are off.');
       expect(screen.queryByTestId('pose-unit')).not.toBeInTheDocument();
 
       fireEvent.click(within(strip).getByRole('button', { name: 'Roleplay' }));
@@ -1139,7 +1090,7 @@ describe('GamePage', () => {
       expect(await screen.findByTestId('pose-unit')).toBeInTheDocument();
       foldBlock(blockOf(screen.getByTestId('pose-unit')));
       expect(screen.queryByTestId('pose-unit')).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${ACTIVE_NAME} · `) }));
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${ACTIVE_NAME} at `) }));
       expect(await screen.findByTestId('pose-unit')).toBeInTheDocument();
 
       await hideBlock(blockOf(screen.getByTestId('pose-unit')));
@@ -1354,7 +1305,7 @@ describe('GamePage', () => {
       renderWithProviders(<GamePage />, {
         initialEntries: ['/game?referenceKind=scene&referenceKey=scene:100'],
       });
-      expect(await screen.findByText(/reading history/i)).toBeInTheDocument();
+      expect(await screen.findByTestId('history-banner')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Show hidden' })).not.toBeInTheDocument();
       expect(screen.queryByRole('toolbar', { name: 'Feed filters' })).not.toBeInTheDocument();
       expect(store.getState().game.sessions[ACTIVE_NAME].dismissedFeed).toEqual(['i:1']);
@@ -1386,12 +1337,10 @@ describe('GamePage', () => {
       dispatch(
         setSessionScene({
           character: SECOND_NAME,
-          scene: {
+          scene: makeSceneSummary({
             id: 100,
             name: 'The Grand Ballroom',
-            description: '',
-            has_unseen_observer: false,
-          },
+          }),
         })
       );
       // Even an identical key on the other puppet's session must not fetch
@@ -1436,12 +1385,10 @@ describe('GamePage', () => {
               hub: null,
               viewer_place_id: null,
             },
-            scene: {
+            scene: makeSceneSummary({
               id: 200,
               name: 'The Garden',
-              description: '',
-              has_unseen_observer: false,
-            },
+            }),
             revision: { epoch: 'garden-visit', sequence: 1 },
           })
         );
@@ -1661,6 +1608,34 @@ describe('GamePage', () => {
       expect(screen.getByTestId('pending-action-attachments')).toBeInTheDocument();
     });
 
+    it('Regression for the GM night: a player answers a check the GM called without leaving the game page', async () => {
+      const call = {
+        id: 1,
+        call_id: 9,
+        check_type_name: '<Search>',
+        check_card: {
+          check_name: '<Search>',
+          difficulty_word: '<Easy>',
+          rank_gap: 4,
+          can_kill: false,
+          modifiers: [],
+          results: [],
+        },
+        caller_display_name: '<The GM>',
+        scene_id: 100,
+        created_at: '2026-01-01T00:00:00Z',
+      };
+      const callsSpy = vi.spyOn(checksApi, 'fetchMyCheckCalls').mockResolvedValue([call]);
+      dispatch(setAccount(mockAccount));
+      seedActiveSceneWithRoom();
+
+      renderWithProviders(<GamePage />);
+
+      expect(await screen.findByTestId('check-call-answer')).toBeInTheDocument();
+      expect(screen.getByTestId('check-call-decline')).toBeInTheDocument();
+      callsSpy.mockRestore();
+    });
+
     it("shows the server's sentence when an attached action is refused (#5412)", async () => {
       const errorSpy = vi.spyOn(toast, 'error').mockImplementation(() => 'toast-id');
       // The real error parser turns the 400 body into the thrown error, so this also proves
@@ -1862,27 +1837,9 @@ describe('GamePage', () => {
         isError: false,
       });
       const scenesQueries = await import('@/scenes/queries');
-      vi.mocked(scenesQueries.fetchScene).mockResolvedValue({
-        id: 42,
-        name: 'Test Scene',
-        description: '',
-        date_started: '2026-09-01T00:00:00Z',
-        location: null,
-        participants: [],
-        is_active: true,
-        is_owner: false,
-        viewer_can_gm: true,
-        positions: [],
-        position_adjacency: [],
-        persona_positions: [],
-        active_round: null,
-        position_nodes: [],
-        position_edges: [],
-        running_beat: null,
-        declared_risk: null,
-        clock: null,
-        art_url: null,
-      });
+      vi.mocked(scenesQueries.fetchScene).mockResolvedValue(
+        makeSceneDetail({ id: 42, location: null, viewer_can_gm: true })
+      );
 
       renderWithProviders(<GamePage />);
       await waitFor(() => {
@@ -1988,16 +1945,13 @@ describe('GamePage', () => {
       // Dismiss button) for a `status: 'completed'` encounter.
       const combatQueries = await import('@/combat/queries');
       vi.mocked(combatQueries.useCombatEncounter).mockReturnValue({
-        data: {
+        data: makeEncounter({
           id: 7,
           scene: 100,
           round_number: 3,
-          is_participant: true,
-          is_gm: false,
           status: 'completed',
-          outcome: 'attacker_decisive',
-          participants: [],
-        } as unknown as EncounterDetail,
+          outcome: 'victory',
+        }),
         isLoading: false,
         isError: false,
       } as ReturnType<typeof combatQueries.useCombatEncounter>);
@@ -2082,7 +2036,7 @@ describe('GamePage', () => {
       expect(screen.getByText('meet me by the fountain at midnight.')).toBeInTheDocument();
 
       // The composer is locked to the whisper audience.
-      const lockedMode = screen.getByTitle('Audience is locked to this conversation tab');
+      const lockedMode = screen.getByTitle('Locked to this tab');
       expect(lockedMode).toHaveTextContent(/whisper/i);
       expect(screen.queryByRole('button', { name: 'Pose' })).not.toBeInTheDocument();
     });
@@ -2103,9 +2057,7 @@ describe('GamePage', () => {
       expect(await screen.findByText('stretches languidly.')).toBeInTheDocument();
       expect(screen.getByText('meet me by the fountain at midnight.')).toBeInTheDocument();
       expect(await screen.findByRole('button', { name: 'Pose' })).toBeInTheDocument();
-      expect(
-        screen.queryByTitle('Audience is locked to this conversation tab')
-      ).not.toBeInTheDocument();
+      expect(screen.queryByTitle('Locked to this tab')).not.toBeInTheDocument();
       expect(railAll(rail)).toHaveAttribute('aria-current', 'true');
     });
 
@@ -2166,12 +2118,10 @@ describe('GamePage', () => {
       dispatch(
         setSessionScene({
           character: ACTIVE_NAME,
-          scene: {
+          scene: makeSceneSummary({
             id: 300,
             name: 'The Garden',
-            description: '',
-            has_unseen_observer: false,
-          },
+          }),
         })
       );
 
@@ -2194,14 +2144,14 @@ describe('GamePage', () => {
       await user.click(within(screen.getAllByTestId('pose-avatar')[0]).getByRole('button'));
       await user.click(await screen.findByRole('menuitem', { name: 'View sheet' }));
       await user.click(await screen.findByRole('button', { name: 'Whisper' }));
-      expect(screen.getByText(`Whisper → ${ACTIVE_NAME}`)).toBeInTheDocument();
+      expect(screen.getByText(`Whisper to ${ACTIVE_NAME}`)).toBeInTheDocument();
 
       const rail = screen.getByLabelText('Conversations');
       await user.click(railRoomRow(rail));
 
       expect(await screen.findByRole('button', { name: 'Pose' })).toBeInTheDocument();
-      expect(screen.getByText('Pose → The Grand Ballroom')).toBeInTheDocument();
-      expect(screen.queryByText(`Whisper → ${ACTIVE_NAME}`)).not.toBeInTheDocument();
+      expect(screen.getByText('Pose in The Grand Ballroom')).toBeInTheDocument();
+      expect(screen.queryByText(`Whisper to ${ACTIVE_NAME}`)).not.toBeInTheDocument();
     });
 
     it('lists a page correspondent under OOC Pages and addresses the composer to them', async () => {
@@ -2230,9 +2180,9 @@ describe('GamePage', () => {
       // The feed holds the page alone; the room pose is not part of it.
       expect(screen.queryByText('stretches languidly.')).not.toBeInTheDocument();
       expect(screen.getByText(/Are you around for the Sunday scene/)).toBeInTheDocument();
-      const lockedMode = screen.getByTitle('Audience is locked to this conversation tab');
+      const lockedMode = screen.getByTitle('Locked to this tab');
       expect(lockedMode).toHaveTextContent('page');
-      expect(screen.getByText('Page → Bram')).toBeInTheDocument();
+      expect(screen.getByText('Page Bram')).toBeInTheDocument();
     });
 
     it('the find box narrows the feed to matching lines, marks them, and Esc clears', async () => {
@@ -2253,9 +2203,7 @@ describe('GamePage', () => {
       expect(mark).toHaveAttribute('data-find-match');
 
       await user.type(find, 'zzz');
-      expect(await screen.findByTestId('feed-find-empty')).toHaveTextContent(
-        'Nothing in this session says that.'
-      );
+      expect(await screen.findByTestId('feed-find-empty')).toHaveTextContent('No matches.');
 
       await user.keyboard('{Escape}');
       expect(await screen.findByText('stretches languidly.')).toBeInTheDocument();
@@ -2294,9 +2242,10 @@ describe('GamePage', () => {
 
     async function reply(content: string) {
       const user = userEvent.setup();
-      const unit = (await screen.findByText(content)).closest(
-        '[data-testid="pose-unit"]'
-      ) as HTMLElement;
+      // The conversation list quotes the line too, so take the one inside a pose.
+      const unit = (await screen.findAllByText(content))
+        .map((line) => line.closest<HTMLElement>('[data-testid="pose-unit"]'))
+        .find((found) => found !== null)!;
       await user.click(within(within(unit).getByTestId('pose-avatar')).getByRole('button'));
       await user.click(await screen.findByRole('menuitem', { name: 'Reply' }));
       return user;
@@ -2315,10 +2264,10 @@ describe('GamePage', () => {
       await reply('Which stone.');
 
       expect(screen.getByTestId('reply-context')).toHaveTextContent('Which stone.');
-      expect(screen.getByText('Whisper → Hobb')).toBeInTheDocument();
+      expect(screen.getByText('Whisper to Hobb')).toBeInTheDocument();
       // With the answer dropped, the box still speaks to the same person.
       fireEvent.click(screen.getByRole('button', { name: 'Cancel reply' }));
-      expect(screen.getByText('Whisper → Hobb')).toBeInTheDocument();
+      expect(screen.getByText('Whisper to Hobb')).toBeInTheDocument();
     });
 
     it('picking another conversation drops the answer', async () => {
@@ -2329,7 +2278,7 @@ describe('GamePage', () => {
       const user = await reply('Which stone.');
       await user.click(within(screen.getByLabelText('Conversations')).getByText('All'));
       expect(screen.queryByTestId('reply-context')).not.toBeInTheDocument();
-      expect(screen.getByText('Pose → The Grand Ballroom')).toBeInTheDocument();
+      expect(screen.getByText('Pose in The Grand Ballroom')).toBeInTheDocument();
     });
 
     it('a line of a fight is answered to the room', async () => {
@@ -2345,7 +2294,7 @@ describe('GamePage', () => {
       await user.click(await screen.findByRole('button', { name: 'Answer this' }));
 
       expect(screen.getByTestId('reply-context')).toHaveTextContent('The blow splits the shield.');
-      expect(screen.getByText('Pose → The Grand Ballroom')).toBeInTheDocument();
+      expect(screen.getByText('Pose in The Grand Ballroom')).toBeInTheDocument();
       expect(screen.queryByTestId('tag-refusal')).not.toBeInTheDocument();
     });
   });
@@ -2693,14 +2642,12 @@ describe('GamePage', () => {
         ],
       });
 
-      // In reference mode: the "Reading history" banner and its "Draft
-      // preserved" composer replacement are up, and the live pose's avatar
+      // In reference mode: the history banner is up, and the live pose's avatar
       // play menu (#4128) is off the page with the live feed (the mocked
       // reference page is empty, so no avatar renders at all here).
       await waitFor(() => {
-        expect(screen.getByText(/reading history/i)).toBeInTheDocument();
+        expect(screen.getByTestId('history-banner')).toBeInTheDocument();
       });
-      expect(screen.getByText(/draft preserved for your live conversation/i)).toBeInTheDocument();
       expect(screen.queryByText('stretches languidly.')).not.toBeInTheDocument();
       expect(screen.queryByTestId('pose-avatar')).not.toBeInTheDocument();
 
@@ -2712,7 +2659,7 @@ describe('GamePage', () => {
       // which is exactly the transition ThreadedNarrativeReader's own
       // return-to-live effect (Effect B) restores the prior anchor on.
       await waitFor(() => {
-        expect(screen.queryByText(/reading history/i)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('history-banner')).not.toBeInTheDocument();
       });
       expect(screen.getByText('stretches languidly.')).toBeInTheDocument();
       expect(
@@ -2797,7 +2744,7 @@ describe('GamePage', () => {
         ],
       });
       await waitFor(() => {
-        expect(screen.getByText(/reading history/i)).toBeInTheDocument();
+        expect(screen.getByTestId('history-banner')).toBeInTheDocument();
       });
 
       // Reference mode falls `activeConvKey` back to 'room' (`conversationTabs`
@@ -2928,7 +2875,7 @@ describe('GamePage', () => {
         ],
       });
       await waitFor(() => {
-        expect(screen.getByText(/reading history/i)).toBeInTheDocument();
+        expect(screen.getByTestId('history-banner')).toBeInTheDocument();
       });
       const feed = screen.getByTestId('feed-scroll-container');
 
@@ -2977,7 +2924,7 @@ describe('GamePage', () => {
 
     it('answers an offer as the account own character while a lent NPC tab is active', async () => {
       answerDispatch.mockResolvedValue({ success: true, message: 'Done.' });
-      const mira: MyRosterEntry = {
+      const mira: MyRosterEntry = makeRosterEntry({
         ...rosterEntry2,
         id: 9,
         name: 'Sergeant Mira',
@@ -2985,7 +2932,7 @@ describe('GamePage', () => {
         roster_type: 'NPC',
         is_story_npc: true,
         loan: { id: 7, scene_title: 'Low Gate', offered_by_name: 'Ravenna' },
-      };
+      });
       const { useMyRosterEntriesQuery } = await import('@/roster/queries');
       vi.mocked(useMyRosterEntriesQuery).mockReturnValue({
         data: [mira, rosterEntry],

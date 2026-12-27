@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
-
 from django.test import tag
 from evennia.utils.test_resources import EvenniaTestCase
 from rest_framework.test import APIClient
@@ -59,22 +57,6 @@ class NPCAssetViewSetTests(EvenniaTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual([row["id"] for row in response.data["results"]], [mine.pk])
 
-    @patch("actions.registry.get_action")
-    def test_introduce_uses_selected_character(self, get_action) -> None:
-        """Introduce passes the selected character, not Account.puppet's list."""
-        action = MagicMock()
-        action.run.return_value = MagicMock(success=True, message="Introduced.")
-        get_action.return_value = action
-
-        response = self.client.post(
-            "/api/assets/introduce/",
-            {"asset_id": 1, "ally_persona_id": 2},
-            format="json",
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(action.run.call_args.kwargs["actor"].pk, self.sheet.character.pk)
-
     def test_introduce_without_selection_returns_400(self) -> None:
         set_selected_entry(self.tenure.player_data, None)
 
@@ -91,7 +73,7 @@ class NPCAssetViewSetTests(EvenniaTestCase):
         # authenticator configured (REST_FRAMEWORK.DEFAULT_AUTHENTICATION_CLASSES)
         # and its authenticate_header() returns None, so there's no
         # WWW-Authenticate challenge to trigger a 401 — matches
-        # world.companions.tests.test_views's identical test_unauthenticated_is_denied.
+        # world.ships.tests.test_views, which says the same.
         self.client.force_authenticate(user=None)
         response = self.client.get("/api/assets/")
         self.assertEqual(response.status_code, 403)

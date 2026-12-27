@@ -38,8 +38,8 @@ export interface PlayPreferences {
 }
 
 export const DEFAULT_PLAY_PREFERENCES: PlayPreferences = {
-  proseSize: 14,
-  proseFamily: 'sans',
+  proseSize: 16,
+  proseFamily: 'serif',
   limitMeasure: false,
   measure: 90,
   sidebarWidth: 280,
@@ -87,7 +87,7 @@ export function loadPlayPreferences(accountId?: number | null): PlayPreferences 
     if (!value) return DEFAULT_PLAY_PREFERENCES;
     const normalized: PlayPreferences = {
       proseSize: clamp(value.proseSize, 12, 20, DEFAULT_PLAY_PREFERENCES.proseSize),
-      proseFamily: value.proseFamily === 'serif' ? 'serif' : 'sans',
+      proseFamily: value.proseFamily === 'sans' ? 'sans' : 'serif',
       // Only a stored `true` limits the column: a row saved before this
       // choice existed carries the old default measure, which nobody chose.
       limitMeasure: value.limitMeasure === true,

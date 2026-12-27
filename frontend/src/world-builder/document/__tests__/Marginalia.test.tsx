@@ -3,46 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
-import type { WorldBuilderComfort, WorldBuilderExitDetail, WorldBuilderRoom } from '../../types';
+import type { WorldBuilderComfort, WorldBuilderExitDetail } from '../../types';
 import { Marginalia } from '../Marginalia';
-
-function makeRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
-  return {
-    id: 100,
-    name: 'The Grand Foyer',
-    description: '',
-    is_public: true,
-    is_social_hub: false,
-    is_outdoor: false,
-    enclosure: 'walled',
-    size_name: null,
-    grid_x: 0,
-    grid_y: 0,
-    floor: 0,
-    fixture_key: null,
-    origin: 'authored',
-    exported_at: null,
-    published_at: null,
-    needs_prose: false,
-    art_url: null,
-    stats: [],
-    area_id: 1,
-    size_units: null,
-    default_blueprint: null,
-    places: [],
-    feature: null,
-    functionaries: [],
-    ambient_counts: { lines: 0, emits: 0 },
-    travel_hub: null,
-    starting_bindings: [],
-    occupant_count: 0,
-    clues: [],
-    clue_triggers: [],
-    portal_anchors: [],
-    desc_variants: [],
-    ...overrides,
-  };
-}
+import { makeWorldBuilderRoom } from '@/test/utils/worldBuilderFixtures';
 
 const COMFORT: WorldBuilderComfort = { level: 2, points: 2, amenity: 0, axes: [] };
 
@@ -63,7 +26,7 @@ function renderMarginalia(overrides: Partial<Parameters<typeof Marginalia>[0]> =
   const onOpenDoor = vi.fn();
   renderWithProviders(
     <Marginalia
-      room={makeRoom()}
+      room={makeWorldBuilderRoom()}
       exits={[EXIT]}
       comfort={COMFORT}
       cluesCount={0}
@@ -140,19 +103,21 @@ describe('Marginalia', () => {
   });
 
   it('shows Ownership with honest "not tracked yet" for deed/tenants and the real listing', () => {
-    renderMarginalia({ room: makeRoom({ is_public: false }) });
+    renderMarginalia({ room: makeWorldBuilderRoom({ is_public: false }) });
     const panel = screen.getByTestId('marginalia-panel-ownership');
     expect(panel).toHaveTextContent('not tracked yet');
     expect(panel).toHaveTextContent('private');
   });
 
   it('shows People as a read-only functionary list', () => {
-    renderMarginalia({ room: makeRoom({ functionaries: ['Doorward Essa (greeter)'] }) });
+    renderMarginalia({
+      room: makeWorldBuilderRoom({ functionaries: ['Doorward Essa (greeter)'] }),
+    });
     expect(screen.getByTestId('marginalia-panel-people')).toHaveTextContent('Doorward Essa');
   });
 
   it('shows Ambience counts and comfort — no editor affordance (T7 builds it)', () => {
-    renderMarginalia({ room: makeRoom({ ambient_counts: { lines: 2, emits: 1 } }) });
+    renderMarginalia({ room: makeWorldBuilderRoom({ ambient_counts: { lines: 2, emits: 1 } }) });
     const panel = screen.getByTestId('marginalia-panel-ambience');
     expect(panel).toHaveTextContent('2');
     expect(panel).toHaveTextContent('1');
@@ -161,7 +126,7 @@ describe('Marginalia', () => {
 
   it('shows Places & Things with the feature slot', () => {
     renderMarginalia({
-      room: makeRoom({
+      room: makeWorldBuilderRoom({
         places: [{ id: 1, name: 'the hearth', description: '' }],
         feature: { kind: 'LAB', level: 2 },
       }),
@@ -173,7 +138,7 @@ describe('Marginalia', () => {
 
   it('shows Law & Danger stats when present, else "not tracked yet"', () => {
     renderMarginalia({
-      room: makeRoom({
+      room: makeWorldBuilderRoom({
         stats: [
           { key: 'crime', label: 'Crime', default: 0, effective: 3, authored: null, pinned: null },
         ],
@@ -196,7 +161,7 @@ describe('Marginalia', () => {
 
   it('the Art panel shows resolved art and its door fires onOpenArt (#3535)', async () => {
     const { onOpenArt } = renderMarginalia({
-      room: makeRoom({ art_url: 'https://img.example/ward.png' }),
+      room: makeWorldBuilderRoom({ art_url: 'https://img.example/ward.png' }),
     });
     expect(screen.getByTestId('marginalia-art')).toHaveAttribute(
       'src',
@@ -207,7 +172,7 @@ describe('Marginalia', () => {
   });
 
   it('bare walls read honestly when nothing resolves (#3535)', () => {
-    renderMarginalia({ room: makeRoom({ art_url: null }) });
+    renderMarginalia({ room: makeWorldBuilderRoom() });
     expect(screen.getByText('bare walls')).toBeInTheDocument();
   });
 

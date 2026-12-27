@@ -72,7 +72,7 @@ class ImbueActionCrossingRequirementTests(TestCase):
             amount=2000,
         )
         self.assertTrue(result.success, f"Expected success=True, got: {result.message}")
-        assert "crossing requirements" in result.message.lower()
+        assert "meet these requirements" in result.message.lower()
         assert "Need" in result.message
 
     def test_crossing_block_consumes_pending_effect(self) -> None:
@@ -104,4 +104,4 @@ class ImbueActionCrossingRequirementTests(TestCase):
             amount=2000,
         )
         self.assertTrue(result.success)
-        assert "crossing requirements" not in result.message.lower()
+        assert "meet these requirements" not in result.message.lower()

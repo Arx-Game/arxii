@@ -222,6 +222,7 @@ class ArxAdminSite(admin.AdminSite):
         "grid": [
             "areas",
             "locations",
+            "apartments",
             "room_features",
             "travel",
             "weather",

@@ -43,9 +43,25 @@ def hand_over_building(building: Building, persona: Persona, *, notes: str) -> N
     from world.locations.services import transfer_ownership  # noqa: PLC0415
 
     transfer_ownership(area=building.area, to_persona=persona, notes=notes)
+    set_building_owner(building, persona)
+    open_way_in(building)
+
+
+def set_building_owner(building: Building, persona: Persona | None) -> None:
+    """Record who owns ``building`` (None for an organization) and count both owners again.
+
+    The building's own prestige goes with it (#5829). The deed is the caller's.
+    """
+    from world.buildings.polish_services import (  # noqa: PLC0415
+        recompute_persona_prestige_from_dwellings,
+    )
+
+    earlier = building.owner_persona
     building.owner_persona = persona
     building.save(update_fields=["owner_persona"])
-    open_way_in(building)
+    for owner in (earlier, persona):
+        if owner is not None:
+            recompute_persona_prestige_from_dwellings(owner)
 
 
 def ways_in(area_id: int | OuterRef) -> QuerySet[ObjectDB]:
@@ -68,13 +84,15 @@ def open_way_in(building: Building) -> None:
     first, so two calls at once make one way in.
     """
     Building.objects.select_for_update(of=("self",)).filter(pk=building.pk).first()
+    from world.apartments.services import forget_objects  # noqa: PLC0415
+
     entry = building.entry_room
     if entry is None or ways_in(building.area_id).exists():
         return
     street = _street_for(building)
     if street is None:
         return
-    create_exit_pair(
+    pair = create_exit_pair(
         name=_unused_exit_name(street, building.kind.name),
         aliases=(),
         reverse_name=_unused_exit_name(entry, WAY_OUT_NAME),
@@ -82,6 +100,8 @@ def open_way_in(building: Building) -> None:
         room_a=street.objectdb,
         room_b=entry.objectdb,
     )
+    # A creation that fails after this would leave the door in the street (no-op elsewhere).
+    forget_objects(*pair)
 
 
 def open_waiting_ways_in(area: Area | None) -> None:

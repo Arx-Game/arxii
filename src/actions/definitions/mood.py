@@ -127,7 +127,7 @@ class ListFeelingsAction(Action):
     ) -> ActionResult:
         felt = feelings_felt(actor.sheet_data)
         if not felt:
-            return ActionResult(success=True, message="No feeling declared.")
+            return ActionResult(success=True, message="You have not added any feeling.")
         # Her mood first: every feeling in one sentence, as a study of her reads it.
         words = iter_to_str([feeling.name.lower() for feeling in felt], endsep=", and")
         lines = [f"You feel {words}."]

@@ -66,6 +66,9 @@ WIRED]** as of #1985.
   permit stays without a game object. An item that will not move keeps the deceased as its
   holder, is logged as an error with its id, and the rest settles;
   nothing tries it again, so staff hand it over.
+- **A house counts for its heir**: `handover_services.set_building_owner` moves
+  `Building.owner_persona` and counts the dwelling prestige of the dead owner and of the heir
+  again. Every lease of the dead ends, one that still had time to run included.
 - **Org heirs / escheat**: coin → treasury; buildings → `LocationOwnership` (org)
   with `Building.owner_persona` nulled; items → ownership CLEARED (free loot — the
   org "distributes as they want" through play); businesses wind down
@@ -121,7 +124,7 @@ explicit calls (no signals, ADR-0009) into `world.journals.services`:
   a grant — enforced at the journals read path (`services.sealed_effective_q` /
   `entry_visible_via_bequest`), never by filtering the grant row itself.
 
-See `docs/systems/INDEX.md`'s Journals entry and ADR-0229 for the read-path/API detail.
+See [journals.md](journals.md#after-death) and ADR-0229 for the read paths and API.
 
 ## Tests
 

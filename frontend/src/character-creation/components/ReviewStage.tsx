@@ -9,6 +9,7 @@
  *   4. Denied / Withdrawn
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { HelpWord } from '@/help/HelpWord';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -49,9 +50,9 @@ import {
   useUnsubmitDraft,
   useWithdrawDraft,
 } from '../queries';
-import type { ApplicationStatus, CharacterDraft } from '../types';
+import type { CharacterDraft } from '../types';
 import { Stage, STAGE_LABELS } from '../types';
-import { draftFullName } from '../utils';
+import { applicationStatusLine, draftFullName } from '../utils';
 import { extractErrorMessage } from '@/lib/errors';
 
 /** How one distinction entry arrived, for the record ledger (#3675 fix round 3):
@@ -205,9 +206,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
   };
 
   const handleWithdraw = () => {
-    const confirmed = window.confirm(
-      'Are you sure you want to withdraw this application? This cannot be undone.'
-    );
+    const confirmed = window.confirm('Withdraw this application? This cannot be undone.');
     if (confirmed) {
       withdraw.mutate(draft.id);
     }
@@ -318,9 +317,11 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
       >
         <h2 className="plate-name">{fullName}</h2>
         <p className="plate-kicker">
-          {[draft.selected_beginnings?.name, draft.surname, draft.selected_area?.name]
-            .filter(Boolean)
-            .join(' · ')}
+          <LabelParts>
+            {draft.selected_beginnings?.name}
+            {draft.surname}
+            {draft.selected_area?.name}
+          </LabelParts>
         </p>
 
         {groups.map((group) => (
@@ -373,7 +374,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
           <div className="field">
             <label>
               <HelpWord copyKey="review_distinctions_heading">
-                {copy?.review_distinctions_heading ?? 'What you carry'}
+                {copy?.review_distinctions_heading ?? 'Distinctions'}
               </HelpWord>
             </label>
             <ul className="stances">
@@ -415,7 +416,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         )}
         {hasApplication && appStatus === 'revisions_requested' && (
           <>
-            <p className="ledger-line">{getBannerMessage(appStatus, plateName)}</p>
+            <p className="ledger-line">{applicationStatusLine(appStatus, plateName)}</p>
             {thread}
             <Link className="quiet-link" to="/characters/create/application">
               View Application
@@ -434,7 +435,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         )}
         {hasApplication && appStatus === 'approved' && (
           <div className="plate-door">
-            <p className="ledger-line">{getBannerMessage(appStatus, plateName)}</p>
+            <p className="ledger-line">{applicationStatusLine(appStatus, plateName)}</p>
             <Link className="quiet-link" to="/characters/create/application">
               View Application
             </Link>
@@ -445,7 +446,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         )}
         {hasApplication && (appStatus === 'denied' || appStatus === 'withdrawn') && (
           <>
-            <p className="ledger-line">{getBannerMessage(appStatus, plateName)}</p>
+            <p className="ledger-line">{applicationStatusLine(appStatus, plateName)}</p>
             <TerminalActions />
           </>
         )}
@@ -463,7 +464,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
           id="after"
           titleId="after-title"
           titleAs="h2"
-          title={getBannerMessage(appStatus!, plateName)}
+          title={applicationStatusLine(appStatus!, plateName)}
           imprint
           quiet={{
             label: 'Review it again',
@@ -498,10 +499,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Unspent</DialogTitle>
-            <DialogDescription>
-              Left unspent: {unspent.map((item) => item.text).join('; ')}. Are you sure you want to
-              submit?
-            </DialogDescription>
+            <DialogDescription>{unspent.map((item) => item.text).join(', ')}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowConversionModal(false)}>
@@ -512,7 +510,7 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
         </DialogContent>
       </Dialog>
 
-      {/* Finalize for My Table (#3268) — player-GM direct-to-roster flow */}
+      {/* Finalize for a Table (#3268) — player-GM direct-to-roster flow */}
       {!isStaff && ownedGMTables.length > 0 && (
         <FinalizeForTableDialog
           draftId={draft.id}
@@ -523,31 +521,6 @@ export function ReviewStage({ draft, isStaff, onStageSelect }: ReviewStageProps)
       )}
     </>
   );
-}
-
-// =============================================================================
-// Application status message (the second night plate's title / a ledger line)
-// =============================================================================
-
-function getBannerMessage(status: ApplicationStatus, name: string): string {
-  // Short by ruling (#5206, owner 2026-11-25: "the brevity is stylistic"). The submitted
-  // line no longer reads the `review_banner_submitted` copy key: a staff-authored sentence
-  // cannot carry the character's name.
-  // No date (#5773): `expires_at` is set on a denial or withdrawal, and nothing is deleted on it.
-  switch (status) {
-    case 'submitted':
-      return `${name} submitted and awaiting review.`;
-    case 'in_review':
-      return `${name} in review.`;
-    case 'revisions_requested':
-      return `${name} sent back for revisions.`;
-    case 'approved':
-      return `${name} approved.`;
-    case 'denied':
-      return `${name} denied.`;
-    case 'withdrawn':
-      return `${name} withdrawn.`;
-  }
 }
 
 // =============================================================================
@@ -669,7 +642,7 @@ function NoApplicationActions({
             disabled={!canSubmit}
             onClick={onFinalizeForTable}
           >
-            Finalize for My Table
+            Finalize for a Table
           </button>
         )}
       </div>

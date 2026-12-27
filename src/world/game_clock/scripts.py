@@ -16,6 +16,7 @@ logger = logging.getLogger("world.game_clock.scheduler")
 # Tick interval in seconds. It is the shortest interval a task is registered for: a timed
 # combat round ends on the first tick after its timer (#5770).
 TICK_INTERVAL = 30
+_TICK_INTERVAL_BEFORE_5770 = 300
 
 # Canonical key for the singleton GameTickScript
 SCRIPT_KEY = "game_tick_script"
@@ -72,6 +73,16 @@ def rearm_maintenance_loop() -> None:
         return
     logger.warning("Evennia maintenance loop was stopped; re-arming it.")
     task.start(60, now=False)
+
+
+def ticked_five_minutes_apart() -> bool:
+    """Whether the server that ran last is from before #5770, when a tick took five minutes.
+
+    Read before ``ensure_game_tick_script`` brings the stored interval up to date, this is True
+    on the first start after that deploy and never again.
+    """
+    script = GameTickScript.objects.first()
+    return script is not None and script.interval == _TICK_INTERVAL_BEFORE_5770
 
 
 def ensure_game_tick_script() -> None:

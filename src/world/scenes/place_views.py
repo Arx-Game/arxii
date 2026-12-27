@@ -17,7 +17,7 @@ from rest_framework.response import Response
 from web.api.mixins import ActingPersonaMixin
 from world.scenes.place_filters import PlaceFilter
 from world.scenes.place_models import Place, PlacePresence
-from world.scenes.place_services import active_places
+from world.scenes.place_services import active_places, counted_seats, current_place_for
 
 
 class PlaceSerializer(serializers.ModelSerializer):
@@ -39,16 +39,15 @@ class PlaceSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "created_at"]
 
     def get_presence_count(self, obj: Place) -> int:
-        return PlacePresence.objects.filter(place=obj).count()
+        if obj.room_id is None:
+            return PlacePresence.objects.filter(place=obj).count()
+        return counted_seats(obj.room_id).filter(place=obj).count()
 
     def get_viewer_is_present(self, obj: Place) -> bool:
-        """Whether the character the tab plays sits here under the face worn now (#2156, #5774)."""
+        """Whether the character the tab plays sits here, under any face (#2156, #5774)."""
         view: ActingPersonaMixin | None = self.context.get("view")
         persona = view.acting_persona if view is not None else None
-        return (
-            persona is not None
-            and PlacePresence.objects.filter(place=obj, persona=persona).exists()
-        )
+        return persona is not None and current_place_for(persona) == obj
 
 
 class PlacePresenceSerializer(serializers.ModelSerializer):

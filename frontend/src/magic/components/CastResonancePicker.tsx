@@ -2,7 +2,7 @@
  * CastResonancePicker (#5231, Screen 4 of the approved demo): the resonances a cast may be
  * worked in, one row each, on the scene cast panel and the combat cast declaration.
  *
- * A row carries the resonance's colour and name, "your usual" on the default, the kindled
+ * A row carries the resonance's colour and name, "usual" on the default, the kindled
  * word and its reason when the resonance is kindled, "Stronger here than <the usual one>."
  * on the single option the server marked stronger, and "Adds corruption." on one that adds
  * it. Choosing nothing works the default, so the picker never blocks a cast. With fewer than
@@ -69,7 +69,7 @@ export function CastResonancePicker({
                   style={{ backgroundColor: option.color_hex }}
                 />
                 <b className="text-sm">{option.name}</b>
-                {option.is_default && <span className="text-muted-foreground">your usual</span>}
+                {option.is_default && <span className="text-muted-foreground">usual</span>}
                 {option.kindled_strength && (
                   <span
                     className="border border-current px-1.5 py-0.5 text-[11px] font-semibold text-primary"

@@ -5,11 +5,32 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, RoomProfileFactory
-from world.agriculture.tests.test_action import _make_field
 from world.character_sheets.factories import CharacterSheetFactory
 from world.stories.tests.played_by import play_as
 
 URL = "/api/agriculture/collect/"
+
+
+def _make_field(*, pool: int, name: str = "Field"):
+    """A Field RoomFeatureInstance with a crop and an uncollected pool."""
+    from world.agriculture.models import CropType, FieldDetails
+    from world.room_features.constants import (
+        RoomFeatureInstallMechanism,
+        RoomFeatureServiceStrategy,
+    )
+    from world.room_features.factories import RoomFeatureInstanceFactory
+    from world.room_features.models import RoomFeatureKind
+
+    kind = RoomFeatureKind.objects.create(
+        name=name,
+        max_level=5,
+        service_strategy=RoomFeatureServiceStrategy.FIELD,
+        install_mechanism=RoomFeatureInstallMechanism.PROJECT,
+    )
+    crop = CropType.objects.create(name=f"{name}Crop", base_production=10)
+    instance = RoomFeatureInstanceFactory(feature_kind=kind)
+    FieldDetails.objects.create(feature_instance=instance, crop_type=crop, uncollected_pool=pool)
+    return instance
 
 
 class CollectFoodViewTests(APITestCase):

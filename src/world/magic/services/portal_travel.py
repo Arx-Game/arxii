@@ -37,6 +37,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from core.message_text import as_written
 from world.magic.exceptions import (
     PortalAnchorDissolveNotAllowed,
     PortalAnchorFundsInsufficient,
@@ -282,9 +283,10 @@ def perform_portal_travel(character: ObjectDB, route: PortalRoute) -> None:
     # move hook's nameless line instead of the portal's named one.
     hidden = is_concealed(character)
     if not hidden:
+        origin_anchor = route.origin_anchor
         message_location(
             actor_state,
-            f"{actor_name} {route.origin_anchor.kind.departure_verb} {route.origin_anchor.name}.",
+            as_written(f"{actor_name} {origin_anchor.kind.departure_verb} {origin_anchor.name}."),
         )
 
     dest_state = sdm.initialize_state_for_object(destination_room)
@@ -295,7 +297,7 @@ def perform_portal_travel(character: ObjectDB, route: PortalRoute) -> None:
     if not is_concealed(character):
         message_location(
             actor_state,
-            f"{actor_name} {dest_anchor.kind.arrival_verb} {dest_anchor.name}.",
+            as_written(f"{actor_name} {dest_anchor.kind.arrival_verb} {dest_anchor.name}."),
         )
     send_room_state(actor_state)
 

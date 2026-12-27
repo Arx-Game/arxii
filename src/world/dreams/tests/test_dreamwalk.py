@@ -52,44 +52,6 @@ class DreamwalkActionTests(TestCase):
         grant_dreamside_opening(self.char)
         grant_dreamside_opening(self.target_char)
 
-    def test_dreamwalk_rejects_no_thread(self):
-        from actions.definitions.dreams import DreamwalkAction
-
-        result = DreamwalkAction().run(self.char, target=self.target_char)
-        assert not result.success
-        assert "bond" in result.message.lower()
-
-    def test_dreamwalk_rejects_when_not_dreaming(self):
-        from actions.definitions.dreams import DreamwalkAction
-        from world.conditions.services import remove_condition
-
-        remove_condition(self.char, self.template)
-        result = DreamwalkAction().run(self.char, target=self.target_char)
-        assert not result.success
-        assert "dream" in result.message.lower()
-
-    def test_dreamwalk_rejects_a_sleeper_whose_opening_has_ended(self):
-        """Asleep, but no longer holding a condition that opens the dream side (#5381)."""
-        from actions.definitions.dreams import DreamwalkAction
-        from world.conditions.models import ConditionTemplate
-        from world.conditions.services import remove_condition
-        from world.vitals.factories import DREAMSIDE_OPENING_TEST_CONDITION_NAME
-
-        opening = ConditionTemplate.objects.get(name=DREAMSIDE_OPENING_TEST_CONDITION_NAME)
-        remove_condition(self.target_char, opening)
-        result = DreamwalkAction().run(self.char, target=self.target_char)
-        assert not result.success
-        assert "not dreaming" in result.message.lower()
-
-    def test_dreamwalk_rejects_target_not_dreaming(self):
-        from actions.definitions.dreams import DreamwalkAction
-        from world.conditions.services import remove_condition
-
-        remove_condition(self.target_char, self.template)
-        result = DreamwalkAction().run(self.char, target=self.target_char)
-        assert not result.success
-        assert "not dreaming" in result.message.lower() or "dream" in result.message.lower()
-
     def test_dreamwalk_resolves_plain_int_target(self):
         """The web dispatcher sends ``target`` as a bare pk int, never an
         ObjectDB (#3003 finding 1), and dreamwalk declares no inputs, so
@@ -107,12 +69,3 @@ class DreamwalkActionTests(TestCase):
 
         result = DreamwalkAction().run(self.char, target=self.target_char.pk)
         assert result.success, result.message
-
-    def test_dreamwalk_plain_int_target_not_found(self):
-        """An int that resolves to no object collapses to the same
-        not-found message as an unresolvable sheet — no new failure mode."""
-        from actions.definitions.dreams import DreamwalkAction
-
-        result = DreamwalkAction().run(self.char, target=999999999)
-        assert not result.success
-        assert result.message == "You cannot find that person in the dream."

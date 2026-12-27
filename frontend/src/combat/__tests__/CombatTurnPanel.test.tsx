@@ -30,6 +30,7 @@ vi.mock('@/combat/queries', () => ({
   useRallyResonances: vi.fn(() => ({ data: undefined })),
   useUpgradeCombo: vi.fn(),
   useDispatchPlayerAction: vi.fn(),
+  useRegistryDispatch: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useAvailableActions: vi.fn().mockReturnValue({
     data: [],
     isLoading: false,
@@ -145,7 +146,14 @@ import { store } from '@/store/store';
 import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rouletteSlice';
 import type { CheckWheelPayload } from '@/checks/types';
 import { CombatTurnPanel } from '../CombatTurnPanel';
-import type { EncounterDetail, Participant } from '../types';
+import type { EncounterDetail, Opponent, Participant } from '../types';
+import {
+  makeEncounter,
+  makeOpponent,
+  makeParticipant,
+  makePendingAttack,
+} from '@/test/utils/encounterFixtures';
+import { makeCheckLine, makeCheckWheel } from '@/test/utils/checkFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -169,42 +177,8 @@ function createWrapper() {
 const mockedUseCombatEncounter = combatQueries.useCombatEncounter as ReturnType<typeof vi.fn>;
 
 function mockEncounter(overrides?: Partial<EncounterDetail>) {
-  const encounter: EncounterDetail = {
-    id: 1,
-    scene: 1,
-    round_number: 1,
-    is_participant: true,
-    is_gm: false,
-    objective: null,
-    standoff: null,
-    gm_standoff: null,
-    standoff_summary: null,
-    participants: [],
-    opponents: [],
-    current_round_actions: [],
-    clashes: [],
-    engagement_locks: [],
-    marks: [],
-    pending_attacks: [],
-    created_at: '2026-05-24T00:00:00Z',
-    outcome: '',
-    completed_at: null,
-    escalation_curve_name: null,
-    escalation_start_round: null,
-    escalation_tick_narration: null,
-    forced_escape: false,
-    resolution_order: [],
-    position_adjacency: [],
-    position_nodes: [],
-    position_edges: [],
-    held_positions: [],
-    volatile_objects: [],
-    is_lethal: false,
-    duel_winner: null,
-    surge_beats: [],
-    waiting_for: [],
-    ...overrides,
-  };
+  // Resolving by default, so the between-rounds join and leave buttons stay away.
+  const encounter = makeEncounter({ status: 'resolving', ...overrides });
   mockedUseCombatEncounter.mockReturnValue({
     data: encounter,
     isLoading: false,
@@ -217,37 +191,8 @@ function mockEncounter(overrides?: Partial<EncounterDetail>) {
  * Viewer participant fixture. The viewer's own row is matched by character_sheet_id
  * (= the characterSheetId prop passed in these tests), not by health presence. (#918)
  */
-function makeParticipant(overrides: Partial<Participant> = {}): Participant {
-  return {
-    id: 1,
-    character_sheet_id: 100,
-    persona_id: null,
-    character_name: 'Aerande',
-    status: 'active',
-    health: 8,
-    max_health: 10,
-    character_status: 'healthy',
-    fatigue: null,
-    active_conditions: [],
-    audere_state: null,
-    thumbnail_url: '',
-    thumbnail_media_url: null,
-    escalation_level: null,
-    intensity_modifier: null,
-    control_modifier: null,
-    fury_control_surrendered: null,
-    current_square: null,
-    current_position: null,
-    aftermath: null,
-    reactions_used: null,
-    dodge_plan: null,
-    compulsion: null,
-    dig_deep: null,
-    conjure: null,
-    strike_weapons: null,
-    rally_eases: null,
-    ...overrides,
-  };
+function viewerParticipant(overrides: Partial<Participant> = {}): Participant {
+  return makeParticipant({ character_sheet_id: 100, ...overrides });
 }
 
 // ---------------------------------------------------------------------------
@@ -328,7 +273,7 @@ describe('CombatTurnPanel — render smoke', () => {
     });
 
     expect(screen.getByTestId('combat-turn-panel')).toBeInTheDocument();
-    expect(screen.getByText(/Your Turn: Round 3/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Round 3' })).toBeInTheDocument();
     expect(screen.getByTestId('your-turn-stub')).toBeInTheDocument();
   });
 
@@ -341,30 +286,13 @@ describe('CombatTurnPanel — render smoke', () => {
 
     expect(screen.getByText(/Observer/i)).toBeInTheDocument();
     expect(screen.queryByTestId('your-turn-stub')).not.toBeInTheDocument();
-    expect(screen.getByText(/observing this encounter/i)).toBeInTheDocument();
   });
 
   it('shows the threat strip to observers without buttons (#3572)', () => {
     mockEncounter({
       is_participant: false,
       pending_attacks: [
-        {
-          id: 1,
-          opponent_id: 10,
-          opponent_name: 'Ogre',
-          target_participant_id: 5,
-          target_name: 'Kira',
-          declared_round: 1,
-          resolves_round: 3,
-          rounds_until_landing: 1,
-          downgrades: 0,
-          called_out: false,
-          damage_scale: 1,
-          cancelled: false,
-          attack_name: 'Strike',
-          covered_position_id: null,
-          covered_position_name: null,
-        },
+        makePendingAttack({ target_participant_id: 5, target_name: 'Kira', resolves_round: 3 }),
       ],
     });
 
@@ -535,7 +463,7 @@ describe('CombatTurnPanel — Phase 8 rail sections', () => {
     mockEncounter({
       is_participant: true,
       participants: [
-        makeParticipant({
+        viewerParticipant({
           audere_state: 'audere',
           active_conditions: [
             { id: 7, name: 'Breakthrough', display_priority: 10 } as unknown as {
@@ -556,7 +484,7 @@ describe('CombatTurnPanel — Phase 8 rail sections', () => {
   it('labels the strip Audere Majora during Audere Majora', () => {
     mockEncounter({
       is_participant: true,
-      participants: [makeParticipant({ audere_state: 'audere_majora' })],
+      participants: [viewerParticipant({ audere_state: 'audere_majora' })],
     });
 
     render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
@@ -570,7 +498,7 @@ describe('CombatTurnPanel — Phase 8 rail sections', () => {
     mockEncounter({
       is_participant: true,
       participants: [
-        makeParticipant({
+        viewerParticipant({
           audere_state: null,
           active_conditions: [
             { id: 7, name: 'Audere', display_priority: 10 } as unknown as {
@@ -592,7 +520,7 @@ describe('CombatTurnPanel — Phase 8 rail sections', () => {
     mockEncounter({
       is_participant: true,
       participants: [
-        makeParticipant({
+        viewerParticipant({
           active_conditions: [
             { id: 8, name: 'Bleeding Out', display_priority: 5 } as unknown as {
               [key: string]: unknown;
@@ -617,13 +545,13 @@ describe('CombatTurnPanel — Phase 8 rail sections', () => {
     mockEncounter({
       is_participant: true,
       participants: [
-        makeParticipant({
+        viewerParticipant({
           id: 2,
           character_sheet_id: 2002,
           character_name: 'Other',
           audere_state: 'audere',
         }),
-        makeParticipant({ id: 1, character_sheet_id: 100, character_name: 'Self' }),
+        viewerParticipant({ id: 1, character_sheet_id: 100, character_name: 'Self' }),
       ],
     });
 
@@ -638,8 +566,8 @@ describe('CombatTurnPanel — Phase 8 rail sections', () => {
     mockEncounter({
       is_participant: true,
       participants: [
-        makeParticipant({ id: 2, character_sheet_id: 2002, character_name: 'Other' }),
-        makeParticipant({
+        viewerParticipant({ id: 2, character_sheet_id: 2002, character_name: 'Other' }),
+        viewerParticipant({
           id: 1,
           character_sheet_id: 100,
           character_name: 'Self',
@@ -807,7 +735,7 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
       status: 'completed',
       outcome: 'victory',
       participants: [
-        makeParticipant({ id: 1, character_sheet_id: 100, character_name: 'Aerande', aftermath }),
+        viewerParticipant({ id: 1, character_sheet_id: 100, character_name: 'Aerande', aftermath }),
       ],
     });
 
@@ -829,7 +757,7 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
       'The line holds. (Moderate, Victory)'
     );
     expect(screen.getByTestId('aftermath-peril')).toHaveTextContent(
-      'Your peril is not over: a scene round now tracks it.'
+      'The danger continues in scene rounds.'
     );
 
     fireEvent.click(screen.getByTestId('aftermath-dismiss'));
@@ -864,7 +792,7 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
       ],
     } as unknown as NonNullable<Participant['aftermath']>;
     const participants = [
-      makeParticipant({ id: 1, character_sheet_id: 100, character_name: 'Aerande', aftermath }),
+      viewerParticipant({ id: 1, character_sheet_id: 100, character_name: 'Aerande', aftermath }),
     ];
 
     mockEncounter({
@@ -899,7 +827,7 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
       status: 'completed',
       outcome: 'victory',
       participants: [
-        makeParticipant({
+        viewerParticipant({
           id: 1,
           character_sheet_id: 100,
           character_name: 'Aerande',
@@ -926,21 +854,16 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
   it('renders the roll as a check line and a character-name title for each of several digests', () => {
     const aftermathWithConsequence = {
       outcome: 'victory',
-      consequence: {
+      consequence: makeCheckLine({
         outcome_id: 9,
         roller_persona_id: 500,
         roller_name: 'Aerande',
         check_name: '<Melee Combat>',
         difficulty_word: 'Normal',
         rank_gap: 1,
-        success_level: 1,
         success_level_name: 'Success',
         outcome_label: 'Solid Hit',
-        can_kill: false,
-        is_critical: false,
-        modifiers: [],
-        summary: 'A clean strike.',
-      },
+      }),
       conditions: [],
       legend: [],
       beat: null,
@@ -962,13 +885,13 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
       status: 'completed',
       outcome: 'victory',
       participants: [
-        makeParticipant({
+        viewerParticipant({
           id: 1,
           character_sheet_id: 100,
           character_name: 'Aerande',
           aftermath: aftermathWithConsequence,
         }),
-        makeParticipant({
+        viewerParticipant({
           id: 2,
           character_sheet_id: 200,
           character_name: 'Ravi',
@@ -991,13 +914,10 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
 });
 
 describe('CombatTurnPanel, concluded panel while a wheel spins (#5373)', () => {
-  const WHEEL: CheckWheelPayload = {
-    title: '<Wheel>',
+  const WHEEL: CheckWheelPayload = makeCheckWheel({
     roller_name: 'Aerande',
     roller_persona_id: 500,
     check_name: '<Other check>',
-    difficulty_word: null,
-    rank_gap: null,
     levels: [
       {
         success_level: -1,
@@ -1009,13 +929,10 @@ describe('CombatTurnPanel, concluded panel while a wheel spins (#5373)', () => {
       },
     ],
     landed_level: -1,
-    landed_outcome_index: null,
-    revealed_label: null,
-    discovery: null,
-  };
+  });
   const aftermath = {
     outcome: 'victory',
-    consequence: {
+    consequence: makeCheckLine({
       outcome_id: 9,
       roller_persona_id: 500,
       roller_name: 'Aerande',
@@ -1025,9 +942,7 @@ describe('CombatTurnPanel, concluded panel while a wheel spins (#5373)', () => {
       success_level: -1,
       success_level_name: 'Failure',
       outcome_label: 'Bruised',
-      can_kill: false,
-      is_critical: false,
-    },
+    }),
     conditions: [],
     legend: [],
     beat: null,
@@ -1049,7 +964,7 @@ describe('CombatTurnPanel, concluded panel while a wheel spins (#5373)', () => {
       outcome: 'victory',
       round_number: 0,
       participants: [
-        makeParticipant({ id: 1, character_sheet_id: 100, character_name: 'Aerande', aftermath }),
+        viewerParticipant({ id: 1, character_sheet_id: 100, character_name: 'Aerande', aftermath }),
       ],
     });
     act(() => {
@@ -1081,7 +996,7 @@ describe('CombatTurnPanel — forced escape banner wiring (#983)', () => {
     });
 
     const banner = screen.getByRole('alert');
-    expect(banner).toHaveTextContent(/you must run/i);
+    expect(banner).toHaveTextContent(/cannot win this fight/i);
     // Wired into the live panel alongside the normal sections, not in place of them.
     expect(screen.getByTestId('round-flow-section')).toBeInTheDocument();
   });
@@ -1094,9 +1009,13 @@ describe('CombatTurnPanel — forced escape banner wiring (#983)', () => {
     });
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByText(/you must run/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/cannot win this fight/i)).not.toBeInTheDocument();
   });
 });
+
+/** Only the fields the panel reads to find the viewer among the opponents. */
+const mockOpponent = (fields: Pick<Opponent, 'persona_id' | 'status'>) =>
+  makeOpponent({ id: 7, name: 'Corwin', allegiance: 'enemy', ...fields });
 
 describe('CombatTurnPanel — Open Encounter join/leave', () => {
   it('shows Join button for non-participant in open encounter between rounds', () => {
@@ -1161,6 +1080,39 @@ describe('CombatTurnPanel — Open Encounter join/leave', () => {
     });
     expect(screen.queryByTestId('open-encounter-join-btn')).not.toBeInTheDocument();
   });
+
+  // Regression for a fight begun by a cast at a player: the round waited for them to join, and
+  // their page called them an observer and had no way in.
+  it.each(['declaring', 'between_rounds'] as const)(
+    'lets the player whom a cast struck join while the fight is %s',
+    (status) => {
+      mockEncounter({
+        encounter_type: 'party_combat',
+        status,
+        is_participant: false,
+        may_join_after_attack: true,
+      });
+      render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
+        wrapper: createWrapper(),
+      });
+      expect(screen.getByRole('button', { name: 'Join Encounter' })).toBeEnabled();
+      expect(screen.getByText('You were attacked.')).toBeInTheDocument();
+    }
+  );
+
+  it('offers no way in, and tells of no attack, when the server says there is none', () => {
+    mockEncounter({
+      encounter_type: 'party_combat',
+      status: 'declaring',
+      is_participant: false,
+      opponents: [mockOpponent({ persona_id: 500, status: 'active' })],
+    });
+    render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
+      wrapper: createWrapper(),
+    });
+    expect(screen.queryByTestId('open-encounter-join-btn')).not.toBeInTheDocument();
+    expect(screen.queryByText('You were attacked.')).not.toBeInTheDocument();
+  });
 });
 
 /** One stored roll as the consequence-outcomes API returns it, newest first in a list. */
@@ -1199,7 +1151,7 @@ const storedRoll = (
 function showRolls(data: unknown[]) {
   mockEncounter({
     is_participant: true,
-    participants: [makeParticipant({ character_sheet_id: 100, character_name: 'Aerande' })],
+    participants: [viewerParticipant({ character_sheet_id: 100, character_name: 'Aerande' })],
   });
   vi.mocked(combatQueries.useConsequenceOutcomes).mockReturnValueOnce({
     data,

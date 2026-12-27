@@ -66,11 +66,6 @@ describe('Estate domains', () => {
     expect(screen.getByText('House du Verane')).toBeInTheDocument();
     expect(screen.getByText('The Lantern Ward')).toBeInTheDocument();
   });
-
-  it('does not claim the land is the character’s own', () => {
-    renderEstate([THORNMERE]);
-    expect(screen.getByText(/land their organizations hold/i)).toBeInTheDocument();
-  });
 });
 
 /**

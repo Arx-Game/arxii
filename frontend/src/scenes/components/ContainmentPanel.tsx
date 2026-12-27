@@ -31,7 +31,7 @@ export function CastPowerRows({
           data-testid={`${testId}-part`}
         >
           <span>{part.label}</span>
-          <span className="font-mono">{signedPart(part, index)}</span>
+          <span className="tabular-nums">{signedPart(part, index)}</span>
         </div>
       ))}
       <div
@@ -39,7 +39,7 @@ export function CastPowerRows({
         data-testid={`${testId}-total`}
       >
         <span>Power</span>
-        <span className="font-mono">{total}</span>
+        <span className="tabular-nums">{total}</span>
       </div>
     </div>
   );
@@ -72,9 +72,7 @@ export function ContainmentPanel({
       className="mt-2 space-y-1 rounded-md border bg-background px-3 py-2 text-sm"
       data-testid="containment-panel"
     >
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Containment
-      </p>
+      <p className="section-label">Containment</p>
       {showPower && (
         <CastPowerRows
           parts={technique?.power_parts}

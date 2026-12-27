@@ -47,12 +47,12 @@ challenge issuance all shipped a web surface, alongside the pre-existing Battle 
 with no GM (one a hostile cast began, or a mission's), is on Ready pace and opens its next
 round by itself; with a GM, the web's Begin Round shows between rounds on every pace. Every
 choice that makes a fighter ready can be the one that resolves the round, a fighter who cannot
-act or is busy with a longer technique is not waited for, and a flight ends a duel. Still open:
-a fight waits for a
-fighter who is away, and a flight is rolled when the round resolves, so a duelist left waiting can
-only yield and a mission party with a member away needs staff to end the fight. The owner has decided
-both: two duelists may simply end their duel, and an absent character in a mission fight does a
-plain default action; each gets its own issue.
+act or is busy with a longer technique is not waited for, and a flight ends a duel. A duelist whose
+opponent is away (no connection, `afk`, or idle) may end the duel, and nobody wins it (#5840).
+Still open:
+a fight waits for a fighter who is away, and a flight is rolled when the round resolves, so a
+mission party with a member away needs staff to end the fight. The owner has decided that an
+absent character in a mission fight does a plain default action; that is its own issue (#5841).
 
 **Fights finish their rounds (#5770):** a fighter who was beaten, knocked out or killed, or who
 fled, takes no further turn in that round. A fight or battle that paused for a lost connection goes
@@ -66,8 +66,7 @@ PC-vs-significant-NPC duel (web `GMEncounterControls` "Start Lethal Duel" dialog
 duel`), and the targeted player's own accept (never the GM) is what opens the encounter, reusing the
 existing PC-vs-PC `DuelChallenge`/`DuelChallengeNotifier` consent machinery. The Battle
 champion-duel path remains the other, player-initiated caller, preserved unchanged. See
-`docs/systems/INDEX.md`'s Combat section ("Duels") for the full contract, including the known
-frontend one-encounter-per-scene visibility gap for simultaneous duels (not a backend limitation).
+`docs/systems/combat.md` ("Duels") for the rules.
 
 This is the combat **status map**. Per-capability tiers, the MVP bar, and sequencing live in the
 [`player-capability-ledger.md`](player-capability-ledger.md) (the spine — read it first). The
@@ -396,8 +395,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   (`world/combat/tests/test_cast_position_declaration.py`: foreign-room rejection +
   full declare → resolve → condition → sealed-edge for Barricade). Non-combat web casting
   still has no position picker (telnet-only there). See
-  [magic.md](../systems/magic.md) (Effect Palette) and [INDEX.md](../systems/INDEX.md)
-  (Combat § "Cast-position targeting") for the full wiring.
+  [magic.md](../systems/magic.md) (Effect Palette) and [combat.md](../systems/combat.md#choosing-a-destination) for the full wiring.
 - **Walls have integrity, gated walls can be crossed, a fallen Rampart opens (#4606, slice 1
   of #4576).** Every conjured wall now carries `PositionEdge.integrity`/`max_integrity`; a
   Barricade's comes from `CONJURED_WALL_BASE_INTEGRITY` plus the cast's power term, and it is
@@ -610,8 +608,8 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   uses); melee/lance skip the `felt_exposure` lookup entirely. Symmetric NPC side
   (`resolve_npc_attack`) adds the same-magnitude positive bonus to the PC's defense roll when
   the attacking `ThreatPoolEntry.delivery` is MISSILE; flat `base_damage` entries with no
-  defense roll are untouched. See `docs/systems/INDEX.md`'s "Combat" section for the full
-  wiring.
+  defense roll are untouched. See `docs/systems/combat.md`, "Damage", for the
+  rule.
 
 - **Death & unconsciousness core slice (#2287, ADR-0131).** The survivability pipeline's
   content + player experience: the `survivability` seed cluster makes knockout/death actually
@@ -768,9 +766,8 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   hours, then self-expires), or `release_companion`. A death is narrated
   publicly in the scene and named in the owner's private aftermath digest
   (`AftermathDigest.companions_lost`). Proven by
-  `world/companions/tests/test_defeat_consequences.py`,
-  `world/companions/tests/test_combat_bridge_e2e.py`, and
-  `world/companions/tests/test_deployment.py`.
+  `integration_tests/test_a_companion_in_the_fight_journeys.py` (`WhatADefeatCosts`)
+  and `world/companions/tests/test_defeat_consequences.py`.
 
 - **Players can mark a target (#4603, first half of Part E of #4573):** `combat mark <opp>` and
   the web opponent menu's "Mark" lay a `CombatMark` for the round without using the round's
@@ -857,7 +854,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   style skill or strikes it through with the reason (`test_combat_style_journeys.py`). The
   PC defense roll against an NPC blow is recorded on the NPC action's Narrator interaction
   and shown to the defender as "Defense against <attacker>" with the defense skill, the style
-  skill or its lapse, and "Armor, N of 10".
+  skill or its lapse, and "Armor, N% effective".
   **Natural weapons (#4898, slice 4) SHIPPED:** a gift names an Unarmed item template
   (`Gift.natural_weapon_template`); gaining the gift (creation finalize, a species, path,
   training or role grant) makes and equips it once at the skin layer; every removal path
@@ -934,7 +931,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   calmed, or negotiated/parleyed down) ends the encounter as an ordinary `VICTORY`, priced on the
   same (outcome, risk) axes as a fought one. After the fight a charm can be settled, broken by a
   blow, bound or taken into service, sent away, or left to lapse quietly. See
-  `docs/systems/INDEX.md`'s Combat and Conditions sections and
+  `docs/systems/combat.md` (Allegiance), `docs/systems/conditions.md` and
   `src/world/combat/AGENT_GLOSSARY.md`'s Allegiance entries.
 - **Why NPCs fight / standoffs, slice 1** - SHIPPED (#4145, umbrella #4121, ADR-4145-A and B,
   2026-10-04): creature templates carry drives, a cause (Predation) and regard rules; a mission
@@ -946,6 +943,9 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   warms its target; scene NPCs with no resist effort resist passively). Web `StandoffCard`,
   telnet `standoff`. What is not built yet is listed under "Later slices" in
   `docs/systems/standoffs.md`.
+- **A fight ends on a legend beat** - SHIPPED (#5849): a covenant's fight linked to a beat that
+  awards legend ends, completes the beat and pays those who fought, priced by the fight. A world
+  story's fight ends without the legend. Who is credited is in `docs/systems/stories.md`.
 - **Standoffs in GM-run scenes, slice 1 of #4121** - SHIPPED (#4354, ADR-4354-A, 2026-10-14):
   a story beat's opponent lines can open a standoff; in a scene a GM is running, a cause that
   fires becomes a GM prompt (Confirm, Hold for one action, Override with a reason) instead of

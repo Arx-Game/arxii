@@ -9,6 +9,7 @@
  * Renders the VoyageInviteList inbox alongside the panel.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { Ship } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useMyRosterEntriesQuery } from '@/roster/queries';
 import {
   useTravelMethods,
   useVoyages,
@@ -40,6 +42,7 @@ interface VoyagePanelProps {
 export function VoyagePanel({ characterId }: VoyagePanelProps) {
   const { data: methods } = useTravelMethods();
   const { data: voyages } = useVoyages();
+  const { data: myEntries } = useMyRosterEntriesQuery();
   const startVoyage = useStartVoyage(characterId);
   const depart = useDepartVoyage(characterId);
   const advanceLeg = useAdvanceVoyageLeg(characterId);
@@ -53,6 +56,10 @@ export function VoyagePanel({ characterId }: VoyagePanelProps) {
   const activeVoyage = (voyages ?? []).find(
     (v) => v.status === 'DRAFT' || v.status === 'IN_TRANSIT'
   );
+
+  // The face this character wears now: a voyage is led by a face, as the server checks it.
+  const me = myEntries?.find((entry) => entry.character_id === characterId);
+  const myPersonaId = me?.active_persona_id ?? me?.primary_persona_id;
 
   if (!characterId) {
     return (
@@ -75,7 +82,10 @@ export function VoyagePanel({ characterId }: VoyagePanelProps) {
             <h3 className="text-sm font-semibold">Voyage to {activeVoyage.destination_name}</h3>
           </div>
           <div className="mt-2 text-xs text-muted-foreground">
-            Hub {currentHub}/{totalHubs} · via {activeVoyage.travel_method_name}
+            <LabelParts>
+              {`Hub ${currentHub}/${totalHubs}`}
+              {`via ${activeVoyage.travel_method_name}`}
+            </LabelParts>
           </div>
           {activeVoyage.participants.length > 0 && (
             <div className="mt-2">
@@ -120,7 +130,7 @@ export function VoyagePanel({ characterId }: VoyagePanelProps) {
 
   // State 2: DRAFT (leader)
   if (activeVoyage?.status === 'DRAFT') {
-    const isLeader = activeVoyage.leader_id === characterId;
+    const isLeader = activeVoyage.leader_id === myPersonaId;
     return (
       <div className="space-y-3 p-3">
         <VoyageInviteList characterId={characterId} />

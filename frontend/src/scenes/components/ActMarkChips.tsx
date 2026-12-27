@@ -8,6 +8,7 @@
  * `POST /api/magic/resonance-grants/<id>/undo/`.
  */
 
+import { LabelParts } from '@/components/LabelParts';
 import { cn } from '@/lib/utils';
 import { useUndoResonanceGrant } from '../queries';
 import type { ActMark, Interaction } from '../types';
@@ -63,7 +64,10 @@ export function ActMarkChips({ interaction, sceneId, interactive = true }: ActMa
               mark.undone && 'line-through opacity-70'
             )}
           >
-            {mark.resonance_name} · {mark.act_label}
+            <LabelParts>
+              {mark.resonance_name}
+              {mark.act_label}
+            </LabelParts>
           </span>
           {mark.undone && (
             <span className="text-xs text-muted-foreground" data-testid="act-mark-undone">

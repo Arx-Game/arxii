@@ -19,6 +19,7 @@ from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory
 from evennia_extensions.models import PlayerData
+from web.api.test_helpers import ApiClientMixin
 from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.constants import GiftKind
@@ -57,7 +58,7 @@ def _give_xp(account, amount: int) -> ExperiencePointsData:
     return xp
 
 
-class PurchaseGiftUnlockViewTests(APITestCase):
+class PurchaseGiftUnlockViewTests(ApiClientMixin, APITestCase):
     @classmethod
     def setUpTestData(cls):
         cls.account = AccountFactory(username="gift_unlock_purchaser")
@@ -80,13 +81,9 @@ class PurchaseGiftUnlockViewTests(APITestCase):
     def test_happy_path_purchases_unlock(self, mock_gate):
         mock_gate.return_value = None
         _give_xp(self.account, 100)
-        self.client.force_authenticate(user=self.account)
 
-        response = self.client.post(
-            self._url(),
-            {"gift_unlock_id": self.unlock.pk},
-            format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        response = self.api_as(self.sheet.character).post(
+            self._url(), {"gift_unlock_id": self.unlock.pk}, format="json"
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
@@ -96,19 +93,15 @@ class PurchaseGiftUnlockViewTests(APITestCase):
 
     def test_insufficient_xp_returns_400(self):
         _give_xp(self.account, 0)
-        self.client.force_authenticate(user=self.account)
 
-        response = self.client.post(
-            self._url(),
-            {"gift_unlock_id": self.unlock.pk},
-            format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        response = self.api_as(self.sheet.character).post(
+            self._url(), {"gift_unlock_id": self.unlock.pk}, format="json"
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
 
-class AcceptTechniqueOfferViewTests(APITestCase):
+class AcceptTechniqueOfferViewTests(ApiClientMixin, APITestCase):
     @classmethod
     def setUpTestData(cls):
         seed_pool_and_cap_lanes()
@@ -149,13 +142,9 @@ class AcceptTechniqueOfferViewTests(APITestCase):
         teacher_ap = ActionPointPool.get_or_create_for_character(self.teacher_tenure.character)
         teacher_ap.current = 200
         teacher_ap.save()
-        self.client.force_authenticate(user=self.account)
 
-        response = self.client.post(
-            self._url(),
-            {"offer_id": self.offer.pk},
-            format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        response = self.api_as(self.sheet.character).post(
+            self._url(), {"offer_id": self.offer.pk}, format="json"
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
@@ -178,12 +167,8 @@ class AcceptTechniqueOfferViewTests(APITestCase):
         gift_unlock = GiftUnlockFactory(gift=self.gift, xp_cost=10)
         CharacterGiftUnlock.objects.create(character=self.sheet, unlock=gift_unlock, xp_spent=10)
 
-        self.client.force_authenticate(user=self.account)
-        response = self.client.post(
-            self._url(),
-            {"offer_id": self.offer.pk},
-            format="json",
-            HTTP_X_CHARACTER_ID=str(self.sheet.pk),
+        response = self.api_as(self.sheet.character).post(
+            self._url(), {"offer_id": self.offer.pk}, format="json"
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)

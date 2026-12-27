@@ -23,9 +23,9 @@ _LOCK_ALL = "cmd:all()"
 class CmdBlock(ArxCommand):
     """Block a character's entire account so you can't see or be targeted by any of their faces.
 
-    A reason is required and goes to staff, and a block stays in force for one to two
-    hours after you lift it, so blocks are deliberate. Blocks the whole account by default
-    (#2996). Use the /persona switch to block only this one face.
+    A reason is required and goes to staff, and a block stays in force for one to two hours
+    after you lift it. It blocks the whole account by default. Use the /persona switch to block
+    only this one face.
     """
 
     key = "block"
@@ -53,11 +53,11 @@ class CmdShareBlock(ArxCommand):
 
 
 class CmdMute(ArxCommand):
-    """Quietly filter a character's whole account out of your own feed (they're never aware).
+    """Stop seeing what a character's whole account says. They are never told.
 
-    Mutes the whole account by default (#2996) — every face that player currently plays — for
-    symmetry with block. Use the /persona switch for the advanced, narrower option of muting
-    only this one face. The scope is ic, ooc or both, and is both when left out.
+    It mutes the whole account by default, so it covers every face that player has now. Use the
+    /persona switch to mute only this one face. The scope is ic, ooc or both, and is both when
+    left out.
     """
 
     key = "mute"

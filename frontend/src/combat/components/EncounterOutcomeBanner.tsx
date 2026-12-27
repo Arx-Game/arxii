@@ -62,7 +62,7 @@ export function EncounterOutcomeBanner({
         <output
           className={cn(
             'block',
-            'w-full rounded-md border px-4 py-3 text-center text-lg font-semibold tracking-wide',
+            'w-full rounded-md border px-4 py-3 text-center text-lg font-semibold',
             style.className
           )}
         >

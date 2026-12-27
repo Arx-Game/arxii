@@ -149,7 +149,7 @@ export function DramaticMomentTagDialog({
 
         {tagMutation.isError && (
           <p className="text-sm text-destructive">
-            {tagMutation.error.message || 'Failed to tag moment. Please try again.'}
+            {tagMutation.error.message || 'Failed to tag moment. Try again.'}
           </p>
         )}
 

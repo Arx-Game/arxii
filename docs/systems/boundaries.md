@@ -331,7 +331,7 @@ Mirrors the `frontend/src/consent/` module layout (`types.ts`/`api.ts`/`queries.
 `components/`/`pages/`):
 
 - **`pages/BoundariesPage.tsx`** (`/profile/boundaries`, a "Boundaries" tab on
-  `ProfilePage`) — three sections: account-wide "My content boundaries"
+  `ProfilePage`) — three sections: account-wide "Content boundaries"
   (`PlayerBoundaryList`/`PlayerBoundaryFormDialog`), per-tenure "Treasured subjects"
   (`TreasuredSubjectList`/`TreasuredSubjectFormDialog`), and per-tenure "Pre-scene
   sign-offs" (a Beat # input driving `TreasuredSignoffPrompt`).

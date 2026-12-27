@@ -38,7 +38,7 @@ from world.scenes.factories import (
     SceneFactory,
     SceneParticipationFactory,
 )
-from world.scenes.models import Interaction, Scene
+from world.scenes.models import Interaction, InteractionThread, Scene
 from world.scenes.narrator import narrate_room_outcome
 from world.scenes.place_models import PlacePresence
 from world.scenes.services import active_persona_for_sheet
@@ -47,7 +47,7 @@ from world.vitals.constants import CharacterLifeState
 from world.vitals.factories import CharacterVitalsFactory
 
 SUBMIT_POSE = "/api/interactions/submit-pose/"
-CANNOT_REPLY = "Cannot reply to that interaction."
+CANNOT_REPLY = "You cannot reply to that."
 VOICE_SPENT = "The scene of your death has closed; your voice is spent."
 
 
@@ -248,6 +248,38 @@ class AnsweringALine(TheLanternEvening):
         self.assertNotTold(self.person("Bram"), "midnight tonight")
 
     @tag("regression")
+    def test_a_mutter_answered_before_the_change_can_be_answered_again(self) -> None:
+        """Regression for a mutter that had an answer before #5778. Its thread was held by the
+        scene, so every later answer was refused. Hobb now whispers back twice, the poses that
+        answered it then still answer it, and Bram reads neither the mutter nor the whispers."""
+        self.mutter("Ysmay", "Hobb", "The ferry leaves without us.")
+        muttered = self.line("The ferry leaves without us.")
+        self.telnet(self.person("Hobb"), "pose shrugs at that.")
+        self.telnet(self.person("Corin"), "pose looks at the river.")
+        old_answers = ("shrugs at that.", "looks at the river.")
+        old = InteractionThread.objects.create(
+            holder_kind=InteractionThread.HolderKind.SCENE,
+            holder_id=self.scene_pk,
+            scene_id=self.scene_pk,
+        )
+        for row in (muttered, *(self.line(pose) for pose in old_answers)):
+            row.thread = old
+            row.save(update_fields=["thread"])
+
+        for answer in ("Then we walk.", "All night, if we must."):
+            told = self.whisper("Hobb", "Ysmay", answer, **self.answering(muttered))
+            self.assertTrue(told.success, told.message)
+        read = self.feed_read_by("Ysmay")
+        for answer in ("Then we walk.", "All night, if we must.", *old_answers):
+            self.assertEqual(read[answer]["reply_to"]["id"], str(muttered.pk), answer)
+        read = self.feed_read_by("Bram")
+        for pose in old_answers:
+            self.assertIsNone(read[pose]["reply_to"], pose)
+        self.assert_no_row_for_bram(
+            "The ferry leaves without us.", "Then we walk.", "All night, if we must."
+        )
+
+    @tag("regression")
     def test_a_mutter_to_two_is_answered_to_the_one_who_spoke(self) -> None:
         """Regression for #5778. Hobb and Corin both heard Ysmay; Hobb whispers back to her
         alone, which is fewer people than heard the mutter, and she can answer him in turn."""
@@ -298,6 +330,45 @@ class AnsweringALine(TheLanternEvening):
         self.assertTrue(told.success, told.message)
         self.assert_answers("Who poured it.", told_hobb, read_by="Corin")
         self.assert_no_row_for_bram("The wine tastes of almonds.", "Who poured it.")
+
+    @tag("regression")
+    def test_a_refused_answer_is_heard_by_nobody(self) -> None:
+        """Regression for a GM's private emit and a companion's pose that were heard first and
+        refused as answers afterwards. Corin's private words cannot answer a pose the room
+        heard, and the pose of Hobb's hound cannot answer a whisper."""
+        hobb = self.person("Hobb")
+        GMProfileFactory(account=self.person("Corin").db_account, level=GMLevel.STARTING)
+        hound = CompanionFactory(
+            owner=hobb.sheet_data,
+            name="Bracken",
+            objectdb=ObjectDBFactory(db_key="Bracken", location=self.room()),
+        )
+        self.telnet(self.person("Ysmay"), "pose drops a bone.")
+        self.telnet(self.person("Ysmay"), "whisper Hobb=Call him off.")
+        self.watch(hobb)
+
+        refusals = {
+            "The bone is poisoned.": self.web(
+                self.person("Corin"),
+                "pemit",
+                text="The bone is poisoned.",
+                receivers=["Hobb"],
+                **self.answering(self.line("drops a bone.")),
+            ),
+            "Bracken growls.": self.web(
+                hobb,
+                "companion_emote",
+                text="Bracken growls.",
+                companion_id=hound.pk,
+                **self.answering(self.line("Call him off.")),
+            ),
+        }
+        for words, told in refusals.items():
+            with self.subTest(words=words):
+                self.assertEqual(told.detail.message, CANNOT_REPLY)
+                for name in ("Hobb", "Bram", "Corin"):
+                    self.assertNotTold(self.person(name), words)
+                self.assertFalse(Interaction.objects.filter(content=words).exists())
 
     @tag("regression")
     def test_no_way_of_speaking_to_the_room_answers_private_words(self) -> None:
@@ -386,9 +457,7 @@ class AnsweringALine(TheLanternEvening):
             with self.subTest(changed=changed):
                 again = self.send("Hobb", "emit", words, **changed, **request)
                 self.assertFalse(again.success)
-                self.assertEqual(
-                    again.message, "This request id was already used for different text."
-                )
+                self.assertEqual(again.message, "This request was already used for different text.")
 
     @tag("regression")
     def test_only_who_heard_a_private_emit_may_react_to_it(self) -> None:

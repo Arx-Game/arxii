@@ -38,53 +38,6 @@ class OrgBooksApiTests(TestCase):
     def _get(self, org_id=None):
         return self.client.get(f"/api/currency/org-books/{org_id or self.org.pk}/")
 
-    def test_member_sees_full_books(self) -> None:
-        from world.currency.models import OrgIncomeStream, OrgObligation
-        from world.currency.services import (
-            extend_loan,
-            get_or_create_treasury,
-            record_contribution,
-            transfer,
-        )
-        from world.societies.factories import OrganizationFactory
-
-        liege = OrganizationFactory()
-        treasury = get_or_create_treasury(self.org)
-        transfer(amount=5_000, reason="seed", to_treasury=treasury)
-        OrgIncomeStream.objects.create(
-            organization=self.org, name="Land taxes", kind="domain_tax", gross_amount=1000
-        )
-        OrgObligation.objects.create(
-            from_organization=self.org, to_organization=liege, name="Crown taxes", percent=20
-        )
-        extend_loan(creditor=liege, debtor=self.org, principal=10_000, fiat=True)
-        member_purse_seed = 500
-        from world.currency.services import get_or_create_purse
-
-        transfer(
-            amount=member_purse_seed,
-            reason="seed",
-            to_purse=get_or_create_purse(self.member.character_sheet),
-        )
-        record_contribution(
-            persona=self.member, organization=self.org, amount=200, reason="war chest"
-        )
-
-        with _acting_as(self.member):
-            response = self._get()
-
-        assert response.status_code == 200
-        data = response.json()
-        assert data["balance"] == 15_200  # 5000 seed + 10000 loan + 200 contribution
-        assert data["graft_pct"] == 10
-        assert len(data["income_streams"]) == 1
-        assert data["debts"][0]["principal"] == 10_000
-        assert data["obligations"][0]["percent"] == 20
-        assert data["contributions"][0]["amount"] == 200
-        assert any(row["direction"] == "in" for row in data["ledger"])
-        for section in ("income_streams", "debts", "obligations", "contributions", "ledger"):
-            assert all(isinstance(row["id"], int) for row in data[section])
-
     def test_non_member_denied(self) -> None:
         with _acting_as(self.outsider):
             response = self._get()

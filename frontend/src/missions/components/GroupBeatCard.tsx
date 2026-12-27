@@ -146,7 +146,9 @@ function GroupBeatView({
     if (beat.options.length === 0) {
       return (
         <p className="text-xs text-muted-foreground" data-testid="group-beat-not-here">
-          Nothing presents itself here: this story waits somewhere else.
+          {beat.waits_for_act
+            ? 'This step ends when your character does what it asks.'
+            : 'There is nothing to do here. This mission goes on in another place.'}
         </p>
       );
     }
@@ -231,7 +233,7 @@ function GroupBeatView({
 
       {expired ? (
         <p className="text-xs text-muted-foreground" data-testid="group-beat-expired">
-          The window closed: waiting for the server to resolve.
+          Time is up. Waiting for the result.
         </p>
       ) : null}
 

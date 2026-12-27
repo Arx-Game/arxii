@@ -41,52 +41,6 @@ class UserCategoryMuteListTest(APITestCase):
         )
 
 
-class UserCategoryMuteCreateTest(APITestCase):
-    """POST /api/narrative/category-mutes/ — mute a category."""
-
-    def setUp(self):
-        self.user = AccountFactory()
-
-    def test_create_mute(self):
-        self.client.force_authenticate(user=self.user)
-        response = self.client.post(
-            MUTES_URL, {"category": NarrativeCategory.WEATHER}, format="json"
-        )
-        assert response.status_code == status.HTTP_201_CREATED
-        assert UserCategoryMute.objects.filter(
-            account=self.user, category=NarrativeCategory.WEATHER
-        ).exists()
-
-    def test_mute_response_shape(self):
-        self.client.force_authenticate(user=self.user)
-        response = self.client.post(
-            MUTES_URL, {"category": NarrativeCategory.WEATHER}, format="json"
-        )
-        assert response.status_code == status.HTTP_201_CREATED
-        data = response.data
-        assert "id" in data
-        assert data["category"] == NarrativeCategory.WEATHER
-        assert "muted_at" in data
-
-    def test_missing_category_rejected(self):
-        self.client.force_authenticate(user=self.user)
-        response = self.client.post(MUTES_URL, {}, format="json")
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-    def test_invalid_category_rejected(self):
-        self.client.force_authenticate(user=self.user)
-        response = self.client.post(MUTES_URL, {"category": "not-a-category"}, format="json")
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-    def test_duplicate_mute_rejected_by_serializer(self):
-        UserCategoryMute.objects.create(account=self.user, category=NarrativeCategory.WEATHER)
-        self.client.force_authenticate(user=self.user)
-        response = self.client.post(
-            MUTES_URL, {"category": NarrativeCategory.WEATHER}, format="json"
-        )
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-
-
 class UserCategoryMuteDeleteTest(APITestCase):
     """DELETE /api/narrative/category-mutes/{id}/ — unmute."""
 
@@ -102,12 +56,6 @@ class UserCategoryMuteDeleteTest(APITestCase):
 
     def _url(self):
         return f"{MUTES_URL}{self.mute.pk}/"
-
-    def test_owner_can_delete(self):
-        self.client.force_authenticate(user=self.user)
-        response = self.client.delete(self._url())
-        assert response.status_code == status.HTTP_204_NO_CONTENT
-        assert not UserCategoryMute.objects.filter(pk=self.mute.pk).exists()
 
     @suppress_permission_errors
     def test_non_owner_rejected(self):

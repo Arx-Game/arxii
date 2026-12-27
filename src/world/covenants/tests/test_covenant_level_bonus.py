@@ -108,7 +108,9 @@ class CovenantLevelBonusIntegrationTests(TestCase):
 
         # Equipment-relevant 'stat' category target → equipment walk runs and folds in.
         total = get_modifier_total(self.sheet, config.modifier_target)
-        self.assertEqual(total, 3)
+        # The catalog's bonus is Moderate, a quarter of a level, and a check level at covenant
+        # level 3 is 8 points wide on the seeded rows: 0.25 x 8 = 2.
+        self.assertEqual(total, 2)
 
 
 class WireCovenantLevelBonusCatalogTests(TestCase):

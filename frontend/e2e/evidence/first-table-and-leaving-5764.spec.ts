@@ -32,7 +32,7 @@ const TABLE = {
 };
 
 /** The server's answer to a guest: `test_a_guest_with_a_story_and_no_seat_is_not_shown_the_table`. */
-const GUEST_REFUSAL = { detail: 'No GMTable matches the given query.' };
+const GUEST_REFUSAL = { detail: 'Not found.' };
 
 const pageOf = (results: unknown[]) => ({
   count: results.length,

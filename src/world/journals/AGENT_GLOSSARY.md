@@ -7,7 +7,7 @@ live in `AGENT_GLOSSARY_MAP.md`.
   private, authored by their `CharacterSheet`. This is the canonical "journal" — free-text,
   player-voiced, no mechanical parsing. Web surface: **World › Journals** at `/journals` — one
   stream, newest first, opened in place, with a Search panel, a character-journal view
-  (`?writer=<id>`), and "Your journal" (`?mine=1`), #3941 — plus a `JournalTab` quick-compose in
+  (`?writer=<id>`), and "Own journal" (`?mine=1`), #3941 — plus a `JournalTab` quick-compose in
   the in-scene sidebar; telnet: `journal write|respond|edit|disposition|consent`. _Avoid:_ **the journal**
   unqualified when another app's homonym is in scope — see Disambiguation below.
 - **White journal / Black journal** — the interface's words for the public/private axis

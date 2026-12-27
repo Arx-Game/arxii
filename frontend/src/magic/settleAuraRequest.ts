@@ -1,5 +1,5 @@
 /**
- * The feed's "Settle your aura" button asks the composer to open the rite (#5124).
+ * The feed's "Settle the aura" button asks the composer to open the rite (#5124).
  *
  * The button lives on a feed note and the dialog lives with the composer, which holds the
  * character's sheet id. A DOM event carries the request between them so neither imports the

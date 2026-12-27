@@ -173,7 +173,7 @@ class TheThreadStopsAtHerLevel(_ThreadCase):
         self.assertEqual((result.new_level, result.blocked_by), (40, "LEVEL_CAP"))
 
         told = self.imbue(thread, 100)
-        self.assertIn("Your character level limits this thread's growth.", told)
+        self.assertIn("This thread cannot grow any further at your character level.", told)
         self.assertEqual(thread.level, 40)
 
 
@@ -187,7 +187,7 @@ class TheCapStopsAnImbuePartway(_ThreadCase):
 
         told = self.imbue(thread, imbue_cost(15, 25))
 
-        self.assertIn("Your character level limits this thread's growth.", told)
+        self.assertIn("This thread cannot grow any further at your character level.", told)
         self.assertIn("The rest stays banked in the thread.", told)
         self.assertEqual(thread.level, 20)
         self.assertEqual(thread.developed_points, imbue_cost(20, 25))
@@ -213,9 +213,9 @@ class AGiftThreadIsHeldByHerLevel(_ThreadCase):
         told = self.imbue(thread, imbue_cost(19, 25))
 
         self.assertEqual(thread.level, 20)
-        self.assertIn("Your character level limits this thread's growth.", told)
-        self.assertNotIn("anchor's strength", told)
-        self.assertIn("Your character level limits", self.imbue(thread, 100))
+        self.assertIn("This thread cannot grow any further at your character level.", told)
+        self.assertNotIn("what it is tied to", told)
+        self.assertIn("at your character level", self.imbue(thread, 100))
 
 
 class AnOrganizationThreadTakesTheLowerCap(_ThreadCase):
@@ -246,7 +246,9 @@ class AnOrganizationThreadTakesTheLowerCap(_ThreadCase):
 
         self.imbue(thread, imbue_cost(19, 25))
         self.assertEqual(thread.level, 20)
-        self.assertIn("Your character level limits this thread's growth.", self.imbue(thread, 100))
+        self.assertIn(
+            "This thread cannot grow any further at your character level.", self.imbue(thread, 100)
+        )
 
     def test_the_grant_binds_below_her_level(self) -> None:
         """Grant 30, level 5: the thread stops at stored 30, held by the grant."""
@@ -256,7 +258,7 @@ class AnOrganizationThreadTakesTheLowerCap(_ThreadCase):
         self.imbue(thread, imbue_cost(29, 35))
         self.assertEqual(thread.level, 30)
         self.assertIn(
-            "This thread cannot grow beyond its anchor's strength.", self.imbue(thread, 100)
+            "This thread cannot grow any stronger than what it is tied to.", self.imbue(thread, 100)
         )
 
 

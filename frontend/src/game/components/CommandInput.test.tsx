@@ -1,7 +1,7 @@
 import { render as rtlRender, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement, ReactNode } from 'react';
 import { CommandInput } from './CommandInput';
@@ -12,6 +12,7 @@ import { draftStorageKey } from '@/game/useDraftStore';
 import type { Draft } from '@/game/useDraftStore';
 import type { CompanionSummary } from '@/companions/types';
 import type { Interaction } from '@/scenes/types';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 
 // Wrap every render call in a QueryClientProvider so useQuery hooks work in tests.
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -319,7 +320,7 @@ describe('CommandInput', () => {
   });
 
   describe('the slash escape and the staff Commands mode (#3857)', () => {
-    const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+    const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
 
     it('a line starting with / is sent as the command after the slash, never wrapped', () => {
       render(<CommandInput character="Alice" composerMode={pose} />);
@@ -419,7 +420,7 @@ describe('CommandInput', () => {
         expect(submitPoseMock).not.toHaveBeenCalled();
         expect(textarea).toHaveValue('@desc here = A cold room');
         expect(screen.getByTestId('line-held')).toHaveTextContent(
-          'Nobody called desc is here, and you have no desc command.'
+          'No one called desc is here. There is no desc command.'
         );
         expect(screen.getByRole('button', { name: /send/i })).toBeDisabled();
       });
@@ -428,7 +429,7 @@ describe('CommandInput', () => {
         render(<CommandInput character="Alice" composerMode={pose} />);
         sendLine('@Gone waves');
         expect(sendMock).not.toHaveBeenCalled();
-        expect(screen.getByTestId('line-held')).toHaveTextContent('Nobody called Gone is here');
+        expect(screen.getByTestId('line-held')).toHaveTextContent('No one called Gone is here');
       });
 
       it('shows the note for a lone unknown word only once Send is pressed', () => {
@@ -440,7 +441,7 @@ describe('CommandInput', () => {
         expect(screen.queryByTestId('line-held')).not.toBeInTheDocument();
         fireEvent.keyDown(textarea, { key: 'Enter' });
         expect(sendMock).not.toHaveBeenCalled();
-        expect(screen.getByTestId('line-held')).toHaveTextContent('Nobody called Zed is here');
+        expect(screen.getByTestId('line-held')).toHaveTextContent('No one called Zed is here');
         fireEvent.change(textarea, { target: { value: '@Zedd' } });
         expect(screen.queryByTestId('line-held')).not.toBeInTheDocument();
       });
@@ -613,13 +614,13 @@ describe('CommandInput', () => {
     expectScenelessPose('A draft while entering.');
   });
   it('renders ghost text with mode label when composerMode is provided', () => {
-    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
     render(<CommandInput character="Alice" composerMode={mode} />);
-    expect(screen.getByText('Pose \u2192 Room')).toBeInTheDocument();
+    expect(screen.getByText('Pose in Room')).toBeInTheDocument();
   });
 
   it('renders ModeSelector dropdown', () => {
-    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
     render(<CommandInput character="Alice" composerMode={mode} />);
     expect(screen.getByRole('button', { name: /pose/i })).toBeInTheDocument();
   });
@@ -635,7 +636,7 @@ describe('CommandInput', () => {
   });
 
   it('sends prose as the composer mode when no explicit command typed', () => {
-    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
 
@@ -646,7 +647,7 @@ describe('CommandInput', () => {
   });
 
   it('uses explicit command when one is typed', () => {
-    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
 
@@ -657,7 +658,7 @@ describe('CommandInput', () => {
   });
 
   it('sends a typed page verbatim instead of wrapping it into pose/say IC text (#3069)', () => {
-    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose → Room' };
+    const mode: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
 
@@ -670,7 +671,7 @@ describe('CommandInput', () => {
   it.each(['pose', 'say'] as const)(
     'sends a typed ooc line verbatim in %s mode, never as IC speech (#4337)',
     (command) => {
-      const mode: ComposerMode = { command, targets: [], label: `${command} → Room` };
+      const mode: ComposerMode = { command, targets: [], label: `${command} in Room` };
       render(<CommandInput character="Alice" composerMode={mode} />);
       const textarea = screen.getByRole('textbox');
 
@@ -687,7 +688,7 @@ describe('CommandInput', () => {
       command: 'whisper',
       targets: ['Bob'],
       targetPersonaId: 501,
-      label: 'Whisper \u2192 Bob',
+      label: 'Whisper to Bob',
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
@@ -715,7 +716,7 @@ describe('CommandInput', () => {
       command: 'whisper',
       targets: ['Stag Mask'],
       targetPersonaId: 62,
-      label: 'Whisper \u2192 Stag Mask',
+      label: 'Whisper to Stag Mask',
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
@@ -742,7 +743,7 @@ describe('CommandInput', () => {
       command: 'pose',
       targets: ['Stag Mask'],
       targetPersonaId,
-      label: 'Pose \u2192 Stag Mask',
+      label: 'Pose to Stag Mask',
     });
     const { rerender } = render(<CommandInput character="Alice" composerMode={answerTo(61)} />);
     const textarea = screen.getByRole('textbox');
@@ -768,7 +769,7 @@ describe('CommandInput', () => {
     const mode: ComposerMode = {
       command: 'pose',
       targets: ['Bob', 'Carol'],
-      label: 'Pose \u2192 Bob, Carol',
+      label: 'Pose to Bob, Carol',
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
@@ -917,12 +918,12 @@ describe('CommandInput', () => {
     const mode: ComposerMode = {
       command: 'whisper',
       targets: ['Alise'],
-      label: 'Whisper → Alise',
+      label: 'Whisper to Alise',
       locked: true,
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
 
-    expect(screen.getByTitle('Audience is locked to this conversation tab')).toBeInTheDocument();
+    expect(screen.getByTitle('Locked to this tab')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /whisper/i })).not.toBeInTheDocument();
   });
 
@@ -1058,7 +1059,7 @@ describe('CommandInput', () => {
       command: 'whisper',
       targets: ['Bob'],
       targetPersonaId: 501,
-      label: 'Whisper → Bob',
+      label: 'Whisper to Bob',
     };
     render(<CommandInput character="Alice" composerMode={mode} sceneId="5" personaId={9} />);
     const textarea = screen.getByRole('textbox');
@@ -1076,7 +1077,7 @@ describe('CommandInput', () => {
   });
 
   it('directed pose composer mode sends target_names on the REST path (#2156)', async () => {
-    const mode: ComposerMode = { command: 'pose', targets: ['Bob'], label: 'Pose → Bob' };
+    const mode: ComposerMode = { command: 'pose', targets: ['Bob'], label: 'Pose to Bob' };
     render(<CommandInput character="Alice" composerMode={mode} sceneId="5" personaId={9} />);
     const textarea = screen.getByRole('textbox');
 
@@ -1410,7 +1411,7 @@ describe('CommandInput', () => {
       command: 'whisper',
       targets: ['Nobody'],
       targetPersonaId: 777,
-      label: 'Whisper → Nobody',
+      label: 'Whisper to Nobody',
     };
     render(<CommandInput character="Alice" composerMode={mode} />);
     const textarea = screen.getByRole('textbox');
@@ -1622,9 +1623,8 @@ describe('CommandInput', () => {
 
       expect(screen.getByText(/Unsent draft from/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Resume & retry' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     });
 
     it('shows the stranded-draft banner for a pending draft hydrated from storage with no live send in flight', () => {
@@ -1635,11 +1635,10 @@ describe('CommandInput', () => {
 
       expect(screen.getByText(/Unsent draft from The Gilded Hart/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Resume & retry' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
       // Mutually exclusive with every other banner (#3760 Task 11 review fix).
       expect(screen.queryByText('Sending…')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Check status' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     });
 
     // #3760 demo-fidelity review — the default room-pose state (no
@@ -1700,7 +1699,7 @@ describe('CommandInput', () => {
       const liveMode: ComposerMode = { command: 'pose', targets: [], label: 'Pose' };
 
       render(<CommandInput character="Alice" composerMode={liveMode} draftScope="test-scope" />);
-      fireEvent.click(screen.getByRole('button', { name: 'Resume & retry' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
       expect(executeActionMock).toHaveBeenCalledWith('Alice', 'whisper', {
         text: 'secret message',
@@ -1753,7 +1752,7 @@ describe('CommandInput', () => {
       render(<CommandInput character="Alice" draftScope="test-scope" />);
       expect(screen.getByText(/Unsent draft from/)).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Resume & retry' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
       expect(sendMock).not.toHaveBeenCalled();
       expect(executeActionMock).not.toHaveBeenCalled();
@@ -1797,9 +1796,7 @@ describe('CommandInput', () => {
         const textarea = screen.getByRole('textbox');
         fireEvent.change(textarea, { target: { value: 'a private-browsing draft' } });
 
-        expect(
-          screen.getByText("Draft kept in this tab only — it won't survive a reload.")
-        ).toBeInTheDocument();
+        expect(screen.getByText('This draft will be lost on reload.')).toBeInTheDocument();
       } finally {
         setItemSpy.mockRestore();
       }
@@ -1810,9 +1807,7 @@ describe('CommandInput', () => {
       const textarea = screen.getByRole('textbox');
       fireEvent.change(textarea, { target: { value: 'an ordinary draft' } });
 
-      expect(
-        screen.queryByText("Draft kept in this tab only — it won't survive a reload.")
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText('This draft will be lost on reload.')).not.toBeInTheDocument();
     });
 
     // #3760 Task 12 — a reconnect mid-send is the first place `markUnknown()`
@@ -2319,30 +2314,14 @@ describe('mention autocomplete source', () => {
 // #3787 Task 7 -- the reply chip's Narrator leak, wiring `reply_to` into
 // `submitPose`, and the pre-emptive reachable-reply refusal (Screen 3).
 function makeReplyTarget(overrides: Partial<Interaction> = {}): Interaction {
-  return {
+  return makeInteraction({
     id: 5,
     persona: { id: 1, name: 'Narrator' },
     content: "Kira's Frost Bolt strikes Corvin for 24 damage, leaving them Staggered.",
-    check_lines: [],
     mode: 'outcome',
-    visibility: 'default',
     timestamp: '2026-01-01T00:00:05Z',
-    scene: 1,
-    reactions: [],
-    is_favorited: false,
-    place: null,
-    place_name: null,
-    receiver_persona_ids: [],
-    target_persona_ids: [],
-    pose_kind: 'standard',
-    endorsee_sheet_id: null,
-    endorsable_resonances: [],
-    pose_endorsers: [],
-    my_pose_endorsement: null,
-    entry_endorsers: [],
-    entry_endorsed_by_me: false,
     ...overrides,
-  };
+  });
 }
 
 describe('reply chip, reply_to wiring, and pre-emptive refusal (#3787)', () => {
@@ -2494,7 +2473,7 @@ describe('tag reachability (#3810)', () => {
     const mode: ComposerMode = {
       command: 'whisper',
       targets: ['Vayne'],
-      label: 'Whisper → Vayne',
+      label: 'Whisper to Vayne',
     };
     render(<CommandInput character="Alice" composerMode={mode} isAtPlace currentPlaceId={5} />);
 
@@ -2518,7 +2497,7 @@ describe('tag reachability (#3810)', () => {
     const whisperMode: ComposerMode = {
       command: 'whisper',
       targets: ['Vayne'],
-      label: 'Whisper → Vayne',
+      label: 'Whisper to Vayne',
     };
     const { rerender } = render(
       <CommandInput character="Alice" composerMode={whisperMode} isAtPlace currentPlaceId={5} />
@@ -2579,7 +2558,7 @@ describe('tag reachability (#3810)', () => {
 });
 
 describe('the "Reflecting on" row on a pose (#5124)', () => {
-  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
 
   beforeEach(() => {
     sendMock.mockClear();
@@ -2778,7 +2757,7 @@ describe('the "Reflecting on" row on a pose (#5124)', () => {
 });
 
 describe('the "Sineating" row on a pose (#5177)', () => {
-  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
   const entreat = {
     role: 'entreat',
     partner_sheet_id: 20,
@@ -2900,7 +2879,7 @@ describe('the "Sineating" row on a pose (#5177)', () => {
 });
 
 describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
-  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
   const intimidation = {
     id: 12,
     label: 'Intimidated Hale',
@@ -2975,7 +2954,7 @@ describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
     expect(screen.getByText('No resonance suggested.')).toBeInTheDocument();
     expect(screen.getByText('2 minutes ago')).toBeInTheDocument();
     expect(screen.getByTestId('reach-act-none')).toBeChecked();
-    expect(screen.getByText('Nothing: another player has to endorse it')).toBeInTheDocument();
+    expect(screen.getByText('Nothing (another player endorses it)')).toBeInTheDocument();
   });
 
   it('sends the resonance with no act when she points at nothing, and clears when it lands', async () => {
@@ -3087,7 +3066,7 @@ describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
     await reachFor31();
 
     expect(await screen.findByTestId('reach-ephemeral')).toHaveTextContent(
-      'This scene is ephemeral and stores nothing, so a mark here pays nothing. Mark the act later, in a pose in another scene or from a journal entry.'
+      'This scene is not saved, so a mark here pays nothing. Mark it in another scene or a journal entry.'
     );
     expect(screen.queryByTestId('reach-acts')).toBeNull();
   });
@@ -3101,7 +3080,7 @@ describe('the "Reaching for" row on a pose (#5308, #5327)', () => {
 });
 
 describe('the Feeling row on a pose (#5614)', () => {
-  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
   const seething = {
     id: 41,
     name: 'Seething',
@@ -3234,7 +3213,7 @@ describe('the Feeling row on a pose (#5614)', () => {
 });
 
 describe('the Context of a pose (#5381)', () => {
-  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose \u2192 Room' };
+  const pose: ComposerMode = { command: 'pose', targets: [], label: 'Pose in Room' };
   const intimidate = {
     actionKey: 'intimidate',
     name: 'Intimidate',
@@ -3559,13 +3538,13 @@ describe('an answer is sent with the line it answers, in every mode (#5778)', ()
     command: 'whisper',
     targets: ['Bob'],
     targetPersonaId: 501,
-    label: 'Whisper \u2192 Bob',
+    label: 'Whisper to Bob',
     locked: true,
   };
   const table: ComposerMode = {
     command: 'tt',
     targets: [],
-    label: 'TT \u2192 The Hearth',
+    label: 'Table talk at The Hearth',
     locked: true,
     placeId: 7,
   };
@@ -3689,7 +3668,7 @@ describe('an answer is sent with the line it answers, in every mode (#5778)', ()
   it('a refused answer keeps the banner and the text', () => {
     answerIn(whisper, heardByAlice);
     const box = write('Which stone.');
-    answerWith(false, 'Cannot reply to that interaction.');
+    answerWith(false, 'You cannot reply to that.');
     expect(onCancelReply).not.toHaveBeenCalled();
     expect(screen.getByTestId('reply-context')).toBeInTheDocument();
     expect(box.value).toBe('Which stone.');
@@ -3780,4 +3759,158 @@ describe('an answer is sent with the line it answers, in every mode (#5778)', ()
     write('page Bob=on my way');
     expect(sendMock).toHaveBeenCalledWith('Alice', 'page Bob=on my way');
   });
+});
+
+// Regression for a page that was spoken to the room: the page row of the rail was left out when
+// the whisper and the table were closed to a typed verb and to a companion (#5778).
+describe('CommandInput keeps a page row private', () => {
+  const pageRow: ComposerMode = {
+    command: 'page',
+    targets: ['Bob'],
+    label: 'Page Bob',
+    locked: true,
+  };
+
+  beforeEach(() => {
+    [sendMock, executeActionMock, companionEmoteMock, toastErrorMock].forEach((mock) =>
+      mock.mockClear()
+    );
+    sessionStorage.clear();
+    mockUseMyCompanions.mockReturnValue({ data: [] });
+  });
+
+  function write(text: string): HTMLTextAreaElement {
+    const box = screen.getByRole('textbox') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: text } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    return box;
+  }
+
+  it.each(['say nothing to her yet', 'pose for the painter with me', 'ooc is fine by me'])(
+    'a page that opens with a verb goes to its reader: %s',
+    (text) => {
+      render(<CommandInput character="Alice" composerMode={pageRow} />);
+      write(text);
+      expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', `page Bob=${text}`);
+      expect(executeActionMock).not.toHaveBeenCalled();
+    }
+  );
+
+  it('a page typed to somebody else in a page row still goes to them', () => {
+    render(<CommandInput character="Alice" composerMode={pageRow} />);
+    write('page Nyx=on my way');
+    expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', 'page Nyx=on my way');
+  });
+
+  function haveFenwick() {
+    mockUseMyCompanions.mockReturnValue({
+      data: [
+        {
+          id: 42,
+          name: 'Fenwick',
+          archetype: { id: 1, name: 'Fox' } as CompanionSummary['archetype'],
+          bonded_at: '2026-01-01T00:00:00Z',
+          released_at: null,
+          objectdb_id: null,
+          is_present: true,
+        },
+      ],
+    });
+  }
+
+  async function chooseFenwick() {
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('companion-selector-trigger'));
+    await user.click(screen.getByText('Fenwick'));
+  }
+
+  // Regression for a typed page that the room read: with a companion chosen on a row the room
+  // hears, the companion posed the whole line, `page Nyx=...` included.
+  it.each([
+    'page Nyx=the letter is under the stairs',
+    '/page Nyx=the letter is under the stairs',
+    'whisper Bob=not here',
+  ])('a chosen companion never poses a typed command: %s', async (text) => {
+    haveFenwick();
+    render(
+      <CommandInput character="Alice" composerMode={{ command: 'pose', targets: [], label: '' }} />
+    );
+    await chooseFenwick();
+    write(text);
+    expect(companionEmoteMock).not.toHaveBeenCalled();
+    expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', text.replace(/^\//, ''));
+  });
+
+  it('a chosen companion never poses a page to the room', async () => {
+    haveFenwick();
+    render(<CommandInput character="Alice" composerMode={pageRow} />);
+    await chooseFenwick();
+    const box = write('she knows about the letter');
+    expect(companionEmoteMock).not.toHaveBeenCalled();
+    expect(sendMock).not.toHaveBeenCalled();
+    expect(toastErrorMock).toHaveBeenCalledTimes(1);
+    expect(box.value).toBe('she knows about the letter');
+  });
+});
+
+// Regression for a conversation nobody could answer: only the first person of a targeted thread
+// was found under a mask (#5759), so a masked second one read as gone and held every line.
+describe('CommandInput finds every masked person of a conversation', () => {
+  afterEach(() => {
+    mockRoomCharacters = [{ name: 'Bob', thumbnail_url: null, persona_id: 501 }];
+  });
+
+  it.each(['a man wearing a Stag Mask', 'Stag Mask (Rook)'])(
+    'poses to two people when the second is shown as %s',
+    (shown) => {
+      sessionStorage.clear();
+      executeActionMock.mockClear();
+      mockRoomCharacters = [
+        { name: 'Bob', thumbnail_url: null, persona_id: 501 },
+        { name: shown, thumbnail_url: null, persona_id: 502 },
+      ];
+      render(
+        <CommandInput
+          character="Alice"
+          composerMode={{
+            command: 'pose',
+            targets: ['Bob', 'Stag Mask'],
+            targetPersonaId: 501,
+            label: 'Pose to Bob, Stag Mask',
+            locked: true,
+          }}
+        />
+      );
+      expect(screen.queryByTestId('tag-refusal')).not.toBeInTheDocument();
+      const box = screen.getByRole('textbox');
+      fireEvent.change(box, { target: { value: 'bows to them both.' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      expectScenelessPose('bows to them both.', { target_names: ['Bob', 'Stag Mask'] });
+    }
+  );
+});
+
+// Regression for a page that was posted to a channel: a channel row posted every line, a typed
+// command too, so everyone on the channel read `/page Bob=...`.
+describe('CommandInput keeps a typed page off a channel', () => {
+  const channelRow: ComposerMode = {
+    command: 'channel',
+    targets: [],
+    label: 'Gossip',
+    channelId: 7,
+  };
+
+  it.each(['/page Bob=meet me after', 'page Bob=meet me after'])(
+    'sends %s to Bob and not to the channel',
+    (text) => {
+      sendMock.mockClear();
+      sessionStorage.clear();
+      mockUseMyCompanions.mockReturnValue({ data: [] });
+      render(<CommandInput character="Alice" composerMode={channelRow} />);
+      const box = screen.getByRole('textbox');
+      fireEvent.change(box, { target: { value: text } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', 'page Bob=meet me after');
+    }
+  );
 });

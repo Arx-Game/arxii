@@ -257,7 +257,7 @@ class BearingTheMasksBurdenJourneyTests(_StagCase):
         self.told("tether bear Rook resonance=Hunger")
         pk = RitualSession.objects.latest("pk").pk
         self.telnet(self.rook, f"ritual join {pk} role=sinner")
-        self.assertIn("has been fired", self.told(f"ritual fire {pk}"))
+        self.assertIn("is complete.", self.told(f"ritual fire {pk}"))
         self.web(self.rook, "set_active_persona", persona_id=self.stag.pk)
 
         PendingStageAdvanceOffer.objects.create(
@@ -607,8 +607,7 @@ class MaskedRecordPayloadJourneyTests(_StagCase):
         own = self.rook_sheet.primary_persona
         self.web(self.rook, "set_active_persona", persona_id=own.pk)
 
-        wren = self.api(self.account_of(self.wren))
-        rows = wren.get("/api/conditions/character/", HTTP_X_CHARACTER_ID=str(self.wren.pk)).json()
+        rows = self.api_as(self.wren).get("/api/conditions/character/").json()
         # No nudge is waiting, so the row names no source at all (#5664).
         self.assertEqual([row["source_character_name"] for row in rows], [None])
 
@@ -822,7 +821,7 @@ class MaskedFuneralJourneyTests(_StagCase):
         vitals.save()
         dead = self.telnet(self.ash, "ceremony/funeral Stag")
 
-        self.assertIn("Stag still lives", living)
+        self.assertIn("Stag is still alive", living)
         self.assertEqual(dead, living)
         self.assertFalse(Ceremony.objects.exists())
 
@@ -991,6 +990,6 @@ class RecordsTypedAtTheMaskJourneyTests(_StagCase):
 
         told = self.told(f"network plant {post.pk} about Stag = The Stag sold the key.")
 
-        self.assertIn("The lie is seeded.", told)
+        self.assertIn("You plant the lie.", told)
         secret = ListenerPost.objects.get(pk=post.pk).pending_plant.target_secret
         self.assertEqual(secret.subject_persona_id, self.stag.pk)

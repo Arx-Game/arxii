@@ -74,7 +74,7 @@ class _Reflecting(JourneyCase):
             kindling_situation=situation,
         )
         self.deed = ResonanceGrant.objects.get(source=GainSource.KINDLED_DEED)
-        self.mira_web = self.api(self.account_of(self.mira))
+        self.mira_web = self.api_as(self.mira)
 
 
 class WhatMiraCanReflectOn(_Reflecting):
@@ -278,7 +278,6 @@ class ReflectingInAJournalEntry(_Reflecting):
                 "reflect_grant_id": self.deed.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.mira.pk),
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.content)
@@ -297,7 +296,6 @@ class ReflectingInAJournalEntry(_Reflecting):
                 "reflect_resonance_id": self.wonder.pk,
             },
             format="json",
-            HTTP_X_CHARACTER_ID=str(self.mira.pk),
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.content)
@@ -392,7 +390,6 @@ class AReflectionThatFailsAfterThePoseIsDown(_Reflecting):
                     "reflect_grant_id": self.deed.pk,
                 },
                 format="json",
-                HTTP_X_CHARACTER_ID=str(self.mira.pk),
             )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.content)

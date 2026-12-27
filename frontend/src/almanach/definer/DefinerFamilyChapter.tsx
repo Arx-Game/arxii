@@ -5,7 +5,7 @@
  * markup, `AddKinDialog` wiring, and `PersonPanel` slot swapped for
  * `DefinerPersonPanel` via `renderPanel`). Head-relative relation words
  * ("head of house"/"mother"/"consort"/…) and the definer's own status
- * ("your character") don't fall out of `FamilyChapter`'s own structural,
+ * ("player character") don't fall out of `FamilyChapter`'s own structural,
  * depth-based vocabulary, so this chapter supplies `relationOverrides`/
  * `statusOverrides` keyed by `definerFamilyShape`'s synthetic node ids
  * rather than re-deriving a second tree renderer.
@@ -21,6 +21,7 @@
  */
 import { useMemo } from 'react';
 
+import { LabelParts } from '@/components/LabelParts';
 import type { CreateKinFields } from '../document/AddKinDialog';
 import { FamilyChapter } from '../document/FamilyChapter';
 import { useAllHouses } from '../queries';
@@ -77,11 +78,11 @@ export function DefinerFamilyChapter({
       ? DEFINER_KIN_RELATIONS.filter((relation) => relation !== 'head')
       : DEFINER_KIN_RELATIONS;
 
-  // The plate's own definer row reads "daughter · heir" (relation word +
+  // The plate's own definer row reads "daughter, heir" (relation word +
   // place in the line, `founder.html` line ~404); `RELATION_WORDS` has no
   // gendered variant to draw "daughter"/"son" from (no gender field reaches
   // these components — see the task report's disclosed omission on
-  // `DefinerPersonPanel`'s "child of X" chips), so this reads "child ·
+  // `DefinerPersonPanel`'s "child of X" chips), so this reads "child,
   // heir" for the common case. A definer who IS the head
   // (`founder_relation === 'head'`) has no "place in the line" relative to
   // herself, so that one case reads the bare relation word alone.
@@ -91,7 +92,7 @@ export function DefinerFamilyChapter({
     [DEFINER_NODE_ID]:
       draft.founder_relation === 'head'
         ? definerRelationWord
-        : `${definerRelationWord} · ${placeInLine}`,
+        : `${definerRelationWord}, ${placeInLine}`,
   };
   for (const [idText, key] of Object.entries(shape.keyByNodeId)) {
     const kin = draft.kin.find((row) => row.key === key);
@@ -99,12 +100,12 @@ export function DefinerFamilyChapter({
     const word = RELATION_WORDS[kin.relation];
     relationOverrides[Number(idText)] =
       kin.relation === 'spouse' && kin.born_into_name !== ''
-        ? `${word} · born ${kin.born_into_name}`
+        ? `${word}, born ${kin.born_into_name}`
         : word;
   }
 
   const statusOverrides = {
-    [DEFINER_NODE_ID]: { text: 'your character', className: 'st you' },
+    [DEFINER_NODE_ID]: { text: 'player character', className: 'st you' },
   };
 
   const handleCreate = (fields: CreateKinFields) => {
@@ -128,14 +129,21 @@ export function DefinerFamilyChapter({
   const startingSlots = template.starting_kin_slots;
   const namedCount = draft.kin.filter((kin) => !kin.is_household).length;
   const familyDefineText =
-    startingSlots != null ? `${startingSlots} · ${namedCount} named` : String(namedCount);
+    startingSlots != null ? (
+      <LabelParts>
+        {startingSlots}
+        {`${namedCount} named`}
+      </LabelParts>
+    ) : (
+      String(namedCount)
+    );
   const onRecord = namedCount + 1;
   const householdCount = shape.household.length;
 
   const row3 = (
     <>
       <div className="field">
-        <span className="label">family you may define</span>
+        <span className="label">family slots</span>
         <div className="val">{familyDefineText}</div>
       </div>
       <div className="field">

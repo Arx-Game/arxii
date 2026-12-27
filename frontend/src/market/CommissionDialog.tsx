@@ -31,6 +31,7 @@ import { DedicateToField, type DedicatePersona } from '@/inventory/components/De
 import { useInventory } from '@/inventory/hooks/useInventory';
 import { getStyleCatalog } from '@/magic/api';
 import { FacetPicker } from '@/magic/components/FacetPicker';
+import { readSwapAgain } from '@/trade/queries';
 import { dispatchMarketAction, type ServiceOffer } from './api';
 import { examinePreview } from './commissionCredits';
 
@@ -102,7 +103,7 @@ export function CommissionDialog({
       }),
     onSuccess: (message) => {
       toast.success(message);
-      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+      readSwapAgain(queryClient);
       onOpenChange(false);
     },
     onError: (error: Error) => toast.error(error.message),
@@ -133,7 +134,6 @@ export function CommissionDialog({
         <DialogHeader>
           <DialogTitle>Commission from {offer.crafter_name}&apos;s shop</DialogTitle>
           <DialogDescription>
-            {offer.crafter_name}:{' '}
             {OFFER_WORK[offer.recipe_kind] ?? offer.recipe_kind.replace('_', ' ')}. Fee {offer.fee}{' '}
             coppers, charged whatever the roll. You must be standing in their shop.
           </DialogDescription>
@@ -141,12 +141,12 @@ export function CommissionDialog({
 
         <div className="space-y-4 py-2">
           <div className="space-y-1.5">
-            <Label htmlFor="commission-item">Your item</Label>
+            <Label htmlFor="commission-item">Item</Label>
             <Combobox
               items={itemChoices}
               value={itemId}
               onValueChange={setItemId}
-              placeholder={inventory.isLoading ? 'Loading your things...' : 'Choose an item...'}
+              placeholder={inventory.isLoading ? 'Loading…' : 'Choose an item...'}
               emptyMessage="You are not holding anything."
             />
             {item && (
@@ -202,7 +202,7 @@ export function CommissionDialog({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="commission-description">Description (optional, your own words)</Label>
+            <Label htmlFor="commission-description">Description (optional)</Label>
             <Textarea
               id="commission-description"
               value={description}
@@ -211,9 +211,8 @@ export function CommissionDialog({
               rows={3}
             />
             <p className="text-xs text-muted-foreground">
-              You can write these only where the item has none, or where you are already its
-              designer. Writing either records you as the designer. Leaving both blank keeps the
-              current designer.
+              You can write these only if the item has none or you are its designer. Writing one
+              makes you the designer.
             </p>
           </div>
 
@@ -226,15 +225,17 @@ export function CommissionDialog({
             excludeName={myName}
           />
 
-          <div className="space-y-1.5">
-            <p className="text-sm font-medium">Examine will read</p>
-            <p
-              className="rounded-md border bg-muted/40 px-3 py-2 text-sm"
-              data-testid="commission-preview"
-            >
-              {preview ?? 'Choose an item to see its credits.'}
-            </p>
-          </div>
+          {preview && (
+            <div className="space-y-1.5">
+              <p className="text-sm font-medium">Examine will read</p>
+              <p
+                className="rounded-md border bg-muted/40 px-3 py-2 text-sm"
+                data-testid="commission-preview"
+              >
+                {preview}
+              </p>
+            </div>
+          )}
         </div>
 
         <DialogFooter>

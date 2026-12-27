@@ -42,6 +42,7 @@ from world.magic.exceptions import MagicError
 from world.scenes.action_constants import ActionRequestStatus, ConsentDecision
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.action_services import request_refusal_text, respond_to_action_request
+from world.scenes.block_services import closed_waiting_ids
 
 # What every verb that opens a consent request takes after the name: what the act is for
 # (``aim=<words>``, the tail of the sentence the target reads on their prompt: ``seduce Aldric
@@ -234,7 +235,12 @@ class _RespondCommand(ArxCommand):
         args = self.args.strip() if self.args else ""
         if args.isdigit():
             return qs.filter(pk=int(args)).first()
-        return qs.order_by("-id").first()
+        # A request from a sender since blocked or muted is not offered (#5846).
+        waiting = list(qs.order_by("-id").select_related("initiator_persona", "target_persona"))
+        hidden = closed_waiting_ids(
+            (row.pk, row.initiator_persona, row.target_persona) for row in waiting
+        )
+        return next((row for row in waiting if row.pk not in hidden), None)
 
 
 class _PromptResponseCommand(_RespondCommand):
@@ -266,7 +272,7 @@ class _PromptResponseCommand(_RespondCommand):
             return format_pending_listing(get_all_pending(sheet) if sheet is not None else [])
         handler = find_handler(keyword)
         if handler is None:
-            msg = f"No registered offer type '{keyword}'."
+            msg = f"There is no kind of offer called '{keyword}'."
             raise CommandError(msg)
         if sheet is None:
             msg = "You need a character sheet for that."
@@ -283,14 +289,14 @@ class _PromptResponseCommand(_RespondCommand):
 
 
 class CmdAccept(_PromptResponseCommand):  # noqa: COMMAND_FORMS - the offer keyword names a handler registered by another module, and each handler reads the rest of the line itself
-    """Accept a pending game prompt, or consent to a pending action against you.
+    """Accept an offer, or agree to an action someone aimed at you.
 
-    The game will tell you what to type when a prompt is available.
+    The game tells you what to type when it has an offer for you.
 
     Usage:
-        accept                   - list pending offers, or check for consent requests
-        accept <keyword> [args]  - accept via a registered offer handler
-        accept [request_id]      - consent to a pending social action (numeric id)
+        accept                   - list offers. With none, accept the newest action on you
+        accept <keyword> [args]  - accept an offer of that kind
+        accept [request_id]      - agree to the social action with that number
     """
 
     key = "accept"
@@ -301,13 +307,13 @@ class CmdAccept(_PromptResponseCommand):  # noqa: COMMAND_FORMS - the offer keyw
 
 
 class CmdDecline(_PromptResponseCommand):  # noqa: COMMAND_FORMS - the offer keyword names a handler registered by another module, and each handler reads the rest of the line itself
-    """Decline a pending game prompt, or deny a pending action targeting you.
+    """Decline an offer, or refuse an action someone aimed at you.
 
     Usage:
-        decline                   - list pending offers, or check for consent requests
-        decline <keyword>         - decline the offer of that type
-        decline [request_id]      - deny a pending social action (numeric id)
-        decline/blacklist [id]    - deny it and bar that actor from actions of its kind
+        decline                   - list offers. With none, refuse the newest action on you
+        decline <keyword>         - decline the offer of that kind
+        decline [request_id]      - refuse the social action with that number
+        decline/blacklist [id]    - refuse it and stop that character from using that kind on you
     """
 
     key = "decline"
@@ -321,8 +327,8 @@ class CmdDecline(_PromptResponseCommand):  # noqa: COMMAND_FORMS - the offer key
 class CmdFeed(ArxCommand):
     """Drink blood from a living target (Appetite: Blood).
 
-    A player character is asked first; a non-player target is fed on at once, as deep as
-    ``mode`` says: sip, drink or gorge.
+    A player character is asked first. You feed on any other target at once, and 'mode' sets how
+    much you take: sip, drink or gorge.
     """
 
     key = "feed"
@@ -337,8 +343,8 @@ class CmdFeed(ArxCommand):
 class CmdDrain(ArxCommand):
     """Drain living essence by touch or glamour (Appetite: Essence).
 
-    A player character is asked first; a non-player target is drained at once, as deep as
-    ``mode`` says: sip, drink or gorge.
+    A player character is asked first. You drain any other target at once, and 'mode' sets how
+    much you take: sip, drink or gorge.
     """
 
     key = "drain"

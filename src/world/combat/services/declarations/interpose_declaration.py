@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from world.combat.constants import CombatManeuver, ParticipantStatus
 from world.combat.models import CombatOpponent, CombatParticipant, CombatRoundAction
+from world.combat.services.declarations.declaration_validation import fight_moment_sentence
 from world.combat.services.declarations.redirect import _validate_redirect_declaration
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.fatigue.constants import EffortLevel
@@ -61,10 +62,7 @@ def declare_interpose(  # noqa: PLR0913 - interpose declaration requires all red
 
     encounter = participant.encounter
     if encounter.status != RoundStatus.DECLARING:
-        msg = (
-            f"Cannot interpose: encounter status is "
-            f"'{encounter.get_status_display()}', expected 'Declaring'."
-        )
+        msg = fight_moment_sentence(encounter.status)
         raise ValueError(msg)
 
     if participant.status != ParticipantStatus.ACTIVE:

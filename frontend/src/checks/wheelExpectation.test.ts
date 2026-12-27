@@ -5,17 +5,11 @@ import { dismissRoulette, enqueueRoulette, giveUpExpecting } from '@/store/roule
 import { anyWheelPending } from './wheelHold';
 import { toastAfterWheel } from './toastAfterWheel';
 import { EXPECTED_WHEEL_GIVE_UP_MS, WHEELS_HEADER, parseWheelsHeader } from './wheelExpectation';
-import type { CheckWheelPayload } from './types';
+import { makeCheckWheel } from '@/test/utils/checkFixtures';
 
-function wheel(rollId: string): CheckWheelPayload {
-  return {
-    title: '<Wheel>',
+function wheel(rollId: string) {
+  return makeCheckWheel({
     roll_id: rollId,
-    roller_name: '<Roller>',
-    roller_persona_id: 1,
-    check_name: '<Check>',
-    difficulty_word: null,
-    rank_gap: null,
     levels: [
       {
         success_level: 1,
@@ -26,11 +20,7 @@ function wheel(rollId: string): CheckWheelPayload {
         outcomes: [],
       },
     ],
-    landed_level: 1,
-    landed_outcome_index: null,
-    revealed_label: null,
-    discovery: null,
-  };
+  });
 }
 
 function respondWith(header: string | null) {

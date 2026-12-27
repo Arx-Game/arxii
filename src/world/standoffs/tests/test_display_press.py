@@ -39,7 +39,9 @@ class DisplayPressBase(VerbBase):
         super().setUp()
         self.sheet = self.participant.character_sheet
         self.approach = StandoffApproachFactory(casts_technique=True)
-        self.technique = TechniqueFactory(anima_cost=CAST_ANIMA * 5, intensity=1, control=1)
+        # Intensity 11 meets her control (1, plus the unengaged social-safety bonus of 10), so
+        # the seeded multiplier at gap 0 is 1 and a cast costs anima.
+        self.technique = TechniqueFactory(anima_cost=CAST_ANIMA * 5, intensity=11, control=1)
         CharacterTechniqueFactory(character=self.sheet, technique=self.technique)
         self.anima = CharacterAnimaFactory(character=self.sheet, current=50, maximum=50)
 
@@ -72,7 +74,7 @@ class DisplayPressTests(DisplayPressBase):
         self.assertEqual(SpectacleRecord.objects.count(), 0)
 
     def test_an_ultimate_display_is_credited_as_a_spectacle(self) -> None:
-        ultimate = UltimateTechniqueFactory(anima_cost=CAST_ANIMA * 5, intensity=1, control=1)
+        ultimate = UltimateTechniqueFactory(anima_cost=CAST_ANIMA * 5, intensity=11, control=1)
         CharacterTechniqueFactory(character=self.sheet, technique=ultimate)
         before = [m.morale for m in self.members]
         with patch(CHECK, return_value=forced(1)):
@@ -195,7 +197,7 @@ class DisplayRefusalTests(DisplayPressBase):
         self.assertEqual(self._spent(), 0)
 
     def test_the_readied_ultimate_may_be_displayed_without_being_known(self) -> None:
-        ultimate = UltimateTechniqueFactory(anima_cost=CAST_ANIMA * 5, intensity=1, control=1)
+        ultimate = UltimateTechniqueFactory(anima_cost=CAST_ANIMA * 5, intensity=11, control=1)
         readied = SimpleNamespace(technique_id=ultimate.pk, technique=ultimate)
         with (
             patch("world.standoffs.services.verbs.readied_ultimate", return_value=readied),
@@ -271,7 +273,7 @@ class DisplayRepeatRuleTests(DisplayPressBase):
     def test_a_repeated_display_never_falls_back_to_ordinary_morale_damage(self) -> None:
         self.approach.damages_morale = True
         self.approach.save(update_fields=["damages_morale"])
-        ultimate = UltimateTechniqueFactory(anima_cost=CAST_ANIMA, intensity=1, control=1)
+        ultimate = UltimateTechniqueFactory(anima_cost=CAST_ANIMA, intensity=11, control=1)
         CharacterTechniqueFactory(character=self.sheet, technique=ultimate)
         with patch(CHECK, return_value=forced(1)):
             standoff_press(self.participant, self.group, self.approach, ultimate)

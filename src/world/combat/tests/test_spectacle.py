@@ -610,4 +610,4 @@ class HiddenDisplayDeliveryTests(TestCase):
             self.assertNotIn(name, read(tier), tier)
             self.assertNotIn(technique.name, read(tier), tier)
         # The display adds no line of its own for them: the cast's one line, web and telnet.
-        self.assertEqual(read("vague").count("you cannot tell by whom"), 2)
+        self.assertEqual(read("vague").count("you cannot tell who"), 2)

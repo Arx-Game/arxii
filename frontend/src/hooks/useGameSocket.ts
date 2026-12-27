@@ -72,6 +72,7 @@ import { channelKeys } from '@/channels/queries';
 import { refreshKindledResonances, refreshReflectableDeeds } from '@/magic/queries';
 import { refreshPlaceState } from '@/conditions/queries';
 import { refreshMissionRuns } from '@/missions/queries';
+import { gemitKeys, refreshStoryMessages } from '@/narrative/queries';
 
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -86,6 +87,7 @@ import { markTargetMenusStale } from '@/game/target-menu/targetMenuApi';
 import { reconcileStoredDrafts } from '@/game/useDraftStore';
 import { fetchPoseSubmission } from '@/scenes/queries';
 import { connectionDiagnostics } from '@/diagnostics/connectionDiagnostics';
+import { saveBeforeSocket } from '@/store/switchTabCharacter';
 
 const sockets: Record<string, WebSocket> = {};
 // Names with a connect() in flight (pre-socket-creation await window) — the
@@ -97,6 +99,9 @@ const connecting = new Set<string>();
 // froze the feed until the user manually re-clicked their character tab.
 const reconnectAttempts: Record<string, number> = {};
 const reconnectTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+// The timed retries end about a minute after a connection is lost. The browser says when
+// the network is back, so each lost connection also waits for that, for as long as it takes.
+const onlineRetries: Record<string, () => void> = {};
 // A successful websocket is not entry-ready until the server has confirmed this
 // socket's own character and sent that character's room. The request sent on open
 // can be lost: the Portal takes two new connections a second and queues the rest,
@@ -105,6 +110,18 @@ const reconnectTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 const entryRecoveryTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 const ENTRY_RECOVERY_WAIT_MS = 5000;
 const MAX_RECONNECT_ATTEMPTS = 6;
+// The server answers every action that carries a request id. While it restarts the Portal
+// keeps this socket open and drops what comes in, so a line sent then is never answered and
+// its composer would wait forever. After this long the socket is replaced, and the ordinary
+// reconnect asks the server what became of the line.
+const ANSWER_WAIT_MS = 15_000;
+const unansweredActions = new Map<string, ReturnType<typeof setTimeout>>();
+
+function settleAnswerWait(requestId: unknown): void {
+  if (typeof requestId !== 'string') return;
+  clearTimeout(unansweredActions.get(requestId));
+  unansweredActions.delete(requestId);
+}
 // CloseEvent.code does not identify who closed a socket. Keep that intent on
 // the socket itself so a deliberate close cannot be mistaken for a peer loss.
 const localCloseIntent = new WeakSet<WebSocket>();
@@ -117,6 +134,8 @@ type ConnectionReadiness = {
   generation: number;
   puppetConfirmed: boolean;
   roomStateAccepted: boolean;
+  /** The character the server last said this socket switched to. */
+  switchedTo?: string;
   reconciliationComplete: boolean;
   ready: boolean;
 };
@@ -194,8 +213,8 @@ function finishGenerationResyncs(
       dispatch,
       pending.snapshotAccepted ? 'partial' : 'failure',
       pending.snapshotAccepted
-        ? 'Room state refreshed, but confirmation was lost.'
-        : 'Room state refresh failed. Retry.'
+        ? 'The room may be out of date. Retry.'
+        : 'Room refresh failed. Retry.'
     );
   }
 }
@@ -218,8 +237,7 @@ export function __resetGameSocketModuleStateForTests(): void {
   Object.keys(sockets).forEach((character) => delete sockets[character]);
   connecting.clear();
   Object.keys(reconnectAttempts).forEach((character) => delete reconnectAttempts[character]);
-  Object.values(reconnectTimers).forEach((timer) => clearTimeout(timer));
-  Object.keys(reconnectTimers).forEach((character) => delete reconnectTimers[character]);
+  waitingToReconnect().forEach(cancelReconnectTimer);
   Object.values(entryRecoveryTimers).forEach((timer) => clearTimeout(timer));
   Object.keys(entryRecoveryTimers).forEach((character) => delete entryRecoveryTimers[character]);
   Object.keys(connectionReadiness).forEach((character) => delete connectionReadiness[character]);
@@ -228,6 +246,7 @@ export function __resetGameSocketModuleStateForTests(): void {
   );
   pendingResync.forEach((pending) => clearTimeout(pending.timer));
   pendingResync.clear();
+  [...unansweredActions.keys()].forEach(settleAnswerWait);
 }
 
 /** Swallow reconnect failures so a transient socket error doesn't reject the timer. */
@@ -239,6 +258,16 @@ function cancelReconnectTimer(character: string): void {
     clearTimeout(timer);
     delete reconnectTimers[character];
   }
+  const onlineRetry = onlineRetries[character];
+  if (onlineRetry) {
+    window.removeEventListener('online', onlineRetry);
+    delete onlineRetries[character];
+  }
+}
+
+/** The characters whose lost connection still means to come back by itself. */
+function waitingToReconnect(): string[] {
+  return [...new Set([...Object.keys(reconnectTimers), ...Object.keys(onlineRetries)])];
 }
 
 function clearEntryRecovery(character: string): void {
@@ -252,6 +281,8 @@ function clearEntryRecovery(character: string): void {
 /** Cancel pending work and reset the retry budget after an explicit action. */
 function clearReconnect(character: string): void {
   cancelReconnectTimer(character);
+  // A connect still waiting before its socket opens is dropped with it.
+  if (connecting.delete(character)) nextGeneration(character);
   reconnectAttempts[character] = 0;
 }
 
@@ -353,6 +384,7 @@ interface IncomingMessageContext {
   kwargs: Record<string, unknown> | undefined;
   dispatch: AppDispatch;
   navigate: NavigateFunction;
+  connect: (character: MyRosterEntry['name']) => unknown;
   onPuppetConfirmed?: () => void;
   onRoomStateAccepted?: () => void;
   onEntryFailure?: () => void;
@@ -409,13 +441,7 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
         }
         Promise.all(invalidations).then(
           () => finishResync(pending, dispatch, 'success'),
-          () =>
-            finishResync(
-              pending,
-              dispatch,
-              'partial',
-              'Room state refreshed, but scene data could not be refreshed.'
-            )
+          () => finishResync(pending, dispatch, 'partial', 'Could not refresh the scene.')
         );
         return true;
       };
@@ -428,7 +454,7 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
         const pending = pendingResync.get(kwargs.client_request_id);
         if (!pending) return true;
         if (pending.character !== character) return false;
-        finishResync(pending, dispatch, 'failure', 'Room state refresh failed. Retry.');
+        finishResync(pending, dispatch, 'failure', 'Room refresh failed. Retry.');
         dispatch(setSessionLifecycle({ character, lifecycleState: 'entry-error' }));
         return true;
       };
@@ -509,24 +535,26 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
         );
 
     case WS_MESSAGE_TYPE.TRADE_STATE:
-      return ({ character, kwargs, dispatch, navigate }) =>
+      return ({ character, kwargs, dispatch, navigate, connect }) =>
         handleTradeStatePayload(
           character,
           kwargs as unknown as TradeStatePayload,
           dispatch,
-          navigate
+          navigate,
+          connect
         );
 
     case WS_MESSAGE_TYPE.HAZARD_PROMPT:
       return ({ kwargs }) => emitHazardPrompt(kwargs as unknown as HazardPromptPayload);
 
     case WS_MESSAGE_TYPE.INTERACTION:
-      return ({ character, kwargs, dispatch, navigate }) =>
+      return ({ character, kwargs, dispatch, navigate, connect }) =>
         handleInteractionPayload(
           character,
           kwargs as unknown as InteractionWsPayload,
           dispatch,
-          navigate
+          navigate,
+          connect
         );
 
     case WS_MESSAGE_TYPE.COMMANDS:
@@ -549,6 +577,10 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
           onPuppetConfirmed?.();
         }
       };
+
+    // A story message is committed (#5796): the list and the unread numbers read again.
+    case WS_MESSAGE_TYPE.STORY_MESSAGES_CHANGED:
+      return () => refreshStoryMessages(queryClient);
 
     // The death condolence line (#3933): toast it, the way command_error's
     // refusal is already toasted.
@@ -659,6 +691,9 @@ function dispatchLegacyText(
       dispatch(addConsoleLine({ character, content: message.content }));
       return true;
     }
+    if (kwargs?.type === 'gemit') {
+      queryClient.invalidateQueries({ queryKey: gemitKeys.all }).catch(() => {});
+    }
     // A line reporting a change to her conditions (#3771): the panel and cards read again.
     if (kwargs?.conditions_changed === true) {
       refreshPlaceState(queryClient);
@@ -700,6 +735,7 @@ function dispatchKnownMessage(
   handler: IncomingMessageHandler,
   dispatch: AppDispatch,
   navigate: NavigateFunction,
+  connect: IncomingMessageContext['connect'],
   generation: number,
   onPuppetConfirmed?: () => void,
   onRoomStateAccepted?: () => void,
@@ -711,6 +747,7 @@ function dispatchKnownMessage(
     kwargs,
     dispatch,
     navigate,
+    connect,
     onPuppetConfirmed,
     onRoomStateAccepted,
     onEntryFailure,
@@ -731,36 +768,58 @@ function dispatchKnownMessage(
     dispatch(
       addSessionDiagnostic({
         character,
-        message: 'A connection message was malformed or out of sequence. Try again.',
+        message: 'Connection error. Try again.',
       })
     );
   }
 }
 
 /**
- * Whether a frame of a socket that is still entering is about another of the account's
- * characters: a room, or a refusal to take the character up. Login puts a new socket on the
- * remembered character first, which may be the one in another window. Its room must not appear
- * in this one, where its snapshot number would also hide this character's own (the server
- * numbers snapshots per character), and its refusal must not end this one's asking (#5759).
+ * Whether a frame is about another of the account's characters: a room, or a refusal to take
+ * the character up. Login puts a new socket on the remembered character first, which may be the
+ * one in another window. Its room must not appear in this one, where its snapshot number would
+ * also hide this character's own (the server numbers snapshots per character), and its refusal
+ * must not end this one's asking (#5759).
  *
- * Only until this character's own room has come: a character renamed while playing goes on
- * reading rooms that carry the new name.
+ * Until this character's own room has come, any other name is another character. After that,
+ * only the name of another character the account has, and only while the account still lists
+ * this one by name: a character renamed while playing goes on reading rooms that carry the new
+ * name. The later case happens after a restart of the server, which can leave a socket listed
+ * under the character it first logged in as (#5844). The character the server last said this
+ * socket switched to (a typed `ic`) is not another: its typed lines act as that one.
  */
 function isAnotherCharactersEntry(
   character: MyRosterEntry['name'],
   msgType: SocketMessageType,
-  kwargs: Record<string, unknown> | undefined
+  kwargs: Record<string, unknown> | undefined,
+  myNames: MyRosterEntry['name'][]
 ): boolean {
-  if (connectionReadiness[character]?.roomStateAccepted) return false;
   const isEntryFrame =
     msgType === WS_MESSAGE_TYPE.ROOM_STATE ||
     (msgType === WS_MESSAGE_TYPE.COMMAND_ERROR && kwargs?.command === WS_MESSAGE_TYPE.PUPPET);
-  return (
-    isEntryFrame &&
-    typeof kwargs?.character_name === 'string' &&
-    kwargs.character_name !== character
-  );
+  const named = kwargs?.character_name;
+  if (!isEntryFrame || typeof named !== 'string' || named === character) return false;
+  if (named === connectionReadiness[character]?.switchedTo) return false;
+  if (!connectionReadiness[character]?.roomStateAccepted) return true;
+  return myNames.includes(character) && myNames.includes(named);
+}
+
+/**
+ * The server tells one session, and no other, that it now plays a different character. The
+ * room that follows is numbered for that character, so the ordering starts again.
+ */
+function noteSessionSwitch(
+  character: MyRosterEntry['name'],
+  msgType: SocketMessageType,
+  kwargs: Record<string, unknown> | undefined,
+  dispatch: AppDispatch
+): void {
+  const readiness = connectionReadiness[character];
+  const named = kwargs?.character_name;
+  if (msgType !== WS_MESSAGE_TYPE.TEXT || kwargs?.event !== 'switch') return;
+  if (!readiness || typeof named !== 'string') return;
+  readiness.switchedTo = named;
+  dispatch(resetSessionRoomRevision({ character }));
 }
 
 function dispatchIncomingMessage(
@@ -768,6 +827,8 @@ function dispatchIncomingMessage(
   parsed: IncomingMessage,
   dispatch: AppDispatch,
   navigate: NavigateFunction,
+  connect: IncomingMessageContext['connect'],
+  myNames: MyRosterEntry['name'][],
   generation: number,
   onPuppetConfirmed?: () => void,
   onRoomStateAccepted?: () => void,
@@ -775,7 +836,8 @@ function dispatchIncomingMessage(
 ): void {
   const [msgType, args, kwargs] = parsed;
   connectionDiagnostics.frame(msgType, 'parsed', generation);
-  if (isAnotherCharactersEntry(character, msgType, kwargs)) return;
+  if (isAnotherCharactersEntry(character, msgType, kwargs, myNames)) return;
+  noteSessionSwitch(character, msgType, kwargs, dispatch);
   if (msgType === WS_MESSAGE_TYPE.PUPPET_CHANGED)
     connectionDiagnostics.readiness('puppet_confirmed', generation);
   if (msgType === WS_MESSAGE_TYPE.ROOM_STATE)
@@ -790,6 +852,7 @@ function dispatchIncomingMessage(
       handler,
       dispatch,
       navigate,
+      connect,
       generation,
       onPuppetConfirmed,
       onRoomStateAccepted,
@@ -805,6 +868,21 @@ function dispatchIncomingMessage(
   recordUnknownFrame(msgType, generation);
 }
 
+/**
+ * A connection the player asked for. A socket can be open and never entered (the server
+ * refused the character, or has not answered), and `connect` leaves an open socket alone,
+ * so this replaces it and starts a fresh retry budget.
+ */
+function replaceSocket(
+  character: MyRosterEntry['name'],
+  dropSocket: (character: MyRosterEntry['name']) => void,
+  connect: (character: MyRosterEntry['name']) => Promise<void>
+): Promise<void> {
+  clearReconnect(character);
+  dropSocket(character);
+  return connect(character);
+}
+
 export function useGameSocket() {
   const dispatch = useAppDispatch();
   const account = useAppSelector((state) => state.auth.account);
@@ -814,7 +892,7 @@ export function useGameSocket() {
     // Explicit disconnect: cancel any pending reconnects first so a closing
     // socket doesn't immediately resurrect itself. The close code is not a
     // reliable intent signal, so mark each socket before closing it.
-    Object.keys(reconnectTimers).forEach(clearReconnect);
+    [...connecting, ...waitingToReconnect()].forEach(clearReconnect);
     Object.entries(sockets).forEach(([character, socket]) => {
       const generation = connectionGenerations[character] ?? 0;
       connectionDiagnostics.localClose(character, generation, 'disconnect_all');
@@ -845,6 +923,43 @@ export function useGameSocket() {
         socket.close();
       }
       dispatch(endSession(character));
+    },
+    [dispatch]
+  );
+
+  /**
+   * Remove and close this character's socket, if any, ahead of its replacement, so the
+   * stale close event cannot reset the fresh session. This is deliberately separate from
+   * explicit disconnect: replacing a socket is not player intent to leave.
+   */
+  const dropSocket = useCallback(
+    (character: MyRosterEntry['name']) => {
+      const socket = sockets[character];
+      if (socket) {
+        delete sockets[character];
+        const generation = connectionGenerations[character] ?? 0;
+        finishGenerationResyncs(character, generation, dispatch);
+        dispatch(setSessionConnectionStatus({ character, status: false }));
+        dispatch(setSessionLifecycle({ character, lifecycleState: 'reconnecting' }));
+        try {
+          // A browser accepts only 1000 or 3000-4999 in close(); anything else
+          // throws InvalidAccessError, and the socket stays open with nothing
+          // tracking it. This used 1001, so every resume leaked a live session
+          // that the server's auto-ping then kept alive (#4026).
+          // PAGE_RESUME_CLOSE_CODE is ours, from the 4000-4999 app range.
+          connectionDiagnostics.localClose(character, generation, 'page_resume');
+          // This close is deliberate, but the replacement below is intentional
+          // recovery rather than a player leave. Mark it before close so its
+          // late callback cannot consume the replacement session.
+          localCloseIntent.add(socket);
+          socket.close(PAGE_RESUME_CLOSE_CODE, 'page-resume');
+        } catch (error) {
+          // The replacement connection is still attempted below. A throw here
+          // means the old socket is still open and nothing tracks it any more:
+          // that is the #4026 leak, so say so rather than hide it.
+          console.warn('[socket] wake resume could not close the replaced socket', error);
+        }
+      }
     },
     [dispatch]
   );
@@ -887,6 +1002,15 @@ export function useGameSocket() {
           return;
         }
       }
+
+      // Login puts a new socket on the account's saved character (ADR-0294), and another
+      // tab may have changed it since. A connect the player asked for has saved already.
+      const entryId = currentAccount.available_characters.find(
+        (each) => each.name === character
+      )?.roster_entry_id;
+      if (automaticReconnect && entryId !== undefined) await saveBeforeSocket(entryId);
+      // Left the world while this attempt was waiting.
+      if (generation !== connectionGenerations[character]) return;
 
       // Clean websocket URL - middleware will inject session auth from cookies
       const url = getWebSocketUrl(window.location);
@@ -1008,6 +1132,7 @@ export function useGameSocket() {
         refetchPresence();
         if (wasLocalClose || wasServerQuit) {
           clearReconnect(character);
+          const wasShown = dispatch((_dispatch, getState) => getState().game.active) === character;
           // The rest of "Leave the world" (#3818), which `disconnect` and its
           // menu item do themselves for a local close.
           if (wasServerQuit) dispatch(endSession(character));
@@ -1016,7 +1141,11 @@ export function useGameSocket() {
           // one the server did not know of yet, and would carry the player straight
           // back in (#5679).
           if (wasServerQuit && !ONE_SESSION_CLOSE_REASONS.has(event.reason)) {
-            const others = new Set([...Object.keys(reconnectTimers), ...Object.keys(sockets)]);
+            const others = new Set([
+              ...waitingToReconnect(),
+              ...Object.keys(sockets),
+              ...connecting,
+            ]);
             others.forEach((other) => {
               clearReconnect(other);
               const open = sockets[other];
@@ -1027,14 +1156,17 @@ export function useGameSocket() {
               dispatch(endSession(other));
             });
           }
-          // Only reset game state if this was the last active connection.
-          const remainingConnections = Object.keys(sockets).length;
+          // Only reset game state if this was the last active connection. One still on
+          // its way back (waiting to retry, or saving before its socket) keeps its session.
+          const remainingConnections =
+            Object.keys(sockets).length + waitingToReconnect().length + connecting.size;
           if (remainingConnections === 0) {
             dispatch(resetGame());
           }
           if (wasServerQuit) {
             queryClient.invalidateQueries({ queryKey: ['account'] }).catch(() => {});
-            navigate('/');
+            // Another character this tab shows and plays stays on the screen.
+            if (wasShown || remainingConnections === 0) navigate('/');
           }
           return;
         }
@@ -1049,6 +1181,13 @@ export function useGameSocket() {
             lifecycleState: attempt > MAX_RECONNECT_ATTEMPTS ? 'entry-error' : 'reconnecting',
           })
         );
+        const onlineRetry = () => {
+          // What failed without a network says nothing about now: a fresh budget.
+          reconnectAttempts[character] = 0;
+          connect(character, true).catch(swallowReconnectError);
+        };
+        onlineRetries[character] = onlineRetry;
+        window.addEventListener('online', onlineRetry);
         if (attempt > MAX_RECONNECT_ATTEMPTS) {
           connectionDiagnostics.reconnect('reconnect_exhausted', { attempt }, generation);
           return;
@@ -1086,7 +1225,7 @@ export function useGameSocket() {
           dispatch(
             addSessionDiagnostic({
               character,
-              message: 'A connection message was invalid. Try again.',
+              message: 'Connection error. Try again.',
             })
           );
           return;
@@ -1098,13 +1237,14 @@ export function useGameSocket() {
           dispatch(
             addSessionDiagnostic({
               character,
-              message: 'A connection message had an unexpected format.',
+              message: 'Connection error.',
             })
           );
           return;
         }
 
         if (parsed[0] === WS_MESSAGE_TYPE.ACTION_RESULT) {
+          settleAnswerWait(parsed[2]?.client_request_id);
           const actorId = account?.available_characters.find(
             (entry) => entry.name === character
           )?.id;
@@ -1118,6 +1258,9 @@ export function useGameSocket() {
           parsed,
           dispatch,
           navigate,
+          // Only a notice with a button uses it, and that is the player asking.
+          (name) => replaceSocket(name, dropSocket, connect),
+          account?.available_characters.map((entry) => entry.name) ?? [],
           generation,
           () => markConnectionReady(character, generation, socket, 'puppetConfirmed', dispatch),
           () => {
@@ -1133,49 +1276,26 @@ export function useGameSocket() {
         );
       });
     },
-    [account, dispatch, navigate]
+    [account, dispatch, dropSocket, navigate]
   );
 
   /**
-   * Resume a session after the browser wakes from a suspended page.
-   *
-   * A suspended WebSocket can remain in OPEN state while its transport is
-   * already unusable. Remove it before starting the replacement so the stale
-   * close event cannot reset the fresh session. This is deliberately separate
-   * from explicit disconnect: wake recovery is not player intent to leave.
+   * Resume a session after the browser wakes from a suspended page: a suspended
+   * WebSocket can remain in OPEN state while its transport is already unusable.
    */
   const resume = useCallback(
     (character: MyRosterEntry['name']) => {
       cancelReconnectTimer(character);
-      const socket = sockets[character];
-      if (socket) {
-        delete sockets[character];
-        const generation = connectionGenerations[character] ?? 0;
-        finishGenerationResyncs(character, generation, dispatch);
-        dispatch(setSessionConnectionStatus({ character, status: false }));
-        dispatch(setSessionLifecycle({ character, lifecycleState: 'reconnecting' }));
-        try {
-          // A browser accepts only 1000 or 3000-4999 in close(); anything else
-          // throws InvalidAccessError, and the socket stays open with nothing
-          // tracking it. This used 1001, so every resume leaked a live session
-          // that the server's auto-ping then kept alive (#4026).
-          // PAGE_RESUME_CLOSE_CODE is ours, from the 4000-4999 app range.
-          connectionDiagnostics.localClose(character, generation, 'page_resume');
-          // This close is deliberate, but the replacement below is intentional
-          // recovery rather than a player leave. Mark it before close so its
-          // late callback cannot consume the replacement session.
-          localCloseIntent.add(socket);
-          socket.close(PAGE_RESUME_CLOSE_CODE, 'page-resume');
-        } catch (error) {
-          // The replacement connection is still attempted below. A throw here
-          // means the old socket is still open and nothing tracks it any more:
-          // that is the #4026 leak, so say so rather than hide it.
-          console.warn('[socket] wake resume could not close the replaced socket', error);
-        }
-      }
+      dropSocket(character);
       connect(character, true).catch(swallowReconnectError);
     },
-    [connect, dispatch]
+    [connect, dropSocket]
+  );
+
+  /** The player asks for a connection: every button that does uses this, not `connect`. */
+  const reconnect = useCallback(
+    (character: MyRosterEntry['name']) => replaceSocket(character, dropSocket, connect),
+    [connect, dropSocket]
   );
 
   const send = useCallback(
@@ -1227,9 +1347,20 @@ export function useGameSocket() {
       if (socket && socket.readyState === WebSocket.OPEN) {
         const message: OutgoingMessage = [WS_MESSAGE_TYPE.EXECUTE_ACTION, [], { action, kwargs }];
         socket.send(JSON.stringify(message));
+        const requestId = kwargs.client_request_id;
+        if (typeof requestId !== 'string') return;
+        settleAnswerWait(requestId);
+        unansweredActions.set(
+          requestId,
+          setTimeout(() => {
+            unansweredActions.delete(requestId);
+            // A socket that closed meanwhile has asked already, or will when it is back.
+            if (sockets[character] === socket) resume(character);
+          }, ANSWER_WAIT_MS)
+        );
       }
     },
-    []
+    [resume]
   );
 
   /** Request a viewer-bound room snapshot without closing this socket. */
@@ -1245,7 +1376,7 @@ export function useGameSocket() {
           setRoomStateResyncStatus({
             character,
             status: 'failure',
-            error: 'Room state refresh unavailable while disconnected.',
+            error: 'Not connected.',
           })
         );
         return null;
@@ -1260,8 +1391,8 @@ export function useGameSocket() {
           dispatch,
           pending.snapshotAccepted ? 'partial' : 'failure',
           pending.snapshotAccepted
-            ? 'Room state refreshed, but confirmation was lost.'
-            : 'Room state refresh failed. Retry.'
+            ? 'The room may be out of date. Retry.'
+            : 'Room refresh failed. Retry.'
         );
         if (!pending.snapshotAccepted) {
           dispatch(setSessionLifecycle({ character, lifecycleState: 'entry-error' }));
@@ -1284,8 +1415,7 @@ export function useGameSocket() {
         socket.send(JSON.stringify(message));
       } catch {
         const pending = pendingResync.get(requestId);
-        if (pending)
-          finishResync(pending, dispatch, 'failure', 'Room state refresh failed. Retry.');
+        if (pending) finishResync(pending, dispatch, 'failure', 'Room refresh failed. Retry.');
         return null;
       }
       return requestId;
@@ -1307,6 +1437,7 @@ export function useGameSocket() {
     sendConsole,
     disconnectAll,
     executeAction,
+    reconnect,
     requestRoomState,
     currentGeneration,
   };

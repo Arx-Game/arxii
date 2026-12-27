@@ -117,13 +117,13 @@ BOON_AFFECTION_COST = 15
 
 # #2540 slice 3: the diegetic refusal text for an honestly-unavailable MATERIAL ask
 # (empty bucket) — never a validation error, since the ask itself was well-formed.
-BOON_MATERIAL_REFUSAL_TEXT = "PLACEHOLDER: they do not have that to give."
+BOON_MATERIAL_REFUSAL_TEXT = "They do not have that to give."
 
 # 2026-08-27 exact-pointer ruling: a named-item ask (HELD_ITEM/VAULT_ITEM) is
 # ineligible without prior pointer knowledge — this text stays neutral (never reveals
 # whether the item exists, whether the target holds it, or anything else) so the API
 # can't be curled around the UI to fish for information the asker doesn't have.
-BOON_NO_POINTER_TEXT = "PLACEHOLDER: you have no knowledge of any such thing."
+BOON_NO_POINTER_TEXT = "You can only ask for things you know about."
 
 
 class BoonUnavailable(Exception):

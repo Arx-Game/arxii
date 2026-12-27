@@ -1575,7 +1575,7 @@ def _probe_default_rows() -> ProbeResult:
     )
 
 
-#: The mark every row of migration 0227 carries (#5747), which no other placeholder uses.
+#: The mark every row of migrations 0227 and 0233 carries (#5747). No other placeholder uses it.
 _STUB_MARK = "[PLACEHOLDER]"
 
 
@@ -1970,17 +1970,22 @@ def _probe_combat_style_skills() -> ProbeResult:
 
 
 def _probe_combat_style_hit_stats() -> ProbeResult:
-    """Every `CombatStyle` names the stat a Strike hits with (#4884).
+    """Every `CombatStyle` that lists a weapon kind names the stat a Strike hits with (#4884).
 
     Consumer: `world/combat/services/strike.py` `_roll_hit()`. A style with no hit stat
-    leaves its Strikes on the weapon's own stat.
+    leaves its Strikes on the weapon's own stat. A style that lists no weapon kind fights
+    with magic alone, so it needs none (#5961).
     """
     from world.covenants.models import CombatStyle  # noqa: PLC0415
+    from world.items.constants import WEAPON_ARCHETYPES  # noqa: PLC0415
 
     missing = tuple(
-        CombatStyle.objects.filter(hit_stat__isnull=True)
+        CombatStyle.objects.filter(
+            hit_stat__isnull=True, gear__gear_archetype__in=WEAPON_ARCHETYPES
+        )
         .order_by("name")
         .values_list("name", flat=True)
+        .distinct()
     )
     if not missing:
         return ProbeResult(present=True)
@@ -1988,27 +1993,25 @@ def _probe_combat_style_hit_stats() -> ProbeResult:
     return ProbeResult(present=False, missing=missing, detail=detail)
 
 
-def _probe_combat_style_weapon_kinds() -> ProbeResult:
-    """Every `CombatStyle` lists at least one weapon kind (#4884).
+def _probe_combat_style_gear_kinds() -> ProbeResult:
+    """Every `CombatStyle` lists at least one gear kind (#4884).
 
-    Consumer: `world/covenants/style_fit.py` `style_fit_for_attack()`. A style with no
-    weapon kind lapses on every attack, so its skill never counts on a Strike or a
-    technique's hit roll.
+    Consumer: `world/covenants/style_fit.py`. A style with no gear kind lapses with any weapon
+    in hand and any armor worn. A style that lists armor and no weapon is complete: it fights
+    with magic, and a technique cast with nothing in hand keeps its skill (#5961).
     """
     from world.covenants.models import CombatStyle  # noqa: PLC0415
-    from world.items.constants import WEAPON_ARCHETYPES  # noqa: PLC0415
 
     missing = tuple(
-        CombatStyle.objects.exclude(gear__gear_archetype__in=WEAPON_ARCHETYPES)
+        CombatStyle.objects.filter(gear__isnull=True)
         .order_by("name")
         .values_list("name", flat=True)
-        .distinct()
     )
     if not missing:
         return ProbeResult(present=True)
     detail = (
-        f"{len(missing)} combat style(s) list no weapon kind: their skill never counts on "
-        "an attack."
+        f"{len(missing)} combat style(s) list no gear kind: any weapon or armor turns their "
+        "skill off."
     )
     return ProbeResult(present=False, missing=missing, detail=detail)
 
@@ -2450,13 +2453,13 @@ def _probe_audere_offer_copy() -> ProbeResult:
 
 
 def _probe_personalization_copy() -> ProbeResult:
-    """Every make-it-yours panel key exists and is authored over its PLACEHOLDER (#4099).
+    """Every make-it-yours panel key exists and has authored text (#4099).
 
     Mirrors `_probe_audere_ultimate_copy` above - same `_PLACEHOLDER_MARK`, different
     source of the marker. There is no seed-data migration for `PERSONALIZATION_COPY_KEYS`
     (controller ruling: `check_migration_seed_data` forbids one, and authored content
     lives in the database only) - `CGExplanationsSerializer.to_dict()` fills a missing or
-    blank key with the marker at read time instead, so this probe reads the raw
+    blank key with a stock label or nothing at read time instead, so this probe reads the raw
     `CGExplanation` rows directly rather than that filled dict: a key with no row at all
     is "missing" here exactly like a key whose row still carries the marker text, and
     both report the same panel-line-unwritten consequence to staff.
@@ -2924,7 +2927,7 @@ def _probe_moon_control_loss_trigger() -> ProbeResult:
 
     from world.conditions.constants import ControlLossFiresOn  # noqa: PLC0415
     from world.conditions.models import ConditionInstance, ControlLossTrigger  # noqa: PLC0415
-    from world.conditions.services import _not_suppressed_q  # noqa: PLC0415
+    from world.conditions.services import in_force_q  # noqa: PLC0415
     from world.distinctions.models import CharacterDistinction  # noqa: PLC0415
     from world.species.models import SpeciesGiftGrant  # noqa: PLC0415
 
@@ -2946,7 +2949,7 @@ def _probe_moon_control_loss_trigger() -> ProbeResult:
         # primary-key one-to-one onto ObjectDB), so the sheet id matches the instance's
         # ``target_id`` with no join.
         carries = ConditionInstance.objects.filter(
-            _not_suppressed_q(),
+            in_force_q(),
             condition_id=condition_id,
             target_id=OuterRef("character_id"),
             resolved_at__isnull=True,
@@ -7172,15 +7175,15 @@ def _declarations() -> tuple[ContentDependency, ...]:
             admin_model="CombatStyle",
         ),
         ContentDependency(
-            key="combat-style-weapon-kinds",
-            label="Weapon kinds on each combat style",
+            key="combat-style-gear-kinds",
+            label="Gear kinds on each combat style",
             tier=DependencyTier.TUNING,
             consumer="world/covenants/style_fit.py style_fit_for_attack()",
             consequence=(
-                "Every attack by a character with that style lapses the style, so its skill "
-                "never counts on a Strike or a technique's hit roll."
+                "A character with that style loses its skill as soon as they hold a weapon or "
+                "wear armor."
             ),
-            probe=CustomProbe(fn=_probe_combat_style_weapon_kinds),
+            probe=CustomProbe(fn=_probe_combat_style_gear_kinds),
             admin_model="CombatStyle",
         ),
         ContentDependency(
@@ -7466,7 +7469,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="first-steps-placeholders",
             label="Placeholders on a new player's road",
             tier=DependencyTier.REQUIRED,
-            consumer="world/migrations/0227_placeholder_first_steps.py",
+            consumer="world/migrations/0227 and 0233 (placeholder missions, rooms and exits)",
             consequence=(
                 f"New players read {_STUB_MARK} in their first missions, in the rooms they lead "
                 "to and on the anima ritual teacher."
@@ -8185,7 +8188,8 @@ def _declarations() -> tuple[ContentDependency, ...]:
             label="Make-it-yours panel lines",
             tier=DependencyTier.TUNING,
             consumer="frontend/src/character-creation/components/gift/PersonalizationPanel.tsx",
-            consequence="Players see PLACEHOLDER text on the Gift stage's make-it-yours panel.",
+            consequence="Players see stock labels and no explanations on the Gift stage's "
+            "make-it-yours panel.",
             probe=CustomProbe(fn=_probe_personalization_copy),
             admin_model="CGExplanation",
         ),

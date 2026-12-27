@@ -115,8 +115,8 @@ class MissiveJourneyCase(JourneyCase):
         with self.captureOnCommitCallbacks(execute=True):
             deliver_due_missives()
 
-    def rows(self, character) -> list[dict]:
-        response = self.api(self.account_of(character)).get(MISSIVES_URL)
+    def rows(self, character, **query: str) -> list[dict]:
+        response = self.api(self.account_of(character)).get(MISSIVES_URL, query)
         self.assertEqual(response.status_code, 200, response.content)
         return response.data["results"]
 
@@ -166,11 +166,40 @@ class SendingAndAccepting(MissiveJourneyCase):
             f"A courier brings you a missive for Hobb from Ysmay. (missive/read {letter.pk})",
         )
 
+        # The missives page shows each of them the letter from where they stand.
+        [sent] = self.rows(self.ysmay)
+        [received] = self.rows(self.hobb)
+        for row, direction, other, own, is_read in (
+            (sent, "sent", "Hobb", self.ysmay, True),
+            (received, "received", "Ysmay", self.hobb, False),
+        ):
+            self.assertEqual(set(row), ROW_FIELDS)
+            self.assertEqual((row["id"], row["direction"]), (letter.pk, direction))
+            self.assertEqual(row["counterpart_name"], other)
+            self.assertEqual(
+                (row["own_persona_id"], row["own_persona_name"]), (face_of(own).pk, own.key)
+            )
+            self.assertEqual((row["method_name"], row["is_read"]), ("Courier", is_read))
+            self.assertEqual(row["body"], "Wear it to the masque.")
+            self.assertEqual(row["ic_date"], "")  # no game clock runs here
+            self.assertIsNone(row["in_reply_to"])
+            self.assertEqual(
+                [(a["kind"], a["label"], a["resolution"]) for a in row["attachments"]],
+                [("coin", "5s", "pending"), ("item", "Moth Brooch", "pending")],
+            )
+        self.assertEqual(self.rows(self.ysmay, direction="received"), [])
+        self.assertEqual(self.rows(self.ysmay, direction="sent"), [sent])
+        self.assertEqual(self.rows(self.hobb, unread="true"), [received])
+        self.assertEqual((self.unread(self.ysmay), self.unread(self.hobb)), (0, 1))
+
         told = self.telnet(self.hobb, f"missive/read {letter.pk}")
         self.assertIn("From Ysmay to Hobb", told)
         self.assertIn("Wear it to the masque.", told)
         self.assertIn("5s (Waiting)", told)
         self.assertIn("Moth Brooch (Waiting)", told)
+        self.assertEqual(self.unread(self.hobb), 0)
+        self.assertEqual(self.rows(self.hobb, unread="true"), [])
+        self.assertTrue(self.rows(self.hobb)[0]["is_read"])
 
         self.connect_telnet(self.ysmay)
         with self.captureOnCommitCallbacks(execute=True):
@@ -195,7 +224,7 @@ class RefusingByTheWeb(MissiveJourneyCase):
             recipient_persona_id=face_of(self.hobb).pk,
             body="A small token.",
             coin_amount=50,
-            item_ids=[brooch.pk],
+            item_ids=[brooch.pk, brooch.pk],  # picked twice, it rides once
         )
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertIn("Your missive to Hobb is on its way.", result.detail.message)
@@ -229,6 +258,20 @@ class RefusingByTheWeb(MissiveJourneyCase):
             [(a["kind"], a["resolution"]) for a in row["attachments"]],
             [("coin", "refused"), ("item", "refused")],
         )
+
+        # What came back can be sent again, and this time by owl.
+        self.connect_telnet(self.hobb)
+        result = self.web(
+            self.ysmay,
+            "send_missive",
+            recipient_persona_id=face_of(self.hobb).pk,
+            body="I insist.",
+            item_ids=[brooch.pk],
+            method_id=TransmissionMethodFactory(name="Owl", ic_delay_minutes=0).pk,
+        )
+        self.assertTrue(result.detail.success, result.detail.message)
+        self.sweep()
+        self.assertTold(self.hobb, "An owl brings you a missive for Hobb from Ysmay.")
 
 
 class WritingToAMask(MissiveJourneyCase):

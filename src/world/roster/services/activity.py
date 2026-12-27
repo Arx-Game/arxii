@@ -619,11 +619,14 @@ def unfreeze_character(sheet: CharacterSheet) -> None:
 
     now = timezone.now()
     if sheet.activity_state_until is not None and now < sheet.activity_state_until:
-        days_remaining = (sheet.activity_state_until - now).days
+        # Part of a day is a day still to wait (#5839).
+        days_remaining = -((now - sheet.activity_state_until) // timedelta(days=1))
         msg = f"Character {sheet.pk} cooldown not yet expired ({days_remaining} days remaining)."
         raise FreezeError(
             msg,
-            user_message=f"Cannot thaw for {days_remaining} more days.",
+            user_message=(
+                f"Cannot thaw for {days_remaining} more day{'' if days_remaining == 1 else 's'}."
+            ),
         )
     _set_active(sheet)
 

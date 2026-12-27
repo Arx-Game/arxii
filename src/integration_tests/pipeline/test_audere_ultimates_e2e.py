@@ -41,7 +41,7 @@ SQLite tier: both classes run on the fast tier; no ``DISTINCT ON`` path is hit.
 from __future__ import annotations
 
 from contextlib import nullcontext
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import override_settings
 from evennia.objects.models import ObjectDB
@@ -53,10 +53,10 @@ from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactor
 from actions.player_interface import get_player_actions
 from commands.combat import CmdDeclareTechnique
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
+from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
-from world.checks.test_helpers import make_check_result, recordable_check_double
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     ActionCategory,
     CombatAllegiance,
@@ -150,7 +150,7 @@ def _cast(caller: ObjectDB, args: str, switches: tuple[str, ...] = ("soulfray",)
     cmd.func()
 
 
-class _AudereCombatFixture(APITestCase):
+class _AudereCombatFixture(ApiClientMixin, APITestCase):
     """An account-owned character, a Soulfray at the Audere gate stage, a mook to fight."""
 
     tier_suffix = "ult_e2e"
@@ -216,9 +216,7 @@ class _AudereCombatFixture(APITestCase):
         self.combat_outcome = CheckOutcomeFactory(name="Combat full success E2E", success_level=2)
 
         self.encounter, self.opponent = self._new_encounter()
-        self.client.force_authenticate(user=self.account)
-        # The tab plays this character; the endpoints read it from the header.
-        self.client.credentials(HTTP_X_CHARACTER_ID=str(self.sheet.pk))
+        self.client = self.api_as(self.character)
 
     # -- helpers --------------------------------------------------------------
 
@@ -245,9 +243,7 @@ class _AudereCombatFixture(APITestCase):
 
     def _resolve(self, encounter: CombatEncounter) -> None:
         with patch("world.combat.services.perform_check") as mock_perform:
-            mock_perform.return_value = recordable_check_double(
-                success_level=2, outcome=self.combat_outcome
-            )
+            mock_perform.return_value = make_check_result(2, outcome=self.combat_outcome)
             resolve_round(encounter)
         encounter.refresh_from_db()
 
@@ -444,7 +440,9 @@ class _LethalAudereFixture(_AudereCombatFixture):
         with (
             patch(
                 "world.checks.services.perform_check_with_modifiers",
-                return_value=MagicMock(outcome=self.loss_tier),
+                return_value=make_check_result(
+                    self.loss_tier.success_level, outcome=self.loss_tier
+                ),
             ),
             self._death_check_failing(),
         ):
@@ -569,22 +567,14 @@ class BoundBeingTurnsBattleTests(_LethalAudereFixture):
         """Resolve a round with the offense roll fixed to ``outcome`` (a real result, so
         the resolver's own handling of it runs) and the Soulfray roll fixed to the loss.
         With ``death_check_fails`` the death check that loss leads to is a failure too."""
-        result = CheckResult(
-            check_type=CheckTypeFactory(),
-            outcome=outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        result = make_check_result(outcome.success_level, outcome=outcome)
         with (
             patch("world.combat.services.perform_check", return_value=result),
             patch(
                 "world.checks.services.perform_check_with_modifiers",
-                return_value=MagicMock(outcome=self.loss_tier),
+                return_value=make_check_result(
+                    self.loss_tier.success_level, outcome=self.loss_tier
+                ),
             ),
             self._death_check_failing() if death_check_fails else nullcontext(),
         ):

@@ -57,7 +57,7 @@ export function InsertLevelDialog({ between, onClose, onConfirm }: InsertLevelDi
   return (
     <Dialog open={between != null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent {...NO_DESCRIPTION} className="max-w-md" data-testid="insert-level-dialog">
-        <DialogTitle className="font-body text-base font-normal">
+        <DialogTitle className="font-serif text-base font-normal">
           {between ? `Insert between ${between.upper.name} and ${between.lower.name}` : ''}
         </DialogTitle>
         <div className="flex flex-col gap-3">
@@ -94,7 +94,7 @@ export function InsertLevelDialog({ between, onClose, onConfirm }: InsertLevelDi
           </div>
           {between && (
             <p
-              className="font-body text-xs italic text-muted-foreground"
+              className="font-serif text-xs italic text-muted-foreground"
               data-testid="insert-level-note"
             >
               {between.lower.name} moves inside the new {selectedLabel.toLowerCase()}, which takes

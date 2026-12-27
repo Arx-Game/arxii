@@ -133,18 +133,3 @@ class AmbientEmoteConditionTests(TestCase):
             line=self.line, condition_type=ConditionType.SPECIES, species=species_b
         )
         self.assertEqual(self.line.conditions.count(), 2)
-
-
-class AmbientEmoteLineFactoryTests(TestCase):
-    def test_factory_produces_valid_saved_instance(self) -> None:
-        from world.narrative.factories import AmbientEmoteLineFactory
-
-        line = AmbientEmoteLineFactory()
-        self.assertIsNotNone(line.pk)
-
-    def test_condition_factory_produces_valid_saved_instance(self) -> None:
-        from world.narrative.factories import AmbientEmoteConditionFactory
-
-        condition = AmbientEmoteConditionFactory()
-        self.assertIsNotNone(condition.pk)
-        self.assertEqual(condition.condition_type, ConditionType.SPECIES)

@@ -22,6 +22,7 @@ opens with ``@`` reads its names from ``people_here`` and ``names_here`` (#5703)
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 
 from core_management.permissions import is_staff_observer
@@ -39,6 +40,9 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
+
+# One word of a name, as an ``@`` target reads one (``commands.parsing``).
+_NAME_WORD = re.compile(r"[\w-]+")
 
 
 def worn_persona_of_sheet(sheet: CharacterSheet) -> Persona | None:
@@ -152,7 +156,7 @@ def _globally_worn(searchdata: str) -> list[ObjectDB]:
     ]
 
 
-def _names_reaching(viewer: ObjectDB, character: ObjectDB) -> Iterator[str]:
+def names_reaching(viewer: ObjectDB, character: ObjectDB) -> Iterator[str]:
     """Every name that reaches ``character`` when ``viewer`` types it whole.
 
     The name of the face worn now, the real name where the viewer may know it, and, for an
@@ -185,7 +189,7 @@ def names_here(viewer: ObjectDB, location: ObjectDB) -> list[str]:
     return [
         name
         for character in people_here(viewer, location)
-        for name in _names_reaching(viewer, character)
+        for name in names_reaching(viewer, character)
     ]
 
 
@@ -202,7 +206,26 @@ def matches_typed_name(viewer: ObjectDB, character: ObjectDB, typed: str) -> boo
     wanted = typed.strip().lower()
     if not wanted:
         return False
-    return any(name.lower() == wanted for name in _names_reaching(viewer, character))
+    return any(name.lower() == wanted for name in names_reaching(viewer, character))
+
+
+def someone_called(viewer: ObjectDB, people: list[ObjectDB], typed: str) -> ObjectDB | None:
+    """The one of ``people`` that ``typed`` names for ``viewer``, or None.
+
+    A whole name wins. Failing that, one word of a name does ("Bram" for Bram Holloway) when
+    it is a word of one person's name only. The web composer takes any such word for somebody
+    here (``personWords`` in ``frontend/src/game/composerLine.ts``).
+    """
+    whole = next((each for each in people if matches_typed_name(viewer, each, typed)), None)
+    if whole is not None:
+        return whole
+    word = typed.strip().lower()
+    called = [
+        each
+        for each in people
+        if any(word in _NAME_WORD.findall(name.lower()) for name in names_reaching(viewer, each))
+    ]
+    return called[0] if len(called) == 1 else None
 
 
 def face_called(viewer: ObjectDB, character: ObjectDB, typed: str) -> Persona:

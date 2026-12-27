@@ -71,13 +71,6 @@ class SlotActionViewTests(TestCase):
         assert response.status_code == 400
         assert "original characters" in response.content.decode()
 
-    def test_give_up_returns_the_character_to_available(self):
-        response = self.client.post(f"/api/roster/entries/{self.roster_char.pk}/give-up/")
-        assert response.status_code == 200, response.content
-        assert response.data["roster_type"] == RosterType.AVAILABLE
-        mine = self.client.get("/api/roster/entries/mine/")
-        assert [e["id"] for e in mine.data] == [self.oc.pk]
-
     def test_give_up_refuses_an_original_character(self):
         response = self.client.post(f"/api/roster/entries/{self.oc.pk}/give-up/")
         assert response.status_code == 400

@@ -1525,7 +1525,7 @@ class EveryBareCommandAnswersWithItsUsageOrAStateRefusal(JourneyCase):
     a target that was never named: "You can't see them from here.", "Choose a target first." or
     "You must specify a target." """
 
-    NAMES_NOBODY = (CANNOT_SEE_THEM_MESSAGE, TARGET_MISSING_MESSAGE, "You must specify a target.")
+    NAMES_NOBODY = (CANNOT_SEE_THEM_MESSAGE, TARGET_MISSING_MESSAGE, "Name a target.")
 
     def test_a_bare_line_never_answers_for_a_target_it_was_not_given(self) -> None:
         room = self.make_room()

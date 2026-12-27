@@ -290,7 +290,7 @@ class CharacterCovenantRoleSerializer(serializers.ModelSerializer):
         ):
             return engage_refusal(obj)
         # What the covenant alone says, the same as for a member who is elsewhere.
-        return CovenantEngagementPrerequisiteNotMetError.user_message
+        return CovenantEngagementPrerequisiteNotMetError.message_for(obj.covenant)
 
     @extend_schema_field(ViewerCapabilitiesSerializer)
     def get_viewer_capabilities(self, obj: CharacterCovenantRole) -> dict:

@@ -11,52 +11,19 @@ import {
 } from '@/store/rouletteSlice';
 import { CheckLine } from './CheckLine';
 import type { CheckLineData, CheckWheelPayload } from './types';
+import { makeCheckLine, makeCheckWheel } from '@/test/utils/checkFixtures';
 
 vi.mock('@/evennia_replacements/api', () => ({
   apiFetch: vi.fn(),
 }));
 
 function makeWheel(overrides: Partial<CheckWheelPayload> = {}): CheckWheelPayload {
-  return {
-    title: '<Wheel>',
-    roller_name: '<Mara>',
-    roller_persona_id: 3,
-    check_name: '<Check>',
-    difficulty_word: null,
-    rank_gap: null,
-    levels: [
-      {
-        success_level: 1,
-        name: '<Good>',
-        weight: 1000,
-        percent: 100,
-        can_kill: false,
-        outcomes: [],
-      },
-    ],
-    landed_level: 1,
-    landed_outcome_index: null,
-    revealed_label: null,
-    discovery: null,
-    ...overrides,
-  };
+  return makeCheckWheel({ roller_name: '<Mara>', roller_persona_id: 3, ...overrides });
 }
 
-function makeLine(overrides: Partial<CheckLineData> = {}): CheckLineData {
-  return {
-    outcome_id: 7,
-    roller_persona_id: 3,
-    roller_name: '<Mara>',
-    check_name: '<Check>',
-    difficulty_word: '<Word>',
-    rank_gap: -2,
-    success_level: 1,
-    success_level_name: '<Good>',
-    outcome_label: '<Fine>',
-    can_kill: true,
-    is_critical: false,
-    ...overrides,
-  };
+/** The held roll's line. Its roll can kill. */
+function lethalLine(overrides: Partial<CheckLineData> = {}): CheckLineData {
+  return makeCheckLine({ can_kill: true, ...overrides });
 }
 
 function renderLine(line: CheckLineData, interactionId?: number) {
@@ -81,7 +48,7 @@ describe('a roll held until its wheel lands', () => {
       store.dispatch(enqueueRoulette(makeWheel()));
     });
 
-    renderLine(makeLine());
+    renderLine(lethalLine());
 
     expect(screen.getByText('<Check>')).toBeInTheDocument();
     expect(screen.getByTestId('difficulty-word')).toBeInTheDocument();
@@ -95,7 +62,7 @@ describe('a roll held until its wheel lands', () => {
     act(() => {
       store.dispatch(enqueueRoulette(makeWheel()));
     });
-    renderLine(makeLine());
+    renderLine(lethalLine());
 
     act(() => {
       store.dispatch(setRouletteLanded(true));
@@ -110,7 +77,7 @@ describe('a roll held until its wheel lands', () => {
     act(() => {
       store.dispatch(enqueueRoulette(makeWheel()));
     });
-    renderLine(makeLine());
+    renderLine(lethalLine());
 
     act(() => {
       store.dispatch(dismissRoulette());
@@ -126,7 +93,7 @@ describe('a roll held until its wheel lands', () => {
       store.dispatch(enqueueRoulette(makeWheel()));
     });
 
-    renderLine(makeLine());
+    renderLine(lethalLine());
 
     expect(screen.queryByText('<Good>')).toBeNull();
   });
@@ -136,7 +103,7 @@ describe('a roll held until its wheel lands', () => {
       store.dispatch(enqueueRoulette(makeWheel({ roller_persona_id: 9 })));
     });
 
-    renderLine(makeLine());
+    renderLine(lethalLine());
 
     expect(screen.getByText('<Good>')).toBeInTheDocument();
   });
@@ -147,11 +114,11 @@ describe('a roll held until its wheel lands', () => {
       store.dispatch(enqueueRoulette(makeWheel({ interaction_id: 50 })));
     });
 
-    const older = renderLine(makeLine({ outcome_id: 1 }), 49);
+    const older = renderLine(lethalLine({ outcome_id: 1 }), 49);
     expect(screen.getByText('<Good>')).toBeInTheDocument();
     older.unmount();
 
-    renderLine(makeLine({ outcome_id: 2 }), 50);
+    renderLine(lethalLine({ outcome_id: 2 }), 50);
     expect(screen.queryByText('<Good>')).toBeNull();
   });
 });
@@ -170,11 +137,11 @@ describe('a wheel a response listed before its frame arrived (#5373)', () => {
       store.dispatch(expectWheels([{ rollId: 'r1', interactionId: 50 }]));
     });
 
-    const other = renderLine(makeLine({ outcome_id: 1 }), 49);
+    const other = renderLine(lethalLine({ outcome_id: 1 }), 49);
     expect(screen.getByText('<Good>')).toBeInTheDocument();
     other.unmount();
 
-    renderLine(makeLine({ outcome_id: 2 }), 50);
+    renderLine(lethalLine({ outcome_id: 2 }), 50);
     expect(screen.queryByText('<Good>')).toBeNull();
   });
 
@@ -182,7 +149,7 @@ describe('a wheel a response listed before its frame arrived (#5373)', () => {
     act(() => {
       store.dispatch(expectWheels([{ rollId: 'r1', interactionId: 50 }]));
     });
-    renderLine(makeLine(), 50);
+    renderLine(lethalLine(), 50);
     expect(screen.queryByText('<Good>')).toBeNull();
 
     act(() => {

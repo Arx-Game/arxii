@@ -154,20 +154,42 @@ def _require_positive(amount: int) -> None:
         raise ValidationError(msg)
 
 
+def lock_holders[Holder: (CharacterPurse, OrganizationTreasury)](
+    *holders: Holder,
+) -> list[Holder]:
+    """Lock every purse and treasury money moves between, and return them in the order given.
+
+    The locks are always taken in the same order, whoever pays: two people who pay each other
+    at the same moment would otherwise each hold one purse and wait for the other's. A caller
+    that makes several payments in one transaction locks all their holders first.
+    """
+    in_order = sorted(holders, key=lambda holder: (type(holder).__name__, holder.pk))
+    locked = {
+        holder: type(holder).objects.select_for_update().get(pk=holder.pk)
+        for holder in dict.fromkeys(in_order)
+    }
+    return [locked[holder] for holder in holders]
+
+
+def _require_balance(locked: CharacterPurse | OrganizationTreasury, amount: int) -> None:
+    if locked.balance < amount:
+        msg = f"Insufficient funds: {format_coppers(locked.balance)} on hand."
+        raise ValidationError(msg)
+
+
 def require_funds[Holder: (CharacterPurse, OrganizationTreasury)](
     source: Holder, amount: int
 ) -> Holder:
     """Lock ``source`` and return it, or raise ValidationError when it holds too little.
 
-    ``transfer`` asks this for each payment. A caller that pays in several parts asks it
-    for the whole amount first, inside its own transaction, so that no part can be refused
-    after another was paid: a rollback does not restore the purse in memory (ADR-0008).
+    ``transfer`` makes the same check for each payment. A caller that pays in several parts
+    asks this for the whole amount first, inside its own transaction and after
+    ``lock_holders`` for everybody it pays, so that no part can be refused after another was
+    paid: a rollback does not restore the purse in memory (ADR-0008).
     """
     _require_positive(amount)
-    locked = type(source).objects.select_for_update().get(pk=source.pk)
-    if locked.balance < amount:
-        msg = f"Insufficient funds: {format_coppers(locked.balance)} on hand."
-        raise ValidationError(msg)
+    (locked,) = lock_holders(source)
+    _require_balance(locked, amount)
     return locked
 
 
@@ -182,7 +204,7 @@ def transfer(  # noqa: PLR0913 - source/destination pairs are co-equal by design
 ) -> CurrencyTransfer:
     """Move ``amount`` coppers; null source = mint (faucet), null dest = sink.
 
-    Atomic with row locks; raises ValidationError on a non-positive amount,
+    Atomic with row locks (``lock_holders``); raises ValidationError on a non-positive amount,
     a void transfer (no source AND no destination), double sources or
     destinations, or insufficient funds.
     """
@@ -200,12 +222,14 @@ def transfer(  # noqa: PLR0913 - source/destination pairs are co-equal by design
         raise ValidationError(msg)
 
     with transaction.atomic():
+        locked = lock_holders(*(row for row in (source, destination) if row is not None))
         if source is not None:
-            source = require_funds(source, amount)
+            source = locked[0]
+            _require_balance(source, amount)
             source.balance -= amount
             source.save(update_fields=["balance"])
         if destination is not None:
-            destination = type(destination).objects.select_for_update().get(pk=destination.pk)
+            destination = locked[-1]
             destination.balance += amount
             destination.save(update_fields=["balance"])
         return CurrencyTransfer.objects.create(
@@ -245,11 +269,7 @@ def withdraw_from_treasury(
 
 
 def _instrument_template(denomination: str):
-    """Lazy ItemTemplate per denomination (repo bans seed migrations).
-
-    PLACEHOLDER descriptions — instrument flavor text is an authored-content
-    pass for Apostate.
-    """
+    """Lazy ItemTemplate per denomination (repo bans seed migrations)."""
     from world.currency.constants import Denomination  # noqa: PLC0415
     from world.items.models import ItemTemplate  # noqa: PLC0415
 
@@ -258,8 +278,7 @@ def _instrument_template(denomination: str):
         name=f"{label} (coin)",
         defaults={
             "description": (
-                f"PLACEHOLDER A minted {label}, worth "
-                f"{format_coppers(DENOMINATION_VALUES[denomination])}."
+                f"A minted {label} worth {format_coppers(DENOMINATION_VALUES[denomination])}."
             ),
         },
     )
@@ -311,7 +330,7 @@ def _loose_cache_template():
 
     template, _ = ItemTemplate.objects.get_or_create(
         name="Loose coins",
-        defaults={"description": "PLACEHOLDER A handful of mixed coins."},
+        defaults={"description": "A handful of mixed coins."},
     )
     return template
 
@@ -384,19 +403,16 @@ def redeem_instrument(
 
 
 def _favor_token_template():
-    """Lazy ItemTemplate for Golden Hares (same precedent as ``_instrument_template``).
-
-    PLACEHOLDER description — Golden Hare flavor text is an authored-content
-    pass for Apostate.
-    """
+    """Lazy ItemTemplate for Golden Hares (same precedent as ``_instrument_template``)."""
     from world.items.models import ItemTemplate  # noqa: PLC0415
 
     template, _ = ItemTemplate.objects.get_or_create(
         name="Golden Hare",
         defaults={
             "description": (
-                "PLACEHOLDER A gold coin stamped with a hare whose eyes are two "
-                "flecks of emerald. One deed done, waiting to be called in."
+                "A gold coin stamped with a hare whose eyes are two "
+                "flecks of emerald. It stands for one deed done "
+                "that can be called in."
             ),
         },
     )

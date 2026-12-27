@@ -1,102 +1,64 @@
 import { describe, it, expect } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useThreading, getThreadKey, countUnread } from '../useThreading';
+import { makeInteraction } from '@/test/utils/interactionFixtures';
 import type { Interaction } from '../../types';
 
-function makeInteraction(overrides: Partial<Interaction> = {}): Interaction {
-  return {
-    id: 1,
-    persona: { id: 10, name: 'Alice' },
-    content: 'Hello',
-    check_lines: [],
-    mode: 'say',
-    visibility: 'default',
-    timestamp: '2026-01-01T00:00:00Z',
-    scene: 1,
-    reactions: [],
-    is_favorited: false,
-    place: null,
-    place_name: null,
-    receiver_persona_ids: [],
-    target_persona_ids: [],
-    pose_kind: 'standard',
-    endorsee_sheet_id: null,
-    endorsable_resonances: [],
-    pose_endorsers: [],
-    my_pose_endorsement: null,
-    entry_endorsers: [],
-    entry_endorsed_by_me: false,
-    ...overrides,
-  };
+/** A spoken row, the mode these threading cases start from. */
+function said(overrides: Partial<Interaction> = {}): Interaction {
+  return makeInteraction({ mode: 'say', ...overrides });
 }
 
 describe('getThreadKey', () => {
   it('returns "room" for a basic interaction', () => {
-    expect(getThreadKey(makeInteraction())).toBe('room');
+    expect(getThreadKey(said())).toBe('room');
   });
 
   it('returns whisper key with sorted sender + receiver IDs', () => {
-    const i = makeInteraction({
-      mode: 'whisper',
-      receiver_persona_ids: [5, 2, 8],
-    });
+    const i = said({ mode: 'whisper', receiver_persona_ids: [5, 2, 8] });
     // sender persona id is 10 (default)
     expect(getThreadKey(i)).toBe('whisper:2,5,8,10');
   });
 
   it('returns place key for place interactions', () => {
-    const i = makeInteraction({ place: 42, place_name: 'Balcony' });
+    const i = said({ place: 42, place_name: 'Balcony' });
     expect(getThreadKey(i)).toBe('place:42');
   });
 
   it('returns target key with sorted target IDs', () => {
-    const i = makeInteraction({ target_persona_ids: [9, 3] });
+    const i = said({ target_persona_ids: [9, 3] });
     expect(getThreadKey(i)).toBe('target:3,9');
   });
 
   it('whisper takes precedence over place', () => {
-    const i = makeInteraction({
-      mode: 'whisper',
-      receiver_persona_ids: [1],
-      place: 5,
-    });
+    const i = said({ mode: 'whisper', receiver_persona_ids: [1], place: 5 });
     // sender persona id is 10 (default), sorted with receiver id 1
     expect(getThreadKey(i)).toBe('whisper:1,10');
   });
 
   it('place takes precedence over target', () => {
-    const i = makeInteraction({
-      place: 5,
-      target_persona_ids: [1, 2],
-    });
+    const i = said({ place: 5, target_persona_ids: [1, 2] });
     expect(getThreadKey(i)).toBe('place:5');
   });
 
   it('keeps mechanical rows in one scene group even when they carry targets', () => {
-    const outcome = makeInteraction({
+    const outcome = said({
       mode: 'outcome',
       scene: 7,
       target_persona_ids: [42],
       thread_id: null,
-      place: null,
     });
-    const otherVictim = makeInteraction({
+    const otherVictim = said({
       mode: 'outcome',
       scene: 7,
       target_persona_ids: [99],
       thread_id: null,
-      place: null,
     });
     expect(getThreadKey(outcome)).toEqual(getThreadKey(otherVictim));
   });
 
   it('still groups an ordinary targeted pose by its targets', () => {
-    const pose = makeInteraction({
-      mode: 'pose',
-      target_persona_ids: [42],
-      thread_id: null,
-      place: null,
-    });
+    const pose = said({ mode: 'pose', target_persona_ids: [42], thread_id: null });
     expect(getThreadKey(pose)).toBe('target:42');
   });
 
@@ -104,20 +66,16 @@ describe('getThreadKey', () => {
     // #3787 rework: `thread_id` is what a row ANSWERS, so answering a reply
     // nests a thread. Without the root preference, each level of one exchange
     // would open a tab of its own.
-    const nested = makeInteraction({
-      thread_id: 'nested-thread',
-      root_thread_id: 'root-thread',
-    });
+    const nested = said({ thread_id: 'nested-thread', root_thread_id: 'root-thread' });
     expect(getThreadKey(nested)).toBe('root-thread');
   });
 
   it('an explicit reply on a mechanical row still keys by thread_id', () => {
-    const reply = makeInteraction({
+    const reply = said({
       mode: 'outcome',
       scene: 7,
       target_persona_ids: [42],
       thread_id: 'reply:1',
-      place: null,
     });
     expect(getThreadKey(reply)).toBe('reply:1');
   });
@@ -125,7 +83,7 @@ describe('getThreadKey', () => {
 
 describe('useThreading', () => {
   it('groups room-wide interactions into "room" thread', () => {
-    const interactions = [makeInteraction({ id: 1 }), makeInteraction({ id: 2 })];
+    const interactions = [said(), said({ id: 2 })];
 
     const { result } = renderHook(() => useThreading(interactions, 'Grand Hall'));
 
@@ -137,9 +95,9 @@ describe('useThreading', () => {
 
   it('groups place interactions by place ID', () => {
     const interactions = [
-      makeInteraction({ id: 1, place: 10, place_name: 'Balcony' }),
-      makeInteraction({ id: 2, place: 10, place_name: 'Balcony' }),
-      makeInteraction({ id: 3, place: 20, place_name: 'Garden' }),
+      said({ place: 10, place_name: 'Balcony' }),
+      said({ id: 2, place: 10, place_name: 'Balcony' }),
+      said({ id: 3, place: 20, place_name: 'Garden' }),
     ];
 
     const { result } = renderHook(() => useThreading(interactions, 'Room'));
@@ -151,9 +109,9 @@ describe('useThreading', () => {
 
   it('groups whispers by sorted sender + receiver IDs', () => {
     const interactions = [
-      makeInteraction({ id: 1, mode: 'whisper', receiver_persona_ids: [2, 5] }),
-      makeInteraction({ id: 2, mode: 'whisper', receiver_persona_ids: [5, 2] }),
-      makeInteraction({ id: 3, mode: 'whisper', receiver_persona_ids: [3] }),
+      said({ mode: 'whisper', receiver_persona_ids: [2, 5] }),
+      said({ id: 2, mode: 'whisper', receiver_persona_ids: [5, 2] }),
+      said({ id: 3, mode: 'whisper', receiver_persona_ids: [3] }),
     ];
 
     const { result } = renderHook(() => useThreading(interactions, 'Room'));
@@ -165,13 +123,8 @@ describe('useThreading', () => {
   it('groups bidirectional whispers into same thread', () => {
     // Alice (id 10) whispers Bob (id 20), Bob whispers Alice back
     const interactions = [
-      makeInteraction({
-        id: 1,
-        mode: 'whisper',
-        persona: { id: 10, name: 'Alice' },
-        receiver_persona_ids: [20],
-      }),
-      makeInteraction({
+      said({ mode: 'whisper', receiver_persona_ids: [20] }),
+      said({
         id: 2,
         mode: 'whisper',
         persona: { id: 20, name: 'Bob' },
@@ -188,8 +141,8 @@ describe('useThreading', () => {
 
   it('groups targeted interactions by sorted target IDs', () => {
     const interactions = [
-      makeInteraction({ id: 1, target_persona_ids: [3, 1] }),
-      makeInteraction({ id: 2, target_persona_ids: [1, 3] }),
+      said({ target_persona_ids: [3, 1] }),
+      said({ id: 2, target_persona_ids: [1, 3] }),
     ];
 
     const { result } = renderHook(() => useThreading(interactions, 'Room'));
@@ -200,10 +153,7 @@ describe('useThreading', () => {
   });
 
   it('filtering: toggling a thread hides/shows its interactions', () => {
-    const interactions = [
-      makeInteraction({ id: 1 }),
-      makeInteraction({ id: 2, place: 5, place_name: 'Alcove' }),
-    ];
+    const interactions = [said(), said({ id: 2, place: 5, place_name: 'Alcove' })];
 
     const { result } = renderHook(() => useThreading(interactions, 'Room'));
 
@@ -220,10 +170,7 @@ describe('useThreading', () => {
   });
 
   it('filtering: "show all" resets to unfiltered', () => {
-    const interactions = [
-      makeInteraction({ id: 1 }),
-      makeInteraction({ id: 2, place: 5, place_name: 'Alcove' }),
-    ];
+    const interactions = [said(), said({ id: 2, place: 5, place_name: 'Alcove' })];
 
     const { result } = renderHook(() => useThreading(interactions, 'Room'));
 
@@ -239,10 +186,7 @@ describe('useThreading', () => {
   });
 
   it('per-persona hiding removes a specific persona interactions', () => {
-    const interactions = [
-      makeInteraction({ id: 1, persona: { id: 10, name: 'Alice' } }),
-      makeInteraction({ id: 2, persona: { id: 20, name: 'Bob' } }),
-    ];
+    const interactions = [said(), said({ id: 2, persona: { id: 20, name: 'Bob' } })];
 
     const { result } = renderHook(() => useThreading(interactions, 'Room'));
 
@@ -255,14 +199,14 @@ describe('useThreading', () => {
   });
 
   it('thread labels use room name for room thread', () => {
-    const interactions = [makeInteraction()];
+    const interactions = [said()];
     const { result } = renderHook(() => useThreading(interactions, 'The Grand Ballroom'));
 
     expect(result.current.threads[0].label).toBe('The Grand Ballroom');
   });
 
   it('thread labels use place name for place threads', () => {
-    const interactions = [makeInteraction({ id: 1, place: 7, place_name: 'The Balcony' })];
+    const interactions = [said({ place: 7, place_name: 'The Balcony' })];
     const { result } = renderHook(() => useThreading(interactions, 'Room'));
 
     const placeThread = result.current.threads.find((t) => t.type === 'place');
@@ -271,10 +215,10 @@ describe('useThreading', () => {
 
   it('persona names truncated at 3 with "..."', () => {
     const interactions = [
-      makeInteraction({ id: 1, target_persona_ids: [1, 2, 3, 4], persona: { id: 10, name: 'A' } }),
-      makeInteraction({ id: 2, target_persona_ids: [1, 2, 3, 4], persona: { id: 20, name: 'B' } }),
-      makeInteraction({ id: 3, target_persona_ids: [1, 2, 3, 4], persona: { id: 30, name: 'C' } }),
-      makeInteraction({ id: 4, target_persona_ids: [1, 2, 3, 4], persona: { id: 40, name: 'D' } }),
+      said({ target_persona_ids: [1, 2, 3, 4], persona: { id: 10, name: 'A' } }),
+      said({ id: 2, target_persona_ids: [1, 2, 3, 4], persona: { id: 20, name: 'B' } }),
+      said({ id: 3, target_persona_ids: [1, 2, 3, 4], persona: { id: 30, name: 'C' } }),
+      said({ id: 4, target_persona_ids: [1, 2, 3, 4], persona: { id: 40, name: 'D' } }),
     ];
 
     const { result } = renderHook(() => useThreading(interactions, 'Room'));
@@ -291,20 +235,19 @@ describe('useThreading', () => {
 
   it('interactionsByThread groups interactions per thread key (#2165)', () => {
     const interactions = [
-      makeInteraction({
-        id: 1,
+      said({
         mode: 'whisper',
         persona: { id: 1, name: 'Alice' },
         receiver_persona_ids: [2],
       }),
-      makeInteraction({
+      said({
         id: 2,
         mode: 'whisper',
         persona: { id: 2, name: 'Bob' },
         receiver_persona_ids: [1],
       }),
-      makeInteraction({ id: 3 }),
-      makeInteraction({ id: 4 }),
+      said({ id: 3 }),
+      said({ id: 4 }),
     ];
 
     const { result } = renderHook(() => useThreading(interactions, 'Room'));
@@ -318,13 +261,13 @@ describe('useThreading', () => {
 
   describe('unread counts', () => {
     it('defaults unreadCount to 0 when no opts are passed at all', () => {
-      const interactions = [makeInteraction({ id: 1 }), makeInteraction({ id: 2 })];
+      const interactions = [said(), said({ id: 2 })];
       const { result } = renderHook(() => useThreading(interactions, 'Room'));
       expect(result.current.threads[0].unreadCount).toBe(0);
     });
 
     it('defaults unreadCount to 0 when lastSeenByThread has no entry for the thread (no stale badge wall on login)', () => {
-      const interactions = [makeInteraction({ id: 1 }), makeInteraction({ id: 2 })];
+      const interactions = [said(), said({ id: 2 })];
       const { result } = renderHook(() =>
         useThreading(interactions, 'Room', { lastSeenByThread: {}, viewerPersonaId: 999 })
       );
@@ -333,19 +276,19 @@ describe('useThreading', () => {
 
     it("counts interactions newer than lastSeenByThread for that key, excluding the viewer's own", () => {
       const interactions = [
-        makeInteraction({
+        said({
           id: 10,
           mode: 'whisper',
           persona: { id: 1, name: 'Viewer' },
           receiver_persona_ids: [2],
         }),
-        makeInteraction({
+        said({
           id: 11,
           mode: 'whisper',
           persona: { id: 2, name: 'Other' },
           receiver_persona_ids: [1],
         }),
-        makeInteraction({
+        said({
           id: 12,
           mode: 'whisper',
           persona: { id: 1, name: 'Viewer' },
@@ -367,9 +310,9 @@ describe('useThreading', () => {
 
     it('counts multiple unread interactions above the baseline', () => {
       const interactions = [
-        makeInteraction({ id: 1, persona: { id: 10, name: 'Alice' } }),
-        makeInteraction({ id: 2, persona: { id: 20, name: 'Bob' } }),
-        makeInteraction({ id: 3, persona: { id: 20, name: 'Bob' } }),
+        said(),
+        said({ id: 2, persona: { id: 20, name: 'Bob' } }),
+        said({ id: 3, persona: { id: 20, name: 'Bob' } }),
       ];
 
       const { result } = renderHook(() =>
@@ -387,8 +330,8 @@ describe('useThreading', () => {
 describe('countUnread for the lines of a temporary scene', () => {
   // A temporary line is never stored: its id is negative and built from its send time, so
   // a newer line has the more negative id (Interaction.unstored on the server).
-  const first = makeInteraction({ id: -1_800_000_000_000_001, persona: { id: 20, name: 'Bram' } });
-  const second = makeInteraction({ id: -1_800_000_000_500_001, persona: { id: 20, name: 'Bram' } });
+  const first = said({ id: -1_800_000_000_000_001, persona: { id: 20, name: 'Bram' } });
+  const second = said({ id: -1_800_000_000_500_001, persona: { id: 20, name: 'Bram' } });
 
   // Regression for #5482: a temporary line never showed as unread on the rail.
   it('counts every line that came after the scene was opened', () => {
@@ -405,7 +348,7 @@ describe('countUnread for the lines of a temporary scene', () => {
   });
 
   it('counts stored lines after a temporary scene left its mark', () => {
-    const stored = makeInteraction({ id: 12 });
+    const stored = said({ id: 12 });
     expect(countUnread([stored], 'room', { room: second.id }, 99, 0)).toBe(1);
   });
 });
@@ -414,27 +357,27 @@ describe('a private line keeps the conversation of the people who heard it (#577
   const answer = { thread_id: 'nested-thread', root_thread_id: 'root-thread' };
 
   it('a whisper that is stored as an answer stays in the whisper', () => {
-    const whisper = makeInteraction({ mode: 'whisper', receiver_persona_ids: [2] });
+    const whisper = said({ mode: 'whisper', receiver_persona_ids: [2] });
     expect(getThreadKey({ ...whisper, ...answer })).toBe(getThreadKey(whisper));
     expect(getThreadKey({ ...whisper, ...answer })).toBe('whisper:2,10');
   });
 
   it('table talk that is stored as an answer stays at its table', () => {
-    expect(getThreadKey(makeInteraction({ place: 42, ...answer }))).toBe('place:42');
+    expect(getThreadKey(said({ place: 42, ...answer }))).toBe('place:42');
   });
 
   it('the full words of a mutter are kept with a whisper, and what the room heard is not', () => {
-    const full = makeInteraction({
+    const full = said({
       mode: 'mutter',
       receiver_persona_ids: [2],
       target_persona_ids: [2],
     });
     expect(getThreadKey(full)).toBe('whisper:2,10');
-    expect(getThreadKey(makeInteraction({ mode: 'mutter' }))).toBe('room');
+    expect(getThreadKey(said({ mode: 'mutter' }))).toBe('room');
   });
 
   it("a GM's private emit is kept with the people it was for", () => {
-    const pemit = makeInteraction({ mode: 'emit', receiver_persona_ids: [2], ...answer });
+    const pemit = said({ mode: 'emit', receiver_persona_ids: [2], ...answer });
     expect(getThreadKey(pemit)).toBe('whisper:2,10');
   });
 });

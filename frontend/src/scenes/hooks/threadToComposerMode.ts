@@ -49,12 +49,12 @@ export function threadToComposerMode(
   const thread = answeredThread(wholeThread, ownPersonaIds);
   switch (thread.type) {
     case 'room':
-      return { command: 'pose', targets: [], label: `Pose → ${roomName}` };
+      return { command: 'pose', targets: [], label: `Pose in ${roomName}` };
     case 'place':
       return {
         command: 'tt',
         targets: [],
-        label: `TT → ${thread.label}`,
+        label: `Table talk at ${thread.label}`,
         placeId: placeIdOf(thread.key),
       };
     case 'whisper':
@@ -62,14 +62,14 @@ export function threadToComposerMode(
         command: 'whisper',
         targets: thread.participantPersonas.map((p) => p.name),
         targetPersonaId: thread.participantPersonas[0]?.id,
-        label: `Whisper → ${thread.label.replace('Whisper: ', '')}`,
+        label: `Whisper to ${thread.label.replace('Whisper: ', '')}`,
       };
     case 'target':
       return {
         command: 'pose',
         targets: thread.participantPersonas.map((p) => p.name),
         targetPersonaId: thread.participantPersonas[0]?.id,
-        label: `Pose → ${thread.label}`,
+        label: `Pose to ${thread.label}`,
       };
   }
 }
@@ -95,7 +95,7 @@ export function tabKeyToComposerMode(
       ? {
           command: 'page',
           targets: [pageCorrespondent],
-          label: `Page → ${pageCorrespondent}`,
+          label: `Page ${pageCorrespondent}`,
           locked: true,
         }
       : { command: 'page', targets: [], label: 'Page', locked: true };
@@ -114,7 +114,7 @@ export function tabKeyToComposerMode(
   if (key.startsWith('whisper:')) {
     return { command: 'whisper', targets: [], label: 'Whisper', locked: true };
   }
-  return { command: 'pose', targets: [], label: `Pose → ${roomName}`, locked: true };
+  return { command: 'pose', targets: [], label: `Pose in ${roomName}`, locked: true };
 }
 
 /** The table a `place:<id>` conversation is held at. */
@@ -143,7 +143,7 @@ export function replyComposerMode(
         command: 'whisper',
         targets: [name],
         targetPersonaId: id,
-        label: `Whisper → ${name}`,
+        label: `Whisper to ${name}`,
         locked: true,
       };
     }
@@ -155,14 +155,14 @@ export function replyComposerMode(
     return {
       command: 'tt',
       targets: [],
-      label: `TT → ${line.place_name ?? 'Place'}`,
+      label: `Table talk at ${line.place_name ?? 'Place'}`,
       locked: true,
       placeId: line.place,
     };
   }
   if (isGameWritten(line) && ROOM_MODES.has(current.command)) {
     const mode = current.command.charAt(0).toUpperCase() + current.command.slice(1);
-    return { ...current, targets: [], targetPersonaId: undefined, label: `${mode} → ${roomName}` };
+    return { ...current, targets: [], targetPersonaId: undefined, label: `${mode} in ${roomName}` };
   }
   return current;
 }
@@ -179,7 +179,7 @@ export function channelRowComposerMode(
   return {
     command: 'channel',
     targets: [],
-    label: `Channel → ${channel.name}`,
+    label: `Post in ${channel.name}`,
     locked: true,
     ...(canSpeak ? { channelId: channel.id } : {}),
   };

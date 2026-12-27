@@ -84,8 +84,8 @@ export function TwoFactorCard() {
     status = (
       <>
         <p className="text-sm">
-          <strong>Off.</strong> Telnet sign-in is not affected either way unless you choose to
-          refuse it after turning this on.
+          <strong>Off.</strong> Turning this on does not change telnet sign-in. You can refuse
+          telnet sign-in afterwards.
         </p>
         <Button size="sm" onClick={() => setEnrolOpen(true)}>
           Set up

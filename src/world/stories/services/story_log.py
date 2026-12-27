@@ -9,9 +9,13 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from django.contrib.auth.base_user import AbstractBaseUser
+from django.contrib.auth.models import AnonymousUser
+
 from world.character_sheets.models import CharacterSheet
 from world.gm.models import GMTable
-from world.stories.constants import BeatVisibility
+from world.gm.services import played_sheet_ids, tables_seating
+from world.stories.constants import BeatVisibility, StoryOwner
 from world.stories.models import (
     BeatCompletion,
     EpisodeResolution,
@@ -25,6 +29,7 @@ from world.stories.permissions import (
     VIEWER_ROLE_PLAYER,
     VIEWER_ROLE_STAFF,
 )
+from world.stories.services.progress import get_active_progress_for_story
 from world.stories.types import (
     AnyStoryProgress,
     StoryLogBeatEntry,
@@ -62,6 +67,28 @@ def serialize_story_log(
         return entry.resolution.resolved_at
 
     return sorted([*beat_entries, *episode_entries], key=_sort_key)
+
+
+def story_log_progress(
+    story: Story, user: AbstractBaseUser | AnonymousUser
+) -> AnyStoryProgress | None:
+    """The run whose log ``user`` reads: the active one, else the one that ended (#5833).
+
+    An ended story keeps its progress rows, inactive. A player reads it by the same rule as
+    while it ran: a Group story takes a seat at the table of the run, so among several ended
+    runs it is the latest one at a table where the player sits. With no such seat the latest
+    run is returned all the same, and the seat check then refuses.
+    """
+    progress = get_active_progress_for_story(story)
+    if progress is not None:
+        return progress
+    if story.owner == StoryOwner.CHARACTER:
+        return story.progress_records.filter(character_sheet_id=story.character_sheet_id).first()
+    if story.owner == StoryOwner.GROUP:
+        runs = story.group_progress_records.order_by("-last_advanced_at", "-pk")
+        seated = runs.filter(gm_table__in=tables_seating(played_sheet_ids(user)))
+        return seated.first() or runs.first()
+    return None
 
 
 def _run_of(progress: AnyStoryProgress | None) -> dict[str, CharacterSheet | GMTable]:

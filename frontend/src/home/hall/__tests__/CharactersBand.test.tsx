@@ -1,5 +1,5 @@
 /**
- * CharactersBand tests (#3412 slice 2) — the Hall's "Your Characters" band.
+ * CharactersBand tests (#3412 slice 2) — the Hall's "Characters" band.
  */
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -16,6 +16,7 @@ import {
 } from '@/store/gameSlice';
 import { readTabIdentity } from '@/store/browsingIdentity';
 import type { MyRosterEntry } from '@/roster/types';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const mockSelectMutate = vi.fn();
 vi.mock('@/roster/queries', () => ({
@@ -35,57 +36,14 @@ vi.mock('@/game/personaQueries', () => ({
   useSetActivePersonaMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
-const aria: MyRosterEntry = {
-  id: 1,
-  name: 'Aria',
-  character_id: 42,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
-  primary_persona_id: 7,
-  active_persona_id: 7,
-  unread_narrative_count: 4,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+const aria: MyRosterEntry = makeRosterEntry({ unread_narrative_count: 4 });
 
-const bianca: MyRosterEntry = {
+const bianca: MyRosterEntry = makeRosterEntry({
   id: 2,
   name: 'Bianca',
   character_id: 43,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
   primary_persona_id: 8,
-  active_persona_id: 8,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
-  character_type: 'PC',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+});
 
 describe('CharactersBand', () => {
   afterEach(() => {
@@ -99,19 +57,19 @@ describe('CharactersBand', () => {
 
   it('renders the band title', () => {
     renderWithProviders(<CharactersBand characters={[aria]} />);
-    expect(screen.getByText('Your Characters')).toBeInTheDocument();
+    expect(screen.getByText('Characters')).toBeInTheDocument();
   });
 
-  it('shows the tidings CountChip with the correct accessible title', () => {
+  it('counts the unread story messages of a character', () => {
     renderWithProviders(<CharactersBand characters={[aria]} />);
-    const chip = screen.getByTitle('4 tidings waiting');
+    const chip = screen.getByTitle('4 unread story messages');
     expect(chip).toBeInTheDocument();
-    expect(chip).toHaveAttribute('aria-label', '4 tidings waiting');
+    expect(chip).toHaveAttribute('aria-label', '4 unread story messages');
   });
 
-  it('renders no CountChip for a character with zero unread tidings', () => {
+  it('renders no CountChip for a character with no unread story message', () => {
     renderWithProviders(<CharactersBand characters={[bianca]} />);
-    expect(screen.queryByTitle(/tidings waiting/)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/story message/)).not.toBeInTheDocument();
   });
 
   it('marks the docked card distinct and shows the presence meta line', () => {

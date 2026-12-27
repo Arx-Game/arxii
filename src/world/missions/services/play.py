@@ -63,9 +63,11 @@ from world.missions.services.multiplayer import (
 )
 from world.missions.services.renown_emission import run_face
 from world.missions.services.resolution import (
+    _current_room_profile,
     build_option_list,
     lock_run,
     option_check_difficulty,
+    option_is_locally_live,
     resolve_option,
     teardown_spawned_room,
 )
@@ -128,7 +130,7 @@ _ERR_NOT_PARTICIPANT = "You are not part of that mission."
 _ERR_NOT_ACTIVE = "That mission is no longer in progress."
 _ERR_NOT_CONTRACT_HOLDER = "Only the mission's contract holder can abandon it."
 _ERR_OPTION_NOT_LIVE = (
-    "That option isn't available to you here — it may have moved on, or "
+    "That option isn't available to you here. It may have moved on, or "
     "you may need to be somewhere else."
 )
 _ERR_GROUP_DECISION = (
@@ -139,7 +141,7 @@ _ERR_NO_ROLL_TO_INVOKE = "That option rolls no check, so there is nothing to cal
 _ERR_PAUSED_FOR_ENCOUNTER = "A fight is in progress; the scenario continues when it ends."
 _ERR_PAUSED_FOR_DISCONNECT = "This mission is paused because someone in the party left the game."
 _ERR_RUN_NOT_TERMINAL = (
-    "This mission hasn't ended yet — you can only tell the tale of a completed or abandoned run."
+    "This mission hasn't ended yet. You can only tell the tale of a completed or abandoned run."
 )
 _ERR_TALE_TOO_LONG = "Your tale is too long. Keep it under 5,000 characters."
 _ERR_TALE_EMPTY = "Your tale cannot be empty."
@@ -152,12 +154,9 @@ _TERMINAL_STATUSES = frozenset(
     }
 )
 
-# PLACEHOLDER fallback when the author wrote no route outcome_text. Greppable
-# for the voice-rewrite pass; never shown when authored prose exists.
-_PLACEHOLDER_STORY_TEXT = (
-    "PLACEHOLDER — {template}: you commit to '{label}'."
-    "{outcome_clause} The thread of the story moves on."
-)
+# Fallback when the author wrote no route outcome_text; never shown when
+# authored prose exists.
+_PLACEHOLDER_STORY_TEXT = "{template}: you chose '{label}'.{outcome_clause}"
 
 
 def _party_name(instance: MissionInstance, participant: MissionParticipant) -> str:
@@ -196,11 +195,13 @@ def abandon_mission(instance: MissionInstance, character: ObjectDB) -> MissionIn
     not-active / not-contract-holder raise ``AbandonMissionError`` (400).
     """
     participant = participant_for(instance, character)
-    if instance.status != MissionStatus.ACTIVE:
-        raise AbandonMissionError(_ERR_NOT_ACTIVE)
-    if not participant.is_contract_holder:
-        raise AbandonMissionError(_ERR_NOT_CONTRACT_HOLDER)
     with transaction.atomic():
+        # A choice may end the run at the same moment: what it won is not thrown away.
+        status, _node_id, _is_paused = lock_run(instance)
+        if status != MissionStatus.ACTIVE:
+            raise AbandonMissionError(_ERR_NOT_ACTIVE)
+        if not participant.is_contract_holder:
+            raise AbandonMissionError(_ERR_NOT_CONTRACT_HOLDER)
         instance.status = MissionStatus.ABANDONED
         instance.completed_at = timezone.now()
         instance.current_node = None
@@ -301,7 +302,24 @@ def beat_for(instance: MissionInstance, character: ObjectDB) -> BeatView | None:
         options=_beat_options(instance, presented, character),
         is_paused=instance.is_paused,
         track=_track_view(instance, node),
+        waits_for_act=_step_waits_for_act(instance, node, participant),
     )
+
+
+def _step_waits_for_act(
+    instance: MissionInstance, node: MissionNode, viewer: MissionParticipant
+) -> bool:
+    """Whether ``node`` waits for an act (an EXTERNAL_ACT option) where ``viewer`` stands.
+
+    The one answer both clients read for a step with nothing to pick. It says where the step
+    is, and nothing about visibility: ``satisfy_external_act`` reads no visibility rule.
+    """
+    options = node.options.filter(option_kind=OptionKind.EXTERNAL_ACT).prefetch_related(
+        "locations"  # noqa: PREFETCH_STRING
+    )
+    here = _current_room_profile(viewer.character.character)
+    home_id = viewer.character.current_residence_id
+    return any(option_is_locally_live(opt, node, instance, here, home_id) for opt in options)
 
 
 def _paused_message(instance: MissionInstance) -> str:
@@ -794,6 +812,9 @@ def _resolve_group_if_ready(
     ``GroupAnswers.is_done`` says who it waits for. The timeout backstops it. Returns the text
     each participant was told, by character id (``resolve_group_node``'s ``stories``).
 
+    Called after an answer is written. When what the group chose cannot begin, the
+    ``BeatActionError`` reaches the player, and the answer stays saved.
+
     Paused instances short-circuit to None BEFORE ever calling
     ``resolve_group_node`` (#1899 whole-branch review). ``resolve_group_node``
     itself also returns ``[]`` when paused (for the cron sweep, which calls it
@@ -805,9 +826,15 @@ def _resolve_group_if_ready(
     """
     if instance.is_paused:
         return None
-    if group_answers(instance, node).is_done:
+    if group_answers(instance, node).is_done or _window_ran_out(instance, node):
         return _resolve_group(instance, node, reader)
-    return _resolve_if_expired(instance, node, reader)
+    return None
+
+
+def _window_ran_out(instance: MissionInstance, node: MissionNode) -> bool:
+    """Whether the vote window has started and has now elapsed."""
+    deadline = _group_window_deadline(instance, node)
+    return deadline is not None and timezone.now() >= deadline
 
 
 def _resolve_if_expired(
@@ -822,13 +849,34 @@ def _resolve_if_expired(
 
     Paused instances short-circuit to None first — see ``_resolve_group_if_ready``'s
     docstring for why this must happen before ``resolve_group_node`` is ever reached.
+
+    When what the group chose cannot begin now (a fight with no scene), the beat stays open:
+    everybody still reads it and may pick something else. This check is silent about why.
+    ``_resolve_group_if_ready`` tells whoever writes an answer.
     """
-    if instance.is_paused:
+    if instance.is_paused or not _window_ran_out(instance, node):
         return None
-    deadline = _group_window_deadline(instance, node)
-    if deadline is not None and timezone.now() >= deadline:
+    try:
         return _resolve_group(instance, node, reader)
-    return None
+    except BeatActionError:
+        return None
+
+
+@contextmanager
+def _answering(instance: MissionInstance, node: MissionNode) -> Iterator[None]:
+    """Hold the run's lock while an answer to ``node`` is written.
+
+    Every pick, vote and help of a group goes through here. The request may have read the run
+    before another one changed it, so it goes by what the lock returns: refused when the run
+    has left ``node``, or when a fight holds it. What the answer depends on is read inside.
+    """
+    with transaction.atomic():
+        status, node_id, is_paused = lock_run(instance)
+        if is_paused and _fight_pause_on(instance):
+            raise BeatActionError(_ERR_PAUSED_FOR_ENCOUNTER)
+        if (status, node_id) != (MissionStatus.ACTIVE, node.pk):
+            raise BeatActionError(_ERR_OPTION_NOT_LIVE)
+        yield
 
 
 def _resolve_group(
@@ -901,6 +949,7 @@ def _group_beat_view(
         support_moves=support_moves,
         declared_supports=declared_supports,
         track=_track_view(instance, node),
+        waits_for_act=_step_waits_for_act(instance, node, reader),
     )
 
 
@@ -967,33 +1016,35 @@ def submit_group_pick(
     stories = _resolve_if_expired(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
-    if not group_answers(instance, node).asks(participant.pk):
-        raise BeatActionError(_ERR_HELP_IS_THE_PICK)
-    entry = next(
-        (
-            presented_option
-            for presented_option in build_option_list(instance, node, participant)
-            if presented_option.option.pk == option_id
-            and (presented_option.approach.pk if presented_option.approach else None) == approach_id
-        ),
-        None,
-    )
-    if entry is None:
-        raise BeatActionError(_ERR_OPTION_NOT_LIVE)
-    invocation = _invocation_request(character, entry, invoke)
-    activate_stakes_for_party(instance)
-    MissionGroupBallot.objects.update_or_create(
-        instance=instance,
-        node=node,
-        participant=participant,
-        defaults={
-            "picked_option": entry.option,
-            "picked_approach": entry.approach,
-            "voted_option": None,
-            "invoke_being": invocation.being if invocation is not None else None,
-            "invoke_line": invocation.player_line if invocation is not None else "",
-        },
-    )
+    with _answering(instance, node):
+        if not group_answers(instance, node).asks(participant.pk):
+            raise BeatActionError(_ERR_HELP_IS_THE_PICK)
+        entry = next(
+            (
+                presented_option
+                for presented_option in build_option_list(instance, node, participant)
+                if presented_option.option.pk == option_id
+                and (presented_option.approach.pk if presented_option.approach else None)
+                == approach_id
+            ),
+            None,
+        )
+        if entry is None:
+            raise BeatActionError(_ERR_OPTION_NOT_LIVE)
+        invocation = _invocation_request(character, entry, invoke)
+        activate_stakes_for_party(instance)
+        MissionGroupBallot.objects.update_or_create(
+            instance=instance,
+            node=node,
+            participant=participant,
+            defaults={
+                "picked_option": entry.option,
+                "picked_approach": entry.approach,
+                "voted_option": None,
+                "invoke_being": invocation.being if invocation is not None else None,
+                "invoke_line": invocation.player_line if invocation is not None else "",
+            },
+        )
     # JOINT has no vote stage — the last pick resolves it (GROUP_VOTE returns
     # None here and opens the vote phase instead).
     stories = _resolve_group_if_ready(instance, node, character)
@@ -1014,26 +1065,27 @@ def cast_group_vote(
     stories = _resolve_if_expired(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
-    answers = group_answers(instance, node)
-    if answers.phase != PHASE_VOTE:
-        raise BeatActionError(_ERR_VOTE_NOT_OPEN)
-    if not answers.asks(participant.pk):
-        raise BeatActionError(_ERR_HELP_IS_THE_VOTE)
-    ballot = MissionGroupBallot.objects.filter(
-        instance=instance, node=node, participant=participant
-    ).first()
-    if ballot is None:
-        raise BeatActionError(_ERR_MUST_PICK_FIRST)
-    surfaced = set(
-        MissionGroupBallot.objects.filter(instance=instance, node=node).values_list(
-            "picked_option_id", flat=True
+    with _answering(instance, node):
+        answers = group_answers(instance, node)
+        if answers.phase != PHASE_VOTE:
+            raise BeatActionError(_ERR_VOTE_NOT_OPEN)
+        if not answers.asks(participant.pk):
+            raise BeatActionError(_ERR_HELP_IS_THE_VOTE)
+        ballot = MissionGroupBallot.objects.filter(
+            instance=instance, node=node, participant=participant
+        ).first()
+        if ballot is None:
+            raise BeatActionError(_ERR_MUST_PICK_FIRST)
+        surfaced = set(
+            MissionGroupBallot.objects.filter(instance=instance, node=node).values_list(
+                "picked_option_id", flat=True
+            )
         )
-    )
-    if option_id not in surfaced:
-        raise BeatActionError(_ERR_VOTE_NOT_SURFACED)
-    activate_stakes_for_party(instance)
-    ballot.voted_option_id = option_id
-    ballot.save(update_fields=["voted_option"])
+        if option_id not in surfaced:
+            raise BeatActionError(_ERR_VOTE_NOT_SURFACED)
+        activate_stakes_for_party(instance)
+        ballot.voted_option_id = option_id
+        ballot.save(update_fields=["voted_option"])
     stories = _resolve_group_if_ready(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
@@ -1091,10 +1143,8 @@ def declare_support_play(
     stories = _resolve_if_expired(instance, node, character)
     if stories is not None:
         return _resolved_group_result(instance, character, stories)
-    if _fight_pause_on(instance):
-        raise BeatActionError(_ERR_PAUSED_FOR_ENCOUNTER)
-    phase = group_answers(instance, node).phase
-    with transaction.atomic():
+    with _answering(instance, node):
+        phase = group_answers(instance, node).phase
         declare_support(instance, character, source_kind=source_kind, source_id=source_id)
         if phase == PHASE_PICK:
             MissionGroupBallot.objects.filter(
