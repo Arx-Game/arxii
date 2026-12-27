@@ -52,6 +52,30 @@ vi.mock('@/combat/queries', () => ({
   })),
 }));
 
+// The server's answer to which GM tools this character may use: all of them, unless a test says.
+const EVERY_TOOL = [
+  'gm_invoke_check',
+  'call_for_check',
+  'gm_award_progression',
+  'gm_apply_condition',
+  'set_situation',
+  'gm_trigger_dramatic_beat',
+  'summon_player',
+  'grant_item',
+  'stage_prop',
+  'list_room_traps',
+  'run_beat',
+];
+let listedTools = EVERY_TOOL;
+vi.mock('../actionQueries', () => ({
+  useAvailableActionsQuery: (characterId: number | null) => ({
+    data:
+      characterId === null
+        ? undefined
+        : { results: listedTools.map((registry_key) => ({ ref: { registry_key } })) },
+  }),
+}));
+
 vi.mock('@/gm-adjudication/queries', () => ({
   useCheckTypeCatalog: vi.fn((_search: string, _enabled: boolean) => ({
     data: [
@@ -167,6 +191,7 @@ function makeScene(overrides: Partial<SceneDetail> = {}): SceneDetail {
 }
 
 beforeEach(() => {
+  listedTools = EVERY_TOOL;
   mutateAsync.mockClear();
   mockNavigate.mockClear();
   (toast.success as ReturnType<typeof vi.fn>).mockClear();
@@ -175,6 +200,18 @@ beforeEach(() => {
 
 test('renders nothing when the viewer cannot GM the scene', () => {
   const { container } = render(<GMAdjudicationPanel scene={makeScene({ viewer_can_gm: false })} />);
+  expect(container).toBeEmptyDOMElement();
+});
+
+// Regression for #PR.
+test('shows only the tabs of the tools the server lists, and no panel for none', () => {
+  listedTools = ['grant_item', 'list_room_traps'];
+  const { rerender, container } = render(<GMAdjudicationPanel scene={makeScene()} />);
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Grant Item', 'Traps']);
+  expect(screen.getByRole('tab', { name: 'Grant Item' })).toHaveAttribute('data-state', 'active');
+
+  listedTools = [];
+  rerender(<GMAdjudicationPanel scene={makeScene()} />);
   expect(container).toBeEmptyDOMElement();
 });
 
@@ -442,23 +479,6 @@ test('renders the three new #3431 tabs', () => {
   expect(screen.getByTestId('gm-tab-grantitem')).toBeInTheDocument();
   expect(screen.getByTestId('gm-tab-stage')).toBeInTheDocument();
   expect(screen.getByTestId('gm-tab-traps')).toBeInTheDocument();
-});
-
-test('a scene owner who is neither its GM nor staff gets every tab but Stage (#5034)', () => {
-  render(<GMAdjudicationPanel scene={makeScene({ viewer_can_name_tag_resonance: false })} />);
-  expect(screen.queryByTestId('gm-tab-stage')).not.toBeInTheDocument();
-  expect(screen.getByTestId('gm-tab-grantitem')).toBeInTheDocument();
-  expect(screen.getByTestId('gm-tab-traps')).toBeInTheDocument();
-});
-
-test('renders nothing when Stage is the only tab asked for and the viewer may not stage', () => {
-  const { container } = render(
-    <GMAdjudicationPanel
-      scene={makeScene({ viewer_can_name_tag_resonance: false })}
-      tabs={['stage']}
-    />
-  );
-  expect(container).toBeEmptyDOMElement();
 });
 
 test('Grant Item tab dispatches grant_item with the target persona name (#3431)', async () => {

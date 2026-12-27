@@ -14,16 +14,11 @@
  * actions carry no `ActionTemplate`, so they never appear in the generic
  * `get_player_actions` listing.
  *
- * Visibility is gated on `scene.viewer_can_gm` alone (staff, the scene's own
- * GM, or its owner) — the same client-readable signal `HighlightReel`'s
- * `canGm` prop and `RoundSettingsDialog` already gate on. The Stage tab is the
- * exception (#5034): only the scene's GM and staff may stage, so it also asks
- * `viewer_can_name_tag_resonance`, which leaves out an owner who is neither.
- * No client-side GM
- * *trust tier* check exists or should exist: `gm_invoke_check` requires SENIOR,
- * the rest JUNIOR, but inventing a tier-probe API here was explicitly out of
- * scope — a below-tier GM simply sees the backend's refusal message surface
- * via toast, same as any other prerequisite failure.
+ * The panel is for whoever `scene.viewer_can_gm` names (staff, the scene's own
+ * GM, or its owner). Which tabs it shows is the server's answer
+ * (`useGMToolTabs`): the character's available actions list each GM tool whose
+ * own prerequisites accept them, so no GM level is written here. A tab with no
+ * entry is left out, and with no tab there is no panel.
  *
  * Targets are the scene's own participants (`scene.personas`), keyed by
  * `character_sheet` — a `CharacterSheet`'s pk equals its owning `ObjectDB`'s
@@ -66,6 +61,8 @@ import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { useNavigate } from 'react-router-dom';
 import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { useDispatchPlayerAction } from '@/combat/queries';
+import { useAvailableActionsQuery } from '../actionQueries';
+import { GM_TOOL_ACTION_KEYS } from '@/combat/roundActionHelpers';
 import { isDispatchFailure } from '@/combat/types';
 import type { DispatchResult } from '@/combat/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -1638,6 +1635,14 @@ export const NON_COMBAT_GM_TOOL_TABS: readonly GMToolTab[] = GM_TOOL_TABS.filter
   (tab) => !COMBAT_GM_TOOL_TABS.includes(tab)
 );
 
+/** Which of `tabs` hold a tool the server would accept from this character (none while loading). */
+export function useGMToolTabs(characterId: number | null, tabs: readonly GMToolTab[]) {
+  // Read again every 10 seconds: a scene ends, a fight starts, or the character moves.
+  const { data } = useAvailableActionsQuery(characterId, { refetchInterval: 10_000 });
+  const accepted = new Set((data?.results ?? []).map((action) => action.ref.registry_key));
+  return tabs.filter((tab) => accepted.has(GM_TOOL_ACTION_KEYS[tab]));
+}
+
 /** What a finished scene's page keeps: the tools that pay out for what was played. */
 export const ENDED_SCENE_GM_TOOL_TABS: readonly GMToolTab[] = ['award', 'grantitem'];
 
@@ -1670,10 +1675,8 @@ export function GMAdjudicationPanel({
 }: GMAdjudicationPanelProps) {
   const characterId = useActiveCharacterId();
   const [targetCharacterId, setTargetCharacterId] = useState<number | null>(null);
-
-  // Staging is for the scene's GM and staff; a scene owner has every other tool (#5034).
-  const mayStage = scene?.viewer_can_name_tag_resonance === true;
-  const shownTabs = tabs.filter((tab) => tab !== 'stage' || mayStage);
+  const [pickedTab, setPickedTab] = useState<GMToolTab | null>(null);
+  const shownTabs = useGMToolTabs(scene?.viewer_can_gm ? characterId : null, tabs);
 
   if (!scene?.viewer_can_gm || characterId === null || shownTabs.length === 0) {
     return null;
@@ -1733,7 +1736,10 @@ export function GMAdjudicationPanel({
           targetCharacterId={targetCharacterId}
           onChange={setTargetCharacterId}
         />
-        <Tabs defaultValue={shownTabs[0]}>
+        <Tabs
+          value={pickedTab && shownTabs.includes(pickedTab) ? pickedTab : shownTabs[0]}
+          onValueChange={(value) => setPickedTab(value as GMToolTab)}
+        >
           <TabsList>
             {shownTabs.map((tab) => (
               <TabsTrigger key={tab} value={tab} data-testid={`gm-tab-${tab}`}>

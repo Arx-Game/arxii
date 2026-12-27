@@ -32,13 +32,33 @@ const EVERY_TOOL = [
   'Award',
   'Condition',
   'Situation',
-  'Dramatic Beat',
   'Summon',
   'Grant Item',
   'Stage',
   'Traps',
   'Run Beat',
 ];
+
+// What the server lists for a Senior GM with no fight. Once the scene ends nobody is running
+// it here, so the tools that need its GM go, Award among them.
+const listedTools = (isActive: boolean) =>
+  [
+    'gm_invoke_check',
+    'call_for_check',
+    'set_situation',
+    'grant_item',
+    'list_room_traps',
+    ...(isActive
+      ? ['gm_award_progression', 'gm_apply_condition', 'summon_player', 'stage_prop', 'run_beat']
+      : []),
+  ].map((registry_key) => ({
+    backend: 'registry',
+    display_name: registry_key,
+    ref: { backend: 'registry', registry_key },
+    prerequisite_met: true,
+    target_spec: null,
+    enhancements: [],
+  }));
 
 const scene = (isActive: boolean) => ({
   id: 1,
@@ -82,6 +102,9 @@ for (const isActive of [true, false]) {
       await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
     }
     await page.route('**/api/scenes/1/', (route) => route.fulfill({ json: scene(isActive) }));
+    await page.route('**/api/actions/characters/*/available/**', (route) =>
+      route.fulfill({ json: { ...NOTHING_WAITING, results: listedTools(isActive) } })
+    );
     await reachReadySession(page);
     await page.getByRole('link', { name: /Evening in the courtyard/ }).click();
 

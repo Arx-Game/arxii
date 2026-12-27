@@ -378,10 +378,7 @@ export function SceneDetailPage() {
   const isAtPlace = currentPlaceId !== null;
 
   let gmToolTabs = hasActiveEncounter ? NON_COMBAT_GM_TOOL_TABS : GM_TOOL_TABS;
-  if (!isActive) {
-    // An award needs a running scene unless staff make it, so only they are offered it here.
-    gmToolTabs = ENDED_SCENE_GM_TOOL_TABS.filter((tab) => tab !== 'award' || account?.is_staff);
-  }
+  if (!isActive) gmToolTabs = ENDED_SCENE_GM_TOOL_TABS;
 
   // The foldable part of the header (#3557): rendered inline when idle, inside
   // the "Scene tools" accordion during an encounter. Same order as before.

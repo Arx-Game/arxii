@@ -2104,18 +2104,19 @@ Before this, the GM adjudication toolkit (`gm_invoke_check`/`gm_award_progressio
 running the action.
 
 `GMAdjudicationPanel` (`frontend/src/scenes/components/GMAdjudicationPanel.tsx`) closes
-that gap. **Gate:** rendered only when `scene.viewer_can_gm` (mirrors `HighlightReel`'s
-`canGm` prop and `RoundSettingsDialog`'s gate) — no client-side GM trust-*tier* probe
-exists; a below-tier dispatch (e.g. a JUNIOR GM attempting `gm_invoke_check`, which
-requires SENIOR) simply surfaces the backend's prerequisite-refusal message via a toast.
+that gap. **Gate:** the panel is for whoever `scene.viewer_can_gm` names, and it shows only
+the tabs the server would accept. The character's available actions carry one entry for each
+tool whose own prerequisites pass (`_gm_tool_actions`, `actions/player_interface.py`), so no GM
+level is written in the page. With no entry there is no panel, and a player who only started
+the scene has no GM tab in the fight rail either. The generic action menus leave these entries
+out (`isMapOnlyAction`). A new tab needs its action in `_GM_PANEL_TOOL_KEYS`, in
+`TAB_ACTION_KEYS` and in that menu filter.
 
-**Dispatch seam:** all five actions carry no `ActionTemplate`, so none appear in the
-generic `get_player_actions` listing (see the "Registry exclusion note" in
-`actions/player_interface.py`). The panel builds its `ActionRef`s directly and fires
+**Dispatch seam:** these actions carry no `ActionTemplate`; the listing above only says which
+of them would be accepted. The panel builds its `ActionRef`s directly and fires
 them through the plain REGISTRY REST path (`useDispatchPlayerAction` ->
 `POST /api/actions/characters/{id}/dispatch/`), mirroring `PersonaContextMenu.tsx`'s
-pre-existing `challenge`/`identify` items rather than adding a
-`_gm_adjudication_actions`-style availability adapter.
+pre-existing `challenge`/`identify` items.
 
 **Target resolution:** the REST dispatch path (`dispatch_player_action` ->
 `_dispatch_registry`) does no ObjectDB resolution of its own, and neither does the websocket
@@ -2171,7 +2172,8 @@ the one play surface — the full toolset composes there, and `/scenes/:id` rema
 the unchanged record/detail page (`SceneInteractionPanel`).
 Once a scene has ended that page offers nothing to play with: no map, seats, tavern games,
 speaker line or Start Encounter. Of the GM tools it keeps the two that pay out for what was
-played: Grant Item, and Award for staff, because the server refuses anybody else's award there.
+played: Grant Item and Award, each only when the server would accept it. An award needs a running
+scene unless staff make it.
 
 **`GamePage`** (`frontend/src/game/GamePage.tsx`) is the composition root: it
 derives the active session's `sceneId`/`roomName`, calls `useSceneInteractions` +

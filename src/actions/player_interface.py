@@ -926,6 +926,7 @@ def get_player_actions(character: ObjectDB, *, with_cards: bool = True) -> list[
     actions.extend(_gm_place_in_position_actions(character))
     actions.extend(_battle_staging_actions(character))
     actions.extend(_gm_attach_feature_actions(character))
+    actions.extend(_gm_tool_actions(character))
     # Registry backend: all remaining registry actions excluded (no ActionTemplate /
     # check_type) — see module docstring.  When a registry action gains ActionTemplate
     # backing, or needs web-panel visibility without one, add it to an adapter above
@@ -2427,6 +2428,44 @@ def _battle_staging_actions(character: ObjectDB) -> list[PlayerAction]:
             action_category=ActionCategory.PHYSICAL,
         )
         for key, display_name in staging_keys
+    ]
+
+
+#: The GM panel's tools (``GMAdjudicationPanel.tsx``), one action for each of its tabs. Where a
+#: tab holds several actions they share a gate, except Run Beat, whose button's action is named.
+_GM_PANEL_TOOL_KEYS = (
+    "gm_invoke_check",
+    "call_for_check",
+    "gm_award_progression",
+    "gm_apply_condition",
+    "set_situation",
+    "gm_trigger_dramatic_beat",
+    "summon_player",
+    "grant_item",
+    "stage_prop",
+    "list_room_traps",
+    "run_beat",
+)
+
+
+def _gm_tool_actions(character: ObjectDB) -> list[PlayerAction]:
+    """One entry for each GM panel tool whose own prerequisites accept ``character``.
+
+    The panel shows the tabs listed here, so no GM level is written a second time in the page.
+    Last in the list, so it pushes no other entry off the first page.
+    """
+    from actions.registry import get_action  # noqa: PLC0415
+
+    tools = [get_action(key) for key in _GM_PANEL_TOOL_KEYS]
+    return [
+        PlayerAction(
+            backend=ActionBackend.REGISTRY,
+            display_name=tool.name,
+            ref=ActionRef(backend=ActionBackend.REGISTRY, registry_key=tool.key),
+            action_category=ActionCategory.PHYSICAL,
+        )
+        for tool in tools
+        if tool.check_availability(character).available
     ]
 
 

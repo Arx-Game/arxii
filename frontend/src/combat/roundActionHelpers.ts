@@ -27,13 +27,35 @@ export function isMoveAction(a: PlayerAction): boolean {
   );
 }
 
-/** GM entries that need choices made in a form of their own: the map's, and `StagingPanel`'s. */
+/**
+ * The action each `GMAdjudicationPanel` tab stands on. The server lists it only when its
+ * prerequisites accept the character.
+ */
+export const GM_TOOL_ACTION_KEYS = {
+  check: 'gm_invoke_check',
+  callforcheck: 'call_for_check',
+  award: 'gm_award_progression',
+  condition: 'gm_apply_condition',
+  situation: 'set_situation',
+  dramaticbeat: 'gm_trigger_dramatic_beat',
+  summon: 'summon_player',
+  grantitem: 'grant_item',
+  stage: 'stage_prop',
+  traps: 'list_room_traps',
+  runbeat: 'run_beat',
+} as const;
+
+/**
+ * GM entries that need choices made in a form of their own: the map's, `StagingPanel`'s, and
+ * `GMAdjudicationPanel`'s tabs.
+ */
 const OWN_FORM_KEYS: ReadonlySet<string> = new Set([
   'gm_attach_feature',
   'create_battle',
   'stage_battle_map',
   'spawn_battle_units',
   'enlist_battle_participant',
+  ...Object.values(GM_TOOL_ACTION_KEYS),
 ]);
 
 /**

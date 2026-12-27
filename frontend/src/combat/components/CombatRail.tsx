@@ -25,6 +25,7 @@ import { useCombatPick } from '@/combat/combatPick';
 import { useCombatEncounter } from '@/combat/queries';
 import { magicKeys } from '@/magic/queries';
 import type { EncounterDetail } from '@/combat/types';
+import { COMBAT_GM_TOOL_TABS, useGMToolTabs } from '@/scenes/components/GMAdjudicationPanel';
 import { CombatGMTab } from '@/combat/components/CombatGMTab';
 import { DeepLinkModalHost } from '@/combat/modals/DeepLinkModalHost';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -84,9 +85,12 @@ export function CombatRail({
   // Read here, not in Your Turn, which unmounts on the GM tab (#5664).
   const { data: encounter } = useCombatEncounter(encounterId);
   useRefreshAnimaOnRoundChange(encounter, characterId);
+  // Whoever started the scene but runs nothing in this fight has no GM tab to open.
+  const gmTools = useGMToolTabs(viewerCanGm ? characterId : null, COMBAT_GM_TOOL_TABS);
+  const hasGmTab = viewerCanGm && (encounter?.is_gm !== false || gmTools.length > 0);
 
   // Right-rail tab: "Turn" (CombatTurnPanel) and "GM" (CombatGMTab, #3557,
-  // shown only when viewerCanGm). The map is the page's main view (#4670).
+  // shown only when it has something to offer). The map is the page's main view (#4670).
   const [rightRailTab, setRightRailTab] = useState<'turn' | 'gm'>('turn');
   const { castPosition, setCastPosition, setPositionShape } = useCombatPick();
 
@@ -99,11 +103,11 @@ export function CombatRail({
   return (
     <div className="min-h-0 overflow-y-auto" data-testid="combat-rail">
       <Tabs
-        value={rightRailTab}
+        value={hasGmTab ? rightRailTab : 'turn'}
         onValueChange={(value) => setRightRailTab(value as 'turn' | 'gm')}
         className="flex h-full flex-col"
       >
-        {viewerCanGm && (
+        {hasGmTab && (
           <TabsList className="grid w-full shrink-0 grid-cols-2">
             <TabsTrigger value="turn" data-testid="rail-tab-turn" className="text-xs">
               Turn
@@ -126,7 +130,7 @@ export function CombatRail({
             onDismissOutcome={onDismissOutcome}
           />
         </TabsContent>
-        {viewerCanGm && (
+        {hasGmTab && (
           <TabsContent value="gm" className="mt-2 min-h-0 flex-1 overflow-y-auto">
             <CombatGMTab
               sceneId={sceneId}

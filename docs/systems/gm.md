@@ -228,9 +228,8 @@ tab only offers scene participants; telnet `gm summon <character>` reaches anyon
 
 `GMAdjudicationPanel` is on the scene page when `scene.viewer_can_gm`. The combat rail mounts its
 Condition, Dramatic Beat and Traps tabs while an encounter runs. It dispatches the registry
-actions directly (these actions have no `ActionTemplate`, so they are not in the player's action
-list), and the server's prerequisites are the only tier check: a GM below the tier sees the
-refusal as a toast. It sends a target as the character's pk, except the Grant Item tab, which sends
+actions directly, and shows only the tabs whose action the server lists as accepted for the
+character, so the server's prerequisites stay the only tier check. It sends a target as the character's pk, except the Grant Item tab, which sends
 the display name because `grant_item` finds its target by name. See [scenes.md](scenes.md) for the
 dispatch details.
 
