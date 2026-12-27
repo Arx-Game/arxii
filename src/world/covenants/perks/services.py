@@ -532,7 +532,8 @@ def _self_candidates(subject: CharacterSheet) -> list[VowHolderCandidate]:
 
 
 def _own_candidates(subject: CharacterSheet, *, engaged: bool) -> list[VowHolderCandidate]:
-    """The subject's own active memberships whose ``engaged`` flag equals ``engaged``.
+    """The subject's own active memberships whose ``engaged`` flag equals ``engaged``. An
+    engaged vow that does not list her fighting style is in neither set (#5967).
 
     Shared body of ``_self_candidates`` (engaged) and ``_dormant_self_candidates``
     (disengaged). A primary membership yields its stored role and its resolved
@@ -550,9 +551,13 @@ def _own_candidates(subject: CharacterSheet, *, engaged: bool) -> list[VowHolder
     # role per lane) the earlier set-based gatherer had.
     primary_roles: dict[int, int] = {}
     secondary_roles: dict[int, int] = {}
-    for membership in character.covenant_roles.active_memberships:
-        if membership.engaged != engaged:
-            continue
+    held = character.covenant_roles
+    memberships = (
+        held.working_memberships
+        if engaged
+        else [row for row in held.active_memberships if not row.engaged]
+    )
+    for membership in memberships:
         stored_role = membership.covenant_role
         anchor_role_id = (
             stored_role.parent_role_id if stored_role.parent_role_id is not None else stored_role.pk
@@ -1276,8 +1281,8 @@ def record_ground_preparation_from_cast(
 
     - ``technique`` counts as ``TechniqueFunction.PERCEPTION``: staff tagged it, or it
       puts up a magical sight (``world.magic.services.technique_functions``).
-    - ``character_sheet`` holds an active engaged ``CharacterCovenantRole``
-      (``engaged=True``, ``left_at__isnull=True``) whose
+    - ``character_sheet`` holds a working vow (the ``covenant_roles`` handler's
+      ``working_memberships``) whose
       ``covenant_role.prepares_ground`` is True — a data-authored flag, not
       every role prepares ground.
     - ``character_sheet`` is NOT currently a participant in an active
@@ -1293,7 +1298,7 @@ def record_ground_preparation_from_cast(
     timezone.now()})`` — the model's ``prepared_by`` OneToOne means a second call
     in a DIFFERENT room MOVES the character's one active prepared ground rather
     than stacking a second row (re-preparing elsewhere abandons the old spot).
-    Query budget: one function-exists check, one role-exists check, the (cached)
+    Query budget: one function-exists check, the cached memberships, the (cached)
     round-context resolution, then the update_or_create itself — never more than
     a small fixed number of queries, no query in a loop.
     """
@@ -1308,14 +1313,10 @@ def record_ground_preparation_from_cast(
     if not TechniqueModel.objects.filter(perception, pk=technique.pk).exists():
         return False
 
-    from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
-
-    has_flagged_engaged_role = CharacterCovenantRole.objects.filter(
-        character_sheet=character_sheet,
-        engaged=True,
-        left_at__isnull=True,
-        covenant_role__prepares_ground=True,
-    ).exists()
+    has_flagged_engaged_role = any(
+        membership.covenant_role.prepares_ground
+        for membership in character_sheet.character.covenant_roles.working_memberships
+    )
     if not has_flagged_engaged_role:
         return False
 

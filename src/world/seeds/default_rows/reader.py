@@ -248,8 +248,9 @@ class _Reading:
         self.specs = specs
         self.groups = groups
         self.presses = _Presses(held, specs)
-        #: The rows a press would create, by key.
-        self.coming: dict[str, RowSpec] = {}
+        #: The rows a press would create, by key, and the rows a fill makes findable by the
+        #: column it fills: a Gift found by its substance has none until the fill.
+        self.coming: dict[str, RowSpec | FillSpec] = {}
         #: The keys of listed rows staff deleted, and of the rows that needed one of them.
         self.gone: set[str] = set()
 
@@ -334,7 +335,7 @@ class _Reading:
             if spec.key in self.held.records:
                 return None  # done, and staff renamed or deleted the row since
             maker = self.coming.get(row_key(spec.model, spec.lookup))
-            if maker is not None and maker.sets(spec.column):
+            if isinstance(maker, RowSpec) and maker.sets(spec.column):
                 return None
             return self._missing(spec, targets, (spec.model, spec.lookup))
         if self._done(spec, found):
@@ -343,7 +344,11 @@ class _Reading:
         if not is_blank(value):
             self.held.note_done(spec, found)
             return None
-        return self._missing(spec, targets)
+        row = self._missing(spec, targets)
+        if row is not None and not row.blocked_by and spec.target is not None:
+            filled = {f"{spec.column}__{name}": v for name, v in spec.target.lookup.items()}
+            self.coming.setdefault(row_key(spec.model, filled), spec)
+        return row
 
     def _link(self, spec: LinkSpec) -> MissingDefaultRow | None:
         found = self.held.find(spec.model, spec.lookup)

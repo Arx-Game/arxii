@@ -5,8 +5,8 @@ fifteen effects make 240 techniques (owner rulings, 2026-12-26 and 2026-12-27). 
 between Gifts is the damage type and the name. Staff write the names, the text and each
 Gift's own variations over them.
 
-These rows are not on the default-rows page: 240 techniques and their parts would bury it.
-The page that replaces the old techniques (``world.seeds.starter_techniques``) presses them.
+The page that removes the old techniques (``world.seeds.starter_techniques``) waits until
+every one of these rows is there.
 
 Every row is found by what this list first called it, so a technique staff renamed is still
 the listed one, and one they deleted stays deleted.
@@ -17,6 +17,9 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from django.db import models
 
 from actions.constants import ActionTargetType
 from actions.models import ActionTemplate, ConsequencePool
@@ -54,6 +57,7 @@ from world.magic.models.techniques import (
     TechniqueTreatment,
 )
 from world.magic.seeds_cast import TECHNIQUE_CAST_TEMPLATE_NAME
+from world.magic.services.technique_effects import invalidate_technique_payload_caches
 from world.seeds.default_rows.building import CRITICAL, SUCCESS, outcome, pool_entry
 from world.seeds.default_rows.condition_building import (
     by_check,
@@ -66,11 +70,11 @@ from world.seeds.default_rows.condition_building import (
     trigger_link,
 )
 from world.seeds.default_rows.condition_rows import DEFENSE, MELEE, RANGED, STACKING_RAGE
+from world.seeds.default_rows.facts import Facts
 from world.seeds.default_rows.first_rows import (
     MANCY_GIFTS,
     NAMED_GIFT_SUBSTANCES,
     PATH_WIRING,
-    mancy_gifts,
 )
 from world.seeds.default_rows.specs import (
     PLACEHOLDER,
@@ -81,6 +85,9 @@ from world.seeds.default_rows.specs import (
     RowSpec,
 )
 from world.vitals.constants import WOUND_BLEEDING_NAME
+
+if TYPE_CHECKING:
+    from core.identity_map import CacheGuard
 
 TECHNIQUE_GROUP = "Starter techniques"
 
@@ -139,6 +146,14 @@ def lingering_harm(damage: str) -> str:
 _Lookup = Mapping[str, object]
 
 
+def _forget_payload(
+    part: models.Model, _credit: dict[str, object], _guard: CacheGuard
+) -> list[models.Model]:
+    """Drop what the technique keeps of its parts, which a new part's save does not."""
+    invalidate_technique_payload_caches(part.technique)
+    return []
+
+
 @dataclass(frozen=True)
 class _Made:
     """The technique a part belongs to."""
@@ -166,6 +181,7 @@ class _Made:
             lookup=lookup | dict(key or {}),
             fields={**(key or {}), **fields},
             relations=(Relation("technique", Technique, self.lookup), *about),
+            after_create=_forget_payload,
         )
 
 
@@ -722,18 +738,18 @@ def _shared_rows() -> list[DefaultSpec]:
     ]
 
 
-def starter_technique_rows(gift_names: Mapping[str, str]) -> list[DefaultSpec]:
-    """Every row, in the order a press makes them. ``gift_names`` is what the database calls
-    the Gift of each substance; one it lacks takes the name this list makes it with."""
+def starter_technique_rows(facts: Facts) -> list[DefaultSpec]:
+    """Every row, in the order a press makes them. A technique shows what the database calls
+    its Gift; a Gift it lacks takes the name ``first_rows.mancy_gifts`` makes it with."""
     return [
-        *mancy_gifts(),
         *_shared_rows(),
         *_conditions(),
         *_grant_rows(),
         *(
             row
             for gift, substance in STARTER_GIFTS
+            for called in (facts.gift_names.get(substance, gift),)
             for effect in STARTER_EFFECTS
-            for row in _technique_rows(effect, gift, substance, gift_names.get(substance, gift))
+            for row in _technique_rows(effect, gift, substance, called)
         ),
     ]

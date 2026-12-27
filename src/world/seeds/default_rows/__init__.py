@@ -1,5 +1,5 @@
 """The default rows the code reads, created for staff with one press (#5607, #5609, #5640,
-#5660, #5662, #5669).
+#5660, #5662, #5669, #5961, #5965, #5967).
 
 Each row listed here has a name, a key or a tier the code finds it by, or settings the
 authoring guide gives in full. Before #5607 staff typed them into admin by hand.
@@ -18,9 +18,9 @@ ones of earlier presses in the admin log.
 
 **The press never deletes and never removes a link.** Staff delete junk rows in admin
 (owner ruling, 2026-12-21). It writes to a row that exists in two cases only: the column is
-blank, or it still holds the listed old value. The page that replaces the placeholder
-fighting styles (``world.seeds.fighting_styles``, #5961) presses this list and does its own
-deleting.
+blank, or it still holds the listed old value. Two pages of their own remove the old fighting
+styles (``world.seeds.fighting_styles``, #5961) and the old techniques
+(``world.seeds.starter_techniques``, #5965) once this list has made the new ones.
 
 Required text is the word ``PLACEHOLDER``, text that may be blank stays blank, and no prose
 is written. A row that needs a name takes ``PLACEHOLDER`` and a few words saying what it does.
@@ -53,8 +53,10 @@ from world.seeds.default_rows.reader import (
 )
 from world.seeds.default_rows.setting_rows import setting_rows
 from world.seeds.default_rows.specs import DefaultSpec
+from world.seeds.default_rows.starter_technique_rows import starter_technique_rows
 from world.seeds.default_rows.style_rows import style_rows
 from world.seeds.default_rows.system_rows import system_rows
+from world.seeds.default_rows.vow_bonus_rows import vow_bonus_rows
 from world.seeds.default_rows.vow_rows import vow_rows
 from world.seeds.default_rows.writer import DefaultRowsCreated, press
 
@@ -86,8 +88,10 @@ def _specs(facts: Facts) -> tuple[DefaultSpec, ...]:
         *people_rows(facts),
         *system_rows(),
         *vow_rows(),
+        *vow_bonus_rows(),
         *style_rows(),
-        *fighting_style_rows(),
+        *fighting_style_rows(facts),
+        *starter_technique_rows(facts),
         *setting_rows(),
         *feeling_links(),
         *corrections(facts),

@@ -1,8 +1,8 @@
-"""Replacing the placeholder fighting styles with the ones the game starts with (#5961).
+"""Removing the old fighting styles once the ones the game starts with are there (#5961).
 
 The default-rows press makes the new styles (``default_rows.fighting_style_rows``) and never
-deletes. This does the rest, for the styles staff tick: every character and every draft on a
-ticked style moves to the new style staff picked for it, with the rating they had in its
+deletes, so this makes nothing. For the styles staff tick, every character and every draft on
+a ticked style moves to the new style staff picked for it, with the rating they had in its
 skill, and then the old style goes. It is one transaction, so a failure leaves everything as
 it was.
 
@@ -14,7 +14,6 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
 from django.db import transaction
 from django.db.models import Model
@@ -25,21 +24,12 @@ from world.character_creation.sheet_preview import WAITING_STATUSES
 from world.character_sheets.models import CharacterSheet
 from world.covenants.models import CombatStyle, CombatStyleGear
 from world.mechanics.models import ModifierTarget
-from world.seeds.default_rows import DefaultRowsCreated, create_missing_default_rows
-from world.seeds.default_rows.fighting_style_rows import (
-    FIGHTING_STYLES,
-    SMALL_WEAPON_GROUP,
-    STYLE_GROUP,
-    FightingStyle,
-)
+from world.seeds.default_rows.fighting_style_rows import FIGHTING_STYLES, FightingStyle
 from world.seeds.default_rows.reader import Held
-from world.skills.models import Skill, TrainingAllocation
+from world.skills.models import TrainingAllocation
 from world.skills.services import set_skill_trait
 from world.traits.handlers import reload_trait_handlers
 from world.traits.models import CharacterTraitValue, Trait, TraitChangeSource
-
-if TYPE_CHECKING:
-    from world.contributors.models import ContentContributor
 
 #: What the name of a row nobody has written yet starts with, in any case.
 _UNWRITTEN = "placeholder"
@@ -57,24 +47,24 @@ class OldStyle:
     drafts: int
     #: Whether its name still says nobody has written it.
     unwritten: bool
-    #: The name of the listed style most like it.
-    suggested: str
+    #: The id of the new style most like it, or ``None`` when there is no new style yet.
+    suggested: int | None
 
 
 @dataclass(frozen=True)
 class StyleLeft:
-    """A ticked style that stayed: the new one picked for it, and why it could not be used."""
+    """A ticked style that stayed, why the new one picked for it could not be used, and that
+    one's name when there is still such a style."""
 
     old: str
-    new: str
     reason: str
+    new: str = ""
 
 
 @dataclass
 class StylesReplaced:
     """What one press did."""
 
-    created: DefaultRowsCreated
     #: The old styles that went, as they were.
     removed: list[CombatStyle] = field(default_factory=list)
     #: The names of the skills switched off because something still points at them.
@@ -84,22 +74,30 @@ class StylesReplaced:
     drafts_moved: int = 0
 
 
-def _listed_ids() -> dict[str, int]:
-    """The id of each listed style the database holds, by its listed name. One staff renamed
-    is still the listed one (``DefaultRowRecord``)."""
+def _listed() -> dict[int, FightingStyle]:
+    """Each listed style the database holds, by its id. One staff renamed is still the listed
+    one (``DefaultRowRecord``)."""
     held = Held()
-    found = {style.name: held.find(CombatStyle, style.lookup) for style in FIGHTING_STYLES}
-    return {name: pk for name, pk in found.items() if pk is not None}
+    found = ((held.find(CombatStyle, style.lookup), style) for style in FIGHTING_STYLES)
+    return {pk: style for pk, style in found if pk is not None}
 
 
-def _closest(style: CombatStyle, kinds: Collection[str]) -> str:
+def new_styles() -> list[CombatStyle]:
+    """The listed styles the database holds, under the names they have now."""
+    return list(CombatStyle.objects.filter(pk__in=_listed()).order_by("name"))
+
+
+def _closest(
+    style: CombatStyle, kinds: Collection[str], choices: Mapping[int, FightingStyle]
+) -> int | None:
     """The listed style with the same defense and the most gear kinds in common."""
 
-    def likeness(listed: FightingStyle) -> tuple[bool, int, int]:
+    def likeness(pk: int) -> tuple[bool, int, int]:
+        listed = choices[pk]
         shared = set(listed.gear) & set(kinds)
         return listed.defense == style.defense_style, len(shared), -len(listed.gear)
 
-    return max(FIGHTING_STYLES, key=likeness).name
+    return max(choices, key=likeness, default=None)
 
 
 def _count_by_style(model: type[Model], column: str) -> dict[int, int]:
@@ -111,6 +109,7 @@ def _count_by_style(model: type[Model], column: str) -> dict[int, int]:
 
 def old_styles() -> list[OldStyle]:
     """Every style that is not a listed one, in name order. It writes nothing."""
+    listed = _listed()
     gear: dict[int, list[CombatStyleGear]] = {}
     for row in CombatStyleGear.objects.order_by("pk"):
         gear.setdefault(row.style_id, []).append(row)
@@ -123,9 +122,11 @@ def old_styles() -> list[OldStyle]:
             characters=characters.get(style.pk, 0),
             drafts=drafts.get(style.pk, 0),
             unwritten=style.name.lower().startswith(_UNWRITTEN),
-            suggested=_closest(style, [row.gear_archetype for row in gear.get(style.pk, [])]),
+            suggested=_closest(
+                style, [row.gear_archetype for row in gear.get(style.pk, [])], listed
+            ),
         )
-        for style in CombatStyle.objects.exclude(pk__in=_listed_ids().values()).order_by("name")
+        for style in CombatStyle.objects.exclude(pk__in=listed).order_by("name")
     ]
 
 
@@ -161,6 +162,8 @@ class _Replacing:
             self.guard.keep(sheet)
             sheet.combat_style = new
             sheet.save(update_fields=["combat_style"])
+            # Which of her vows work, and what they grant her, follows the style (#5967).
+            sheet.character.threads.invalidate()
             self.done.characters_moved += 1
         for draft in CharacterDraft.objects.filter(selected_combat_style=old):
             self.guard.keep(draft)
@@ -241,38 +244,30 @@ def _is_used(row: Model, *, besides: type[Model] | None = None) -> bool:
     return False
 
 
-def replace_fighting_styles(
-    moves: Mapping[int, str], *, written_by: ContentContributor | None = None
-) -> StylesReplaced:
-    """Make the listed styles, then replace each old style in ``moves``.
+def replace_fighting_styles(moves: Mapping[int, int]) -> StylesReplaced:
+    """Replace each old style in ``moves``, which gives the id of the new one for each.
 
-    ``moves`` gives the listed name of the new style for the id of each old one. An old style
-    already gone is passed over. One whose new style staff deleted stays, since the press never
-    makes a listed row twice, and so does one whose ratings have no new skill to go to.
+    An old style already gone is passed over. One whose new style is not a listed one the
+    database holds stays, and so does one whose ratings have no new skill to go to.
     ``stayed`` names both.
     """
     guard = CacheGuard()
     rated: set[int] = set()
-    guard.watch_created(CombatStyle, CombatStyleGear, Trait, Skill, ModifierTarget)
+    done = StylesReplaced()
     try:
         with transaction.atomic():
-            created = create_missing_default_rows(
-                (STYLE_GROUP, SMALL_WEAPON_GROUP), written_by=written_by
-            )
-            done = StylesReplaced(created)
-            listed = _listed_ids()
+            listed = _listed()
             replacing = _Replacing(done, guard)
             rated = replacing.rated
-            old = CombatStyle.objects.filter(pk__in=moves).exclude(pk__in=listed.values())
+            old = CombatStyle.objects.filter(pk__in=moves).exclude(pk__in=listed)
             for style in old.order_by("name"):
                 picked = moves[style.pk]
-                target = listed.get(picked)
-                if target is None:
-                    done.stayed.append(StyleLeft(style.name, picked, "was deleted"))
+                if picked not in listed:
+                    done.stayed.append(StyleLeft(style.name, "no longer exists"))
                     continue
-                new = CombatStyle.objects.get(pk=target)
+                new = CombatStyle.objects.get(pk=picked)
                 if style.skill_id is not None and new.skill_id is None:
-                    done.stayed.append(StyleLeft(style.name, new.name, "has no skill"))
+                    done.stayed.append(StyleLeft(style.name, "has no skill", new.name))
                     continue
                 replacing.replace(style, new)
     except BaseException:

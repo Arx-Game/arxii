@@ -1468,6 +1468,17 @@ def vow_thread_width(thread_level: int, table: BaselineTable | None = None) -> i
     return table.width(rung)
 
 
+def sworn_vow_width(thread_level: int, table: BaselineTable | None = None) -> int:
+    """The width an active vow's own strengths act at, from the day it is sworn (#5967).
+
+    ``vow_thread_width`` with the thread read as at least one whole rung, so a vow's blend and
+    technique specialties count with a young thread or none (owner ruling, 2026-12-27). What
+    grows with the thread, a vow's perks, picks and added effects, still reads
+    ``vow_thread_width`` or the thread's own level.
+    """
+    return vow_thread_width(max(thread_level, THREAD_RUNG_SIZE), table)
+
+
 def _survivability_save(character: ObjectDB, vital_target: str) -> int:
     """One save's modifier: the thread investment baseline, plus the thread's own vital bonuses.
 

@@ -1364,8 +1364,9 @@ class CombatStyle(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         related_name="combat_styles",
         verbose_name="Works with vows",
         help_text=(
-            "The vows this style can be used with. A vow not listed turns the style's "
-            "benefits off while it is active. Not read while 'Works with every vow' is ticked."
+            "The vows this style can be used with. A vow not listed gives a character with this "
+            "style nothing at all, and the style's skill stops counting while that vow is "
+            "active. Not read while 'Works with every vow' is ticked."
         ),
     )
     works_with_all_vows = models.BooleanField(
@@ -1378,6 +1379,17 @@ class CombatStyle(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     )
 
     objects = CombatStyleManager()
+
+    @cached_property
+    def cached_vow_ids(self) -> frozenset[int]:
+        """The vows listed on ``compatible_roles``. Every roll of a character with a vow reads
+        it, so every writer of the list calls ``drop_cached_vows``."""
+        return frozenset(self.compatible_roles.values_list("pk", flat=True))
+
+    def drop_cached_vows(self) -> None:
+        """Forget the listed vows, so the next read has them as they now are (#5967). The
+        admin's ``save_related`` and the default rows call this after they write the list."""
+        self.__dict__.pop("cached_vow_ids", None)  # noqa: STRING_LITERAL - the property's own name
 
     class Meta:
         ordering = ["name"]

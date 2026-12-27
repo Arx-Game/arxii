@@ -291,7 +291,9 @@ check). Both size a fired perk as a buff (#5093, ADR-0149 amendment):
 thread on the perk's role (`sum_potency_scaled_magnitudes(fired)`; the holder is `FiredPerk.holder`,
 so a covenant mate's perk helping someone else is sized by the mate). Only that vow thread counts:
 a holder's other threads and the helped character's threads add nothing, and a holder with no vow
-thread (or one under rung 1) adds 0 without raising. Layers 1-2 read the vow thread the same way.
+thread (or one under rung 1) adds 0 without raising. Layers 1-2 read the vow thread too, but never
+below rung 1 (`sworn_vow_width`, #5967): a vow's strengths count from the day it is sworn, and its
+perks grow with the thread.
 A 1.0 perk on a rung-11 vow thread adds one level's width at that rung (8 on the example ladder). The
 arithmetic truncates as before (`Decimal` sum, `int()` truncation). As of slice 3 (ADR-0153), both also
 filter their fired set through `perk_scope_matches` before scaling — a `mission_category`/
@@ -1477,9 +1479,12 @@ under Combat Seams).
   lists itself. A style that lists no weapon kind fights with magic, and Required content asks
   it for no hit stat. The default-rows button makes eleven starting styles with their skills
   and gear (`world.seeds.default_rows.fighting_style_rows`, group "Fighting styles"), each
-  named PLACEHOLDER and a few words that say what it is. The page
+  named PLACEHOLDER and a few words that say what it is, and each ticked for its suggested vows
+  (#5967). A vow the list has no suggestion for is ticked on every style, since an unticked one
+  gives nothing. The group "Vow bonuses" (`vow_bonus_rows`) makes each vow's defense, offense
+  and healing sizes, and the combat modifier targets they land on. The page
   `/admin/_fighting_styles/` (`web.admin.fighting_style_views`,
-  `world.seeds.fighting_styles.replace_fighting_styles`) makes them too. It then moves the
+  `world.seeds.fighting_styles.replace_fighting_styles`) makes nothing. It moves the
   characters, drafts and skill ratings of each ticked old style to the new style staff pick,
   and removes the old style.
 
@@ -1710,6 +1715,23 @@ The behavior is documented in `docs/systems/COMBAT_DEFENSES.md`, "Defense styles
 #2533 gave each vow a defense profile and a `gear_additive_fraction`; slice 3 of #4844
 (#4975, ADR-4975) retired that table and `GearArchetypeCompatibility` in favor of the
 character's `CombatStyle`.
+
+**A vow her style does not list gives her nothing** (#5967, ADR-5967). `vow_allows_style(style,
+role)` (`world.covenants.style_fit`) is the test: the style lists the vow, or its anchor for a
+sub-role, or is ticked `works_with_all_vows`. A character with no style keeps her vow. The
+`character.covenant_roles` handler applies it once, in `working_memberships`, and
+`currently_engaged_roles`, `currently_engaged_primary_roles` and
+`currently_engaged_roles_with_flags` read that, so role bonuses, covenant level bonuses, stat
+scaling, specialties, perks, added effects, passive capabilities and pulls all go together.
+`engaged_primary_roles_any_style()` is the raw list, for the style-skill lapse. What stays: her
+place and seats in the covenant, Gifts and techniques she already knows, and a mate's perk that
+helps her. The list is cached on the style (`cached_vow_ids`), so a writer of `compatible_roles`
+calls `drop_cached_vows()`.
+
+**Armor her style does not list takes away the vow's defense only** (`armor_fits_style`, #5967):
+role bonuses on `defense`, `toughness` and `barrier` count whole or not at all, also with nothing
+worn, and her offense and healing stay. `armor_soak` and `weapon_damage` rows keep the shares
+below.
 
 `world.covenants.style_fit.style_gear_reach(character) -> StyleGearReach` reads the style's
 `CombatStyleGear` kinds and `compatible_roles` once (two queries with a style, none

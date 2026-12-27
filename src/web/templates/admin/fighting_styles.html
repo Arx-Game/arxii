@@ -20,8 +20,9 @@
 <div id="content-main">
     <form method="post">
         {% csrf_token %}
-        <p>This makes the {{ new_styles|length }} starting fighting styles, each named PLACEHOLDER and a few words saying what it is. Every Tradition teaches them. A style you rename or delete afterwards stays as you left it.</p>
-        {% if old_styles %}
+        {% if not new_styles %}
+        <p id="no-new-styles">Make the new styles first: tick Fighting styles on <a href="{% url 'admin_default_rows' %}">Create the missing default rows</a>.</p>
+        {% elif old_styles %}
         <p>Ticked styles are removed. Their characters and drafts move to the style you pick, and keep the rating they had in its skill. A style somebody named starts unticked.</p>
         <table id="old-fighting-styles">
             <thead>
@@ -39,7 +40,7 @@
                     <td>
                         <select name="{{ move_prefix }}{{ old.style.pk }}" aria-labelledby="move-to old-{{ old.style.pk }}">
                             {% for choice in new_styles %}
-                            <option value="{{ choice }}"{% if choice == old.suggested %} selected{% endif %}>{{ choice }}</option>
+                            <option value="{{ choice.pk }}"{% if choice.pk == old.suggested %} selected{% endif %}>{{ choice.name }}</option>
                             {% endfor %}
                         </select>
                     </td>
@@ -51,14 +52,16 @@
         <p id="no-old-styles">There is no other fighting style to remove.</p>
         {% endif %}
         {% if waiting %}
-        <p id="waiting-applications">Every Tradition teaches a style once these are made, so a character has to have one. These waiting applications have none, and cannot be approved until you send them back and the player chooses:</p>
+        <p id="waiting-applications">Every Tradition teaches a style once the new ones are made, so a character has to have one. These waiting applications have none, and cannot be approved until you send them back and the player chooses:</p>
         <ul>
             {% for application in waiting %}<li>{{ application.draft }}</li>{% endfor %}
         </ul>
         {% endif %}
+        {% if new_styles and old_styles %}
         <div class="submit-row">
-            <input type="submit" class="default" value="Make the new styles and remove the ticked ones">
+            <input type="submit" class="default" value="Remove the ticked styles">
         </div>
+        {% endif %}
     </form>
 </div>
 {% endblock %}

@@ -1,9 +1,9 @@
-"""Replacing the old techniques with the placeholder ones every Gift starts with (#5965).
+"""Removing the old techniques once the placeholder ones every Gift starts with are there (#5965).
 
-One press makes the listed techniques (``default_rows.starter_technique_rows``) and then
-clears the old ones staff tick. An old technique nothing uses is deleted. One that a
-character, an item or a story still holds is only taken off the lists that offer it, so
-nobody loses anything they have.
+The default-rows press makes the listed techniques (``default_rows.starter_technique_rows``)
+and never deletes, so this makes nothing. It clears the old ones staff tick. An old technique
+nothing uses is deleted. One that a character, an item or a story still holds is only taken
+off the lists that offer it, so nobody loses anything they have.
 
 No old technique goes until every listed row is there: a Path with neither would have
 nothing to offer in character creation. It is one transaction.
@@ -14,13 +14,12 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Collection
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
 from django.db import models, transaction
 
 from core.identity_map import CacheGuard
 from world.magic.constants import GiftKind
-from world.magic.models import Gift, PathGiftGrant, Technique, TraditionGiftGrant
+from world.magic.models import PathGiftGrant, Technique, TraditionGiftGrant
 from world.magic.models.techniques import (
     TechniqueAppliedCondition,
     TechniqueCapabilityGrant,
@@ -31,27 +30,16 @@ from world.magic.models.techniques import (
     TechniqueRemovedCondition,
     TechniqueTreatment,
 )
-from world.magic.services.technique_effects import (
-    bump_technique_catalog_revision,
-    invalidate_technique_payload_caches,
-)
-from world.seeds.default_rows import DefaultRowsCreated
-from world.seeds.default_rows.first_rows import MANCY_GROUP, mancy_gifts
-from world.seeds.default_rows.reader import Held, pending_writes
-from world.seeds.default_rows.specs import DefaultSpec
+from world.magic.services.technique_effects import bump_technique_catalog_revision
+from world.seeds.default_rows import missing_default_rows
+from world.seeds.default_rows.reader import Held
 from world.seeds.default_rows.starter_technique_rows import (
     STARTER_EFFECTS,
     STARTER_GIFTS,
     TECHNIQUE_GROUP,
-    starter_technique_rows,
     technique_lookup,
 )
-from world.seeds.default_rows.writer import press
 
-if TYPE_CHECKING:
-    from world.contributors.models import ContentContributor
-
-_GROUPS = (MANCY_GROUP, TECHNIQUE_GROUP)
 #: The rows that say what a technique does. They go with it and never keep it.
 _OWN_PARTS: frozenset[type[models.Model]] = frozenset(
     {
@@ -89,26 +77,20 @@ class OldTechnique:
 
 
 @dataclass
-class TechniquesReplaced:
+class OldTechniquesCleared:
     """What one press did."""
 
-    created: DefaultRowsCreated
     #: The old techniques that were deleted, as they were.
     removed: list[Technique] = field(default_factory=list)
     #: The old ones only taken off the lists, because something still uses them.
     unlisted: list[Technique] = field(default_factory=list)
-    #: Whether old ones were ticked but left alone, because a listed row is missing.
+    #: Whether the ticked ones were left alone, because a listed row is missing.
     held_back: bool = False
-
-
-def _specs() -> list[DefaultSpec]:
-    names = Gift.objects.exclude(substance=None).order_by("-pk")
-    return starter_technique_rows(dict(names.values_list("substance__name", "name")))
 
 
 def missing_starter_rows() -> int:
     """How many of the listed rows the database lacks. It writes nothing."""
-    return len(pending_writes(Held(), _specs(), _GROUPS))
+    return sum(row.spec.group == TECHNIQUE_GROUP for row in missing_default_rows())
 
 
 def _listed_ids() -> set[int]:
@@ -160,7 +142,7 @@ def old_techniques() -> list[OldTechnique]:
     return [OldTechnique(row, uses.get(row.pk, ())) for row in rows]
 
 
-def _clear(old: OldTechnique, done: TechniquesReplaced, guard: CacheGuard) -> None:
+def _clear(old: OldTechnique, done: OldTechniquesCleared, guard: CacheGuard) -> None:
     technique = old.technique
     guard.keep(technique)
     if old.used_by:
@@ -175,31 +157,15 @@ def _clear(old: OldTechnique, done: TechniquesReplaced, guard: CacheGuard) -> No
     done.removed.append(technique)
 
 
-def _make_listed(written_by: ContentContributor | None) -> DefaultRowsCreated:
-    """Every listed row. The Gifts come first, in a press of their own: the techniques find a
-    Gift by its substance, and one that has none yet is given it here."""
-    gifts = press(mancy_gifts(), (MANCY_GROUP,), written_by=written_by)
-    created = press(_specs(), _GROUPS, written_by=written_by)
-    created.rows[:0] = gifts.rows
-    return created
-
-
-def replace_techniques(
-    ticked: Collection[int], *, written_by: ContentContributor | None = None
-) -> TechniquesReplaced:
-    """Make the listed techniques, then clear each old one in ``ticked``."""
+def clear_old_techniques(ticked: Collection[int]) -> OldTechniquesCleared:
+    """Clear each old technique in ``ticked``, unless a listed row is still missing."""
+    done = OldTechniquesCleared()
+    if missing_starter_rows():
+        done.held_back = bool(ticked)
+        return done
     guard = CacheGuard()
-    guard.watch_created(Technique)
     try:
         with transaction.atomic():
-            created = _make_listed(written_by)
-            done = TechniquesReplaced(created)
-            for row in created.rows:
-                if isinstance(row, Technique):
-                    invalidate_technique_payload_caches(row)
-            if created.blocked or created.refused:
-                done.held_back = bool(ticked)
-                return done
             for old in old_techniques():
                 if old.technique.pk in ticked:
                     _clear(old, done, guard)

@@ -7,13 +7,14 @@ written in code. They are named by id, so renaming one changes nothing.
 
 from __future__ import annotations
 
-from collections.abc import Collection
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, field
 
 from world.checks.models import CheckType
 from world.classes.models import Path
 from world.conditions.models import DamageType
-from world.magic.models import PathGiftGrant, Resonance
+from world.covenants.models import CovenantRole
+from world.magic.models import Gift, PathGiftGrant, Resonance
 from world.npc_services.constants import OfferKind
 from world.npc_services.models import NPCServiceOffer, TrainOfferDetails
 from world.npc_services.seeds import ACADEMY_GENERALIST_TRAINER_ROLE_NAME
@@ -48,6 +49,11 @@ class Level2Unlock(NamedRow):
 
 
 @dataclass(frozen=True)
+class VowFact(NamedRow):
+    slug: str
+
+
+@dataclass(frozen=True)
 class Facts:
     """What the database holds that the list makes rows for."""
 
@@ -64,6 +70,10 @@ class Facts:
     #: The id of the check that holds the moon off. Which of its two names a database has
     #: depends on when it was made (#4802).
     moon_check: int | None = None
+    #: Every vow that is not a sub-role: a sub-role counts by the vow it is under.
+    vows: tuple[VowFact, ...] = ()
+    #: What the database calls the Gift of each substance.
+    gift_names: Mapping[str, str] = field(default_factory=dict)
 
 
 def read_facts() -> Facts:
@@ -113,4 +123,16 @@ def read_facts() -> Facts:
         .order_by("pk")
         .values_list("pk", flat=True)
         .first(),
+        vows=tuple(
+            VowFact(*row)
+            for row in CovenantRole.objects.filter(parent_role=None)
+            .order_by("name", "pk")
+            .values_list("pk", "name", "slug")
+        ),
+        # Where two Gifts share a substance the first one made is the one the list finds.
+        gift_names=dict(
+            Gift.objects.exclude(substance=None)
+            .order_by("-pk")
+            .values_list("substance__name", "name")
+        ),
     )

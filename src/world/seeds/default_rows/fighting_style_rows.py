@@ -5,8 +5,11 @@ defense (owner ruling, 2026-12-26). Two of them can be learned with either of tw
 defenses. A ``CombatStyle`` holds one defense and one skill, so those two take two rows.
 
 Every Tradition teaches every style. That is a ruling for the start, and staff may add
-styles only one Tradition teaches later. Every vow suits every style too, which is a
-starting value and not a ruling: staff narrow it on the style.
+styles only one Tradition teaches later.
+
+Which vows a style can be used with is a suggestion and not a ruling (#5967). A vow a style
+does not list gives a character who fights that way nothing at all, so a vow this list has no
+suggestion for is ticked on every style. Staff change the ticks on the style.
 
 A style that lists no weapon kind fights with magic: a technique cast with nothing in hand
 keeps its skill.
@@ -18,16 +21,33 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from world.covenants.constants import DefenseStyle
-from world.covenants.models import CombatStyle, CombatStyleGear
+from world.covenants.models import CombatStyle, CombatStyleGear, CovenantRole
 from world.items.constants import GearArchetype
 from world.items.crafting.models import AccentArchetypeAllowance
 from world.mechanics.models import ModifierTarget
 from world.seeds.default_rows.building import skill_row
-from world.seeds.default_rows.specs import PLACEHOLDER, DefaultSpec, Relation, RowSpec
+from world.seeds.default_rows.facts import Facts
+from world.seeds.default_rows.specs import (
+    PLACEHOLDER,
+    DefaultSpec,
+    LinkSpec,
+    Relation,
+    RowSpec,
+)
+from world.seeds.default_rows.vow_rows import (
+    AMBUSCADE,
+    CYNOSURE,
+    FRONT_LINE,
+    FULMINATION,
+    LIFEWARD,
+    PATHFINDER,
+    SAGE,
+    WARDEN,
+    by_vow,
+)
 from world.skills.models import Skill
 from world.traits.models import Trait, TraitCategory, TraitType
 
-#: The groups the page that replaces the placeholder styles makes.
 STYLE_GROUP = "Fighting styles"
 SMALL_WEAPON_GROUP = "Small weapon crafting"
 
@@ -41,6 +61,26 @@ _LIGHT_OR_ROBE = (GearArchetype.LIGHT_ARMOR, GearArchetype.ROBE)
 #: Light armor is not here: a mitigation fighter in light armor or none has her own style.
 _ARMORED = (GearArchetype.MEDIUM_ARMOR, GearArchetype.HEAVY_ARMOR)
 
+#: The vows whose suggested styles are listed here.
+SUGGESTED_VOWS = (
+    WARDEN,
+    FRONT_LINE,
+    AMBUSCADE,
+    FULMINATION,
+    LIFEWARD,
+    CYNOSURE,
+    SAGE,
+    PATHFINDER,
+)
+
+
+def _all_but(*vows: str) -> tuple[str, ...]:
+    return tuple(vow for vow in SUGGESTED_VOWS if vow not in vows)
+
+
+#: The three that fight in heavy armor.
+_ARMORED_VOWS = (WARDEN, FRONT_LINE, LIFEWARD)
+
 
 @dataclass(frozen=True)
 class FightingStyle:
@@ -51,6 +91,7 @@ class FightingStyle:
     weapons: tuple[GearArchetype, ...]
     armor: tuple[GearArchetype, ...]
     armor_share_tenths: int
+    vows: tuple[str, ...]
     #: The stat a Strike hits with. Blank for magic, whose techniques bring their own.
     hit_stat: str = ""
 
@@ -78,11 +119,26 @@ FIGHTING_STYLES = (
         (GearArchetype.MELEE_SMALL, GearArchetype.THROWN),
         _LIGHT,
         3,
+        _all_but(WARDEN),
         "agility",
     ),
-    FightingStyle(_ONE_HANDED, _EVASION, (GearArchetype.MELEE_ONE_HAND,), _LIGHT, 3, "agility"),
     FightingStyle(
-        _ONE_HANDED, _MITIGATION, (GearArchetype.MELEE_ONE_HAND,), _ARMORED, 10, "strength"
+        _ONE_HANDED,
+        _EVASION,
+        (GearArchetype.MELEE_ONE_HAND,),
+        _LIGHT,
+        3,
+        _all_but(FULMINATION),
+        "agility",
+    ),
+    FightingStyle(
+        _ONE_HANDED,
+        _MITIGATION,
+        (GearArchetype.MELEE_ONE_HAND,),
+        _ARMORED,
+        10,
+        _ARMORED_VOWS,
+        "strength",
     ),
     FightingStyle(
         "weapon and shield",
@@ -90,6 +146,7 @@ FIGHTING_STYLES = (
         (GearArchetype.MELEE_ONE_HAND, GearArchetype.SHIELD),
         _ARMORED,
         10,
+        _ARMORED_VOWS,
         "strength",
     ),
     FightingStyle(
@@ -98,10 +155,21 @@ FIGHTING_STYLES = (
         (GearArchetype.MELEE_TWO_HAND,),
         _ARMORED,
         10,
+        _ARMORED_VOWS,
         "strength",
     ),
-    FightingStyle("lance", _MITIGATION, (GearArchetype.LANCE,), _ARMORED, 10, "strength"),
-    FightingStyle(_UNARMED, _EVASION, (GearArchetype.UNARMED,), _LIGHT, 3, "agility"),
+    FightingStyle(
+        "lance", _MITIGATION, (GearArchetype.LANCE,), _ARMORED, 10, _ARMORED_VOWS, "strength"
+    ),
+    FightingStyle(
+        _UNARMED,
+        _EVASION,
+        (GearArchetype.UNARMED,),
+        _LIGHT,
+        3,
+        _all_but(FULMINATION),
+        "agility",
+    ),
     # What makes this one tough is her vow and her techniques, never the style itself
     # (owner, 2026-12-26). Without them she is weaker than a fighter in armor.
     FightingStyle(
@@ -117,17 +185,56 @@ FIGHTING_STYLES = (
         ),
         _LIGHT_OR_ROBE,
         3,
+        _all_but(FULMINATION),
         "strength",
     ),
     FightingStyle(
-        "bow or crossbow", _EVASION, (GearArchetype.RANGED,), _LIGHT_OR_ROBE, 3, "agility"
+        "bow or crossbow",
+        _EVASION,
+        (GearArchetype.RANGED,),
+        _LIGHT_OR_ROBE,
+        3,
+        _all_but(WARDEN, FRONT_LINE),
+        "agility",
     ),
-    FightingStyle(_MAGIC, _BARRIER, (), _LIGHT_OR_ROBE, 4),
-    FightingStyle(_MAGIC, _EVASION, (), _LIGHT_OR_ROBE, 3),
+    FightingStyle(
+        _MAGIC,
+        _BARRIER,
+        (),
+        _LIGHT_OR_ROBE,
+        4,
+        _all_but(FRONT_LINE, AMBUSCADE, PATHFINDER),
+    ),
+    FightingStyle(_MAGIC, _EVASION, (), _LIGHT_OR_ROBE, 3, _all_but(FRONT_LINE)),
 )
 
 
-def _style(style: FightingStyle) -> list[DefaultSpec]:
+def _works_with(style: FightingStyle, label: str, vow: Relation) -> LinkSpec:
+    return LinkSpec(
+        group=STYLE_GROUP,
+        label=f"{style.name}: works with {label}",
+        model=CombatStyle,
+        lookup=style.lookup,
+        target=vow,
+        on_link=CombatStyle.drop_cached_vows,
+    )
+
+
+def _vow_ticks(style: FightingStyle, facts: Facts) -> list[DefaultSpec]:
+    """The vows the style starts ticked with: its suggested ones, and every vow with no
+    suggestion, which would otherwise give nothing to anyone."""
+    field = "compatible_roles"
+    return [
+        *(_works_with(style, slug, by_vow(slug, field)) for slug in style.vows),
+        *(
+            _works_with(style, vow.name, Relation(field, CovenantRole, {"pk": vow.pk}))
+            for vow in facts.vows
+            if vow.slug not in SUGGESTED_VOWS
+        ),
+    ]
+
+
+def _style(style: FightingStyle, facts: Facts) -> list[DefaultSpec]:
     hits = (
         (Relation("hit_stat", Trait, {"name": style.hit_stat, "trait_type": TraitType.STAT}),)
         if style.hit_stat
@@ -145,7 +252,7 @@ def _style(style: FightingStyle) -> list[DefaultSpec]:
                 "defense_style": style.defense,
                 "armor_share_tenths": style.armor_share_tenths,
                 "taught_by_all": True,
-                "works_with_all_vows": True,
+                "works_with_all_vows": False,
             },
             relations=(Relation("skill", Skill, {"name": style.name}), *hits),
         ),
@@ -160,6 +267,7 @@ def _style(style: FightingStyle) -> list[DefaultSpec]:
             )
             for kind in style.gear
         ),
+        *_vow_ticks(style, facts),
     ]
 
 
@@ -187,9 +295,10 @@ def _small_weapon_accents() -> list[DefaultSpec]:
     ]
 
 
-def fighting_style_rows() -> list[DefaultSpec]:
-    """The styles with their skills and gear, and what small weapons can be crafted with."""
+def fighting_style_rows(facts: Facts) -> list[DefaultSpec]:
+    """The styles with their skills, gear and vows, and what small weapons can be crafted
+    with."""
     return [
-        *(spec for style in FIGHTING_STYLES for spec in _style(style)),
+        *(spec for style in FIGHTING_STYLES for spec in _style(style, facts)),
         *_small_weapon_accents(),
     ]

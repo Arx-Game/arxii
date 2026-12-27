@@ -39,6 +39,17 @@ class Migration(migrations.Migration):
                 verbose_name="Works with every vow",
             ),
         ),
+        migrations.AlterField(
+            model_name="combatstyle",
+            name="compatible_roles",
+            field=models.ManyToManyField(
+                blank=True,
+                help_text="The vows this style can be used with. A vow not listed gives a character with this style nothing at all, and the style's skill stops counting while that vow is active. Not read while 'Works with every vow' is ticked.",
+                related_name="combat_styles",
+                to="arxii.covenantrole",
+                verbose_name="Works with vows",
+            ),
+        ),
         migrations.AddConstraint(
             model_name="itemtemplate",
             constraint=models.CheckConstraint(

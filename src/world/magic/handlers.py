@@ -403,15 +403,10 @@ class CharacterThreadHandler:
                 .select_related("capability_grant")
             )
 
-        from world.covenants.models import CharacterCovenantRole  # noqa: PLC0415
-
-        engaged_role_ids = set(
-            CharacterCovenantRole.objects.filter(
-                character_sheet=self.character.sheet_data,
-                engaged=True,
-                left_at__isnull=True,
-            ).values_list("covenant_role_id", flat=True)
-        )
+        engaged_role_ids = {
+            membership.covenant_role_id
+            for membership in self.character.covenant_roles.working_memberships
+        }
 
         config = get_capability_power_config()  # fetched once for the whole build
         power = self.context_free_power

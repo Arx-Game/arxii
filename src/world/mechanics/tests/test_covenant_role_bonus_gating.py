@@ -245,17 +245,17 @@ class CovenantRoleBonusStyleReachTests(TestCase):
         compatible = self.ROLE_BONUS
         surplus = self.ROLE_BONUS - self.GEAR_STAT
         # The listed vow: its listed kind is whole, the unlisted kind is surplus. The unlisted
-        # vow: both pieces are surplus.
-        self.assertEqual(self._bonus(sheet), compatible + surplus + surplus + surplus)
+        # vow gives nothing (#5967).
+        self.assertEqual(self._bonus(sheet), compatible + surplus)
 
-    def test_a_styled_character_whose_style_omits_the_vow_gets_only_the_surplus(self) -> None:
+    def test_a_styled_character_whose_style_omits_the_vow_gets_nothing(self) -> None:
         sheet = CharacterSheetFactory()
         make_engaged_member(character_sheet=sheet)
         sheet.character.covenant_roles.invalidate()
         give_combat_style(sheet, roles=[CovenantRoleFactory()], kinds=[GearArchetype.HEAVY_ARMOR])
         self._wear(sheet.character, GearArchetype.HEAVY_ARMOR, BodyRegion.TORSO)
 
-        self.assertEqual(self._bonus(sheet), self.ROLE_BONUS - self.GEAR_STAT)
+        self.assertEqual(self._bonus(sheet), 0)
 
     def test_a_styled_character_wearing_nothing_reads_no_style_rows(self) -> None:
         sheet = CharacterSheetFactory()

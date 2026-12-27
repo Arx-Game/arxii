@@ -1,8 +1,9 @@
-"""Journeys for the page that replaces the old techniques (#5965).
+"""Journeys for the placeholder techniques and the page that removes the old ones (#5965).
 
-A superuser opens the page. It lists the old techniques of the Gifts a Path grants. She
-presses once: every Gift gets an offense, a defense and a utility on each Path, and the ticked
-old ones go, unless a character still has them. Then a character casts the new ones in a fight.
+A superuser ticks Starter techniques on the default rows page, and every Gift gets an offense,
+a defense and a utility on each Path. Then she opens the other page. It lists the old
+techniques of the Gifts a Path grants, and one press clears the ticked ones, unless a character
+still has them. Then a character casts the new ones in a fight.
 
 Expected values come from the owner's rulings on the issue: 16 Gifts, 5 Paths and 3 jobs make
 240 techniques, every name starts with PLACEHOLDER and says what the row is, a Path's three do
@@ -45,6 +46,7 @@ from world.magic.services.cg_catalog import cg_takeable_techniques
 from world.magic.services.technique_effects import technique_is_underspecified
 from world.npc_services.allegiance_outcomes import attempt_allegiance_break
 from world.scenes.factories import SceneFactory
+from world.seeds.default_rows import create_missing_default_rows
 from world.seeds.default_rows.condition_rows import STACKING_RAGE
 from world.seeds.default_rows.starter_technique_rows import (
     CHARM,
@@ -62,6 +64,8 @@ from world.vitals.constants import WoundKind
 from world.vitals.models import Wound
 
 PAGE = "admin_starter_techniques"
+ROWS_PAGE = "admin_default_rows"
+GROUPS = ("Gifts with -mancy names", "Starter techniques")
 PATHS = ("Path of Steel", "Path of Whispers", "Path of the Voice", "Path of Tomes")
 CHOSEN = "Path of the Chosen"
 SHADOW_GIFT = "Shadowcraft"
@@ -119,6 +123,11 @@ class AGameWithOldTechniques(TestCase):
     def setUp(self) -> None:
         self.client.force_login(AccountFactory._meta.model.objects.get(pk=self.warden_pk))
 
+    def make(self, *groups: str) -> list[str]:
+        """Make the new techniques from the default rows page."""
+        page = self.client.post(reverse(ROWS_PAGE), {"group": list(groups or GROUPS)}, follow=True)
+        return [str(message) for message in page.context["messages"]]
+
     def press(self, *ticked: int) -> list[str]:
         page = self.client.post(reverse(PAGE), {"remove": [str(pk) for pk in ticked]}, follow=True)
         return [str(message) for message in page.context["messages"]]
@@ -133,10 +142,10 @@ class ReplacingTheOldTechniques(AGameWithOldTechniques):
         self.assertEqual(self.listed(), {"Known": ("character technique",), "Slop": ()})
         self.assertEqual(Technique.objects.count(), 3)
 
-    def test_one_press_gives_every_gift_three_techniques_on_each_path(self) -> None:
-        said = self.press()
+    def test_the_default_rows_give_every_gift_three_techniques_on_each_path(self) -> None:
+        said = self.make()
 
-        self.assertEqual(said, [f"Created {MADE} techniques and deleted 0 old ones."])
+        self.assertEqual(len(said), 1, said)
         made = Technique.objects.filter(name__startswith="PLACEHOLDER ")
         self.assertEqual(made.count(), MADE)
         self.assertEqual(Gift.objects.exclude(substance=None).count(), 16)
@@ -152,9 +161,11 @@ class ReplacingTheOldTechniques(AGameWithOldTechniques):
             self.assertEqual(grant.starter_techniques.count(), 3, grant)
 
     def test_a_ticked_one_goes_and_one_a_character_has_is_only_no_longer_offered(self) -> None:
+        self.make()
+
         said = self.press(self.unused_pk, self.held_pk, self.elsewhere_pk)
 
-        self.assertIn("deleted 1 old one.", said[0])
+        self.assertEqual(said[0], "Deleted 1 old technique.")
         self.assertIn("Kept 1 old technique that something still uses.", said[1])
         self.assertFalse(Technique.objects.filter(pk=self.unused_pk).exists())
         self.assertTrue(CharacterTechnique.objects.filter(technique=self.held_pk).exists())
@@ -166,25 +177,36 @@ class ReplacingTheOldTechniques(AGameWithOldTechniques):
 
     def test_no_old_one_goes_while_a_new_one_cannot_be_made(self) -> None:
         PathFactory(name=CHOSEN).delete()
+        self.assertIn(f"needs the Path {CHOSEN} row first", " ".join(self.make()))
 
         said = self.press(self.unused_pk)
 
-        self.assertIn(
-            "No old technique was touched, because some new rows could not be made.", said
+        self.assertEqual(
+            said, ["No old technique was touched, because some of the new ones are not made yet."]
         )
-        self.assertIn(f"Not done: a new row needs the Path {CHOSEN} row first.", said)
+        page = self.client.get(reverse(PAGE))
+        self.assertContains(page, "Make the new techniques first")
+        self.assertNotContains(page, "Remove the ticked techniques")
         self.assertTrue(Technique.objects.filter(pk=self.unused_pk).exists())
 
+    def test_techniques_ticked_without_their_gifts_say_which_group_they_wait_for(self) -> None:
+        page = self.client.get(reverse(ROWS_PAGE))
+        [techniques] = [g for g in page.context["groups"] if g.name == GROUPS[1]]
+        self.assertEqual(techniques.needs, [GROUPS[0]])
+
+        said = " ".join(self.make(GROUPS[1]))
+
+        self.assertIn(f"from the group {GROUPS[0]}", said)
+
     def test_a_renamed_or_deleted_new_one_is_not_made_again(self) -> None:
-        self.press()
+        self.make()
         renamed, deleted = Technique.objects.filter(name__startswith="PLACEHOLDER ")[:2]
         renamed.name = "Written by staff"
         renamed.save()
         deleted.delete()
 
-        said = self.press()
+        self.make()
 
-        self.assertEqual(said, ["Created 0 techniques and deleted 0 old ones."])
         self.assertNotIn("Written by staff", self.listed())
         self.assertEqual(
             Technique.objects.filter(name__startswith="PLACEHOLDER ").count(), MADE - 2
@@ -205,11 +227,9 @@ class CastingTheNewTechniques(AGameWithOldTechniques):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        from world.seeds.starter_techniques import replace_techniques
-
-        done = replace_techniques(())
-        reasons = {row.blocked_by for row in done.created.blocked}
-        reasons |= {f"{row.label}: {row.reason}" for row in done.created.refused}
+        done = create_missing_default_rows(GROUPS)
+        reasons = {row.blocked_by for row in done.blocked}
+        reasons |= {f"{row.label}: {row.reason}" for row in done.refused}
         assert not reasons, reasons
         flush_cache()
 

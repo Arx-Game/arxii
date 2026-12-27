@@ -587,6 +587,11 @@ class CombatStyleAdmin(admin.ModelAdmin):
         ),
     )
 
+    def save_related(self, request, form, formsets, change):
+        """Save the lists; the vows are read from a kept list, so it is dropped (#5967)."""
+        super().save_related(request, form, formsets, change)
+        form.instance.drop_cached_vows()
+
     def save_model(self, request, obj, form, change):
         """Save the style; a renamed one renames its skill and the skill's bonus row (#5669)."""
         super().save_model(request, obj, form, change)

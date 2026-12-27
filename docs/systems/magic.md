@@ -226,11 +226,12 @@ drift apart.
   at *technique* granularity, never from `gift.techniques`, so a child gift whose pool is
   authored inherited techniques is already included.
 
-**Every Gift starts with the same three techniques on a Path** (#5965). The superuser page
-`_starter_techniques/` makes an offense, a defense and a utility for each of the five starting Paths
+**Every Gift starts with the same three techniques on a Path** (#5965). The group "Starter
+techniques" on the default rows page makes an offense, a defense and a utility for each of the five starting Paths
 on each of the sixteen Gifts, 240 in all, each named PLACEHOLDER and what it is. The fifteen effects
 are the rows of `STARTER_EFFECTS` in `world.seeds.default_rows.starter_technique_rows`; only the
-damage type changes with the Gift. The same press clears the old techniques staff tick
+damage type changes with the Gift. The superuser page `_starter_techniques/` then clears the old
+techniques staff tick
 (`world.seeds.starter_techniques`; see `src/web/admin/REFERENCE.md`).
 
 **A technique is offered only on its Paths; a Tradition's list restricts** (#4555,
@@ -1410,8 +1411,11 @@ character has no engaged role. `level_width` is one CHECK level's width at the r
 (`thread_rung`) of **that role's own vow thread** (#5093, ADR-0149 amendment):
 `vow_thread_level(sheet, role)` reads the character's live COVENANT_ROLE thread on the role's
 anchor from the cached `character.threads` handler (0 when she has none), and
-`vow_thread_width(thread_level, table=None)` (both in `world.magic.services.threads`) turns its
-stored level into the width (0 below rung 1, and 0 on a database with no CHECK baseline rows).
+`sworn_vow_width(thread_level, table=None)` (both in `world.magic.services.threads`) turns its
+stored level into the width, never below rung 1: a vow's strengths count from the day it is sworn
+(#5967). It is 0 on a database with no CHECK baseline rows. Perks read `vow_thread_width`, which
+is 0 below rung 1. A vow the character's fighting style does not list gives nothing here or in any
+other term (ADR-5967).
 Her other threads (TECHNIQUE, GIFT, SANCTUM, ...) add nothing to vow power; they still feed
 thread survivability through its own flattening sum, which is unchanged. `CovenantRoleBlendConfig` (pk=1 singleton,
 `get_covenant_role_blend_config()`, lazy-created) holds the tunable

@@ -112,6 +112,7 @@ from world.covenants.models import (
     CombatStyleGear,
     CovenantLevelThreshold,
     CovenantRole,
+    CovenantRoleBonus,
     CovenantRoleTechniqueSpecialty,
     VowAddedEffectAppliedCondition,
     VowFocusPick,
@@ -206,6 +207,7 @@ from world.mechanics.factories import (
     PropertyCategoryFactory,
     PropertyFactory,
 )
+from world.mechanics.level_terms import COVENANT_LEVEL_TARGETS
 from world.mechanics.models import (
     ChallengeApproach,
     ChallengeTemplate,
@@ -280,9 +282,9 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 628
+ROWS_MADE = 667
 COLUMNS_FILLED = 11
-LINKS_ADDED = 10
+LINKS_ADDED = 14
 VALUES_CHANGED = 9
 #: Some of the groups the scenario leaves waiting, each for a row staff have not written:
 #: conditions, three Gifts, a resonance, four Paths, the Dismay condition, the Magic check
@@ -1449,6 +1451,36 @@ class TheSettingsStaffStillTypedIn(BeforeTheSettingsStaffTypedIn):
             PerkBeneficiary.WHOLE_GROUP,
         )
 
+    def test_each_vow_takes_its_listed_strengths(self) -> None:
+        """#5967: a vow's defense is one size, on every combat row that is a defense."""
+        held: dict[str, dict[str, int]] = {}
+        for slug, target, size, per_level in CovenantRoleBonus.objects.values_list(
+            "covenant_role__slug", "modifier_target__name", "size", "bonus_per_level"
+        ):
+            held.setdefault(slug, {})[target] = size
+            self.assertEqual(per_level, 0)
+            self.assertIn(target, COVENANT_LEVEL_TARGETS)
+        large, full, great = 50, 100, 150
+        listed = {
+            "warden-vow": (great, large),
+            "front-line-vow": (full, full),
+            "ambuscade-vow": (large, full),
+            "fulmination-vow": (large, full),
+            "lifeward-vow": (full, large),
+            "cynosure-vow": (large, large),
+            "sage-vow": (large, large),
+            "pathfinder-vow": (large, large),
+        }
+        expected = {
+            slug: {
+                **dict.fromkeys(("defense", "toughness", "barrier"), defense),
+                **dict.fromkeys(("attack", "damage"), offense),
+            }
+            for slug, (defense, offense) in listed.items()
+        }
+        expected["lifeward-vow"]["healing"] = great
+        self.assertEqual(held, expected)
+
     def test_the_front_line_vow_can_be_sworn_and_hits_harder_in_melee(self) -> None:
         vow = CovenantRole.objects.get(slug="front-line-vow")
         self.assertEqual(
@@ -1829,7 +1861,8 @@ class AfterThePress(AfterOnePress):
         )
         mortal = CapabilityType.objects.filter(innate_level_tenths=10)
         self.assertEqual(mortal.count(), 6)
-        self.assertEqual(CapabilityType.objects.filter(innate_level_tenths=0).count(), 5)
+        # The issue's five, and the one the Path of Tomes utility grants (#5965).
+        self.assertEqual(CapabilityType.objects.filter(innate_level_tenths=0).count(), 6)
         self.assertEqual(CorruptionConfig.objects.get().full_corruption_from_share, 60)
         self.assertEqual(CorruptionConfig.objects.get().pk, 1)
         self.assertEqual(AuraPowerConfig.objects.get(pk=1).affinity_edge_percent, 25)

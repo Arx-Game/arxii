@@ -2289,41 +2289,41 @@ the values a new row was left with by the code that made it. The list is the pac
 
 ## Fighting styles page (#5961)
 
-**Purpose:** replace the placeholder fighting styles with the starting ones in one press.
+**Purpose:** remove the old fighting styles once the default rows page has made the starting ones.
 
-- **Page** - **"Replace the placeholder fighting styles"**, superuser-only, at `_fighting_styles/`
+- **Page** - **"Remove the old fighting styles"**, superuser-only, at `_fighting_styles/`
   (`admin_fighting_styles`, `web/admin/fighting_style_views.py`, template
   `admin/fighting_styles.html`, which links `forms.css` itself), linked from the default rows page.
 - **A GET writes nothing.** It lists every `CombatStyle` that is not a listed one, with its defense,
   gear, characters and drafts, a tick box, and the new style its characters move to (the closest one
   is chosen first). A style whose name starts with "placeholder" starts ticked. Any other starts
-  unticked, since somebody named it.
-- **A POST** makes the missing listed rows through `create_missing_default_rows`, then runs
+  unticked, since somebody named it. The new styles are listed under the names they have now. While
+  there is none, the page has no button and links to the default rows page.
+- **A POST** makes nothing. It runs
   `world.seeds.fighting_styles.replace_fighting_styles` for each ticked style: sheets, drafts, skill
   ratings (the higher of the two) and training plans move, and the old style goes with its skill
   and bonus row. A skill something else still points at is switched off instead, and the page says
-  so. An old style stays, and the page says why, when staff deleted the new one picked for it or
-  cleared its skill. The page names each waiting application with a Tradition and no style, before
+  so. An old style stays, and the page says why, when the new one picked for it is gone or has no
+  skill. The page names each waiting application with a Tradition and no style, before
   and after the press, since it cannot be approved until its player chooses one.
-  It is one transaction. Each created row is a `LogEntry` addition and each removed style a
-  deletion.
+  It is one transaction. Each removed style is a `LogEntry` deletion.
 - **Tests** - `tests/test_fighting_styles_page.py`.
 
 ## Starter techniques page (#5965)
 
-**Purpose:** make the placeholder techniques every Gift starts with and clear the old ones.
+**Purpose:** clear the old techniques once the default rows page has made the placeholder ones.
 
-- **Page** - **"Replace the old techniques"**, superuser-only, at `_starter_techniques/`
+- **Page** - **"Remove the old techniques"**, superuser-only, at `_starter_techniques/`
   (`admin_starter_techniques`, `web/admin/starter_technique_views.py`, template
   `admin/starter_techniques.html`, which links `forms.css` itself), linked from the default rows page.
 - **A GET writes nothing.** It lists the techniques of every major Gift some Path grants, apart from
   the listed ones and ultimates, with what still uses each. A reviewed technique starts unticked
   and every other starts ticked.
-- **A POST** makes the rows of `world.seeds.default_rows.starter_technique_rows` through the
-  default-rows press, then runs `world.seeds.starter_techniques` for each ticked technique. One that
+- **A POST** makes nothing. It runs `world.seeds.starter_techniques.clear_old_techniques`. A ticked
+  technique that
   nothing uses is deleted. One that something uses is kept and leaves the Path and Tradition lists,
-  so new characters are not offered it. While any listed row is missing, no old one is touched.
-- The rows are not on the default rows page, which 1,200 lines would bury.
+  so new characters are not offered it. While any row of the group "Starter techniques" is missing,
+  the page has no button, links to the default rows page and touches no old one.
 - **Tests** - `tests/test_starter_techniques_page.py`.
 
 ## Game Tuning & Game Ops Dashboards (#1221)

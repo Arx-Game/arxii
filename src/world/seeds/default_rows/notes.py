@@ -145,8 +145,16 @@ GROUP_NOTES: dict[str, str] = {
     ),
     "Fighting styles": (
         "Eleven fighting styles that every Tradition teaches. New characters can pick them in "
-        "creation at once. To remove the old placeholder styles too, use the page Replace the "
-        "placeholder fighting styles instead."
+        "creation at once. A vow gives nothing at all to a character whose style does not list "
+        "it. Which vows each style starts with is a suggestion, so check the ticks."
+    ),
+    "Vow bonuses": (
+        "Eight vows get their strength in defense and offense, and the Lifeward in healing. It "
+        "counts from the day a vow is sworn. The sizes are suggestions."
+    ),
+    "Starter techniques": (
+        "Every Gift gets an offense, a defense and a utility on each Path, which new characters "
+        "can take at once. Each is named PLACEHOLDER and what it is until it is written."
     ),
     "Tradition fit": (
         "A character who had training gets extra points for magic skills when their Tradition "

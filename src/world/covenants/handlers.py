@@ -79,8 +79,25 @@ class CharacterCovenantRoleHandler:
                 return r.covenant_role
         return None
 
+    @property
+    def working_memberships(self) -> list[CharacterCovenantRole]:
+        """The active, engaged memberships whose vow allows her fighting style (#5967).
+
+        A vow that does not list her style gives her nothing at all (owner ruling,
+        2026-12-27), so everything a vow gives is read from here or from one of the
+        ``currently_engaged_*`` views below. Who holds which seat, and who may engage, reads
+        ``active_memberships`` and each row's ``engaged`` flag instead.
+        """
+        from world.covenants.style_fit import vow_allows_style  # noqa: PLC0415
+
+        engaged = [r for r in self._rows if r.engaged and r.left_at is None]
+        if not engaged:
+            return []
+        style = self._character.sheet_data.combat_style
+        return [r for r in engaged if vow_allows_style(style, r.covenant_role)]
+
     def currently_engaged_roles(self) -> list[CovenantRole]:
-        """Return resolved (effective) roles for every active+engaged membership row.
+        """Return resolved (effective) roles for every membership in ``working_memberships``.
 
         Derives sub-role specialization on read: if the character's COVENANT_ROLE
         thread on a role qualifies for a resonance sub-role, the sub-role is returned
@@ -99,9 +116,7 @@ class CharacterCovenantRoleHandler:
 
         char = self._character
         roles: list[CovenantRole] = []
-        for r in self._rows:
-            if not (r.engaged and r.left_at is None):
-                continue
+        for r in self.working_memberships:
             if r.is_secondary:
                 roles.append(r.covenant_role)
             else:
@@ -109,8 +124,8 @@ class CharacterCovenantRoleHandler:
         return roles
 
     def currently_engaged_primary_roles(self) -> list[CovenantRole]:
-        """Resolved roles for engaged PRIMARY (``is_secondary=False``) memberships
-        only (#2641).
+        """Resolved roles for the PRIMARY (``is_secondary=False``) memberships among
+        ``working_memberships`` only (#2641, #5967).
 
         Chassis layers (Layer 1 combat-identity blend, Layer 3 defense/gear/
         stat scaling) key off primary vows exclusively — sub-role graduation
@@ -123,12 +138,23 @@ class CharacterCovenantRoleHandler:
         char = self._character
         return [
             resolve_effective_role(character=char, role=r.covenant_role)
+            for r in self.working_memberships
+            if not r.is_secondary
+        ]
+
+    def engaged_primary_roles_any_style(self) -> list[CovenantRole]:
+        """Resolved roles for every engaged PRIMARY membership, one her style shuts off
+        included: what the style's own fit is tested against."""
+        from world.covenants.services import resolve_effective_role  # noqa: PLC0415
+
+        return [
+            resolve_effective_role(character=self._character, role=r.covenant_role)
             for r in self._rows
             if r.engaged and r.left_at is None and not r.is_secondary
         ]
 
     def currently_engaged_roles_with_flags(self) -> list[tuple[CovenantRole, bool]]:
-        """``(role, is_secondary)`` pairs for every active+engaged membership row (#2641).
+        """``(role, is_secondary)`` pairs for every row of ``working_memberships`` (#2641).
 
         PRIMARY rows resolve the same way ``currently_engaged_primary_roles``
         does (sub-role graduation applies). SECONDARY rows resolve at their
@@ -142,9 +168,7 @@ class CharacterCovenantRoleHandler:
 
         char = self._character
         pairs: list[tuple[CovenantRole, bool]] = []
-        for r in self._rows:
-            if not (r.engaged and r.left_at is None):
-                continue
+        for r in self.working_memberships:
             if r.is_secondary:
                 pairs.append((r.covenant_role, True))
             else:

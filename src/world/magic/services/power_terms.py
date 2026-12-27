@@ -394,7 +394,7 @@ def blend_power_contribution(
 ) -> Decimal:
     """Per-role blend arithmetic (#2529, extracted #3279): level_width x
     blend_weight x multiplier_tenths / 10, ``level_width`` being one CHECK level's width at
-    the rung of the vow thread (``vow_thread_width``, #5093).
+    the rung of the vow thread (``sworn_vow_width``, #5093).
 
     Pure helper shared by the live ``covenant_role_blend_power_term`` provider
     (summed over every engaged role, then int-truncated) and the technique
@@ -412,7 +412,9 @@ def covenant_role_blend_power_term(ctx: PowerTermContext) -> int:
     Always-on floor: Σ over engaged roles of
     ``vow-thread level width × blend_weight[technique.archetype_alignment]
     × multiplier``, the width being one level's width at the rung of that role's own vow
-    thread (#5093; a character's other threads add nothing). Situational perks
+    thread (#5093; a character's other threads add nothing). A thread below its first rung,
+    or none at all, reads as the first, so the vow counts from the day it is sworn (#5967).
+    Situational perks
     (Layer 4, #2536) layer on top; this
     term is the floor that keeps every engaged vow relevant, not the fantasy.
     Kept as its own provider so the contribution stays attributable
@@ -421,8 +423,8 @@ def covenant_role_blend_power_term(ctx: PowerTermContext) -> int:
     """
     from world.checks.modifier_values import load_baselines  # noqa: PLC0415
     from world.magic.services.threads import (  # noqa: PLC0415
+        sworn_vow_width,
         vow_thread_level,
-        vow_thread_width,
     )
 
     if ctx.technique is None:
@@ -439,12 +441,11 @@ def covenant_role_blend_power_term(ctx: PowerTermContext) -> int:
     total = Decimal(0)
     for role in engaged_roles:
         weight = role.blend_weight_for(alignment)
-        thread_level = vow_thread_level(ctx.sheet, role) if weight else 0
-        if thread_level <= 0:
+        if not weight:
             continue
         if baselines is None:
             baselines = load_baselines()
-        width = vow_thread_width(thread_level, baselines)
+        width = sworn_vow_width(vow_thread_level(ctx.sheet, role), baselines)
         total += blend_power_contribution(width, weight, config.multiplier_tenths)
     return int(total)
 
@@ -482,7 +483,7 @@ def _scale_secondary_contribution(secondary_total: Decimal) -> Decimal:
 def specialty_power_contribution(level_width: int, multiplier_tenths: int) -> Decimal:
     """Per-row specialty arithmetic (#2443, extracted #3279): level_width x
     multiplier_tenths / 10, ``level_width`` being one CHECK level's width at the rung of
-    the vow thread (``vow_thread_width``, #5093).
+    the vow thread (``sworn_vow_width``, #5093).
 
     Pure helper shared by the live ``covenant_role_specialty_power_term``
     provider (summed over every matching specialty row, secondary-scaled,
@@ -501,7 +502,8 @@ def covenant_role_specialty_power_term(ctx: PowerTermContext) -> int:
     Always-on flat bonus when the cast technique carries a TechniqueFunction
     the engaged vow specializes in: Σ over engaged roles, over matching
     specialty rows, of one level's width at the rung of the row's own vow thread ×
-    row.multiplier_tenths / 10 (#5093; a character's other threads add nothing).
+    row.multiplier_tenths / 10 (#5093; a character's other threads add nothing). A thread
+    below its first rung, or none at all, reads as the first (#5967).
 
     Row collection per engaged (resolved) role: the ANCHOR role's rows PLUS
     the resolved sub-role's own rows when it differs — sub-roles build upward
@@ -520,8 +522,8 @@ def covenant_role_specialty_power_term(ctx: PowerTermContext) -> int:
     from world.checks.modifier_values import load_baselines  # noqa: PLC0415
     from world.covenants.models import CovenantRoleTechniqueSpecialty  # noqa: PLC0415
     from world.magic.services.threads import (  # noqa: PLC0415
+        sworn_vow_width,
         vow_thread_level,
-        vow_thread_width,
     )
 
     if ctx.technique is None:
@@ -545,12 +547,9 @@ def covenant_role_specialty_power_term(ctx: PowerTermContext) -> int:
     primary_total = Decimal(0)
     secondary_total = Decimal(0)
     for row in rows:
-        thread_level = vow_thread_level(ctx.sheet, row.covenant_role)
-        if thread_level <= 0:
-            continue
         if baselines is None:
             baselines = load_baselines()
-        width = vow_thread_width(thread_level, baselines)
+        width = sworn_vow_width(vow_thread_level(ctx.sheet, row.covenant_role), baselines)
         contribution = specialty_power_contribution(width, row.multiplier_tenths)
         if row.covenant_role_id in secondary_role_ids:
             secondary_total += contribution

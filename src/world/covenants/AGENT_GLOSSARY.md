@@ -127,7 +127,8 @@ the vow, while clothing and jewelry always do.
 Since #4884 it also has a **style skill** (its own Magic skill), a **hit stat** (the stat a
 Strike hits with), the Traditions that teach it, the vows it works with and its weapon and
 armor kinds (`CombatStyleGear`). A style can be ticked as taught by every Tradition, or as
-working with every vow, instead of listing them (#5961). Since #4921 a player chooses it in character creation from
+working with every vow, instead of listing them (#5961). A vow it does not list gives her
+nothing (#5967). Since #4921 a player chooses it in character creation from
 the styles her Tradition teaches (`CharacterDraft.selected_combat_style`; the Gift stage's step
 reads "Fighting style", the demo's label), and the Sphinx says whether it suits a vow.
 _Avoid_: technique style (`TechniqueStyle` is how a Path or Gift casts, a different thing),
