@@ -1812,7 +1812,8 @@ path changes.
   with a blank payload (a vow perk no stat scaling, situational row, added effect or condition
   names; a situational row counts whether or not it names a vow; vow page), and Style nothing uses (#4932: a `CombatStyle` no
   `Tradition` teaches, "<style> (taught by no Tradition)", or with no `compatible_roles`,
-  "<style> (works with no vow)", one row naming both when it has both; one query; the
+  "<style> (works with no vow)", one row naming both when it has both, and neither for a style ticked as taught by every
+  Tradition or working with every vow (#5961); one query; the
   style's change page). Each names its rows in `ProbeResult.flagged`
   (`FlaggedRow(text, url)`) as well as `missing`.
 - **Page** - `tuning/combat_content_views.py` `combat_content`, `_combat_content/` ->
@@ -2260,7 +2261,7 @@ the values a new row was left with by the code that made it. The list is the pac
   presses before #5640 made and staff have renamed since. A row deleted by mistake is typed again in
   admin; the page does not offer it.
 - **Never** - the press deletes nothing and removes no link. Staff delete junk rows in admin (owner
-  ruling, 2026-12-21). The one write beside a created row is `is_styleable` on the bonus row a new
+  ruling, 2026-12-21). The one page that removes rows is the fighting styles page below. The one write beside a created row is `is_styleable` on the bonus row a new
   skill makes (`ensure_skill_target`), and only on a row the press itself created.
 - **Text** - required text is `PLACEHOLDER`, text that may be blank stays blank, and no prose is
   written. A row that needs a name takes `PLACEHOLDER` and a few words saying what it does.
@@ -2285,6 +2286,25 @@ the values a new row was left with by the code that made it. The list is the pac
 - **Tests** - `tests/test_default_rows.py`: one scenario of what staff authored before the press, one
   after a press; its safety test edits every created row, deletes some and checks that a press
   changes nothing but a column that was blank.
+
+## Fighting styles page (#5961)
+
+**Purpose:** replace the placeholder fighting styles with the starting ones in one press.
+
+- **Page** - **"Replace the placeholder fighting styles"**, superuser-only, at `_fighting_styles/`
+  (`admin_fighting_styles`, `web/admin/fighting_style_views.py`, template
+  `admin/fighting_styles.html`, which links `forms.css` itself), linked from the default rows page.
+- **A GET writes nothing.** It lists every `CombatStyle` that is not a listed one, with its defense,
+  gear, characters and drafts, a tick box, and the new style its characters move to (the closest one
+  is chosen first). A style whose name starts with "placeholder" starts ticked. Any other starts
+  unticked, since somebody named it.
+- **A POST** makes the missing listed rows through `create_missing_default_rows`, then runs
+  `world.seeds.fighting_styles.replace_fighting_styles` for each ticked style: sheets, drafts, skill
+  ratings (the higher of the two) and training plans move, and the old style goes with its skill
+  and bonus row. A skill something else still points at is switched off instead, and the page says
+  so. It is one transaction. Each created row is a `LogEntry` addition and each removed style a
+  deletion.
+- **Tests** - `tests/test_fighting_styles_page.py`.
 
 ## Game Tuning & Game Ops Dashboards (#1221)
 

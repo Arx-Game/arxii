@@ -13,7 +13,6 @@ from dataclasses import dataclass
 from world.checks.models import CheckType
 from world.classes.models import Path
 from world.conditions.models import DamageType
-from world.covenants.models import CombatStyle, CombatStyleGear
 from world.magic.models import PathGiftGrant, Resonance
 from world.npc_services.constants import OfferKind
 from world.npc_services.models import NPCServiceOffer, TrainOfferDetails
@@ -26,8 +25,6 @@ from world.species.moon_provisioning import (
 from world.traits.models import Trait, TraitType
 
 SECOND_LEVEL = 2
-#: What the styles waiting to be written are called.
-PLACEHOLDER_STYLE_PREFIX = "Placeholder"
 
 
 @dataclass(frozen=True)
@@ -41,14 +38,6 @@ class NamedRow:
 @dataclass(frozen=True)
 class ResonanceFact(NamedRow):
     affinity: str
-
-
-@dataclass(frozen=True)
-class StyleFact(NamedRow):
-    """A placeholder fighting style that no skill belongs to."""
-
-    defense_style: str
-    has_gear: bool
 
 
 @dataclass(frozen=True)
@@ -67,7 +56,6 @@ class Facts:
     first_stage_paths: tuple[NamedRow, ...] = ()
     #: The Gifts some Path grants, by name and by substance, in lower case.
     granted_gifts: Collection[str] = frozenset()
-    skilless_styles: tuple[StyleFact, ...] = ()
     level_2_unlocks: tuple[Level2Unlock, ...] = ()
     academy_lessons: tuple[NamedRow, ...] = ()
     damage_types: tuple[NamedRow, ...] = ()
@@ -80,7 +68,6 @@ class Facts:
 
 def read_facts() -> Facts:
     """Read them, one query for each kind."""
-    geared = set(CombatStyleGear.objects.values_list("style_id", flat=True))
     granted = PathGiftGrant.objects.values_list("gift__name", "gift__substance__name").distinct()
     return Facts(
         resonances=tuple(
@@ -102,14 +89,6 @@ def read_facts() -> Facts:
             .values_list("pk", "name")
         ),
         granted_gifts=frozenset(name.casefold() for row in granted for name in row if name),
-        skilless_styles=tuple(
-            StyleFact(pk, name, defense, pk in geared)
-            for pk, name, defense in CombatStyle.objects.filter(
-                skill=None, name__istartswith=PLACEHOLDER_STYLE_PREFIX
-            )
-            .order_by("name")
-            .values_list("pk", "name", "defense_style")
-        ),
         level_2_unlocks=tuple(
             Level2Unlock(*row)
             for row in ClassLevelUnlock.objects.filter(target_level=SECOND_LEVEL)

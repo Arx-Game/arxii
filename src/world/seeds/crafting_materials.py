@@ -119,7 +119,15 @@ _ACCENT_EXCLUSIONS = (("dramatic", "unassuming"),)
 _GARMENTS = ("clothing", "robe", "light_armor")
 _ALL_ARMOR = ("light_armor", "medium_armor", "heavy_armor")
 _WORN = ("clothing", "robe", "jewelry", *_ALL_ARMOR)
-_WEAPONS = ("melee_one_hand", "melee_two_hand", "ranged", "thrown", "shield", "lance")
+_WEAPONS = (
+    "melee_small",
+    "melee_one_hand",
+    "melee_two_hand",
+    "ranged",
+    "thrown",
+    "shield",
+    "lance",
+)
 _ACCENT_ARCHETYPES = {
     "allure": _WORN,
     "menace": (*_WORN, *_WEAPONS),

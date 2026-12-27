@@ -2469,6 +2469,8 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
 
     def validate_selected_combat_style_id(self, value):
         """A style the draft's Tradition teaches (#4921); the PATCH's own Tradition wins."""
+        from world.magic.services.tradition_teaching import styles_taught_by  # noqa: PLC0415
+
         if value is None:
             return value
         tradition_id = None
@@ -2477,7 +2479,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             tradition_id = self.initial_data.get(tradition_key)
         elif self.instance is not None:
             tradition_id = self.instance.selected_tradition_id
-        if not tradition_id or not value.taught_by.filter(pk=tradition_id).exists():
+        if not styles_taught_by(tradition_id or None).filter(pk=value.pk).exists():
             msg = "Your tradition does not teach this style."
             raise serializers.ValidationError(msg)
         return value

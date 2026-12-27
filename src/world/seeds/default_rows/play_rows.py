@@ -19,10 +19,7 @@ from world.conditions.berserk_content import BERSERK_SEED_TEMPLATE_NAME
 from world.conditions.constants import BreakFreeMode
 from world.consent.constants import ConsentMode
 from world.consent.models import SocialConsentCategory
-from world.covenants.constants import DefenseStyle
-from world.covenants.models import CombatStyle, CombatStyleGear
 from world.forms.models import LookOutcomeAward
-from world.items.constants import GearArchetype
 from world.npc_services.constants import OfferKind
 from world.npc_services.models import AnimaRitualOfferDetails, NPCRole, NPCServiceOffer
 from world.progression.models import ClassLevelUnlock, ClassXPCost, XPCostChart, XPCostEntry
@@ -36,7 +33,6 @@ from world.seeds.default_rows.building import (
     outcome,
     pool_entry,
     settings_row,
-    skill_row,
     tier_awards,
 )
 from world.seeds.default_rows.condition_building import (
@@ -49,14 +45,12 @@ from world.seeds.default_rows.named_rows import STRUGGLE, modifier_category, mod
 from world.seeds.default_rows.specs import (
     PLACEHOLDER,
     DefaultSpec,
-    FillSpec,
     Relation,
     RowSpec,
 )
 from world.seeds.social_actions import POOL_CONSEQUENCES, POOL_PREFIX
 from world.seeds.worship_content import CEREMONY_CHECK_TYPE, FAVOR_AWARD_DEFAULTS
-from world.skills.models import Skill
-from world.traits.models import Trait, TraitCategory, TraitType
+from world.traits.models import Trait
 from world.worship.models import DevotionConfig, FavorOutcomeAward
 
 SOCIAL = "Social"
@@ -330,70 +324,6 @@ def _level_2(facts: Facts) -> list[DefaultSpec]:
     return specs
 
 
-#: By kind of defense: the stat a style hits with, and the gear that suits it.
-_STYLES = {
-    DefenseStyle.EVASION: (
-        "agility",
-        (GearArchetype.LIGHT_ARMOR, GearArchetype.MELEE_ONE_HAND, GearArchetype.THROWN),
-    ),
-    DefenseStyle.GEAR_SOAK: (
-        "strength",
-        (
-            GearArchetype.MEDIUM_ARMOR,
-            GearArchetype.HEAVY_ARMOR,
-            GearArchetype.SHIELD,
-            GearArchetype.MELEE_ONE_HAND,
-        ),
-    ),
-    DefenseStyle.BARRIER: (
-        "presence",
-        (GearArchetype.ROBE, GearArchetype.LIGHT_ARMOR, GearArchetype.MELEE_ONE_HAND),
-    ),
-}
-
-
-def _styles(facts: Facts) -> list[DefaultSpec]:
-    """A skill, a hit stat and gear for each style still waiting to be written. The skill
-    takes the style's own placeholder name; staff rename the two together."""
-    group = "Placeholder fighting styles"
-    specs: list[DefaultSpec] = []
-    for style in facts.skilless_styles:
-        stat, gear = _STYLES[DefenseStyle(style.defense_style)]
-        lookup = {"pk": style.pk}
-        specs += [
-            skill_row(group, style.name, TraitCategory.MAGIC, styleable=True),
-            FillSpec(
-                group=group,
-                label=f"{style.name}: its skill",
-                model=CombatStyle,
-                lookup=lookup,
-                column="skill",
-                target=Relation("skill", Skill, {"name": style.name}),
-            ),
-            FillSpec(
-                group=group,
-                label=f"{style.name}: hits with {stat}",
-                model=CombatStyle,
-                lookup=lookup,
-                column="hit_stat",
-                target=Relation("hit_stat", Trait, {"name": stat, "trait_type": TraitType.STAT}),
-            ),
-        ]
-        if not style.has_gear:
-            specs += [
-                RowSpec(
-                    group=group,
-                    label=f"{style.name}: {kind.label}",
-                    model=CombatStyleGear,
-                    lookup={"style__pk": style.pk, "gear_archetype": kind},
-                    fields={"gear_archetype": kind},
-                    relations=(Relation("style", CombatStyle, lookup),),
-                )
-                for kind in gear
-            ]
-    return specs
-
-
 def _anima_ritual_teacher(facts: Facts) -> list[DefaultSpec]:
     """The NPC role that teaches the first anima ritual, with its offer, pool and outcomes.
 
@@ -502,6 +432,5 @@ def play_rows(facts: Facts) -> list[DefaultSpec]:
         *_worship(),
         *_languages(facts),
         *_level_2(facts),
-        *_styles(facts),
         *_anima_ritual_teacher(facts),
     ]

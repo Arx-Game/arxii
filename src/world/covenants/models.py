@@ -1325,7 +1325,18 @@ class CombatStyle(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         "arxii.Tradition",
         blank=True,
         related_name="combat_styles",
-        help_text="The Traditions that teach this style.",
+        help_text=(
+            "The Traditions that teach this style. Not read while 'Taught by every Tradition' "
+            "is ticked."
+        ),
+    )
+    taught_by_all = models.BooleanField(
+        default=False,
+        verbose_name="Taught by every Tradition",
+        help_text=(
+            "Every Tradition teaches this style, one added later included (#5961). Untick it to "
+            "choose the Traditions below."
+        ),
     )
     hit_stat = models.ForeignKey(
         "arxii.Trait",
@@ -1354,7 +1365,15 @@ class CombatStyle(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         verbose_name="Works with vows",
         help_text=(
             "The vows this style can be used with. A vow not listed turns the style's "
-            "benefits off while it is active."
+            "benefits off while it is active. Not read while 'Works with every vow' is ticked."
+        ),
+    )
+    works_with_all_vows = models.BooleanField(
+        default=False,
+        verbose_name="Works with every vow",
+        help_text=(
+            "Every vow suits this style, one added later included (#5961). Untick it to choose "
+            "the vows below."
         ),
     )
 

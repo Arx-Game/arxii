@@ -18,7 +18,9 @@ ones of earlier presses in the admin log.
 
 **The press never deletes and never removes a link.** Staff delete junk rows in admin
 (owner ruling, 2026-12-21). It writes to a row that exists in two cases only: the column is
-blank, or it still holds the listed old value.
+blank, or it still holds the listed old value. The page that replaces the placeholder
+fighting styles (``world.seeds.fighting_styles``, #5961) presses this list and does its own
+deleting.
 
 Required text is the word ``PLACEHOLDER``, text that may be blank stays blank, and no prose
 is written. A row that needs a name takes ``PLACEHOLDER`` and a few words saying what it does.
@@ -35,6 +37,7 @@ from typing import TYPE_CHECKING
 from world.seeds.default_rows.condition_rows import condition_rows
 from world.seeds.default_rows.corrections import corrections
 from world.seeds.default_rows.facts import Facts, read_facts
+from world.seeds.default_rows.fighting_style_rows import fighting_style_rows
 from world.seeds.default_rows.first_rows import feeling_links, first_rows
 from world.seeds.default_rows.magic_rows import magic_rows
 from world.seeds.default_rows.named_rows import modifier_categories, named_rows
@@ -84,6 +87,7 @@ def _specs(facts: Facts) -> tuple[DefaultSpec, ...]:
         *system_rows(),
         *vow_rows(),
         *style_rows(),
+        *fighting_style_rows(),
         *setting_rows(),
         *feeling_links(),
         *corrections(facts),

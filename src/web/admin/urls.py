@@ -56,6 +56,7 @@ from web.admin.distinction_builder.views import (
     distinction_builder_review,
 )
 from web.admin.faction_rules.views import organization_faction_rules, society_faction_rules
+from web.admin.fighting_style_views import fighting_styles
 from web.admin.game_setup_views import game_setup
 from web.admin.import_hub.grid import grid_paste
 from web.admin.import_hub.place_names import place_name_paste
@@ -141,6 +142,7 @@ urlpatterns = [
     path("_seed/", seed_confirm, name="admin_seed"),
     path("_seed_run/", seed_run, name="admin_seed_run"),
     path("_default_rows/", default_rows, name="admin_default_rows"),
+    path("_fighting_styles/", fighting_styles, name="admin_fighting_styles"),
     path("_content_load/", content_load_confirm, name="admin_content_load"),
     path("_content_load_run/", content_load_run, name="admin_content_load_run"),
     path("_content_conflicts/", content_conflicts, name="admin_content_conflicts"),

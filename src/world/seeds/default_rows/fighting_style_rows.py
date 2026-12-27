@@ -1,0 +1,187 @@
+"""The fighting styles the game starts with (#5961).
+
+Each one is a way of fighting a player can picture, never a free mix of a weapon and a
+defense (owner ruling, 2026-12-26). Two of them can be learned with either of two
+defenses. A ``CombatStyle`` holds one defense and one skill, so those two take two rows.
+
+Every Tradition teaches every style. That is a ruling for the start, and staff may add
+styles only one Tradition teaches later. Every vow suits every style too, which is a
+starting value and not a ruling: staff narrow it on the style.
+
+A style that lists no weapon kind fights with magic: a technique cast with nothing in hand
+keeps its skill.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from world.covenants.constants import DefenseStyle
+from world.covenants.models import CombatStyle, CombatStyleGear
+from world.items.constants import GearArchetype
+from world.items.crafting.models import AccentArchetypeAllowance
+from world.mechanics.models import ModifierTarget
+from world.seeds.default_rows.building import skill_row
+from world.seeds.default_rows.specs import PLACEHOLDER, DefaultSpec, Relation, RowSpec
+from world.skills.models import Skill
+from world.traits.models import Trait, TraitCategory, TraitType
+
+#: The groups the page that replaces the placeholder styles makes.
+STYLE_GROUP = "Fighting styles"
+SMALL_WEAPON_GROUP = "Small weapon crafting"
+
+_EVASION, _MITIGATION, _BARRIER = (
+    DefenseStyle.EVASION,
+    DefenseStyle.GEAR_SOAK,
+    DefenseStyle.BARRIER,
+)
+_LIGHT = (GearArchetype.LIGHT_ARMOR,)
+_LIGHT_OR_ROBE = (GearArchetype.LIGHT_ARMOR, GearArchetype.ROBE)
+#: Light armor is not here: a mitigation fighter in light armor or none has her own style.
+_ARMORED = (GearArchetype.MEDIUM_ARMOR, GearArchetype.HEAVY_ARMOR)
+
+
+@dataclass(frozen=True)
+class FightingStyle:
+    """One style row. ``fights`` describes it until staff write its name."""
+
+    fights: str
+    defense: DefenseStyle
+    weapons: tuple[GearArchetype, ...]
+    armor: tuple[GearArchetype, ...]
+    armor_share_tenths: int
+    #: The stat a Strike hits with. Blank for magic, whose techniques bring their own.
+    hit_stat: str = ""
+
+    @property
+    def name(self) -> str:
+        return f"{PLACEHOLDER} {self.fights}, {self.defense.label.lower()}"
+
+    @property
+    def lookup(self) -> Mapping[str, object]:
+        return {"name": self.name}
+
+    @property
+    def gear(self) -> tuple[GearArchetype, ...]:
+        return (*self.weapons, *self.armor)
+
+
+_ONE_HANDED = "larger one-handed weapon"
+_UNARMED = "unarmed or claws"
+_MAGIC = "fights with magic"
+
+FIGHTING_STYLES = (
+    FightingStyle(
+        "small or thrown weapons",
+        _EVASION,
+        (GearArchetype.MELEE_SMALL, GearArchetype.THROWN),
+        _LIGHT,
+        3,
+        "agility",
+    ),
+    FightingStyle(_ONE_HANDED, _EVASION, (GearArchetype.MELEE_ONE_HAND,), _LIGHT, 3, "agility"),
+    FightingStyle(
+        _ONE_HANDED, _MITIGATION, (GearArchetype.MELEE_ONE_HAND,), _ARMORED, 10, "strength"
+    ),
+    FightingStyle(
+        "weapon and shield",
+        _MITIGATION,
+        (GearArchetype.MELEE_ONE_HAND, GearArchetype.SHIELD),
+        _ARMORED,
+        10,
+        "strength",
+    ),
+    FightingStyle(
+        "big two-handed weapon",
+        _MITIGATION,
+        (GearArchetype.MELEE_TWO_HAND,),
+        _ARMORED,
+        10,
+        "strength",
+    ),
+    FightingStyle("lance", _MITIGATION, (GearArchetype.LANCE,), _ARMORED, 10, "strength"),
+    FightingStyle(_UNARMED, _EVASION, (GearArchetype.UNARMED,), _LIGHT, 3, "agility"),
+    # What makes this one tough is her vow and her techniques, never the style itself
+    # (owner, 2026-12-26). Without them she is weaker than a fighter in armor.
+    FightingStyle(
+        "light or no armor",
+        _MITIGATION,
+        (
+            GearArchetype.UNARMED,
+            GearArchetype.MELEE_SMALL,
+            GearArchetype.MELEE_ONE_HAND,
+            GearArchetype.MELEE_TWO_HAND,
+            GearArchetype.LANCE,
+            GearArchetype.SHIELD,
+        ),
+        _LIGHT_OR_ROBE,
+        3,
+        "strength",
+    ),
+    FightingStyle(
+        "bow or crossbow", _EVASION, (GearArchetype.RANGED,), _LIGHT_OR_ROBE, 3, "agility"
+    ),
+    FightingStyle(_MAGIC, _BARRIER, (), _LIGHT_OR_ROBE, 4),
+    FightingStyle(_MAGIC, _EVASION, (), _LIGHT_OR_ROBE, 3),
+)
+
+
+def _style(style: FightingStyle) -> list[DefaultSpec]:
+    hits = (
+        (Relation("hit_stat", Trait, {"name": style.hit_stat, "trait_type": TraitType.STAT}),)
+        if style.hit_stat
+        else ()
+    )
+    return [
+        skill_row(STYLE_GROUP, style.name, TraitCategory.MAGIC, styleable=True),
+        RowSpec(
+            group=STYLE_GROUP,
+            label=style.name,
+            model=CombatStyle,
+            lookup=style.lookup,
+            fields={
+                **style.lookup,
+                "defense_style": style.defense,
+                "armor_share_tenths": style.armor_share_tenths,
+                "taught_by_all": True,
+                "works_with_all_vows": True,
+            },
+            relations=(Relation("skill", Skill, {"name": style.name}), *hits),
+        ),
+        *(
+            RowSpec(
+                group=STYLE_GROUP,
+                label=f"{style.name}: {kind.label}",
+                model=CombatStyleGear,
+                lookup={"style__name": style.name, "gear_archetype": kind},
+                fields={"gear_archetype": kind},
+                relations=(Relation("style", CombatStyle, style.lookup),),
+            )
+            for kind in style.gear
+        ),
+    ]
+
+
+def _small_weapon_accents() -> list[DefaultSpec]:
+    """The two accents every other weapon kind takes, so a dagger moved to the small kind
+    can still be crafted with them."""
+    return [
+        RowSpec(
+            group=SMALL_WEAPON_GROUP,
+            label=f"Small weapons can be crafted with {accent}",
+            model=AccentArchetypeAllowance,
+            lookup={"target__name": accent, "gear_archetype": GearArchetype.MELEE_SMALL},
+            fields={"gear_archetype": GearArchetype.MELEE_SMALL},
+            relations=(Relation("target", ModifierTarget, {"name": accent}),),
+        )
+        for accent in ("menace", "majesty")
+    ]
+
+
+def fighting_style_rows() -> list[DefaultSpec]:
+    """The styles with their skills and gear, and what small weapons can be crafted with."""
+    return [
+        *(spec for style in FIGHTING_STYLES for spec in _style(style)),
+        *_small_weapon_accents(),
+    ]

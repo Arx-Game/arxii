@@ -11,10 +11,10 @@ defense roll, but only while the character fights the way it teaches. The bonus 
 
 Bare hands are the Unarmed weapon kind. A "held vow" is every engaged PRIMARY covenant
 role (``currently_engaged_primary_roles``); a sub-role counts as listed when it or its
-anchor vow is. Holding no vow never lapses. A lapse drops the style skill only: the hit
-stat and the defense type still apply, and the style's armor share is unchanged (owner
-rulings, 2026-11-01). A character with no style, or a style with no skill, has no style
-term at all.
+anchor vow is. Holding no vow never lapses, and neither does any vow under a style marked
+as working with every vow (#5961). A lapse drops the style skill only: the hit stat and
+the defense type still apply, and the style's armor share is unchanged (owner rulings,
+2026-11-01). A character with no style, or a style with no skill, has no style term at all.
 
 ``StyleFit`` is what a roll needs: the term to add (or none), the style's hit stat, and,
 when lapsed, the reason as the roll's breakdown says it.
@@ -25,6 +25,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
+
+from django.db.models import Q
 
 from world.covenants.constants import STYLE_LAPSE_GEAR_WORDS, StyleLapse
 from world.items.constants import ARMOR_ARCHETYPES, WEAPON_ARCHETYPES, GearArchetype
@@ -119,18 +121,22 @@ def styles_listing_vow(role: CovenantRole) -> set[int]:
 
     vow_ids = {role.pk} if role.parent_role_id is None else {role.pk, role.parent_role_id}
     return set(
-        CombatStyle.objects.filter(compatible_roles__in=vow_ids)
+        CombatStyle.objects.filter(Q(works_with_all_vows=True) | Q(compatible_roles__in=vow_ids))
         .values_list("pk", flat=True)
         .distinct()
     )
 
 
 def style_vow_ids(style: CombatStyle) -> set[int]:
-    """The pk of every vow ``style`` lists, in one query (#4932).
+    """The pk of every vow ``style`` works with, in one query (#4932).
 
     Read once, then ask ``lists_vow`` for each held vow, so a page checking one style
     against several vows costs one query.
     """
+    if style.works_with_all_vows:
+        from world.covenants.models import CovenantRole  # noqa: PLC0415
+
+        return set(CovenantRole.objects.values_list("pk", flat=True))
     return set(style.compatible_roles.values_list("pk", flat=True))
 
 
@@ -150,6 +156,8 @@ def style_lists_vow(style: CombatStyle, role: CovenantRole) -> bool:
 
 def _unlisted_vow(style: CombatStyle, character: Character) -> CovenantRole | None:
     """The first held vow the style does not list (a sub-role counts by its anchor)."""
+    if style.works_with_all_vows:
+        return None
     held = _held_vows(character)
     if not held:
         return None

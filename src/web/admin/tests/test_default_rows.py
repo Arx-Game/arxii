@@ -109,6 +109,7 @@ from world.covenants.factories import (
 )
 from world.covenants.models import (
     CombatStyle,
+    CombatStyleGear,
     CovenantLevelThreshold,
     CovenantRole,
     CovenantRoleTechniqueSpecialty,
@@ -229,8 +230,8 @@ from world.seeds.default_rows import (
     default_specs,
     missing_default_rows,
 )
-from world.seeds.default_rows.specs import FillSpec, LinkSpec, RowSpec
-from world.seeds.default_rows.writer import _Press
+from world.seeds.default_rows.specs import ChangeSpec, FillSpec, LinkSpec, RowSpec
+from world.seeds.default_rows.writer import _Press, press as press_list
 from world.seeds.models import DefaultRowRecord
 from world.skills.factories import SkillFactory
 from world.skills.models import Skill
@@ -279,7 +280,7 @@ PANEL = "admin_ops_required_content"
 #: dropped by accident shows here. The fills are the columns the scenario leaves blank, the
 #: links are the feelings on the conditions it holds, and the changed values are the colors
 #: and affinity numbers it leaves as the game made them.
-ROWS_MADE = 600
+ROWS_MADE = 628
 COLUMNS_FILLED = 11
 LINKS_ADDED = 10
 VALUES_CHANGED = 9
@@ -1385,23 +1386,32 @@ class RowsReadOrNamedBeforeThatPress(BeforeTheSettingsStaffTypedIn):
         whole press was lost."""
         style = self.style("Evasion Style 2")
         CombatStyleGearFactory(style=style, gear_archetype=GearArchetype.UNARMED)
+        listed = ChangeSpec(
+            group="Gear",
+            label="Evasion Style 2: gear",
+            model=CombatStyleGear,
+            lookup={"style__name": style.name, "gear_archetype": GearArchetype.MELEE_ONE_HAND},
+            old={"gear_archetype": GearArchetype.MELEE_ONE_HAND},
+            new={"gear_archetype": GearArchetype.UNARMED},
+        )
 
-        told = [str(line) for line in self.press(follow=True).context["messages"]]
+        done = press_list((listed,), ("Gear",))
 
-        self.assertTrue(any("Evasion Style 2: gear" in line for line in told), told)
+        self.assertEqual([row.label for row in done.refused], ["Evasion Style 2: gear"])
         self.assertIn(GearArchetype.MELEE_ONE_HAND, self.gear(style))
-        self.assertEqual(self.style("Evasion Style 2").armor_share_tenths, 3)
 
-    def test_a_style_staff_named_is_still_found_and_a_number_they_set_stays(self) -> None:
-        style = self.style("Evasion Style 2")
-        style.name, style.armor_share_tenths = "Smoke Step", 7
+    def test_a_starting_style_staff_named_is_still_the_listed_one(self) -> None:
+        self.press()
+        style = CombatStyle.objects.get(name="PLACEHOLDER lance, mitigation")
+        style.name, style.armor_share_tenths = "Written by staff", 7
         style.save()
+        before = CombatStyle.objects.count()
 
         self.press()
 
         style = CombatStyle.objects.get(pk=style.pk)
-        self.assertEqual((style.name, style.armor_share_tenths), ("Smoke Step", 7))
-        self.assertIn(GearArchetype.UNARMED, self.gear(style))
+        self.assertEqual((style.name, style.armor_share_tenths), ("Written by staff", 7))
+        self.assertEqual(CombatStyle.objects.count(), before)
 
 
 class TheSettingsStaffStillTypedIn(BeforeTheSettingsStaffTypedIn):
@@ -1481,27 +1491,11 @@ class TheSettingsStaffStillTypedIn(BeforeTheSettingsStaffTypedIn):
         self.assertEqual(laid.condition.retaliation_condition.name, "Signed")
         self.assertFalse(laid.condition.is_negative)
 
-    def test_a_style_takes_its_gear_stat_share_traditions_and_vows(self) -> None:
+    def test_the_press_leaves_the_old_placeholder_styles_alone(self) -> None:
+        """Removing them is the other page's (#5961), and the old links do not come back."""
         evasion = self.style("Evasion Style 2")
-        self.assertEqual(evasion.armor_share_tenths, 3)
-        # Medium armor is the listed leftover: the button removes nothing.
-        self.assertEqual(
-            self.gear(evasion),
-            {GearArchetype.LIGHT_ARMOR, GearArchetype.MEDIUM_ARMOR, GearArchetype.UNARMED},
-        )
-        self.assertEqual(
-            set(evasion.taught_by.values_list("name", flat=True)),
-            {"Masque", "La Chasse", "Unbound"},
-        )
-        self.assertEqual(
-            set(evasion.compatible_roles.values_list("slug", flat=True)),
-            {"sage-vow", "pathfinder-vow", "ambuscade-vow"},
-        )
-        self.assertEqual(
-            self.gear(self.style("Barrier Style 1")),
-            {GearArchetype.ROBE, GearArchetype.LIGHT_ARMOR, GearArchetype.MELEE_ONE_HAND},
-        )
-        self.assertEqual(CombatStyle.objects.get(pk=self.dance_pk).hit_stat.name, "agility")
+        self.assertEqual((evasion.armor_share_tenths, evasion.taught_by.count()), (4, 0))
+        self.assertIsNone(CombatStyle.objects.get(pk=self.dance_pk).hit_stat)
 
     def test_a_tradition_favors_its_gifts_and_training_gives_skill_points(self) -> None:
         web = Tradition.objects.get(name="Umbral Web")
@@ -1905,8 +1899,9 @@ class AfterThePress(AfterOnePress):
             {a.name: a.skill and a.skill.name for a in Affinity.objects.select_related("skill")},
             {"Abyssal": "Villainy", "Celestial": "Heroism", "Primal": "Reflection"},
         )
-        # Only the bonus rows this press made are flagged.
-        self.assertEqual(ModifierTarget.objects.filter(is_styleable=True).count(), 3)
+        # Only the bonus rows this press made are flagged: these three and the styles'.
+        flagged = ModifierTarget.objects.filter(is_styleable=True)
+        self.assertEqual(flagged.exclude(name__startswith="placeholder_").count(), 3)
 
     def test_the_feelings_substances_and_gifts_are_made_as_the_issue_lists_them(self) -> None:
         feelings = Property.objects.filter(category__name="Feelings")

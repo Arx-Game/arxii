@@ -9,7 +9,8 @@ disagree. The rule, in play terms:
 - Every Tradition teaches Reflection (the Primal affinity's skill, found by the Primal name
   constant, never by the skill's name). A Tradition teaches another affinity's skill only
   when staff ticked it on ``Tradition.taught_skills``. A Tradition teaches a fighting
-  style's skill when it is in that style's ``CombatStyle.taught_by``.
+  style's skill when it is in that style's ``CombatStyle.taught_by``, and every Tradition
+  teaches the skill of a style marked ``taught_by_all`` (#5961).
 - The Tradition's state (self-taught, teachers gone, living) is never read: the Unbound row
   is a Tradition like any other.
 - No Magic skill is learned by self-study. A character trains one only with a mentor who has
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
 
     from world.character_sheets.models import CharacterSheet
+    from world.covenants.models import CombatStyle
     from world.scenes.models import Persona
 
 __all__ = [
@@ -55,6 +57,7 @@ __all__ = [
     "is_tradition_governed",
     "mentor_acceptance_refusal",
     "mentor_shortfall",
+    "styles_taught_by",
     "taught_affinity_skill_filter",
     "taught_affinity_skill_names_by_tradition",
     "tradition_teaches",
@@ -101,7 +104,7 @@ def tradition_teaches(tradition: Tradition, skill: Skill | Specialization) -> bo
     asks it, so it cannot differ from the batch answer. A skill no list governs is taught by
     every Tradition. Reflection (the Primal affinity's skill) is taught by every Tradition with
     no tick. Another affinity's skill needs a ``taught_skills`` row. A fighting style's skill
-    needs the Tradition in the style's ``taught_by``.
+    needs the Tradition in the style's ``taught_by``, or the style marked ``taught_by_all``.
     """
     context = build_teaching_context([], lever_sheet_ids=[], player_sheet_ids=[])
     return context.teaches(tradition.pk, _governing_skill(skill).pk)
@@ -117,6 +120,21 @@ def traditions_offered_in_creation() -> QuerySet[Tradition]:
 
     listed = BeginningTradition.objects.values("tradition_id")
     return Tradition.objects.filter(is_active=True, pk__in=listed)
+
+
+def styles_taught_by(tradition_id: int | None) -> QuerySet[CombatStyle]:
+    """The fighting styles this Tradition teaches; none with no Tradition (``None``).
+
+    A style marked ``taught_by_all`` is taught by every Tradition, whatever it lists.
+    """
+    from world.covenants.models import CombatStyle  # noqa: PLC0415
+
+    if tradition_id is None:
+        return CombatStyle.objects.none()
+    listed = CombatStyle.taught_by.through.objects.filter(tradition_id=tradition_id)
+    return CombatStyle.objects.filter(
+        Q(taught_by_all=True) | Q(pk__in=listed.values("combatstyle_id"))
+    )
 
 
 def taught_affinity_skill_filter(tradition_id: int | None) -> Q:
@@ -198,9 +216,12 @@ def build_teaching_context(
         if affinity_name == AFFINITY_PRIMAL:
             universal.add(skill_id)
     affinity_skill_ids = set(governed)
-    governed.update(
-        CombatStyle.objects.filter(skill__isnull=False).values_list("skill_id", flat=True)
-    )
+    for skill_id, taught_by_all in CombatStyle.objects.filter(skill__isnull=False).values_list(
+        "skill_id", "taught_by_all"
+    ):
+        governed.add(skill_id)
+        if taught_by_all and skill_id not in affinity_skill_ids:
+            universal.add(skill_id)
 
     taught: dict[int, set[int]] = {}
     for tradition_id, skill_id in Tradition.taught_skills.through.objects.values_list(

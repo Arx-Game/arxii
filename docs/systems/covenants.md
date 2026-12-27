@@ -1434,14 +1434,23 @@ under Combat Seams).
   weapon kinds (`WEAPON_ARCHETYPES`) are its attack profile, armor kinds
   (`ARMOR_ARCHETYPES`) its defense profile; its choices are those two sets only
   (`COMBAT_STYLE_GEAR_CHOICES`), never jewelry, clothing or other gear. The style admin page edits them all (gear kinds
-  as an inline). Required content (TUNING): a style with no skill, no hit stat or no weapon
-  kind, and an active Tradition that teaches no style. Since #4921 (slice 5) a player chooses
+  as an inline). Required content (TUNING): a style with no skill, one that lists a weapon kind
+  and has no hit stat, one with no gear kind, and an active Tradition that teaches no style. Since #4921 (slice 5) a player chooses
   the style in character creation from the styles her Tradition teaches
   (`CharacterDraft.selected_combat_style`, see `character_creation.md`), and
   `CombatStyle.clean()` refuses a skill a magic skill picker (Path, Gift, technique or
-  magical activity) already adds. In production the default-rows button sets the gear, hit
-  stat, armor share, Traditions and vows of the twelve styles (group "Fighting style
-  settings", #5669). It finds a style by its skill, so a style staff have named is still found.
+  magical activity) already adds. Since #5961 (ADR-5961) a style can also be ticked
+  `taught_by_all` (every Tradition teaches it, one added later included) and
+  `works_with_all_vows`; the two lists then add nothing. `style_fit` and
+  `magic.services.tradition_teaching.styles_taught_by` read the ticks, so no caller tests the
+  lists itself. A style that lists no weapon kind fights with magic, and Required content asks
+  it for no hit stat. The default-rows button makes eleven starting styles with their skills
+  and gear (`world.seeds.default_rows.fighting_style_rows`, group "Fighting styles"), each
+  named PLACEHOLDER and a few words that say what it is. The page
+  `/admin/_fighting_styles/` (`web.admin.fighting_style_views`,
+  `world.seeds.fighting_styles.replace_fighting_styles`) makes them too. It then moves the
+  characters, drafts and skill ratings of each ticked old style to the new style staff pick,
+  and removes the old style.
 
 ### Price and perk rules (`world.covenants.focus_picks`, `world.magic.services.perks`)
 
@@ -1677,7 +1686,8 @@ without) and answers `StyleGearReach.allows(role, archetype)` per piece. A kind 
 `COMBAT_GEAR_ARCHETYPES` (weapon and armor kinds) is always compatible: clothing, jewelry
 and other kinds fit every style and vow (owner ruling 2026-11-02, no style can forbid
 them). A weapon or armor kind is compatible only when the style lists the kind AND lists
-the held vow in `compatible_roles` (a sub-role counts by its anchor); with no style none is.
+the held vow in `compatible_roles` (a sub-role counts by its anchor) or is ticked
+`works_with_all_vows` (#5961); with no style none is.
 `style_gear_reach(character)` (`world.covenants.style_fit`) builds the reach (two queries
 for a styled character, none without a style) and `StyleGearReach.allows(role, archetype)`
 answers per piece; `covenant_role_bonus` and the armor split build it once per walk, and only

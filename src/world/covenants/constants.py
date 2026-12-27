@@ -213,6 +213,7 @@ STYLE_LAPSE_GEAR_WORDS: dict[str, str] = {
     "medium_armor": "medium armor is",
     "heavy_armor": "heavy armor is",
     "robe": "robes are",
+    "melee_small": "small weapons are",
     "melee_one_hand": "one-handed weapons are",
     "melee_two_hand": "two-handed weapons are",
     "ranged": "ranged weapons are",

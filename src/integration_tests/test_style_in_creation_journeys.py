@@ -275,6 +275,23 @@ class ChoosingAStyleInCreation(FinalizationTestMixin, JourneyCase):
             total,
         )
 
+    def test_a_style_every_tradition_teaches_is_offered_and_kept_in_any(self) -> None:
+        """Such a style needs no Tradition of its own, and a switch does not clear it (#5961)."""
+        skill = SkillFactory(name="PLACEHOLDER lance", category=TraitCategory.MAGIC)
+        lance = CombatStyleFactory(name="PLACEHOLDER lance", skill=skill, taught_by_all=True)
+        draft = self._schooled_draft(self.plain)
+
+        self.assertEqual([row["name"] for row in self._styles(draft)], [lance.name])
+        response = self._patch(draft, {"selected_combat_style_id": lance.pk})
+        self.assertEqual(response.status_code, 200, response.content)
+        self._select(draft, self.tradition)
+
+        self.assertEqual(self._detail(draft)["selected_combat_style"], lance.pk)
+        total = self._detail(draft)["magic_training"]["total"]
+        self._patch(draft, {"draft_data": {"magic_skills": {str(skill.pk): total}}})
+        self.assertEqual(self._gift_errors(draft), [])
+        self.assertEqual(self._finalize(draft).combat_style, lance)
+
     def test_switching_tradition_clears_a_style_it_does_not_teach(self) -> None:
         draft = self._schooled_draft(self.tradition)
         self._patch(draft, {"selected_combat_style_id": self.dance.pk})

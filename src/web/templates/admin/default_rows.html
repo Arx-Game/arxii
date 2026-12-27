@@ -18,6 +18,7 @@
 
 {% block content %}
 <div id="content-main">
+    <p><a href="{% url 'admin_fighting_styles' %}">Replace the placeholder fighting styles</a> makes the new styles and removes the old ones.</p>
     {% if missing %}
     <form method="post">
         {% csrf_token %}

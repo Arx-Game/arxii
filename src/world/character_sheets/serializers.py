@@ -2505,6 +2505,10 @@ def _build_combat_style(sheet: CharacterSheet) -> CombatStyleSection | None:
         .values_list("name", flat=True)
         .first()
     )
+    if tradition is None and style.taught_by_all:
+        tradition = (
+            Tradition.objects.filter(Exists(held_tradition)).values_list("name", flat=True).first()
+        )
     vows = list(style.compatible_roles.order_by("name").values_list("name", flat=True))
     return CombatStyleSection(
         id=style.pk,

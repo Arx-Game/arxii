@@ -143,10 +143,10 @@ GROUP_NOTES: dict[str, str] = {
         "A deep enough relationship can move up to one of four tiers. The names read PLACEHOLDER "
         "until they are written."
     ),
-    "Fighting style settings": (
-        "Twelve fighting styles change which gear, vows and stat they use, how much armor counts, "
-        "and which Traditions teach them. Press this before you rename a style in admin, because "
-        "the press finds each style by the name it has now."
+    "Fighting styles": (
+        "Eleven fighting styles that every Tradition teaches. New characters can pick them in "
+        "creation at once. To remove the old placeholder styles too, use the page Replace the "
+        "placeholder fighting styles instead."
     ),
     "Tradition fit": (
         "A character who had training gets extra points for magic skills when their Tradition "

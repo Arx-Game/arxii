@@ -1,0 +1,58 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% block title %}{{ title }} | {% translate 'Site administration' %}{% endblock %}
+
+{% block extrastyle %}
+{{ block.super }}
+{% comment %}forms.css: `.submit-row` (#3667); a page off base_site links it itself.{% endcomment %}
+<link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+    <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+    &rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+    <form method="post">
+        {% csrf_token %}
+        <p>This makes the {{ new_styles|length }} starting fighting styles, each named PLACEHOLDER and a few words saying what it is. Every Tradition teaches them. A style you rename or delete afterwards stays as you left it.</p>
+        {% if old_styles %}
+        <p>Ticked styles are removed. Their characters and drafts move to the style you pick, and keep the rating they had in its skill. A style somebody named starts unticked.</p>
+        <table id="old-fighting-styles">
+            <thead>
+                <tr><th>Remove</th><th>Old style</th><th>Defense</th><th>Gear</th><th>Characters</th><th>Drafts</th><th>Move them to</th></tr>
+            </thead>
+            <tbody>
+                {% for old in old_styles %}
+                <tr>
+                    <td><input type="checkbox" name="{{ remove_field }}" value="{{ old.style.pk }}" id="remove-{{ old.style.pk }}"{% if old.unwritten %} checked{% endif %}></td>
+                    <td><label for="remove-{{ old.style.pk }}">{{ old.style.name }}</label></td>
+                    <td>{{ old.style.get_defense_style_display }}</td>
+                    <td>{{ old.gear|join:", " }}</td>
+                    <td>{{ old.characters }}</td>
+                    <td>{{ old.drafts }}</td>
+                    <td>
+                        <select name="{{ move_prefix }}{{ old.style.pk }}" aria-label="Move {{ old.style.name }} to">
+                            {% for name in new_styles %}
+                            <option value="{{ name }}"{% if name == old.suggested %} selected{% endif %}>{{ name }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p id="no-old-styles">There is no other fighting style to remove.</p>
+        {% endif %}
+        <div class="submit-row">
+            <input type="submit" class="default" value="Make the new styles and remove the ticked ones">
+        </div>
+    </form>
+</div>
+{% endblock %}

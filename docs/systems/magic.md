@@ -1163,7 +1163,7 @@ The Required content dashboard has these rows (`required_content.py`; all TUNING
 | `schooling-magic-skill-floors` | Schooling ranks 1 and above that give no training points: no granted distinction, no `magic_training_points` effect, or one worth 0 or less at the rank, read through `schooling_training_points()` (key kept so the dashboard row is stable) | `schooling_training_points()` |
 | `magic-skill-courses` | Active Magic skills with no `SKILL_COURSE` offer on an active role that has a `faction_affiliation` (an inactive role's offers are never shown). Its consequence now reads that without a course characters raise those skills only through a mentor whose Tradition teaches them and who holds a rating, unless a distinction lets them teach themselves | `run_skill_course_offer()` |
 | `affinity-skills-taught` | Heroism and Villainy (the skills of the Celestial and Abyssal affinities, when linked) that no Tradition creation can reach ticks on `taught_skills`: a tick counts only when the Tradition is active and on some Beginning's slate (`traditions_offered_in_creation()`) and the skill is active (#5326) | `tradition_teaches()` |
-| `governed-skills-taught` | Governed skills (an affinity's skill, a fighting style's skill) that no active Tradition teaches: a style with no active Tradition in `taught_by`, an unticked Heroism or Villainy, an affinity skill whose affinity is not one of the three names; with no active Tradition at all every governed skill, Reflection included (#5326) | `TeachingContext.teaches()` |
+| `governed-skills-taught` | Governed skills (an affinity's skill, a fighting style's skill) that no active Tradition teaches: a style not taught by all with no active Tradition in `taught_by`, an unticked Heroism or Villainy, an affinity skill whose affinity is not one of the three names; with no active Tradition at all every governed skill, Reflection included (#5326) | `TeachingContext.teaches()` |
 | `courses-taught-by-their-tradition` | `SKILL_COURSE` offers on an active role whose Tradition does not teach the course's skill, each row `offer: role, skill`; it also finds a course whose Tradition's ticks staff later removed (#5326) | `_refuse_closed_course()` |
 | `anima-ritual-teacher` | That no NPC who teaches the first anima ritual stands in a published room, and each offer or outcome that breaks the lesson's rules (it is free, open to everyone the sheet sends, and nothing it does lasts) (#5603) | `teacher_for()` |
 | `path-suggestions-name-magic-skills` | `PathSkillSuggestion` rows naming a Magic skill (CG cannot take them) | `PathSkillSuggestionViewSet` |
@@ -1193,7 +1193,7 @@ skill (Occult and its kind) is taught by every Tradition.
 |----------------|----------------|
 | Reflection (the Primal affinity's skill, found by `AFFINITY_PRIMAL`, never by name) | Every Tradition, with no tick |
 | Heroism (Celestial) and Villainy (Abyssal) | A Tradition whose staff ticked the skill on `Tradition.taught_skills`: Heroism for a clearly Good Tradition, Villainy for a clearly Evil one, both for a neutral one |
-| A fighting style's own skill | The Traditions in that style's `CombatStyle.taught_by` |
+| A fighting style's own skill | Every Tradition when the style is ticked `taught_by_all` (#5961), otherwise the Traditions in that style's `CombatStyle.taught_by` |
 
 The Tradition's state (self-taught, teachers gone, living) is never read: the Unbound row teaches what its
 ticks say, Reflection included. A character with no active Tradition (`active_tradition_row` finds no row

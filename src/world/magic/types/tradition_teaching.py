@@ -19,7 +19,8 @@ class TeachingContext:
     - ``governed_skill_ids``: every skill a Tradition's list governs (an affinity's skill or
       a fighting style's skill). A skill outside it is taught by any Tradition.
     - ``universal_skill_ids``: the governed skills every Tradition teaches (Reflection, the
-      Primal affinity's skill, found by the Primal name constant).
+      Primal affinity's skill, found by the Primal name constant, and the skill of each
+      fighting style marked ``taught_by_all``).
     - ``taught_skill_ids_by_tradition``: for each Tradition id, the governed skills it
       teaches beyond the universal ones: its ``taught_skills`` ticks, and the skill of each
       fighting style that lists it in ``taught_by``.

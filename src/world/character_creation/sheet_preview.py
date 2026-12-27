@@ -2307,6 +2307,8 @@ def _combat_style(plan: _Plan) -> CombatStyleSection | None:
         (t.name for t in traditions if own is not None and t.pk == own.pk),
         traditions[0].name if traditions else None,
     )
+    if tradition is None and style.taught_by_all and own is not None:
+        tradition = own.name
     return CombatStyleSection(
         id=style.pk,
         name=style.name,

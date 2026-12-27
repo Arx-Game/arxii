@@ -577,8 +577,14 @@ class CombatStyleAdmin(admin.ModelAdmin):
     fieldsets = (
         (None, {"fields": ("name", "description")}),
         ("Attack", {"fields": ("skill", "hit_stat", "attack_shape")}),
-        ("Defense", {"fields": ("defense_style", "armor_share_tenths")}),
-        ("Who learns it", {"fields": ("taught_by", "compatible_roles")}),
+        (
+            "Defense",
+            {"fields": ("defense_style", "armor_share_tenths")},
+        ),
+        (
+            "Who learns it",
+            {"fields": ("taught_by_all", "taught_by", "works_with_all_vows", "compatible_roles")},
+        ),
     )
 
     def save_model(self, request, obj, form, change):

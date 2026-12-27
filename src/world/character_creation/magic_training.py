@@ -115,11 +115,9 @@ def magic_skill_ratings(draft: CharacterDraft) -> dict[int, int]:
 
 def taught_styles(draft: CharacterDraft) -> QuerySet[CombatStyle]:
     """The combat styles the draft's selected Tradition teaches, in name order."""
-    from world.covenants.models import CombatStyle  # noqa: PLC0415
+    from world.magic.services.tradition_teaching import styles_taught_by  # noqa: PLC0415
 
-    if draft.selected_tradition_id is None:
-        return CombatStyle.objects.none()
-    return CombatStyle.objects.filter(taught_by__pk=draft.selected_tradition_id).order_by("name")
+    return styles_taught_by(draft.selected_tradition_id).order_by("name")
 
 
 def tradition_is_offered(draft: CharacterDraft) -> bool:

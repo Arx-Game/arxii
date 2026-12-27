@@ -184,6 +184,22 @@ class StrikingInStyle(_StyledStriker):
             },
         )
 
+    def test_a_small_weapon_style_keeps_its_skill_with_a_dagger_and_not_a_sword(self) -> None:
+        """Small one-handed weapons are a kind of their own (#5961)."""
+        style = self.styled(GearArchetype.MELEE_SMALL)
+        dagger = self.equip_leveled(GearArchetype.MELEE_SMALL)
+
+        _damage, rolled = self.strike_and_resolve("Success", "Success", weapon_id=dagger.pk)
+
+        self.assertEqual(tuple(rolled[0]["extra_traits"]), (self.style_term(style),))
+        self.assertEqual(self.hit_lines()[0]["label"], "Melee Combat")
+
+        self.next_round()
+        sword = self.equip_sword()
+        _damage, rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
+
+        self.assertEqual(tuple(rolled[0]["extra_traits"]), ())
+
     def test_bare_hands_count_only_when_the_style_lists_unarmed(self) -> None:
         self.styled(GearArchetype.MELEE_ONE_HAND)
 

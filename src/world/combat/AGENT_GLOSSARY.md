@@ -25,7 +25,7 @@ The skill a Strike's hit and damage rolls use: Melee, Ranged, Thrown or Unarmed 
 _Avoid_: weapon skill, attack skill
 
 **Thrown Strike** (#5026):
-A Strike that throws a weapon whose item template is marked "can be thrown" (one-handed melee only). The same equipped weapon is offered twice, to strike and to throw; a throw uses the Thrown strike skill, reaches anywhere in the room and deals the "Strike: thrown damage" share of the weapon's own damage. The weapon returns at once: nothing moves it. A style that fits the weapon fits the throw.
+A Strike that throws a weapon whose item template is marked "can be thrown" (small or one-handed melee only). The same equipped weapon is offered twice, to strike and to throw; a throw uses the Thrown strike skill, reaches anywhere in the room and deals the "Strike: thrown damage" share of the weapon's own damage. The weapon returns at once: nothing moves it. A style that fits the weapon fits the throw.
 _Avoid_: thrown weapon (a Thrown-kind item is its own weapon), ranged Strike, toss
 
 **Enchanted Strike** (#5026, ADR-5026-A):
