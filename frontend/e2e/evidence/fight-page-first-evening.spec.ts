@@ -263,11 +263,15 @@ for (const [device, size] of Object.entries({
     }
     await page.getByRole('link', { name: /Evening in the courtyard/ }).click();
     await page.setViewportSize(size);
-    // The page grows while it loads: the button and the writing box come last.
+    // The game page has the same button and panel, so wait for the scene page's own.
+    // Its writing box comes last and makes it longer.
+    const story = page.getByTestId('scene-detail-left');
+    await expect(story.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
     const actions = page.locator('.play-action-fab button');
     await expect(actions).toBeVisible();
-    await expect(page.getByTestId('submit-declarations-btn')).toBeVisible();
-    await page.waitForLoadState('networkidle');
+    await expect(
+      page.getByTestId('scene-detail-combat-rail').getByTestId('submit-declarations-btn')
+    ).toBeVisible();
     await page.evaluate(() => {
       for (const element of document.querySelectorAll('*')) {
         element.scrollTop = element.scrollHeight;
