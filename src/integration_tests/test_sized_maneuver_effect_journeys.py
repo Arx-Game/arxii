@@ -49,7 +49,6 @@ from world.mechanics.constants import (
 from world.mechanics.factories import ModifierTargetFactory
 from world.mechanics.maneuver_effects import get_maneuver_effect
 from world.mechanics.models import ModifierCategory, ModifierTarget
-from world.seeds.modifier_values import seed_modifier_value_tables
 
 LEVEL = 11
 LARGE_TO_HIT_AT_11 = 16
@@ -89,7 +88,6 @@ class SizedChargeModifiers(_ChargeField):
 
     def setUp(self) -> None:
         super().setUp()
-        seed_modifier_value_tables()
         _at_level(self.hobb)
         # Charge at this level would kill the 200-health bandit, ending the fight before the
         # second round these tests compare it to.
@@ -169,7 +167,6 @@ class SizedSuccorProtection(_FightRound):
 
     def setUp(self) -> None:
         super().setUp()
-        seed_modifier_value_tables()
         _at_level(self.mara)
         target = _effect_target(
             "Partial protection, any maneuver",

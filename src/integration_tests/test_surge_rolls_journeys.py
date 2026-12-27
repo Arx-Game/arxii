@@ -62,7 +62,6 @@ from world.combat.factories import (
 from world.combat.models import CombatRoundAction, DramaticSurgeRecord
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.damage_level import npc_blow_damage
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionCheckModifierFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
 from world.mechanics.constants import EngagementType
@@ -690,11 +689,6 @@ class BeingRallied(_SurgeField):
 
 class AnAllyBeingWounded(_SurgeField):
     """Mira is bonded to Tomas; the captain wounds him through a real round."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     # Round 2 (after the first round closes) installs the escalation triggers in the room.
     WOUND_ROUND = 2

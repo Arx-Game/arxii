@@ -145,7 +145,9 @@ describe('on a phone', () => {
     };
     show(<CharacterCreationPage />);
     // The boundary's page, with the reason and its Try again.
-    expect(await screen.findByText('Failed to fetch')).toBeInTheDocument();
+    expect(
+      await screen.findByText('The game could not be reached. Please try again.')
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Begin' })).not.toBeInTheDocument();
   });
 

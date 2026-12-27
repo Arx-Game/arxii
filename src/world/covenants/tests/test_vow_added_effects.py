@@ -79,7 +79,6 @@ from world.magic.factories import (
 from world.magic.models import Technique
 from world.magic.models.techniques import ConditionTargetKind
 from world.scenes.factories import SceneFactory
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 
 _IN_COMBAT = VowEffectContext.IN_COMBAT
 
@@ -88,7 +87,6 @@ class VowAddedEffectsTestBase(TestCase):
     """Ysmay holds ``self.role`` at thread level 5; Hobb holds another role in the covenant."""
 
     def setUp(self) -> None:
-        seed_pool_and_cap_lanes()
         self.covenant = CovenantFactory(covenant_type=CovenantType.DURANCE)
         self.role = CovenantRoleFactory(covenant_type=CovenantType.DURANCE)
         self.hobb_role = CovenantRoleFactory(covenant_type=CovenantType.DURANCE)
@@ -648,10 +646,6 @@ class DedupeTests(VowAddedEffectsTestBase):
 
 class VowEffectBonusesTests(TestCase):
     """The one per-level rule the cast and the power evaluator share (#4930)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_pool_and_cap_lanes()
 
     def _effect(self) -> VowAddedEffect:
         return VowAddedEffectFactory.build(

@@ -79,7 +79,6 @@ from world.combat.models import CombatRoundAction, MovementConfig
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.damage_level import npc_blow_damage
 from world.combat.services.encounter.completion import end_encounter
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import (
     ConditionCapabilityEffectFactory,
@@ -248,11 +247,6 @@ class _TheYard(JourneyCase):
 class EachInterposeCostsMore(_TheYard):
     """Brenna declares an interpose over Cassian and steps into three swings in one round."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         seed_combat_check_content()
         ensure_interpose_content()
@@ -326,11 +320,6 @@ class EachInterposeCostsMore(_TheYard):
 
 class TheHealersSave(_TheYard):
     """Sera, her own turn declared, softens two blows that would drop her covenant-mates."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -448,11 +437,6 @@ def casting_well() -> Iterator[None]:
 @override_settings(SEED_SAMPLE_CONTENT=True)  # the survivability seed gates on #2698
 class TheWoundClock(SeededLevelLadderMixin, _TheYard):
     """Cassian is wounded in round 1; Ilse mends it in round 1, in round 4, or in a new fight."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         seed_survivability_content()

@@ -106,7 +106,7 @@ Domain-local vocabulary. Cross-cutting terms live in the root
   The character WEARS one, which is the roster entry's profile picture and the
   face every surface shows, at its crop; the rest sit beside it in the strip.
   Tagging a look says what the picture shows, never what the character feels — a
-  look is outward and public, [Mood](#mood) is inward and silent, and they share
+  look is outward and public, [Mood](#mood-2994) is inward and silent, and they share
   `MoodOption` only so that "which mood" has one vocabulary. "Profile picture" is
   the UI's word for a look. _Avoid_: expression, pose, portrait (a portrait is any
   image; a look is a framed one).

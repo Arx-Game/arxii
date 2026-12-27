@@ -15,7 +15,6 @@ from world.combat.factories import (
 )
 from world.combat.services import check_and_advance_boss_phase
 from world.combat.services.npc.npc_action import _flat_threat_damage
-from world.combat.test_helpers import seed_damage_levels
 
 
 class EnrageTests(TestCase):
@@ -110,11 +109,6 @@ class FlatThreatEnrageTests(TestCase):
     The blow is read at the opponent's level against the target's toughness (#5424), so the
     tests compare an enraged blow to the same blow unenraged.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def _flat_damage(self, *, multiplier, damage_scale=1.0):
         opp = CombatOpponentFactory(

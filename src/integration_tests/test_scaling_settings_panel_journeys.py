@@ -14,14 +14,13 @@ from world.magic.constants import TargetKind
 from world.magic.factories import ThreadPullCostFactory
 from world.magic.models.resonance_environment import ResonanceEnvironmentConfig
 from world.progression.seeds import seed_development_cost_config
-from world.seeds.modifier_values import seed_check_scale_config, seed_modifier_value_tables
+from world.seeds.modifier_values import seed_check_scale_config
 from world.traits.factories import ensure_level_ladder
 
 
 class StaffReadTheScalingRowsOnTheTuningDashboard(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
-        seed_modifier_value_tables()
         seed_check_scale_config()
         seed_development_cost_config()
         ensure_level_ladder()

@@ -60,7 +60,6 @@ from world.magic.models.sessions import RitualSession
 from world.magic.services.sessions import draft_session
 from world.roster.models import RosterTenure
 from world.scenes.constants import RoundStatus
-from world.seeds.modifier_values import seed_level_seam_tables, seed_pool_and_cap_lanes
 
 SESSIONS_URL = "/api/magic/rituals/sessions/"
 PERFORM_URL = "/api/magic/rituals/perform/"
@@ -174,7 +173,6 @@ class ABookOrARiteThatTeaches(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        seed_pool_and_cap_lanes()
         self.ysmay = self.make_player("Ysmay", room=self.make_room("The Lantern"))
         self.sheet = self.ysmay.sheet_data
         CharacterAuraFactory(character=self.sheet)
@@ -348,8 +346,6 @@ class ATeachingRiteHeldThroughAFight(_AFightWithAGm):
 
     def test_the_round_resolves_and_the_rite_fizzles(self) -> None:
         """Regression for a round that could not resolve once the technique was known."""
-        seed_pool_and_cap_lanes()
-        seed_level_seam_tables()
         CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
         sheet = self.tobias.sheet_data
         CharacterAuraFactory(character=sheet)

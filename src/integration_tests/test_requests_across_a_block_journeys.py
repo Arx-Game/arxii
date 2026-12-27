@@ -73,7 +73,6 @@ from world.scenes.models import Block, BlockContactFlag, Mute, Persona, Scene
 from world.scenes.services import create_mask
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import ensure_level_ladder
 from world.traits.models import CheckOutcome, ResultChart
 from world.travel.factories import TravelHubFactory, TravelMethodFactory
@@ -505,7 +504,6 @@ class ARequestAcrossABlockIsNotSent(_ThreeInTheLantern):
 
     def _mend_for(self, target: ObjectDB, *, health: int) -> Technique:
         """A healing technique Maren knows, and a wound on ``target`` for it to mend."""
-        seed_level_seam_tables()
         ensure_level_ladder()
         torn = ConditionTemplateFactory(name="Torn Shoulder")
         binding = TreatmentTemplateFactory(

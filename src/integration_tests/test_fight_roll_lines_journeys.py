@@ -75,7 +75,6 @@ from world.combat.factories import (
 )
 from world.combat.models import FleeConfig
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.consent.factories import SocialConsentCategoryFactory
 from world.fatigue.constants import EffortLevel
@@ -183,11 +182,6 @@ class AStrikeReadOnTelnet(_TheSteading):
 
 class ADefendedBlowReadOnTelnet(_TheYard):
     """A Blade hits Mira in the Yard; Mira and Bram are on telnet."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     @tag("regression")
     def test_the_defence_roll_is_read_by_the_target_and_the_onlooker(self) -> None:
@@ -303,11 +297,6 @@ class _TheYardCast(_TheFeed):
 
 
 class ATechniqueCastInAFight(_TheYardCast):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     @tag("regression")
     def test_the_browser_is_pushed_the_cast_roll_and_reads_it_again_on_a_refetch(self) -> None:
         """Regression for #5373. A technique cast wrote a row and recorded no roll."""
@@ -337,11 +326,6 @@ class ATechniqueCastInAFight(_TheYardCast):
 
 
 class ATechniqueCastInAnEphemeralFight(_TheYardCast):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         make_ephemeral(self.encounter, self.yard)

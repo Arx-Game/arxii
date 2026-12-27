@@ -32,7 +32,7 @@ from world.combat.services import (
     declare_charge,
     declare_joust,
 )
-from world.combat.test_helpers import FightSetup, damage_dealt_by, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, damage_dealt_by, make_fight
 from world.combat.tests.test_combat_technique_resolver import _build_resolver
 from world.companions.mount_content import (
     MOUNTED_CONDITION_NAME,
@@ -267,7 +267,6 @@ class ChargeBonusInjectionTests(TestCase):
 
     def test_charge_damage_bonus_applied(self):
         """Charge damage joins the damage level as points (#5424), so a charge hits harder."""
-        seed_damage_levels()
         baseline = self._damage(self._resolver(damage_size=ModifierSize.MINOR))
         charged = self._damage(
             self._resolver(maneuver=CombatManeuver.CHARGE, damage_size=ModifierSize.MINOR)
@@ -275,7 +274,6 @@ class ChargeBonusInjectionTests(TestCase):
         self.assertGreater(charged, baseline)
 
     def test_charge_damage_bonus_doubled_for_lance(self):
-        seed_damage_levels()
         charged = self._damage(
             self._resolver(maneuver=CombatManeuver.CHARGE, damage_size=ModifierSize.MINOR)
         )
@@ -401,7 +399,6 @@ class JoustResolutionTests(TestCase):
 
     def _duel_pair(self):
         ensure_mount_conditions()
-        seed_damage_levels()
         fight = make_fight(pcs=2, opponents=2, encounter_type=EncounterType.DUEL)
         a, b = fight.participants
         mirror_a, mirror_b = fight.opponents

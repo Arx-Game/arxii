@@ -1983,12 +1983,14 @@ class ReclamationClaimViewSet(viewsets.ViewSet):
 
     @staticmethod
     def _claim_payload(claim: ReclamationClaim) -> dict:
+        from world.items.constants import ClaimStatus  # noqa: PLC0415
         from world.items.services.reclamation import trace_complete  # noqa: PLC0415
 
         return {
             "id": claim.pk,
             "item_name": claim.item_instance.display_name,
             "status": claim.status,
+            "status_display": ClaimStatus(claim.status).label,
             "origin": claim.origin,
             "trace_position": claim.trace_position,
             "trace_complete": trace_complete(claim),

@@ -57,6 +57,8 @@ def _dispatch_for_target(
 ) -> MissionInstance | None:
     """Fast path: is ``target`` an active giver of this kind? If so, dispatch.
 
+    A body with no sheet, such as an opponent a GM adds to a fight, holds no missions.
+
     BOARD givers are handled separately (examine renders postings, not
     auto-grant) — return None here so the examine hook falls through to
     the board-rendering path in the typeclass mixin (#2044).
@@ -69,6 +71,8 @@ def _dispatch_for_target(
     if giver.giver_kind == GiverKind.BOARD:
         # Boards don't auto-grant on examine — postings render via
         # _maybe_render_board_postings in actions.definitions.examine_extras (#2044).
+        return None
+    if character.character_sheet is None:
         return None
     return _dispatch_from_giver(giver, character)
 

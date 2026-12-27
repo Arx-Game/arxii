@@ -23,6 +23,9 @@ from world.scenes.constants import RoundStatus
 if TYPE_CHECKING:
     from core.identity_map import CacheGuard
 
+FIGHT_BEGINS = "The fight begins. Type 'combat' to see what you can do."
+STRUCK_AS_IT_BEGINS = "The fight begins. Type 'combat join' to take part."
+
 
 def begin_declaration_phase(
     encounter: CombatEncounter, *, opened_by_a_person: bool = False
@@ -59,10 +62,38 @@ def begin_declaration_phase(
         with transaction.atomic():
             _open_round(encounter, guard, opened_by_a_person=opened_by_a_person)
             notify_encounter_changed_on_commit(encounter)
+            _tell_fighters_on_commit(encounter)
             _ask_when_open(encounter)
     except BaseException:
         guard.restore()
         raise
+
+
+def _tell_fighters_on_commit(encounter: CombatEncounter) -> None:
+    """Tell each fighter's telnet client that the round has opened. A browser shows it.
+
+    The player whom the opening cast struck, whom the round waits for, reads how to join.
+    """
+    from world.combat.services.encounter.readiness import opponent_yet_to_join  # noqa: PLC0415
+    from world.scenes.interaction_services import send_text_to_non_web  # noqa: PLC0415
+
+    round_number = encounter.round_number
+
+    def tell() -> None:
+        lines = {
+            seat.character_sheet.character: FIGHT_BEGINS
+            for seat in encounter.participants_cached
+            if seat.status == ParticipantStatus.ACTIVE
+        }
+        waited_for = opponent_yet_to_join(encounter)
+        if waited_for is not None:
+            lines[waited_for.objectdb] = STRUCK_AS_IT_BEGINS
+        for character, line in lines.items():
+            send_text_to_non_web(
+                character, line if round_number == 1 else f"Round {round_number} begins."
+            )
+
+    transaction.on_commit(tell)
 
 
 def _ask_when_open(encounter: CombatEncounter) -> None:

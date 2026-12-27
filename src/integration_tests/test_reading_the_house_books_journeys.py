@@ -99,6 +99,7 @@ class AWeekOnTheHousesBooks(JourneyCase):
         self.assertEqual(books["graft_pct"], 10)
         [taxes] = books["income_streams"]
         self.assertEqual((taxes["name"], taxes["uncollected_pool"]), ("Land taxes", 875))
+        self.assertEqual(taxes["kind"], "Domain Tax")
         [debt] = books["debts"]
         self.assertEqual((debt["creditor"], debt["principal"]), ("Blighton Bank", 100_000))
         self.assertEqual((debt["arrears"], debt["in_default"]), (0, False))

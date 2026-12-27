@@ -19,6 +19,12 @@ from world.areas.constants import AreaLevel
 # (CITY was 40 and BARONY 46 until #4085 merged them at 40; REGION (50) was retired.)
 ```
 
+`GridOrigin` (AUTHORED / STORY / PLAYER, #2436/#2448) says who authored a grid element. Only
+AUTHORED areas and rooms that carry their identity key (`Area.slug`, `RoomProfile.fixture_key`)
+export through `core_management.grid_export.export_grid_bundles()`; GM-built and player-built
+rows never do. The default is PLAYER, so nothing exports by accident, and promotion to AUTHORED
+is a deliberate staff act. See [content-authoring.md](content-authoring.md).
+
 ### Feudal rungs (#3983)
 
 `COUNTY`/`DUCHY`/`EMPIRE` were added between `BARONY` and `CONTINENT` so a duchy can
@@ -50,7 +56,7 @@ climb. See `docs/systems/houses.md`'s Almanach de Catenys section for the full l
 
 ### Capital (`Area.is_capital`, #3983 Plan B)
 
-A realm's one designated CITY-level `Area` (`areas_one_capital_per_realm`, a
+A realm's one designated capital `Area` (`areas_one_capital_per_realm`, a
 `UniqueConstraint(fields=["realm"], condition=Q(is_capital=True))` — a realm may have
 zero, never more than one). Read by `almanach_reads.charter_for_realm`'s `capital_name`
 and gated on by the definer claim's estate pitch (`creator._validate_kin_and_lands`
@@ -67,7 +73,7 @@ canonical definition, for the full distinction).
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `Area` (SharedMemoryModel) | A spatial hierarchy node at a specific level | `name`, `level` (AreaLevel), `parent` (self-FK), `realm` (FK to `realms.Realm`), `description`, `grid_x`/`grid_y` (nullable, parent-local rendering coordinates, #2223), `is_capital` (bool, one per realm, #3983 Plan B — see "Capital" below) |
+| `Area` (SharedMemoryModel) | A spatial hierarchy node at a specific level | `name`, `level` (AreaLevel), `parent` (self-FK), `realm` (FK to `realms.Realm`), `description`, `grid_x`/`grid_y` (nullable, parent-local rendering coordinates, #2223), `is_capital` (bool, one per realm, #3983 Plan B — see "Capital" below), `slug` (unique, the natural key) and `origin` (`GridOrigin`), `art`, `climate`, `dominant_society` |
 | `AreaClosure` | Read-only materialized view for transitive closure | `ancestor` (FK), `descendant` (FK), `depth` |
 | `AreaElevationRequirement` | Authored config: what a declarer must hold/pay to elevate an area to `to_level` (#696 gap 3) | `to_level` (unique AreaLevel), `min_held_buildings`, `min_order_stat`, `cost_coppers` (all PLACEHOLDER) |
 
@@ -426,6 +432,71 @@ water, #5029), seats a single-pip barony in each county and carves each child's 
 kingdom's rows move down by the containment rule above; nothing here draws a kingdom's
 outline, that stays the owner's Brush and Loop.
 
+## Area quality (#1889)
+
+`AreaQuality` is a per-area sidecar, 0 to 5, with 3 ("Ordinary") the normal value
+(`world/areas/cleanup_services.py`).
+
+- **Raised** by a `CLEANUP` TIERED_PERIOD project on a NEIGHBORHOOD area: players contribute,
+  and the deadline grades progress into a tier whose `quality_delta` is added. Contributions
+  earn resonance through `ProjectKindResonanceAward`.
+- **Eroded** by crime heat (`accrue_heat` calls `erode_area_quality`).
+- **Drifts back** in the weekly `areas.quality_decay` task: above normal it drops a step after
+  `CLEANUP_DWELL_DAYS`, below normal it regains one after `CLEANUP_REGAIN_WEEKS`.
+- **Shows** as a suffix on room descriptions in the area (see "Room descriptions").
+
+Not wired: no action, command or endpoint calls `start_cleanup_project`;
+`combat_erosion.erode_on_encounter_completed` (erosion by an `OPEN_ENCOUNTER` fight) has no
+trigger that calls it; and `_maybe_grant_cleanup_society_reputation` (reputation with the
+area's `dominant_society`) has no caller.
+
+## Room descriptions (#4329, ADR-4329; variants #3291)
+
+Each kind of object has one store for its base description: a room, plain object or exit uses
+`ObjectDisplayData.permanent_description`, a character its sheet's `additional_desc`, an item
+its `ItemInstance` (`custom_description`, else the template's). `BaseState.description` reads
+the right one. Walking into a room runs `LookAction` at the room
+(`Character._send_arrival_look`), never Evennia's stock look.
+
+The staff commands in `commands/evennia_overrides/builder.py` write those same stores: `desc`
+and `@set <obj>/desc` go through `write_description`, `@name` through `write_name`, and
+`@sethome` on a character through `set_primary_home`. Evennia's `desc` Attribute is retired
+(the `evennia-desc-attribute` hook), and `setdesc`, `@spawn` and `@copy` are removed.
+
+`evennia_extensions.RoomDescVariant` is optional prose for an IC season, time-of-day phase or
+both. `resolve_room_description` picks `(season, phase)`, then season only, then phase only,
+else the base text. An event's `temporary_description` overlay always wins over a variant, and
+the area-quality suffix is added after either. Staff author variants in
+`RoomDescVariantInline` on the Room profile admin or with `staff_set_room_desc_variant` /
+`staff_remove_room_desc_variant`.
+
+## Staff world-builder (#2449, epic #2436)
+
+The staff canvas is the Atlas (`/staff/world-builder`, `frontend/src/world-builder/atlas/`).
+It writes through the `world_builder` registry actions
+(`actions/definitions/world_builder.py`): areas; rooms and exits; a room's stats, places,
+ambient lines and their conditions, description variants, features, functionaries, travel hub,
+blueprint and starting-room mark; promotion to AUTHORED; and clues, clue triggers and portal
+anchors (`install_portal_anchor_as_staff`, no standing check and no cost). The room-graph core
+is `world/areas/grid_services.py`, shared with the owner's Room Builder
+(`world.buildings.room_services`).
+
+- **Who may build:** `BuildWarrantPrerequisite` passes staff, and a GM whose `AreaBuildGrant`
+  covers every area the action touches. `author_clue` needs a SENIOR GM instead.
+- **Publishing:** `staff_dig_room` works only in an AUTHORED area, and the room is born
+  unpublished (`RoomProfile.published_at` null). Until `staff_publish_room` stamps it, only
+  story runners can enter it or see its exits. There is no unpublish. Publishing an outdoor room
+  also opens the ward's owned buildings that had no street (#5766, [buildings.md](buildings.md)).
+- **Reads:** `WorldBuilderViewSet` (`/api/world-builder/areas/`, `IsStaffOrGrantHolder`, scoped
+  to the caller's grants). Its `manager/` endpoint returns an area's rooms and exits, private
+  rooms included.
+- **Area art (#3477, #3535):** `Area.art` resolves most-specific-wins up the hierarchy; a
+  room's own thumbnail beats it (`locations.services.resolve_area_art`). Set with the `art_id`
+  kwarg of `edit_area` / `staff_edit_room`.
+- **Export:** the grid bundle carries `clues`, `clue_triggers` and `portal_anchors` sections.
+
+GMs build story areas on the same substrate; see [gm.md](gm.md#story-areas--story-rooms).
+
 ## AreaClosure Materialized View
 
 The `AreaClosure` model is backed by a Postgres materialized view that stores every ancestor-descendant pair with depth. This enables efficient ancestry and descendant queries without recursive CTEs at query time.
@@ -569,7 +640,8 @@ when already at the destination.
 ### `TravelAction` / `StopTravelAction` (`src/actions/definitions/movement.py`, #2163)
 
 REGISTRY actions (keys `"travel_to"` / `"stop_travel"`) — a server-paced,
-cancellable auto-walk. `TravelAction` computes a route via `find_route()` and
+cancellable auto-walk. `TravelAction` first tries portal travel (#2222, instant relocation
+through anchors at both ends, see [magic.md](magic.md)); otherwise it computes a route via `find_route()` and
 schedules one hop per `hop_delay_seconds` (1.5s) via `server.reactor_timers.delay()`,
 reusing the same `check_exit_traversal`/`traverse_exit` primitives a manual
 `TraverseExitAction` hop uses, so room-state broadcasts happen exactly as they
@@ -822,8 +894,8 @@ closing telnet's gap with the web `AddOpponentDialog`, which has taken a positio
 | `PositionSummarySerializer` | `{id, name}` |
 | `PersonaPositionSerializer` | `{persona_id, position: {id, name} | null}` |
 | `PositionAdjacencyItemSerializer` | `{position_id, adjacent_position_ids: [int]}` |
-| `PositionNodeSerializer` | `{id, name, kind, elevation_anchor_id, layout_x, layout_y, rampart_element, rampart_integrity, rampart_max_integrity, rampart_crack_state}` — tactical-map node shape (#2006; rampart fields added #2209, all four `None` when uncovered) |
-| `PositionEdgeSerializer` | `{position_a_id, position_b_id, is_passable, blocks_flight, gating_challenge_name, integrity, max_integrity}` — tactical-map edge shape (#2006; wall integrity added #4606, `None` when indestructible) |
+| `PositionNodeSerializer` | `{id, name, kind, elevation_anchor_id, layout_x, layout_y, rampart_element, rampart_integrity, rampart_max_integrity, rampart_crack_state, is_roofed, screens_ranged, area_x, area_y, area_w, area_h, terrain_name, terrain_art_url, features}` — tactical-map node shape (#2006; rampart fields added #2209, all four `None` when uncovered) |
+| `PositionEdgeSerializer` | `{position_a_id, position_b_id, is_passable, flight_ward_level, gating_challenge_name, integrity, max_integrity}` — tactical-map edge shape (#2006; wall integrity added #4606, `None` when indestructible) |
 
 ### Scene API Extension [BUILT & WIRED]
 
@@ -853,6 +925,9 @@ closing telnet's gap with the web `AddOpponentDialog`, which has taken a positio
 - `TacticalMap` (`frontend/src/areas/components/TacticalMap.tsx`) — shared read-only `@xyflow/react` canvas rendering a Position graph: occupant avatars per node (`PositionMapNode.tsx`), edges styled by passability/gating (`edgeStyle`; a conjured wall's label carries its strength, "Conjured Barrier 7/12", #4606), click-to-move via the caller-supplied `moveActions`/`onDispatchMove`. Auto-layout (`tacticalLayout.ts`'s `computeTacticalLayout`, a pure BFS-ring placement) is used per-node when `layout_x`/`layout_y` are both null; explicit cosmetic coordinates take precedence. Dragging is disabled — coordinate authoring is out of scope for #2006. The canvas opens with `fitView` and a `minZoom` of 0.1 (React Flow's default floor of 0.5 stopped the fit at half scale, so a room wider than twice the sidebar never fit, on open or from the fit button, #4641). `PositionMapNode` also renders a rampart ring overlay when a node carries `rampart_element` (#2209): solid border when INTACT, dashed when CRACKED, faint pulsing dashed when CRUMBLING, colored by element (stone=slate, wind=sky, fire=orange, thorn=green, neutral fallback for unrecognized elements), with a `title` tooltip (`"Stone Rampart 18/24"`). Optional `onGMPlace?: (positionId) => boolean` prop (#3385) — consumed in `handleClick` right after the #2206 `onPickPosition` cast-targeting hook and before move-dispatch; a `true` return consumes the click. **Tactical overlays (#3555):** each occupant avatar can carry `marks` (`OccupantMark {kind: 'locked' | 'covering' | 'covered', title}`), rendered as small titled glyphs on the avatar, and every occupant of a node with a rampart gets a behind-cover glyph derived from the node's own `rampart_element` (a `Rampart` is deleted at zero integrity, so present means still cover). An optional `links?: OccupantLink[]` prop (`{id, positionAId, positionBId, label}`) draws an animated rose overlay edge (`link-<id>`) between two positions; a same-position pair draws no edge since both marks already sit on one node. `CombatTacticalMap` builds both from `EncounterDetail.engagement_locks` (both sides marked, link between their positions) and `current_round_actions` rows with `maneuver: 'cover'` (coverer and covered ally marked; visibility is whatever the backend's covenant/GM scoping already returns). `SceneTacticalMap` passes neither.
 - `SceneTacticalMap` (`frontend/src/scenes/components/SceneTacticalMap.tsx`) — non-combat wrapper; builds `occupantsByPosition` from the scene's `persona_positions`, renders nothing when the room has no positions. Replaced the old `RoomPositionsPanel` text-list UI (#2006). GM-place picker (#3385): when `gm_place_in_position` `PlayerAction`s are present in the scene's available actions (the same "am I GM" signal `setTheStageAction` already uses — no separate prop), a "Place" toggle + target `<select>` appear above the map; targets are built from `persona_positions`' co-located personas via `character_sheet` (the persona's character ObjectDB pk); selecting a target and clicking a node dispatches `gm_place_in_position` with `target_object_id` in the kwargs.
 - `CombatTacticalMap` (`frontend/src/combat/components/CombatTacticalMap.tsx`): combat wrapper; builds `occupantsByPosition` from `Participant.current_position`/`Opponent.current_position` instead of `persona_positions`. Since #4670 it renders `BattleMap` (an SVG, not `TacticalMap`) and is the main view of a fight: `CombatMainMap` mounts it in the wide column of `SceneDetailPage` and `GamePage` while an encounter is on, and `CombatRail` keeps only "Turn" (and "GM" for a scene GM). `CombatRail` renders in-scene on `/scenes/:id`, not a dedicated route (#2197). Same GM-place picker as `SceneTacticalMap` (#3385); targets are built from `encounter.participants` (`character_sheet_id`) and `encounter.opponents` (`objectdb_id`), both already on `EncounterDetail`.
+- While an encounter is active `SceneDetailPage` does not mount `SceneTacticalMap`, so
+  `CombatTacticalMap` is the page's only map (#3557, ADR-0274). It takes `sceneId` and draws
+  the scene's non-combatant personas as dimmed bystanders.
 - `MovementActions` — shared component (extracted from combat; lives in `frontend/src/combat/components/`); renders adjacent-position move buttons (a non-map fallback list still used elsewhere). Since #4663 it lists every move entry `roundActionHelpers.isMoveAction` admits (`move_to_position`, `take_flight`, `land`, `pass_held_ground`), keyed by `registry_key` and position (a step and a pass roll can name the same place), shows each entry's note (e.g. "Held by Bandit: you'd stop there.", a pass's approach) and toasts the result's message on success. `hopsLeftLine` finds the "N hops left this round." line on any move entry. On the map a click on a held place takes the plain step; the pass roll stays a panel choice.
 
 ### Features and stunts [BUILT & WIRED] (#4675, slice 3 of #4651, ADR-4675)
@@ -1347,6 +1422,11 @@ using `PERSONAL` resolution mode cross the gate for themselves only (the
 `gating_challenge` matches the active `ChallengeInstance`.  Gated edges appear as locked
 entries in the player's move list until the gating challenge is resolved.
 
+`PositionDestination` (`world/checks/constants.py`) sets where a `MOVE_TO_POSITION` effect
+lands: the actor's position, the gating edge's far side, a named position, or
+`AWAY_FROM_ACTOR`, combat's knockback (#1317). Spatial obstacles are `ChallengeInstance` rows;
+there is no separate obstacle model.
+
 Blueprint-authored gated edges work the same way as hand-authored ones:
 `BlueprintEdge.gating_challenge_template` + `instantiate_challenge` mint the live
 `ChallengeInstance` on staging, so an instantiated blueprint's gated edges block
@@ -1361,8 +1441,6 @@ Blueprint-authored gated edges work the same way as hand-authored ones:
   `dispatch_catch` → `resolve_catch` lets a capability-gated bystander catch the faller —
   clean catch ends the plummet with no impact and places the faller safely (Task 7). The whole
   #1228 series is now built.
-- **Anti-air "blocks-flight" gate flag:** a future `PositionEdge` flag (or Property tag)
-  that prevents `enter_aerial` from crossing above a blocked node.
 - Zone-aware targeting (#533), POV visibility (#531), combat-UI positioning rendering (#532)
 - Occupancy-screening reachability (crowded-position filtering)
 - **World-builder completeness (#3269) — all three phases shipped** (Phase A:

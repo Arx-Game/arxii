@@ -1400,13 +1400,14 @@ All models registered with appropriate admin interfaces:
 - **Callers** (goals, magic, combat, conditions, GM adjudication): Compute `extra_modifiers` before calling `perform_check()`
 - **Mechanics app**: `resolve_challenge()` gathers the character's modifiers with
   `collect_check_modifiers` (the active scene at the challenge's location) once, BEFORE the roll
-  (#4629), and rolls `perform_check()` with `extra_modifiers = caller bonus + capability_source.value +
-  breakdown.extra_modifiers_total`. Each term counts once:
-  the capability source's value (a `CapabilitySource`, e.g. from a technique; ADR-0145's narrower channel)
-  is added there, authored `CheckTypeCapabilityModifier` points are added by `perform_check` itself, and
-  both appear in the breakdown only as CAPABILITY rows, which `extra_modifiers_total` leaves out. Once-only
+  (#4629), and rolls `perform_check()` with the caller's bonus plus
+  `breakdown.extra_modifiers_total`. Each term counts once. A TECHNIQUE source is cast first and the
+  cast's capability value is weighed through the check type's `CheckTypeCapabilityModifier` links
+  (`cast_link_points`, #5350); no capability value is added on its own. Authored
+  `CheckTypeCapabilityModifier` points are added by `perform_check` itself, and they and the cast's
+  points appear in the breakdown only as CAPABILITY rows, which `extra_modifiers_total` leaves out. Once-only
   conditions that helped are spent. `_record_challenge_outcome` stores THAT breakdown on the
-  `ConsequenceOutcome` (the capability source as a "<capability>: <source>" CAPABILITY row); it no longer
+  `ConsequenceOutcome` (a cast's points as a CAPABILITY row); it no longer
   rebuilds one after the roll, which had stored worn items, buffs and conditions the roll never counted.
   The action-template path (`_resolve_via_template`) feeds the same inputs to the template's main check
   through `start_action_resolution` (gates roll without them), where it had dropped the capability value

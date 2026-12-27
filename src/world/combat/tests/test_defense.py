@@ -18,7 +18,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponentAction
 from world.combat.services import resolve_npc_attack
-from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
@@ -55,11 +55,6 @@ class ResolveNpcAttackTests(FightSetup, TestCase):
     """
 
     fight_options = {"pc_health": 200, "opponents": 0}
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -187,11 +182,6 @@ class ResolveNpcAttackLevelOppositionTests(TestCase):
     reason as ``ResolveNpcAttackTests`` above.
     """
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         ensure_level_ladder()
         self.check_type = CheckTypeFactory(name="NPC Defense Level Opposition")
@@ -271,11 +261,6 @@ class DefensiveFashionWiringTests(TestCase):
     ResolveNpcAttackTests, and because the area-room / fashion chain are simplest
     to build per-test.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         from evennia_extensions.factories import ObjectDBFactory
@@ -399,11 +384,6 @@ class ResolveNpcAttackSituationalPerkTests(TestCase):
     whose ``_chart``/force-outcome pattern this mirrors.
     """
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         self.character = CharacterFactory()
         self.sheet = CharacterSheetFactory(character=self.character)
@@ -509,11 +489,6 @@ class ResolveNpcAttackConditionJourneyTests(TestCase):
     exercises for the level-only term. Not ``setUpTestData`` for the same
     DbHolder/CombatNPC-ObjectDB reason as ``ResolveNpcAttackTests`` above.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         seed_check_resolution_tables()

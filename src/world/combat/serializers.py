@@ -332,6 +332,9 @@ class OpponentSerializer(serializers.ModelSerializer):
     # Viewer-relative (#5125): the Primum this slain foe holds that the viewer's characters
     # perceive and nobody has harvested yet, one row per character who can take it.
     harvest_offers = serializers.SerializerMethodField()
+    # Viewer-relative: this row is the body of the character the request acts as. A duel or a
+    # cast at them put it here so that somebody can strike it.
+    is_viewer = serializers.SerializerMethodField()
     current_position = PositionSummarySerializer(read_only=True, allow_null=True)
     current_square = serializers.SerializerMethodField()
     # The in-world ObjectDB pk, distinct from this opponent's own pk (``id``).
@@ -385,7 +388,13 @@ class OpponentSerializer(serializers.ModelSerializer):
             "current_position",
             "current_square",
             "mirrors_participant_id",
+            "is_viewer",
         ]
+
+    def get_is_viewer(self, obj: CombatOpponent) -> bool:
+        # A sheet and its game object share a key.
+        persona = _acting_persona(self.context)
+        return persona is not None and persona.character_sheet_id == obj.objectdb_id
 
     @extend_schema_field(SquareSerializer(allow_null=True))
     def get_current_square(self, obj: CombatOpponent) -> dict[str, int] | None:
@@ -2888,6 +2897,14 @@ class AddParticipantSerializer(serializers.Serializer):
     )
 
 
+def _running_scene(scene: Scene) -> Scene:
+    """``scene``, unless it is finished: no fight is started or proposed in one (#5993)."""
+    if scene.is_finished:
+        msg = "This scene has ended."
+        raise serializers.ValidationError(msg)
+    return scene
+
+
 class ProposeLethalDuelSerializer(serializers.Serializer):
     """Write serializer for a GM proposing a lethal duel (#3068).
 
@@ -2899,11 +2916,14 @@ class ProposeLethalDuelSerializer(serializers.Serializer):
     of surfacing a raw exception.
     """
 
-    scene = serializers.IntegerField(min_value=1)
+    scene = serializers.PrimaryKeyRelatedField(queryset=Scene.objects.all())
     challenged_sheet_id = serializers.IntegerField(min_value=1)
     opponent_name = serializers.CharField(max_length=200)
     tier = serializers.ChoiceField(choices=[(t, t) for t in SIGNIFICANT_NPC_TIERS])
     threat_pool_id = serializers.IntegerField(min_value=1)
+
+    def validate_scene(self, value: Scene) -> Scene:
+        return _running_scene(value)
 
 
 class CoverSerializer(serializers.Serializer):
@@ -3203,6 +3223,9 @@ class EncounterCreateSerializer(EncounterSettingsSerializer):
 
     scene = serializers.PrimaryKeyRelatedField(queryset=Scene.objects.all())
     encounter_type = serializers.ChoiceField(choices=EncounterType.choices, required=False)
+
+    def validate_scene(self, value: Scene) -> Scene:
+        return _running_scene(value)
 
     def create(self, validated_data: dict[str, Any]) -> CombatEncounter:
         return CombatEncounter.objects.create(**validated_data)

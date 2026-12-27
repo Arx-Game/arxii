@@ -4,7 +4,7 @@ What a player can ask an NPC for, what the NPC thinks of them, and what a posted
 room. An NPC role carries offers (permits, missions, loans, training, styling, clues and more).
 The same package holds NPC standing and regard, and the household postings: guard, doorman,
 servant and the owner's expulsion valve. Related docs: [npc-lifecycle.md](npc-lifecycle.md)
-(death and replacement of an NPC), `src/world/missions/`, `src/world/assets/`,
+(the tiers an NPC climbs), `src/world/missions/`, [assets.md](assets.md), [stealth.md](stealth.md),
 [tasking.md](tasking.md) (the listener post), [magic.md](magic.md) (training and the anima
 ritual).
 
@@ -226,6 +226,9 @@ or lists (`guard`, `doorman`, `servant` on telnet; actions in `npc_assignments.p
 post a functionary standing in that room, or an asset their persona owns. Guard and doorman checks read the room's cached list, so
 a move costs no query.
 
+A new posting retires the old one for that room and role. The guard actions are `assign_guard`,
+`unassign_guard` and `list_guard_assignments`, with the same triplet for doorman and servant.
+
 ### Guard
 
 `check_guard_detection` runs after a character arrives. It ignores anyone with at least guest
@@ -236,7 +239,8 @@ standing in the room.
 - Anyone else is noticed with no roll.
 
 The guard calls out to the room, and the owner is told if in the room (every member there, for an
-organization owner). The owner's line names the intruder by character key, not the face worn.
+organization owner). The owner's line names the intruder by character key, not the face worn. No
+security log is kept.
 
 ### Doorman
 
@@ -250,6 +254,8 @@ standing test and no concealment test. Each listener reads the name of the face 
   The actor needs owner or tenant standing. Moving cancels it.
 - **Meal and bath** (`servant_ambience.py`): the same standing. The meal is description only. The
   bath also recovers physical fatigue. Leaving the room before it finishes gives nothing.
+- Servants carry no household news. `tidings.services.house_feed_for` only reads other systems'
+  records, so there is nothing to push a message into.
 
 ### Expulsion
 

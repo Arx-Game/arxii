@@ -19,7 +19,6 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.levels import damage_range, level_share, points_to_level, value_at_level
-from world.seeds.modifier_values import seed_modifier_value_tables
 
 _MAX_LEVEL = 30
 #: The seeded ladder ends at level 30, where the check lane has 18 + 8 x 29 points, and points
@@ -69,10 +68,6 @@ _SPEC_LANE_VALUES: tuple[tuple[str, int, int], ...] = (
 
 
 class LevelSeamProperties(HypothesisTestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_modifier_value_tables()
-
     @settings(deadline=None, max_examples=60)
     @given(first=st.integers(0, _TOP_POINTS), second=st.integers(0, _TOP_POINTS))
     def test_more_points_never_reach_a_lower_level(self, first: int, second: int) -> None:

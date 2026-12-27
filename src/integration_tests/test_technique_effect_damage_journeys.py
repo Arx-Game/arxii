@@ -46,7 +46,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.distinctions.factories import DistinctionEffectFactory
 from world.fatigue.constants import EffortLevel
@@ -180,11 +179,6 @@ class _DamageField(JourneyCase):
 
 
 class TechniqueDamageModifiers(_DamageField):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_gift_and_type_scoped_bonus_raises_matching_hit(self) -> None:
         ember_fire = self.technique(self.ember, (6, self.fire))
         frost_fire = self.technique(GiftFactory(name="Frost"), (6, self.fire))

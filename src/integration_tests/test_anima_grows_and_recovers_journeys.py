@@ -55,7 +55,6 @@ from world.magic.services.feeding import FeedMode
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import CharacterEngagementFactory, max_health_modifier_target
 from world.progression.services.advancement import apply_class_level_advance
-from world.seeds.modifier_values import seed_modifier_value_tables, seed_pool_and_cap_lanes
 from world.species.factories import SpeciesFactory, ensure_appetite_distinctions
 from world.traits.factories import CheckOutcomeFactory
 from world.traits.models import CheckOutcome
@@ -103,7 +102,6 @@ class TheRitualAndTheDayGrowWithLevel(_AnAnimaRitual):
     def setUp(self) -> None:
         super().setUp()
         self.seed_social_engagement()
-        seed_pool_and_cap_lanes()
         for name, percent in (("Success", 50), ("Partial Success", 25)):
             outcome = self.success if name == "Success" else CheckOutcomeFactory(name=name)
             AnimaRitualBudgetAward.objects.update_or_create(
@@ -166,7 +164,6 @@ class TheDailyTickRecalculatesMaximums(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        seed_pool_and_cap_lanes()
         self.character_class = CharacterClassFactory()
 
     def levelled(self, level: int, *, current: int, maximum: int):
@@ -217,7 +214,6 @@ class TheDailyTickRecalculatesMaximums(JourneyCase):
 
 class ATierReachedDuringAudere(JourneyCase):
     def test_the_new_tiers_maximum_stays_when_audere_ends(self) -> None:
-        seed_pool_and_cap_lanes()
         template = ConditionTemplateFactory(name="Audere (journey)")
         threshold = AudereThresholdFactory(audere_condition=template, anima_pool_bonus=30)
         hero = self.make_player("Ysmay", room=self.make_room("The Lantern"))
@@ -253,7 +249,6 @@ class ANewCharacterAndTheirLastDays(_TwoPaths):
             format="json",
         )
         self.assertEqual(picked.status_code, 200, picked.content)
-        seed_pool_and_cap_lanes()
         return self.approve_keeping_anima(account, draft)
 
     def approve_keeping_anima(self, account, draft):
@@ -350,7 +345,6 @@ class AnUnconsciousCharactersWard(BossFightScenarioCase):
         )
 
     def test_their_own_ward_and_their_allys_lapse_and_no_soulfray_follows(self) -> None:
-        seed_modifier_value_tables()  # the boss strikes in the round that follows
         soulfray = SoulfrayTemplateFactory()
         SoulfrayConfigFactory(condition=soulfray)
         caster, tank = self.caster(), self.tank("evasion")

@@ -31,7 +31,6 @@ from world.combat.constants import OpponentStatus, OpponentTier
 from world.combat.factories import BossFightScenarioFactory
 from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import _resolve_npc_action, resolve_round, upgrade_action_to_combo
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.models import ConditionInstance
 from world.scenes.constants import RoundStatus
 from world.vitals.models import CharacterVitals
@@ -52,10 +51,6 @@ class BossFightJourneyTest(TestCase):
     """3-PC party vs a factory-composed boss: the full break-bar/phase/enrage journey."""
 
     BOSS_HEALTH = 1000
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

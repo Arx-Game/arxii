@@ -26,7 +26,6 @@ from world.combat.models import (
 )
 from world.combat.scaling import compute_opponent_stat_block
 from world.combat.simulation import SimulationParams, run_party_vs_boss_simulation
-from world.combat.test_helpers import seed_damage_levels
 from world.covenants.factories import CovenantRoleFactory
 from world.covenants.models import CharacterCovenantRole
 from world.magic.constants import TargetKind
@@ -38,11 +37,6 @@ from world.vitals.models import CharacterVitals
 
 class SimulationIsolationTests(TestCase):
     """The isolation contract: a simulation run persists absolutely nothing."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def test_simulation_writes_nothing(self) -> None:
         vitals_before = CharacterVitals.objects.count()
@@ -68,11 +62,6 @@ class SimulationIsolationTests(TestCase):
 
 class SimulationReportShapeTests(TestCase):
     """The report's shape is internally consistent regardless of dice outcomes."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def test_report_shape(self) -> None:
         report = run_party_vs_boss_simulation(
@@ -102,11 +91,6 @@ class SimulationRespectsLiveTierTuningTests(TestCase):
     (read-your-own-writes inside the uncommitted transaction) — a
     tuning-preview tool that misrepresents the very tuning it previews.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def test_simulation_respects_live_tier_tuning(self) -> None:
         seed_scaling_defaults()
@@ -168,11 +152,6 @@ class OpponentStatBlockScalingTests(TestCase):
 class SimulationComboRateTests(TestCase):
     """Tests for the combo_rate simulation parameter."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_combo_rate_zero_default(self) -> None:
         params = SimulationParams()
         self.assertEqual(params.combo_rate, 0.0)
@@ -206,7 +185,6 @@ class SimulationTechniqueAndVowTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_damage_levels()
         cls.technique = TechniqueFactory(
             name="Simulated lash", action_template=ActionTemplateFactory()
         )

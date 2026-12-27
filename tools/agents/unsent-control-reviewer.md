@@ -49,6 +49,12 @@ in the picker to the body of the dispatch request (#3771, PR #5342).
    asks the same rule once. Each of the three passive slots listed every technique and the
    server stored whichever arrived (#5848).
 
+9. **A control goes when its thing has ended.** A page that also shows a finished scene, fight
+   or event asks whether it is still running before it offers a control that acts in it. The
+   page of an ended scene still offered Start Encounter, and the
+   server took it. The server refuses it too, because an open page can be a minute behind
+   (found on 2026-12-27).
+
 ## What not to flag
 
 - State that only changes the view: a filter box, "show inapplicable", an open panel.

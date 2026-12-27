@@ -116,6 +116,33 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('CombatantsList', () => {
+  it("shows a duelist's own body with its health and without a menu", () => {
+    const duel = makeEncounter({
+      participants: [
+        makeParticipant({ id: 5, character_sheet_id: 10, character_name: 'Wynn' }),
+        makeParticipant({ id: 6, character_sheet_id: null, character_name: 'Tobias' }),
+      ],
+      opponents: [
+        makeOpponent({
+          id: 11,
+          name: 'Wynn',
+          mirrors_participant_id: 5,
+          is_viewer: true,
+          health: 30,
+          max_health: 50,
+        }),
+        makeOpponent({ id: 12, name: 'Tobias', mirrors_participant_id: 6 }),
+      ],
+    });
+    render(<CombatantsList encounter={duel} characterId={10} canDeclareManeuvers />, {
+      wrapper: createWrapper(),
+    });
+    // The blows of a duel land here and not on the participant's own health.
+    expect(screen.getByTestId('opponent-row-11')).toHaveTextContent('30/50');
+    expect(screen.queryByTestId('opponent-menu-trigger-11')).not.toBeInTheDocument();
+    expect(screen.getByTestId('opponent-menu-trigger-12')).toBeInTheDocument();
+  });
+
   it('renders PC rows from participants', () => {
     const encounter = makeEncounter({
       participants: [

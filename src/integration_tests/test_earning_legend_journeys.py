@@ -35,7 +35,6 @@ from world.combat.factories import (
 from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
 from world.combat.services import complete_encounter, resolve_round
 from world.combat.services.declarations.declaration_phase import begin_declaration_phase
-from world.combat.test_helpers import seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, seed_default_gm_level_caps
@@ -591,7 +590,6 @@ class ANotableFoeSeenThroughRealRounds(_Village):
 
     def _scenario(self):
         seed_check_resolution_tables()
-        seed_damage_levels()
         players = [_leveled(name, PARTY_LEVEL, self.hall) for name in ("Ysmay", "Hobb", "Brenna")]
         scenario = BossFightScenarioFactory.create_full(
             sheets=[p.sheet_data for p in players], room=self.hall

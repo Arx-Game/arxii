@@ -33,7 +33,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionTemplateFactory
 from world.contributors.factories import ContentContributorFactory
 from world.fatigue.constants import EffortLevel
@@ -128,11 +127,6 @@ class WritingWhilePlayersWait(JourneyCase):
 
 class AWrittenTechniqueInAFight(JourneyCase):
     """Hobb faces the Hound with techniques staff wrote. Every roll is a Success."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

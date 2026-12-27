@@ -59,7 +59,6 @@ from world.combat.factories import (
 from world.combat.models import CombatOpponentAction, ThreatRecord
 from world.combat.services import get_resolution_order, resolve_round
 from world.combat.services.damage_level import npc_blow_damage
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionDamageOverTimeFactory,
@@ -105,11 +104,6 @@ def _plain_success(*args: object, **kwargs: object) -> CheckResult:
 
 class ConditionsThatReachTheFight(JourneyCase):
     """Brenna and Cassian against a brute, with the conditions a technique would lay on them."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

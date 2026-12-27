@@ -52,7 +52,6 @@ from world.combat.models import (
     ImpactGradeShare,
 )
 from world.combat.services import _resolve_npc_action, begin_declaration_phase, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon
 from world.conditions.constants import FoundationalCapability
 from world.conditions.factories import (
@@ -85,7 +84,6 @@ class NoAttackRollAgainstTheDefenseless(BossFightScenarioCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_damage_levels()
         ensure_maneuver_effects()
         strength = StatTraitFactory(name="strength")
         for attack in ("Unarmed Attack", "Ranged Attack"):

@@ -24,8 +24,8 @@ Trait" (ADR-5008).
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `CharacterSpecializationValue` | Character's specialization value (no rust) | `character` (FK ObjectDB), `specialization` (FK Specialization), `value`, `development_points` |
-| `TrainingAllocation` | Weekly training plan entry for a skill/specialization | `character` (FK ObjectDB), `skill` (FK Skill, XOR), `specialization` (FK Specialization, XOR), `mentor` (FK Persona, optional), `mentor_accepted_at` (nullable; empty while a named mentor has not agreed, #5326), `ap_amount` |
+| `CharacterSpecializationValue` | Character's specialization value (no rust) | `character` (FK CharacterSheet), `specialization` (FK Specialization), `value`, `development_points` |
+| `TrainingAllocation` | Weekly training plan entry for a skill/specialization | `character` (FK CharacterSheet), `skill` (FK Skill, XOR), `specialization` (FK Specialization, XOR), `mentor` (FK Persona, optional), `mentor_accepted_at` (nullable; empty while a named mentor has not agreed, #5326), `ap_amount` |
 
 ---
 
@@ -315,6 +315,13 @@ per `(character, skill)` and `(character, specialization)`.
 | `next_xp_boundary(value) -> int or None` | The first XP boundary at or above `value`; where `award_points` parks a skill (#5010) |
 | `skill_rating(sheet, skill) -> int` / `set_skill_trait(sheet, skill, value, source)` | Read a skill's rating, and set it directly (stamped, ledger aligned); the rating is the skill trait's `CharacterTraitValue` (#5010) |
 | `run_weekly_skill_cron()` | Weekly training only (rust is the rollover's one pass, #5010); registered as `skills.weekly_training` in `world/game_clock/tasks.py` |
+
+### One weekly action point budget with ties (#3957)
+
+Training and relationship ties are one weekly commitment paid from one `ActionPointPool`, capped at
+`ActionPointConfig.get_weekly_regen()`. Both doors enforce it: the training door adds its own
+training total to `relationships.services.standing_tie_ap`, and the tie door reads
+`standing_weekly_ap` (ties plus training), so neither counts a row twice.
 
 ### Training Formula
 

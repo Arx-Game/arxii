@@ -36,7 +36,6 @@ from world.combat.factories import (
     CombatParticipantFactory,
 )
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionInstanceFactory,
@@ -60,7 +59,6 @@ class BreakingABarrierInARound(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()  # the outcome tiers a blow with no roll lands as
-        seed_damage_levels()
         ensure_conjured_barrier_content()
         strength = StatTraitFactory(name="strength")
         CheckTypeTraitFactory(

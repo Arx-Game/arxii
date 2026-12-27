@@ -212,7 +212,7 @@ landing in full game chrome with an empty switcher. Closed end-to-end:
   (unrouted dead code) was deleted.
 
 Details: `docs/systems/character_creation.md`'s "Email Notifications (#2162)" section,
-`docs/systems/INDEX.md`'s Roster/Character Creation entries,
+`docs/systems/roster.md`,
 `docs/audits/2026-07-10-webclient-rp-ux-audit.md` §8 (annotated with `[FIXED #2162]` markers).
 
 ## Built - Player-Postable Bulletin Boards (#3286)

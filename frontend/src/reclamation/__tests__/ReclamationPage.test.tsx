@@ -18,6 +18,7 @@ const CLAIM = {
   id: 7,
   item_name: 'Silver Cup',
   status: 'open',
+  status_display: 'Open',
   origin: 'victim_report',
   trace_position: 1,
   trace_complete: true,

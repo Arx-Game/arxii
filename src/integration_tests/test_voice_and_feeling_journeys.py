@@ -13,6 +13,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import ClassVar
 
+from django.test import tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 from evennia.utils.idmapper.models import flush_cache
@@ -69,8 +70,9 @@ from world.progression.models.rewards import (
 )
 from world.progression.services.dev_cost import cumulative_dp_for_level
 from world.progression.types import DevelopmentSource
-from world.scenes.constants import InteractionMode
-from world.scenes.factories import PersonaFactory, SceneFactory
+from world.roster.factories import RosterTenureFactory
+from world.scenes.constants import InteractionMode, ScenePrivacyMode
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Interaction, Mute
 from world.scenes.mute_services import set_mute
@@ -798,6 +800,93 @@ class SpeakingATongue(JourneyCase):
     def test_the_viewer_sees_the_same_row_the_telnet_line_describes(self) -> None:
         self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
         self.assertShownRow(self.hobb, self.TEXT)
+
+    @tag("regression")
+    def test_a_listener_who_wrote_nothing_reads_the_line_again_as_it_was_heard(self) -> None:
+        """Regression for #5992. Hobb is fluent and only listened, so the page read "..." where
+        the live line had been clear. Bram has no Khatic and reads no more than before."""
+        for in_a_scene in (False, True):
+            with self.subTest(in_a_scene=in_a_scene):
+                scene_id = SceneFactory(room=self.lantern).pk if in_a_scene else None
+                invalidate_active_scene_cache(self.lantern)
+                Interaction.objects.all().delete()
+                self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
+                self.assertEqual(self.spoken().scene_id, scene_id)
+
+                self.assertEqual(self.reread(self.hobb), self.TEXT)
+                self.assertEqual(self.reread(self.bram), "...")
+
+    def test_a_silent_listener_with_a_second_character_reads_as_the_one_played(self) -> None:
+        """The account plays fluent Hobb and Runa, who has no Khatic. Hobb's knowledge never
+        gives Runa the words."""
+        second = self.make_player("Runa", room=self.make_room("The Mill"))
+        RosterTenureFactory(
+            player_data=PlayerData.objects.get(account=self.account_of(self.hobb)),
+            roster_entry=second.sheet_data.roster_entry,
+            player_number=2,
+        )
+        self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
+
+        self.assertEqual(self.reread(self.hobb), self.TEXT)
+        self.assertEqual(self.reread(self.hobb, playing=second), "...")
+
+    def test_someone_who_was_not_there_reads_a_public_line_in_a_tongue_she_knows(self) -> None:
+        """Anyone may open the line, and the language hides it only from those without it."""
+        mill = self.make_room("The Mill")
+        for in_a_scene, name in ((False, "Sella"), (True, "Tamsin")):
+            with self.subTest(in_a_scene=in_a_scene):
+                away = self.make_player(name, room=mill)
+                if in_a_scene:
+                    SceneFactory(room=self.lantern)
+                invalidate_active_scene_cache(self.lantern)
+                Interaction.objects.all().delete()
+                self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
+
+                self.assertEqual(self.reread(away), "...")
+                self.know(away, 100)
+                self.assertEqual(self.reread(away), self.TEXT)
+
+    def test_a_private_line_is_not_translated_by_a_character_who_was_not_there(self) -> None:
+        """Bram, who has no Khatic, listened in a private scene. His player also plays fluent
+        Sella, who was elsewhere."""
+        away = self.make_player("Sella", room=self.make_room("The Mill"))
+        self.know(away, 100)
+        RosterTenureFactory(
+            player_data=PlayerData.objects.get(account=self.account_of(self.bram)),
+            roster_entry=away.sheet_data.roster_entry,
+            player_number=2,
+        )
+        self.lantern.room_profile.is_public = False
+        self.lantern.room_profile.save()
+        scene = SceneFactory(room=self.lantern, privacy_mode=ScenePrivacyMode.PRIVATE)
+        SceneParticipationFactory(scene=scene, account=self.account_of(self.bram))
+        invalidate_active_scene_cache(self.lantern)
+        self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
+        self.assertEqual(self.spoken().scene_id, scene.pk)
+
+        self.assertEqual(self.reread(self.bram), "...")
+        self.assertEqual(self.reread(self.bram, playing=away), "...")
+
+    def test_a_whisper_is_not_translated_for_the_one_who_runs_the_scene(self) -> None:
+        """Hobb is fluent and may open the row, but the whisper was not told to him."""
+        scene = SceneFactory(room=self.lantern)
+        SceneParticipationFactory(scene=scene, account=self.account_of(self.hobb), is_gm=True)
+        invalidate_active_scene_cache(self.lantern)
+        self.telnet(self.ysmay, "speak Khatic")
+        self.telnet(self.ysmay, f"whisper Bram={self.TEXT}")
+        self.assertEqual(self.spoken().scene_id, scene.pk)
+
+        self.assertEqual(self.reread(self.hobb), "...")
+        self.assertEqual(self.reread(self.bram), self.TEXT)
+
+    def reread(self, character, *, playing=None) -> str:
+        """What the page of ``character``'s account shows for the line when it loads it again."""
+        page = self.api(self.account_of(character)).get(
+            f"/api/interactions/{self.spoken().pk}/",
+            headers={"X-Character-ID": str((playing or character).pk)},
+        )
+        self.assertEqual(page.status_code, 200, page.content)
+        return page.json()["content"]
 
 
 class UnderstandingATongue(JourneyCase):

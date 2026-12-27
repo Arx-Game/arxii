@@ -6,15 +6,10 @@ from django.test import TestCase
 
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 
 
 class SoulTetherConfigSineatingKnobsTest(TestCase):
     """Verify the sineating helpers read from SoulTetherConfig and the lane rows (#5093)."""
-
-    @classmethod
-    def setUpTestData(cls):
-        seed_pool_and_cap_lanes()
 
     def _make_thread(self, level: int) -> MagicMock:
         """Return a minimal mock Thread with the given level."""
@@ -108,12 +103,6 @@ class SoulTetherConfigKnobsTest(TestCase):
 
 class RescueBudgetThreadLaneTest(TestCase):
     """The thread term of the rescue budget reads the RESCUE_BUDGET_THREAD lane at the rung."""
-
-    @classmethod
-    def setUpTestData(cls):
-        from world.seeds.modifier_values import seed_pool_and_cap_lanes
-
-        seed_pool_and_cap_lanes()
 
     def test_seeded_rows_give_what_a_twentieth_per_thread_level_gave_at_each_rung(self):
         from world.magic.services.soul_tether import _compute_rescue_budget

@@ -369,8 +369,8 @@ The Situation and Challenge models exist but there is no runtime lifecycle.
 not on Situation/Challenge dependencies - the scenario graph (`MissionNode`/`MissionOption`/
 routes) already sequences and routes, and `SituationChallengeLink.depends_on` never had a
 runtime reader. `depends_on` is removed (deliberate discard, no reader ever existed); Situations
-stay flat obstacle sets that a scenario node can pull in. See `docs/systems/INDEX.md`'s
-"CONTEST option and track nodes" entry in Missions & Living Grid for what replaced it.
+stay flat obstacle sets that a scenario node can pull in. See `docs/systems/missions.md`'s
+"Option kinds" section for what replaced it.
 
 **Still needs design:**
 - Instance lifecycle and cleanup (when do they deactivate/disappear?)

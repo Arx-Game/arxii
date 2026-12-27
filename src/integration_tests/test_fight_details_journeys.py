@@ -24,7 +24,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatEncounter, CombatOpponent, CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import (
     ConditionInteractionOutcome,
     ConditionInteractionTrigger,
@@ -54,11 +53,6 @@ from world.vitals.models import CharacterVitals
 @tag("regression")
 class TheDetailsOfOneFightOfTwo(_DamageField):
     """Hobb burns a Bandit in the Yard while Ysmay burns a Cutpurse in the Cellar."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

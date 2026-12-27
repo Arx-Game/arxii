@@ -1287,6 +1287,13 @@ def _summon_ally_on_condition_effect(
     )
 
 
+def _is_barrier(instance: ConditionInstance) -> bool:
+    """Whether the condition fills a pool of its own when it lands."""
+    return instance.condition.reactive_triggers.filter(
+        flow_definition__steps__variable_name=f"{__name__}.{init_absorb_buffer.__name__}"
+    ).exists()
+
+
 def init_absorb_buffer(*, payload: Any, buffer: int) -> None:
     """CONDITION_APPLIED init: seed the force-field instance's absorb buffer.
 
@@ -1299,9 +1306,12 @@ def init_absorb_buffer(*, payload: Any, buffer: int) -> None:
     A *buffer* above 0 authored on this flow step overrides the lane: staff who write a number
     on the step get that number, whatever the barrier's level. Write 0, or no number, to let the
     lane set the pool.
+
+    The trigger stands on the bearer, so it fires for every condition she takes while her
+    barrier is up. Only a condition that is a barrier itself gets a pool.
     """
     inst = payload.instance
-    if inst is not None and inst.absorb_remaining is None:
+    if inst is not None and inst.absorb_remaining is None and _is_barrier(inst):
         maximum = barrier_pool_max(inst)
         inst.absorb_remaining = buffer if buffer > 0 or maximum is None else maximum
         inst.save(update_fields=["absorb_remaining"])

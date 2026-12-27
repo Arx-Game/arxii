@@ -511,8 +511,10 @@ function GameWindowFeed({
               </div>
             )}
             {!referenceLoading && !referenceUnavailable && !referenceRetryable && (
+              // The Chronological reader scrolls inside itself, so it fills the feed exactly.
               <section
                 aria-label="Roleplay"
+                className="has-[[data-reader-order=chronological]]:h-full"
                 data-testid="authoritative-rp-block"
                 ref={feedContentRef}
               >
