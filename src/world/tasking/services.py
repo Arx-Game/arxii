@@ -194,7 +194,8 @@ def tasks_on_board(tasks: QuerySet[OrgTask], persona: Persona) -> QuerySet[OrgTa
     """
     from world.societies.office_services import overseen_org_ids  # noqa: PLC0415
 
-    ruled = TaskTemplate.objects.exclude(eligibility_rule={})
+    on_offer = tasks.filter(status=TaskStatus.OPEN).values("template_id")
+    ruled = TaskTemplate.objects.filter(pk__in=on_offer).exclude(eligibility_rule={})
     closed = [template.pk for template in ruled if not _is_eligible(template, persona)]
     if not closed:
         return tasks

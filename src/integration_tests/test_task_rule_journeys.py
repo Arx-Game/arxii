@@ -133,11 +133,27 @@ class ATaskHasARule(JourneyCase):
         self.assertIn("Errand", self.telnet(self.merrin, "network"))
 
     def test_a_saved_rule_nobody_can_read_lets_nobody_through(self) -> None:
+        task = self.issued_task()
+        self.swear(self.merrin)
         self.errand.eligibility_rule = {"leaf": "is_sworn"}
         self.errand.save(update_fields=["eligibility_rule"])
 
         self.assertIn(NOT_ELIGIBLE, self.telnet(self.ysmay, ISSUE))
+        self.assertIn(NOT_ELIGIBLE, self.telnet(self.merrin, f"network accept {task}"))
         self.assertIn("Your networks report nothing.", self.telnet(self.merrin, "network"))
+
+    def test_a_task_staff_switched_off_is_not_issued(self) -> None:
+        self.open_errand.is_active = False
+        self.open_errand.save(update_fields=["is_active"])
+
+        self.assertNotIn(
+            "issued", self.telnet(self.ysmay, "network issue Open Errand org=The Ledger")
+        )
+        answer = self.api_as(self.ysmay).post(
+            BOARD, {"template": self.open_errand.pk, "org": self.ledger.pk}, format="json"
+        )
+        self.assertEqual(answer.status_code, 400, answer.data)
+        self.assertFalse(OrgTask.objects.exists())
 
     def test_staff_cannot_save_a_rule_nobody_can_read(self) -> None:
         staff = self.api(AccountFactory(is_staff=True))

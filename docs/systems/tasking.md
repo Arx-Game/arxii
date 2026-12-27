@@ -54,6 +54,8 @@ Deliberately NOT here: standing "stay here until recalled" postings — those ar
   dispatch check, the agent's resolution check, and a PC pickup's AUTHORED CHECKs
   (`missions.services.resolution._authored_check_difficulty`, replacing the
   option's difficulty word at the mission's level for that run).
+- **What may be issued.** Only a template with `is_active` set. The issue action does not find
+  another one. A task that is already out goes on.
 - **Who may.** `create_task`, `assign_agent` and `accept_task` read the template's
   `eligibility_rule` ([predicates.md](predicates.md)) for the persona who acts, the issuer or
   the one who takes the task, and raise `TaskNotEligibleError`. An empty rule stops nobody.

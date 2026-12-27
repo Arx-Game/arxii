@@ -96,7 +96,7 @@ def _posts_in_reach(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the actin
 
 # A task template by name or number; a task by its number on the board; an agent of the
 # actor's by the name it goes by or its number; a posted listener by its number.
-TASK_TEMPLATE = NamedRow(TaskTemplate, lambda _actor: TaskTemplate.objects.all())
+TASK_TEMPLATE = NamedRow(TaskTemplate, lambda _actor: TaskTemplate.objects.filter(is_active=True))
 TASK = RowByNumber(OrgTask, lambda _actor: OrgTask.objects.all())
 AGENT = NamedRow(NPCAsset, _reachable_agents, name_field="asset_persona.name")
 LISTENER_POST = RowByNumber(ListenerPost, _posts_in_reach)
