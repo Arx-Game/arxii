@@ -1389,6 +1389,27 @@ describe('YourTurn — #1001a focused target', () => {
     });
   }
 
+  it('offers a duelist only the other duelist, and only as an opponent', () => {
+    // A duel's opponents are both players' bodies, the viewer's own among them.
+    setupMocks();
+    const encounter = makeEncounter({
+      encounter_type: 'duel',
+      participants: [makeSelfParticipant(5), combatant(6, 'Tobias')],
+      opponents: [
+        makeOpponent({ id: 11, name: 'Hero', mirrors_participant_id: 5 }),
+        makeOpponent({ id: 12, name: 'Tobias', mirrors_participant_id: 6 }),
+      ],
+    });
+
+    render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
+
+    const focusedCall = mockActionDeclarationCard.mock.calls.find(
+      (c) => (c[0] as { actionContext: { slot: string } }).actionContext.slot === 'focused'
+    );
+    const { targets } = focusedCall![0] as { targets?: { id: number; kind: string }[] };
+    expect(targets?.map((t) => [t.kind, t.id])).toEqual([['opponent', 12]]);
+  });
+
   it('passes active opponents + allies as targets to the focused card', () => {
     setupMocks();
 

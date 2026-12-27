@@ -74,6 +74,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ConditionBadge } from '../components/ConditionBadge';
+import { opponentsFacing } from '../duelSides';
 import { combatKeys, useRegistryDispatch } from '../queries';
 import { isDispatchFailure, shownLabel } from '../types';
 import type { EncounterDetail, Participant, Opponent } from '../types';
@@ -691,6 +692,7 @@ export function CombatantsList({
     characterId != null
       ? (participants.find((p) => p.character_sheet_id === characterId)?.id ?? null)
       : null;
+  const shownOpponents = opponentsFacing(opponents, viewerParticipantId);
   const viewerLockedOpponentIds = new Set<number>(
     (engagementLocks ?? [])
       .filter((lock) => viewerParticipantId !== null && lock.participant_id === viewerParticipantId)
@@ -742,10 +744,10 @@ export function CombatantsList({
           )}
 
           {/* NPC section */}
-          {opponents.length > 0 && (
+          {shownOpponents.length > 0 && (
             <div className="space-y-1">
               <p className="section-label">Opponents</p>
-              {opponents.map((o) => (
+              {shownOpponents.map((o) => (
                 <OpponentRow
                   key={o.id}
                   opponent={o}

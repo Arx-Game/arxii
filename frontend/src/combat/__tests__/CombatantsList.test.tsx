@@ -116,6 +116,28 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('CombatantsList', () => {
+  it("leaves a duelist's own body out of the opponents", () => {
+    const duel = makeEncounter({
+      participants: [
+        makeParticipant({ id: 5, character_sheet_id: 10, character_name: 'Wynn' }),
+        makeParticipant({ id: 6, character_sheet_id: null, character_name: 'Tobias' }),
+      ],
+      opponents: [
+        makeOpponent({ id: 11, name: 'Wynn', mirrors_participant_id: 5 }),
+        makeOpponent({ id: 12, name: 'Tobias', mirrors_participant_id: 6 }),
+      ],
+    });
+    const { rerender } = render(<CombatantsList encounter={duel} characterId={10} />, {
+      wrapper: createWrapper(),
+    });
+    expect(screen.queryByTestId('opponent-row-11')).not.toBeInTheDocument();
+    expect(screen.getByTestId('opponent-row-12')).toBeInTheDocument();
+
+    // Somebody watching sees both.
+    rerender(<CombatantsList encounter={duel} characterId={99} />);
+    expect(screen.getByTestId('opponent-row-11')).toBeInTheDocument();
+  });
+
   it('renders PC rows from participants', () => {
     const encounter = makeEncounter({
       participants: [

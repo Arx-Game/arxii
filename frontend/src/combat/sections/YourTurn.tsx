@@ -60,6 +60,7 @@ import {
   type StrikeChoice,
   type StrikeWeaponOption,
 } from '../components/StrikeControl';
+import { alliesOf, opponentsFacing } from '../duelSides';
 import { isMoveAction, waitingStrikeTechniques } from '../roundActionHelpers';
 import {
   SET_OFF_META,
@@ -2429,10 +2430,13 @@ export function YourTurn({
 
   const participants: Participant[] = encounter?.participants ?? [];
 
-  // All active participants except self count as allies until covenant sides land (mirrors backend serializers.py note).
-  const coverableAllies = participants.filter(
-    (p) => p.status === 'active' && p.id !== myParticipantId
-  );
+  // All other active participants count as allies until covenant sides land (mirrors backend
+  // serializers.py note), except the two of a duel.
+  const coverableAllies = alliesOf(
+    participants,
+    encounter?.opponents ?? [],
+    myParticipantId
+  ).filter((p) => p.status === 'active');
 
   // The resonances she holds, for Dig deep to name one (the panel above it reads the same query).
   const heldResonances = useKindledResonances(characterSheetId).data?.results ?? NO_RESONANCES;
@@ -2457,7 +2461,9 @@ export function YourTurn({
 
   // Active opponents — reused by the opponent-targeted Use Item picker and
   // Charge's opponent select (same source CombatantsList/focusedTargets read).
-  const activeOpponents = (encounter?.opponents ?? []).filter((o) => o.status === 'active');
+  const activeOpponents = opponentsFacing(encounter?.opponents ?? [], myParticipantId).filter(
+    (o) => o.status === 'active'
+  );
 
   // The name on screen for a fighter whose id is about to be sent. The server quotes it back
   // when they have left the fight by the time the request arrives.
@@ -2491,16 +2497,14 @@ export function YourTurn({
   // CombatOpponent / CombatParticipant PK (`id`). Each option also carries
   // positionId for the reach pre-filter (#532).
   const focusedTargets: TargetOption[] = [
-    ...(encounter?.opponents ?? [])
-      .filter((o) => o.status === 'active')
-      .map((o) => ({
-        id: o.id,
-        kind: 'opponent' as const,
-        name: o.name,
-        objectId: o.objectdb_id,
-        personaId: o.persona_id,
-        positionId: o.current_position?.id ?? null,
-      })),
+    ...activeOpponents.map((o) => ({
+      id: o.id,
+      kind: 'opponent' as const,
+      name: o.name,
+      objectId: o.objectdb_id,
+      personaId: o.persona_id,
+      positionId: o.current_position?.id ?? null,
+    })),
     ...coverableAllies.map((p) => ({
       id: p.id,
       kind: 'ally' as const,
