@@ -161,6 +161,18 @@ class TechniqueEffectSentenceTests(TestCase):
         # anima_cost of 0 is not worth a sentence.
         self.assertNotIn("anima", summary)
 
+    def test_a_granted_capability_reads_as_words(self):
+        """Regression for the summary line that showed players "Ranged_attack"."""
+        technique = _bare_technique()
+        TechniqueCapabilityGrantFactory(
+            technique=technique,
+            capability=CapabilityTypeFactory(name="ranged_attack"),
+        )
+
+        summary = summarize_technique_effects(technique)["summary"]
+
+        self.assertIn("Grants: Ranged attack.", summary)
+
     def test_multiple_conditions_join_as_prose(self):
         technique = _bare_technique()
         for name in ("Burning", "Blinded", "Slowed"):

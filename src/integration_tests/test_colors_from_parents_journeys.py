@@ -107,5 +107,6 @@ class ColorsComeFromTheSpeciesAndTheParents(JourneyCase):
         saved = self._pick(self.violet.pk)
         self.assertEqual(saved["draft_data"]["form_traits"], {})
         self.assertIn(
-            "Pick a hair color, or remove its striking feature", self._appearance_errors()
+            "Pick your character's hair color, or remove the striking feature",
+            self._appearance_errors(),
         )
