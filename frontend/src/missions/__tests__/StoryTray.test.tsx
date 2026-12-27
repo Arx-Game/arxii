@@ -130,7 +130,7 @@ describe('StoryTray', () => {
     expect(screen.queryByText('Old Business')).not.toBeInTheDocument();
     expect(screen.getByTestId('story-live-dot')).toBeInTheDocument();
     expect(screen.getByTestId('story-compass')).toHaveTextContent(
-      'Lantern Row Inn · Merchants Guildhall'
+      'Lantern Row Inn, Merchants Guildhall'
     );
   });
 

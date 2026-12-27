@@ -45,9 +45,7 @@ export function OpportunitiesTab() {
       <CardContent className="space-y-4">
         {groups.map((group) => (
           <div key={group.title}>
-            <h3 className="mb-1 text-sm font-medium uppercase tracking-wide text-muted-foreground">
-              {group.title}
-            </h3>
+            <h3 className="section-label mb-1">{group.title}</h3>
             {group.rows.length === 0 ? (
               <p className="text-sm text-muted-foreground">Nothing here.</p>
             ) : (

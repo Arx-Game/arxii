@@ -126,7 +126,7 @@ export function CheckContext({
           // the floating actions button on a phone (`index.css`).
           'check-context-toggle',
           'flex w-full items-center justify-between gap-2 rounded px-3 py-1.5 text-left',
-          'text-xs font-semibold uppercase tracking-wide text-muted-foreground',
+          'section-label',
           'hover:text-foreground focus-visible:outline-none focus-visible:ring-2',
           'focus-visible:ring-ring'
         )}

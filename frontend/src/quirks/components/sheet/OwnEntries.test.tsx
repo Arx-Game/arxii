@@ -361,12 +361,12 @@ describe("the player's own likes, struggles and goals", () => {
       'href',
       '/scenes/8'
     );
-    expect(first).toHaveTextContent('Intimidation: Failure · with the goal Win the summer tourney');
+    expect(first).toHaveTextContent('Intimidation: Failure with the goal Win the summer tourney');
     expect(within(first).getByText('No note written.')).toBeInTheDocument();
     expect(second).toHaveTextContent('Composure: Success');
     expect(within(second).getByText('Walked away from a bet. Hated it.')).toBeInTheDocument();
     // A tag on an interaction with no roll has no check and no result.
-    expect(third).toHaveTextContent('Training yard · no roll');
+    expect(third).toHaveTextContent('Training yard no roll');
     expect(sent.map((request) => request.url)).toContain(
       '/api/quirks/tagged-checks/?quirk=13&page_size=100'
     );
@@ -450,7 +450,7 @@ describe("the player's own likes, struggles and goals", () => {
 
     const journal = await screen.findByRole('list', { name: 'Journal' });
     expect(within(journal).getByText('She climbed it twice.')).toBeInTheDocument();
-    expect(journal).toHaveTextContent('The bell tower · Public · 1 XP');
+    expect(journal).toHaveTextContent('The bell tower Public 1 XP');
     expect(writes()).toEqual([
       expect.objectContaining({
         method: 'POST',
