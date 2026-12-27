@@ -11,6 +11,7 @@ You work on Arx II, a multiplayer role-playing game with a Django/Evennia backen
 
 ## 2. Build
 
+- First run `git fetch origin main`. The clone's own `origin/main` is days old, although its files are current. Start each branch from the fetched `origin/main`, or from the branch it stacks on, and compare your diff with the fetched one.
 - Where a paused branch exists, continue it: check it out, merge `origin/main` in, and settle the conflicts. For a test that main changed after the branch began, main's rule wins and the branch's tidier form is applied to it again. No test that somebody added on main since may get lost. No force-push.
 - The limit is 50 files or 10,000 changed lines for each pull request, tests and docs included. Take these in order: less scope, a simpler build, and only then several pull requests. Each part stands alone, passes alone, and stacks on the one before (its base is that branch).
 - Repair what the issue names and nothing beside it. No new model, no new setting, no migration, no new CI check, no feature nobody asked for.
