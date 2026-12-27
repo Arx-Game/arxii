@@ -57,7 +57,14 @@ STAND_INS = {
     "aws": AWS,
     # The last query of restore.sh wants two counts. The first of the migration check
     # asks whether the scratch database exists, and "1 " as a whole line would mean yes.
-    "psql": RECORD + 'case "$*" in *information_schema*) echo "900 800" ;; esac\n',
+    # With no query it reads the whole dump, as the real one does: if it left early, the
+    # program that writes the dump would be stopped (exit 141) and the restore with it.
+    "psql": RECORD
+    + 'case "$*" in\n'
+    + '  *information_schema*) echo "900 800" ;;\n'
+    + '  *" -c "*) ;;\n'
+    + "  *) cat > /dev/null ;;\n"
+    + "esac\n",
     "createdb": RECORD,
     "dropdb": RECORD,
     "systemctl": RECORD,
