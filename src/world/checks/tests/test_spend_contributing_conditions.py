@@ -16,7 +16,7 @@ import world
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectType
 from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
-from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
+from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome, make_check_result
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -88,7 +88,7 @@ class SpendContributingConditionsTests(TestCase):
         swing = CombatOpponentAction.objects.create(
             opponent=opponent, round_number=1, threat_entry=entry
         )
-        roll = MagicMock(return_value=MagicMock(success_level=2, outcome=None))
+        roll = MagicMock(return_value=make_check_result(2))
 
         resolve_npc_attack(swing, participant, self.ct, perform_check_fn=roll)
         resolve_npc_attack(swing, participant, self.ct, perform_check_fn=roll)

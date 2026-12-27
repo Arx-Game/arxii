@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from web.api.test_helpers import ApiClientMixin
+from world.checks.test_helpers import make_check_result
 from world.justice.constants import (
     HEAT_DECAY_PER_DAY,
     LIE_LOW_DECAY_MULT,
@@ -92,15 +93,6 @@ class BribeTests(JusticeFixtureMixin, TestCase):
 
         return CheckTypeFactory(name=BRIBE_CHECK_TYPE_NAME)
 
-    def _result(self, level):
-        class _Outcome:
-            success_level = level
-
-        class _Result:
-            outcome = _Outcome()
-
-        return _Result()
-
     def test_cost_scales_with_heat(self):
         _heat(self.persona, self.kingdom, self.crown, 10)
         self.assertGreater(bribe_cost_for(self.persona, self.kingdom), 0)
@@ -109,7 +101,7 @@ class BribeTests(JusticeFixtureMixin, TestCase):
         self._check_type()
         row = _heat(self.persona, self.kingdom, self.crown, 40)
         purse = self._fund(1_000_000)
-        with patch("world.checks.services.perform_check", return_value=self._result(2)):
+        with patch("world.checks.services.perform_check", return_value=make_check_result(2)):
             outcome = attempt_bribe(self.persona, self.kingdom)
         row.refresh_from_db()
         purse.refresh_from_db()
@@ -121,7 +113,7 @@ class BribeTests(JusticeFixtureMixin, TestCase):
         self._check_type()
         row = _heat(self.persona, self.kingdom, self.crown, 40)
         self._fund(1_000_000)
-        with patch("world.checks.services.perform_check", return_value=self._result(-1)):
+        with patch("world.checks.services.perform_check", return_value=make_check_result(-1)):
             outcome = attempt_bribe(self.persona, self.kingdom)
         row.refresh_from_db()
         self.assertEqual(row.value, 40)
@@ -133,7 +125,7 @@ class BribeTests(JusticeFixtureMixin, TestCase):
         _heat(self.persona, self.kingdom, self.crown, 40)
         self._fund(1_000_000)
         with (
-            patch("world.checks.services.perform_check", return_value=self._result(-3)),
+            patch("world.checks.services.perform_check", return_value=make_check_result(-3)),
             patch("world.justice.services.accrue_heat") as mock_accrue,
         ):
             outcome = attempt_bribe(self.persona, self.kingdom)

@@ -20,6 +20,7 @@ from django.utils import timezone
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.factories import CombatEncounterFactory
 from world.combat.models import CombatEncounter
 from world.conditions.charm_content import ensure_charm_content
@@ -211,10 +212,6 @@ class LapseWarningAndAutoSettleTests(TestCase):
             instance.save(update_fields=["source_character"])
         return instance
 
-    @staticmethod
-    def _result(success_level: int) -> mock.Mock:
-        return mock.Mock(outcome=mock.Mock(success_level=success_level))
-
     def test_warning_is_sent_once(self) -> None:
         instance = self._hold(seconds=60)
         with mock.patch.object(self.charmer, "msg") as msg:
@@ -240,7 +237,7 @@ class LapseWarningAndAutoSettleTests(TestCase):
     def _assert_auto_settled(self, success_level: int) -> None:
         instance = self._hold(seconds=-60)
         before = CombatEncounter.objects.count()
-        canned = self._result(success_level)
+        canned = make_check_result(success_level)
         with (
             mock.patch("world.checks.services.perform_check", return_value=canned) as roll,
             mock.patch(
@@ -327,7 +324,7 @@ class RoundsCharmJourneyTests(TestCase):
         instance.expires_at = timezone.now() - timedelta(minutes=1)
         instance.save(update_fields=["expires_at"])
         before = CombatEncounter.objects.count()
-        canned = mock.Mock(outcome=mock.Mock(success_level=-1))
+        canned = make_check_result(-1)
         with mock.patch("world.checks.services.perform_check", return_value=canned) as roll:
             lapsed_allegiance_sweep()
         roll.assert_called_once()

@@ -20,7 +20,8 @@ from actions.services import (
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import ConsequenceFactory
 from world.checks.services import collect_check_modifiers
-from world.checks.types import CheckResult, ExtraTraitTerm, ResolutionContext
+from world.checks.test_helpers import make_check_result
+from world.checks.types import ExtraTraitTerm, ResolutionContext
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
@@ -30,36 +31,6 @@ from world.conditions.factories import (
 from world.conditions.models import ConditionInstance
 from world.skills.factories import SkillFactory
 from world.traits.factories import CheckOutcomeFactory
-
-
-def _make_check_result(
-    outcome: object | None = None,
-    success_level: int = 1,
-) -> CheckResult:
-    """Build a minimal CheckResult for testing."""
-    if outcome is None:
-        outcome = MagicMock()
-        outcome.name = "Success"
-        outcome.success_level = success_level
-    return CheckResult(
-        check_type=MagicMock(),
-        outcome=outcome,
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
-    )
-
-
-def _make_failing_check_result() -> CheckResult:
-    """Build a CheckResult that registers as a failure (success_level <= 0)."""
-    outcome = MagicMock()
-    outcome.name = "Failure"
-    outcome.success_level = -1
-    return _make_check_result(outcome=outcome)
 
 
 class SinglePipelineTests(TestCase):
@@ -86,7 +57,7 @@ class SinglePipelineTests(TestCase):
         mock_select: MagicMock,
         mock_apply: MagicMock,
     ) -> None:
-        check_result = _make_check_result()
+        check_result = make_check_result(1)
         mock_check.return_value = check_result
 
         from world.checks.types import PendingResolution
@@ -152,7 +123,7 @@ class GatedPipelinePassTests(TestCase):
         mock_select: MagicMock,
         mock_apply: MagicMock,
     ) -> None:
-        success_result = _make_check_result()
+        success_result = make_check_result(1)
         mock_check.return_value = success_result
 
         from world.checks.types import PendingResolution
@@ -217,7 +188,7 @@ class GatedPipelineAbortTests(TestCase):
         mock_select: MagicMock,
         mock_apply: MagicMock,
     ) -> None:
-        fail_result = _make_failing_check_result()
+        fail_result = make_check_result(-1)
         mock_check.return_value = fail_result
 
         from world.checks.types import PendingResolution
@@ -279,7 +250,7 @@ class GatedPipelineContinueOnFailTests(TestCase):
         mock_select: MagicMock,
         mock_apply: MagicMock,
     ) -> None:
-        fail_result = _make_failing_check_result()
+        fail_result = make_check_result(-1)
         mock_check.return_value = fail_result
 
         from world.checks.types import PendingResolution
@@ -391,7 +362,7 @@ class AdvanceResolutionTests(TestCase):
         mock_select: MagicMock,
         mock_apply: MagicMock,
     ) -> None:
-        success_result = _make_check_result()
+        success_result = make_check_result(1)
         mock_check.return_value = success_result
 
         from world.checks.types import PendingResolution
@@ -452,7 +423,7 @@ class EmptyPoolTests(TestCase):
         self,
         mock_check: MagicMock,
     ) -> None:
-        check_result = _make_check_result()
+        check_result = make_check_result(1)
         mock_check.return_value = check_result
 
         character = MagicMock()
@@ -485,9 +456,7 @@ class TestRunMainStepNullPool(TestCase):
         from actions.services import _run_main_step
         from world.checks.types import ResolutionContext
 
-        mock_result = MagicMock()
-        mock_result.outcome_name = "Success"
-        mock_result.success_level = 1
+        mock_result = make_check_result(1)
         mock_check.return_value = mock_result
 
         template = ActionTemplate.objects.create(
@@ -544,7 +513,7 @@ class GatedResumeExtraTraitsTests(TestCase):
     ) -> None:
         from world.checks.types import PendingResolution
 
-        success_result = _make_check_result()
+        success_result = make_check_result(1)
         mock_check.return_value = success_result
         mock_select.return_value = PendingResolution(
             check_result=success_result, selected_consequence=self.loss_consequence
@@ -634,7 +603,7 @@ class PausedResolutionSpendsOnResumeTests(TestCase):
     ) -> None:
         from world.checks.types import PendingResolution
 
-        success_result = _make_check_result()
+        success_result = make_check_result(1)
         mock_check.return_value = success_result
         mock_select.return_value = PendingResolution(
             check_result=success_result, selected_consequence=self.loss_consequence
@@ -658,7 +627,7 @@ class PausedResolutionSpendsOnResumeTests(TestCase):
 
     @patch("actions.services.perform_check")
     def test_a_roll_that_happened_at_once_spends_at_once(self, mock_check: MagicMock) -> None:
-        mock_check.return_value = _make_check_result()
+        mock_check.return_value = make_check_result(1)
         open_template = ActionTemplateFactory(name="Spend Now Single", pipeline=Pipeline.SINGLE)
         ConditionCheckModifierFactory(
             condition=ConditionInstance.objects.get(pk=self.blessing_pk).condition,

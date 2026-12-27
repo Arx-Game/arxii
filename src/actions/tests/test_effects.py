@@ -17,7 +17,7 @@ from actions.types import ActionContext, ActionResult
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.checks.services import compute_check_rating
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.conditions.factories import ConditionTemplateFactory
 from world.traits.factories import ensure_level_ladder
 
@@ -147,18 +147,6 @@ class ConditionOnCheckHandlerTests(TestCase):
         defaults.update(overrides)
         return ConditionOnCheckConfig(**defaults)
 
-    def _successful_check_result(self) -> CheckResult:
-        """A CheckResult where success_level > 0."""
-        result = MagicMock(spec=CheckResult)
-        result.success_level = 1
-        return result
-
-    def _failed_check_result(self) -> CheckResult:
-        """A CheckResult where success_level <= 0."""
-        result = MagicMock(spec=CheckResult)
-        result.success_level = -1
-        return result
-
     @patch("actions.effects.conditions.has_condition", return_value=False)
     @patch("actions.effects.conditions.apply_condition")
     @patch("actions.effects.conditions.perform_check")
@@ -170,7 +158,7 @@ class ConditionOnCheckHandlerTests(TestCase):
         mock_apply: MagicMock,
         mock_immune: MagicMock,
     ) -> None:
-        mock_check.return_value = self._successful_check_result()
+        mock_check.return_value = make_check_result(1)
         mock_apply.return_value = MagicMock(success=True)
         context = self._make_context()
         config = self._make_config()
@@ -199,7 +187,7 @@ class ConditionOnCheckHandlerTests(TestCase):
         mock_apply: MagicMock,
         mock_immune: MagicMock,
     ) -> None:
-        mock_check.return_value = self._failed_check_result()
+        mock_check.return_value = make_check_result(-1)
         context = self._make_context()
         config = self._make_config()
 
@@ -237,7 +225,7 @@ class ConditionOnCheckHandlerTests(TestCase):
         mock_apply: MagicMock,
         mock_immune: MagicMock,
     ) -> None:
-        mock_check.return_value = self._failed_check_result()
+        mock_check.return_value = make_check_result(-1)
         context = self._make_context()
         config = self._make_config(immunity_condition=None)
 

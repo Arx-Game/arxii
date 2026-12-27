@@ -2,6 +2,7 @@ from django.test import TestCase
 
 from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.items.exceptions import FacetAlreadyAttached, FacetCapacityExceeded
 from world.items.factories import (
     ItemFacetFactory,
@@ -41,18 +42,11 @@ class QualityTierForScoreTests(TestCase):
 
 
 class ComputeQualityScoreTests(TestCase):
-    def _result(self, *, total_points: int, success_level: int):
-        from types import SimpleNamespace
-
-        return SimpleNamespace(
-            total_points=total_points, success_level=success_level, effective_roll=0
-        )
-
     def test_score_is_points_plus_stepped_success(self) -> None:
         from world.items.services.crafting import compute_quality_score
 
         score = compute_quality_score(
-            self._result(total_points=40, success_level=3), step=10, min_success_level=1
+            make_check_result(3, total_points=40), step=10, min_success_level=1
         )
         self.assertEqual(score, 40 + (3 - 1) * 10)  # 60
 
@@ -60,7 +54,7 @@ class ComputeQualityScoreTests(TestCase):
         from world.items.services.crafting import compute_quality_score
 
         score = compute_quality_score(
-            self._result(total_points=40, success_level=1), step=10, min_success_level=1
+            make_check_result(1, total_points=40), step=10, min_success_level=1
         )
         self.assertEqual(score, 40)
 
