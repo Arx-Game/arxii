@@ -4,6 +4,7 @@ The rules:
 
 - Each fighter reads that the fight has begun, and reads each new round as it opens. A browser
   shows both already, so it is sent no line, and somebody who only watches is sent none.
+- A player whom the opening cast struck is not in the fight yet, and reads how to join it.
 - A challenger reads that the duel was accepted, under the face that was challenged.
 - Somebody unconscious hears nothing of the waking room, but reads the line they wrote.
 - ``look`` marks a beaten opponent as fallen while the fight goes on. Its body leaves the room
@@ -24,13 +25,16 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatEncounter, CombatOpponent
 from world.conditions.services import apply_condition
+from world.magic.factories import CharacterAnimaFactory, CharacterTechniqueFactory
 from world.scenes.constants import RoundStatus
-from world.scenes.factories import PersonaFactory
+from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.services import set_active_persona
+from world.scenes.tests.cast_test_helpers import make_hostile_castable_technique
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.seeds import ensure_unconscious_condition
 
 FIGHT_BEGINS = "The fight begins. Type 'combat' to see what you can do."
+FIGHT_BEGINS_JOIN = "The fight begins. Type 'combat join' to take part."
 ROUND_TWO = "Round 2 begins."
 
 
@@ -87,6 +91,25 @@ class AFightOnTelnet(_TheYard):
 
         self.assertEqual(self.said(self.wynn).count(ROUND_TWO), 1)
         self.assertEqual(self.said(self.wynn).count(FIGHT_BEGINS), 1)
+
+    @tag("regression")
+    def test_a_player_whom_a_cast_struck_reads_how_to_join(self) -> None:
+        """Regression for #PRNUM. The fight waited for the target, who was told nothing of it."""
+        self.connect_telnet(self.tobias)
+        SceneFactory(room=self.yard, is_active=True)
+        technique = make_hostile_castable_technique()
+        CharacterTechniqueFactory(character=self.wynn.sheet_data, technique=technique)
+        CharacterAnimaFactory(character=self.wynn.sheet_data, current=20, maximum=20)
+        # A scene cast is aimed at somebody who has taken part in the scene.
+        for speaker in (self.wynn, self.tobias):
+            self.type(speaker, "say Good evening.")
+
+        self.type(self.wynn, f"cast {technique.name} at Tobias")
+
+        self.assertEqual(self.said(self.tobias).count(FIGHT_BEGINS_JOIN), 1)
+        self.assertNotTold(self.tobias, FIGHT_BEGINS)
+        self.assertEqual(self.said(self.wynn).count(FIGHT_BEGINS), 1)
+        self.assertIn("You join the fight.", self.type(self.tobias, "combat join"))
 
     @tag("regression")
     def test_a_challenger_on_telnet_reads_that_the_duel_was_accepted(self) -> None:

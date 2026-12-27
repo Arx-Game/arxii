@@ -611,13 +611,14 @@ Telnet uses `combat` and `strike`; `encounter` is the GM's command. The web uses
 and, for maneuvers with no route of their own, the generic action dispatch with a `combat_*`
 registry key. Both reach the same actions.
 
-A web page reads the fight again when it changes. Telnet gets a line in its place, sent only to
-sessions that are not a browser: each fighter reads that the fight has begun and that each later
-round has begun (`begin_declaration_phase`), and a challenger reads that the duel was accepted
-(`accept_challenge`). While the fight goes on, `look` puts "(fallen)" after a beaten opponent's
+A web page reloads the fight when it changes. A telnet player is sent a line of text instead, and
+browser sessions do not get that line. Each fighter reads that the fight has begun and that each
+later round has begun (`begin_declaration_phase`). A player whom the opening cast struck reads how
+to join. A challenger reads that the duel was accepted (`accept_challenge`). While the fight goes on, `look` puts "(fallen)" after a beaten opponent's
 name (`fallen_opponents`). The body made for an opponent is deleted when the fight ends, unless
-it has a character sheet (`delete_ephemeral_npc`), so nothing that only reads a character may
-create one.
+it has a character sheet (`delete_ephemeral_npc`). A won-over opponent's body may stay a little
+longer (`won_over.py`). Code that only reads a character must
+therefore never create a character sheet.
 
 | Who | May do |
 |---|---|

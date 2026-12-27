@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.db.models import F
 
 from world.combat.constants import (
     EncounterOutcome,
@@ -123,15 +122,22 @@ def fallen_opponents(characters: Iterable[ObjectDB]) -> set[int]:  # noqa: OBJEC
     Any character may stand as an opponent, so this takes game objects. A player's own body
     is left out: how a player is doing shows on the character.
     """
-    return set(
-        CombatOpponent.objects.filter(
-            objectdb_id__in=[character.pk for character in characters],
-            status=OpponentStatus.DEFEATED,
-            encounter__completed_at__isnull=True,
-        )
-        .exclude(encounter__participants__character_sheet_id=F("objectdb_id"))
-        .values_list("objectdb_id", flat=True)
-    )
+    beaten = CombatOpponent.objects.filter(
+        objectdb_id__in=[character.pk for character in characters],
+        status=OpponentStatus.DEFEATED,
+        encounter__completed_at__isnull=True,
+    ).select_related("objectdb")
+    return {body.objectdb_id for body in beaten if not stands_for_a_player(body)}
+
+
+def stands_for_a_player(opponent: CombatOpponent) -> bool:
+    """Whether this opponent is a player's own body, which another player may strike."""
+    from world.roster.services.activity import is_player_character  # noqa: PLC0415
+
+    if opponent.objectdb is None or opponent.objectdb_is_ephemeral:
+        return False
+    sheet = opponent.objectdb.character_sheet
+    return sheet is not None and is_player_character(sheet)
 
 
 def take_the_beaten_out(encounter: CombatEncounter) -> None:

@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from core.identity_map import CacheGuard
 
 FIGHT_BEGINS = "The fight begins. Type 'combat' to see what you can do."
+STRUCK_AS_IT_BEGINS = "The fight begins. Type 'combat join' to take part."
 
 
 def begin_declaration_phase(
@@ -69,18 +70,34 @@ def begin_declaration_phase(
 
 
 def _tell_fighters_on_commit(encounter: CombatEncounter) -> None:
-    """Tell each fighter's telnet client that the round has opened. A browser shows it."""
+    """Tell each fighter's telnet client that the round has opened. A browser shows it.
+
+    A player whom a cast struck is in the fight as an opponent and has yet to join it.
+    """
+    from world.combat.services.encounter.participant import stands_for_a_player  # noqa: PLC0415
     from world.scenes.interaction_services import send_text_to_non_web  # noqa: PLC0415
 
-    line = (
-        FIGHT_BEGINS if encounter.round_number == 1 else f"Round {encounter.round_number} begins."
-    )
+    round_number = encounter.round_number
 
     def tell() -> None:
-        for participant in CombatParticipant.objects.filter(
-            encounter=encounter, status=ParticipantStatus.ACTIVE
-        ).select_related("character_sheet__character"):
-            send_text_to_non_web(participant.character_sheet.character, line)
+        seats = CombatParticipant.objects.filter(encounter=encounter).select_related(
+            "character_sheet__character"
+        )
+        lines = {
+            seat.character_sheet.character: FIGHT_BEGINS
+            for seat in seats
+            if seat.status == ParticipantStatus.ACTIVE
+        }
+        had_a_seat = {seat.character_sheet_id for seat in seats}
+        for body in CombatOpponent.objects.filter(
+            encounter=encounter, status=OpponentStatus.ACTIVE
+        ).select_related("objectdb"):
+            if body.objectdb_id not in had_a_seat and stands_for_a_player(body):
+                lines[body.objectdb] = STRUCK_AS_IT_BEGINS
+        for character, line in lines.items():
+            send_text_to_non_web(
+                character, line if round_number == 1 else f"Round {round_number} begins."
+            )
 
     transaction.on_commit(tell)
 

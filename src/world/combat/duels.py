@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.text import capfirst
 
 from world.combat.beat_wiring import activate_stakes_for_scene
 from world.combat.cast_seed import _opponent_kwargs_from_sheet
@@ -505,7 +506,7 @@ def _tell_challenger(challenge: DuelChallenge) -> None:
 
     challenger = challenge.challenger_sheet.character
     name = duellist_name(challenger, challenge.challenged_sheet, challenge.challenged_persona)
-    send_text_to_non_web(challenger, f"{name[0].upper()}{name[1:]} accepts your duel challenge.")
+    send_text_to_non_web(challenger, f"{capfirst(name)} accepts your duel challenge.")
 
 
 @transaction.atomic
