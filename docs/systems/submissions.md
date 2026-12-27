@@ -37,7 +37,9 @@ Staff can file a public GitHub issue from a bug report or a captured error
 ## API (`/api/player-submissions/`)
 
 `feedback/`, `bug-reports/`, `player-reports/`, `system-errors/`, `check-proposals/`,
-`petitions/`. Any signed-in player creates; staff list and triage.
+`petitions/`. Any signed-in player creates in all of these except `system-errors/`, which only the game
+writes (`report_error`) and only staff can read or triage. Staff list and triage the rest. A
+player can also list and read their own petitions.
 
 - A player report names the reported face by `reported_persona_name`, or by
   `reported_persona`, the id a look window's Report link carries (#5403).
