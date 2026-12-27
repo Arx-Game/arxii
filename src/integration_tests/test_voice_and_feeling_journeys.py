@@ -816,9 +816,9 @@ class SpeakingATongue(JourneyCase):
                 self.assertEqual(self.reread(self.hobb), self.TEXT)
                 self.assertEqual(self.reread(self.bram), "...")
 
-    def test_a_silent_listener_with_a_second_character_is_not_guessed_at(self) -> None:
-        """Nothing stored says which of an account's characters listened, so the fluent one
-        never gives the other one the words."""
+    def test_a_silent_listener_with_a_second_character_reads_as_the_one_played(self) -> None:
+        """The account plays fluent Hobb and Runa, who has no Khatic. Hobb's knowledge never
+        gives Runa the words."""
         second = self.make_player("Runa", room=self.make_room("The Mill"))
         RosterTenureFactory(
             player_data=PlayerData.objects.get(account=self.account_of(self.hobb)),
@@ -827,7 +827,24 @@ class SpeakingATongue(JourneyCase):
         )
         self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
 
-        self.assertEqual(self.reread(self.hobb), "...")
+        self.assertEqual(self.reread(self.hobb), self.TEXT)
+        self.assertEqual(self.reread(self.hobb, playing=second), "...")
+
+    def test_someone_who_was_not_there_reads_a_public_line_in_a_tongue_she_knows(self) -> None:
+        """Anyone may open the line, and the language hides it only from those without it."""
+        mill = self.make_room("The Mill")
+        for in_a_scene, name in ((False, "Sella"), (True, "Tamsin")):
+            with self.subTest(in_a_scene=in_a_scene):
+                away = self.make_player(name, room=mill)
+                if in_a_scene:
+                    SceneFactory(room=self.lantern)
+                invalidate_active_scene_cache(self.lantern)
+                Interaction.objects.all().delete()
+                self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
+
+                self.assertEqual(self.reread(away), "...")
+                self.know(away, 100)
+                self.assertEqual(self.reread(away), self.TEXT)
 
     def test_a_whisper_is_not_translated_for_the_one_who_runs_the_scene(self) -> None:
         """Hobb is fluent and may open the row, but the whisper was not told to him."""
@@ -841,9 +858,12 @@ class SpeakingATongue(JourneyCase):
         self.assertEqual(self.reread(self.hobb), "...")
         self.assertEqual(self.reread(self.bram), self.TEXT)
 
-    def reread(self, character) -> str:
-        """What the page of ``character`` shows for the line when it loads it again."""
-        page = self.api_as(character).get(f"/api/interactions/{self.spoken().pk}/")
+    def reread(self, character, *, playing=None) -> str:
+        """What the page of ``character``'s account shows for the line when it loads it again."""
+        page = self.api(self.account_of(character)).get(
+            f"/api/interactions/{self.spoken().pk}/",
+            headers={"X-Character-ID": str((playing or character).pk)},
+        )
         self.assertEqual(page.status_code, 200, page.content)
         return page.json()["content"]
 

@@ -592,11 +592,12 @@ class InteractionListSerializer(serializers.ModelSerializer):
         cross-character leak C1 flags); presence is instead derived from
         writer/receiver authorship within the scene itself, via
         ``_scene_participant_sheet_id_map``. Where no sheet of the viewer's wrote or
-        received a line in the scene, or the line has no scene, an account's only
-        character reads what the room heard, and an account with several garbles.
-        That character may have listened or may not have been there: no row tells
-        the two apart. This does not cover a line told to named people.
-        Deterministic seed - matches what the room heard live.
+        received a line in the scene, or the line has no scene, the character the
+        viewer is playing (``viewer_sheet``) reads what the room heard, whether or
+        not she was there: anyone may open those lines, and the language hides their
+        meaning only from people who do not speak it. With no such character the line
+        garbles. This does not cover a line told to named people. Deterministic seed -
+        matches what the room heard live.
         """
         language = obj.language if obj.language_id else None
         tagged = language is not None and not language.is_universal
@@ -650,16 +651,17 @@ class InteractionListSerializer(serializers.ModelSerializer):
         speaker_band = fluency_band(
             self._fluency_for_sheet(obj.persona.character_sheet_id, language)
         )
-        # A character who only listened left no row that names her, and neither did one who was
-        # elsewhere. An account's only character reads what the room heard either way; with
-        # several, nothing says whose knowledge to use. A line told to named people has rows
-        # for all who heard it, so no row there means she did not.
+        # A character who only listened left no row that names her, so the one being played
+        # reads what the room heard. A line told to named people has rows for all who heard
+        # it, so no row there means she did not.
         read_as = participant_sheet_ids
-        if not read_as and len(viewer_sheet_ids) == 1:
-            told_to_some = _is_delivery_receiver_scoped(
-                obj, has_receivers=bool(receiver_persona_ids)
-            )
-            read_as = set() if told_to_some else viewer_sheet_ids
+        playing = self.context.get("viewer_sheet")
+        if (
+            not read_as
+            and playing is not None
+            and not _is_delivery_receiver_scoped(obj, has_receivers=bool(receiver_persona_ids))
+        ):
+            read_as = {playing.pk}
         listener_value = max(
             (self._comprehension_for_sheet(sid, language) for sid in read_as),
             default=0,
