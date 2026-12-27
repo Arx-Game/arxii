@@ -175,13 +175,14 @@ for a character with no style). `_build_combat_style` returns a `CombatStyleSect
 `world.covenants.style_profile`, the same fields the CG style step reads), `skill_name` (the
 style's own skill, blank with none), `skill_value` (the character's value in it, 0
 untrained), `tradition_name` (the character's active Tradition when it teaches the style,
-else the first Tradition that does in `sort_order`, null when none does) and `vows` (the
-names of the style's `compatible_roles`, in name order). The sheet shows the vows, as demo
+else the first one listed on the style in `sort_order`, null when there is neither) and `vows`
+(the names of the style's `compatible_roles` in name order, or the one entry "Every vow" when it
+is ticked `works_with_all_vows`, #5961). The sheet shows the vows, as demo
 screen 6's style card does; the owner's "never mentions covenant vows" ruling covers
 character creation only, whose style list stays free of them. The style rides the sheet
 query (`_COMBAT_STYLE_SELECT_RELATED`), so a sheet with no style pays nothing; one with a
-style pays four plain queries, fixed however many kinds, Traditions or vows it has (its
-gear kinds, its skill value, the Tradition to name, its vows). The front of the sheet draws
+style pays at most five plain queries, fixed however many kinds, Traditions or vows it has (its
+gear kinds, its skill value, the character's Tradition, the style's listed ones, its vows). The front of the sheet draws
 it beside the Gift as the Fighting style block (`FightingStyle.tsx`): the name, the defense
 style as a tag, the description, then Tradition, Attacks, Defends and Vows rows (the CG
 step's `styleLines.ts` writes the middle two; an empty row is dropped) and the skill with
