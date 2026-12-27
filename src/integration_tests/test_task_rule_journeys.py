@@ -11,11 +11,13 @@ from __future__ import annotations
 from typing import Any
 
 from django.test import tag
+from django.urls import reverse
 
 from evennia_extensions.factories import AccountFactory
-from integration_tests.harness import JourneyCase
+from integration_tests.harness import AdminJourneyCase, JourneyCase
 from world.assets.factories import NPCAssetFactory
 from world.distinctions.factories import CharacterDistinctionFactory, DistinctionFactory
+from world.distinctions.models import CharacterDistinction
 from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
 from world.scenes.factories import PersonaFactory
 from world.societies.factories import OrganizationFactory, OrganizationMembershipFactory
@@ -102,6 +104,33 @@ class ATaskHasARule(JourneyCase):
             self.telnet(self.ysmay, "network issue Open Errand org=The Ledger"),
         )
 
+    def board(self, character: Any) -> list[int]:
+        return [row["id"] for row in self.api_as(character).get(BOARD).data["results"]]
+
+    def test_an_open_task_is_left_off_the_board_of_who_may_not_take_it(self) -> None:
+        task = self.issued_task()
+
+        self.assertNotIn("Errand", self.telnet(self.merrin, "network"))
+        self.assertEqual(self.board(self.merrin), [])
+        self.assertEqual(self.api_as(self.merrin).get(f"{BOARD}{task}/").status_code, 404)
+        # The one who issued it follows it, though no longer able to take it.
+        CharacterDistinction.objects.get(character=self.ysmay.sheet_data).delete()
+        self.assertIn("Errand", self.telnet(self.ysmay, "network"))
+        self.assertEqual(self.board(self.ysmay), [task])
+
+        self.swear(self.merrin)
+        self.assertEqual(self.board(self.merrin), [task])
+        self.telnet(self.merrin, f"network accept {task}")
+        CharacterDistinction.objects.get(character=self.merrin.sheet_data).delete()
+        self.assertIn("Errand", self.telnet(self.merrin, "network"))
+
+    def test_a_saved_rule_nobody_can_read_lets_nobody_through(self) -> None:
+        self.errand.eligibility_rule = {"leaf": "is_sworn"}
+        self.errand.save(update_fields=["eligibility_rule"])
+
+        self.assertIn(NOT_ELIGIBLE, self.telnet(self.ysmay, ISSUE))
+        self.assertIn("Your networks report nothing.", self.telnet(self.merrin, "network"))
+
     def test_staff_cannot_save_a_rule_nobody_can_read(self) -> None:
         staff = self.api(AccountFactory(is_staff=True))
         answer = staff.patch(
@@ -113,3 +142,19 @@ class ATaskHasARule(JourneyCase):
         self.assertEqual(answer.status_code, 400, answer.data)
         self.assertIn("unknown leaf", str(answer.data["eligibility_rule"]))
         self.assertEqual(TaskTemplate.objects.get(pk=self.errand.pk).eligibility_rule, SWORN)
+
+
+@tag("regression")
+class StaffEditATaskInTheAdmin(AdminJourneyCase):
+    """Regression for #5990. The admin refuses a rule the game cannot read."""
+
+    def test_the_change_form_refuses_an_unknown_test(self) -> None:
+        template = TaskTemplateFactory(name="Errand", eligibility_rule=SWORN)
+        url = reverse("admin:arxii_tasktemplate_change", args=[template.pk])
+        post = self.change_post(url)
+        post["eligibility_rule"] = '{"leaf": "is_sworn"}'
+
+        answer = self.client.post(url, post)
+
+        self.assertContains(answer, "unknown leaf")
+        self.assertEqual(TaskTemplate.objects.get(pk=template.pk).eligibility_rule, SWORN)
