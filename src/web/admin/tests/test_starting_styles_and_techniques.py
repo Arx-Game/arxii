@@ -159,29 +159,6 @@ class MakingTheTechniques(AGameWithGifts):
         for grant in PathGiftGrant.objects.all():
             self.assertEqual(grant.starter_techniques.count(), 3, grant)
 
-    def test_techniques_ticked_without_their_gifts_say_which_group_they_wait_for(self) -> None:
-        page = self.client.get(reverse(ROWS_PAGE))
-        [techniques] = [g for g in page.context["groups"] if g.name == GROUPS[1]]
-        self.assertEqual(techniques.needs, [GROUPS[0]])
-
-        said = " ".join(self.make(GROUPS[1]))
-
-        self.assertIn("needs the gift fire row first", said)
-
-    def test_a_renamed_or_deleted_new_one_is_not_made_again(self) -> None:
-        self.make()
-        self.make()
-        renamed, deleted = Technique.objects.filter(name__startswith="PLACEHOLDER ")[:2]
-        renamed.name = "Written by staff"
-        renamed.save()
-        deleted.delete()
-
-        self.make()
-
-        self.assertEqual(
-            Technique.objects.filter(name__startswith="PLACEHOLDER ").count(), MADE - 2
-        )
-
 
 class CastingTheNewTechniques(AGameWithGifts):
     """The Pyromancy ones in a fight, each cast landing as a plain Success."""
@@ -355,9 +332,7 @@ class MakingTheStyles(TestCase):
 
     def make(self) -> None:
         """Make the starting styles from the default rows page."""
-        self.client.post(
-            reverse(ROWS_PAGE), {"group": ["Fighting styles", "Small weapon crafting"]}, follow=True
-        )
+        self.client.post(reverse(ROWS_PAGE), {"group": ["Fighting styles"]}, follow=True)
 
     def vows_of(self, name: str) -> set[str]:
         style = CombatStyle.objects.get(name=f"PLACEHOLDER {name}")

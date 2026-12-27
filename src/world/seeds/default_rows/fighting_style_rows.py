@@ -51,7 +51,6 @@ from world.skills.models import Skill
 from world.traits.models import Trait, TraitCategory, TraitType
 
 STYLE_GROUP = "Fighting styles"
-SMALL_WEAPON_GROUP = "Small weapon crafting"
 
 _EVASION, _MITIGATION, _BARRIER = (
     DefenseStyle.EVASION,
@@ -291,7 +290,7 @@ def _small_weapon_accents() -> list[DefaultSpec]:
     only for one that already lists one-handed weapons: a first row would narrow it."""
     return [
         RowSpec(
-            group=SMALL_WEAPON_GROUP,
+            group=STYLE_GROUP,
             label=f"Small weapons can be crafted with {accent}",
             model=AccentArchetypeAllowance,
             lookup={"target__name": accent, "gear_archetype": GearArchetype.MELEE_SMALL},

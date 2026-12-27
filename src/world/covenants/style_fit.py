@@ -215,8 +215,12 @@ def _gear_note(archetype: str) -> str:
     return f"{words} not this style's"
 
 
-def _fit(character: Character, weapon_archetype: str | None) -> StyleFit:
-    """The style fit in the armor worn now, with the weapon used when there is one."""
+def style_fit_for_attack(character: Character, weapon_archetype: str | None) -> StyleFit:
+    """The style fit for an attack made with ``weapon_archetype`` in the armor worn now.
+
+    A Strike always names its kind (bare hands are ``UNARMED``). ``None`` is a technique
+    cast with no weapon in hand: there is no weapon to test, only the armor and the vow.
+    """
     style = _style_of(character)
     if style is None or style.skill is None or not style.skill.is_active:
         return StyleFit(style=style)
@@ -235,15 +239,6 @@ def _fit(character: Character, weapon_archetype: str | None) -> StyleFit:
     return StyleFit(style=style)
 
 
-def style_fit_for_attack(character: Character, weapon_archetype: str | None) -> StyleFit:
-    """The style fit for an attack made with ``weapon_archetype``.
-
-    A Strike always names its kind (bare hands are ``UNARMED``). ``None`` is a technique
-    cast with no weapon in hand: there is no weapon to test, only the armor and the vow.
-    """
-    return _fit(character, weapon_archetype)
-
-
 def worn_armor_kinds(character: Character) -> list[str]:
     """The gear kind of each armor piece ``character`` wears, in equipped order, once each."""
     kinds: list[str] = []
@@ -258,4 +253,4 @@ def worn_armor_kinds(character: Character) -> list[str]:
 
 def style_fit_for_defense(character: Character) -> StyleFit:
     """The style fit for a defense roll in what ``character`` wears now."""
-    return _fit(character, None)
+    return style_fit_for_attack(character, None)

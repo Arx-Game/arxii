@@ -61,7 +61,7 @@ from world.covenants.factories import (
     CovenantRoleFactory,
     engage_vow_with_thread,
 )
-from world.covenants.handlers import ARMOR_REFUSAL, engage_refusal
+from world.covenants.handlers import ARMOR_REFUSAL, STYLE_REFUSAL, engage_refusal
 from world.covenants.models import CharacterCovenantRole
 from world.fatigue.constants import EffortLevel
 from world.items.constants import GearArchetype
@@ -209,8 +209,8 @@ class StrikingInStyle(_StyledStriker):
 
         self.assertEqual(tuple(rolled[0]["extra_traits"]), ())
 
-    def test_armor_off_the_style_ends_the_skill_and_the_vow_until_it_comes_off(self) -> None:
-        """The owner's rule of 2026-12-27, in the middle of a fight (#5967)."""
+    def test_a_vow_burns_only_while_the_style_lists_it_and_the_armor_worn(self) -> None:
+        """The owner's two rules of 2026-12-27, in the middle of a fight (#5967)."""
         style = self.styled(GearArchetype.UNARMED, GearArchetype.LIGHT_ARMOR)
         role = CovenantRoleFactory(name="Bulwark", covenant_type=CovenantType.DURANCE)
         style.compatible_roles.add(role)
@@ -243,6 +243,13 @@ class StrikingInStyle(_StyledStriker):
 
         lit, terms, _said = fights_in("remove Plate")
         self.assertEqual((lit, terms), (True, (self.style_term(style),)))
+
+        # A vow the style does not list gives "no bonuses at *all*": it stays dark in any armor.
+        style.compatible_roles.remove(role)
+        lit, terms, said = fights_in("wear Plate", "remove Plate")
+        self.assertEqual((lit, terms), (False, (self.style_term(style),)))
+        self.assertIn(f"Your vow dims. {STYLE_REFUSAL}", said)
+        self.assertEqual(engage_refusal(vow), STYLE_REFUSAL)
 
     def test_bare_hands_count_only_when_the_style_lists_unarmed(self) -> None:
         self.styled(GearArchetype.MELEE_ONE_HAND)
