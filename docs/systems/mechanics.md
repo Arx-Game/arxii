@@ -1138,6 +1138,8 @@ failed attempt can be tried again, and the limit is per character.
   the instance, so a reaction, stunt or held-ground pass that mints a fresh instance each time is
   not limited. No authored template sets either flag yet (`[ABSENT]`: staff set `once_ever` where
   a challenge should end after one try).
+- **A foe made for one fight takes `DEAL_DAMAGE` too** (#5965). It has no character sheet, so its
+  health is on its `CombatOpponent`: an active one is harmed through `apply_damage_to_opponent`.
 - **A failure can wear the tool.** `EffectType.WEAR_ITEM` ("Wear the item used") takes the
   consequence effect's `damage_amount` as the wear, and `_wear_item` calls
   `decrement_item_durability` on the `ResolutionContext.used_item` (the ITEM source's

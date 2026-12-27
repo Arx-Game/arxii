@@ -226,6 +226,13 @@ drift apart.
   at *technique* granularity, never from `gift.techniques`, so a child gift whose pool is
   authored inherited techniques is already included.
 
+**Every Gift starts with the same three techniques on a Path** (#5965). The superuser page
+`_starter_techniques/` makes an offense, a defense and a utility for each of the five starting Paths
+on each of the sixteen Gifts, 240 in all, each named PLACEHOLDER and what it is. The fifteen effects
+are the rows of `STARTER_EFFECTS` in `world.seeds.default_rows.starter_technique_rows`; only the
+damage type changes with the Gift. The same press clears the old techniques staff tick
+(`world.seeds.starter_techniques`; see `src/web/admin/REFERENCE.md`).
+
 **A technique is offered only on its Paths; a Tradition's list restricts** (#4555,
 ADR-4555-A). `PathGiftGrant.starter_techniques` is the list of techniques for that Path and
 Gift. `TraditionGiftGrant.special_techniques` no longer adds to a pool: a technique no

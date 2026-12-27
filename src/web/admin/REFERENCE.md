@@ -2309,6 +2309,23 @@ the values a new row was left with by the code that made it. The list is the pac
   deletion.
 - **Tests** - `tests/test_fighting_styles_page.py`.
 
+## Starter techniques page (#5965)
+
+**Purpose:** make the placeholder techniques every Gift starts with and clear the old ones.
+
+- **Page** - **"Replace the old techniques"**, superuser-only, at `_starter_techniques/`
+  (`admin_starter_techniques`, `web/admin/starter_technique_views.py`, template
+  `admin/starter_techniques.html`, which links `forms.css` itself), linked from the default rows page.
+- **A GET writes nothing.** It lists the techniques of every major Gift some Path grants, apart from
+  the listed ones and ultimates, with what still uses each. A reviewed technique starts unticked
+  and every other starts ticked.
+- **A POST** makes the rows of `world.seeds.default_rows.starter_technique_rows` through the
+  default-rows press, then runs `world.seeds.starter_techniques` for each ticked technique. One that
+  nothing uses is deleted. One that something uses is kept and leaves the Path and Tradition lists,
+  so new characters are not offered it. While any listed row is missing, no old one is touched.
+- The rows are not on the default rows page, which 1,200 lines would bury.
+- **Tests** - `tests/test_starter_techniques_page.py`.
+
 ## Game Tuning & Game Ops Dashboards (#1221)
 
 **Purpose:** Two superuser-only, admin-hosted HTMX dashboards linked from the Game Setup

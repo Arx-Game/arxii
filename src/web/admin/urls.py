@@ -77,6 +77,7 @@ from web.admin.soulfray_builder.views import (
 from web.admin.sphinx_views import sphinx_audit
 from web.admin.standoff_placement.views import beat_line_placement, mission_line_placement
 from web.admin.standoff_profile.views import standoff_profile
+from web.admin.starter_technique_views import starter_techniques
 from web.admin.tradition_slate.views import (
     tradition_slate,
     tradition_slate_pick,
@@ -143,6 +144,7 @@ urlpatterns = [
     path("_seed_run/", seed_run, name="admin_seed_run"),
     path("_default_rows/", default_rows, name="admin_default_rows"),
     path("_fighting_styles/", fighting_styles, name="admin_fighting_styles"),
+    path("_starter_techniques/", starter_techniques, name="admin_starter_techniques"),
     path("_content_load/", content_load_confirm, name="admin_content_load"),
     path("_content_load_run/", content_load_run, name="admin_content_load_run"),
     path("_content_conflicts/", content_conflicts, name="admin_content_conflicts"),
