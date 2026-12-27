@@ -3193,7 +3193,7 @@ describe('YourTurn: Strike as the first focused pick (#4858)', () => {
     leadingPick?: { label: string; selected: boolean; onSelect: () => void; panel: ReactNode };
   };
 
-  // Regression for #0: a Strike took a second button, and Submit alone declared nothing.
+  // Regression for #5997: a Strike took a second button, and Submit alone declared nothing.
   it('offers Strike in the focused card and strikes the focused target', async () => {
     setupMocks();
     mockActionDeclarationCard.mockImplementation((props: LeadingPickProps) => (

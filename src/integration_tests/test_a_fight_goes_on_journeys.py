@@ -3468,7 +3468,7 @@ class AFightShowsWhoIsReady(JourneyCase):
 
     @tag("regression")
     def test_every_fighter_who_is_ready_is_counted(self) -> None:
-        """Regression for #0: a fight page counted only the viewer's own choice."""
+        """Regression for #5997: a fight page counted only the viewer's own choice."""
         for pace_mode in (PaceMode.READY, PaceMode.MANUAL):
             with self.subTest(pace_mode=pace_mode):
                 rows = self.play_a_round(pace_mode)

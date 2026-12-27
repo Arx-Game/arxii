@@ -7,7 +7,7 @@ const read = (relative: string) => readFileSync(resolve(__dirname, relative), 'u
 // jsdom has no layout, so the geometry cannot be measured here: these check that the rule
 // that keeps the button in the page's flow reaches the page. The browser spec
 // e2e/evidence/fight-page-first-evening.spec.ts confirms the pixels.
-describe('Regression for #0. the actions button covers nothing', () => {
+describe('Regression for #5997. the actions button covers nothing', () => {
   it('has a row of its own and is never fixed over the page', () => {
     expect(read('../../scenes/components/ActionPanel.tsx')).toContain('play-action-fab');
     const rules = read('../../index.css').match(/\.play-action-fab\b[^{]*\{[^}]*\}/g) ?? [];
