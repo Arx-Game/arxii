@@ -2171,7 +2171,7 @@ the one play surface — the full toolset composes there, and `/scenes/:id` rema
 the unchanged record/detail page (`SceneInteractionPanel`).
 Once a scene has ended that page offers nothing to play with: no map, seats, tavern games,
 speaker line or Start Encounter. Of the GM tools it keeps the two that pay out for what was
-played, Award and Grant Item.
+played: Grant Item, and Award for staff, because the server refuses anybody else's award there.
 
 **`GamePage`** (`frontend/src/game/GamePage.tsx`) is the composition root: it
 derives the active session's `sceneId`/`roomName`, calls `useSceneInteractions` +

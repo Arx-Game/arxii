@@ -628,7 +628,12 @@ describe('SceneDetailPage', () => {
 
   // Regression for #5993. Whoever ran a scene could still press Start Encounter on its page
   // after it had ended.
-  it('offers nothing to play with once the scene has ended', () => {
+  it.each([
+    { reader: 'staff', is_staff: true, tabs: 'award,grantitem' },
+    // The server refuses a GM's award once the scene is over.
+    { reader: 'the GM', is_staff: false, tabs: 'grantitem' },
+  ])('offers $reader nothing to play with once the scene has ended', ({ is_staff, tabs }) => {
+    mockAccountFlags = { is_staff };
     mockSceneData = {
       id: '5',
       name: 'Test Scene',
@@ -654,10 +659,7 @@ describe('SceneDetailPage', () => {
       expect(screen.queryByTestId(control)).not.toBeInTheDocument();
     }
     // What was played is paid for after the scene, too.
-    expect(screen.getByTestId('gm-adjudication-panel-stub')).toHaveAttribute(
-      'data-tabs',
-      'award,grantitem'
-    );
+    expect(screen.getByTestId('gm-adjudication-panel-stub')).toHaveAttribute('data-tabs', tabs);
   });
 
   it('shows a Battle Writeup link when a concluded battle exists for the scene (#1735)', () => {

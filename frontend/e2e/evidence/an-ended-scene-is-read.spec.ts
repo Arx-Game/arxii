@@ -90,7 +90,7 @@ for (const isActive of [true, false]) {
     await expect(page.getByRole('button', { name: 'Corner Table' })).toHaveCount(shown);
     await expect(page.getByRole('button', { name: 'Open Speaker Line' })).toHaveCount(shown);
     await expect(page.getByTestId('gm-adjudication-panel').getByRole('tab')).toHaveText(
-      isActive ? EVERY_TOOL : ['Award', 'Grant Item']
+      isActive ? EVERY_TOOL : ['Grant Item']
     );
     await page.screenshot({
       path: testInfo.outputPath(`${isActive ? 'running' : 'ended'}-scene.png`),
