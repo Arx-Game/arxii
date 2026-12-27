@@ -147,7 +147,12 @@ import { dismissRoulette, enqueueRoulette, setRouletteLanded } from '@/store/rou
 import type { CheckWheelPayload } from '@/checks/types';
 import { CombatTurnPanel } from '../CombatTurnPanel';
 import type { EncounterDetail, Opponent, Participant } from '../types';
-import { makeEncounter, makeOpponent, makeParticipant } from '@/test/utils/encounterFixtures';
+import {
+  makeEncounter,
+  makeOpponent,
+  makeParticipant,
+  makePendingAttack,
+} from '@/test/utils/encounterFixtures';
 import { makeCheckLine, makeCheckWheel } from '@/test/utils/checkFixtures';
 
 // ---------------------------------------------------------------------------
@@ -287,23 +292,7 @@ describe('CombatTurnPanel — render smoke', () => {
     mockEncounter({
       is_participant: false,
       pending_attacks: [
-        {
-          id: 1,
-          opponent_id: 10,
-          opponent_name: 'Ogre',
-          target_participant_id: 5,
-          target_name: 'Kira',
-          declared_round: 1,
-          resolves_round: 3,
-          rounds_until_landing: 1,
-          downgrades: 0,
-          called_out: false,
-          damage_scale: 1,
-          cancelled: false,
-          attack_name: 'Strike',
-          covered_position_id: null,
-          covered_position_name: null,
-        },
+        makePendingAttack({ target_participant_id: 5, target_name: 'Kira', resolves_round: 3 }),
       ],
     });
 

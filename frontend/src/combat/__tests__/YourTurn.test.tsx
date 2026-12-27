@@ -197,7 +197,12 @@ import type { EncounterDetail, Opponent, Participant, RoundCombo, RoundComboSlot
 import type { PlayerAction } from '@/scenes/actionTypes';
 import { makePullPreview } from '@/test/utils/threadFixtures';
 import { makeCheckCard } from '@/test/utils/checkFixtures';
-import { makeEncounter, makeOpponent, makeParticipant } from '@/test/utils/encounterFixtures';
+import {
+  makeEncounter,
+  makeOpponent,
+  makeParticipant,
+  makePendingAttack,
+} from '@/test/utils/encounterFixtures';
 import { makeActionRef, makeMoveAction, makePlayerAction } from '@/test/utils/playerActionFixtures';
 
 // ---------------------------------------------------------------------------
@@ -1461,24 +1466,8 @@ describe('YourTurn — #1001a focused target', () => {
 // ---------------------------------------------------------------------------
 
 describe('YourTurn — pending attacks strip prefills (#3572)', () => {
-  function pendingAttackFixture(): NonNullable<EncounterDetail['pending_attacks']>[number] {
-    return {
-      id: 1,
-      opponent_id: 10,
-      opponent_name: 'Ogre',
-      target_participant_id: 5,
-      target_name: 'Kira',
-      declared_round: 1,
-      resolves_round: 3,
-      rounds_until_landing: 1,
-      downgrades: 0,
-      called_out: false,
-      damage_scale: 1,
-      cancelled: false,
-      attack_name: 'Strike',
-      covered_position_id: null,
-      covered_position_name: null,
-    };
+  function pendingAttackFixture() {
+    return makePendingAttack({ target_participant_id: 5, target_name: 'Kira', resolves_round: 3 });
   }
 
   it('prefills the Guard ally from a wind-up row', async () => {

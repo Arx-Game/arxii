@@ -64,7 +64,7 @@ import { DodgePlanPanel } from '../DodgePlanPanel';
 import { RoundThreadPull } from '../RoundThreadPull';
 import type { components } from '@/generated/api';
 import type { PendingAttack } from '../../types';
-import { makeEncounter, makeParticipant } from '@/test/utils/encounterFixtures';
+import { makeEncounter, makeParticipant, makePendingAttack } from '@/test/utils/encounterFixtures';
 
 type DodgePlan = components['schemas']['DodgePlan'];
 
@@ -111,24 +111,16 @@ function ok() {
 }
 
 function fire(overrides: Partial<PendingAttack> = {}): PendingAttack {
-  return {
-    id: 1,
-    opponent_id: 10,
+  return makePendingAttack({
     opponent_name: 'Harrow',
-    target_participant_id: null,
-    target_name: null,
     declared_round: 2,
     resolves_round: 3,
     rounds_until_landing: 0,
-    downgrades: 0,
-    called_out: false,
-    damage_scale: 1,
-    cancelled: false,
     attack_name: 'Holy fire',
     covered_position_id: 12,
     covered_position_name: 'Floor',
     ...overrides,
-  };
+  });
 }
 
 describe('DodgePlanPanel', () => {

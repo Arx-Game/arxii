@@ -1,7 +1,7 @@
 /** Shared builders for a fight: the encounter, both its sides and the places they stand. */
 
 import type { PositionNodeLike } from '@/areas/components/TacticalMap';
-import type { EncounterDetail, Opponent, Participant } from '@/combat/types';
+import type { EncounterDetail, Opponent, Participant, PendingAttack } from '@/combat/types';
 
 /** Round 1 of a fight the viewer is in, open for declarations, before anyone is seated. */
 export function makeEncounter(overrides: Partial<EncounterDetail> = {}): EncounterDetail {
@@ -166,6 +166,28 @@ export function makePositionNode(overrides: Partial<PositionNodeLike> = {}): Pos
     terrain_name: null,
     terrain_art_url: null,
     features: [],
+    ...overrides,
+  };
+}
+
+/** A declared attack that lands next round, on nobody and no place yet. */
+export function makePendingAttack(overrides: Partial<PendingAttack> = {}): PendingAttack {
+  return {
+    id: 1,
+    opponent_id: 10,
+    opponent_name: 'Ogre',
+    target_participant_id: null,
+    target_name: null,
+    declared_round: 1,
+    resolves_round: 2,
+    rounds_until_landing: 1,
+    downgrades: 0,
+    called_out: false,
+    damage_scale: 1,
+    cancelled: false,
+    attack_name: 'Strike',
+    covered_position_id: null,
+    covered_position_name: null,
     ...overrides,
   };
 }

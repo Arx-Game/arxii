@@ -46,14 +46,16 @@ const edge = (
   ...overrides,
 });
 
+const twoPlaces = [
+  makePositionNode({ name: 'Position 1' }),
+  makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
+];
+
 describe('TacticalMap', () => {
   it('renders one node per position', () => {
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         moveActions={[]}
@@ -67,10 +69,7 @@ describe('TacticalMap', () => {
     const onDispatchMove = vi.fn();
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         moveActions={[makeMoveAction(2)]}
@@ -89,10 +88,7 @@ describe('TacticalMap', () => {
     });
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         moveActions={[makeMoveAction(2), pass]}
@@ -108,10 +104,7 @@ describe('TacticalMap', () => {
 
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         moveActions={[
@@ -139,10 +132,7 @@ describe('TacticalMap', () => {
     });
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         moveActions={[stunt, makeMoveAction(2)]}
@@ -157,10 +147,7 @@ describe('TacticalMap', () => {
     const onDispatchMove = vi.fn();
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         moveActions={[]}
@@ -174,10 +161,7 @@ describe('TacticalMap', () => {
   it('marks a gated edge with the challenge label', () => {
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[edge(1, 2, { gating_challenge_name: 'Cross the Chasm' })]}
         occupantsByPosition={new Map()}
         moveActions={[]}
@@ -190,10 +174,7 @@ describe('TacticalMap', () => {
   it("shows a conjured wall's strength beside its challenge (#4606)", () => {
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[
           edge(1, 2, {
             is_passable: false,
@@ -267,10 +248,7 @@ describe('TacticalMap', () => {
     const onGMPlace = vi.fn().mockReturnValue(true);
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         moveActions={[makeMoveAction(2)]}
@@ -288,10 +266,7 @@ describe('TacticalMap', () => {
     const onGMPlace = vi.fn().mockReturnValue(false);
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         moveActions={[makeMoveAction(2)]}
@@ -310,10 +285,7 @@ describe('TacticalMap', () => {
     const onGMPlace = vi.fn().mockReturnValue(true);
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         moveActions={[makeMoveAction(2)]}
@@ -349,10 +321,7 @@ describe('TacticalMap', () => {
   it('draws an engagement-lock edge between two locked occupants on different nodes', () => {
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         links={[
@@ -369,10 +338,7 @@ describe('TacticalMap', () => {
   it('draws no lock edge when the locked pair shares one node', () => {
     render(
       <TacticalMap
-        nodes={[
-          makePositionNode({ name: 'Position 1' }),
-          makePositionNode({ id: 2, name: 'Position 2', kind: 'feature' }),
-        ]}
+        nodes={twoPlaces}
         edges={[edge(1, 2)]}
         occupantsByPosition={new Map()}
         links={[{ id: 'lock-5', positionAId: 1, positionBId: 1, label: 'same node' }]}
