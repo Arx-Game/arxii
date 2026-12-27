@@ -42,6 +42,25 @@ A `Clue` is a pointer defined by three orthogonal things:
    `AUTOMATIC` (granted on acquisition — `grant_clue_target`) or `RESEARCH` (won through a
    collaborative research project).
 
+## Rows and staff placement (#2451)
+
+- `Clue` has a natural-key `slug` and is in `CONTENT_MODELS`, so it exports to the content repo.
+- `CharacterClue` is the held clue, per roster entry. `ResearchProjectDetails` names the clue a
+  `ProjectKind.RESEARCH` project works toward.
+- `RoomClue` and `ClueTrigger` carry a nullable unique `fixture_key`, set when staff place them
+  from the world-builder canvas with `staff_place_clue`, `staff_remove_clue`,
+  `staff_place_clue_trigger` and `staff_remove_clue_trigger`: staff, or a GM with an
+  `AreaBuildGrant` covering the room (`BuildWarrantPrerequisite`).
+- Grid bundles carry `clues` and `clue_triggers` sections, naming rooms by `fixture_key` and the
+  clue by `slug`. `load_grid_bundles` upserts them and reports, never deletes, a fixture-keyed row
+  missing from a reimported bundle.
+
+## The held-clue journal (#1575)
+
+`GET /api/clues/held/?character_sheet=<id>` (`MyHeldCluesView`, `HeldClueSerializer`) lists held
+clues, newest first, only for characters the requester plays. The web `CluesTab` shows it on the
+character sheet. There is no telnet listing.
+
 ## Acquisition surfaces
 
 - **Search (active):** `RoomClue` anchors a clue to a room with a `detect_difficulty_level`.
@@ -262,6 +281,5 @@ triggers, the `author_clue` mint-then-place authoring loop (closes #3432 — no 
 Django admin round-trip), and NPC-held clues via `OfferKind.CLUE_REVEAL` (closes #3428 —
 talking to NPCs is now a first-class discovery channel, role-anchored). Remaining (see
 `docs/roadmap/investigation-discovery.md`): more trigger sources (resonance / soul-tie),
-persona-anchored Story-NPC knowledge (#3428 Decision 2, deliberately deferred), the clue
-journal UI, and the error-handling service (#1164) that replaces the interim
+persona-anchored Story-NPC knowledge (#3428 Decision 2, deliberately deferred), and the error-handling service (#1164) that replaces the interim
 log-and-continue in the trigger hooks.
