@@ -10,23 +10,30 @@ weapons and bare hands never pair with heavy armor, and a style a person wrote s
 she ticks it.
 """
 
+from unittest.mock import patch
+
 from django.contrib.admin.models import DELETION, LogEntry
 from django.test import TestCase
 from django.urls import reverse
 
 from evennia_extensions.factories import AccountFactory
-from world.character_creation.factories import CharacterDraftFactory
+from world.character_creation.constants import ApplicationStatus
+from world.character_creation.factories import CharacterDraftFactory, DraftApplicationFactory
 from world.character_creation.models import CharacterDraft
+from world.character_creation.sheet_preview import _combat_style, _Plan
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
+from world.character_sheets.serializers import _build_combat_style
 from world.covenants.constants import DefenseStyle
 from world.covenants.factories import CombatStyleFactory, CombatStyleGearFactory
 from world.covenants.models import CombatStyle
 from world.items.constants import GearArchetype
-from world.magic.factories import TraditionFactory
+from world.items.crafting.models import AccentArchetypeAllowance
+from world.magic.factories import CharacterTraditionFactory, TraditionFactory
 from world.magic.services.tradition_teaching import styles_taught_by
-from world.skills.factories import MagicSkillFactory
-from world.skills.models import Skill
+from world.mechanics.factories import ModifierTargetFactory
+from world.skills.factories import MagicSkillFactory, TrainingAllocationFactory
+from world.skills.models import Skill, TrainingAllocation
 from world.traits.factories import StatTraitFactory
 from world.traits.models import CharacterTraitValue
 
@@ -176,6 +183,102 @@ class ReplacingThePlaceholderStyles(TestCase):
         self.assertIn(OLD, self.listed())
         self.assertIn(f"Left as it was: {OLD}", " ".join(said))
         self.assertIn(NEW, " ".join(said))
+
+    def test_a_waiting_application_with_no_style_is_named_before_and_after(self) -> None:
+        # Every Tradition teaches a style after the press, so she has to choose one now.
+        draft = CharacterDraftFactory(
+            selected_tradition_id=self.tradition.pk, draft_data={"first_name": "Ysmay"}
+        )
+        DraftApplicationFactory(draft=draft)
+        answered = CharacterDraftFactory(
+            selected_tradition_id=self.tradition.pk, draft_data={"first_name": "Hobb"}
+        )
+        DraftApplicationFactory(draft=answered, status=ApplicationStatus.DENIED)
+
+        page = self.client.get(reverse(PAGE))
+        said = " ".join(self.press())
+
+        self.assertContains(page, "Ysmay")
+        self.assertNotContains(page, "Hobb")
+        self.assertIn("Ysmay", said)
+        self.assertNotIn("Hobb", said)
+
+    def test_two_old_skills_in_training_become_one_plan(self) -> None:
+        self.press()
+        old, new = (CombatStyle.objects.get(name=name) for name in (OLD, NEW))
+        for skill in (old.skill, new.skill):
+            TrainingAllocationFactory(character_id=self.sheet_pk, skill=skill)
+
+        self.press(self.old_pk)
+
+        plans = TrainingAllocation.objects.filter(character_id=self.sheet_pk)
+        self.assertEqual([plan.skill_id for plan in plans], [new.skill_id])
+        self.assertFalse(Skill.objects.filter(pk=self.old_skill_pk).exists())
+
+    def test_a_style_whose_new_one_has_no_skill_stays_and_the_page_says_so(self) -> None:
+        self.press()
+        bare = CombatStyle.objects.get(name=NEW)
+        bare.skill = None
+        bare.save(update_fields=["skill"])
+
+        said = " ".join(self.press(self.old_pk))
+
+        self.assertIn(f"Left as it was: {OLD}", said)
+        self.assertIn("has no skill", said)
+        draft = CharacterDraft.objects.get(pk=self.draft_pk)
+        self.assertEqual(draft.draft_data["magic_skills"], {str(self.old_skill_pk): 15})
+
+    def test_a_press_that_fails_leaves_the_ratings_a_character_reads(self) -> None:
+        self.press()
+        traits = CharacterSheet.objects.get(pk=self.sheet_pk).character.traits
+        self.assertEqual((traits.get_trait_value(OLD), traits.get_trait_value(NEW)), (RATING, 0))
+
+        with (
+            patch("world.seeds.fighting_styles._Replacing._drop_skill", side_effect=ValueError),
+            self.assertRaises(ValueError),
+        ):
+            self.press(self.old_pk)
+
+        self.assertEqual((traits.get_trait_value(OLD), traits.get_trait_value(NEW)), (RATING, 0))
+
+    def test_small_weapons_take_an_accent_only_where_one_handed_weapons_do(self) -> None:
+        # An accent with no list goes on anything, so a first row would narrow it.
+        listed, free = (ModifierTargetFactory(name=name) for name in ("menace", "majesty"))
+        AccentArchetypeAllowance.objects.create(
+            target=listed, gear_archetype=GearArchetype.MELEE_ONE_HAND
+        )
+
+        self.press()
+
+        small = GearArchetype.MELEE_SMALL
+        self.assertTrue(
+            AccentArchetypeAllowance.objects.filter(target=listed, gear_archetype=small).exists()
+        )
+        self.assertFalse(AccentArchetypeAllowance.objects.filter(target=free).exists())
+
+    def test_the_sheet_says_a_starting_style_works_with_every_vow(self) -> None:
+        self.press(self.old_pk)
+        # A list left from before the box was ticked is not read while it is.
+        CombatStyle.objects.get(name=NEW).taught_by.add(self.tradition)
+        sheet = CharacterSheet.objects.get(pk=self.sheet_pk)
+        own = TraditionFactory(name="Her own Tradition")
+        CharacterTraditionFactory(character=sheet, tradition=own)
+
+        shown = _build_combat_style(sheet)
+
+        self.assertEqual((shown["vows"], shown["tradition_name"]), (["Every vow"], own.name))
+
+    def test_the_waiting_sheet_says_the_same(self) -> None:
+        self.press(self.old_pk)
+        CombatStyle.objects.get(name=NEW).taught_by.add(self.tradition)
+        own = TraditionFactory(name="Her own Tradition")
+        draft = CharacterDraft.objects.get(pk=self.draft_pk)
+        draft.selected_tradition = own
+        draft.save(update_fields=["selected_tradition"])
+
+        shown = _combat_style(_Plan(draft, "", None, None, [], "", "", [], None, None))
+
+        self.assertEqual((shown["vows"], shown["tradition_name"]), (["Every vow"], own.name))
 
     def test_only_a_superuser_may_open_or_press_it(self) -> None:
         self.client.force_login(AccountFactory(is_staff=True))

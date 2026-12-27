@@ -20,7 +20,8 @@ from django.db import transaction
 from django.db.models import Model
 
 from core.identity_map import CacheGuard
-from world.character_creation.models import CharacterDraft
+from world.character_creation.models import CharacterDraft, DraftApplication
+from world.character_creation.sheet_preview import WAITING_STATUSES
 from world.character_sheets.models import CharacterSheet
 from world.covenants.models import CombatStyle, CombatStyleGear
 from world.mechanics.models import ModifierTarget
@@ -34,6 +35,7 @@ from world.seeds.default_rows.fighting_style_rows import (
 from world.seeds.default_rows.reader import Held
 from world.skills.models import Skill, TrainingAllocation
 from world.skills.services import set_skill_trait
+from world.traits.handlers import reload_trait_handlers
 from world.traits.models import CharacterTraitValue, Trait, TraitChangeSource
 
 if TYPE_CHECKING:
@@ -59,6 +61,15 @@ class OldStyle:
     suggested: str
 
 
+@dataclass(frozen=True)
+class StyleLeft:
+    """A ticked style that stayed: the new one picked for it, and why it could not be used."""
+
+    old: str
+    new: str
+    reason: str
+
+
 @dataclass
 class StylesReplaced:
     """What one press did."""
@@ -68,8 +79,7 @@ class StylesReplaced:
     removed: list[CombatStyle] = field(default_factory=list)
     #: The names of the skills switched off because something still points at them.
     skills_kept: list[str] = field(default_factory=list)
-    #: An old style that stayed, and the new one picked for it, which staff have deleted.
-    stayed: list[tuple[str, str]] = field(default_factory=list)
+    stayed: list[StyleLeft] = field(default_factory=list)
     characters_moved: int = 0
     drafts_moved: int = 0
 
@@ -119,12 +129,31 @@ def old_styles() -> list[OldStyle]:
     ]
 
 
+def applications_without_a_style() -> list[DraftApplication]:
+    """Applications waiting for staff whose character has a Tradition and no style.
+
+    Every Tradition teaches a style once the listed ones exist, so approving one of these is
+    refused until its player chooses. It writes nothing.
+    """
+    return list(
+        DraftApplication.objects.filter(
+            status__in=WAITING_STATUSES,
+            draft__selected_tradition__isnull=False,
+            draft__selected_combat_style__isnull=True,
+        )
+        .select_related("draft__account")
+        .order_by("submitted_at")
+    )
+
+
 class _Replacing:
     """One press, and the guard that puts the cached rows back if it does not commit."""
 
     def __init__(self, done: StylesReplaced, guard: CacheGuard) -> None:
         self.done = done
         self.guard = guard
+        #: The characters whose ratings changed, whose live handlers a failure must reload.
+        self.rated: set[int] = set()
 
     def replace(self, old: CombatStyle, new: CombatStyle) -> None:
         skill = old.skill
@@ -157,6 +186,7 @@ class _Replacing:
             sheet = value.character
             held = CharacterTraitValue.objects.filter(character=sheet, trait=new).first()
             self.guard.keep(value, held)
+            self.rated.add(sheet.pk)
             if held is None or held.value < value.value:
                 set_skill_trait(sheet, new, value.value, TraitChangeSource.STAFF_EDIT)
             value.delete()
@@ -164,8 +194,12 @@ class _Replacing:
             TrainingAllocation.objects.filter(skill=new).values_list("character_id", flat=True)
         )
         for plan in TrainingAllocation.objects.filter(skill=old):
-            if plan.character_id not in training:
-                self.guard.keep(plan)
+            self.guard.keep(plan)
+            if plan.character_id in training:
+                # She trains the new skill already, and a plan left here would go on
+                # spending her action points on the old one.
+                plan.delete()
+            else:
                 plan.skill = new
                 plan.save(update_fields=["skill"])
 
@@ -214,9 +248,11 @@ def replace_fighting_styles(
 
     ``moves`` gives the listed name of the new style for the id of each old one. An old style
     already gone is passed over. One whose new style staff deleted stays, since the press never
-    makes a listed row twice, and ``stayed`` names it.
+    makes a listed row twice, and so does one whose ratings have no new skill to go to.
+    ``stayed`` names both.
     """
     guard = CacheGuard()
+    rated: set[int] = set()
     guard.watch_created(CombatStyle, CombatStyleGear, Trait, Skill, ModifierTarget)
     try:
         with transaction.atomic():
@@ -226,14 +262,21 @@ def replace_fighting_styles(
             done = StylesReplaced(created)
             listed = _listed_ids()
             replacing = _Replacing(done, guard)
+            rated = replacing.rated
             old = CombatStyle.objects.filter(pk__in=moves).exclude(pk__in=listed.values())
             for style in old.order_by("name"):
-                target = listed.get(moves[style.pk])
+                picked = moves[style.pk]
+                target = listed.get(picked)
                 if target is None:
-                    done.stayed.append((style.name, moves[style.pk]))
-                else:
-                    replacing.replace(style, CombatStyle.objects.get(pk=target))
+                    done.stayed.append(StyleLeft(style.name, picked, "was deleted"))
+                    continue
+                new = CombatStyle.objects.get(pk=target)
+                if style.skill_id is not None and new.skill_id is None:
+                    done.stayed.append(StyleLeft(style.name, new.name, "has no skill"))
+                    continue
+                replacing.replace(style, new)
     except BaseException:
         guard.restore()
+        reload_trait_handlers(rated)
         raise
     return done

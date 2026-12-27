@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, cast
 import weakref
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from evennia.objects.models import ObjectDB
 
 from world.traits.models import (
@@ -419,6 +421,18 @@ class TraitHandler:
         for trait_type_cache in self._cache.values():
             trait_type_cache.clear()
         self.initialized = False
+
+
+def reload_trait_handlers(character_ids: "Iterable[int]") -> None:
+    """Read these characters' trait values again, for each that has a live handler.
+
+    A value's save or delete changes the handler at once, so a rolled-back transaction
+    leaves it holding values the database does not.
+    """
+    for pk in character_ids:
+        handler = _character_trait_handlers.get(pk)
+        if handler is not None:
+            handler.setup_cache(reset=True)
 
 
 # Live trait handlers by character pk, for CharacterTraitValue's save/delete hook. Weak,

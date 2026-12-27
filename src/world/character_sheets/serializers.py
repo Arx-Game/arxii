@@ -2482,7 +2482,13 @@ def _build_combat_style(sheet: CharacterSheet) -> CombatStyleSection | None:
     if style is None:
         return None
     from world.covenants.models import CombatStyleGear  # noqa: PLC0415
-    from world.covenants.style_profile import armor_kinds, weapon_kinds  # noqa: PLC0415
+    from world.covenants.style_profile import (  # noqa: PLC0415
+        armor_kinds,
+        teaching_tradition_name,
+        vow_names,
+        weapon_kinds,
+    )
+    from world.magic.models import CharacterTradition  # noqa: PLC0415
 
     held = list(
         CombatStyleGear.objects.filter(style=style).values_list("gear_archetype", flat=True)
@@ -2491,25 +2497,12 @@ def _build_combat_style(sheet: CharacterSheet) -> CombatStyleSection | None:
     skill_value = 0
     if skill is not None:
         skill_value = skill_rating(sheet, skill)
-    from django.db.models import Exists, OuterRef  # noqa: PLC0415
-
-    from world.magic.models import CharacterTradition, Tradition  # noqa: PLC0415
-
-    held_tradition = CharacterTradition.objects.filter(
-        character=sheet, tradition=OuterRef("pk"), left_at__isnull=True
-    )
-    tradition = (
-        Tradition.objects.filter(combat_styles=style)
-        .annotate(held=Exists(held_tradition))
-        .order_by("-held", "sort_order", "name")
-        .values_list("name", flat=True)
+    active = (
+        CharacterTradition.objects.filter(character=sheet, left_at__isnull=True)
+        .select_related("tradition")
         .first()
     )
-    if tradition is None and style.taught_by_all:
-        tradition = (
-            Tradition.objects.filter(Exists(held_tradition)).values_list("name", flat=True).first()
-        )
-    vows = list(style.compatible_roles.order_by("name").values_list("name", flat=True))
+    own = active.tradition if active is not None else None
     return CombatStyleSection(
         id=style.pk,
         name=style.name,
@@ -2522,8 +2515,8 @@ def _build_combat_style(sheet: CharacterSheet) -> CombatStyleSection | None:
         armor_kinds=armor_kinds(held),
         skill_name=skill.name if skill is not None else "",
         skill_value=skill_value,
-        tradition_name=tradition,
-        vows=vows,
+        tradition_name=teaching_tradition_name(style, own),
+        vows=vow_names(style),
     )
 
 
