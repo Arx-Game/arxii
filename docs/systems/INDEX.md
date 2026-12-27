@@ -13,12 +13,13 @@
 
 ### Events
 
-Scheduled gatherings (`world/events`): an `Event` in a room, its `EventHost` faces,
-`EventInvitation`s and the lifecycle actions (`actions/definitions/events.py`), reached by
-`/api/events/` and the `event` command. Starting one creates its scene with owners; an
-invitation records who sent it, so a block or a mute hides it
-(`invitations_not_hidden`, `invited_event_ids`, `is_event_host`). Details:
-[scenes.md](scenes.md) "Events obey the invariant", [../roadmap/events.md](../roadmap/events.md).
+Scheduled gatherings: an event in a room, its hosts, its invitations and its lifecycle up to
+the scene it opens. Code in `src/world/events/`.
+
+- Main entry points: the actions in `actions/definitions/events.py`, `/api/events/` and the
+  `event` command.
+- See [scenes.md](scenes.md) ("Events obey the invariant") and the
+  [events roadmap](../roadmap/events.md).
 
 ### Magic
 Auras, resonances, gifts, techniques, threads and rituals: what a character can work, how a
@@ -303,234 +304,22 @@ Dice games for coin at a table in a social hub. Code in `src/world/tavern_games/
 See [tavern-games.md](tavern-games.md).
 
 ### Roster
-Character lifecycle management with web-first applications and player anonymity.
+Who plays which character: rosters, tenures and applications, character slots, lent story
+NPCs, OOC mail and player invites. Code in `src/world/roster/`.
 
-- **Playing major NPCs (#4418, ADR-4418):** `StoryNPCSettings` (O2O on `RosterEntry`:
-  `listed_on_npc_roster`, `lend_policy`, `borrow_audience`, `notes_for_player`,
-  `is_template`) and `NPCLoan` (`roster_entry`, `borrower`, `offered_by`, nullable `scene`,
-  `status` OFFERED/REQUESTED/ACTIVE/DECLINED/ENDED; one ACTIVE loan per entry).
-  Owner is `RosterEntry.created_by_account`. Services: `npc_lending` (`offer_npc`,
-  `request_borrow`, `answer_loan`, `end_loan`, `end_scene_loans`, `playable_entries`),
-  `npc_copy` (`copy_npc_section`, `copy_npc_as_new`), `npc_placement`
-  (`place_npc_in_scene`), `activity.is_story_npc` / `story_npc_sheet_ids` /
-  `is_pvp_protected_victim`, and `activity.answers_for_itself` /
-  `is_staff_held_story_npc` (#5439, ADR-5439: a story NPC a staff account holds is asked
-  first as a player character is; the target-side test for consent prompts and settings). `Character.active_account` returns a lent NPC's borrower;
-  minted NPCs carry the `can_play()` puppet lock (`server/conf/lockfuncs.py`). API:
-  `/api/roster/npcs/` (list, detail/PATCH, `templates`, `borrow`, `offers`, `answer`,
-  `regard`, `preferences`, `copy-section`, `copy-as-new`; `IsGMOrGuide`);
-  `entries/mine/` rows add `loan`, `npc_notes`, `is_crowd_voice`. Actions: `offer_npc`,
-  `take_back_npc`, `answer_npc_loan`, `request_npc_borrow`. Copy sources are own NPCs,
-  staff templates and any listed NPC; notes copy only for the owner or staff. An NPC's
-  owner reads its `entries/{id}/` and manages its gallery (any story NPC they own).
-  `Scene.finish_scene` and `conclude_battle` both end the scene's loans. Who plays or owns is shown through
-  `cast_list_services.player_names`. Details: [roster.md](roster.md)
-- **Models:** `Roster`, `RosterEntry`, `RosterTenure`, `RosterApplication`, `PlayerMail`
-- **Character slots (#3996, ADR-0317):** `services/slots.py` is the only counter —
-  `character_slots(account)` / `assert_slot_available(...)` over tenures (not frozen or
-  retired), open drafts and pending applications, one activity-requirement slot,
-  staff exempt, `CHARACTER_SLOTS_BASELINE` + `PlayerData.extra_character_slots`. Roster
-  vs original character is `RosterEntry.creation_provenance`; `freeze_character` /
-  `release_tenure` free a slot behind `POST entries/{id}/freeze|thaw|give-up/`.
-- **`Roster.roster_type` is the key (#2728):** a `RosterType` TextChoices
-  (`ACTIVE`/`INACTIVE`/`AVAILABLE`/`RESTRICTED`/`FROZEN`/`PENDING`/`NPC` — PENDING and
-  NPC were previously real shelves living outside the enum, matched on `name` text)
-  is the unique, DB-`CheckConstraint`-enforced identity for a shelf; `name` is a
-  free-text display label only, editable by staff without creating a second shelf.
-  `world.roster.seeds.ensure_rosters()` is the single seeding path (idempotent,
-  `get_or_create` on `roster_type`) — service functions look up a shelf via
-  `Roster.objects.get(roster_type=...)`, never by calling `ensure_rosters()` at
-  runtime (that function is seeding-only).
-- **Activity + auto-release (#2728 §4/§6/§7):** `RosterEntry.activity_requirement` is
-  **authored per character** (staff-editable), deliberately not on `Roster` — approval
-  moves a character Available → Active, which would flatten a shelf-level value. It
-  governs which signals count (HIGH = IC action + login; LOW = login only) and whether
-  inactivity also *releases*; it no longer decides whether a character is swept at all.
-  `sweep_activity_states` is **demotion-only**, scoped to the Active shelf (NPCs are
-  excluded by shelf, not by a special case); promotion is event-driven via
-  `mark_character_active` from `at_post_puppet`. Hiatus expiry runs after demotion so a
-  lapsed vacation doesn't cost the character in the same tick. Release is narrower than
-  the flag — HIGH/LOW released, NONE and OCs never — and ends the tenure rather than
-  deleting it, so `RosterApplication.approve` can re-seat a returning player onto their
-  own row instead of renumbering them as a second player.
-- **Sweep cost is writes-only (#2728):** the cron's population is the whole active
-  playerbase, so its per-character cost is what matters. It `select_related`s the shelf
-  and `true_profile` and prefetches the tenures + player account via
-  `Prefetch(..., to_attr="cached_tenures")` — `decay_tier` otherwise walks
-  `roster_entry → current_tenure → player_data → account` per sheet.
-  `RosterEntry.cached_tenures` reads `.all()` (an `order_by` on a related manager always
-  re-queries, silently voiding a caller's prefetch; newest-first now lives in
-  `RosterTenure.Meta.ordering`). Because `SharedMemoryModel` reuses instances, any bulk
-  fill or tenure mutation must call `RosterEntry.invalidate_tenure_cache()` or the fill
-  answers with a stale snapshot for the life of the process — `test_sweep_query_slope`
-  guards both the slope and the cleanup.
-- **`RosterApplication` uniqueness (#2162):** a PENDING-only `UniqueConstraint` on
-  `(player_data, character)` (was a status-blind `unique_together`, which blocked
-  re-applying for a character after denial/withdrawal, not duplicate submissions —
-  those were always serializer-blocked). The create serializer catches the two-tab
-  race `IntegrityError` and returns the existing `DUPLICATE_PENDING_APPLICATION`
-  error code. `web.api.serializers.PendingApplicationSerializer` gained
-  `character_id` (alongside `character_name`) so the frontend can match a pending
-  application against `available_characters`.
-- **Email service split (#2162):** `world.roster.email_service.EmailServiceBase` now
-  hosts the shared `_send_email`/`_get_staff_emails` primitives, and `mail_text(html)` beside
-  it makes the text part of every HTML mail (#5751); `RosterEmailService`
-  extends it unchanged. `world.character_creation.email_service.CGEmailService`
-  extends the same base — see Character Creation above.
-- **OOC mail web surface (#2160, ADR-0226):** `PlayerMailViewSet` gained two actions —
-  `POST /api/roster/mail/{id}/mark-read/` (idempotent, recipient-scoped via the queryset) and
-  `GET /api/roster/mail/unread-count/` (unread + unarchived, across the requester's tenures).
-  Sending mail fires `notify_mail_arrived` via `transaction.on_commit` (the
-  `notify_battle_state_changed` pattern), pushing a new `WebsocketMessageType.MAIL_ARRIVED`
-  (`src/web/webclient/message_types.py`) payload — `mail_id`/`sender_display`/`subject` only, no
-  account identifiers. Frontend: in-scene "Message the player" quick-compose
-  (`MessagePlayerDialog` pre-filling `ComposeMailForm`) from the character card, an
-  `UnreadMailBadge` in the header, and a mark-read-on-open flow in `ReceivedMailList`. An
-  unsent letter stays in the pose draft store (`useDraftStore`, this browser tab) until the
-  server has taken it, it is emptied or the player signs out. While it is on its way each form
-  that shows it is locked (`useSendMail`), and a refused one is still there. It belongs to the
-  chosen sender, or to the character being played until a sender is chosen; a reply is kept with the letter it answers. No
-  telnet mail command exists or is planned. PlayerMail is OOC between players; IC missives
-  are the separate, built system in `world.messengers` (#3289, ADR-0226; see
-  [missives.md](missives.md)).
-- **Game invites (#2483):** `GameInvite` model + `GameInviteViewSet` for
-  player-to-friend contextual invites. Any authenticated player may send one;
-  `registration_open` is the only gate (#3182, #3726 — the `PlayerTrust`
-  threshold that used to sit beside it refused every player, since nothing ever
-  granted a trust level). Token-in-URL flow: inviter creates invite with a message
-  → friend registers via `/register?invite=TOKEN` → claims on first login
-  → invite annotates their first `DraftApplication.invited_via` FK → inviter
-  gets a websocket push on submission. Services use the `game_invite` prefix
-  (`create_game_invite`/`claim_game_invite`/`revoke_game_invite`) to avoid
-  collision with `world/gm/services.py`'s `GMRosterInvite` functions. See
-  ADR-0141. **Gated on `RegistrationConfig.registration_open` (#3182):** while
-  registration is closed, `create_game_invite` and `claim_game_invite` raise
-  `RegistrationClosedError` (403 at the API) and `resolve_invite` returns None
-  (404) — a player invite is never a side door around the staff
-  `AccountInvite` gate.
-- **Staff application review queue (#3265):** `RosterApplicationViewSet`
-  (`/api/roster/applications/`, staff-only via `CanApproveApplications` →
-  `PlayerData.can_approve_applications()`) surfaces the review workflow the admin
-  bulk actions previously gated alone. List/detail use the new
-  `RosterApplicationListSerializer` and the (now-wired) pre-existing
-  `RosterApplicationDetailSerializer`; `review` posts through the pre-existing
-  `RosterApplicationApprovalSerializer` to `RosterApplication.approve()`/`.deny()`.
-  `withdraw` is the one action for the player who applied, gated by `IsApplicant` (#5751).
-  Fixed in the same change: `character_name` on both serializers now sources
-  `character.character.db_key` (was `character.db_key`, one hop short of the
-  `ObjectDB` - `character` here is the `CharacterSheet`, not the game object).
-  Frontend: `/staff/roster-applications` (queue) + `/staff/roster-applications/:id`
-  (detail, approve/deny), linked from the staff hub's "Roster Character
-  Applications" card; the pre-existing hub card was retitled "Character
-  Applications" to disambiguate from CG's DraftApplication queue.
-- **Durable character selection (#3412 slice 1, ADR-0241):** `PlayerData.selected_entry`
-  is the account's server-side "who am I browsing as" fact (state 2.5 — selected but
-  not necessarily puppeting). Sole mutator `world.roster.services.selection.set_selected_entry`;
-  sole reader for "who is this request acting as" `selection.selected_character(account)`
-  (missions journal, NPC interactions, the persona reveal rule's web viewer since #4413;
-  ADR-0260 says why not `request.user.puppet`), which reads the account's
-  `cached_selected_entry` (one query per account per process);
-  `POST /api/roster/entries/select/` + `selected_entry`/`selected_entry_id` on
-  `GET /api/user/`. Zero lifecycle/session/puppeting side effects — selection is not
-  presence. Frontend mirrors it in `gameSlice` and surfaces it as `SelectedCharacterChip`
-  in `Header` — see [roster.md](roster.md)'s "Frontend: Selection Chrome" section for
-  the full detail. **Per-tab browsing identity (#3479, ADR-0302):** the column is the
-  default, not the only identity. Each browser tab keeps its own `RosterEntry` id in
-  `sessionStorage` (`frontend/src/store/browsingIdentity.ts`, mirrored as
-  `gameSlice.browsingEntryId`, read through `useBrowsingIdentity()`); the account
-  refetch seeds an empty tab and never overwrites one. Every web request carries it as the
-  `X-Character-ID` header `apiFetch` sets, and a view reads it as
-  `ActingPersonaMixin.acting_persona` (`src/web/api/mixins.py`, #5593, ADR-5593: own
-  characters only, 403 otherwise; no header falls back to the column). A character a
-  page is about is named by `?character_sheet=` and guarded by `PlaysCatalogSheet`.
-- **The Hall — logged-in home surface (#3412 slice 2, ADR-0245):** `GET
-  /api/roster/entries/mine/` annotates `unread_narrative_count` per character (one
-  aggregated JOIN/GROUP BY over unacknowledged `NarrativeMessageDelivery` rows, not
-  per-row queries); `MyRosterEntrySerializer.get_unread_narrative_count` reads the
-  annotation off `obj.__dict__` when present, falling back to a direct count on the
-  unannotated `select`-endpoint path. Drives the "Characters" band's tidings
-  `CountChip` on `/` — see [roster.md](roster.md)'s API Endpoints section. The same
-  band (`CharactersBand`) carries an extra grid tile for a staff/GM account
-  (`account.is_gm`/`is_staff`) — `GMSlot` (#3478), the Hall's GM onboarding/edit
-  surface; see the GM section's "GM onboarding lives on the Hall" entry.
-- **Presence is a server fact (#4321, ADR-4321):** `GET /api/roster/entries/mine/`
-  also carries `session_count` and `room_name`, read from the sessions puppeting each
-  character (`world.roster.services.presence`), and
-  `POST /api/roster/entries/{id}/disconnect/` closes every session on the account's
-  own character with the `quit` reason. The header chip, the Hall card and the world
-  menu state presence through one client rule (`useCharacterPresence`: this tab's
-  socket first, the server's count when it has none), so a second tab or device never
-  says "Not in the world" about a character in a room; "Disconnect Character" offers
-  "This connection" / "Every connection" only with a local socket and another session
-  (`useDisconnectCharacter`). See [roster.md](roster.md)'s API Endpoints section.
-- **The offscreen-act gate (#3412 slice 3, ADR-0246):** `MyRosterEntrySerializer` also
-  exposes `lifecycle_state` (plain read-only `CharField` mirror of
-  `CharacterSheet.lifecycle_state`, no annotation, no migration), letting the Hall's
-  OffscreenActsPlate render world-voice refusal prose for a docked
-  CAPTURED/DEAD/RETIRED/UNKNOWN character instead of the offscreen-act rows. The
-  actual gate — `actions.offscreen_gate.offscreen_act_state` — runs server-side in
-  `Action.check_availability()` for journal/goal/persona/proclamation acts; see the
-  [actions guide](../../src/actions/CLAUDE.md) and ADR-0246.
-- **Integrates with:** accounts, character_sheets, scenes
-- **Source:** `src/world/roster/`
-- **Details:** [roster.md](roster.md)
+- Main entry points: `RosterApplication.approve`, `character_slots`, `sweep_activity_states`,
+  `set_selected_entry`, `selected_character`, `offer_npc` and `request_borrow`.
+- See [roster.md](roster.md).
 
 ### Kinship (#2062)
-Person-node genealogy: typed parentage/union edges, truth-vs-public-record via
-Secrets, souls with per-life-knowledge reincarnation chains, app-in slots/pools.
+Genealogy of persons: parentage and unions, the public record against the truth,
+reincarnation chains, open family seats and heredity. Code in `src/world/roster/`
+(`models/families.py`, `services/kinship.py`, `services/heredity.py`).
 
-- **Models:** `Family` (`kind` FK `FamilyKind`, `influence`, #3617),
-  `FamilyKind` (authored rows: Commoner, Noble, Crime, or any kind staff add;
-  `styles_as_house`), `Kinsperson` (5 definition tiers; heredity stubs
-  `species`/`power_band`, #2815; `believed_deceased` — the public record's
-  belief about a death, independent of `is_deceased` the private truth,
-  #3983; `is_missing` and `obituary`, the record's two further facts, #4239), `FamilyMembership`, `UnionKind`/`Union` (`is_betrothal` on the kind and `separated_at` on the union, #4870, with `kinship.betrothal_union_kind` and `separate_union`),
-  `ParentageEdge` (6 kinds; step/in-law DERIVED; `is_ritual_invoker` marks the
-  Tree of Souls dominant line), `KinspersonTraitValue` (lazily-pinned parent
-  colors), `Soul`/`SoulIncarnation`, `KinSlotPool`; `Secret.subject_aware` delta
-- **Enums:** `PowerBand` (Quiescent→Transcendent; null = assumed sub-Puissant)
-- **Services:** `world.roster.services.kinship` — viewer-aware walks
-  (`derive_relationship`, `family_tree_for`, `parents_of`...), writers
-  (`record_parentage`/`record_union`/`record_incarnation`, memberships,
-  `mint_from_pool`/`claim_appable_node`/`define_deferred`); `OMNISCIENT` sentinel.
-  `world.roster.services.heredity` (#2815) — Parent Dominance:
-  `derive_lines_for_child`/`derivable_species`/`allowed_trait_options` (#5605: the
-  species' colors plus the parents', the one rule every color reader uses).
-  `world.societies.houses.almanach.record_public_belief` (#3983) is the one
-  writer of `believed_deceased` — a house's staff/service-placed retainer
-  **household** (never a `FamilyMembership`) is a societies-side concept
-  built alongside it; see `docs/systems/houses.md`'s Almanach de Catenys
-  section.
-- **Surfaces:** `families/` (+`has_open_positions`/`area_id` filters) +
-  `families/:id/tree/` + `families/:id/slots/` REST — the same `FamilyViewSet`
-  is also mounted at `/api/character-creation/families/` for CG; (#3003)
-  `kin/tree/<character_id>/` (viewer-filtered graph payload for one character;
-  since #4210 each node also carries `roster_entry_id`, the sheet route's id,
-  beside `sheet_id`; since #4209 both tree payloads carry `house` (the gate
-  shape), `realm_name`, and per node `full_name`/`short_name` from
-  `houses.services.tree_names_for`, and `family_tree_for` reaches one hop
-  past the name to a member's visible parents and children) +
-  `kin/relationship/?a=&b=` (viewer-derived relationship
-  label); (#4209) the family page `/families/:id`
-  (`frontend/src/kinship/pages/FamilyPage.tsx`: gate, description, roll,
-  tree, selected person, open seats; linked from the sheet's House row, the
-  org house block's `family_id` and the realm hub's `family_id`); CG slot claim
-  (draft `claimed_kin_slot/_pool`, `_bind_kinship_node` at finalize; FE
-  `KinSlotPicker`; required on the claim path since #5130, ADR-5130: the list's
-  `has_open_seat` via `open_seat_family_ids`, each seat's `head_relation` via
-  `relations_to` and `houses.services.head_of_family`); CG invented parents
-  (name and none paths only since #5130) (`second_parent_species` + draft_data
-  names/genders → `_bind_invented_parents` + `_pin_heredity_back_inference` at
-  finalize; FE `InventedParentsCard`); parent-aware
-  `form-options/:species_id/?draft=` (inherited option groups + `is_required`);
-  telnet `sheet/family`; staff admin. (#3003) Character-sheet FE:
-  `KinshipPanel` (Kinship tab, `KinTreeGraph` + relationship readout). Seeds:
-  cluster `kinship`
-- **Consumed by:** #1884 recognition/succession law; #1985 estates (future);
-  future child-generation spec (deferred, #2815)
-- **Source:** `src/world/roster/models/families.py`, `services/kinship.py`,
-  `services/heredity.py`
-- **Details:** [kinship.md](kinship.md) · ADR-0097 · ADR-0173
+- Main entry points: `record_parentage`, `record_union`, `claim_appable_node`,
+  `family_tree_for`, `derive_relationship` and `derive_lines_for_child`.
+- See [kinship.md](kinship.md) and
+  [family-authoring-recipes.md](family-authoring-recipes.md).
 
 ### GM
 Game Masters, their trust ladder, tables and tools, story areas and story NPCs. Code in
@@ -540,28 +329,12 @@ Game Masters, their trust ladder, tables and tools, story areas and story NPCs. 
 - See [gm.md](gm.md) and the [GM roadmap](../roadmap/gm-system.md).
 
 ### Beta Reset (#3055 PR 2, PR 3)
-Guarded management command that wipes every play-provenance row back to a pristine
-CG/authoring-only baseline at the alpha→beta cutover, filtering on the acquisition-
-provenance ledger (ADR-0206). Never an admin surface; four independent guards (hardcoded
-constant, one-way DB latch, typed confirmation phrase, verified-fresh-backup precheck)
-must all pass before `--execute` touches a row; defaults to a dry-run.
+The guarded one-time wipe of play progress at the alpha to beta cutover, keeping what
+character creation and authoring made. Code in `src/world/beta_reset/`.
 
-- **Models:** `ReleaseLatch` (`released_at`, `released_by` PROTECT AccountDB, `note`)
-- **Services:** `world.beta_reset.services.wipe_pristine_world` /
-  `preview_pristine_world_wipe` / `mark_released`; `SCOPE_TABLE` is the introspectable
-  per-model delete/filter list (wholesale vs provenance-filtered)
-- **Cutover policy (PR 3):** `world.beta_reset.cutover.run_beta_cutover` / `plan_cutover`
-  (roster characters, reserved original characters and `--carry-over` characters are released
-  to Available and progress-reset, then the wipe runs, one transaction);
-  `world.beta_reset.progress.reset_character_progress` / `plan_progress_reset`;
-  `world.roster.services.activity.is_reserved_against` /
-  `end_all_tenures_to_available`; `world.distinctions.services.delete_character_distinction`
-- **Commands:** `arx manage beta_reset [--execute --confirm "..." --backup-verified-at ...
-  --carry-over <sheet id>]`,
-  `arx manage mark_beta_release --released-by <username>`
-- **Source:** `src/world/beta_reset/`, `src/world/management/commands/beta_reset.py`,
-  `src/world/management/commands/mark_beta_release.py`
-- **Details:** [beta_reset.md](beta_reset.md) · ADR-0206 · ADR-0207 · ADR-3055
+- Main entry points: the `beta_reset` and `mark_beta_release` commands, `run_beta_cutover`
+  and `wipe_pristine_world`.
+- See [beta_reset.md](beta_reset.md).
 
 ### Scenes
 Where roleplay is recorded: scenes, messages, who may read them, scene actions and consent,
@@ -573,569 +346,62 @@ rounds, places, reactions and perception. Code in `src/world/scenes/`.
   `src/world/scenes/CLAUDE.md`.
 
 ### Stories
-Player-driven narrative campaign system with hierarchical structure and task-gated progression.
+Player-driven narrative campaigns: stories, chapters, episodes and beats that gate the routes
+between episodes, with GM authoring and running tools. Code in `src/world/stories/`.
 
-- **Models:** `Story` (incl. `summary` - player-facing "The Story So Far"; `description` = GM pitch; `owner` = who it belongs to, `StoryOwner`; `scope` = how big it is, `ImpactTier`), `Chapter`, `Episode`, `Transition`, `Beat` (incl. `outcome_key`, denormalised from `BeatCompletion.outcome_key`, #3565), `BeatCompletion` (incl. `outcome_key`), `EpisodeResolution`, `TransitionRequiredOutcome` (incl. `required_outcome_key`, #3565), `StoryProgress`, `GroupStoryProgress`, `GlobalStoryProgress`, `AggregateBeatContribution`, `AssistantGMClaim`, `SessionRequest`, `StoryGMOffer` (directed CHARACTER-owned player→GM offer), `GroupStoryRequest` (covenant-scoped broadcast ask for a GM, #2119 - see below), `StoryNote` (append-only OOC authorial memory, never player-visible), `Era`, `StoryParticipation`, `TrustCategory` (a feedback-rating dimension, not a gate — #3726), `BeatOpponentLine`/`BeatStagedTemplate` (session prep child rows on ENCOUNTER/SITUATION beats, #3425 - see below), `BeatStagedBattle`/`BeatStagedBattleUnit` (a whole pre-staged battle on an ENCOUNTER beat, O2O + child rows, mutually exclusive with `BeatOpponentLine`, #3569 - see below), `StoryScenario` (`story` FK + `template` O2O onto `missions.MissionTemplate`, `related_name="story_scenario"`; the ownership link that makes the mission scenario graph a story beat's body, #3565 - see below and Missions & Living Grid)
-- **The scenario graph is a beat's body, not a second option engine (#3565):** a `Beat` (SITUATION or TASK kind) points at a `missions.MissionTemplate` via `required_mission`; when that template is `StoryScenario`-owned, the story's Lead GM authored it under the trust ladder rather than staff. `Transition.mode`/`TransitionMode`/`AmbiguousTransitionError` are retired: routing is fully automatic, the lowest `(order, pk)` eligible outbound transition fires, and `services/routing.py`'s `routing_report`/`RoutingReport` (surfaced as `routing_problems` on the episode payloads and `EpisodeDetailSerializer.routing_ambiguous`, #3563) warns the author tree when two transitions could both be eligible at once, or when a beat/stake outcome has no accepting transition. `Beat.predicate_type` defaults to `OUTCOME_TIER` (was `GM_MARKED`) - a beat resolves from its graph, an encounter, a battle, or a decisive check by default; GM-marked is now the exception, authored only for an out-of-band fact a machine grader cannot see. See stories.md's "StoryScenario" section and Missions & Living Grid below.
-- **Session prep + Run Beat (#3425, #3569):** a GM authors `BeatOpponentLine` (creature × count × position hint) on an ENCOUNTER beat, `BeatStagedTemplate` (situation XOR challenge template) on a SITUATION beat, or - mutually exclusive with `BeatOpponentLine` - a whole `BeatStagedBattle` (blueprint/region/name/party side + `BeatStagedBattleUnit` lines) on an ENCOUNTER beat, #3569 - nested read-write on `BeatSerializer`, including the id-based-diff update path for the child lists and an omitted-vs-null convention for the single nested `staged_battle`. `RunBeatAction` (`run_beat`)/`GMListRunnableBeatsAction` (`gm_list_runnable_beats`, `actions/definitions/gm_story.py`) instantiate the authored prep into the GM's live scene in one call: for ENCOUNTER, creates a `CombatEncounter`/spawns opponents, or - when a `BeatStagedBattle` exists - stages a `Battle` from its blueprint instead (`Battle.story_beat=beat`, units spawned by side/place, the running scene's present party enlisted on the declared side, idempotent re-run); for SITUATION, instantiates situations/challenges; and sets `scenes.Scene.running_beat` (the first-class "scene is running this beat" pointer, cleared by `finish_scene_full`). Web: `BeatFormDialog`'s kind-gated repeatable rows (plus an Opponents/Battle toggle for ENCOUNTER, mounting `BattlePrepEditor` in Battle mode) + `GMAdjudicationPanel`'s Run Beat tab ("Start siege" for a staged-battle row, navigates to `/scenes/{battle_scene_id}/battle`). See stories.md's "Session prep"/"Run Beat" sections and scenes.md's "Session prep: Run Beat".
-- **Scene clock (#3567; ADR-0264):** `Beat.clock_size` (0 = no clock) authors a countdown that
-  `RunBeatAction` opens as a `world.scenes.models.SceneClock` (`scenes` app, keyed by beat, one
-  open row per beat) when the beat runs. Filled by two sources - combat round starts
-  (`begin_declaration_phase`, `world.combat.services`; battle rounds never call it, so a staged
-  battle's own rounds don't tick) and the GM `advance_clock` gesture (`AdvanceClockAction`,
-  `actions/definitions/gm_story.py`, telnet `story clock [n]`) - both via `tick_scene_clock`
-  (`world.scenes.clock_services`, the sole writer of `SceneClock` rows: also
-  `start_scene_clock`/`open_clock_for_beat`/`close_open_clock_for_beat`/`close_scene_clocks`). A
-  full clock stamps FILLED and schedules the beat's EXPIRED completion via
-  `transaction.on_commit`, lock-then-checked so a later round-pipeline failure can never roll
-  back a completion players were already told about. `finish_scene_full` closes every clock
-  opened in that scene as SCENE_ENDED (no completion); any other beat completion closes the open
-  clock as COMPLETED. Player-visible on every scene viewer as `SceneDetailSerializer.clock`
-  (`{size, filled}`, no beat/consequence named) rendered by `SceneClockPips.tsx` on the scene
-  header; the GM story rail additionally shows the beat's authored `clock_size` plus an Advance
-  control. See stories.md's "Scene clock" (Run Beat section) and scenes.md's "Scene clock".
-- **Declared-risk badge (#3433):** `SceneDetailSerializer.declared_risk` - the player-visible
-  sibling of the GM-gated `running_beat` field, tier string only (`RenownRisk`, never a beat
-  id/name). Precedence: `scene.running_beat.risk` → the active `CombatEncounter.story_beat.risk`
-  → the scene's PENDING `DecisiveCheckMarker.beat.risk` → `null`; `RenownRisk.NONE` also renders
-  nothing. Web: `SceneHeader.tsx`'s `DeclaredRiskBadge`, beside the "In Combat" badge. See
-  scenes.md's "Declared-risk badge" section.
-- **Room art backdrop (#3556):** `SceneDetailSerializer.art_url` - the scene room's resolved art
-  (`world.locations.services.resolve_area_art`: room thumbnail, then the nearest ancestor area's
-  art, #3477 cascade); `null` when nothing designates art anywhere. No new authoring surface.
-  Web (render-or-vanish, never a card): `SceneHeader.tsx` as a scrimmed banner behind the title,
-  and `TacticalMap.tsx`'s optional `artUrl` prop (wired only from `SceneTacticalMap.tsx`) as a
-  dimmed backdrop behind the position-node graph. See scenes.md's "Room art backdrop" section.
-- **Authoring backbone enums:** `StoryOwner.UNASSIGNED` (new default), `StoryMaturity` (PITCH/OUTLINE/PLOT — per-node authoring completeness on Story/Chapter/Episode), `BeatKind` (SITUATION/ENCOUNTER/TASK/REQUIREMENT), `ProgressStatus` (ACTIVE/WAITING_FOR_GM/RESTING/COMPLETED on the three Progress models; **not currently exposed to the frontend** — see stories.md follow-ups)
-- **`BeatPredicateType.FACTION_STANDING_AT_LEAST` (#1760):** a Beat gates on accumulated `SocietyReputation`/`OrganizationReputation.value` — `Beat.required_society`/`required_organization` (exactly one) + `required_standing`; evaluator `_evaluate_faction_standing_at_least` (`world.stories.services.beats`). Read-side complement to the Stakes Contract Engine's `FACTION` `subject_standing_delta` writer (below)
-- **`BeatPredicateType.NPC_REGARD_AT_LEAST` (#3570):** a Beat gates on a named NPC's `NpcRegard` for the character, using `Beat.required_npc_sheet` (the NPC, FK → CharacterSheet, SET_NULL) + `required_standing` (shared with the faction predicate above); evaluator `_evaluate_npc_regard_at_least` reads `NpcRegard` from the NPC's primary persona toward the character's primary persona (missing row = 0, never `NPCStanding.affection` or the relationships affection track). Read-side complement to the Stakes Contract Engine's `NPC_FATE` `npc_regard_delta` writer and the structured-consequence `SHIFT_NPC_REGARD` pool effect (below); GROUP/GLOBAL scopes fall through to UNSATISFIED like the faction sibling (neither is in the ANY-member predicate set)
-- **GM↔player visibility contract:** `description`/`consequences` are GM/staff-only; `summary` is player-facing ("The Story So Far"), blanked while node `maturity == PITCH`. Enforced server-side in two places: the three Detail serializers' `to_representation` (via `_gm_text_gate`, default-deny when no request) **and** `serialize_story_log` (per-beat internals gated to privileged roles). No dedicated `pitch` field by design — `description`=GM pitch, `summary`=player recap
-- **Reactivity entry points (Phase 3):** `stories.services.reactivity.on_character_level_changed` / `on_achievement_earned` / `on_condition_applied` / `on_condition_expired` / `on_codex_entry_unlocked` / `on_story_advanced`. The general-purpose `on_character_state_changed` also gets called directly (#3570): `world.npc_services.regard.record_npc_regard_event` (after its regard write) and `world.societies.renown.bump_society_reputation`/`bump_organization_reputation` (after a non-zero reputation write), so an `NPC_REGARD_AT_LEAST`/`FACTION_STANDING_AT_LEAST` beat can flip in the same request
-- **Key Services:** `evaluate_auto_beats`, `record_gm_marked_outcome`, `record_scenario_outcome` (`world.stories.services.beats`; a scenario run's ending on an OUTCOME_TIER beat, #3565, closes #3560), `record_aggregate_contribution`, `get_eligible_transitions` (`services/transitions.py`), `routing_report` / `routing_reports_for_episodes` (`services/routing.py`, authoring-time dead-end + ambiguity report, #3563), `resolve_episode` (reconciles ProgressStatus on advance; distinguishes routing-block from authoring frontier; routing is now fully automatic, no `chosen_transition` input), `create_character_progress` / `create_group_progress` / `create_global_progress` (reject UNASSIGNED scope), `services.frontier.resolve_frontier` / `set_progress_status`, `services.maturity.promote_episode_maturity`, `services.dashboards.compute_story_status_line`, `catch_up_character_stories` (called from `Character.at_post_puppet`), `services.scenarios.create_scenario_for_beat` (#3565, the write side of `POST /api/beats/{id}/scenario/`)
-- **API Endpoints:** `POST /api/episodes/{id}/promote/` (set node maturity; PLOT-gate mirrored in `PromoteEpisodeInputSerializer` → 400 on gate violation), `POST /api/episodes/{id}/resolve/` (fire `resolve_episode`; body `{progress_id?, gm_notes?}` - no `chosen_transition`, #3565, routing is automatic), `POST /api/beats/{id}/scenario/` (GM authors a scenario graph as the beat's body, #3565: creates the `MissionTemplate` + `StoryScenario` row, sets `beat.required_mission`; idempotent), `GET /api/scenes/{id}/scenario/` (#3565, `world.scenes` - the running scenario's node/options for the party, ballots + node for the GM, see stories.md), `POST /api/stories/{id}/assign-to-owner/` (lift a story out of UNASSIGNED; sets owner + creates the matching progress record; 400 if already-assigned or owner↔target invariant violated), `GET /api/stories/gm-queue/` + `GET /api/stories/staff-workload/` (now query-bounded with `assertNumQueries` locks; staff-workload per-GM membership is status-agnostic), plus standard ViewSet CRUD and the existing `log/` / `my-active/` / beat-`mark`/`contribute` / AGM-claim / session-request actions, and append-only `/api/story-notes/`
-- **Authoring/run-control UI:** `StoryAuthorPage` (`/stories/author`, and
-  `/stories/author/<id>` for the chosen story) carries the run-control surface — `PromoteMaturityButton` (inline PLOT-gate 400), `ScopeAssignDialog`, GM Notes tab (StoryNote), inline `ProgressStateBanner`, Resolve/Mark run-control, nimble +Beat/+Branch quick-add; `BeatFormDialog` exposes kind/advances/risk (risk staff-gated); forms use "Internal GM Description" / "The Story So Far" labels + episode `resting_conclusion`/`is_ending`
-- **Integrates with:** scenes (episode content), roster (participants), achievements / conditions / codex / classes (predicate evaluation + reactivity hooks fire from their services), narrative (beat completions and episode resolutions emit NarrativeMessages)
-- **Player→GM recruitment loop (#2119):** `GroupStoryRequest` — a covenant officer's open,
-  broadcast ask for a GM (PENDING/ACCEPTED/WITHDRAWN; one PENDING per covenant, DB partial-unique
-  constraint). Authoring gated by `covenants.CovenantRank.can_request_gm` (new flag, mirrors
-  `can_lead_rituals`) via `covenants.services.can_request_gm_for_covenant`. Services
-  (`stories.services.tables`): `request_gm_for_covenant`, `claim_group_story_request` (creates the
-  GROUP-owned `Story` + `GroupStoryProgress` bound to the claiming GM's table, and seats every
-  active `CharacterCovenantRole`'s persona at that table via the existing `gm.services.join_table`
-  — no schema change to `GMTableMembership`), `withdraw_group_story_request`. Actions
-  (`actions/definitions/gm_stories.py`): `RequestGMForCovenantAction`, `ClaimGroupStoryRequestAction`,
-  `WithdrawGroupStoryRequestAction` — REGISTRY backend, reachable from web via the generic
-  `POST /actions/characters/<id>/dispatch/` **and** telnet (`covenant request-gm`/
-  `withdraw-gm-request`, `gm claim <id>`) — deliberately not a bespoke DRF `@action` (the gap that
-  left `StoryGMOffer` telnet-less). Read-only `GroupStoryRequestViewSet`
-  (`/api/group-story-requests/`; staff see all, any GM sees the PENDING queue + their own claims,
-  others see only their own covenants' requests). `GMQueueView`/`GMDashboardView` gain
-  `open_group_requests` (visible to any GM, not scoped to existing tables/stories).
-- **Source:** `src/world/stories/`
-- **Details:** [stories.md](stories.md)
+- Main entry points: `evaluate_auto_beats`, `record_gm_marked_outcome`, `resolve_episode`,
+  `RunBeatAction` and `StoryAuthorPage`.
+- See [stories.md](stories.md) and, for the running scene, [scenes.md](scenes.md).
 
 ### Stakes Contract Engine (#1770 PR1-4; web editor + GM-pick retirement #3561)
-GM-authored, player-visible "what's actually at risk" contract backing a story
-`Beat`'s risk declaration — named stakes with WIN/LOSS/WITHDRAWAL branches, banded
-by designer-tunable calibration rows, priced for the actual party at scene-start
-lock (activation wired at every commit surface, PR4), read by the Legend award,
-resolved per-stake at beat completion (machine grading; a named branch is chosen
-by the completing beat's authored `outcome_key`, never a runtime GM pick - #3561,
-ADR-0259), and paying authored win-reward lines through an anti-farming activation
-gate (PR3). ADR-0067. The full contract is now editable from the story author
-page (`StakesPanel` on the beat, #3561) - see the "Web editor + GM-pick
-retirement" entry below.
+The player-visible contract behind a beat's declared risk: named stakes with win, loss and
+withdrawal branches, locked when play starts and resolved by the machine. Code in
+`src/world/stories/`.
 
-- **Models:** `RiskCalibration` (per-tier severity floor/ceiling + `max_fuse_hops`
-  chain-rule bound; `reward_floor`/`reward_ceiling` band the WIN reward total —
-  PR3, ceiling 0 = unconfigured), `StakeTemplate`
-  (menu-first catalog, `min_risk`/`max_risk` band), `Stake` (beat FK
-  `related_name="stakes"`; typed subject FKs incl. `subject_asset` (#3561, →
-  `assets.NPCAsset`) + `subject_label`; `player_summary`),
-  `StakeResolution` (stake FK `related_name="resolutions"`; `column`
-  WIN/LOSS/WITHDRAWAL; `outcome_key` (#1760 — designer slug naming a branch
-  within `column`'s polarity, blank = plain default; unique
-  `(stake, column, outcome_key)`); `consequence_pool`; `escalates_to_risk`;
-  PR2 writer payloads `forfeits_subject_item` / `subject_standing_delta`
-  (dispatch by `subject_kind` — `NPC_FATE` writes `NPCStanding`, `FACTION`
-  writes `SocietyReputation`/`OrganizationReputation`, #1760) /
-  `sets_subject_lifecycle` — pillar-12 validated; `machine_match_lifecycle_state`
-  (#1760 — generalizes the old NPC-vitals DEAD-only override to the full
-  `LifecycleState` ladder; a match wins over the beat-derived column, even
-  crossing WIN/LOSS polarity); `npc_regard_delta` (#2039 writer, exposed on the
-  serializer #3561) and `transitions_subject_asset` (#3561 writer, `ASSET`-only,
-  transitions `subject_asset` to COMPROMISED/LOST/DISMISSED)), `StakeRewardLine`
-  (PR3; ITEM/CLUE/CODEX sinks added #3566; resolution FK
-  `related_name="reward_lines"`; `sink` MONEY/RESONANCE/ITEM/CLUE/CODEX;
-  `amount` per-participant money-equivalent scalar (pinned to
-  `item_template.value` for ITEM); `resonance`/`item_template` (PROTECT)/
-  `clue` (PROTECT)/`codex_entry` (PROTECT) each required iff `sink` matches),
-  `StakeContractActivation`
-  (lock + audit row; partial-unique open-per-beat; `effective_risk`),
-  `StakeOutcome` (PR2 per-stake resolution audit/routing row; exactly one per
-  stake; `method` is always MACHINE since #3561 retired `GM_PICK`);
-  `Beat.target_level`; `TransitionRequiredOutcome.stake` +
-  `required_stake_column` (PR2 stake-level transition routing, authorable via
-  `TransitionFormDialog`'s stake-column routing mode, #3561).
-- **Enums:** `StakeSeverity` (SETBACK…REMOVAL, 1-5), `StakeSubjectKind` (incl.
-  `ASSET`, #3561), `StakeResolutionColumn`, `StakeOutcomeMethod` (`MACHINE` only
-  since #3561 retired `GM_PICK`), `StakeRewardSink` (MONEY/RESONANCE/ITEM/CLUE/
-  CODEX, #3566 added the last three - no Legend sink; Legend stays automatic),
-  `RISK_LADDER`, `DEFAULT_RISK_CALIBRATIONS`.
-- **Key Services (`world.stories.services.stakes`):** `compute_effective_risk`
-  (party-level-vs-target-level curve, `LEVELS_PER_TIER=2`, bounded +1 under-level
-  upgrade), `validate_stakes_readiness` (severity bands + WIN reward band (PR3)
-  + jeopardy-reachability fuse walk over the failure cascade — PITCH episodes
-  never count),
-  `activate_stakes_contract` (idempotent lock; unready → effective `NONE`),
-  `effective_risk_for_beat` (read seam consumed by `_legend_award`),
-  `resolve_open_activation` (wired into the beat-completion tail).
-- **Key Services (`world.stories.services.stake_resolution`, PR2; branch
-  selection reworked #3561):** `resolve_stakes_for_completion` (completion-tail
-  machine grading; NPC-vitals DEAD → LOSS override; `outcome_key`-matched named
-  branch selection, #3561; withdrawal and revoked-consent branch firing both
-  record the empty outcome when unauthored, Decision 2 #3561; idempotent audit
-  rows), `_branch_for_column` (#3561 - the shared branch picker: lifecycle
-  match, then `outcome_key` match, then plain default, then first authored),
-  `stake_resolution_payload_problems` + `sheet_is_player_held` (pillar-12
-  no-fiat validation; #3561 added the `transitions_subject_asset`-requires-ASSET
-  check), `_apply_stake_rewards` (PR3 - WIN payout per line x
-  participant, gated on a ready effective-risk-bearing activation; each
-  line x participant delivery individually try/excepted since #3566 so one
-  failure doesn't stop the rest; sinks: `currency.deliver_mission_money`,
-  `magic.grant_resonance` with `GainSource.STAKE_REWARD`,
-  `items.narrative_grants.grant_touchstone_item_to_character` (#3566),
-  `clues.grant_clue_target` (#3566), `codex.grant_codex_entry` (#3566);
-  deliberately NOT the missions deed router). CLUE/CODEX delivery
-  (`_deliver_knowledge_reward_line`) skips an NPC participant with no
-  `roster_entry_or_none` while MONEY/RESONANCE/ITEM still pay that
-  participant (#3566).
-  `resolve_stake_by_gm_pick` and `POST /api/stakes/{id}/resolve/` are removed
-  (#3561, ADR-0259). Cross-app writers: `items.forfeit_item_instance`
-  (soft-forfeit), `npc_services.adjust_npc_affection`,
-  `roster.set_lifecycle_state`, `assets.transition_asset_status` (#3561);
-  `vitals._mark_dead` now propagates
-  `LifecycleState.DEAD` to the roster lifecycle.
-- **Opt-in surfaces (PR4):** `check_stake_boundaries`
-  (`world.stories.services.boundaries` — real hard-line/treasured-subject
-  registry since #1771, see [Boundaries](#boundaries) below;
-  `StakeBoundaryReport` in `world.stories.types`; `blocked_reason_private` is
-  staff-only, ADR-0033); `stakes_summary_for_beat` +
-  `StakesSummarySerializer`/`StakeSummarySerializer` (pillar 9 — branch contents
-  never serialized; `StakeSummarySerializer.reward_kinds`, #3566, is the one
-  exception in spirit only - sorted/deduped payout *category* labels
-  (`REWARD_KIND_BY_SINK`: money/resonance/item/knowledge, CLUE and CODEX both
-  read as "knowledge"), never an amount or a target); `GET
-  /api/beats/{id}/stakes-summary/`; `GET
-  /api/scenes/{id}/stakes-summary/` (#3561 - the scene-scoped sibling, since a
-  player never receives the running beat's id from any scene payload; delegates
-  to the same builder); `combat_stakes` on
-  both consent-prompt serializers (`world.scenes.action_serializers`) rendered
-  by `ConsentPrompt`; activation wired at `create_pvp_duel`/`create_lethal_duel`/
-  `seed_or_feed_encounter_from_cast` (via `combat.beat_wiring.
-  activate_stakes_for_scene` + `staked_unsatisfied_beats_for_scene`), at
-  `issue_mission` (via `missions.services.beat.activate_stakes_for_instance`), at the first
-  act of anyone on a mission run (`activate_stakes_for_party`, before the result, #5780),
-  and via the `declare_stakes` GM action (freeform scenes);
-  `missions.MissionRiskAcknowledgement` + `MISSION_RISK_ACK_TIER` gate with the
-  two-phase `acknowledge_risk` opt-in inside `npc_resolve`
-  (`MissionRiskUnacknowledgedError`); `InteractionOfferSerializer.risk_tier`
-  pre-accept surfacing. NPC mission offers now carry the opt-in themselves
-  (#1780): `MissionOfferDetails.source_beat` (staff-authored, exposed on
-  `MissionOfferDetailsSerializer`) copies onto `MissionInstance.source_beat` at
-  `issue_mission`, so the risk gate also fires — and surfaces the linked
-  beat's `player_summary` stake lines — whenever that beat is staked
-  (`risk != NONE`), independent of the template's own `risk_tier`; ADR-0085
-  puts the FK on `MissionOfferDetails`, not the unified `NPCServiceOffer`.
-  `MissionOfferDetails.target_project` (#2045) copies onto
-  `MissionInstance.target_project` at `issue_mission` — same instance-binding
-  shape as `source_beat`. A PROJECT reward sink (`DeedRewardSink.PROJECT`)
-  routes through `apply_deed_rewards` → `add_contribution(kind=MISSION)` →
-  `maybe_complete_immediately`. Loud refusal at issuance when PROJECT lines
-  exist but no project is bound; soft-skip-with-notice at payout when the
-  project is non-ACTIVE or null. ADR-0103.
-  GM-tier mission assignment (#2048): `gm_assign_mission` creates a
-  `MissionInstance` with `source_beat` set (direct drop, no accept gate).
-  `Beat.required_mission` is wired as the beat's authoring pointer
-  (writable on `BeatSerializer`). Stakes arm lazily on the player's first
-  beat action (engagement-armed stakes), not at assignment time.
-  `BeatViewSet.assign_mission` action (`POST /api/beats/{id}/assign-mission/`,
-  `CanAssignMissionToBeat` — Lead GM or staff). ADR-0104.
-- **Web editor + GM-pick retirement (#3561, ADR-0259):** `StakesPanel` mounted
-  under the beat in `StoryAuthorTree` (collapsible) and `BeatFormDialog` (edit
-  mode) - `StakeRow` (template, `SubjectRefFields` subject picker with a new
-  ASSET case), `BranchColumns` (WIN/LOSS/WITHDRAWAL, per-subject-kind writer
-  fields), `RewardLinesEditor`, `ReadinessStrip`. Every write goes through the
-  existing CRUD viewsets - no new write endpoint. `TransitionFormDialog`'s
-  `AddRoutingRow` gained a stake-column routing mode (writes
-  `TransitionRequiredOutcome.stake`/`required_stake_column`). `GMStoryRail`
-  gained a Stakes section (`rail_services._serialize_stakes`/
-  `_serialize_activation`) showing each stake's outcome once fired plus the
-  activation strip. `SceneHeader`'s declared-risk badge is now a toggle opening
-  a "What is wagered" panel reading the scene stakes-summary endpoint above.
-  `NPCAssetViewSet`'s search (`?name=`) backs the ASSET subject picker, widened
-  for a non-staff GM to their own assets plus assets promoted within a story
-  they lead (never every player's assets). Readiness gained two problems for
-  named-branch authoring gaps: a column with a named branch but no default,
-  and a named key the beat's scenario doesn't declare.
-- **Three-concepts disambiguation:** `Beat.risk`+contract (stakes/reward) is
-  distinct from `combat.RiskLevel` (cast-pull acknowledgement gate) and
-  `combat.StakesLevel` (GM access scope) — see stakes.md.
-- **Integrates with:** stories (`Beat.risk`/`target_level`, `Transition` fuse
-  walk + stake-level routing), societies (`RISK_LEGEND_AWARDS`), mechanics
-  (`_legend_award` scaling), checks (`Consequence.character_loss` reachability
-  test; branch pools via the shared `_fire_pool_with_context`), combat
-  (FLED/ABANDONED withdrawal wire + PR4 activation seams), items /
-  npc_services / roster / assets (writers - `assets.transition_asset_status`,
-  #3561), currency / magic (PR3 win-reward sinks),
-  scenes / missions / actions (PR4 opt-in surfaces; #3561 adds the GM rail
-  Stakes section + scene stakes-summary)
-- **Source:** `src/world/stories/` (models/services/serializers/views — search `#1770`)
-- **Details:** [stakes.md](stakes.md)
+- Main entry points: `validate_stakes_readiness`, `activate_stakes_contract`,
+  `resolve_stakes_for_completion` and `StakesPanel`.
+- See [stakes.md](stakes.md).
 
 ### Custody & Cross-GM Clearance (#2001)
-GM-authorable protection guarding a story's load-bearing assets (NPCs, items, factions,
-locations, custom subjects — `StoryProtectedSubject`, replaces the NPC-only
-`StoryNPCDependency`) from being appeared-with/harmed/removed by actors at *other*
-tables, absent an active `CustodyClearance` at sufficient scope (APPEAR < HARM <
-REMOVE). One seam (`check_subject_custody`) gates every enforcement point: the NPC
-death guard, stake authoring, `StakeResolution` writer fire-time recheck, and
-`add_opponent` spawning. Clearance requests may name the protection by pk or (the only
-self-serviceable path when the requester doesn't know the pk — see ADR-0099) by
-`subject_kind` + typed identity ref, fanning out across every story independently
-protecting that identity. Grant/deny is the protecting story's Lead GM only (no staff
-bypass); a denied or stale request escalates to staff. Story-declared narrative
-structure — distinct from `world.boundaries` (player-declared emotional safety, see
-below); ADR-0098.
-- **Key Models:** `StoryProtectedSubject`, `CustodyClearance`
-- **Key Services (`world.stories.services.custody` / `custody_clearance`):**
-  `check_subject_custody`, `is_death_prevented_by_story`, `request_clearance`,
-  `grant_clearance`/`deny_clearance`, `escalate_clearance`, `resolve_escalation`,
-  `revoke_clearance`, `matching_active_protected_subjects`
-- **API:** `/api/protected-subjects/` (owner/lead-GM CRUD, soft-deactivate `DELETE`),
-  `/api/custody-clearances/` (list/create + `grant`/`deny`/`escalate`/`resolve`/`revoke`
-  actions)
-- **Telnet:** `story protect`, `story clearance` (`src/commands/story.py`)
-- **Frontend:** `ProtectedSubjectsPanel` (StoryAuthorPage tab), `ClearanceInbox`
-  (GMQueuePage section) — `frontend/src/stories/components/`
-- **Integrates with:** stakes (custody gates on `StakeSerializer`/`StakeResolution`
-  writers), boundaries (shared `_subject_identity` matching, separate axis), combat
-  (`add_opponent` APPEAR gate), GM (`GMProfile`/`GMTable.gm` custodian identity)
-- **Source:** `src/world/stories/` (search `#2001`)
-- **Details:** [custody.md](custody.md)
+Protects a story's NPCs, items, factions and other assets from actors at other tables, unless a
+clearance allows it. Code in `src/world/stories/`.
+
+- Main entry points: `check_subject_custody`, `is_death_prevented_by_story`,
+  `request_clearance` and `story protect` / `story clearance`.
+- See [custody.md](custody.md).
 
 ### Boundaries
-Player-private content-boundary registry backing `check_stake_boundaries` (#1771):
-hard lines (auto-blocked `ContentTheme` matches, always private) and treasured
-subjects (specific entities requiring an explicit pre-scene sign-off), plus a
-consent-style sharing layer, a scene "lines & veils" aggregate, and a privacy-safe
-GM availability read. ADR-0086 (extends ADR-0024, ADR-0033).
+A player's private hard lines and treasured subjects, checked against stakes, with advisory
+sharing and a scene "lines and veils" summary. Code in `src/world/boundaries/`; enforcement in
+`src/world/stories/services/boundaries.py`.
 
-- **Models:** `ContentTheme` (NaturalKey on `key`, staff-authored),
-  `PlayerBoundary` (owner `PlayerData`; `kind` HARD_LINE/ADVISORY; `theme` FK,
-  `PROTECT`; `detail`; + `VisibilityMixin`), `TreasuredSubject` (owner
-  `RosterTenure`; `subject_kind`; typed subject FKs mirroring `Stake` —
-  `character_sheets.CharacterSheet` / `items.ItemInstance` / `societies.Society` /
-  `societies.Organization`, all `SET_NULL`; `subject_label`; + `VisibilityMixin`).
-  Stories-side: `StakeTemplate.content_themes` (M2M → `ContentTheme`),
-  `TreasuredSignoff` (beat/player_data/treasured_subject FKs; `active` property).
-- **Enums:** `BoundaryKind` (HARD_LINE/ADVISORY), `TreasuredSubjectKind` (mirrors
-  `StakeSubjectKind` values verbatim, no `stories` import — ADR-0010).
-- **Two matching mechanisms:** hard lines are a coarse `ContentTheme` intersection
-  (player hard-line ∩ `StakeTemplate.content_themes` blocks the whole contract);
-  treasured subjects are a fine specific-entity identity match
-  (`_subject_identity`, shared by the enforcement check and the withdrawal
-  override) requiring a `TreasuredSignoff`, not a block.
-- **Key Services (`world.boundaries.services`):** `scene_lines_and_veils(scene,
-  viewer_tenure) -> SceneLinesAndVeils` — anonymized, hard-line-free scene
-  aggregate (`world.boundaries.types`: `SharedAdvisoryBoundary`,
-  `SharedTreasuredSubject`, `SceneLinesAndVeils`).
-- **Key Services (`world.stories.services.boundaries`, per ADR-0010 dependency
-  direction — `boundaries` never imports `stories`):** `check_stake_boundaries`
-  (real registry since #1771, unchanged contract), `grant_treasured_signoff`,
-  `withdraw_treasured_signoff`, `stake_availability(beat, character_sheets) ->
-  StakeAvailability` (`world.stories.types`: `available`/`blocked`/
-  `needs_signoff` counts only). Resolution override:
-  `resolve_stakes_for_completion` routes a withdrawn treasured stake to
-  `StakeResolutionColumn.WITHDRAWAL` at ordinary completion (siblings unaffected).
-- **API:** `/api/boundaries/` — `content-themes` (read-only), `player-boundaries`,
-  `treasured-subjects` (owner-scoped `ModelViewSet`s, no staff carve-out),
-  `scenes/{id}/lines-and-veils/`; `/api/treasured-signoffs/` +
-  `/api/beats/{id}/stake-availability/` (mounted on the stories router, same
-  dependency-direction reason).
-- **Frontend:** `frontend/src/boundaries/` — `BoundariesPage`
-  (`/profile/boundaries`, a Profile tab): boundary authoring, treasured-subject
-  flagging, pre-scene sign-off; `SceneLinesAndVeilsCard` on `SceneDetailPage`.
-- **Privacy invariant (ADR-0033/ADR-0086):** hard-line `theme`/`detail` and
-  `blocked_reason_private` never reach a player- or GM-facing surface —
-  structurally (owner-scoped querysets, hard-line-only-ever-excluded queries,
-  counts-only value objects), not by convention.
-- **Seed data:** `world.boundaries.factories.make_default_content_themes()` — a
-  small starter `ContentTheme` set (child endangerment, suicide/self-harm, sexual
-  violence, torture); not yet wired into a `world/seeds/clusters.py` cluster.
-- **Integrates with:** stories (stakes contract enforcement + resolution), consent
-  (`VisibilityMixin` reuse), roster (`RosterTenure` ownership), character_sheets /
-  items / societies (typed subject FKs), scenes (`persona_handler` participant
-  resolution for the lines-&-veils aggregate).
-- **Source:** `src/world/boundaries/`; enforcement/sign-off/availability in
-  `src/world/stories/services/boundaries.py`
-- **Details:** [boundaries.md](boundaries.md)
+- Main entry points: `check_stake_boundaries`, `grant_treasured_signoff`,
+  `scene_lines_and_veils` and `stake_availability`.
+- See [boundaries.md](boundaries.md).
 
 ### Narrative
-General-purpose IC message delivery — GM/Staff/automated messages to characters. Used by stories for beat and episode-resolution informs; also available for atmosphere, visions, happenstance.
+In-character message delivery (story news, visions, gemits) and ambient room lines. Code in
+`src/world/narrative/`.
 
-- **Models:** `NarrativeMessage` (body, ooc_note, category, sender_account, optional related_story / related_beat_completion / related_episode_resolution FKs), `NarrativeMessageDelivery` (message + recipient_character_sheet, delivered_at, acknowledged_at), `AmbientEmoteLine` (authored prose + weight/cooldown/fire-chance), `AmbientEmoteCondition` (0+ leaf conditions per line, AND/OR-composed)
-- **Categories:** STORY, ATMOSPHERE, VISIONS, HAPPENSTANCE, SYSTEM, COVENANT, RENOWN,
-  WEATHER (weather tick emits),
-  ABILITY (access-change notifications — gained/lost techniques or capabilities; also used
-  by `announce_achievement` for first-ever Discovery ceremonies on discoverable content)
-- **Key Services:**
-  - `send_narrative_message(recipients, body, category, ...)` — atomic create + fan-out + real-time push to puppeted recipients via `character.msg()` with the `|R[NARRATIVE]|n` color tag (a VISIONS message gets `|G[VISION]|n`, #3779) and `{"type": "narrative", "category": ...}` on the frame, then a `story_messages_changed` frame on commit, on which the web client reads the list and unread numbers again; offline recipients stay queued
-  - `deliver_queued_messages(sheet)` — drains queued deliveries at login (called from `at_post_puppet` via stories login service)
-- **Pattern:** One message fans out to many recipients via NarrativeMessageDelivery rows (e.g., GM sends covenant message to 5 of 8 members — one message, five delivery rows). Messages are immutable; delivery rows track per-recipient state.
-- **API Endpoints:** `GET /api/narrative/my-messages/?character_sheet=<id>` (required; a character the requester can act as, `PlaysCatalogSheet`; paginated, filterable by category / related_story / acknowledged), `POST /api/narrative/deliveries/{id}/acknowledge/`
-- **Integrates with:** stories (beat completions + episode resolutions emit messages via `stories.services.narrative`), character_sheets (recipient), accounts (sender)
-- **Ambient room reactions (#2471 v2):** `AmbientEmoteLine` (authored prose + weight/cooldown/
-  fire-chance) + `AmbientEmoteCondition` (0+ leaf conditions per line, AND/OR-composed) — species/
-  resonance-threshold/distinction/fame-tier/legend-deed conditions compile (`world.narrative.ambient_content
-  .compile_line_filter`) to real Trigger-system filter conditions, extending the DSL's existing
-  method-dispatch pattern (`Character.has_property`/`has_capability`/`shares_covenant_with`) with
-  four methods (`has_resonance_at_least`/`has_public_distinction`/`fame_tier_at_least`/
-  `has_legend_deeds`). The `LEGEND_DEED` condition (#2523) gates on the entering persona having
-  common-knowledge, non-secret deeds (via `Persona.legend_murmur` handler, cached). Lines with
-  `{name}`/`{deeds}` placeholders in their body are dynamically templated from the entering
-  persona's display name and deed titles (`_render_body`); static lines pass through unchanged,
-  and a line whose slot cannot be filled is not sent (#5422). `entry_line_problem(text)` refuses
-  any other word in braces. One delivery path, `send_entry_text(EntryText, character, room, *, wait_keys)`
-  (`narrative/types.py` holds `EntryText`), serves room and area lines and a Mage Scar's text
-  (`MagicalAlterationTemplate.entry_line`/`own_entry_line`, #5422), which
-  `deliver_scar_lines(character, room)` sends from `Character.at_post_move`. Every entry line waits
-  in the room it fired in: `Room.line_cooldowns` (`narrative/line_cooldowns.py`, `LineCooldowns`,
-  `line_key`, `scar_line_key`, `scar_bearer_key`), in memory only, the cooldown mechanism for
-  lines (PR #5505).
-  Dispatched via the existing Flows/Triggers `MOVED` event: at grid-bundle import
-  (`core_management.grid_import._install_ambient_triggers`), lines are grouped by their compiled,
-  identical condition set, and each distinct group gets one DERIVED `TriggerDefinition`/
-  `FlowDefinition`/`Trigger` (not authored directly, not a fixed config singleton — computed from
-  content, like `RegionWeatherState`). `deliver_ambient_group` only picks among an
-  already-matched group's own lines (weighted + cooldown + fire-chance); it never re-decides
-  whether a condition matched. Supersedes `world.societies.fame_reactions` (#881, retired).
-- **Ambient room texture (#2988):** `AmbientEmit` (periodic room-*linger* flavor — fires
-  while occupants remain, unlike entry-triggered `AmbientEmoteLine`; text-only, no NPC/
-  encounter spawning). One model serves both roaming flavor and risk telegraphing — the only
-  difference is whether `gate_stat_key` is set (a `StatKey` gate against
-  `world.locations.services.effective_value`, single axis per row, mirrors `WeatherType`'s
-  `min`/`max_temperature` shape). Plain nullable `area`/`room_profile` scope (not a
-  `DiscriminatorMixin` pair — most rows are scope-free); selection
-  (`world.narrative.ambient_texture.select_ambient_emit`) picks the most-specific non-empty
-  scope pool (room > area > generic), filters season/phase flags (`WeatherEmit`'s exact
-  shape) + cooldown + the state gate, then weighted-picks
-  (`checks.outcome_utils.select_weighted`). Driver
-  `roll_and_echo_ambient_texture` rides the `game_clock` scheduler exactly like
-  `roll_and_echo_weather` (shared phase-transition guard,
-  `game_clock.task_registry.phase_transitioned_since_last_run`); delivery audience is derived
-  from **live sessions** (`evennia.SESSION_HANDLER`), never a grid-wide room scan. Delivered
-  via `send_narrative_message` under `NarrativeCategory.ATMOSPHERE` (never `message_location`
-  — this is a systemic emit, not actor-driven scene text). Content round-trip splits by scope
-  like `AmbientEmoteLine`/`WeatherEmit`: room/area-scoped rows are meant to ride the
-  grid-import bundle (not yet wired — admin-authored only today); scope-free gated-pool rows
-  ride `content_export.py`'s natural-key round trip (`CONTENT_MODELS` entry
-  `narrative.ambientemit`, filtered to `area`/`room_profile` both null via `EXPORT_FILTERS`).
-  Risk telegraphing (a "seedy district can spawn pickpockets" read) is text-only here — actual
-  encounter/NPC spawning off the gate is #2378's job, a later consumer of the same substrate.
-- **Source:** `src/world/narrative/`
+- Main entry points: `send_narrative_message`, `broadcast_gemit`, `deliver_ambient_group` and
+  `select_ambient_emit`.
+- See [narrative.md](narrative.md).
 
 ### Achievements
-Cross-cutting meta-engagement layer: hidden milestones characters earn across every game system,
-plus the shared access-change announcement surface that fires discovery ceremonies when a character
-gains a discoverable content item for the first time.
+Hidden milestones earned across every system, their rewards and titles, and the first-ever
+discovery ceremonies. Code in `src/world/achievements/`.
 
-- **Models:** `StatDefinition` (normalized stat key — dot-separated, e.g.
-  `"relationships.total_established"`; `CONTENT_MODELS` since #2698), `StatTracker` (per-character integer counter),
-  `Achievement` (staff-authored; `hidden` default True, `notification_level`, chained via
-  `prerequisite` self-FK, `is_active`; natural key `slug`; `CONTENT_MODELS` since #2832),
-  `AchievementStatRequirement` (stat threshold comparison per
-  achievement; composite natural key `(achievement, stat, threshold, comparison)`; `CONTENT_MODELS` since #2832;
-  renamed from `AchievementRequirement` by #2906's Task 3, disambiguating it from
-  `progression.AchievementRequirement`),
-  `Discovery` (OneToOne → `Achievement`; records first-ever earner timestamp plus a required
-  `discovered_by_tenure` FK → `roster.RosterTenure` (`on_delete=PROTECT`) +
-  `shared_with_tenures` M2M for simultaneous co-discoverers, anchoring the
-  discovery to the (player-as-this-character) join object — a sheet with no player tenure is
-  structurally incapable of claiming a first-ever slot, #3055),
-  `CharacterAchievement` (earned record; required `earned_by_tenure` FK →
-  `roster.RosterTenure` (`on_delete=PROTECT`, #3055) — stamped from the earning sheet's
-  current tenure inside `grant_achievement`, giving every co-earner of a party grant their
-  own individually durable (player, character) pairing, not just the primary `Discovery`
-  slot's discoverer. No `discovery` FK exists — removed #3055 as a redundant parallel
-  mechanism (credit died with the character, couldn't distinguish primary/shared);
-  `is_discoverer()` derives discoverer status by comparing `earned_by_tenure` against the
-  achievement's `Discovery.discovered_by_tenure`/`shared_with_tenures`),
-  `RewardDefinition` (TITLE / BONUS / COSMETIC / PRESTIGE / DISTINCTION reward catalog;
-  `distinction` nullable FK → `distinctions.Distinction`, mirrors `modifier_target`, #2037;
-  natural key `key`; `CONTENT_MODELS` since #2832),
-  `AchievementReward` (per-achievement reward with optional `reward_value` amount, or an
-  explicit rank for DISTINCTION; composite natural key `(achievement, reward)`; `CONTENT_MODELS` since #2832),
-  `PersonaTitle` (earned display-only title record on a `Persona`, not the character sheet,
-  #3466; exactly one of `reward` (TITLE `RewardDefinition`) or `legend_entry`
-  (`societies.LegendEntry`) is set — see `maybe_grant_deed_title`),
-  `ConditionStatRule` (bridge: condition event type → stat increment; composite natural key
-  `(stat, condition, event_type)`; `CONTENT_MODELS` since #2832),
-  **`DiscoverableContent`** (abstract base — adds nullable `discovery_achievement` FK to any
-  content model whose instances can be discovered for the first time; inherited by `Technique`,
-  `CovenantRole`, and `CodexEntry`; null = not discoverable; see ADR-0061)
-- **Enums:** `NotificationLevel` (PERSONAL / ROOM / GAMEWIDE), `ComparisonType` (GTE / EQ / LTE),
-  `RewardType` (TITLE / BONUS / COSMETIC / PRESTIGE / DISTINCTION), `ConditionEventType` (GAINED),
-  `AccessChangeSource` (ASSUMED_ALTERNATE_SELF / REVERTED_ALTERNATE_SELF /
-  COVENANT_ROLE_ENGAGED / COVENANT_ROLE_DISENGAGED / CHARACTER_CREATION / PATH_ADVANCEMENT /
-  GIFT_ACQUISITION / TECHNIQUE_GRANT / ACADEMY_TRAINING / CODEX_LEARNING)
-- **Handlers:** `character_sheet.stats` (`StatHandler`) — `get(stat_def) -> int`,
-  `increment(stat_def, n, *, check_achievements=True) -> int` (atomic F() expression; checks
-  requirement thresholds after increment unless `check_achievements=False`, used by the batch
-  seam below, #3075)
-- **Key Services (`world/achievements/services.py`):** `grant_achievement(achievement,
-  sheets) -> AchievementGrantResult` (`world/achievements/types.py` — frozen dataclass with
-  `character_achievements: list[CharacterAchievement]` and `created_discovery: Discovery |
-  None`, the latter non-None only when this call minted the achievement's Discovery row, the
-  "first-ever" ceremony signal `execute_ceremony_beat` reads). Drops any sheet that fails
-  `can_earn_achievements`, returning an empty result and creating no Discovery if none
-  remain; for a first-ever grant, the Discovery's `discovered_by_tenure` is the *first*
-  eligible sheet in the list — the triggering sheet for party grants; the remaining eligible
-  sheets' tenures land in `Discovery.shared_with_tenures` as simultaneous shared credit;
-  co-earners still get `CharacterAchievement` rows but no second Discovery, #3055; every
-  earner's own `CharacterAchievement.earned_by_tenure` is stamped from that sheet's own
-  current tenure, #3055),
-  `can_earn_achievements(character_sheet) -> bool` (current, non-staff `RosterTenure`; #3024,
-  ADR-0202), `apply_achievement_rewards(sheet, achievement)`,
-  `get_stat(sheet, stat_def) -> int`, `increment_stat(sheet, stat_def, n) -> int`,
-  `increment_stat_for_group(sheets, stat_def, n=1) -> None` (#3075, batch stat-check seam below)
-- **Discoverers are named by face (#5403):** `grant_achievement` records the face each
-  discoverer wore in `Discovery.discoverer_faces`, and `discoverer_names` reads those names
-  (an older row with none falls back to the tenures' character names).
-- **Display rule (#3063):** `DiscoverySerializer.shared` (`world/achievements/serializers.py`)
-  is `True` iff `shared_with_tenures` is non-empty — the primary `discovered_by_tenure` FK is
-  pure bookkeeping in the group case (it has to point somewhere) and must never be read as a
-  display privilege; every co-discoverer displays symmetrically as "shared". **A group grant
-  must be ONE `grant_achievement(achievement, sheets)` call, never a per-sheet loop** — looping
-  `grant_achievement`/`execute_ceremony_beat` once per participant lets the first iteration's
-  call claim the sole `Discovery` row before the others run, so co-participants earn the
-  `CharacterAchievement` but never land in `shared_with_tenures`. `fire_combo_discovery`
-  (`world/combat/combo_discovery.py`) is the reference implementation: it grants the whole combo
-  participant group in one call rather than routing through the single-sheet
-  `execute_ceremony_beat` helper (see that module's docstring).
-- **Batch stat-check seam (#3075):** `increment_stat_for_group(sheets, stat, amount=1)`
-  increments every sheet's tracker with the per-sheet achievement check deferred
-  (`StatHandler.increment(..., check_achievements=False)`), then runs ONE group evaluation
-  (`_check_achievements_for_group`, the same evaluator `_check_achievements` delegates into for
-  the single-sheet case) — per candidate achievement, the crossing set is every sheet (caller
-  order) that meets the requirements now and doesn't already hold it, and `grant_achievement` is
-  called once per achievement with that set, so the first crossing sheet takes the primary
-  Discovery slot and the rest share it. A sheet that doesn't cross this increment earns the
-  achievement solo, non-shared, later. Wired callers: combat encounter completion
-  (`world/combat/services/::_increment_completion_counters`, bucketed by outcome via
-  `world/combat/achievement_counters.py::increment_combat_counter_for_group`) and relationship
-  reciprocation (`world/relationships/services.py::create_first_impression`).
-- **Access-change + discovery surface (`world/achievements/discovery.py` — ADR-0061):**
-  - `announce_access_change(character_sheet, *, gained, lost, source)` — sends an ABILITY
-    `NarrativeMessage` to the character listing what techniques/capabilities changed, then for
-    each gained item with a non-null `discovery_achievement` FK fires `grant_achievement` and
-    `announce_achievement`. Source-agnostic: callers never branch on covenant vs. form vs. CG.
-    Gated by two eligibility checks before the per-item loop: (1) the same `can_earn_achievements`
-    predicate `grant_achievement` enforces globally (#3024, ADR-0202), checked again here only to
-    skip the ceremony (not the plain gained/lost message) early; (2) content reachable through a
-    CG catalog table is excluded regardless of route (`_cg_catalog_exclusions`, #2899). Gate (2)
-    remains local to this function by design; gate (1) is inherited by every `grant_achievement`
-    caller, including paths outside this function such as `execute_ceremony_beat`; see
-    `world/achievements/CLAUDE.md`.
-  - `announce_achievement(earners, *, is_first, first_body, personal_body, category)` —
-    gamewide to all active player sheets when `is_first` (first-ever Discovery); otherwise
-    personal to the earner list.
-- **Wired callers of `announce_access_change`:** `world/forms/services.py` (assume/revert
-  alternate self), `world/covenants/services.py` (engage/disengage covenant role, via
-  `_announce_capability_diff`), `world/character_creation/services.py` (CG starter-catalog
-  Gift/Technique grant), `world/magic/services/technique_acquisition.py` (`learn_technique`),
-  `world/magic/services/path_magic.py` (`grant_path_magic`), `world/codex/services.py`
-  (`grant_codex_entry`, #2899)
-- **API Endpoints:**
-  - `GET /api/achievements/persona-titles/?persona=<id>` — a persona's earned titles, newest
-    first; `persona` is required (400 if absent), #3466
-- **Integrates with:** magic (`Technique` inherits `DiscoverableContent`; `discovery_achievement`
-  FK), covenants (`CovenantRole` inherits `DiscoverableContent`), codex (`CodexEntry` inherits
-  `DiscoverableContent`; `codex.entries_learned` stat, #2899), narrative
-  (`send_narrative_message` with ABILITY category), roster (`active_player_character_sheets()`
-  for gamewide first-ever recipient selection), mechanics (BONUS reward → `CharacterModifier`),
-  societies (PRESTIGE reward → `award_deed_prestige`), distinctions (DISTINCTION reward →
-  `grant_distinction(origin=ACHIEVEMENT_AUTO_GRANT)`, #2037), conditions (`ConditionStatRule`
-  bridge), stories (reactivity hook `on_achievement_earned`)
-- **Source:** `src/world/achievements/`
-- **Glossary:** `src/world/achievements/AGENT_GLOSSARY.md`
+- Main entry points: `grant_achievement`, `increment_stat`, `announce_access_change` and
+  `announce_achievement`.
+- See [achievements.md](achievements.md).
 
 ### Tasking (covert orgs & spy networks)
-The dual-fulfillment job primitive (#2820, all 5 phases): an org issues a discrete,
-deadline-bearing `OrgTask` against an authored template; an NPC agent resolves it
-offscreen as a double check (handler dispatch margin × agent tradecraft roll) with
-outcome-tier payout routes, or a PC runs the template's linked mission into the
-same routes. Spy networks, tax runs, crime jobs, and military actions are
-consumers, not systems.
+Deadline jobs an organization issues, done by an NPC agent as a check or by a player as a
+mission, plus spy listeners and counterplay. Code in `src/world/tasking/`.
 
-- **Models:** `TaskTemplate` (check + duration + `target_kind` + nullable
-  `mission_template`/`consequence_pool`), `TaskOutcomeRoute` (per
-  `traits.CheckOutcome` tier: money, clue-pool draw, report template; fail closed;
-  nullable `collection_success_level` — set = this route lands the issuing org's
-  `currency.collect_org_income` graded at that level via `success_level_override`,
-  with the handler as collector; null = no collection, #696 item 2), `OrgTask`
-  (status lifecycle, `DiscriminatorMixin` target, nullable `derived_difficulty`:
-  the steward-set target every roll on the task uses via `task_difficulty`, #696
-  gap 8), `TaskFulfillment`
-  (`npc_asset` XOR `mission_instance`, stored dispatch check, report),
-  `ListenerPost` (buzz meter on a LISTENER `NPCAssignment` + hidden counterplay
-  state), `ListenerHarvest` (caught Secret XOR planted red herring)
-- **Services:** `create_task` (derives `derived_difficulty` at issue: local order via
-  the template's level moved by `locations.services.area_order_pressure` and then by the
-  steward's own check, `BRIEFING_TENTHS_PER_SUCCESS` per success level, #5405; the roll is
-  never stored), `assign_agent`
-  (own or issuing-org agents),
-  `resolve_task` (risk via consequence pool with `ResolutionContext.npc_asset`
-  scoping per ADR-0092), `resolve_due_tasks` (hourly cron), `accept_task` +
-  `resolve_task_for_mission` (PC path, `_finish_terminal` seam),
-  `listener_services` (post/sweep/collect — weekly cron `tasking.listener_sweep`;
-  mechanical residue only, ADR-0175), `counterplay_services`
-  (suppress/flip/plant/detect/clear; `espionage` consent category)
-- **Covert layer (societies/assets):** `Organization.is_covert` (#4570: on the organization, not its type),
-  `Organization.parent_org`, `OrganizationMembership.covert_secret`
-  (`sync_covert_membership_secret` — level tracks rank tier),
-  `NPCAsset.promoter_org` XOR `promoter_persona` (`transfer_asset_to_org`),
-  `SPYMASTER_OFFICE` + `can_oversee_org`/`overseen_org_ids` (parent READ access)
-- **API:** `/api/tasking/` — staff `templates/`+`routes/`; member `tasks/`
-  (create/assign/accept), `roster/`, `posts/` (+collect), `counterplay/`;
-  React `OperationsSection` (Roster/Postings/Operations) on `OrgPage`
-- **Spy Job Kit (#2833):** ten route payouts (`spy_payouts.py`) —
-  movements report, unmask (PERSONA_LINK), gossip heat ±, building
-  condition ±, suborn-NPC, the incriminating-residue rule (handler
-  secret + hub trail), plus cross-system payouts: domain report, domain
-  unrest ± (foment/soothe), organization report (treasury banded),
-  military strength assay; issue-time espionage consent gate covers PCs
-  AND PC-led orgs/domains; sample templates in `world/seeds/spy_tasks.py`
-- **Domain collection worked example (#696 item 3):** "Collect the Levies" —
-  a DOMAIN-target `TaskTemplate` (`category=DOMAIN`, `check_type=Tax
-  Collection`) linked to a single-node CHECK `MissionTemplate` of the same
-  name, so a member can `accept_task` it as a mission; each terminal
-  `CheckOutcome` tier's route grades `collection_success_level` straight off
-  `currency.COLLECTION_BAND_PCTS`' own floors (2/1/0/-1; Critical Failure
-  below -1 = catastrophe) — one payout surface, no mission-side MONEY reward.
-  PLACEHOLDER prose/tuning throughout; seeded by
-  `world.seeds.domain_tasks.seed_domain_collection_task` (the `domain_tasks`
-  cluster, after `governance` + `missions`/`checks`).
-- **Actions + telnet:** 11 REGISTRY actions (`actions/definitions/tasking.py`)
-  are the ADR-0001 seam — viewsets dispatch through them; telnet `network`
-  family (`commands/network.py`: board/issue/assign/accept/post/collect/
-  sweep/clear/suppress/flip/plant)
-- **Boundary:** standing "stay until recalled" postings are `NPCAssignment`
-  rows, never tasks — every task ends; prose is never a surveillance input
-- **Source:** `src/world/tasking/` · **Doc:** `docs/systems/tasking.md` ·
-  **ADRs:** 0174, 0175
-- **Glossary:** `src/world/tasking/AGENT_GLOSSARY.md`
+- Main entry points: `create_task`, `assign_agent`, `resolve_task`, `accept_task` and the
+  `network` command.
+- See [tasking.md](tasking.md).
 
 ### NPC Lifecycle (tier ladder)
 One identity climbs and descends a ladder of tiers on the same character sheet, from ambient
@@ -1899,128 +1165,32 @@ field name in front, and reads the sentences of a nested body such as `draft_dat
 
 ## Player Submissions & Staff Inbox
 
-Player-to-staff contact surfaces plus the unified staff triage inbox.
+How players tell staff something (feedback, bug reports, conduct reports, emergency
+petitions, captured errors) and the one inbox where staff triage it. Code in
+`src/world/player_submissions/` and `src/world/staff_inbox/`.
 
-- **Models** (`world.player_submissions.models`): `PlayerFeedback`, `BugReport` (optional
-  GitHub-issue mirror via `github_issues.py`), `PlayerReport` (conduct), `SystemErrorReport`
-  (auto-captured runtime errors, #1164 — deduplicated by `signature`, occurrence-counted),
-  `Petition` (#2288 — emergency-only structured staff contact: `PetitionCategory`
-  UNFAIR_DEATH / SCENE_CONDUCT_EMERGENCY / STUCK_UNPLAYABLE / OTHER_EMERGENCY, per-category
-  required refs, one OPEN petition per account via partial unique constraint),
-  `SubmitterStanding` (#2288 — per-account track record: `actioned_count` /
-  `dismissed_count` / `ignored_count` + `is_ignored` perma-ignore bit).
-- **Services** (`world.player_submissions.services`): `run_safely` / `report_error`
-  (the #1164 error-capture boundary — never silent-suppress), `submit_petition`
-  (one-open gate + category-ref validation), `resolve_petition` / `record_resolution`
-  (stamps `SubmitterStanding`; `PlayerFeedbackViewSet.perform_update` stamps the same
-  counters on feedback resolution), `set_ignored`, `kudos_total_for` /
-  `sender_context` (kudos + standing columns for triage).
-- **Endpoints:** `/api/player-submissions/` — `feedback/`, `bug-reports/`,
-  `player-reports/` (creating one names the reported face by `reported_persona_name` or by
-  `reported_persona`, the id a look window's Report link carries, #5403), `system-errors/`,
-  `petitions/` (create/list/retrieve scoped
-  self-or-staff; staff `resolve` action validates REVIEWED/DISMISSED; staff
-  `ignore-sender` action flips the silent perma-ignore bit; `sender_context`
-  serializes staff-only so the ignore bit never leaks to the sender).
-- **Web:** player `/petition` page (`PetitionPage` — category picker with
-  per-category refs, one-open notice, own-petition history; linked from the
-  Profile menu beside feedback/bug-report); staff `StaffPetitionDetailPage`
-  (`/staff/petitions/:id` — resolve with notes, sender track record,
-  perma-ignore toggle); `StaffInboxPage` gains the Petitions category, sender
-  kudos/standing chips, a sender-kudos sort, and the show-ignored reveal.
-  Telnet: `petition` is a pointer + own-status check only
-  (`commands/account/staff_contact.py`), never a filing surface.
-- **Staff inbox** (`world.staff_inbox`): `get_staff_inbox(categories, include_ignored)`
-  aggregates open items from every source into `InboxItem` rows (petition items carry
-  `sender_context`; petitions from `is_ignored` senders are silently excluded unless
-  `include_ignored=True`), `get_account_submission_history` for per-account drill-down.
-  Endpoint `/api/staff-inbox/` (`IsAdminUser`).
-- **Source:** `src/world/player_submissions/`, `src/world/staff_inbox/`
+- Main entry points: `run_safely`, `report_error`, `submit_petition` and `get_staff_inbox`.
+- See [submissions.md](submissions.md).
 
 ---
 
 ## Downtime Announcements (#3194)
 
-Players get warned before the game goes down — staff-declared maintenance
-windows plus the host's automatic security reboot, derived live from systemd's
-scheduled-shutdown file rather than typed twice.
+Warns players before the game goes down, for maintenance that staff schedule and for the
+host's own reboot. Code in `src/world/downtime/`.
 
-- **Models** (`world.downtime.models`): `DowntimeWindow` (`starts_at`,
-  `expected_duration_minutes`, player-facing `message`, `canceled_at`;
-  authored in the admin, the `RegistrationConfig` staff-surface pattern).
-- **Services** (`world.downtime.services`): `get_next_downtime()` — merges the
-  next un-canceled window with the scheduled reboot parsed from
-  `settings.SCHEDULED_SHUTDOWN_FILE` (`/run/systemd/shutdown/scheduled`);
-  returns the frozen `PlannedDowntime` dataclass or None.
-- **Endpoints:** `/api/downtime/next/` (public GET, polled by the banner).
-- **Web:** `DowntimeBanner` in `Layout` — 5-minute poll, renders within 24h of
-  the window, flips to in-progress copy once it starts.
-- **Source:** `src/world/downtime/`
-- **Details:** [downtime.md](downtime.md)
+- Main entry points: `get_next_downtime`, `/api/downtime/next/` and `DowntimeBanner`.
+- See [downtime.md](downtime.md).
 
 ## Registration (#3054)
 
-Invitation-gated account registration — closed by default; staff issue per-email
-single-use invites or flip a DB-singleton toggle to open registration for early
-access, no deploy required.
+Who may make and use an account: invite-gated sign-up, account mail, account settings and
+two-factor sign-in, bans. Code in `src/world/registration/` and
+`src/evennia_extensions/adapters.py`.
 
-- **Models** (`world.registration.models`): `RegistrationConfig` (singleton pk=1,
-  `registration_open` bool, mirrors `world.scenes.SceneRoundDefaultsConfig`),
-  `AccountInvite` (`email`, unique `token` via `secrets.token_urlsafe(32)`,
-  `invited_by` PROTECT, `expires_at`, `redeemed_at`/`redeemed_by`, `revoked_at`,
-  `note`; derived `status` property — `InviteStatus` PENDING/REDEEMED/REVOKED/
-  EXPIRED, never stored), `AccountMailFailure` (#3193 — ledger of failed
-  account-mail sends, written by the adapter's `send_mail` catch, read-only
-  admin).
-- **Services** (`world.registration.services`): `issue_invite` (active-invite
-  dedup), `revoke_invite`, `signup_allowed` (the neutral bool predicate — never
-  distinguishes *why* signup is refused), `redeem_invite` (stamps redemption from
-  the adapter's `save_user`), `record_mail_failure`, `build_verification_link`
-  (#3193 — on-demand allauth HMAC key for an unverified address; raises
-  `AlreadyVerifiedError` when there is nothing to verify).
-- **Adapter seam:** `evennia_extensions.adapters.ArxAccountAdapter
-  .is_open_for_signup` overrides the previously-unused allauth hook, re-parsing
-  the already-cached `request.body` JSON to read `email`/`invite_token` (the
-  headless `SignupView.post` calls this hook before the validated `SignupInput`
-  exists). Proven at the real endpoint by journey tests, not just unit tests.
-- **Endpoints:** `/api/registration/status/` (public GET, `{"open": bool}`, no
-  invite enumeration); `/api/staff/invites/` (staff `IsAdminUser` — issue/list/
-  retrieve + `revoke` action); `/api/staff/verification-link/` (#3193 — staff
-  POST `{email}` → verification URL for an unverified account, audit-logged).
-- **Mail resilience (#3193):** `ArxAccountAdapter.send_mail` catches every
-  provider failure — a mail outage must not 500 signup or login; failures land
-  in `AccountMailFailure` and the client tolerates non-JSON error bodies.
-- **Web:** `RegisterPage` (invite field auto-filled from `?invite=`, invite-only
-  notice when closed with no token); `StaffInvitesPage` (`/staff/invites`, linked
-  from the Staff Hub) — issue/list/filter/revoke/copy-link + Copy Verification
-  Link (#3193).
-- **Settings:** `NEW_ACCOUNT_REGISTRATION_ENABLED = False` closes telnet `create`;
-  connect-screen copy points telnet users at the website.
-- **Adjacent (already built, verified via anti-reinvention pass):** the staff
-  manual-verify fallback for a Resend misdelivery already exists —
-  `EmailAddressAdmin.mark_as_verified`/`mark_as_unverified` in
-  `evennia_extensions/admin.py`.
-- **Source:** `src/world/registration/`, `src/evennia_extensions/adapters.py`
-- **Account settings (#3591):** `/profile/account` lets a signed-in player change
-  email and password and manage two-factor authentication (2FA), all through
-  `allauth.headless` endpoints (no home-grown credential views). The one
-  first-party field is `PlayerData.block_telnet_login_with_2fa` (opt-in on top of
-  opt-in 2FA, read by `Account.authenticate`, written by
-  `GET`/`PATCH /api/account/security-settings/`); TOTP secrets and recovery-code
-  seeds are encrypted at rest by `MFA_ADAPTER = evennia_extensions.mfa_adapter
-  .ArxMFAAdapter` under `MFA_SECRETS_KEY`, checked at startup and by the
-  `mfa-secrets-key` required-content probe. See ADR-0266 (telnet block is a
-  second opt-in) and ADR-0267 (dedicated encryption key), and registration.md's
-  "Account settings" section for endpoints and runbooks.
-- **Bans and boot (#5679):** `evennia_extensions/ban_list.py:is_banned` is the one
-  check at web sign-in, on signed-in web requests, on the game websocket and on telnet;
-  `ServerSessionHandler.end_session` ends a session so that the web client stays out.
-- **Checks on what a client sends (#5699):** `evennia_extensions/nicks.py` (nick limits and
-  matching), `server/conf/screen_size.py` (screen size range), and the saved sign-in check in
-  `server/portal/secure_websocket.py`.
-- **Details:** [registration.md](registration.md)
-
----
+- Main entry points: `ArxAccountAdapter`, `issue_invite`, `signup_allowed`, `is_banned` and
+  `build_verification_link`.
+- See [registration.md](registration.md).
 
 ## Frontend
 
