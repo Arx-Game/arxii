@@ -504,9 +504,9 @@ describe('GiftStage (folio)', () => {
       expect(step.querySelector('details')).toHaveAttribute('open');
       const list = within(step).getByRole('list', { name: 'Fighting styles' });
       expect(list).toHaveTextContent('one-handed melee, thrown (hits with Agility)');
-      expect(list).toHaveTextContent('evasion (light armor, 3 of 10 counts)');
+      expect(list).toHaveTextContent('evasion (light armor, 30% effective)');
       expect(list).toHaveTextContent('two-handed melee');
-      expect(list).toHaveTextContent('mitigation (medium armor or heavy armor, all of it counts)');
+      expect(list).toHaveTextContent('mitigation (medium armor or heavy armor, 100% effective)');
       expect(list).not.toHaveTextContent(/vow/i);
       // The training waits on the style, whose skill its list holds.
       expect(steps[5]).toHaveTextContent('Choose a style first');

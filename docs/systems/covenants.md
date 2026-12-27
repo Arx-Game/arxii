@@ -1648,7 +1648,7 @@ The behavior is documented in `docs/systems/COMBAT_DEFENSES.md`, "Defense styles
   `ConsequenceOutcome` for the defender on that Narrator ACTION interaction
   (`record_defense_roll`), keeping `against_label` (the attacker), the defense skill rating,
   the style fields and `armor_share_tenths` at roll time. `defense_roll_breakdowns` lays it
-  out ("Defense against <attacker>", defense skill, style skill or lapse, "Armor, N of 10",
+  out ("Defense against <attacker>", defense skill, style skill or lapse, "Armor, N% effective",
   then the result). `ConsequenceOutcome.combat_roll_kind` (`CombatRollKind`: HIT, DAMAGE,
   DEFENSE, in `world.checks.constants`) says which roll a row is; both builders and the
   bystander rule key on it, so they never claim each other's rows. A check constraint

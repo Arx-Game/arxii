@@ -91,7 +91,12 @@ describe('RollBreakdown: a style off its way (#4884)', () => {
           detail: "heavy armor is not this style's",
           lapsed: true,
         },
-        { label: 'Armor, 3 of 10', value: '', detail: "the style's armor share", lapsed: false },
+        {
+          label: 'Armor, 30% effective',
+          value: '',
+          detail: "the style's armor share",
+          lapsed: false,
+        },
       ],
       result: 'Partial Success, 8 damage',
       result_note: '',
@@ -109,7 +114,7 @@ describe('RollBreakdown: a style off its way (#4884)', () => {
     expect(screen.getByText("two-handed weapons are not this style's")).toBeInTheDocument();
     expect(screen.getByText("heavy armor is not this style's")).toBeInTheDocument();
     // Off-style armor keeps the style's share (owner ruling, 2026-11-01): never struck.
-    const armor = labels.find((el) => el.textContent === 'Armor, 3 of 10');
+    const armor = labels.find((el) => el.textContent === 'Armor, 30% effective');
     expect(armor).not.toHaveClass('line-through');
   });
 });

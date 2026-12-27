@@ -164,7 +164,7 @@ test('the technique, resonance and style steps', async ({ page }, testInfo) => {
   );
   await expect(page.getByText('Shadow Strike').first()).toBeVisible();
   await expect(page.getByText('one-handed melee (hits with Agility)')).toBeVisible();
-  await expect(page.getByText('evasion (light armor, 3 of 10 counts)')).toBeVisible();
+  await expect(page.getByText('evasion (light armor, 30% effective)')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('style.png'), fullPage: true });
 });
 
