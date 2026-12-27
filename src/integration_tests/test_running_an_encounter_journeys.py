@@ -54,7 +54,6 @@ from world.combat.models import (
     DuelChallenge,
 )
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.covenants.constants import CovenantType
 from world.covenants.factories import CovenantFactory, CovenantRankFactory, CovenantRoleFactory
 from world.covenants.models import CharacterCovenantRole
@@ -330,7 +329,6 @@ class AChampionChallengesAnEnemy(_TheHall):
         )
         set_engaged_membership(membership=membership)
         CheckSystemSetupFactory.create()
-        seed_damage_levels()
         CharacterVitals.objects.create(
             character_sheet=self.kit.sheet_data,
             health=5000,

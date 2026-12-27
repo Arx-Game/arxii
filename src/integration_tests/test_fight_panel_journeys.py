@@ -49,7 +49,6 @@ from world.combat.models import (
 )
 from world.combat.services import resolve_round
 from world.combat.services.encounter.config import get_strain_config
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import CompulsionResult
 from world.conditions.factories import (
     CompulsionFactory,
@@ -113,7 +112,6 @@ class _AtTheWeir(JourneyCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         CheckSystemSetupFactory.create()
-        seed_damage_levels()
         room = cls.make_room("The Weir")
         mira = cls.make_player("Mira", room=room)
         tomas = cls.make_player("Tomas", room=room)

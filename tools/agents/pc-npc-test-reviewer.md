@@ -51,6 +51,11 @@ fallback to the account holding the character's current roster tenure.
 
 ## What to check
 
+0. **Not every body has a sheet.** A fight's opponent (`CombatNPC`) moves through the same
+   `Character` hooks as a player. Code in such a hook asks `character.character_sheet is None`
+   before it reads `sheet_data`. A room that gives missions recorded a system error for
+   each opponent added there (found on 2026-12-27).
+
 1. **Find every `db_account is None`, `db_account is not None`, `.account is
    None`, `.account is not None`, `not obj.account`, or `if obj.account:`
    comparison in the diff**, on a `CharacterSheet`'s character or any

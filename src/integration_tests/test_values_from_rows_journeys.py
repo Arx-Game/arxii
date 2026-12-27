@@ -41,7 +41,6 @@ from world.fatigue.services import effort_check_modifier
 from world.locations.constants import LocationParentType, StatKey
 from world.locations.models import LocationStatBound, LocationValueOverride
 from world.locations.services import effective_value, stat_bounds
-from world.seeds.modifier_values import seed_value_rows
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.models import (
     CharacterTraitValue,
@@ -89,7 +88,6 @@ class ValuesFromRowsTests(BossToughnessAssertions, TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_value_rows()
         seed_doubling_ladder()
         OpponentTierTemplateFactory(tier=OpponentTier.BOSS)
         cls.boss_pk = CombatOpponentFactory(tier=OpponentTier.BOSS).pk
@@ -206,11 +204,7 @@ class BossTierRowJourney(BossToughnessAssertions, BossFightScenarioCase):
     """The same rules against the boss fight scenario's own boss (PostgreSQL)."""
 
     def test_the_boss_tier_row_moves_the_scenario_bosss_toughness(self) -> None:
-        seed_value_rows()
-
         self.assert_boss_toughness_follows_row(CombatOpponent.objects.get(pk=self.boss_pk))
 
     def test_a_tier_with_no_row_raises_on_the_scenario_boss(self) -> None:
-        seed_value_rows()
-
         self.assert_missing_tier_row_raises(CombatOpponent.objects.get(pk=self.boss_pk))

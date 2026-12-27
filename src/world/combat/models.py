@@ -808,10 +808,12 @@ class ThreatPoolEntry(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         return f"{self.pool.name}: {self.name}"
 
 
-class CombatOpponent(EncounterPayloadRowMixin, SharedMemoryModel):
+class CombatOpponent(PopsParentRowsMixin, EncounterPayloadRowMixin, SharedMemoryModel):
     """An NPC entity in a combat encounter."""
 
     encounter_cache_name = "opponents_cached"
+    # The body's ``cached_opponent_rows`` list (#5998).
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("objectdb", "cached_opponent_rows")]
 
     encounter = models.ForeignKey(
         CombatEncounter,

@@ -21,7 +21,6 @@ from world.combat.constants import OpponentTier
 from world.combat.factories import LethalDuelFactory, ThreatPoolEntryFactory, ThreatPoolFactory
 from world.combat.models import CombatOpponentAction, CombatRoundAction
 from world.combat.services import acknowledge_encounter_risk, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import BLEED_OUT_SEED_TEMPLATE_NAME, UNCONSCIOUS_CONDITION_NAME
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance, TreatmentTemplate
@@ -45,7 +44,6 @@ class SurvivabilityJourneyTests(SeededLevelLadderMixin, TestCase):
 
         super().setUpTestData()
         seed_survivability_content()
-        seed_damage_levels()  # the duelist's blow is read off the level tables (#5424)
         from world.traits.models import CheckOutcome
 
         cls.failure_outcome = CheckOutcome.objects.get(name="Failure")

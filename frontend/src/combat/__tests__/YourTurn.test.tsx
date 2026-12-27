@@ -3262,6 +3262,20 @@ describe('YourTurn: Strike as the first focused pick (#4858)', () => {
     });
   });
 
+  // Regression for #5997: a second press while the Strike was being sent took "ready" back.
+  it('holds Submit while a Strike is being sent', () => {
+    setupMocks();
+    mockedUseRegistryDispatch.mockReturnValue({
+      mutateAsync: mockManeuverMutateAsync,
+      isPending: true,
+    });
+
+    render(<YourTurn {...defaultProps()} />, { wrapper: createWrapper() });
+
+    expect(screen.getByTestId('submit-declarations-btn')).toBeDisabled();
+    expect(screen.getByTestId('submit-declarations-btn')).toHaveTextContent('Submitting…');
+  });
+
   it('restores a Strike declared before a reload: the pick, its target and its weapon', () => {
     setupMocks();
     mockActionDeclarationCard.mockImplementation((props: LeadingPickProps) => (

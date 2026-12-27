@@ -7,9 +7,9 @@ pool of damage sized by the technique's level, and each landing hit wears it by 
 guard's interpose rolls against the level of the striker it answers, and the combat style's
 skill adds to it like every combat roll. Every test is a variation of ``BossFightScenarioCase``.
 
-Expected numbers come from the placeholder tables the test seeds, never from the code's output.
-The healing range is the damage range (level 1 is 10 to 15, growing 1.5 times a level). The
-barrier pool is 40 at level 3 and 60 at level 4. A check level is 18 points at level 1 and 8
+Expected numbers come from the placeholder tables every test database has, never from the code's
+output. The healing range is the damage range (level 1 is 10 to 15, growing 1.5 times a level).
+The barrier pool is 40 at level 3 and 60 at level 4. A check level is 18 points at level 1 and 8
 more at each level after.
 """
 
@@ -81,7 +81,6 @@ from world.magic.models.techniques import ConditionTargetKind
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.scenes.constants import RoundStatus
 from world.seeds.combat_checks import seed_combat_check_content
-from world.seeds.modifier_values import seed_check_level_baselines, seed_modifier_value_tables
 from world.skills.factories import MagicSkillFactory
 from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 from world.traits.models import CharacterTraitValue, CheckOutcome, Trait
@@ -113,7 +112,6 @@ class OtherRollVariations(BossFightScenarioCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_modifier_value_tables()
         seed_combat_check_content()
         CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
         strength = StatTraitFactory(name="strength")
@@ -354,7 +352,6 @@ class OtherRollVariations(BossFightScenarioCase):
         ensure_catch_content()
         ensure_maneuver_effects()
         telekinetic = ConditionTemplateFactory(name="Telekinetic Reach")
-        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(
             condition=telekinetic,
             capability=CapabilityType.objects.get(name="telekinesis"),

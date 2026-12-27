@@ -66,7 +66,6 @@ from world.relationships.factories import (
 from world.relationships.models import RelationshipAllocation
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.secrets.factories import SecretFactory
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 from world.skills.factories import (
     CharacterSpecializationValueFactory,
     SkillFactory,
@@ -92,7 +91,6 @@ class _Scenario(JourneyCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_pool_and_cap_lanes()
         ActionPointConfig.objects.update_or_create(
             name="Default",
             defaults={"is_active": True, "weekly_regen": WEEKLY_AP, "default_maximum": 200},

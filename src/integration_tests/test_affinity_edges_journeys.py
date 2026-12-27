@@ -59,7 +59,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import TargetKind
 from world.magic.factories import (
@@ -200,11 +199,6 @@ class _AFightWhereAffinitiesMeet(_BurningResonance):
 class ACelestialCastAgainstWhatItBeats(_AFightWhereAffinitiesMeet):
     """Verification 4: the edge is the cast's, and each part of a burn takes its own."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_a_celestial_part_gains_its_edge_against_an_abyssal_opponent(self) -> None:
         ysmay = self.fighter_against(self.abyssal)
 
@@ -258,11 +252,6 @@ class HerDefenceCarriesHerEdge(_TheCellar):
     Celestial, so a Primal attacker's shot meets a roll lowered by it. An attacker with no
     affinity leaves the roll alone. Each is the edge percent (25) of one difficulty level.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

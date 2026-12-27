@@ -92,7 +92,6 @@ from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.constants import PrimaryStat
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
@@ -119,7 +118,6 @@ class AVowedCastersBuffsStep(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         _pin_cast_level(6)
         self.room = self.make_room("The Lantern Gallery")
         SceneFactory(room=self.room)
@@ -368,7 +366,6 @@ class AHexersDebuffStepsOnAnOpponent(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         CheckSystemSetupFactory.create()
-        seed_modifier_value_tables()
         # One power row: every cast in this fight lands at level 6, whatever its power
         # (her specialty's multiplier also adds cast power, #2443).
         _pin_cast_level(6)

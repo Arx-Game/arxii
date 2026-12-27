@@ -23,6 +23,16 @@ class RoomAlreadyHasFeatureError(RoomFeatureError):
     user_message = "This room already has a feature installed."
 
 
+class RoomKeepsOldFeatureError(RoomFeatureError):
+    """Raised when a removed feature's row is history and so still holds the room."""
+
+    def __init__(self, kind_name: str) -> None:
+        super().__init__(kind_name)
+        self.user_message = (
+            f"This room still holds its old {kind_name}. Nothing new can be built here."
+        )
+
+
 class NothingToRepair(RoomFeatureError):
     """Raised when a repair is started on a thing that has taken no damage.
 

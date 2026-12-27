@@ -40,7 +40,6 @@ from world.mechanics.level_terms import (
     kindled_level_terms,
     power_ledger_level_terms,
 )
-from world.seeds.modifier_values import seed_modifier_value_tables
 
 #: A level is 8 points wide on the check lane (18 at level 1 and 8 more at each level after).
 #: The caster is level 10, so the most a percentage takes away here stays above level 1.
@@ -53,7 +52,6 @@ _lines = st.lists(st.tuples(_points, st.booleans()), max_size=6)
 class CastStrengthLevelProperties(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_modifier_value_tables()
         ensure_canonical_affinities()
         sheet = CharacterSheetFactory()
         CharacterClassLevelFactory(character=sheet, level=CASTER_LEVEL, is_primary=True)

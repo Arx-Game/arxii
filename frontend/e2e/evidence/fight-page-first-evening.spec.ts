@@ -5,7 +5,7 @@ import { mockRestRoutes, reachReadySession } from '../support/gameHarness';
  * A fight at a desktop and on a phone, in a room with positions and in one without. Three
  * fighters, two of them ready. The actions button covers no control, a room without
  * positions has no map, the count includes everybody who is ready, and a picked Strike goes
- * out with the Submit button.
+ * out with the Submit button. The scene page of the same fight comes last.
  */
 
 const ENCOUNTER_ID = 92;
@@ -50,7 +50,12 @@ const PLACE = {
   area_h: 3,
 };
 
-async function openFight(page: Page, positions: boolean, sent: unknown[]): Promise<void> {
+async function openFight(
+  page: Page,
+  positions: boolean,
+  sent: unknown[],
+  hobbIsReady = () => true
+): Promise<void> {
   await mockRestRoutes(page, { activeEncounterId: ENCOUNTER_ID });
   await page.route(`**/api/combat/${ENCOUNTER_ID}/`, (route) =>
     route.fulfill({
@@ -66,7 +71,7 @@ async function openFight(page: Page, positions: boolean, sent: unknown[]): Promi
         participants: [
           fighter(5, 'Malvaine', false),
           fighter(6, 'Ysmay', true),
-          fighter(7, 'Hobb', true),
+          fighter(7, 'Hobb', hobbIsReady()),
         ],
         opponents: [
           {
@@ -105,6 +110,8 @@ async function openFight(page: Page, positions: boolean, sent: unknown[]): Promi
   );
   await page.route(`**/api/actions/characters/${ME}/dispatch/`, async (route) => {
     sent.push(route.request().postDataJSON());
+    // Long enough to see the page while the request is under way.
+    await new Promise((done) => setTimeout(done, 400));
     await route.fulfill({ json: { success: true, message: null, deferred: false } });
   });
   const emptyPage = { count: 0, next: null, previous: null, results: [] };
@@ -169,7 +176,9 @@ for (const [device, size] of Object.entries(SIZES)) {
         .click();
       await expect(page.getByTestId('round-flow-summary')).toContainText('2/3 acted');
 
+      await expect(page.getByText('Passive Actions')).toBeVisible();
       await page.getByTestId('leading-pick').click();
+      await expect(page.getByText('Passive Actions')).toHaveCount(0);
       await page
         .getByTestId('combatant-target-picker')
         .getByRole('button', { name: /Bandit/ })
@@ -179,6 +188,8 @@ for (const [device, size] of Object.entries(SIZES)) {
       expect(await pressable(submit)).toBe(true);
       await page.screenshot({ path: testInfo.outputPath(`${device}-${room}-turn.png`) });
       await submit.click();
+      await expect(submit).toHaveText('Submitting…');
+      await expect(submit).toBeDisabled();
 
       await expect.poll(() => sent.length).toBe(2);
       expect(sent).toMatchObject([
@@ -187,4 +198,91 @@ for (const [device, size] of Object.entries(SIZES)) {
       ]);
     });
   }
+}
+
+test("another fighter's choice shows on an open page", async ({ page }, testInfo) => {
+  let ready = false;
+  await page.setViewportSize(SIZES.desktop);
+  await openFight(page, false, [], () => ready);
+  await page
+    .getByRole('navigation', { name: 'Sidebar modes' })
+    .getByRole('button', { name: 'Combat', exact: true })
+    .click();
+  const count = page.getByTestId('round-flow-summary');
+  await expect(count).toContainText('1/3 acted');
+
+  ready = true;
+  // Nothing is pressed: the page reads the fight again every ten seconds.
+  await expect(count).toContainText('2/3 acted', { timeout: 15_000 });
+  await count.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('another-fighter-is-ready.png') });
+});
+
+const EMPTY = { count: 0, next: null, previous: null, results: [] };
+const SCENE_PAGE: Record<string, unknown> = {
+  'magic/soul-tether/stage-advance/pending/**': EMPTY,
+  'magic/entry-flourish/pending/**': EMPTY,
+  'magic/anima-ritual-endorsements/**': EMPTY,
+  'reaction-windows/pending/**': EMPTY,
+  'precapture-consent-requests/**': [],
+  'roster/tenures/mine/**': [],
+  'scenes/1/highlight-reel/': { featured: null, index: [] },
+  'places/**': EMPTY,
+  'scenes/1/': {
+    id: 1,
+    name: 'Evening in the courtyard',
+    description: '',
+    date_started: '2026-12-24T10:42:10Z',
+    date_finished: null,
+    is_active: true,
+    location: { id: 2, name: 'Quiet courtyard' },
+    participants: [],
+    is_owner: false,
+    viewer_can_gm: false,
+    running_beat: null,
+    privacy_mode: 'public',
+    personas: [],
+    positions: [],
+    position_adjacency: [],
+    position_nodes: [],
+    position_edges: [],
+    persona_positions: [],
+    active_round: null,
+  },
+};
+
+for (const [device, size] of Object.entries({
+  desktop: { width: 1280, height: 720 },
+  phone: { width: 390, height: 844 },
+})) {
+  test(`the scene page scrolled to its end on a ${device}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(SIZES.desktop);
+    await openFight(page, false, []);
+    for (const [path, json] of Object.entries(SCENE_PAGE)) {
+      await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
+    }
+    await page.getByRole('link', { name: /Evening in the courtyard/ }).click();
+    await page.setViewportSize(size);
+    await expect(page.getByTestId('submit-declarations-btn')).toBeVisible();
+    await page.evaluate(() => {
+      for (const element of document.querySelectorAll('*')) {
+        element.scrollTop = element.scrollHeight;
+      }
+    });
+    await page.screenshot({ path: testInfo.outputPath(`scene-page-end-${device}.png`) });
+
+    const covered = await page.locator('.play-action-fab button').evaluate((button) => {
+      const fab = button.getBoundingClientRect();
+      return [...document.querySelectorAll('button, a, input, select, textarea')]
+        .filter((control) => {
+          const box = control.getBoundingClientRect();
+          const shared =
+            Math.min(box.right, fab.right) > Math.max(box.left, fab.left) &&
+            Math.min(box.bottom, fab.bottom) > Math.max(box.top, fab.top);
+          return control !== button && box.width > 0 && shared;
+        })
+        .map((control) => control.textContent);
+    });
+    expect(covered).toEqual([]);
+  });
 }

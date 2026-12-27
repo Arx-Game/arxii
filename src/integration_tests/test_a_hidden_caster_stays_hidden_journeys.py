@@ -35,7 +35,6 @@ from world.combat.constants import ActionCategory, ClashActionSlot, CombatManeuv
 from world.combat.factories import ClashConfigFactory, ClashFactory
 from world.combat.interpose_content import ensure_interpose_content
 from world.combat.models import CombatRoundAction
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionTemplateFactory, DamageTypeFactory
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
@@ -89,11 +88,6 @@ ROLL_LINE = "Steady Oath: Brenna's vow steadies her hand."
 
 class _TheHiddenCaster(_TheYardWatched):
     """The Yard with Ilse watching too, and Brenna's techniques cast in a hidden style."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

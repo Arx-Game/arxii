@@ -1357,7 +1357,6 @@ export function GamePage() {
           }
           sidebar={
             <PlaySidebar
-              underActionButton={Boolean(sceneId)}
               npcCards={
                 <NpcPlayCards
                   activeEntry={activeEntry}

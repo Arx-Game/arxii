@@ -39,7 +39,6 @@ from world.checks.test_helpers import make_check_result
 from world.combat.models import CombatEncounter
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.damage.passive_techniques import PASSIVE_SOURCE_PREFIX
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionResistanceModifierFactory,
@@ -139,11 +138,6 @@ class _SmokeInTheCellar(_TheCellar):
 
 
 class EachBlowIsACast(_SmokeInTheCellar):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_three_blows_three_casts(self) -> None:
         self.wear_the_form()
         self.slashers(3)
@@ -154,11 +148,6 @@ class EachBlowIsACast(_SmokeInTheCellar):
 
 
 class TheRollSetsHowMuch(_SmokeInTheCellar):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_a_bare_success_softens_the_authored_amount(self) -> None:
         unformed = self.lost_without_form()
         self.wear_the_form()
@@ -241,11 +230,6 @@ class TheRollSetsHowMuch(_SmokeInTheCellar):
 
 class BaselineDefensesAreFree(_SmokeInTheCellar):
     """Vow defenses and standing thread bonuses are her baseline: never a cast per blow."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def test_a_vow_ward_riding_her_cast_softens_a_blow_for_free(self) -> None:
         unformed = self.lost_without_form()

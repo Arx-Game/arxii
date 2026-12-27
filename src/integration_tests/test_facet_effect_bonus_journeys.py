@@ -40,7 +40,6 @@ from world.mechanics.constants import MANEUVER_EFFECT_CATEGORY_NAME, ManeuverEff
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.maneuver_effects import get_maneuver_effect
 from world.mechanics.models import ModifierCategory
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 
 BONUS = 2
 BONUS_POINTS_AT_LEVEL_30 = BONUS * 3
@@ -51,7 +50,6 @@ class _WolfFangField(_ChargeField):
 
     def setUp(self) -> None:
         super().setUp()
-        seed_pool_and_cap_lanes()
         self.wolf = FacetFactory(name="Wolf")
         self.silk = FacetFactory(name="Silk")
         self.charge_damage = ModifierTargetFactory(

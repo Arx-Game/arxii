@@ -41,7 +41,6 @@ from integration_tests.test_technique_effect_damage_journeys import (
     grant_damage_modifier,
 )
 from world.combat.factories import CombatOpponentFactory
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.magic.factories import GiftFactory
 from world.mechanics.effect_targets import opponent_facts
@@ -55,11 +54,6 @@ from world.mechanics.property_reader import forget_listed_properties
 
 class OpponentScopedDamage(_DamageField):
     """Hobb strikes opponents that carry (or do not carry) what a modifier names."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

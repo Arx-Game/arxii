@@ -2721,6 +2721,8 @@ export function YourTurn({
     encounterId,
     characterId
   );
+  // Submit sends a Strike through the maneuver mutation and everything else through the other.
+  const submitPending = dispatchPending || maneuverDispatchPending;
 
   // ---------------------------------------------------------------------------
   // Pull burn (#4736): the preview of the chosen pull against the focused technique
@@ -2770,7 +2772,7 @@ export function YourTurn({
   // ---------------------------------------------------------------------------
 
   async function handleSubmit() {
-    if (submitted || serverReady || dispatchPending) return;
+    if (submitted || serverReady || submitPending) return;
 
     setSubmitError(null);
 
@@ -3168,7 +3170,7 @@ export function YourTurn({
   const declaredSetOffName = declaredSetOffNameFor(encounter, ownRoundAction);
 
   const renderDispatch = () => {
-    if (dispatchPending) {
+    if (submitPending) {
       return 'Submitting…';
     }
     if (encounter?.pace_mode === 'ready') {
@@ -3658,7 +3660,7 @@ export function YourTurn({
 
       <SubmitDeclarations
         isLocked={isLocked}
-        dispatchPending={dispatchPending}
+        dispatchPending={submitPending}
         soulfrayWarning={soulfrayWarning}
         soulfrayAccepted={soulfrayAccepted}
         furyOverCap={furyOverCap}

@@ -85,7 +85,6 @@ from world.mechanics.models import ModifierTarget
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.constants import PrimaryStat
 from world.traits.factories import StatTraitFactory
 from world.traits.models import CheckOutcome
@@ -105,7 +104,6 @@ class StatBuffsAreValuedAndTapered(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         self.room = self.make_room("The Salt Quay")
         SceneFactory(room=self.room)
         self.strength = StatTraitFactory(name=PrimaryStat.STRENGTH.value)

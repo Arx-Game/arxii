@@ -79,7 +79,6 @@ from world.combat.models import CombatParticipant, PendingOpponentAttack
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
 from world.combat.services.dodge_check_in import announce_soulfray_check_ins
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import BLINK_CONDITION_NAME
 from world.conditions.factories import (
     CapabilityTypeFactory,
@@ -269,11 +268,6 @@ class _TheCellar(JourneyCase):
 
 
 class DodgingAutomatically(_TheCellar):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         self.ondrelle = self.fighter("Ondrelle", at=self.stage, blinks=True)
@@ -446,11 +440,6 @@ class DodgingAutomatically(_TheCellar):
 
 
 class ReachAndCost(_TheCellar):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_an_adjacent_dodge_cannot_plan_a_far_place(self) -> None:
         malvaine = self.fighter("Malvaine", at=self.doorway, capability=self.traversal, value=3)
 
@@ -486,11 +475,6 @@ class ReachAndCost(_TheCellar):
 
 class MagicOffInDefense(_TheCellar):
     """The switch turns off magic only (#5424): a trained dodge keeps answering."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def trained_blinker(self):
         """She knows Blink Step (strength 4, 2 anima) and trains Tumble (strength 3, fatigue)."""
@@ -543,11 +527,6 @@ class MagicOffInDefense(_TheCellar):
 
 
 class GettingClearOfAnAreaAttack(_TheCellar):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         self.malvaine = self.fighter("Malvaine", at=self.floor, capability=self.traversal, value=3)
@@ -603,11 +582,6 @@ class PhaseStepFollowsTheDodgePlan(_TheCellar):
     """Phase Step is a dodge source against an NPC attack (#4676): her defense roll
     decides the hit, her plan decides the landing, and the ward's own cost is charged."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         self.bram = self.fighter("Bram", at=self.floor)
@@ -647,11 +621,6 @@ class PhaseStepFollowsTheDodgePlan(_TheCellar):
 class TwoGiftsOneProperty(_TheCellar):
     """A light-gift technique marked teleport dodges by blinking with nothing else authored,
     at its own price (#5066 verification 1); she picks which answers, and saves a default."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -730,11 +699,6 @@ class TwoGiftsOneProperty(_TheCellar):
 class DodgingIntoSoulfray(_TheCellar):
     """At zero anima her dodge still casts and overspends into Soulfray while her box is
     ticked; in Soulfray her turn asks her to keep or stop (#5066 decision 13)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

@@ -51,7 +51,6 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
-from world.seeds.modifier_values import seed_level_tiers
 from world.traits.factories import ensure_level_ladder
 
 TOP = 30
@@ -342,10 +341,6 @@ class WithNoLadderNothingScales(HypothesisTestCase):
 
 
 class TheSeededTiers(HypothesisTestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_level_tiers()
-
     def test_level_three_has_a_row_at_zero_for_staff_to_raise(self) -> None:
         self.assertEqual(
             list(LevelTier.objects.values_list("start_level", "bonus_points")),
