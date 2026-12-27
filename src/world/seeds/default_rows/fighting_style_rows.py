@@ -57,7 +57,7 @@ _EVASION, _MITIGATION, _BARRIER = (
     DefenseStyle.GEAR_SOAK,
     DefenseStyle.BARRIER,
 )
-_LIGHT = (GearArchetype.LIGHT_ARMOR,)
+#: "light armor/robes is fine" (owner, 2026-12-26): a style that lists one lists both.
 _LIGHT_OR_ROBE = (GearArchetype.LIGHT_ARMOR, GearArchetype.ROBE)
 #: Light armor is not here: a mitigation fighter in light armor or none has her own style.
 _ARMORED = (GearArchetype.MEDIUM_ARMOR, GearArchetype.HEAVY_ARMOR)
@@ -118,7 +118,7 @@ FIGHTING_STYLES = (
         "small or thrown weapons",
         _EVASION,
         (GearArchetype.MELEE_SMALL, GearArchetype.THROWN),
-        _LIGHT,
+        _LIGHT_OR_ROBE,
         3,
         _all_but(WARDEN),
         "agility",
@@ -127,7 +127,7 @@ FIGHTING_STYLES = (
         _ONE_HANDED,
         _EVASION,
         (GearArchetype.MELEE_ONE_HAND,),
-        _LIGHT,
+        _LIGHT_OR_ROBE,
         3,
         _all_but(FULMINATION),
         "agility",
@@ -166,7 +166,7 @@ FIGHTING_STYLES = (
         _UNARMED,
         _EVASION,
         (GearArchetype.UNARMED,),
-        _LIGHT,
+        _LIGHT_OR_ROBE,
         3,
         _all_but(FULMINATION),
         "agility",

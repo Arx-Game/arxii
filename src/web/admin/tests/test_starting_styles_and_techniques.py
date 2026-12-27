@@ -382,6 +382,9 @@ class MakingTheStyles(TestCase):
         self.assertTrue(all(style.name.startswith("PLACEHOLDER ") for style in made))
         for style in made:
             self.assertEqual([row.name for row in style.taught_by.all()], ["The Vigil"])
+            # "light armor/robes is fine": she never loses her vow for a robe over light armor.
+            kinds = set(style.gear.values_list("gear_archetype", flat=True))
+            self.assertEqual("robe" in kinds, "light_armor" in kinds, style.name)
 
     def test_a_tradition_staff_untick_stays_unticked_and_a_later_one_is_added(self) -> None:
         self.make()
