@@ -31,7 +31,7 @@ ISSUE = "network issue Errand org=The Ledger"
 
 @tag("regression")
 class ATaskHasARule(JourneyCase):
-    """Regression for #PR. The rule on a task is applied to who issues it and who takes it."""
+    """Regression for #5990. The rule on a task is applied to who issues it and who takes it."""
 
     def setUp(self) -> None:
         super().setUp()
