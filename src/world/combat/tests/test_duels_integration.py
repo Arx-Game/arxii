@@ -66,7 +66,6 @@ from world.combat.services import (
     apply_damage_to_opponent,
     declare_action,
 )
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import SoulfrayTemplateFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import TechniqueReach
@@ -99,11 +98,6 @@ def _wire_vitals(sheet, *, health: int = 100, max_health: int = 100) -> Characte
 def _success_check_fn(_character, _check_type, **_kwargs):
     """Offense check override: always returns success_level=2 (full damage)."""
     return make_check_result(2)
-
-
-def _seed_damage_multipliers():
-    """Seed the level tables a hit's damage is read from (#5424)."""
-    seed_damage_levels()
 
 
 def _build_combat_technique(*, action_category: str = ActionCategory.PHYSICAL, reach=None):
@@ -148,7 +142,6 @@ class PvpFullRoundTripTests(TestCase):
     def setUpTestData(cls):
         cls.sheet_a = CharacterSheetFactory()
         cls.sheet_b = CharacterSheetFactory()
-        _seed_damage_multipliers()
 
     def setUp(self):
         idmapper.models.flush_cache()
@@ -493,7 +486,6 @@ class LethalNpcDuelTests(TestCase):
     def setUpTestData(cls):
         cls.pc_sheet = CharacterSheetFactory()
         cls.threat_pool = ThreatPoolFactory()
-        _seed_damage_multipliers()
 
     def setUp(self):
         idmapper.models.flush_cache()
@@ -685,7 +677,6 @@ class DuelMirrorPcReductionTests(TestCase):
     def setUpTestData(cls):
         cls.sheet_a = CharacterSheetFactory()
         cls.sheet_b = CharacterSheetFactory()
-        _seed_damage_multipliers()
 
     def setUp(self):
         idmapper.models.flush_cache()

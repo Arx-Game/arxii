@@ -41,7 +41,6 @@ from world.combat.services import (
     upgrade_action_to_combo,
 )
 from world.combat.services.boss.break_bar import assess_break_bar
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionInstanceFactory,
@@ -76,7 +75,6 @@ class ComboJourneyTests(TestCase):
         cls.effect_attack = EffectTypeFactory(name="Attack (Journey)", base_power=20)
         cls.effect_buff = EffectTypeFactory(name="Buff (Journey)", base_power=None)
         cls.gift = GiftFactory()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
