@@ -72,7 +72,6 @@ from world.combat.factories import (
 from world.combat.models import ResistanceProfile, ResistanceProfileEntry
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.thing_damage import reset_thing_damage, strike_thing
-from world.combat.test_helpers import seed_damage_levels
 from world.combat.types import PreparedClashContribution
 from world.conditions.factories import (
     ConditionCapabilityEffectFactory,
@@ -196,7 +195,6 @@ class ClimbingABarricade(_TheYard):
 
     def setUp(self) -> None:
         super().setUp()
-        seed_damage_levels()  # the level tables a strike's damage is read from
         seed_security_check_content()
         ensure_conjured_barrier_content()
         ensure_obstacle_content()
@@ -449,11 +447,6 @@ class AHardSeal(_TheYard):
 
 class ARampartFalls(_TheYard):
     """A Stone Rampart at Middle seals both of its edges; however it ends, they open."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

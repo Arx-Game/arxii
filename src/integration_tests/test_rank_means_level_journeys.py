@@ -65,7 +65,6 @@ from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import (
     CharacterTraitValueFactory,
     SkillTraitFactory,
@@ -96,7 +95,6 @@ class _LevelElevenField(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         ensure_maneuver_effects()
         strength = StatTraitFactory(name="strength")
         StatTraitFactory(name="agility")
@@ -337,7 +335,6 @@ class ALockAuthoredAtLevelEightIsRolledAtItsLevelsRank(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         room = self.make_room("The Vault Corridor")
         self.mira = self.make_player("Mira", room=room)
         sheet = self.mira.sheet_data

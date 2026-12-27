@@ -70,7 +70,6 @@ from world.mechanics.factories import (
     TraitCapabilityDerivationFactory,
 )
 from world.mechanics.models import Application
-from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.factories import TraitFactory
 
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "web" / "templates" / "admin" / "power_builder"
@@ -157,7 +156,6 @@ class PowerBuilder(SeededLevelLadderMixin, JourneyCase):
         )
         smoke = ConditionTemplateFactory(name="Smoke Form")
         smoke.properties.add(self.teleport)
-        seed_check_level_baselines()
         self.smoke = ConditionCapabilityEffectFactory(
             condition=smoke, capability=self.traversal, level_tenths=10, scales_with_severity=True
         )

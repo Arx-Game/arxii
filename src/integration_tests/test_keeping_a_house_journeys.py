@@ -29,7 +29,6 @@ from world.buildings.upkeep_services import set_condition_tier
 from world.character_sheets.models import ProfileTextVersion
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome
-from world.combat.test_helpers import seed_damage_levels
 from world.companions.factories import CompanionFactory
 from world.currency.services import get_or_create_purse
 from world.items.factories import ItemInstanceFactory, ItemTemplateFactory
@@ -89,7 +88,6 @@ class _TheLanternsGate(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()  # the outcome tiers a blow with no roll lands as
-        seed_damage_levels()  # the placeholder level tables a blow's damage is read from
         self.lantern = self.make_room("The Lantern")
         self.yard = self.make_room("The Yard")
         area = AreaFactory(level=AreaLevel.BUILDING)

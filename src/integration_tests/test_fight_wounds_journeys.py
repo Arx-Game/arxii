@@ -71,7 +71,6 @@ from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Scene, SceneActionRequest
 from world.scenes.tests.cast_test_helpers import grant_technique
-from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
 from world.vitals.constants import WoundKind
@@ -106,7 +105,6 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         # The check system's own outcomes and ranks; a heal reads its amount from the healing
         # range at its level (#5424).
         CheckSystemSetupFactory.create()
-        seed_level_seam_tables()
         seed_survivability_content()
         room = cls.make_room("The Gatehouse")
         garrick = cls.make_player("Garrick", room=room)
