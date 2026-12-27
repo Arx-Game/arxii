@@ -40,7 +40,6 @@ from world.combat.pull_helpers import strike_pull_use
 from world.combat.services.declarations.declaration_validation import (
     CANNOT_ACT_SENTENCE,
     fight_moment_sentence,
-    refuse_own_body,
 )
 from world.combat.services.declarations.round_action import upsert_round_action
 from world.combat.types import ActionOutcome, StrikeWeapon
@@ -272,7 +271,6 @@ def declare_strike(  # noqa: PLR0913 - the Strike's picks: target, weapon, use, 
     if opponent.encounter_id != encounter.pk or opponent.status != OpponentStatus.ACTIVE:
         msg = "Cannot strike: that opponent is not fighting in this encounter."
         raise ValueError(msg)
-    refuse_own_body(participant, opponent)
 
     character = participant.character_sheet.character
     weapon = _declared_weapon(character, item_instance, thrown=thrown)

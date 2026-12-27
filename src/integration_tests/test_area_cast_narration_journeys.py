@@ -38,7 +38,9 @@ from world.combat.models import CombatOpponent, CombatRoundAction
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.damage_level import npc_blow_damage
 from world.combat.test_helpers import seed_damage_levels
-from world.conditions.factories import DamageTypeFactory
+from world.companions.mount_content import MOUNTED_CONDITION_NAME
+from world.conditions.factories import ConditionTemplateFactory, DamageTypeFactory
+from world.conditions.services import apply_condition
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -346,13 +348,17 @@ class AreaCastNarration(JourneyCase):
         so could a player who joined the fight that a cast at her began."""
         hobb, _wren = self.duel_with_wren()
         technique = self.technique(ActionTargetType.SINGLE)
+        CheckTypeFactory(name="Unarmed Attack")
 
         with self.assertRaises(ActionDispatchError) as refused:
             self.declare_and_resolve(technique, hobb)
-        self.assertEqual(refused.exception.user_message, "You cannot attack yourself.")
-        self.assertIn("You cannot attack yourself.", self.telnet(self.hobb, "strike Hobb"))
+        self.assertEqual(refused.exception.user_message, "You cannot be your own opponent.")
+        self.assertIn("You cannot be your own opponent.", self.telnet(self.hobb, "strike Hobb"))
+        apply_condition(self.hobb, ConditionTemplateFactory(name=MOUNTED_CONDITION_NAME))
+        charge = self.telnet(self.hobb, f"combat charge Hobb with {technique.name}")
+        self.assertIn("You cannot be your own opponent.", charge)
         # The body that a cast at a player puts in the fight mirrors nobody.
         hobb.mirrors_participant = None
         hobb.save(update_fields=["mirrors_participant"])
-        self.assertIn("You cannot attack yourself.", self.telnet(self.hobb, "strike Hobb"))
+        self.assertIn("You cannot be your own opponent.", self.telnet(self.hobb, "strike Hobb"))
         self.assertFalse(CombatRoundAction.objects.filter(participant__encounter=self.encounter))
