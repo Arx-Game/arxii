@@ -146,41 +146,21 @@ const ENTRY: RosterEntryData = {
 
 /** A payload with every gated section empty — what a stranger actually receives. */
 function ilsavetSheet(overrides: Partial<CharacterSheetPayload> = {}): CharacterSheetPayload {
+  const blank = makeCharacterSheet();
   return makeCharacterSheet({
     id: 42,
     identity: {
+      ...blank.identity,
       name: 'Ilsavet du Verane',
       fullname: 'Ilsavet du Verane',
       concept: 'A pawnbroker&apos;s daughter.',
       quote: 'Nothing in this city is lost.',
       age: 27,
-      birthday: null,
-      chronological_age: null,
-      biological_age: null,
-      withered_years: null,
       gender: { id: 1, name: 'Woman' },
-      pronouns: { subject: 'she', object: 'her', possessive: 'hers' },
       species: { id: 2, name: 'Human' },
-      heritage: null,
       beginnings: [{ id: 5, name: 'A Caretaker of Arx' }],
-      family: null,
-      tarot_card: null,
-      origin: null,
-      path: null,
-      worship: null,
-      worship_sincere: null,
-      mood: [],
-      vacancy: null,
     },
-    appearance: {
-      height_inches: null,
-      height_band: 'Tall',
-      build: null,
-      description: '',
-      form_traits: [],
-      striking_features: [],
-      unknown_lines: [],
-    },
+    appearance: { ...blank.appearance, height_band: 'Tall' },
     viewer_is_friend: true,
     ...overrides,
   });

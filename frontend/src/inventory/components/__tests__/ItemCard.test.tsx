@@ -12,16 +12,11 @@ function linenTunic(overrides: Partial<ItemInstance> = {}): ItemInstance {
   return makeItemInstance({
     game_object_id: 101,
     template: {
+      ...makeItemInstance().template,
       id: 10,
-      name: 'Linen Tunic',
       weight: '1.20',
       size: 2,
       value: 25,
-      is_container: false,
-      is_stackable: false,
-      is_consumable: false,
-      is_craftable: true,
-      image_url: '',
     },
     quality_tier: {
       id: 3,

@@ -4,19 +4,14 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import type { CharacterSheetPayload } from '@/character_sheets/api';
 import { PhysicalPanel } from '../PhysicalPanel';
 import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
 const sheet = makeCharacterSheet({
-  identity: {} as CharacterSheetPayload['identity'],
   appearance: {
-    height_inches: null,
+    ...makeCharacterSheet().appearance,
     height_band: null,
-    build: null,
-    description: '',
     form_traits: [{ trait: 'Hair Color', value: 'Brown', pattern: '', colors: [], eye: false }],
-    striking_features: [],
     unknown_lines: [
       { key: 'height', label: 'Height', value: '???' },
       { key: 'trait:7', label: 'Eyes', value: '???' },

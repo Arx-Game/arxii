@@ -37,39 +37,28 @@ vi.mock('../queries', async (importOriginal) => ({
 }));
 
 function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingSheetPayload {
+  const blank = makeCharacterSheet();
   const sheet = makeCharacterSheet({
     identity: {
+      ...blank.identity,
       name: 'Wren',
       fullname: 'Wren Marrow',
       concept: 'A soldier with a drillmaster for a father',
       quote: 'I keep my own counsel.',
-      age: 24,
-      birthday: null,
       chronological_age: 24,
       biological_age: 24,
-      withered_years: null,
       gender: { id: 1, name: 'Female' },
-      pronouns: { subject: 'she', object: 'her', possessive: 'hers' },
       species: { id: 2, name: 'Human' },
-      heritage: null,
       beginnings: [{ id: 3, name: 'Caretaker' }],
       family: { id: 4, name: 'Marrow' },
-      tarot_card: null,
       origin: { id: 5, name: 'Arx' },
       path: { id: 6, name: 'Steel' },
-      worship: null,
-      worship_sincere: null,
-      mood: [],
-      vacancy: null,
     },
     appearance: {
+      ...blank.appearance,
       height_inches: 70,
       height_band: 'Tall',
       build: { id: 1, name: 'Lean' },
-      description: '',
-      form_traits: [],
-      striking_features: [],
-      unknown_lines: [],
     },
     stats: { strength: 30, charm: 20 },
     bonuses: [
@@ -111,7 +100,7 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       resonances: [],
       ultimates: [],
     },
-    story: { background: '', origin_story_state: 'not_started', origin_slots: [] },
+    story: { ...blank.story, origin_story_state: 'not_started' },
     viewer_is_friend: true,
     current_residence: { id: -1, name: 'A room above the Drillyard' },
     keyring: [
@@ -125,6 +114,7 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       },
     ],
     standing: {
+      ...blank.standing,
       memberships: [
         {
           organization_id: 8,
@@ -134,7 +124,6 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
           favor_note: '',
         },
       ],
-      reputations: [],
     },
     secrets: [
       {

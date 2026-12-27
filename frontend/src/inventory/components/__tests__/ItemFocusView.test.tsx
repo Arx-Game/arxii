@@ -68,16 +68,11 @@ function silverBrooch(overrides: Partial<ItemInstance> = {}): ItemInstance {
     id: 7,
     game_object_id: 700,
     template: {
+      ...makeItemInstance().template,
       id: 70,
       name: 'Silver Brooch',
       weight: '0.10',
-      size: 1,
       value: 50,
-      is_container: false,
-      is_stackable: false,
-      is_consumable: false,
-      is_craftable: true,
-      image_url: '',
     },
     quality_tier: {
       id: 4,

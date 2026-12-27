@@ -13,30 +13,7 @@ import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
 function payload(overrides: { family: { id: number; name: string } | null }) {
   return makeCharacterSheet({
-    identity: {
-      name: 'Kathryn mar Katta',
-      fullname: 'Kathryn mar Katta',
-      concept: '',
-      quote: '',
-      age: 24,
-      birthday: null,
-      chronological_age: null,
-      biological_age: null,
-      withered_years: null,
-      gender: null,
-      pronouns: { subject: 'she', object: 'her', possessive: 'hers' },
-      species: null,
-      heritage: null,
-      beginnings: [],
-      family: overrides.family,
-      tarot_card: null,
-      origin: null,
-      path: null,
-      worship: null,
-      worship_sincere: null,
-      mood: [],
-      vacancy: null,
-    },
+    identity: { ...makeCharacterSheet().identity, family: overrides.family },
   });
 }
 
