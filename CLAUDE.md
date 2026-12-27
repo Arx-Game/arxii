@@ -245,9 +245,9 @@ file `src/.env`; Django commands run from `src/`.
   (status, design principles, per-domain constraints, MVP gaps; domain stubs like
   `docs/roadmap/combat.md` go deeper).
 - **Systems index** — `docs/systems/INDEX.md` before features touching multiple
-  systems (existing models, key functions, integration points, reusable patterns;
-  per-system docs like `docs/systems/magic.md` go deeper). Prevents reinventing
-  existing functionality.
+  systems (what each system is for and its main entry points). Follow its link to
+  the system's own document, such as `docs/systems/magic.md`, for models,
+  signatures and rules. Prevents reinventing existing functionality.
 - **Model map** — `docs/systems/MODEL_MAP.md` for cross-app FK relationships and
   service-function signatures. Auto-generated; regenerate after major model changes
   via `uv run python tools/introspect_models.py > docs/systems/MODEL_MAP.md` (the
