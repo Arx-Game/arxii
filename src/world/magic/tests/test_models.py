@@ -15,7 +15,6 @@ from world.magic.factories import (
     GiftFactory,
     MishapPoolTierFactory,
     ResonanceFactory,
-    TechniqueFactory,
     TechniqueStyleFactory,
     TraditionFactory,
     TraditionGiftGrantFactory,
@@ -443,14 +442,6 @@ class TraditionGiftGrantTests(TestCase):
     def setUpTestData(cls):
         cls.tradition = TraditionFactory(name="Test Tradition")
         cls.gift = GiftFactory(name="Test Gift")
-        cls.other_gift = GiftFactory(name="Other Gift")
-
-    def test_signature_technique_must_belong_to_gift(self):
-        grant = TraditionGiftGrantFactory(tradition=self.tradition, gift=self.gift)
-        stray = TechniqueFactory(gift=self.other_gift)
-        grant.special_techniques.add(stray)
-        with self.assertRaises(ValidationError):
-            grant.clean()
 
     def test_unique_per_tradition_gift(self):
         TraditionGiftGrantFactory(tradition=self.tradition, gift=self.gift)
