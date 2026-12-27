@@ -629,6 +629,7 @@ describe('SceneDetailPage', () => {
   // Regression for #5993. Whoever ran a scene could still press Start Encounter on its page
   // after it had ended.
   it('offers nothing to play with once the scene has ended', () => {
+    mockAccountFlags = { is_gm: true };
     mockSceneData = {
       id: '5',
       name: 'Test Scene',
@@ -650,6 +651,7 @@ describe('SceneDetailPage', () => {
       'place-bar',
       'speaker-queue-bar',
       'scene-tactical-map-stub',
+      'cast-panel',
     ]) {
       expect(screen.queryByTestId(control)).not.toBeInTheDocument();
     }

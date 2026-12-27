@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { mockRestRoutes, reachReadySession } from '../support/gameHarness';
 
 const NOTHING_WAITING = {
@@ -91,22 +91,26 @@ const scene = (isActive: boolean) => ({
   has_unseen_presence: false,
 });
 
+async function openTheScene(page: Page, isActive: () => boolean): Promise<void> {
+  await mockRestRoutes(page);
+  for (const [path, json] of Object.entries(ANSWERS)) {
+    await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
+  }
+  await page.route('**/api/scenes/1/', (route) => route.fulfill({ json: scene(isActive()) }));
+  await page.route('**/api/actions/characters/*/available/**', (route) =>
+    route.fulfill({ json: { ...NOTHING_WAITING, results: listedTools(isActive()) } })
+  );
+  await reachReadySession(page);
+  await page.getByRole('link', { name: /Evening in the courtyard/ }).click();
+}
+
 // Review evidence for #5993: the page of one scene, as its GM sees it before and after it ends.
 for (const isActive of [true, false]) {
   test(`a GM reads ${isActive ? 'a running' : 'an ended'} scene's page`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 1400 });
-    await mockRestRoutes(page);
-    for (const [path, json] of Object.entries(ANSWERS)) {
-      await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
-    }
-    await page.route('**/api/scenes/1/', (route) => route.fulfill({ json: scene(isActive) }));
-    await page.route('**/api/actions/characters/*/available/**', (route) =>
-      route.fulfill({ json: { ...NOTHING_WAITING, results: listedTools(isActive) } })
-    );
-    await reachReadySession(page);
-    await page.getByRole('link', { name: /Evening in the courtyard/ }).click();
+    await openTheScene(page, () => isActive);
 
     const shown = isActive ? 1 : 0;
     await expect(page.getByRole('button', { name: 'Start Encounter' })).toHaveCount(shown);
@@ -121,3 +125,18 @@ for (const isActive of [true, false]) {
     });
   });
 }
+
+test('a scene that ends while its page is open leaves a tool selected', async ({ page }) => {
+  let running = true;
+  await openTheScene(page, () => running);
+  const tools = page.getByTestId('gm-adjudication-panel');
+  await expect(tools.getByRole('tab', { selected: true })).toHaveText('Call Check');
+
+  running = false;
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  // The page reads the accepted tools again every 10 seconds.
+  await expect(tools.getByRole('tab', { selected: true })).toHaveText('Grant Item', {
+    timeout: 15_000,
+  });
+  await expect(tools.getByTestId('gm-adjudication-grantitem-tab')).toBeVisible();
+});
