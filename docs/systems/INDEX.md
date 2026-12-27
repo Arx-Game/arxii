@@ -103,6 +103,7 @@ Character statistics and dice rolling mechanics.
 - **Integrates with:** magic (intensity calculations), skills (bonuses), mechanics (modifier stacking), checks (point calculation)
 - **Source:** `src/world/traits/`
 - **Details:** [traits.md](traits.md)
+
 ### Skills
 Character abilities with parent skills and specializations, plus weekly training
 allocations that convert AP to development points.
@@ -139,6 +140,7 @@ allocations that convert AP to development points.
   relationships (the shared weekly AP budget above)
 - **Source:** `src/world/skills/`
 - **Details:** [skills.md](skills.md)
+
 ### Distinctions
 Character advantages and disadvantages. No CG stage of its own since #3675: each CG
 chapter offers the distinctions that belong to it via `character_creation.DistinctionOffer`
@@ -306,32 +308,12 @@ Check resolution engine — converts trait values to ranks and rolls against res
 - **Details:** [checks.md](checks.md)
 
 ### Authored Movement Redirection (#3416, ADR-0242)
-Special movement (labyrinths, one-way thresholds, doors that lead elsewhere by time of
-day) is **authored as rows, never modeled per space.** There is deliberately no
-`Labyrinth` model and no model naming any particular space - see ADR-0242.
+Labyrinths, one-way thresholds and other special movement are authored as flow, trigger and
+condition rows, never modeled per space. The seam is in `src/typeclasses/characters.py`.
 
-- **The seam:** `Character.move_to` (`typeclasses/characters.py`) dispatches
-  `MOVE_PRE_DEPART` itself and honors the payload's (possibly redirected)
-  `destination`. It must happen there, not in `at_pre_move`: Evennia binds
-  `destination` as a local in `move_to` before calling the hook, so `at_pre_move`
-  can veto a move but can never change where it goes. `MovePreDepartPayload` is
-  deliberately unfrozen for this (`MovedPayload` beside it is `frozen=True`); a
-  one-shot `ndb.suppress_move_pre_depart` flag stops `at_pre_move` re-emitting for
-  the same move and running every trigger twice.
-- **Generic verbs:** `flows.service_functions.movement.redirect_move_to_bearer_at_stage`
-  (land in a random object bearing condition X at stage N) and `redirect_move` (land
-  somewhere fixed); `world.conditions.services.advance_condition_stage` (event-driven
-  stage progression - the round tick is the only other driver) and
-  `remove_condition_by_name`.
-- **How a space is expressed:** depth is `ConditionInstance.current_stage`; the dwell
-  budget per depth is `ConditionStage.rounds_to_next`, so **the arrival bound is the
-  authored sum of that field, not a rule in Python**; per-depth effects are
-  `ConditionStage.on_entry_conditions`; room-to-depth grouping is a condition on the
-  **room** (`ConditionInstance.target` accepts rooms). Logic is a `TriggerDefinition`
-  + `FlowDefinition`, discriminated by `Trigger.additional_filter_condition`.
-- **Worked example:** `flows/tests/test_authored_movement_redirection.py` builds a
-  complete labyrinth from rows and asserts no `Labyrinth*` model exists.
-- **Authoring gap:** flows/triggers are only editable in raw Django admin today - #3417.
+- Main entry points: `Character.move_to` (emits `MOVE_PRE_DEPART`),
+  `redirect_move_to_bearer_at_stage`, `redirect_move`, `advance_condition_stage`.
+- See [movement.md](movement.md).
 
 ### Conditions
 Lasting states on a character or object, such as poison, charm, concealment or drunkenness, and
@@ -423,6 +405,7 @@ ADR-0214), and species-gift provisioning.
   distinctions (forced drawback distinction grant)
 - **Source:** `src/world/species/`
 - **Details:** [species.md](species.md)
+
 ### Forms
 What a character's body looks like: traits, markings, alternate selves, disguises and what a
 viewer can read. Code in `src/world/forms/`. See [forms.md](forms.md).
@@ -468,456 +451,62 @@ per-class, per-stage health rate authoring and the primary-class level service.
   selection), vitals (`derive_base_max_health` reads `ClassStageHealthRate` + `stage_for_level`)
 - **Source:** `src/world/classes/`
 - **Details:** [classes.md](classes.md)
-### Areas
-Spatial hierarchy for organizing rooms into a nested tree of areas, from individual
-buildings up to entire planes. A `Room` is not its own `Area` level — it hangs off a
-`Building`-level `Area` via `RoomProfile.area`. Staff may mint a one-way exit
-(`StaffLinkRoomsAction` `one_way`, the Atlas exit dialog; #3860, ADR-0301) and reach area-less
-rooms through the Atlas's Unfiled rooms listing (`unfiled-rooms`); owner and story links stay
-symmetric.
 
-- **World map (#4242, ADR-0328):** `RegionMap` (a region on the one world grid: anchor cell,
-  width in cells), `RegionMapUpload` (every uploaded Fantasy Map Generator file, kept whole as
-  gzip bytes), `TerrainPip` (one 10-mile pip: `Terrain`, height, river, `PipSource`
-  generator/staff) and `AreaFootprintPip` (one row per pip naming its lowest holder; every
-  ancestor's footprint is derived by walking `Area.parent`, so containment holds by construction). `worldmap/azgaar.py` rasterizes the file's
-  grid arrays and river paths; `worldmap/services.py` carries `create_region_map`,
-  `import_region_map_file`, `paint_terrain`, `paint_river` and `reset_rivers` (rivers are
-  drawn by staff and only seeded by the file's major rivers, #5189, ADR-5189), `set_footprint` (reports each pip's holder before
-  and after), `clear_footprint`, `restore_pips` (the staff undo's write, #4905, ADR-4905),
-  `holder_at`, `region_read`; actions `atlas_create_region_map`/`atlas_carve_footprint`/
-  `atlas_clear_footprint`/`atlas_restore_footprint`/`atlas_paint_terrain`/
-  `atlas_paint_river`/`atlas_reset_rivers`; the staff
-  `region-maps` API (upload, pips, file) on the world-builder router; the Atlas's region-map
-  view with its Brush, Fill and Loop tools, undo and redo, and Clear (#4905). See
-  `docs/systems/areas.md` "World map".
-- **Models:** `Area` (nullable `grid_x`/`grid_y` parent-local rendering coordinates,
-  #2223; `slug` unique `SlugField` + `NaturalKeyMixin` (`NaturalKeyConfig.fields =
-  ["slug"]`) + `origin` (`GridOrigin`), #2436/#2448), `AreaClosure` (unmanaged,
-  materialized view), `AreaElevationRequirement` (authored config: `to_level` unique
-  `AreaLevel`, `min_held_buildings`, `min_order_stat`, `cost_coppers`, #696 gap 3)
-- **Enums:** `AreaLevel` (low to high: Building, Neighborhood, Ward, Barony, County,
-  Duchy, Kingdom, Empire, Continent, World, Plane — sizes only: County/Duchy/Empire are
-  the #3983 feudal rungs, ADR-0309; Barony absorbed City at value 40 and Region was
-  retired in #4085, ADR-0325; the boundary gossip travels across is not a level, see
-  Secrets); `GridOrigin` (both `world.areas.constants` —
-  AUTHORED/STORY/PLAYER, #2436/#2448): who authored a grid
-  element. Only `origin=AUTHORED` areas/rooms (with their identity key set) export to
-  the lore repo via `grid_export.export_grid_bundles()`; `STORY` (GM-built) and
-  `PLAYER` (player-built) rows never export. Default is `PLAYER` so nothing exports by
-  accident; promotion to `AUTHORED` is a deliberate staff act. `evennia_extensions.
-  RoomProfile` carries the matching `fixture_key` (permanent, slugged identity,
-  natural-keyed) + `origin` pair — see [content-authoring.md](content-authoring.md).
-- **Key Functions:** `get_ancestry()` (root first) and `containing_areas()` (self first):
-  both walk `parent` links in memory, matview-free (#4085, #5557), `get_descendant_areas()`, `get_rooms_in_area()`,
-  `reparent_area()`, `area_grid_path(area) -> list[tuple[int | None, int | None]]`
-  (#2223, root->area chain of parent-local `(grid_x, grid_y)` pairs; rendering-hint
-  data only, never consulted by `find_route()` or any routing code)
-- **Elevation (#696 gap 3, `elevation_services.py`):** the earned, player-declared
-  sibling of the staff/GM-warrant-gated `EditAreaAction` level edit. `next_level(area)`,
-  `elevation_eligibility(area, declarer=) -> ElevationEligibility` (checks held
-  BUILDING-level descendants via `locations.services.effective_owner_for_area` +
-  `area_stat_total(area, StatKey.ORDER)` against the `AreaElevationRequirement` row for
-  the area's next level), `declare_elevation(area, declarer=, treasury_or_purse=)`
-  (re-checks in a transaction, sinks `cost_coppers` via `currency.services.transfer`
-  with no destination, writes `area.level`). `DeclareElevationAction`
-  (`actions/definitions/areas.py`, key `declare_elevation`) gates on the declarer being
-  the area's own effective owner. See [areas.md](areas.md) "Elevation" section.
-- **Presence & Travel (#1463 + #2163 + #2222 + #2223):** `where_listing()` — public presence
-  directory, returns `WhereEntry(persona_name, room_path, room_id)` per online
-  character in a publicly-listed room; `find_route(origin_room, destination_room) ->
-  list[ObjectDB] | None` (`world.areas.positioning.travel`) — frontier-batched BFS
-  pathfinder that crosses Area boundaries via the room exit graph (ADR-0120; no
-  separate Area-to-Area adjacency model), public-rooms-only, capped at
-  `settings.TRAVEL_MAX_HOPS`. `TravelAction`/`StopTravelAction` (`registry_key`s
-  `travel_to`/`stop_travel`) auto-walk a computed route one hop at a time; shared by
-  telnet `CmdTravel` and "Go there" buttons on the scene browser + presence panel.
-  `TravelAction.execute()` tries a portal-travel branch FIRST (#2222 — instant relocation via
-  a known travel-mode `Technique` + matching anchors at both ends), falling back to this
-  walking pathfinder unchanged when ineligible; see the Magic section's "Portal travel" entry.
-  See [areas.md](areas.md) "Presence & Travel" and "Coordinates" sections.
-- **Pattern:** Postgres materialized view with recursive CTE for hierarchy queries
-- **Integrates with:** realms (Area.realm FK), evennia_extensions (RoomProfile.area FK)
-- **Area Quality (#1889):** `AreaQuality` sidecar (per-Area quality 0-5, 3=Ordinary).
-  Raised by `CLEANUP` TIERED_PERIOD projects (players contribute AP/money/items;
-  graded at deadline into quality-delta tiers). Eroded by crime heat (`accrue_heat`
-  calls `erode_area_quality`) and `OPEN_ENCOUNTER` combat (via `ENCOUNTER_COMPLETED`
-  trigger). Weekly decay sweep (`cleanup_quality_decay_tick`) decays above-normal
-  quality after `CLEANUP_DWELL_DAYS` and regains below-normal after
-  `CLEANUP_REGAIN_WEEKS`. Room descriptions get quality-based suffixes at display
-  time, appended after any #3291 season/phase description variant has already
-  replaced the base desc (see `RoomState.get_display_desc`,
-  `flows/object_states/room_state.py`). Contributors earn celestial resonance (via
-  `ProjectKindResonanceAward`) and society reputation (via `bump_society_reputation`
-  with `area.dominant_society`).
-- **One description store per kind (#4329, ADR-4329):** a room's, plain object's or exit's
-  base description is `ObjectDisplayData.permanent_description` (shared writer:
-  `evennia_extensions.services.display.set_permanent_description`; read through the data
-  handler's `get_display_description()`); a character's is its sheet's `additional_desc`; an
-  item's is its `ItemInstance.display_description`. `BaseState.description` reads the right
-  one. Walking into a room runs `LookAction` at the room (`Character._send_arrival_look`),
-  never Evennia's stock look, and staff `desc` (`commands.evennia_overrides.builder.CmdDesc`)
-  writes each kind's store. Evennia's `desc` Attribute is retired (`evennia-desc-attribute`
-  hook); `setdesc` is removed, `@set <obj>/desc` goes through the same `write_description`,
-  and `@spawn` and `@copy` are removed (#4338, ADR-4329). Staff `@name` renames through the
-  owning service (`write_name`: `rename_character`, `set_room_display_data`,
-  `items.services.materialize.set_item_name`) and `@sethome` on a character through
-  `set_primary_home`.
-- **Room Description Variants (#3291):** `evennia_extensions.RoomDescVariant`
-  (`room_profile` FK, nullable `season`/`phase` TextChoices reusing
-  `world.game_clock.constants.Season`/`TimePhase`, `description` text, unique on
-  `(room_profile, season, phase)`) - optional builder-authored prose for a specific
-  IC season/time-of-day. `resolve_room_description(profile, ic_now)`
-  (`evennia_extensions.services.room_desc_variants`) resolves most-specific-wins:
-  `(season, phase)` > `(season, -)` > `(-, phase)`, falling back to the base desc
-  (including when the game clock is unset). An event's `temporary_description`
-  overlay (`world.events.services._apply_room_overlay`) always takes precedence
-  over a variant. Authoring: `RoomDescVariantInline` on `RoomProfileAdmin`, plus
-  `staff_set_room_desc_variant`/`staff_remove_room_desc_variant` in the staff
-  world-builder canvas below.
-- **Staff World-Builder Canvas (#2449, epic #2436):** `world.areas.grid_services`
-  extracts the area-generic room-graph core (`create_room`, `create_exit_pair`,
-  `cell_occupied`, `place_room_on_grid`, `stranded_rooms` BFS, `promote_to_authored`,
-  `suggest_fixture_key`, `ensure_slug_change_allowed`) out of
-  `world.buildings.room_services` (#670), so the owner-facing Room Builder and the
-  staff canvas share one substrate instead of two drifting copies. Forty-three
-  REGISTRY actions (`src/actions/definitions/world_builder.py`,
-  `category="world_builder"`, `target_type=SELF`) — `create_area` (takes
-  parent-local `grid_x`/`grid_y`; answers with `data.area_id`)/`edit_area`/
-  `staff_dig_room` (answers with `data.room_id`, so the Atlas chains a link or a
-  first-room dig without waiting for a refetch)/`staff_edit_room`/
-  `staff_link_rooms`/`staff_unlink_rooms`/`staff_rename_exit`/`staff_place_room`/
-  `staff_publish_room`/`staff_remove_room`/`staff_remove_area`/`staff_move_room`/
-  `promote_room`/`promote_area` + the six #2451 discovery/portal verbs + the #3269
-  Phase B room-authoring set (stats/places/ambient/feature/staffing/travel/
-  blueprint/bindings/exit-detail/duplicate/batch-dig; `edit_area` carries the
-  Phase C area metadata) + the #3291 `staff_set_room_desc_variant`/
-  `staff_remove_room_desc_variant` pair — gated by `BuildWarrantPrerequisite`
-  (#3477 Task 1, replacing the old `StaffOnlyPrerequisite`: staff bypass
-  unconditionally, a non-staff GM additionally passes with an `AreaBuildGrant`
-  over the resolved area at the `BUILDING` floor — no ownership/tenancy standing
-  otherwise) except `edit_area` (the stricter level-aware variant) and
-  `author_clue` (`MinimumGMLevelPrerequisite(SENIOR)`, #3432). `staff_dig_room`
-  requires an AUTHORED area and always authors the new room outright — and, as of
-  #3477 Task 2, births it *unpublished*: `RoomProfile.published_at` defaults to
-  `now()` (an ordinary/PLAYER room is live immediately) but `create_room` sets it
-  to `NULL` for `origin=AUTHORED`, and an unpublished room does not exist in the
-  live world — not enterable (`ExitState.can_traverse`) and its exits hidden from
-  the room-state payload (`RoomStatePayloadSerializer._exit_hidden_from_looker`)
-  — for anyone but a story-runner (GM/Staff, `is_story_runner`). `staff_publish_room`
-  (kwarg `room_id`) stamps `published_at=now()`; idempotent (a re-publish just
-  refreshes the stamp), no unpublish verb, no separate "done" flag. Publishing an outdoor
-  room also opens the owned buildings of its ward that had no street (#5766, Buildings below).
-  `staff_remove_room` refuses an
-  already-exported room (report-never-delete pipeline territory, not the canvas);
-  `staff_unlink_rooms`'s stranding guard is the narrower "would this drop leave an
-  *occupied* room with zero exits" rule, not the Room Builder's anchor-room BFS
-  (there's no single anchor world-wide). `world.locations.services.
-  set_room_display_data` gained `persona=None`/`bypass_ownership=False` kwargs so
-  `staff_edit_room` can write display data with no owner/tenant standing. Read-only
-  staff API: `WorldBuilderViewSet` (`src/world/areas/builder_views.py`, mounted at
-  `/api/world-builder/areas/` — `IsAdminUser`-gated; `GET .../<id>/manager/` returns
-  the area's full room+exit payload, private rooms included, unlike the player-facing
-  `AreaViewSet`/`RoomProfileViewSet`). Frontend: shared `map-canvas/` primitives
-  (`MapCanvasShell`, `useMapNodeInteraction`, `coords`/`edges`/`ghosts`/`GhostNode`)
-  extracted so buildings, battles, and the new `world-builder/` app
-  (`/staff/world-builder`, linked from the profile dropdown + Game Setup hub) render
-  off one canvas shell instead of three parallel ones. Not built this slice:
-  `edit_area` UI. **GM story areas (#2450, epic #2436
-  slice 3) BUILT** — a GM's own build-and-run space on the same substrate, gated by
-  GM trust rather than the staff flag; see the GM system's "Story areas & story
-  rooms" entry above for the full model/service/action/API/telnet rundown.
-  **Discovery/portal authoring (#2451, epic #2436 slice 4) BUILT** — clue/portal
-  layers land in the staff canvas: `RoomDetailPanel` gains staff-only "Clues" and
-  "Portal anchors" sections (`PlaceClueDialog`/`PlacePortalAnchorDialog`),
-  `WorldRoomNode` shows a combined clue+trigger count badge, and `WorldCanvas`
-  renders paired same-kind `PortalAnchor`s as dashed edges (`pairPortalAnchors` +
-  `portalEdges` in `map-canvas/edges.ts`; an unpaired anchor still shows, just with
-  no edge). Six new REGISTRY actions
-  (`staff_place_clue`/`staff_remove_clue`/`staff_place_clue_trigger`/
-  `staff_remove_clue_trigger`/`staff_place_portal_anchor`/`staff_remove_portal_anchor`)
-  and a new staff-authoring service, `install_portal_anchor_as_staff` (no owner/tenant
-  standing check, no currency cost — see magic.md's "Portal travel" section). The
-  grid bundle format gains `clues`/`clue_triggers`/`portal_anchors` sidecar sections;
-  see the "Investigation & Discovery" system entry below for the clue-side
-  model/action detail. **Area art cascade + ambient-condition authoring (#3477 Task
-  3):** `Area.art` (FK to `arxii.Media`, mirrors `PageBackground.art`'s shape) resolves
-  most-specific-wins down the hierarchy like climate/realm; area and room payloads gain
-  `art_url` (`WorldBuilderAreaSerializer.get_art_url` walks the area chain directly, the
-  same inline-cascade convention as `get_effective_climate` on that serializer;
-  `world.locations.services.resolve_area_art(room_profile)` is the room-level entry
-  point — a room's own `ObjectDisplayData.thumbnail` wins outright, else it falls back to
-  the area cascade). Authoring (#3535): `staff_edit_room`/`edit_area` take an `art_id`
-  (`Media` pk; falsy takes the art down, absent leaves it untouched), reached from both
-  documents' marginalia via the shared `ArtDialog` (library + upload reuse
-  `/api/roster/media/`). Two new REGISTRY actions, `staff_add_ambient_condition`/
-  `staff_remove_ambient_condition`, wire the pre-existing (BUILT NOT WIRED)
-  `AmbientEmoteCondition` model to the canvas — kwargs `line_id`/`condition_type`/
-  `target_id` plus per-type extras (`minimum_value` for RESONANCE_MIN, `min_fame_tier`/
-  optional `perceiving_society_id` for RENOWN_MIN; LEGEND_DEED needs no ref). The
-  room-detail payload's `ambient_lines` now nest a `conditions` list
-  (`{id, condition_type, label}`; `world.narrative.ambient_content.describe_condition`
-  renders the label). Every ambient line/condition write re-derives the delivery
-  Trigger graph in place via `world.narrative.ambient_triggers.
-  resync_room_ambient_triggers`/`resync_area_ambient_triggers` (#3477 fix round 2) —
-  entry lines deliver only through pre-derived Triggers with frozen line groups
-  (`ensure_ambient_group_trigger`, moved there from `grid_import`, which now
-  delegates), so without the resync a canvas write was invisible until a re-import
-  ADR-0238 forbids on a populated database.
-- **Source:** `src/world/areas/`
-- **Details:** [areas.md](areas.md)
+### Areas
+The tree of areas that rooms sit in, from a building up to a plane, with the world map,
+presence and travel, area quality, room descriptions and the staff world-builder. Code in
+`src/world/areas/`.
+
+- Main entry points: `containing_areas`, `get_rooms_in_area`, `where_listing`, `find_route`,
+  `TravelAction`, `declare_elevation`, `set_footprint`, the `world_builder` actions.
+- See [areas.md](areas.md).
 
 ### Locations (Ambient Value Cascade)
-Authored substrate for room/area values that cascade through the `Area` hierarchy:
-ambient stats (crime, order, lighting, climate-driven exposure), magical resonance magnitudes, and
-(#1744) per-hazard damage-type shelter — plus deed/tenancy ownership tracking.
-A room profile and each area keep their own override, modifier, ownership and tenancy rows in
-memory (`world/locations/row_lists.py`, #5557): a single-room reader walks the room and the areas
-above it and folds those lists, so a repeat read makes no query, and a row's save or delete drops
-the list it is in (`PopsParentRowsMixin`). `current_tenants()` and `tenancies_for()` return lists.
+Room and area values that cascade through the `Area` hierarchy (ambient stats, resonance,
+hazard shelter, comfort), plus deed ownership and tenancy. Code in `src/world/locations/`.
 
-- **Models:** `LocationValueOverride` (absolute claim, most-specific wins), `LocationValueModifier`
-  (additive, `change_per_day` decay/growth), `LocationOwnership` (deed/title, cascades
-  most-specific-wins), `LocationTenancy` (granted use right, ALL applicable rows collected, not
-  most-specific-wins; **the one tenancy model** — #670 removed the old
-  `RoomProfile.tenant_persona` pointer — with `is_primary_home` (the Arx-1
-  `addhome`; one active per persona via partial unique constraint; drives
-  home-anchored `prestige_from_dwellings` and syncs the #1514 Evennia-`home`
-  residence), plus `kind` and `granted_by` (#3902 — which rung of the access ladder the grant
-  confers, and who handed it over; `granted_by` is NULL for a system grant, meaning "the world
-  granted this" rather than "unknown"))
-- **Enums:** `StatKey` (CRIME/ORDER/LIGHTING/NOISE/AMENITY/COLD/HEAT/WET/WIND/DRY/…),
-  `LocationParentType` (AREA/ROOM), `key_type` discriminator (STAT/RESONANCE/DAMAGE_TYPE — selects
-  `stat_key` CharField vs `resonance` FK (`magic.Resonance`) vs `damage_type` FK
-  (`conditions.DamageType`)), `HolderType` (PERSONA/ORGANIZATION), `LocationRole`
-  (GUEST/TENANT/TRUSTEE — #3902's access ladder, cumulative; OWNER is deliberately NOT a member
-  because the deed is a `LocationOwnership` row, and `OWNER_RANK` tops `LOCATION_ROLE_RANK` so the
-  comparison stays total across both models)
-- **Damage-type axis (#1744):** hazard shelter per room, generic across any `conditions.DamageType`
-  row — adding a new hazard needs zero new discriminator code, only new `LocationValueModifier`/
-  `LocationValueOverride` rows. `hazard_is_covered(room, damage_type, *, threshold=1)` is the
-  read-side hard boolean gate ("does the hazard reach this place at all"), distinct from
-  `ConditionResistanceModifier` arithmetic ("how much damage gets through") — see ADR-0069.
-- **Key Functions:** `effective_value(room, stat_key=… | resonance=… | damage_type=…)` (single-axis
-  polymorphic read), `effective_values_for_rooms()` (bulk), `hazard_is_covered()`,
-  `felt_exposure()`/`room_discomfort()`/`comfort_points()`/`comfort_level()` (climate → comfort
-  cascade, #1514/#1522; since #5018 an enclosure keeps out only `weather:` rows and the climate
-  base, so a room's own rows count indoors, and walls also keep weather's LIGHTING out),
-  `felt_reading(room, stat_key=, exclude_source=)` (#5018: the unclamped reading, optionally
-  without one writer's own row), `resolve_area_art(room_profile)` (#3477 — a room's own
-  `ObjectDisplayData.thumbnail` wins outright, else most-specific-wins up `Area.art`, mirroring
-  `get_effective_climate`), `character_comfort_summary()`/`comfort_mitigation()` (per-character
-  readout), `effective_owner()`/`current_tenants()`/`ownership_for()`/`is_owner()`/
-  `rooms_owned_by(persona, profiles)` (the same rule for many rooms in one read)/`tenancies_for()`/
-  `has_standing(persona, room, at_least=LocationRole.…)`/`role_at()`/`can_grant()` (ownership and
-  access-ladder lookups; **`is_tenant()` was REMOVED in #3902** — it meant "holds any grant" and
-  became a silent "guest included" once grants gained a rung, so the eleven call sites that
-  composed `is_owner or is_tenant` each name a rung now), `assign_room_tenant()`/
-  `end_room_tenancy()`/
-  `set_primary_home()` (#670 player tenancy seam, rung-gated since #3902 — a TENANT hands out
-  GUEST keys, a TRUSTEE hands out tenancies, only the owner appoints a trustee; revocation follows
-  `granted_by`, not rank: the holder always departs, the owner ends anything, otherwise only the
-  granter takes it back; syncs the #1514 Evennia-`home` residence + recomputes prestige). #2036 widened
-  `set_primary_home()`: it now also writes `CharacterSheet.current_residence` (via
-  `world.magic.services.gain.set_residence`, the daily resonance-trickle gate) on every deliberate
-  declaration, accepts org-derived owner/tenant standing (not only a direct `LocationTenancy` row)
-  by minting a personal tenancy first via `grant_tenancy()`. `end_tenancy()` recounts
-  `prestige_from_dwellings` (as `hand_over_building` does for seller and buyer, #5829) and clears
-  `current_residence` when nothing else gives any persona of the character TENANT-or-above
-  standing in that room. The daily trickle asks for that standing too, because a sold deed or an
-  ended organization lease clears nothing.
-  `maybe_default_residence()` was widened the same way — the first room a persona rents/acquires
-  now defaults both Evennia `home` and `current_residence`; a guest key does neither, and cannot
-  be marked as the primary home, and a trusteeship does neither until the trustee chooses the
-  room (#5677). Room aura tagging —
-  `tag_room_resonance()`/`untag_room_resonance()` (`world.magic.services.gain`) — writes/removes
-  the `LocationValueModifier(key_type=RESONANCE, source=ROOM_RESONANCE_TAG_SOURCE)` row a room's
-  resident resonances trickle from; reached via Actions `tag_room_resonance`/`untag_room_resonance`
-  (telnet `room/aura <resonance>` / `room/aura clear <resonance>`, web `RoomAuraPicker`), gated by
-  `IsRoomTenantPrerequisite` (widened #2036 to owner-OR-tenant standing, not a direct tenancy row
-  only — same widened gate now used by `SetPrimaryHomeAction` itself).
-- **API:** `GET /api/locations/comfort/` (`ComfortViewSet`) — personal comfort
-  readout for the acting character (`X-Character-ID`); `GET /api/locations/portal-destinations/`
-  (`PortalDestinationsViewSet`, #2222) — every portal-network anchor that character could
-  travel to right now (list-only discovery; travel itself dispatches `travel_to` — see the
-  Magic section's "Portal travel" entry)
-- **Frontend:** `ComfortWidget` (`frontend/src/comfort/`) — silent unless something is biting
-- **Integrates with:** areas (`AreaClosure` cascade walk), magic (resonance axis feeds Sanctum
-  income, `world/magic/CLAUDE.md`), conditions (`DamageType` FK for the hazard-shelter axis),
-  weather (`Climate` folds into exposure axes, `world/weather/CLAUDE.md`), items
-  (`GarmentMitigation` feeds per-character comfort mitigation), mechanics (`CharacterModifier`
-  comfort-mitigation targets), buildings (`place_decoration`/`RoomDecoration` write the AMENITY
-  axis this app resolves; the bare `comfort_level()` this app exposes is what #2991's room-state
-  `comfort_level` field surfaces in scenes — see the Buildings section's "Building purchase,
-  priced decoration & the crafted-furniture seam" entry)
-- **Source:** `src/world/locations/`
-- **Details:** `src/world/locations/CLAUDE.md`
+- Main entry points: `effective_value`, `hazard_is_covered`, `felt_exposure`,
+  `effective_owner`, `has_standing`, `grant_tenancy`, `set_primary_home`.
+- See [locations.md](locations.md).
 
 ### Positioning (#530 + #1017 + #1018 + #2006 + #2209)
-Room-anchored spatial graph: named position nodes, traversable edges, per-object
-occupancy, capability-gated movement, GM terrain blueprints, a spatial tactical-map
-UI (scene + combat), dynamic battlefield reshaping (aerial layer, chasms,
-consequence effects for graph mutation and flight), and Rampart living barriers
-(#2209 — a position-anchored entity with a shared integrity pool, see ADR-0125).
+Named places inside a room, the edges between them and who stands where: movement, flight,
+falls, walls, Ramparts, features and the tactical map. Code in `src/world/areas/positioning/`.
 
-- **Models:** `Position` (`PositionKind` discriminator; `elevation_anchor` self-FK —
-  the ground node an AERIAL or CHASM node is anchored to; `layout_x`/`layout_y`
-  nullable-small-integer cosmetic tactical-map coordinates, #2006), `PositionEdge` (optional
-  `gating_challenge` FK + `is_passable` + `flight_ward_level` (a level a flier must out-level, #5350); a conjured wall's nullable
-  `integrity`/`max_integrity` and `source_rampart` FK, #4606), `ObjectPosition` (OneToOne
-  occupancy); **abstract bases** `PositionNodeBase` (with the cover facts `is_roofed` /
-  `screens_ranged`, #4608, ADR-4608-A: no strike between the air and a roofed position, a
-  missile at a screened one only from beside it; `roof_between` / `screen_blocks` /
-  `set_position_cover`) / `PositionEdgeBase` shared by live and blueprint layers; **blueprint models** `PositionBlueprint` (reusable GM-authored
-  layout), `BlueprintPosition` (`layout_x`/`layout_y` too), `BlueprintEdge`;
-  `RoomProfile.default_blueprint` FK (`evennia_extensions`) links a room to its
-  preferred layout. **Rampart trio (#2209):** `Rampart` (`OneToOneField` → `Position`,
-  `integrity`/`max_integrity`, `element_profile` FK, `crack_state` property),
-  `RampartElementProfile` (authored Stone/Wind/Fire/Thorn rows, one `RampartSignature`
-  behavior each), `RampartElementResistance` (per-damage-type resist/vulnerability row).
-- **Key Services:** `create_position` / `remove_position` / `connect_positions` /
-  `disconnect_positions` / `edge_between` / `place_in_position` /
-  `move_to_position` (adjacency + the walker rule `edge_blocks_crossing` + MOVEMENT capability) /
-  `force_move_to_position` / `position_of` / `reachable_positions` /
-  `adjacent_open_positions` / `position_graph(room) -> PositionGraph` (full node+edge
-  graph for the tactical map — keeps impassable/gated edges, unlike
-  `room_position_adjacency`; #2006); **blueprint authoring** `create_blueprint` /
-  `add_blueprint_position` / `connect_blueprint_positions` / `remove_blueprint`;
-  **staging** `instantiate_blueprint(blueprint, room, *, replace=False)`;
-  **aerial layer** `materialize_aerial_layer(room)` / `teardown_aerial_layer(room)` /
-  `enter_aerial(objectdb)` / `leave_aerial(objectdb)`;
-  **fall seam** `maybe_emit_fall(objectdb, position)` — emits `EventName.FELL` when entering a CHASM;
-  **ramparts** `raise_rampart` / `rampart_at` / `damage_rampart` (shared mutation seam — also
-  used by combat's WARD-Clash progress sync) / `expire_rampart_rounds` / `teardown_ramparts` (#2209),
-  each opening the edges its Rampart sealed via `unseal_rampart_edges` (#4606);
-  **conjured walls** `create_conjured_obstacle` / `restore_edge` / `damage_barrier` /
-  `expire_obstacle_rounds` / `teardown_conjured_obstacles` (#2019, #4606; seed
-  `barrier_content.ensure_conjured_barrier_content`, the "Conjured Barrier" challenge)
-- **Features and stunts (#4675, slice 3 of #4651, ADR-4675) [BUILT & WIRED]:** `FeatureType` (staff catalog: `name`,
-  `art`, `reach` = `FeatureReach` ADJACENT / ANY_PLACE / SAME_TYPE / ELEVATED_ADJACENT,
-  `challenge_template`), `PositionFeature` and `BlueprintFeature` (place + optional square, inside the
-  place's area; `instantiate_blueprint` copies them); `attach_feature` / `detach_feature`;
-  `stunts.stunt_options` / `stunts.perform_stunt` (`StuntOutcome` CLEAN / PARTIAL / MISSED; a miss
-  stays and still spends the hop); actions `perform_stunt`, `gm_attach_feature`, `gm_detach_feature`;
-  `features[]` on every position node; `GET /api/areas/feature-types/` (GM/staff). NPCs do not use
-  features. Details: `docs/systems/areas.md`, "Features and stunts". Not the same as
-  `world/room_features` (lab stations).
-- **Enums:** `PositionKind` (PRIMARY / FEATURE / ELEVATED / AERIAL / BARRIER_SIDE / CHASM);
-  `PositionDestination` in `world/checks/constants.py`
-  (ACTOR_POSITION / GATING_FAR_SIDE / NAMED / AWAY_FROM_ACTOR) — governs `MOVE_TO_POSITION`
-  effect destination; AWAY_FROM_ACTOR is combat's knockback primitive (#1317)
-- **Seed factory:** `AerialPropertyFactory` (`world/mechanics/factories.py`) — get-or-create
-  factory for the `"aerial"` `Property` tag used to track airborne objects
-- **Shared serializers** (`positioning/serializers.py`): `PositionSummarySerializer`,
-  `PositionAdjacencyItemSerializer`, `PersonaPositionSerializer`, `PositionNodeSerializer`,
-  `PositionEdgeSerializer` (the last two are the tactical-map node/edge shapes, #2006 —
-  used by both combat and scenes layers; `PositionNodeSerializer` gained `rampart_element` /
-  `rampart_integrity` / `rampart_max_integrity` / `rampart_crack_state`, all `None` when
-  uncovered, #2209)
-- **Actions:** `MoveToPositionAction` (`registry_key="move_to_position"`), `TakePositionAction`
-  (`registry_key="take_position"` — voluntary PRIMARY/FEATURE entry for an UNPLACED actor,
-  #2005), `GMPlaceInPositionAction` (`registry_key="gm_place_in_position"` — staff/scene-GM
-  unchecked placement, #2005; surfaced to the web via the `_gm_place_in_position_actions`
-  adapter and to telnet via `position/place`, #3385) + `SetTheStageAction`
-  (`registry_key="set_the_stage"`, gated on `MinimumGMLevelPrerequisite(GMLevel.STARTING)`,
-  staff bypass preserved, #2117)
-- **Telnet:** `CmdPosition` (`position` / `position <name>` / `position/place <target>=<position
-  name>`, #2005/#3385) — list/take/move face over `TakePositionAction`/`MoveToPositionAction`,
-  room-scoped name resolution, plus a GM-only `place` switch dispatching
-  `GMPlaceInPositionAction`; see [areas.md](areas.md) "Telnet" section. `CmdEncounter add`
-  (`commands/encounter.py`) also gained an optional position token (#3385).
-- **Scene API:** `SceneDetailSerializer` exposes `positions`, `position_adjacency`,
-  `persona_positions`, and (#2006) `position_nodes`/`position_edges` — the full tactical-map
-  graph for the scene's room, via `position_graph(obj.location)`
-- **Combat API:** `EncounterDetailSerializer` exposes `position_nodes`/`position_edges`
-  (same shape, via `position_graph(obj.room)`, #2006); `Participant.current_position` /
-  `Opponent.current_position` (`PositionSummarySerializer | null`) locate each combatant
-  directly on the row (combat doesn't use a `persona_positions`-style side list)
-- **Frontend (#2006):** `TacticalMap` (shared read-only `@xyflow/react` canvas,
-  `frontend/src/areas/components/`) + `SceneTacticalMap` (scene wrapper, replaces the old
-  `RoomPositionsPanel`, `frontend/src/scenes/components/`) + `CombatTacticalMap` (combat
-  wrapper: occupants from `current_position` not `persona_positions`; since #4670 drawn as
-  the SVG `BattleMap` and mounted as the main view of a fight by `CombatMainMap`, with the rail
-  holding "Turn"/`CombatTurnPanel` and, for a GM, "GM" (#2197: `CombatRail`
-  renders in-scene on `SceneDetailPage`'s `/scenes/:id`, not a dedicated route,
-  `frontend/src/combat/components/`) + `MovementActions` (shared adjacent-position button
-  list, `frontend/src/combat/components/`). `PositionMapNode` renders a covering Rampart as
-  a colored ring (solid/dashed/pulsing-dashed by `crack_state`, #2209). `TacticalMap` gained
-  an `onGMPlace` prop (#3385) — GM click-to-place, consumed after the #2206
-  `onPickPosition` cast-targeting hook; `SceneTacticalMap`/`CombatTacticalMap` both grew a
-  "Place" toggle + target picker over the room's co-located participants/opponents/personas
-  when a `gm_place_in_position` `PlayerAction` is available.
-  **#3557:** while an encounter is active `SceneDetailPage` unmounts `SceneTacticalMap`
-  and `CombatTacticalMap` is the page's only map (#4670: in the wide column, not the rail); it takes `sceneId`, reads the page's
-  cached scene detail, and draws non-combatant personas as dimmed bystanders
-  (`OccupantSummary.bystander`). `CombatRail` gained a GM tab (`CombatGMTab`: encounter
-  controls + the combat `GMAdjudicationPanel` tabs), and the idle header panels fold
-  behind a "Scene tools" accordion (ADR-0274).
-- **Pattern:** Spatial obstacles reuse `mechanics.ChallengeInstance` — no parallel obstacle model;
-  aerial edges mirror ground adjacency but are always passable/ungated (flight bypasses obstacles)
-- **Reactive fall consumer (built — #1228):** `begin_plummet` / `advance_plummet` /
-  `dispatch_catch` → `resolve_catch` (`plummet.py`) — STRICT danger round (#1466) + `Plummeting` +
-  per-round descent/impact + capability-gated bystander catch
-- **Gated blueprint edges (built — #1216):** `BlueprintEdge.gating_challenge_template` →
-  `instantiate_blueprint` mints a live `ChallengeInstance` via `instantiate_challenge`
-  (`world.mechanics.challenge_resolution`) on staging.
-- **Integrates with:** combat (`CombatParticipant.current_position` / `CombatOpponent.current_position`;
-  `add_opponent(..., position=...)` spawns an opponent already placed, #2005),
-  mechanics (Challenge/gating + `ConsequenceEffect` reshape handlers),
-  flows (`EventName.FELL` reactive seam),
-  actions (`MoveToPositionAction` / `TakePositionAction` / `GMPlaceInPositionAction` /
-  `SetTheStageAction`), commands (`CmdPosition`, #2005)
-- **Source:** `src/world/areas/positioning/`
-- **Details:** [areas.md](areas.md)
+- Main entry points: `move_to_position`, `force_move_to_position`, `find_path`,
+  `instantiate_blueprint`, `position_graph`, `MoveToPositionAction`, `CmdPosition`.
+- See [areas.md](areas.md), "Positioning Submodule".
+
 ### Apartments (#5819)
 A bedroom for every new character, in buildings that grow by themselves off a staff-made
-Circle.
+Circle. Code in `src/world/apartments/`.
 
-- **Models:** `ApartmentSite`, `ApartmentTemplate`, `ApartmentHall`, `ApartmentRoom`
-- **Key Functions:** `grant_apartment(sheet, site)`, `grant_for_beginnings`, `grant_for_mission`,
-  `apply_template`; `doors.hidden_door_ids`, `doors.forcing_refused`
-- **Integrates with:** character_creation (approval), missions (terminal seam), locations
-  (tenancy, home), areas (room and exit creation), combat (strikes at a door)
-- **Also:** `knock`, the Visitor's Entry (`visit`), `homes_of` (`sheet/homes`) and the mission
-  node location "Character's Home" (see the details page).
-- **Source:** `src/world/apartments/`
-- **Details:** [apartments.md](apartments.md)
+- Main entry points: `grant_apartment`, `grant_for_beginnings`, `grant_for_mission`,
+  `apply_template`, `KnockAction`, `VisitAction`.
+- See [apartments.md](apartments.md).
 
 ### Instances
-Temporary instanced rooms spawned on demand for missions, GM events, and tutorials.
+Temporary rooms spawned on demand for missions, GM scenes and the like, and torn down after.
+Code in `src/world/instances/`.
 
-- **Models:** `InstancedRoom` (+ `entrance_exit` FK to `ExitProfile`, the temporary one-way doorway, #696 gap 7)
-- **Enums:** `InstanceStatus` (Active, Completed)
-- **Key Functions:** `spawn_instanced_room(anchor_room=, area=)` (area: explicit override, else the anchor's; an anchor mints a one-way entrance gated by the `instance_entrance` behavior package to the run's people and hidden from everyone else by the room-state serializer), `complete_instanced_room()` (also deletes the entrance)
-- **Pattern:** Lifecycle record attached to regular Room via OneToOneField; rooms with scene history are preserved
-- **Integrates with:** character_sheets (owner FK), scenes (preservation check), evennia_extensions (ObjectDisplayData for description), areas (`create_exit`, area inheritance), behaviors (`instance_entrance_package`), missions (`MissionOption.instance_area`; resolution anchors the spawn and inherits a fulfilled `OrgTask`'s target-domain Area)
-- **Source:** `src/world/instances/`
-- **Details:** [instances.md](instances.md)
+- Main entry points: `spawn_instanced_room`, `complete_instanced_room`.
+- See [instances.md](instances.md).
+
 ### Realms
-Game world realms (Arx, Luxen, etc.) for geographical/political organization, and the
-public realm pages (#3725): the Realms hub and each realm's page (testament, societies,
-houses and organizations, the two boards, the roster).
+The game world's realms (Arx, Luxen and others) and their public pages: testament, societies,
+houses and organizations, boards and roster. Code in `src/world/realms/`.
 
-- **Models:** `Realm`, `RealmTestamentSection`
-- **API:** `/api/realms/` (hub), `/api/realms/<slug>/` (+ `organizations/`, `notables/`); `realm_by_slug`
-- **Integrates with:** societies (Society.realm FK; shop-window and realm boards), character_creation (StartingArea; `realm_slug`), roster (`?realm=` filter), character_sheets (Profile.origin_realm)
-- **Source:** `src/world/realms/`
-- **Details:** [realms.md](realms.md)
+- Main entry points: `RealmViewSet` (`/api/realms/`), `realm_by_slug`.
+- See [realms.md](realms.md).
+
 ### Weather (Climate baseline + transient weather — #1522)
-Mechanical regional climate + transient weather feeding the #1514 comfort substrate.
+Regional climate and changing weather, which feed comfort and shelter and are readable from
+telnet and the web. Code in `src/world/weather/`.
 
-- **Models:** `Climate` (signed `temperature`/`moisture` baseline + `codex_subject` lore FK), `WeatherType` (name natural key; `is_automated`, `selection_weight`, `min`/`max_temperature` climate band), `WeatherTypeExposure` (`(type, stat_key) -> value`, mirrors `StyleAffinity`), `WeatherEmit` (season `in_*` + phase `at_*` gated flavour lines), `RegionWeatherState` (current weather per region Area), `FeastDay` (recurring `ic_month`/`ic_day` → special `WeatherType`)
-- **Designation:** `Area.climate` FK (mirrors `Area.realm`); `RegionWeatherState.area` OneToOne
-- **Climate services:** `get_effective_climate(area)` (most-specific-wins walk-up), `current_temperature_shift()` (per-month curve off the IC `game_clock`), `climate_exposure_base(climate, stat_key, *, temperature_shift=0)` (signed weights → floored COLD/HEAT/WET/DRY; WIND never climate-driven)
-- **Weather services:** `get_effective_weather(area)` (resolver), `eligible_weather_types(area)` (climate-temp-band filter), `roll_region_weather(area, *, weather_type=None)` (weighted-random eligible type → state + decaying source-tagged `weather:<area_pk>` exposure modifiers), `apply_weather_exposure`/`clear_region_weather`, `select_weather_emit(area, *, season=None, phase=None)` (season/phase-gated, weighted), `current_conditions(room) -> ConditionsSummary` (IC time + phase + season + weather + emit)
-- **Live loop + surface:** `world.weather.tasks.roll_and_echo_weather` cron (registered in `game_clock` at 2h real ≈ 6 IC h — rerolls each climate region + echoes one emit to online occupants as a `NarrativeCategory.WEATHER` message); telnet `time`/`weather` command (`commands/weather.py` `CmdTime`, with `weather squelch`/`unsquelch`); `GET /api/weather/conditions/?room_id=` (`WeatherViewSet` → `Conditions` schema) + the React `WeatherWidget` (`frontend/src/weather/`) in the `GameTopBar`
-- **Squelch:** `narrative.UserCategoryMute` (account, category) + `narrative.services.set_category_mute`/`is_category_muted` — suppresses a category's live push (e.g. WEATHER) while keeping it readable; gated in `send_narrative_message`
-- **Comfort integration:** climate folds into `world.locations.services.felt_exposure` before the 0-floor (a cooling fixture fights a desert's heat); weather writes the same cascade modifiers; `effective_value` stays climate-free
-- **Constants:** `MONTH_TEMPERATURE_SHIFT` (12-value seasonal curve), `WEATHER_FADE_DAYS`, `WEATHER_SOURCE_PREFIX` — PLACEHOLDER magnitudes
-- **Integrates with:** locations (exposure axes + comfort cascade), areas (`Area.climate`, `RegionWeatherState.area`), game_clock (IC season/phase/month), codex (lore), battles (read-only `get_effective_weather(area)` via `Battle.region` to seed ambient weather; `Battle.weather_override`/`BattlePlace.weather_override` are battle-owned casts, not writes into `world.weather`, #1715 — see the "Battles" section)
-- **Feast days:** `special_weather_for_today()` — on an `ic_month`/`ic_day` match the tick forces the feast's special `WeatherType` (Eclipse / Moon Madness) world-wide, overriding the climate-gated roll (the GM-lever automation)
-- **Not yet wired:** re-seed-as-upsert for edited emits (loaddata duplicates keyless emit rows). Madness *mechanical* effects on characters are out of scope (Tehom)
-- **Source:** `src/world/weather/` — see `world/weather/CLAUDE.md`
+- Main entry points: `roll_and_echo_weather`, `roll_region_weather`, `current_conditions`,
+  `get_effective_climate`, `get_effective_weather`.
+- See [weather.md](weather.md).
+
 ### Societies
 Social structures, organizations, reputation, and legend tracking.
 
@@ -1088,6 +677,7 @@ A character's likes and struggles, written by the player, the rule for who can s
 - **Integrates with:** secrets (a rumor is a Secret; gossip finds a level 1 rumor), goals (the shared visibility base), character sheets (the payload), character creation (draft and finalize), actions
 - **Source:** `src/world/quirks/`, `src/world/secrets/entry_visibility.py`
 - **Details:** [quirks.md](quirks.md)
+
 ### Journals
 What a character writes, who may read it, and what happens to it after death. Code in
 `src/world/journals/`. See [journals.md](journals.md).
@@ -1723,6 +1313,7 @@ Character identity, appearance, demographics, and guise system.
   the thread list to one character), currency (the purse on Estate)
 - **Source:** `src/world/character_sheets/`
 - **Details:** [character_sheets.md](character_sheets.md)
+
 ### Character Creation
 Multi-stage character creation flow with draft system. The rows finalize writes are public
 services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mode; magic's are
@@ -1896,6 +1487,7 @@ services on a live sheet (`sheet_writers.py`, #4221), shared with staff edit mod
   [distinctions.md](distinctions.md)'s "CG Integration".
 - **Source:** `src/world/character_creation/`
 - **Details:** [character_creation.md](character_creation.md)
+
 ### Market (#2066, standing gating #2995)
 Market squares, player stalls and crafter shops. Code in `src/world/items/market/`.
 See [market.md](market.md).
@@ -2933,367 +2525,23 @@ invitation/guest-list primitive (see the #2989 spec's Decision 4).
   `src/world/npc_services/expulsion_services.py`
 
 ### Missions & Living Grid
-Branching narrative quest chains — a character receives a mission with broad objectives,
-makes decisions at branching points gated by skills/traits/predicates, and the consequences
-reshape the world around them. No engine arbitration: the player picks, pick+check routes;
-state is node position + snapshots + already-applied consequences, never a scratch blob.
+Branching quest chains, and the node graph that also serves as a story beat's body: the player
+picks, a pick or a check routes, and the consequences change the world. Code in
+`src/world/missions/`.
 
-- **Mission themes (#5124):** `MissionTheme` (`name`, `description`, `player_text`, `display_order`;
-  natural key `name`) is what a mission or an option is about, attached through `themes` on
-  `MissionTemplate` and `MissionOption`. It is not a category (categories sort the board). A
-  `MISSION_THEME` kindling situation names a theme, and `resolve_option` calls
-  `award_kindled_deeds` after a CHECK or CONTEST roll (an auto-succeeding approach earns at the
-  lowest success tier, both inside one transaction with the routing). `BeatOption.feeds`
-  (`KindledFeed(resonance_name, strength_name, reason)`, no amounts) tells the owner which kindled
-  resonance an option would feed; telnet `mission beat` prints it. Admin: `MissionThemeAdmin`.
-  Details: [magic.md](magic.md) "Kindled resonances".
-- **Trials (#4501, spec #4343):** a trial is not a model; it is a `MissionTemplate` whose CHECK
-  option's routes carry consequences with `GRANT_CODEX` (`grants_known`), `TECHNIQUE_TRAINING` and
-  a cost effect. See Mechanics' "Added in #4501" and `docs/systems/checks.md`; the save rules are
-  `world/checks/trial_rules.py`. Missions charge no action points yet, so a trial has no AP cost.
-  **Authoring page (#4513):** `web/admin/trial_builder/` (`/admin/_trial_builder/<option>/`, superuser):
-  `state.py` reads an option's routes back per outcome tier, `proposal.py` builds unsaved
-  `Consequence`/`ConsequenceEffect` rows and asks slice 1's rules (no second copy), `live.py` is the
-  rail, `save.py` writes routes + consequences + effects in one transaction (credited to the
-  operator's contributor), `views.py` also serves the live check (`.../check/`, writes nothing),
-  `.../delete/` and an index. A consequence another row also uses is shown read-only. A
-  `MAGICAL_SCARS` effect no longer needs a condition template (the handler reads only severity).
-- **Mission Studio graph check (#4558):** `world/missions/services/graph_check.py` (`check_mission_graph`, kinds in `GraphProblemKind`: no entry, unreachable node, missing tiers, joint node problems, encounter without a risk level, empty random route; a joint check needs a route for every rolled tier like any node, since each participant rolls on its own) behind `GET /api/missions/templates/<id>/graph-check/`; `GET /api/missions/outcome-tiers/` (`OutcomeTierViewSet`, list only) lists the tiers a route can key on, with `rolled_by_checks` true for those a result chart names. Node and option DELETE answer 409 with a plain message when a mission run recorded them; node `copy/` and `copy-subtree/` answer 400 with one when a key is taken. Problems warn, never block a save.
-- **Models:** `MissionTemplate` (authored graph: entry node + availability metadata — level
-  band, risk tier, draw weight, visibility) → `MissionNode` (`track_successes`/
-  `track_failures`/`track_success_target`/`track_failure_target`/`track_success_beat_outcome`/
-  `track_failure_beat_outcome`, #3568 - a progress-track node: 0/0 = not a track, both
-  thresholds travel together; `is_track` property reads `track_successes > 0`) →
-  `MissionOption` (`OptionKind`: `BRANCH` / `CHECK` / `EXTERNAL_ACT` / `ENCOUNTER` (#3565) /
-  `CONTEST` (#3568 - a CHECK whose difficulty adds `level_opposition` for the option's
-  `opposition_sheet` at `effective_combat_level`, checked with `opposition_check_type`; the
-  NPC never rolls, tiers and routes are a CHECK's)) → `MissionOptionRoute`
-  (outcome-tier-keyed, optionally weighted `Candidate`s; `beat_outcome` (SUCCESS/FAILURE,
-  blank), meaningful only on a terminal route, #3565 - a terminal route can declare the
-  linked story beat FAILURE even when the party reached an ending, so walking away isn't
-  silently a win) → `MissionOptionRouteReward` (`DeedRewardSink`: MONEY / LEGEND_POINTS /
-  RESONANCE / RUMOR / CRIME_WATCH / BEAT / ITEM / FOLLOW_ON_SUMMONS / PROJECT).
-  `MissionInstance` (the live run — `current_node`, participant set, status),
-  `MissionParticipant`, `MissionDeedRecord` (+ child `MissionDeedRewardLine` rows, no dict
-  payloads), `MissionTrackProgress` (#3568 - per-run `successes`/`failures` counter for a
-  track node, one row per (instance, node); `move_to_node` resets it to 0/0 on every entry,
-  matching `MissionNodeSnapshot`'s per-visit semantics; play state, resettable),
-  `MissionRiskAcknowledgement`, `MissionRunTale` (#2047 player-authored epilogue),
-  `MissionGiver` (`GiverKind`: `ROOM_TRIGGER` / `ENVIRONMENTAL_DETAIL` / `BOARD` — a Notice
-  Board; a room or detail giver gives nothing to a character who already holds the contract on
-  an active mission that such a giver can give), `MissionAssistPattern` (support-move density catalog; retired with `is_active`,
-  and `MissionSupportDeclaration.pattern` / `.support_option` are `PROTECT` since #4464, so a
-  used pattern or support gem is never deleted), `MissionInvite` (one per face; the participant
-  who accepts keeps that face in `MissionParticipant.persona`/`face_name` and `run_face` names
-  them by it, #5403)/
-  `MissionGroupBallot` (co-op), `MissionOption.encounter_risk_level` (`RiskLevel`, ENCOUNTER
-  options only, #3565), `MissionOptionOpponentLine` (the `BeatOpponentLine` shape keyed on
-  an ENCOUNTER option instead of a beat, #3565).
-- **External-Act Beat (#1035, ADR-0112):** `OptionKind.EXTERNAL_ACT` +
-  `MissionOption.required_act` (`ExternalAct`: `TECHNIQUE_CAST` / `THREAD_WOVEN` /
-  `COVENANT_SWORN` / `ANIMA_RITUAL_LEARNED` (#5603)) — an option presented like any other but never pickable; it resolves when
-  `satisfy_external_act(character_sheet, act)` (`world.missions.services.external_acts`) is
-  called directly (log-and-continue) from `weave_thread`, `create_covenant`/
-  `induct_member_via_session`, `use_technique` and `define_anima_ritual` after each succeeds. Durable acts
-  (`THREAD_WOVEN`/`COVENANT_SWORN`/`ANIMA_RITUAL_LEARNED`) also fast-forward at `enter_node`; `TECHNIQUE_CAST` never
-  does. The `THREAD_WOVEN` check at `enter_node` (`has_woven_a_thread`, `world.magic.services.threads`) does not count the threads that character
-  creation makes: the one to a Gift, and one for each perk picked there. A beat's payload says `waits_for_act` when the step has such an
-  option where the reader stands (`services/play.py`); the web beat cards and
-  `mission beat` read it when there is nothing to pick. Powers the seeded Tutorial Chain (`world.seeds.game_content.tutorial`, `"tutorial"`
-  seed cluster) — seven templates walking a new character through the level-1 loops.
-- **Story beats run on the scenario graph, GM-owned scenarios (#3565):** `StoryScenario`
-  (`world.stories`) links a `MissionTemplate` to a story with no reverse FK from missions
-  (ADR-0010) - ownership reads through `template.story_scenario.story`. A story-owned
-  template is created RESTRICTED with an empty `availability_rule` and `base_weight=0`, and
-  is excluded from `services/boards.py`/`services/opportunities.py`'s querysets by
-  `story_scenario__isnull=True`, so a GM's scenario never becomes a public quest offer.
-  `IsStaffOrScenarioOwner` (`world.missions.permissions`) opens `MissionTemplateViewSet` /
-  `MissionNodeViewSet` / `MissionOptionViewSet` / `MissionOptionRouteViewSet` /
-  `MissionOptionRouteCandidateViewSet` / `MissionOptionRouteRewardViewSet` /
-  `MissionCategoryViewSet` (read) / `PredicateLeafCatalogViewSet` (read) to a Lead GM over
-  their own story's scenarios, staff unrestricted; `MissionGiverViewSet` and
-  `MissionInstanceViewSet` stay `IsAdminUser`. Read scope: `scenario_scope_q` (OPEN templates
-  within the caller's risk cap, OR a `StoryScenario` their table leads); write scope:
-  `user_leads_template`. `max_risk_tier_for` caps a non-staff author's writes at the
-  `RiskLevel`↔`RenownRisk` mapping of their `GMLevelCap.max_beat_risk`
-  (`world.gm.services.gm_max_risk`, moved off `world.stories.serializers._gm_max_risk` so
-  neither app imports the other for it). Template creation is staff-only except through
-  `POST /api/beats/{id}/scenario/` (`world.stories.services.scenarios.create_scenario_for_beat`)
-  - a GM cannot create a bare `MissionTemplate` and cannot take ownership of a catalog one.
-  Frontend: `MissionCanvasPage`/`NodePage`/`OptionPage` (unchanged components) mount a second
-  time under `/stories/scenarios/:id/canvas|nodes/:nodeId|nodes/:nodeId/options/:optionId`
-  behind `GMRoute` (`account.is_gm || account.is_staff`), alongside the staff-only
-  `/staff/missions/...` mount; `studioPaths` (`frontend/src/missions/studioPaths.ts`) is the
-  shared link builder both mounts' pages use so the components stay identical between them.
-  `scenario_scope_q`'s OPEN branch also requires `risk_tier__gte=1` (#3562) - `risk_tier=0` is
-  an unset sentinel, never a living tier, and without the floor it slipped into scope under any
-  positive ceiling (`0 <= max_risk_tier_for(user)` for any GM with a profile).
-  `BeatSerializer.validate` (`world.stories.serializers`) reuses `scenario_scope_q` too: a
-  non-staff GM's `required_mission` write is rejected (`{"required_mission": "..."}`, 400)
-  unless the template is in that same scope - see `docs/systems/stakes.md`'s API table for the
-  sibling GM readiness endpoint this task also added.
-- **What a resolution tells the player (#5746):** the STORY line is the fired candidate's
-  `outcome_text`, else the taken route's (with no roll, the option's null-tier route), else a
-  generated placeholder. A resolution the player's tab did not ask for (external act, fight,
-  group decision) tags that frame `missions_changed`, and the web client re-reads journal,
-  beats and opportunities (`refreshMissionRuns`, `frontend/src/missions/queries.ts`); the
-  journal query also re-reads each time it mounts.
-  A terminal result is kept client-side (`useEndedMissions`) so the Stories tray still shows it
-  after the mission leaves the active list, until the player presses Continue. The scene
-  page's `ScenarioCard` keeps it the same way.
-- **How an ending is read (#5686):** `MissionInstance.closing_text` says whether a run has a
-  closing text to show: the template's epilogue while the run is RESOLVED or COMPLETE, else "".
-  The journal, the answer (`ResolvedBeat.epilogue`) and the message all read it.
-  `resolution.tell_party_the_ending(instance, reader=)` sends it once, after the last step's
-  text. Whoever starts what ends the run calls it: `resolve_group_node`, `satisfy_external_act`,
-  `_grade_pending_deed` (a fight) and `run.begin_run` (a run whose first steps were already
-  done). `reader` is the character whose own answer shows the text; they get no message. A
-  caller that does not show the result passes `group_beat(..., shows_ending=False)`, as the
-  scene's scenario read does. `fast_forward_external_acts` never sends it.
-- **A mission several players share (#5780):** `services/multiplayer.py` owns who has answered
-  a beat: `group_answers(instance, node)` returns a `GroupAnswers` (picked, voted, helped at
-  this visit; `phase`, `is_done`), and help stands for the helper's pick and vote. The web
-  payload's `members` (`GroupAnswer` each), `asks_reader` and `support_moves` come from it too
-  (`answer_of`, `asks`, `takes_help_from`, #5786). `SupportMoveSerializer` sends a rumored move
-  as its `rumor_text` alone; any other move carries its roll's card (`support.with_rolls`).
-  Help given while the group picks takes a pick back; a helper who is not asked is refused a pick and a
-  vote.
-  `_presented_pick` is the one reading of what a player picked, for the vote, the roll, its
-  line and the story. `resolution.lock_run` makes the second of two answers at the same moment
-  wait and then find the beat resolved, or the run paused by the fight that the first one
-  started. An act elsewhere (`satisfy_external_act`) takes the same lock. A choice that fails
-  leaves nothing in memory, and an ENCOUNTER option finds its scene before it opens a room.
-  `resolve_group_node(..., stories=, reader=)` tells every participant the text of what happened and
-  hands it to the caller. `is_group_beat` / `play.refuse_group_beat` refuse one player's choice
-  for the group. `resolution.move_to_node` is the one way a run reaches a node (snapshots for
-  everybody, track counter reset); `enter_node` adds the external-act fast-forward.
-  `resolution.finish_run` gives every part of an ending a choice reaches: the linked beat with
-  its stakes, reward lines, renown. `resolution._apply_route_consequence` applies a route's
-  consequence with or without dice. `report_mission` pays every deed of the run once, under a
-  row lock; a random turn that comes up again on a later visit is the same reward to whoever was
-  due it before, and a new one to a friend who joined since. A track that
-  ends the run gives no route's rewards.
-- **Presence pause (#1899, #5373):** `world.missions.services.play.settle_mission_pause(sheet,
-  leaving_session=)` is the one rule for a pause that follows who is present. A run is
-  `is_paused` while any participant is away and resumes once every participant is here. A
-  participant is here when the account that plays the character (`current_player_of`: the
-  borrower of a lent NPC, else the tenure holder) has a session other than the one just
-  unpuppeted, whichever of its characters that session is on; one account counts once, and a
-  character nobody plays is away. It settles every run any character that account plays is in.
-  It is called from `Character.at_post_unpuppet` (when the last session leaves) and from the
-  first-session entry step of `at_post_puppet`, so a reload does not leave a run paused. A run a scenario
-  fight holds paused (a pending ENCOUNTER deed) is skipped; the fight's end lifts that.
-  Fights and battles have a rule of their own (`players_away`, #5770): there the player has to be
-  on a character seated in that fight. See `docs/architecture/combat-resolution-loop.md`.
-- **ENCOUNTER option: objective-first (#3565, ADR-0258):** picking (or a group vote landing
-  on) an ENCOUNTER option creates a `CombatEncounter` in the scene via the same service
-  `RunBeatAction._run_encounter_beat` uses. An option with a room of its own
-  (`spawns_instance`) holds the fight there and brings the whole party in (#5780). It spawns the option's authored
-  `MissionOptionOpponentLine` roster (`world.combat.encounter_prep.spawn_opponent_lines`),
-  pauses the run (`MissionInstance.is_paused`), and stamps the pending
-  `MissionDeedRecord` on `CombatEncounter.scenario_deed` (SET_NULL) - never
-  `story_beat`. `start_encounter_for_option`/`complete_encounter_for_option`
-  (`world.missions.services.encounter_option`) mint the deed+fight and, on
-  `ENCOUNTER_COMPLETED`, classify the encounter's (outcome, risk_level) via
-  `classify_battle_outcome` + `EncounterOutcomeMapping` into a `CheckOutcome` tier and route
-  it through `resolution._route_graded_outcome` exactly like a rolled CHECK. FLED and
-  ABANDONED are tiers like any other here - the GM authors their routes, required content on
-  the admin sentinel (#3444) alongside #3559's rows. `world.combat.beat_wiring
-  .encounter_completed_beat_handler` branches on `encounter.scenario_deed_id` first: a
-  scenario ENCOUNTER never touches the linked story beat, only the graph's eventual terminal
-  does (a fight is incidental to the objective, never grades the beat by itself).
-- **CONTEST option and track nodes - multi-stage scenes on the scenario graph, not a second
-  engine (#3568, ADR-0265):** `OptionKind.CONTEST` resolves inside `resolve_option` exactly
-  like an AUTHORED CHECK, except the target difficulty is `_contest_opposition(option)`
-  alone (#5405): `compute_obstacle_rating(option.opposition_sheet.character,
-  option.opposition_check_type, level_override=effective_combat_level
-  (option.opposition_sheet))`. The opposition is an authored `CharacterSheet` (usually an
-  NPC's), never a second roller, and the mission's level and the option's word play no part. `MissionOption.clean()`'s `_contest_errors` requires AUTHORED source,
-  both check types, `opposition_sheet`, and forbids `branch_target` (a CONTEST is always a
-  dice resolution, like a CHECK). A **track node** is a `MissionNode` with both
-  `track_successes`/`track_failures` set (`is_track`): its CHECK/CONTEST options' routes may
-  not set `target_node`/`is_random_set` (`MissionOptionRoute.clean()`) - "the track decides."
-  `_route_graded_outcome` still applies the resolving route's per-tier consequence, then (when
-  `node.is_track` and the option is CHECK/CONTEST) hands the graded deed to `_advance_track`
-  instead of routing/terminating; `tier_is_success(outcome)` (`success_level >= 1`) decides
-  which counter on the per-run `MissionTrackProgress` row increments. Reaching
-  `track_successes` routes to `track_success_target` with `track_success_beat_outcome` (default
-  SUCCESS); reaching `track_failures` routes to `track_failure_target` with
-  `track_failure_beat_outcome` (default FAILURE); `_end_track` enters the target node when set,
-  else calls `_finish_terminal(instance, beat_outcome=...)` for a null target. `move_to_node`
-  resets a re-entered track's counter to 0/0. `MissionNode.clean()`'s `_validate_track` forbids
-  a track node on `ConflictMode.JOINT` (each attempt would count once per participant, not
-  once for the node) and forbids ENCOUNTER/EXTERNAL_ACT options on a track
-  (`_track_node_kind_errors`) - a track's tier comes only from a CHECK or CONTEST deed.
-  Presentation: `TrackView` (`successes`/`needed`/`failures`/`allowed`, counts only - no
-  opposition sheet, no check type, no difficulty number) on `BeatView.track`/
-  `GroupBeatView.track`, built by `services/play.py`'s `_track_view`; the web `BeatCard`/
-  `GroupBeatCard` render it via the generic `frontend/src/components/ui/pips.tsx` `Pips`
-  component (two rows: successes toward the threshold, failures toward theirs) rather than a
-  bespoke scene-clock widget. `MissionNodeSerializer`/`MissionOptionSerializer`/
-  `MissionOptionRouteSerializer` (`world.missions.serializers`) each gained a `validate()` that
-  builds a probe model instance and calls its `clean()` - DRF's `ModelSerializer` skips
-  `clean()` on `save()`, so without this a bad CONTEST/track row 500'd instead of 400'ing (the
-  fix also closed two pre-existing gaps: `MissionOptionRoute.save()` never called `clean()` at
-  all, and the node/option serializers hadn't mirrored their models' pre-#3568 kind-pairing
-  invariants either).
-- **Key services:** `services/resolution.py` (`resolve_option`, `enter_node`, `move_to_node` (resets
-  `MissionTrackProgress` on track re-entry, #3568), `tier_is_success` (#3568 - whether a graded
-  `CheckOutcome.success_level >= 1`), `_route_graded_outcome` - shared tier-routing tail for a
-  rolled CHECK, a completed ENCOUNTER (#3565), and a track-node CHECK/CONTEST hand-off to
-  `_advance_track` (#3568), `_advance_track`/`_end_track` (#3568 - count a track deed and route
-  a threshold hit)), `services/run.py` (`start_scenario_for_scene(beat, scene)` - starts or
-  rejoins the beat's scenario for the scene's whole party, #3565), `services/beat.py`
-  (`beat_outcome_for_route`, `on_mission_complete_for_beat(instance, *, route=, option=,
-  beat_outcome=)` - the mission→beat report-back seam, reads the resolving option's key and
-  applies the `beat_outcome` rule before calling `stories.services.beats
-  .record_scenario_outcome`, #3565; the `beat_outcome` keyword (#3568) overrides the derived
-  outcome with a track node's authored terminal outcome - the route's graded tier, when any,
-  still records as `outcome_tier`),
-  `services/encounter_option.py` (`start_encounter_for_option`, `complete_encounter_for_option`,
-  #3565), `services/play.py` (journal/beat presentation + `abandon_mission`), `services/report.py`
-  (after-action payout + `ReportStyle`), `services/boards.py` (Notice Board preview-then-take; a take needs
-  the board in the character's room and no running `MissionGiverCooldown`, #5034, and holds the
-  giver's row, so two takes at once of a posting with a wait give one mission; a posting with no
-  wait can be taken again, at once too),
-  `services/opportunities.py` (here/nearby/your-orgs discovery; an organization's mission is
-  listed only while `npc_would_offer` says its NPC would offer it), `services/multiplayer.py`
-  (GROUP_VOTE/JOINT group beats), `services/rewards.py` (deed reward routing).
-- **What two requests at once, or a fight, may do to a run:** abandoning, helping and answering
-  an invitation read the run under `lock_run`, as a choice does. A group's pick, vote and help
-  are written through `play._answering`, which holds that lock, refuses a run that has left the
-  beat or that a fight holds, and has the phase of the vote read inside it. `move_to_node` drops
-  the picks and votes of the node it leaves. While a fight holds the run, picks, votes and help are refused
-  (help that was already on its way too) and
-  an act outside the mission does not move it. A group's fight that cannot begin (no scene) when
-  the window runs out leaves the beat open: a read says nothing, and a pick, vote or help saved
-  after that is answered with the reason. The party is told a roll and a call on favor under
-  the name on the group's card (`play._party_name`).
-- **Court situational-perk scoping (#2536 slice 3, ADR-0153):** all six mission `perform_check`
-  call sites — `resolution.py`'s `_resolve_challenge_check` + `resolve_option`'s AUTHORED CHECK
-  branch, `support.py`'s `_roll_and_bank`, `report.py`'s `_run_embellish_check` /
-  `_run_consequence_dodge_check` / `_apply_masked_deed_association` — thread a
-  `SituationContext(mission=instance, ...)` via the shared `services/_situation.py
-  .mission_situation_ctx(character, instance)` helper (hoisted out of the three call-site files
-  where it was originally byte-for-byte duplicated), so a Court-scoped `VowSituationalPerk`
-  (`mission_category`/`mission_template` scope columns) can fire on a mission check.
-  `mission_situation_ctx` returns `None` when the character has no `CharacterSheet` — mirrors
-  `checks.services._situational_perk_check_bonus`'s own sheet guard, so a checker without a
-  sheet stays byte-identical to the pre-#2536 default.
-- **Legend-Risk Floor (ADR-0107):** any `LEGEND_POINTS`-sink reward or legend-paying renown
-  award requires the parent template's `risk_tier ≥ LEGEND_RISK_FLOOR_TIER` (4); enforced at
-  `clean()`. See also the Co-Presence (Solo-Darkness) Guard entry in the missions
-  `AGENT_GLOSSARY.md` for the broader solo-legend stance.
-- **Report target required to pay out (#1753, #3040):** `report_to_role_for(instance)` —
-  `MissionTemplate.report_to_role`, else the accepting `NPCServiceOffer.role` — decides
-  whether a terminal run pauses at RESOLVED (awaiting a report) or jumps straight to COMPLETE
-  with no payout (`_finish_terminal`, `services/resolution.py`). A trigger/environmental/board
-  grant carries no `source_offer`, so its template must set `report_to_role` explicitly or its
-  authored MONEY/RESONANCE/etc. lines are silently orphaned — the starter board's 3
-  `MissionTemplate` rows (`world.seeds.game_content.missions`) and the Tutorial Chain's T1/T2
-  (`world.seeds.game_content.tutorial`) all set it to the "Threshold Warden" `NPCRole`
-  (co-located with both the board and the tutor Functionary in the canonical starting room);
-  T4-T7 set it too for robustness against a non-offer grant (e.g. `staff_assign_mission`).
-- **API:** `/api/missions/journal/` (+ `.../opportunities/`, `.../{id}/report/`,
-  `.../{id}/tale/`, `.../{id}/invite/`, group-pick/vote/beat), `/api/missions/boards/<pk>/take/`.
-  Authoring viewsets (`/api/missions/templates/`, `/api/missions/nodes/`,
-  `/api/missions/options/`, `/api/missions/routes/`, ... - `world.missions.urls`) are
-  `IsStaffOrScenarioOwner`-gated (#3565, see above), not `IsAdminUser` any more;
-  `POST /api/beats/{id}/scenario/` (stories app) and `GET /api/scenes/{id}/scenario/`
-  (scenes app) are the story-side authoring and play seams - see stories.md.
-  `.../{id}/report/` request/response are typed (`MissionReportRequestSerializer`/
-  `MissionReportResultSerializer`, #3040 — was raw dict access). The web Journal
-  (`frontend/src/missions/pages/JournalPage.tsx`) surfaces a RESOLVED entry under its own
-  "Awaiting report" section with a `ReportMissionDialog` offering all four `ReportStyle`
-  choices; a co-location 400 renders inline verbatim rather than being pre-computed client-side.
-- **Web front doors (#3044):** the three authored discovery surfaces are mouse-reachable in
-  the room view, not just typed telnet commands. **Board:** `ObjectsList`
-  (`frontend/src/game/components/room-panel/ObjectsList.tsx`) flags a row `is_mission_board`
-  (a batched `MissionGiver.objects.filter(giver_kind=BOARD, is_active=True, target_id__in=...)`
-  lookup added to `ObjectStateSerializer`/`RoomStatePayloadSerializer`,
-  `flows/service_functions/serializers/room_state.py` — a board has no dedicated typeclass, so
-  this can't be derived from the payload's existing fields) and offers "View Board", opening
-  `MissionBoardDialog` (`frontend/src/missions/components/MissionBoardDialog.tsx`) over the
-  pre-existing `GET .../boards/<pk>/postings/` + `POST .../take/` client (`getBoardPostings`/
-  `takeBoardPosting`, previously dead code with zero consumers). **Examine:** `ObjectsList` rows
-  expand on click and dispatch the `look` REGISTRY action (`{ref: {backend: 'registry',
-  registry_key: 'look'}, kwargs: {target: <objectdb pk>}}`) through the same
-  `dispatch_player_action` seam telnet's `CmdLook` uses, rendering the returned description
-  inline. This closes a real gap found while wiring it: `LookAction.execute()`
-  (`actions/definitions/perception.py`) renders through the flows-layer
-  `BaseState.return_appearance`, which never touched the mission
-  ENVIRONMENTAL_DETAIL/BOARD-rendering hook on `ObjectParent.at_examined`
-  (`typeclasses/mixins.py`) — that hook only fires from the typeclass's OWN
-  `return_appearance`, which nothing in the live look pipeline (telnet included) actually
-  called. `LookAction.execute()` called `maybe_dispatch_on_examine` explicitly (`run_safely`,
-  matching the mixin's own pattern) so examine-triggered mission dispatch worked from real play on
-  BOTH surfaces for the first time, not just from tests that called the service directly — #3084
-  later generalized this into `actions.definitions.examine_extras.gather_examine_extras`, the one
-  aggregation seam for every examine-time display extra (see ADR-0213), and deleted the dead
-  typeclass path entirely. Also
-  added the precedented `_resolve_look_target` int-pk fallback (mirroring `_resolve_room`/
-  `_resolve_identify_target`) since REST dispatch sends a raw int, never a pre-resolved
-  `ObjectDB`. **NPC talk:** `Functionary` placements (class-1+ NPC givers — carry no `ObjectDB`
-  of their own, so they can never appear in the room's `characters`/`objects` lists) surface as a
-  new `npc_givers` room-state field (`role_id` + display name, room-scoped via
-  `RoomProfile`/`get_room_profile`); `NpcGiversBlock`
-  (`frontend/src/game/components/room-panel/NpcGiversBlock.tsx`) renders a "Talk" button per
-  giver that mounts the pre-existing `NPCInteractionDialog` (previously only reachable from
-  `OrgBooksPage`) — same dialog, no fork. The Opportunities tab is deliberately untouched
-  (ADR-0094: it stays the map, never a door).
-- **Telnet:** `CmdMission` (`commands/missions.py`) — forms over the sub-verb actions in
-  `actions/definitions/mission_commands.py`, which call `services.play`; `mission`/`mission beat`/`mission resolve`/`mission report`/`mission take`/
-  `mission invite`/`mission pick`/`mission vote`.
-- **Integrates with:** `npc_services` (`NPCServiceOffer(kind=MISSION)`, Notice Board givers,
-  Directed Summons via `OfferSummons`), `magic` (thread weaves, technique casts),
-  `covenants` (covenant founding/induction; Layer 4 Court situational-perk scoping via
-  `mission_situation_ctx`, #2536 slice 3), `predicates` (`availability_rule`/`rule_json`
-  gating, `has_completed_mission` chain leaf), `mechanics` (Challenge-sourced options),
-  `stakes contract engine` (`activate_stakes_for_instance`), `justice` (CRIME_WATCH sink).
-- **Content pipeline (#2470):** `MissionTemplate`/`MissionNode`/`MissionOption` (+ authored `key`
-  slug)/`MissionOptionRoute`/`MissionOptionRouteCandidate`/`MissionOptionRouteReward` (+ NK-only
-  `sequence`, auto-assigned in `save()`)/`MissionRenownAward` (+ `sequence`) all carry
-  `NaturalKeyMixin` and are in `core_management.content_export.CONTENT_MODELS` — the lore repo can
-  author a mission graph as a fixture and install it via the ordinary export/import pipeline, same
-  as any other content model. `checks.CheckType`/`checks.CheckCategory` joined the allowlist in the
-  same change (needed for `MissionOption.authored_check_type` to round-trip). `checks.Consequence`
-  remains un-keyed (documented gap). `npc_services.NPCServiceOffer` gained a `(role, label)` natural
-  key in #3056: MISSION-kind offers (+ `MissionOfferDetails`, keyed on its O2O `offer`) are exported
-  content, filtered to `kind="mission"` via `EXPORT_FILTERS`, with `source_beat`/`target_project`
-  stripped via `EXPORT_FIELD_EXCLUSIONS`, so `MissionOptionRouteReward.followon_offer` round-trips
-  by natural key; other offer kinds stay seeder-owned. The seeded Tutorial Chain is unaffected -
-  it predates this pipeline and stays imperatively seeded.
-- **Source:** `src/world/missions/`. Roadmap: `docs/roadmap/missions.md`.
+- Main entry points: `resolve_option` and `resolve_group_node` (resolution), `start_scenario_for_scene` (story beats), `report_mission` (payout) and `CmdMission` (telnet).
+- See [missions.md](missions.md), and the [roadmap](../roadmap/missions.md).
 
 ### Currency & Org Economy (#923–#932, #930 active collection)
 Purses, treasuries, organization income, debts, physical coin, favor tokens and the org vault.
 Money moves through `transfer` in `src/world/currency/`. See [currency.md](currency.md).
 
 ### Predicates (shared rule engine)
-Structural rule-tree evaluator + leaf-resolver registry. Consumers: missions
-(`MissionTemplate.availability_rule`, `MissionOption.rule_json`), npc_services
-(`NPCServiceOffer.eligibility_rule`). (`distinctions.DistinctionPrerequisite`, an
-earlier consumer, was retired #3675 -- distinctions are offered by CG chapter now,
-never gated by a prerequisite rule tree.)
+AND/OR/NOT rule trees over the acting character's own state, used by missions, NPC offers,
+clues and standoffs to gate what a character qualifies for. Code in `src/world/predicates/`.
 
-- **Module:** `src/world/predicates/predicates.py` (no models — pure Python)
-- **Key entry points:** `evaluate(rule: dict, ctx: PredicateContext) -> bool`,
-  `CharacterPredicateContext(character, presented_persona=None)` (concrete context),
-  `LEAF_RESOLVERS: dict[str, Callable]` (registered leaf names)
-- **Leaves shipped:** `has_distinction`, `has_achievement`, `has_condition`, `has_capability`,
-  `has_thread`, `min_thread_level`, `min_trait`, `has_skill`, `min_character_level`,
-  `has_completed_mission`, `has_codex_entry`, `has_resonance`, `min_npc_standing`,
-  `has_item`, `is_member_of_org`, `is_member_of_society`, `min_org_rank`,
-  `min_org_reputation`, `min_resonance_level`, `min_society_standing`, `has_species`,
-  `has_upbringing`, and (#4361) `max_org_reputation`, `max_society_standing`,
-  `associated_with_org`, `associated_with_society` (association lives in
-  `world/societies/association.py`). `catalog.leaf_catalog()` is the one palette the
-  mission studio endpoint and the admin predicate widget serve; tier params carry `choices`.
-  `describe.explain_leaf_for_staff` gives staff the hidden tier or tie behind a match.
-- **Extension:** add a leaf by writing `_resolve_*(ctx, **params) -> bool` and registering
-  it in `LEAF_RESOLVERS`. Persona-aware resolvers read `ctx.presented_persona`; sheet-keyed
-  resolvers walk `ctx.sheet`; legacy ObjectDB-keyed resolvers walk `ctx.character`.
-- **Source:** `src/world/predicates/`
+- Main entry points: `evaluate`, `CharacterPredicateContext` and `LEAF_RESOLVERS`.
+- See [predicates.md](predicates.md).
 
 ### Projects (delayed multi-tick endeavors)
 Project framework: kind-discriminated long-running endeavors with contributions and
@@ -3855,6 +3103,7 @@ optional coin and items held until the recipient accepts or refuses them. Not `P
 - **Web:** `frontend/src/missives/` (`MissivesSheet`, `MissiveList`, `MissiveComposeDialog`),
   opened from the top bar.
 - **Source:** `src/world/messengers/` (see the app's `AGENT_GLOSSARY.md`).
+
 ### Channels (player OOC channels - #3299)
 Persistent named out-of-character chat: one PUBLIC channel, one ORG channel per
 non-covert, non-covenant organization, optional STAFF channels. Our own models;
@@ -4085,437 +3334,33 @@ Court of a master and servants. Code in `src/world/covenants/`.
 - See [covenants.md](covenants.md).
 
 ### Standoffs (#4145, #4354, #4361, #4373, #4415, #4441, #4323)
-The moment before a fight: round zero of a `CombatEncounter`, where a party reads groups of
-creatures, presses them with social approaches and names terms that settle them. Derived
-from live (OPEN or PROPOSED) `StandoffGroup` rows, never a stored flag (ADR-4145-A). In a
-scene a GM is running, a firing cause becomes a GM proposal (ADR-4354-A). A placement's
-edits over its template are stamped on each opponent at spawn (ADR-4361-A). A named NPC is
-its own group, read live from its persona (ADR-4373-A), and verbal approaches and terms pass a
-language gate. Hunger, Hatred and Territory run on each group's clock and on faction rules that
-provoke; a Calm or Charmed hold that ends asks the NPC's cause again (ADR-4415-A). A player
-character who opts in, with drives and a cause of their own, can be read and pressed by other
-player characters as a persona group (ADR-4441-A). The terms that settle the last group are the
-only act that pays: the character's own resonance, renown and, when another player's character
-witnessed it, a legend deed, graded by the roll's result tier (ADR-4323).
+The moment before a fight (round zero of a `CombatEncounter`): a party reads groups of
+creatures, presses them with social approaches and names terms that settle them without
+combat. Code in `src/world/standoffs/`.
 
-- **Models:** `CreatureDrive`, `FactionRule` (was `RegardRule`), `StandoffApproach`,
-  `StandoffTerms`, `StandoffConfig` (singleton), `StandoffCauseGloss`, `StandoffGroup`,
-  `StandoffReveal`, `StandoffAngleShare` (was `StandoffSparkShare`), `StandoffMoraleRuling`,
-  `StandoffEndingAward` (#4323: result tier to a `DramaticMomentType` and a deed worth),
-  `OpponentLineDrive`, `OpponentLineFactionRuleSuppression`; `FactionRule.organization` /
-  `society` (one owner); `FactionRule.cause_effect` (`CauseEffect`: NONE, SUPPRESS, PROVOKE);
-  `CreatureTemplate.cause` (NONE, PREDATION, ORDERS, HUNGER, HATRED, TERRITORY) /
-  `cause_margin_percent` / `organization` (affiliation); placement fields
-  `cause_override` / `cause_margin_override` / `organization` on both opponent lines
-  (`PlacementEdits`); snapshot `CombatOpponent.cause` / `cause_margin_percent` /
-  `organization` / `suppressed_faction_rules`; `societies.AssociationConfig`;
-  `OpponentTierTemplate.force_weight_percent`; `MissionOption.opens_as_standoff`;
-  `BeatOpponentLine.opens_as_standoff` / `persona`; `GMPrompt.standoff_group` /
-  `resolution_note` (`GMPromptKind.STANDOFF_CAUSE`, a decision kind); `StandoffGroup.persona`;
-  `StandoffApproach.is_verbal`; `CreatureTemplate.language`;
-  `StandoffConfig.regard_per_band` / `regard_max_bands` / `hunger_margin_step` /
-  `territory_patience`; `StandoffGroup.actions_elapsed`; `CharacterStandoffProfile` /
-  `CharacterDrive` (a player character's opt-in, cause and drives).
-- **Key functions:** `open_standoff`, `end_standoff_into_fight`,
-  `begin_round_or_break_standoff` (`services/state.py`); `evaluate_causes`,
-  `cause_fire_reason`, `cause_fires`, `cause_clock`, `hunger_margin`, `patience_line`,
-  `group_is_broken` (`services/force.py`); `cause_effects`, `cause_effect_from`
-  (`services/faction_rules.py`); `retest_cause_on_release`, `release_reason`, `group_of`
-  (`services/release.py`); `config_preview` (`services/describe.py`); `standoff_is_gm_run`, `propose`,
-  `resolve_proposal` (`services/proposals.py`); `shift_group_morale`
-  (`services/gm_morale.py`); `build_gm_standoff_view`, `build_standoff_summary`
-  (`services/gm_view.py`); `settled_tier` (`services/routing.py`); `faction_rule_matches`,
-  `shifting_rule_ids`, `run_rules_against` (`services/faction_rules.py`);
-  `placement_profile`, `draft_from_line`, `stamp_opponent`, `save_placement`,
-  `placement_errors`, `template_context` (`services/placement.py`); `group_cause`,
-  `group_drives`, `group_rules`, `inherited_rules`, `affiliation_rules`, `persona_drives`
-  (`services/profile.py`); `member_filter`, `attack_line` (`services/state.py`);
-  `group_languages`, `persona_languages`, `language_refusal` (`services/language.py`);
-  `regard_for` (`services/verbs.py`); `pay_standoff_ending`, `ending_award`
-  (`services/ending.py`); `apply_profile_change`, `build_profile_view`,
-  `is_standoff_player_character`, `target_refusal`, `is_in_live_standoff`, `drive_catalog`
-  (`services/character_profile.py`); `story_npc_personas`, `may_stand_persona`
-  (`world/stories/services/cast.py`);
-  predicate leaves `max_org_reputation`, `max_society_standing`, `associated_with_org`,
-  `associated_with_society`; `association_with_org` / `association_with_society`
-  (`world/societies/association.py`); `standoff_read`, `standoff_press`, `standoff_terms`,
-  `standoff_fight`, `standoff_share_angle` (`services/verbs.py`); `build_standoff_view`
-  (`services/view.py`); `social_target_difficulty` (`world/checks/social_target.py`, one
-  grade for every social check on a character, ADR-4145-B).
-- **Surfaces:** actions `standoff_*` (incl. `standoff_profile`) and `gm_standoff_*` /
-  `gm_open_standoff`, `/api/character-sheets/<id>/standoff-profile/` and the sheet's
-  `StandoffProfilePanel`, telnet
-  `standoff` (incl. `standoff profile`), `gm prompt confirm|hold|override`, `gm standoff shake|steady`; `StandoffCard`,
-  `GMStandoffPanel` and `StandoffSummaryCard` from the encounter detail's `standoff`,
-  `gm_standoff` and `standoff_summary` blocks; `PlacementPanel` in the beat dialog and the
-  mission studio's option page; `/api/combat/creature-templates/<id>/placement-context/`,
-  `/api/combat/placement-organizations/`, `/api/combat/placement-properties/`,
-  `/api/combat/placement-personas/`; telnet `encounter addnamed`; admin pages:
-  the Standoff Profile Builder (`web/admin/standoff_profile/`), Placement
-  (`web/admin/standoff_placement/`), Faction Rules (`web/admin/faction_rules/`) and the
-  predicate rule widget (`web/admin/predicate_widget.py`).
-- **Details:** [standoffs.md](standoffs.md)
+- Main entry points: `open_standoff`, `standoff_read`, `standoff_press`, `standoff_terms`,
+  `standoff_fight`, the `standoff_*` and `gm_standoff_*` actions and telnet `standoff`.
+- See [standoffs.md](standoffs.md).
 
 ### Spectacle (#4147)
-An earned display of power shakes the enemies who witness it: their morale falls once per
-caster and move, and allied NPCs take heart. Ultimates never fail (ADR-4147).
+An earned display of power shakes the enemies who witness it and heartens allied NPCs.
+Code in `src/world/combat/spectacle.py`.
 
-- **Models (`world/combat/models.py`):** `SpectacleConfig` (singleton, `load()` creates it
-  with working defaults; hits per kind, level-gap scaling, thresholds, mindless and ally
-  shares), `SpectacleRecord` (one row per opponent, caster and move, which is the technique
-  when there is one, else the kind; play state), `SpectacleReactionLine` (authored flavour
-  by reaction, optional creature and kind). Choices in `combat/constants.py`:
-  `SpectacleKind` (audere_entry, ultimate, crossing, critical_technique,
-  devastating_action), `SpectacleReaction` (shaken, faltering, broken, heartened). Also
-  `AudereThreshold.check_level_bonus`, `AudereMajoraThreshold.check_level_bonus`,
-  `StandoffApproach.casts_technique`, `StandoffConfig.terms_ease_faltering` / `terms_ease_broken`.
-  #4759: `StandoffApproach.target_condition` / `ally_condition` (nullable `ConditionTemplate`,
-  laid on a successful press by #4759 slice 4, not yet wired).
-- **Key functions:** `apply_spectacle`, `classify_cast`, `is_devastating`, `spectacle_hit`,
-  `encounter_for_character`, `deliver_spectacle` (`combat/spectacle.py`; its morale helpers
-  `tier_morale_map` and `mindless_share` moved to `combat/morale.py` in #4619);
-  `audere_check_level_bonus`, `shake_witnesses` (`magic/audere.py`); `floor_ultimate_check`
-  (`magic/services/ultimates.py`). The combat action rider is unguarded, but every spectacle
-  line posts after commit (`deliver_spectacle`, `robust=True`); Audere entry and a Crossing
-  also defer the morale write itself. When a concealed cast earned the display, its lines
-  name the caster, so they reach only those who saw the caster (#5618).
-- **Surfaces:** admin for the three models; Required content entry
-  `spectacle-reaction-lines`; the standoff display press and a public `morale_state` on each
-  opponent and standoff group.
-- **Lines:** the credit line has one sentence per resulting state, so no witness is
-  credited a state it did not reach: "The <groups> break before <persona>'s <display>. The
-  <groups> falter. The <groups> hold." (the first sentence present carries the credit; "hold"
-  names only groups still Steady, and a group already Faltering that stays so gets no clause;
-  with no state change at all, "The <groups> are shaken by <persona>'s <display>."), then
-  "The <allies> take heart." naming only allies whose morale rose. A verb is singular only
-  when the named group has one active member. With no GM running the scene, the most
-  specific authored line for the strongest enemy reaction (`<group>` = the groups that
-  showed it) and, when allies rose, a Heartened line (`<group>` = those allies) follow.
-- **Details:** [standoffs.md](standoffs.md), [magic.md](magic.md), ADR-4147.
+- Main entry points: `apply_spectacle`, `deliver_spectacle`, `shake_witnesses`.
+- See [combat.md](combat.md#displays-of-power),
+  [standoffs.md](standoffs.md#display-of-power-and-morale-4147) and ADR-4147.
 
 ### Combat
 The turn-based fight between player characters and opponents: rounds, strikes, techniques,
 guarding, boss fights and duels. Code in `src/world/combat/`. See [combat.md](combat.md).
 
 ### Battles (#1592)
-Large-scale battle scenes (war covenant engagements, sieges, pitched fields) resolved
-through abstract round-based VP mechanics. `Battle` is a 1:1 extension of `scenes.Scene`.
+Large-scale war scenes (sieges, pitched fields, ships and great mounts) resolved in abstract
+rounds for victory points; each `Battle` extends a `Scene`. Code in `src/world/battles/`.
 
-- **Models:** `Battle` (O2O Scene, `campaign_story` FK, `round_limit`, `outcome` / `concluded_at`;
-  `is_concluded` property; `current_round` property; `region` FK → `areas.Area`, nullable —
-  seeds ambient weather via `get_effective_weather(region)`; `weather_override` /
-  `weather_override_expires_round` — the battle-wide default set by a `BATTLE`-scoped
-  `SET_ENVIRONMENT` cast, #1715), `BattleSide` (`role` ATTACKER/DEFENDER,
-  `covenant` FK → `covenants.Covenant` (nullable, #1710) fielding this side, `posture`
-  (`BattlePosture`, #1711), `victory_points`, `victory_threshold`; unique `(battle, role)`),
-  `BattlePlace` (named front; `combat_encounter` FK bridge seam; `terrain_type`
-  (`TerrainType`, #1711); `movement_cost` (authored, no consuming action yet, #1711);
-  `controlled_by` FK → `BattleSide`, nullable, set by a successful HOLD declaration, #1712;
-  `weather_override` / `weather_override_expires_round` — a `PLACE`-scoped local exception
-  that beats the battle-wide value at this front only, #1715),
-  `BattleUnit` (`descriptor` free-text flavor tag — renamed from the spine's `unit_type`,
-  #1711; `properties` (M2M → `mechanics.Property`, presence-only tags) and `capabilities`
-  (M2M → `conditions.CapabilityType` through `BattleUnitCapability`, authored per-unit
-  magnitude) replace #1711's single-select `composition`/`UnitComposition`, #1794;
-  `individual_count` (nullable, mirrors `CombatOpponent.swarm_count`'s naming, #1794;
-  drives a banded STRIKE bonus + proportional STRIKE/ROUT body loss via
-  `swarm_strike_modifier`/`_apply_swarm_losses`, #1841); `quality` (`UnitQuality`) drives mechanics, #1711; `commander` / `summoned_by` FK
-  → `character_sheets.CharacterSheet`, #1711; `strength` attrited by STRIKE; `morale` — a
-  second resource, starts well below its ceiling, damaged by ROUT / restored by RALLY,
-  #1712; `status` always DERIVED jointly from `strength` + `morale` via
-  `resolution._compute_unit_status`, never written directly; `effective_capability`/
-  `has_property` conform to `mechanics.types.HasCapabilities`/`HasProperties`, #1794),
-  `BattleUnitCapability` (authored `(unit, capability) → magnitude` through row, #1794;
-  unique `(unit, capability)`),
-  `BattleRound` (subclasses `AbstractRound`; partial unique constraint: one active round per
-  battle), `BattleParticipant` (`character_sheet` FK, `side`, `place`, `status`; unique
-  `(battle, character_sheet)`), `BattleActionDeclaration` (`technique` FK required,
-  `action_kind` STRIKE/SUPPORT/RESCUE/ROUT/RALLY/REPEL/HOLD/BREACH/FORTIFY (#1713),
-  `target_unit`, `target_ally`,
-  `scope` (`BattleActionScope` UNIT/PLACE/SIDE, #1710) + `target_place`/`target_side`,
-  `target_fortification` (#1713, set for BREACH/FORTIFY),
-  `resolved`, `success_level`; unique `(battle_round, participant)`);
-  `TechniquePropertyAffinity` / `TerrainPropertyEffect` (authored type-matchup /
-  terrain-effect catalogs keyed on `Property`, summed across a unit's matching properties,
-  #1794, replacing #1711's `TechniqueCompositionAffinity`/`TerrainCompositionEffect`);
-  `WeatherTypePropertyEffect` / `WeatherTypeCapabilityChallenge` (authored
-  `(weather_type, property) -> modifier` / `(weather_type, capability, threshold) -> modifier`
-  catalogs, #1715 — mirror `TerrainPropertyEffect`'s shape but key on the place's *effective*
-  weather rather than static `terrain_type`; `WeatherTypeCapabilityChallenge` is the first
-  absence/threshold-based battle modifier, applying when `effective_capability(capability)`
-  falls strictly below `threshold`);
-  `BattleOutcomeMapping` (`BattleOutcome` → `CheckOutcome`
-  tier for beat resolution, #1785); `Battle.afk_peril_override` (BooleanField, default
-  False — narrow ADR-0004 exception for Surrounded peril escalation, #1733);
-  `Fortification` (#1713: a defensible structure — wall/gate/battlement — at a
-  `BattlePlace`; `defending_side` FK gates BREACH/FORTIFY ownership; `building` FK →
-  `buildings.Building` (nullable) snapshots `max_integrity` from
-  `Building.fortification_level`; `integrity`/`max_integrity`/`breached`);
-  `BattleVehicle` (#1714: a ship/airship/dragon/kraken modeled as one in-fiction
-  object pairing a `unit` O2O → `BattleUnit` (the thing that fights) with a
-  `place` O2O → `BattlePlace` (what other units/participants embed onto via
-  their own `place` FK); `vehicle_kind` (`VehicleKind` SHIP/AIRSHIP/DRAGON/KRAKEN);
-  `is_structural` (default True — structural vehicles get a hull `Fortification`
-  via `create_battle_vehicle`; living mounts route destruction through
-  `BattleUnitStatus.DESTROYED` instead); `BattlePlace.x`/`y`/`footprint_radius`
-  (#1714, ADR-0085) place every `BattlePlace` on a shared battle-map plane —
-  `places_overlap` compares two footprints' center distance against the sum of
-  their radii)
-- **Key Services (`world.battles.services`):**
-  - Setup: `create_battle`, `add_side`, `add_place`, `add_unit` (`properties`/
-    `capability_values`/`individual_count` kwargs, #1794), `enlist_participant`,
-    `set_battle_side_posture` (#1711), `assign_unit_commander` (#1711),
-    `create_fortification` (snapshots `max_integrity` from `Building.fortification_level`
-    if a `building` is given, #1713)
-  - Lifecycle: `begin_battle_round` (opens DECLARING round; raises `BattleConcludedError`;
-    the first round open also calls `activate_stakes_for_battle` - scoped to
-    `battle.story_beat` alone when it is set and itself a staked, still-UNSATISFIED
-    beat, else falling back to every staked beat sharing `battle.scene`, #3569, so a
-    battle pre-staged onto one beat via session prep never also locks a sibling
-    staked beat that merely shares its scene - see battles.md's "Stakes / Beat Wiring"),
-    `declare_battle_action` (requires `technique`; update_or_create; now dispatches 11
-    `BattleActionKind` values; scope/command-tier validated for PLACE/SIDE, #1710;
-    REPEL/HOLD require scope=PLACE, #1712; BREACH/FORTIFY validate `target_fortification`
-    ownership, #1713; SET_ENVIRONMENT requires scope=BATTLE or PLACE and a
-    `technique.target_weather_type`, #1715; REPOSITION bypasses the command-tier gate,
-    validated instead against `target_place.vehicle.unit.commander`, #1714; a UNIT-scope
-    STRIKE against a non-overlapping `target_unit`, or a BREACH against a non-overlapping
-    vehicle hull, is rejected via `places_overlap` regardless of command tier — the
-    boarding gate, #1714),
-    `open_champion_duel` (binds a `BattlePlace` to a
-    lethal duel via `create_lethal_duel`, gated on an engaged `is_champion_role`, #1710),
-    `open_siege_engine_encounter` (same bridge/duel call, no Champion-role gate, #1713)
-  - Vehicles (#1714): `create_battle_vehicle` (creates a paired `BattleUnit` +
-    `BattlePlace`, plus a hull `Fortification` if `is_structural`), `places_overlap`
-    (predicate: do two `BattlePlace` footprints intersect on the battle map, ADR-0085),
-    `eject_vehicle_occupants` (clears embedded units'/participants' `place` FK and
-    applies a drowning/falling hazard consequence; called from resolution on hull
-    breach or living-mount defeat)
-  - Conclusion: `check_victory` (graded outcome: decisive if margin ≥ 50, else marginal),
-    `conclude_battle` (sets outcome + ends scene; resolves the one story beat this
-    battle grades, if any, via `resolve_battle_beats`, #1785, #3559; runs every registered
-    `battles.conclusion_hooks` hook, including win-gated Legend wiring below; still never
-    calls `complete_story`),
-    `maybe_conclude_on_timer` (timeout: defender holds unless attacker met threshold)
-- **Legend wiring (`world.battles.legend_wiring`, #2184):** `apply_battle_legend_awards`
-  — a `battles.conclusion_hooks` hook (`battles` importing `societies`, the ratified
-  direction, both general/reusable systems). Win-gated `create_legend_event` ("Victory at
-  {battle.name}") for the winning `BattleSideRole`'s participants + unit commanders (25
-  decisive / 12 marginal, `BattleOutcome`-driven); a separate standout pass
-  (`create_solo_deed`, 15) fires for *either* side on a resolved RESCUE/ROUT/BREACH
-  declaration with `success_level >= 2` — stacks with the victory event. Idempotent via a
-  lazy `"Battle"` `LegendSourceType` existence check on `battle.scene`. See
-  [battles.md](battles.md#legend-wiring-2184), ADR-0122.
-- **Resolution (`world.battles.resolution`):** `resolve_battle_round(battle_round)` →
-  `BattleRoundResult` — casts each declaration's `technique` via `resolve_battle_technique`
-  (routes through the real `use_technique` magic envelope, not a generic shared check),
-  folding in the full modifier stack (Property affinity, terrain, weather property/
-  capability, unit quality, swarm-count band bonus, commander bonus, posture, move cost —
-  #1711/#1794/#1715/#2007/#1841); REPEL resolves before every other kind so its defense
-  bonus is live for STRIKE in the same round (#1712). STRIKE/ROUT attrite
-  strength/morale + award VP; SUPPORT/REPEL/HOLD award flat VP; RALLY restores morale;
-  RESCUE clears Surrounded; BREACH attrites a `Fortification`'s `integrity` (setting
-  `breached=True` at 0) + awards VP; FORTIFY restores it (capped at `max_integrity`) +
-  awards flat VP (#1713); failure debits PC health + `process_damage_consequences`. A
-  swarm-style target (`individual_count` not None) also loses bodies proportional to
-  STRIKE's net attrition / ROUT's actual morale loss via `_apply_swarm_losses` (#1841).
-  Returns `BattleRoundResult(vp_awarded, units_destroyed, units_routed, casualties,
-  unit_losses)`.
-  `BattleTechniqueResolver` is the `resolve_fn` passed to `use_technique`; its roll counts the
-  caster's condition check modifiers and spends once-only ones (#3771).
-- **Round context (`world.battles.round_context`):** `BattleRoundContext(RoundContext)` —
-  wired into `get_active_round_context` (after combat branch); `resolve_battle_round_context`
-  finds the character's ACTIVE participant in an active-scene battle.
-- **Action Keys:** `begin_battle_round` / `resolve_battle_round` / `conclude_battle` (GM,
-  `target_type=AREA`) · `declare_battle_action` (player, `target_type=SELF`, requires
-  `technique_id`; forwards `action_kind`/`target_unit`/`target_ally`/`scope`/
-  `target_place`/`target_side`/`target_fortification` — all 12 `BattleActionKind` values,
-  including BREACH/FORTIFY, are reachable through this Action, see
-  [battles.md](battles.md#sieges-1713)) ·
-  `challenge_champion_duel` (player, `target_type=AREA`, #1710)
-- **Telnet:** `battle [declare strike|support|rescue|rout|rally|repel|hold|breach|fortify|
-  set_environment|move|reposition ... with <technique>|duel <front> vs <boss name>|round|
-  resolve|conclude]` — `strike`/`rout`/`rally` also accept `side` or `place <name>` scope
-  tokens (#1710/#1712); `breach`/`fortify` require `place <name> fortification <kind>`
-  (#1713).
-- **Enums:** `BattleSideRole`, `BattleUnitStatus`, `BattleParticipantStatus`,
-  `BattleActionKind` (12 values, #1713 adds BREACH/FORTIFY, #1714 adds REPOSITION,
-  #1715 adds SET_ENVIRONMENT, #2007 adds MOVE),
-  `BattleActionScope` (#1710),
-  `BattleOutcome`, `UnitQuality`, `TerrainType`, `BattlePosture` (all #1711),
-  `FortificationKind` (WALL/GATE/BATTLEMENT, #1713; HULL added for vehicle hulls, #1714),
-  `VehicleKind` (SHIP/AIRSHIP/DRAGON/KRAKEN, #1714)
-- **Exceptions:** `BattleError` (base + `user_message`) → `BattleConcludedError`,
-  `RoundNotOpenError`, `NotAParticipantError`, `CharacterDoesNotKnowTechniqueError`,
-  `TechniqueNotBattleReadyError`, `NoCommandHierarchyError`, `InsufficientCommandTierError`,
-  `MissingScopeTargetError`, `CannotStrikeOwnSideError` (#1710; guards STRIKE and ROUT
-  since #1712), `NotAChampionError`,
-  `PlaceAlreadyDuelingError` (#1710; also raised by `open_siege_engine_encounter`, #1713),
-  `PlaceScopeRequiredError` (#1712; also raised for REPOSITION outside PLACE scope, #1714),
-  `FortificationTargetRequiredError`,
-  `FortificationOwnershipMismatchError`, `FortificationAlreadyBreachedError` (#1713),
-  `NotVehicleCommanderError` (REPOSITION by a non-commander, #1714),
-  `PlacesDoNotOverlapError` (UNIT-scope STRIKE or BREACH targeting a non-overlapping
-  place — the boarding gate, #1714)
-- **Command Hierarchy & the Champion (#1710):** `CovenantRole.command_tier`
-  (NONE/SUBORDINATE/SUPREME) + `.is_champion_role`, settable only on `CovenantType.BATTLE`
-  roles; `BattleSide.covenant` links a side to the fielding War Covenant. PLACE/SIDE-scope
-  declarations fan out across every unit/participant at the scope target instead of a
-  single one. The Champion duel reuses `create_lethal_duel` unmodified, binding the
-  `CombatEncounter` to `BattlePlace.combat_encounter`; outcome feedback (rout/destroy the
-  loser's unit, VP bonus to the winner) is wired via `world.battles.duel_wiring`.
-- **Battle-flow actions (#1712):** `BattleUnit.morale` is a second numeric resource
-  alongside `strength` — `status` is always derived jointly from both. ROUT damages an
-  enemy unit's morale (own-side excluded); RALLY restores a friendly unit's morale
-  (including already-ROUTED units); REPEL/HOLD are PLACE-scope only — REPEL raises a
-  same-round STRIKE-defense bonus at a front, HOLD captures/sustains
-  `BattlePlace.controlled_by`. No action kind denies/subtracts VP from a side (award-only).
-- **Environmental weather (#1715, ADR-0084):** two-tier — `Battle.region`/`weather_override`
-  is the battle-wide default (`BATTLE`-scoped `SET_ENVIRONMENT` cast, or ambient-seeded from
-  `region` via the Weather system's `get_effective_weather`, see the "Weather" section);
-  `BattlePlace.weather_override` (`PLACE`-scoped cast) is a local exception that beats it at
-  one front only. `resolution.effective_weather(place)` resolves the precedence: place
-  override → battle override → ambient → none, each with a round-count expiry
-  (`weather_override_expires_round`, cleared at round-boundary). Feeds the same
-  modifier-stack resolvers as terrain via `WeatherTypePropertyEffect`/
-  `WeatherTypeCapabilityChallenge`. `world.weather` internals are unchanged — battles only
-  ever calls `get_effective_weather(area)` read-only, never writes into `RegionWeatherState`.
-- **Peril / Rescue (#1733):** isolated participants can be Surrounded — a staged,
-  3-stage acute-peril `ConditionTemplate` (seeded by
-  `world.vitals.factories.ensure_surrounded_content`) resolved through the same
-  guarded-consequence-pool core (`_resolve_peril_via_pool`) Bleeding-Out uses. Entry
-  roll on isolated declaration failure (`_maybe_apply_surrounded`); per-round escalation
-  tick gated on declaring-this-round or `Battle.afk_peril_override`
-  (`_advance_surrounded_participants` / `advance_surrounded`); terminal stage routes to
-  an enemy-vs-pvp pool (`select_surrounded_terminal_pool`, ADR-0023-safe); a
-  `BattleActionKind.RESCUE` clears an ally's Surrounded condition
-  (`_resolve_rescue_success`), declared via `battle declare rescue <ally> with
-  <technique>`. See ADR-0074 for the AFK-safety exception.
-- **Sieges (#1713):** `Fortification` (wall/gate/battlement, per `BattlePlace`, each
-  independently breachable — ADR-0083) + `BREACH`/`FORTIFY` `BattleActionKind` values,
-  ownership-validated in `declare_battle_action`. `open_siege_engine_encounter` binds a
-  siege-engine skirmish the way `open_champion_duel` binds a Champion challenge, without
-  the Champion-role gate. `create_fortification` snapshots starting integrity from
-  `Building.fortification_level`, itself raised via a persistent `FORTIFICATION_UPGRADE`
-  Project (`world.buildings.fortification_services`). BREACH/FORTIFY are reachable
-  through `DeclareBattleActionAction` and `CmdBattle`'s telnet grammar, the same as every
-  other `BattleActionKind` (#1713). See [battles.md](battles.md#sieges-1713) for the full
-  mechanism.
-- **Vehicles (#1714):** `BattleVehicle` pairs a `BattleUnit` (fights, takes STRIKE
-  damage, can be destroyed) with a `BattlePlace` (what other units/participants embed
-  onto). `create_battle_vehicle` builds the pair, plus a hull `Fortification` for
-  structural vehicles (ship/airship) — living mounts (dragon/kraken) have none and
-  route destruction through `BattleUnitStatus.DESTROYED` instead. `REPOSITION` moves
-  a vehicle's `BattlePlace` on the shared `(x, y)` battle-map plane (ADR-0085),
-  gated on `target_place.vehicle.unit.commander` rather than covenant `command_tier`.
-  `places_overlap` then range-gates cross-vehicle targeting: a UNIT-scope STRIKE or a
-  BREACH against another vehicle's hull is rejected (`PlacesDoNotOverlapError`) unless
-  the acting side's place overlaps the target's — the mechanism that makes "boarding"
-  mean something, independent of the room-scoped `can_perceive`. On hull breach or
-  living-mount defeat, `eject_vehicle_occupants` clears every embedded unit's/
-  participant's `place` FK and applies a drowning (ship/kraken) or falling
-  (airship/dragon) hazard consequence (ADR-0073) — abstract units take a flat
-  strength penalty unless they carry the matching `flying`/`aquatic` `Property`; real
-  participants route damage through `mitigate_flat_damage` (resistance counts as toughness) then
-  `process_damage_consequences`. Reposition movement resolution is built
-  (`_resolve_reposition_success` in `resolution.py`), and its `CmdBattle` telnet
-  subcommand (`battle declare reposition <place> <dx> <dy> with <technique>`)
-  shipped with #2007; a player-facing embark action (setting a unit/participant's
-  `place` FK to a vehicle's place, today only doable by direct model manipulation)
-  remains deferred. See [battles.md](battles.md#battlevehicle) for the full
-  mechanism.
-- **REST/WS surface (#2009):** `BattleViewSet` (`IsAuthenticated`, scene-gated exactly like
-  `CombatEncounterViewSet` — staff unfiltered, else `scene__in=Scene.objects.viewable_by`,
-  404s a private battle rather than leaking a 403) exposes `GET /api/battles/` (list,
-  `?scene=`/`?outcome=` filters) and `GET /api/battles/<pk>/` (`BattleDetailSerializer` —
-  the single aggregate: sides → places (x/y/footprint/terrain/`controlled_by`/
-  `encounter_scene_id`/`vehicle`/`fortifications`) → units → participants (persona
-  id/name/thumbnail only)). `notify_battle_state_changed` sends a slim `BATTLE_STATE`
-  WS ping (`{battle_id, round_number}`, no battle data) to connected participants from
-  `begin_battle_round`/`resolve_battle_round`/`conclude_battle`, each via
-  `transaction.on_commit` (see ADR-0095: ping-plus-refetch, not a state payload push).
-  Frontend: `/scenes/:id/battle` — a read-only React Flow `BattleMapPage`, refetching
-  the aggregate via React Query on `BATTLE_STATE` receipt. See
-  [battles.md](battles.md#web-surface-2009) for the full contract.
-- **Staging (#2010):** the setup layer had no mutation path at all before this — a Battle
-  could only exist via admin/tests/factories. New parallel catalog models:
-  `BattleMapBlueprint` (`name` unique, `is_active`) → `BlueprintBattlePlace`
-  (`terrain_type`/`movement_cost`/`x`/`y`/`footprint_radius`, unique `(blueprint, name)`)
-  → `BlueprintFortification` (`kind`/`max_integrity`/`defending_side_role`) —
-  catalog-time counterparts to `BattlePlace`/`Fortification`, copied onto a live
-  `Battle` by `instantiate_battle_blueprint`; `BattleUnitTemplate` (`name` unique,
-  `quality`/`strength`/`morale`/`individual_count`/`properties` M2M/`capabilities` M2M
-  through `BattleUnitTemplateCapability`) — catalog-time counterpart to `BattleUnit`,
-  copied by `spawn_units_from_template`. **Services** (`world.battles.staging`):
-  `stage_battle` (creates a Battle + both sides, optionally cloning a blueprint;
-  `location` kwarg binds `battle.scene.location` — battles stay location-less by
-  default, ADR-0081), `instantiate_battle_blueprint` (`replace=True` guarded against
-  an already-live battle — a round opened, or a unit/participant stationed —
-  `BattleStagingError`), `spawn_units_from_template` (clamped to
-  `MAX_TEMPLATE_SPAWN=20`). **Actions** (all `MinimumGMLevelPrerequisite(GMLevel.JUNIOR)`,
-  `target_type=SELF`): `create_battle`, `stage_battle_map`, `spawn_battle_units`,
-  `enlist_battle_participant` (the latter three battle-scoped, re-verifying
-  `_actor_may_gm_battle`), `browse_battle_catalog` (read-only, `is_active=True` only —
-  the one surface the catalog-visibility rule is enforced on). `CreateBattleAction` is
-  a third writer of `SceneParticipation.is_gm` (see the "Scenes" section). **Telnet**:
-  `battle create/stage/spawn/enlist/maps/units` subverbs (`CmdBattle`). **Catalog API**:
-  `GET /api/battles/map-blueprints/` / `GET /api/battles/unit-templates/`
-  (`ReadOnlyModelViewSet`s gated `world.gm.permissions.HasGMTrust` — new JUNIOR-tier
-  DRF permission class, staff bypass). **Web**: `StagingPanel`
-  (`frontend/src/battles/components/`) on `BattleMapPage`, gated by dispatchable-action
-  presence, dispatching through the same generic Action seam
-  (`DispatchResultSerializer.success` is now nullable on the wire to distinguish an
-  honest failure from a real success). See ADR-0111 and [battles.md](battles.md#staging-2010)
-  for the full contract.
-- **Deferred follow-ups:** battle writeup page (#1735 — should reuse
-  `BattleDetailSerializer`'s aggregate rather than authoring a second one; the live
-  strategic map itself shipped, #2009); naval/aerial embark actions remain deferred
-  (#1714) — the vehicle model, REPOSITION declaration and movement resolution,
-  overlap-gated boarding, hull-breach/living-mount-defeat ejection, and REPOSITION's
-  telnet subcommand are built (see the Vehicles subsection above; the telnet gap
-  closed with #2007). Live narration of battle actions (any kind, not
-  vehicle-specific) is also unbuilt — `push_ephemeral_interaction` requires a
-  player `persona` and battle-linked Scenes are created with `location=None`,
-  skipping room-based broadcast entirely; see the narration-scope correction note
-  in [battles.md](battles.md#battlevehicle).
-- **Test coverage:** unit + integration tests in `src/world/battles/tests/`
-  (including `test_siege.py`'s three E2E siege journeys, #1713, and
-  `test_seed_staging_catalog.py`, #2010) and
-  `src/world/buildings/tests/test_fortification_upgrade_kind.py` (#1713); E2E journeys
-  `src/integration_tests/pipeline/test_battle_telnet_e2e.py`, `test_battle_peril_rescue_e2e.py`,
-  `test_battle_staging_telnet_e2e.py` (#2010)
-- **Integrates with:** scenes (1:1 extension), character_sheets (participant/commander FK),
-  vitals (damage consequences; shared `_resolve_peril_via_pool` core for Surrounded, #1733),
-  conditions (the "Surrounded" staged `ConditionTemplate`, #1733; `CapabilityType` via
-  `BattleUnit.capabilities`/`BattleUnitCapability`, #1794), weather (read-only
-  `get_effective_weather(area)` via `Battle.region` to seed ambient weather, #1715 —
-  see the "Weather" section above; no write dependency), areas (`Battle.region` FK), magic
-  (`BattleActionDeclaration.technique` FK; `resolve_battle_technique`
-  → `use_technique`; `TechniquePropertyAffinity.technique` FK, #1794; `Technique.target_weather_type`
-  for `SET_ENVIRONMENT` casts, #1715; military-grade
-  `summon_ally(payload.military=True)` now reading `payload.properties`/
-  `payload.capabilities`, #1711/#1794), mechanics (`Property` via `BattleUnit.properties`;
-  `HasProperties`/`HasCapabilities` `Protocol`s, #1794), checks (`perform_check` sourced from
-  `resolve_cast_check` (`world/magic/services/magic_skills.py`) — the shared "Magic Check" with the Path's stats and the
-  technique skill as terms, falling back to the technique's `action_template.check_type` only for a caster with no Path, ADR-5394 — via
-  `use_technique`; `select_consequence` for the Surrounded entry roll and resist checks,
-  #1733), combat
-  (`BattlePlace.combat_encounter` bridge, now wired for Champion duels, #1710, and
-  siege-engine skirmishes, #1713; shared `RoundStatus` / `AbstractRound`), covenants
-  (`BattleSide.covenant`; `CovenantRole.command_tier`/`.is_champion_role`, #1710), stories
-  (`campaign_story` FK — beat-resolution linkage via `world.battles.beat_wiring`'s
-  campaign-stakes propagation, #1785; also read directly as the `story=` arg to the
-  win-gated `create_legend_event` call, #2184), societies (`world.battles.legend_wiring`
-  imports `societies.services.create_legend_event`/`create_solo_deed` +
-  `societies.models.LegendEntry`/`LegendSourceType` — a battle-conclusion hook, `battles`
-  importing `societies`, #2184), buildings (`Fortification.building` FK, nullable,
-  #1713 — `create_fortification` reads `Building.fortification_level` once at creation;
-  this app does not import `world.buildings` beyond that FK),
-  actions (REGISTRY + `get_active_round_context` seam), gm (`world.gm.permissions.HasGMTrust`
-  gates the two staging catalog `ReadOnlyModelViewSet`s; `MinimumGMLevelPrerequisite
-  (GMLevel.JUNIOR)` gates the 5 staging Actions, #2010)
-- **Source:** `src/world/battles/`
-- **Details:** [battles.md](battles.md)
+- Main entry points: `declare_battle_action`, `resolve_battle_round`, `conclude_battle`,
+  `stage_battle`, `BattleViewSet` and telnet `battle`.
+- See [battles.md](battles.md).
 
 ### Worship & Ceremonies (#2355/#2289)
 Worship of beings, favor, and the ceremonies characters hold. Code in `src/world/worship/` and
@@ -4620,6 +3465,7 @@ Thin telnet compatibility layer that delegates to Actions.
   `POST /api/magic/thread-pull-preview/` (read-only, unchanged).
 - **Source:** `src/commands/`
 - **Details:** [commands.md](commands.md)
+
 ### Behaviors
 Database-driven behavior attachment for dynamic object customization.
 
@@ -4628,6 +3474,7 @@ Database-driven behavior attachment for dynamic object customization.
 - **Integrates with:** typeclasses (objects), flows (behavior triggers)
 - **Source:** `src/behaviors/`
 - **Details:** [behaviors.md](behaviors.md)
+
 ### Typeclasses
 Core Evennia object definitions (Character, Room, Exit, Account).
 
@@ -4636,6 +3483,7 @@ Core Evennia object definitions (Character, Room, Exit, Account).
 - **Integrates with:** All systems (typeclasses are the foundation)
 - **Source:** `src/typeclasses/`
 - **Details:** [typeclasses.md](typeclasses.md)
+
 ### Evennia Extensions
 Account data, stored images, description writers and the kept lists of identity-mapped models.
 Code in `src/evennia_extensions/`. See [evennia-extensions.md](evennia-extensions.md).
