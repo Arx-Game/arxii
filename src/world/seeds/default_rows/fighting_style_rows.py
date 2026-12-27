@@ -165,7 +165,8 @@ def _style(style: FightingStyle) -> list[DefaultSpec]:
 
 def _small_weapon_accents() -> list[DefaultSpec]:
     """The two accents every other weapon kind takes, so a dagger moved to the small kind
-    can still be crafted with them."""
+    can still be crafted with them. An accent with no rows goes on anything, so the row is made
+    only for one that already lists one-handed weapons: a first row would narrow it."""
     return [
         RowSpec(
             group=SMALL_WEAPON_GROUP,
@@ -174,6 +175,13 @@ def _small_weapon_accents() -> list[DefaultSpec]:
             lookup={"target__name": accent, "gear_archetype": GearArchetype.MELEE_SMALL},
             fields={"gear_archetype": GearArchetype.MELEE_SMALL},
             relations=(Relation("target", ModifierTarget, {"name": accent}),),
+            needs=(
+                Relation(
+                    "one_handed",
+                    AccentArchetypeAllowance,
+                    {"target__name": accent, "gear_archetype": GearArchetype.MELEE_ONE_HAND},
+                ),
+            ),
         )
         for accent in ("menace", "majesty")
     ]

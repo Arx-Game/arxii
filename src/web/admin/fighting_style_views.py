@@ -20,7 +20,12 @@ from web.admin.paste_common import paste_contributor
 from web.admin.tuning.views import superuser_required
 from world.seeds.default_rows import CREATED_LOG_PREFIX
 from world.seeds.default_rows.fighting_style_rows import FIGHTING_STYLES
-from world.seeds.fighting_styles import StylesReplaced, old_styles, replace_fighting_styles
+from world.seeds.fighting_styles import (
+    StylesReplaced,
+    applications_without_a_style,
+    old_styles,
+    replace_fighting_styles,
+)
 
 TITLE = "Replace the placeholder fighting styles"
 PAGE_NAME = "admin_fighting_styles"
@@ -58,11 +63,18 @@ def _report(request: HttpRequest, done: StylesReplaced) -> None:
             "Switched off instead of deleted, because something still uses them: "
             f"{', '.join(done.skills_kept)}.",
         )
-    for old, new in done.stayed:
+    for left in done.stayed:
         messages.warning(
             request,
-            f"Left as it was: {old}. The style picked for its characters, {new}, was deleted. "
-            "Pick another one.",
+            f"Left as it was: {left.old}. The style picked for its characters, {left.new}, "
+            f"{left.reason}. Pick another one.",
+        )
+    waiting = applications_without_a_style()
+    if waiting:
+        messages.warning(
+            request,
+            "Cannot be approved until the player chooses a fighting style, so send back: "
+            f"{', '.join(str(application.draft) for application in waiting)}.",
         )
     for refused in done.created.refused:
         messages.error(request, f"Not done: {refused.label}. {refused.reason}")
@@ -91,6 +103,7 @@ def fighting_styles(request: HttpRequest) -> HttpResponse:
         **arx_admin_site.each_context(request),
         "title": TITLE,
         "old_styles": old_styles(),
+        "waiting": applications_without_a_style(),
         "new_styles": [style.name for style in FIGHTING_STYLES],
         "remove_field": REMOVE_FIELD,
         "move_prefix": MOVE_PREFIX,

@@ -50,6 +50,12 @@
         {% else %}
         <p id="no-old-styles">There is no other fighting style to remove.</p>
         {% endif %}
+        {% if waiting %}
+        <p id="waiting-applications">Every Tradition teaches a style once these are made, so a character has to have one. These waiting applications have none, and cannot be approved until you send them back and the player chooses:</p>
+        <ul>
+            {% for application in waiting %}<li>{{ application.draft }}</li>{% endfor %}
+        </ul>
+        {% endif %}
         <div class="submit-row">
             <input type="submit" class="default" value="Make the new styles and remove the ticked ones">
         </div>

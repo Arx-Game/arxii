@@ -335,8 +335,9 @@ invalidation contract.
 - **Which Traditions teach which skills (#5326, ADR-5326).** No Magic-category skill is learned by
   self-study. `Tradition.taught_skills` (M2M `Skill`, `limit_choices_to` the Celestial and Abyssal affinities'
   skills) says which of Heroism and Villainy a Tradition's teachers teach; Reflection (the Primal affinity's
-  skill, found by `AFFINITY_PRIMAL`) is taught by every Tradition with no tick; a fighting style's skill by the
-  Traditions in `CombatStyle.taught_by`; every other Magic skill by every Tradition. It is not
+  skill, found by `AFFINITY_PRIMAL`) is taught by every Tradition with no tick; a fighting style's skill by every
+  Tradition when the style is ticked `taught_by_all`, else by the Traditions in `CombatStyle.taught_by`
+  (`styles_taught_by(tradition_id)` lists a Tradition's styles); every other Magic skill by every Tradition. It is not
   `favored_affinities`, which is a fit bonus and never decides who may teach. One rule module answers
   for creation, weekly training and courses: `services/tradition_teaching.py` (`tradition_teaches`,
   `is_tradition_governed`, `is_outsider`, `build_teaching_context` -> `TeachingContext`, `training_verdict` ->
