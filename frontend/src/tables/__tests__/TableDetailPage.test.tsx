@@ -47,6 +47,7 @@ vi.mock('@/stories/queries', () => ({
 }));
 
 import * as queries from '../queries';
+import { makeGMTable } from '@/test/utils/tableFixtures';
 import * as storyQueries from '@/stories/queries';
 import { authSlice } from '@/store/authSlice';
 import { mockAccount } from '@/test/mocks/account';
@@ -76,22 +77,14 @@ function createWrapper(path = '/tables/1') {
 // Fixture helpers
 // ---------------------------------------------------------------------------
 
-function makeTable(overrides: Partial<GMTable> = {}): GMTable {
-  return {
-    id: 1,
-    gm: 10,
-    gm_username: 'gmUser',
-    name: 'Test Table',
+function visitedTable(overrides: Partial<GMTable> = {}): GMTable {
+  return makeGMTable({
     description: 'A test table',
-    status: 'active',
-    created_at: '2026-01-01T00:00:00Z',
-    archived_at: null,
     member_count: 3,
     story_count: 2,
     viewer_role: 'none',
-    viewer_memberships: [],
     ...overrides,
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -110,7 +103,7 @@ describe('TableDetailPage', () => {
       isLoading: false,
     } as unknown as ReturnType<typeof queries.useTableMembers>);
     vi.mocked(queries.useTable).mockReturnValue({
-      data: makeTable({
+      data: visitedTable({
         viewer_role: 'member',
         viewer_memberships: [{ id: 31, persona_name: 'Ysmay' }],
       }),
@@ -145,7 +138,7 @@ describe('TableDetailPage', () => {
   });
 
   it('shows table name and GM username after load', async () => {
-    const table = makeTable({
+    const table = visitedTable({
       name: 'The Thornwood',
       gm_username: 'TestGM',
       viewer_role: 'member',
@@ -166,7 +159,7 @@ describe('TableDetailPage', () => {
   });
 
   it('shows stats strip with member and story counts', () => {
-    const table = makeTable({ member_count: 5, story_count: 3, viewer_role: 'member' });
+    const table = visitedTable({ member_count: 5, story_count: 3, viewer_role: 'member' });
     vi.mocked(queries.useTable).mockReturnValue({
       data: table,
       isLoading: false,
@@ -186,7 +179,7 @@ describe('TableDetailPage', () => {
   });
 
   it('shows Edit and Invite but no Archive to a GM who is not staff (#5837)', () => {
-    const table = makeTable({ viewer_role: 'gm' });
+    const table = visitedTable({ viewer_role: 'gm' });
     vi.mocked(queries.useTable).mockReturnValue({
       data: table,
       isLoading: false,
@@ -208,7 +201,7 @@ describe('TableDetailPage', () => {
     (viewerRole) => {
       store.dispatch(authSlice.actions.setAccount({ ...mockAccount, is_staff: true }));
       vi.mocked(queries.useTable).mockReturnValue({
-        data: makeTable({ viewer_role: viewerRole }),
+        data: visitedTable({ viewer_role: viewerRole }),
         isLoading: false,
       } as unknown as ReturnType<typeof queries.useTable>);
 
@@ -236,7 +229,7 @@ describe('TableDetailPage', () => {
       isLoading: false,
     } as unknown as ReturnType<typeof storyQueries.useStoryList>);
     vi.mocked(queries.useTable).mockReturnValue({
-      data: makeTable({ viewer_role: 'gm' }),
+      data: visitedTable({ viewer_role: 'gm' }),
       isLoading: false,
     } as unknown as ReturnType<typeof queries.useTable>);
 
@@ -254,7 +247,7 @@ describe('TableDetailPage', () => {
   });
 
   it('does not show admin buttons for member role', () => {
-    const table = makeTable({ viewer_role: 'member' });
+    const table = visitedTable({ viewer_role: 'member' });
     vi.mocked(queries.useTable).mockReturnValue({
       data: table,
       isLoading: false,
@@ -272,7 +265,7 @@ describe('TableDetailPage', () => {
   });
 
   it('shows Leave Table button for a member and not for a guest, who has no seat', () => {
-    const table = makeTable({
+    const table = visitedTable({
       viewer_role: 'member',
       viewer_memberships: [{ id: 31, persona_name: 'Ysmay' }],
     });
@@ -291,7 +284,7 @@ describe('TableDetailPage', () => {
     unmount();
 
     vi.mocked(queries.useTable).mockReturnValue({
-      data: makeTable({ viewer_role: 'guest' }),
+      data: visitedTable({ viewer_role: 'guest' }),
       isLoading: false,
     } as unknown as ReturnType<typeof queries.useTable>);
     render(<TableDetailPage />, { wrapper: createWrapper() });
@@ -300,7 +293,7 @@ describe('TableDetailPage', () => {
 
   it('switches to Members tab', async () => {
     const user = userEvent.setup();
-    const table = makeTable({ viewer_role: 'gm' });
+    const table = visitedTable({ viewer_role: 'gm' });
     vi.mocked(queries.useTable).mockReturnValue({
       data: table,
       isLoading: false,
@@ -322,7 +315,7 @@ describe('TableDetailPage', () => {
 
   it('switches to Bulletin tab and shows section selector and empty state', async () => {
     const user = userEvent.setup();
-    const table = makeTable({ viewer_role: 'member' });
+    const table = visitedTable({ viewer_role: 'member' });
     vi.mocked(queries.useTable).mockReturnValue({
       data: table,
       isLoading: false,
@@ -348,7 +341,7 @@ describe('TableDetailPage', () => {
 
   it('shows New Post button for GM role on Bulletin tab', async () => {
     const user = userEvent.setup();
-    const table = makeTable({ viewer_role: 'gm' });
+    const table = visitedTable({ viewer_role: 'gm' });
     vi.mocked(queries.useTable).mockReturnValue({
       data: table,
       isLoading: false,
@@ -370,7 +363,7 @@ describe('TableDetailPage', () => {
 
   it('does not show New Post button for member role', async () => {
     const user = userEvent.setup();
-    const table = makeTable({ viewer_role: 'member' });
+    const table = visitedTable({ viewer_role: 'member' });
     vi.mocked(queries.useTable).mockReturnValue({
       data: table,
       isLoading: false,
