@@ -283,9 +283,10 @@ A change's description goes in the system doc (`docs/systems/`), never in a fold
 guide (a `CLAUDE.md` beside the code): a folder guide changes only when a rule for
 that folder changes.
 
-- **System doc + index** — update `docs/systems/<system>.md` and
-  `docs/systems/INDEX.md` when you add/rename/remove models, services, enums,
-  exceptions, or endpoints.
+- **System doc + index** — update `docs/systems/<system>.md` when you
+  add/rename/remove models, services, enums, exceptions, or endpoints, and edit
+  `docs/systems/INDEX.md` only when a system or one of its main entry points is
+  added, renamed or removed.
 - **Model map** — regenerate `docs/systems/MODEL_MAP.md`
   (`uv run python tools/introspect_models.py > docs/systems/MODEL_MAP.md`) after
   model/FK or service-signature changes.
