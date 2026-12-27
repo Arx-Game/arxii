@@ -73,7 +73,6 @@ vi.mock('sonner', () => ({
 }));
 
 import { fetchScene, sceneKeys } from '../queries';
-import type { SceneDetail } from '../types';
 import { fetchAvailableActions } from '../actionQueries';
 import { useDispatchPlayerAction } from '@/combat/queries';
 import { toast } from 'sonner';
@@ -84,6 +83,7 @@ import {
   makeMoveAction,
   makePlayerAction,
 } from '@/test/utils/playerActionFixtures';
+import { makePositionNode } from '@/test/utils/encounterFixtures';
 import { makeSceneDetail } from '@/test/utils/sceneFixtures';
 
 // ---------------------------------------------------------------------------
@@ -131,23 +131,9 @@ const MOCK_SCENE = makeSceneDetail({
     { id: 2, name: 'Bob Persona' },
   ],
   position_nodes: [
-    {
-      id: 101,
-      name: 'North Wall',
-      kind: 'feature',
-      elevation_anchor_id: null,
-      layout_x: null,
-      layout_y: null,
-    },
-    {
-      id: 102,
-      name: 'Center',
-      kind: 'primary',
-      elevation_anchor_id: null,
-      layout_x: null,
-      layout_y: null,
-    },
-  ] as SceneDetail['position_nodes'],
+    makePositionNode({ id: 101, name: 'North Wall', kind: 'feature' }),
+    makePositionNode({ id: 102, name: 'Center' }),
+  ],
   position_edges: [
     {
       position_a_id: 101,
