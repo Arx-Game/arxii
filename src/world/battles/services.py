@@ -78,7 +78,8 @@ from world.mechanics.meters import available
 from world.mechanics.models import Property
 from world.roster.services.presence import pause_line, players_away
 from world.scenes.constants import RoundStatus
-from world.vitals.health import take_damage
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -484,8 +485,7 @@ def _apply_environmental_hazard_to_participant(
     *,
     source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
 ) -> None:
-    """Real PC drowning/falling damage: toughness -> debit vitals -> consequences,
-    mirroring world.battles.resolution._resolve_failure's battles-native pattern.
+    """Real PC drowning or falling damage, through ``deal_harm`` once toughness has met it.
 
     The hazard is a flat amount, so the character's toughness mitigates it as any flat amount
     (``mitigate_flat_damage``): the resistance to the hazard's damage type counts as extra levels
@@ -493,25 +493,17 @@ def _apply_environmental_hazard_to_participant(
     """
     from world.combat.services.damage_level import mitigate_flat_damage  # noqa: PLC0415
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
-    from world.vitals.services import process_damage_consequences  # noqa: PLC0415
 
     sheet = participant.character_sheet
     try:
-        vitals = sheet.vitals
+        _ = sheet.vitals
     except CharacterVitals.DoesNotExist:
         return
 
     effective = mitigate_flat_damage(VEHICLE_HAZARD_BASE_DAMAGE, sheet, damage_type=damage_type)
     if effective <= 0:
         return
-    taken = take_damage(vitals, effective, source_character=source_character)
-    process_damage_consequences(
-        character_sheet=sheet,
-        damage_dealt=taken.dealt,
-        damage_type=damage_type,
-        source_character=source_character,
-        spare_death=taken.got_through <= 0,
-    )
+    deal_harm(sheet, Harm(amount=effective, damage_type=damage_type, cause=source_character))
 
 
 def set_battle_side_posture(*, side: BattleSide, posture: str) -> BattleSide:

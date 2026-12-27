@@ -4316,7 +4316,7 @@ through abstract round-based VP mechanics. `Battle` is a 1:1 extension of `scene
   strength/morale + award VP; SUPPORT/REPEL/HOLD award flat VP; RALLY restores morale;
   RESCUE clears Surrounded; BREACH attrites a `Fortification`'s `integrity` (setting
   `breached=True` at 0) + awards VP; FORTIFY restores it (capped at `max_integrity`) +
-  awards flat VP (#1713); failure debits PC health + `process_damage_consequences`. A
+  awards flat VP (#1713); failure hurts the PC through `deal_harm`. A
   swarm-style target (`individual_count` not None) also loses bodies proportional to
   STRIKE's net attrition / ROUT's actual morale loss via `_apply_swarm_losses` (#1841).
   Returns `BattleRoundResult(vp_awarded, units_destroyed, units_routed, casualties,
@@ -4417,7 +4417,7 @@ through abstract round-based VP mechanics. `Battle` is a 1:1 extension of `scene
   (airship/dragon) hazard consequence (ADR-0073) — abstract units take a flat
   strength penalty unless they carry the matching `flying`/`aquatic` `Property`; real
   participants route damage through `mitigate_flat_damage` (resistance counts as toughness) then
-  `process_damage_consequences`. Reposition movement resolution is built
+  `deal_harm`. Reposition movement resolution is built
   (`_resolve_reposition_success` in `resolution.py`), and its `CmdBattle` telnet
   subcommand (`battle declare reposition <place> <dx> <dy> with <technique>`)
   shipped with #2007; a player-facing embark action (setting a unit/participant's
@@ -4574,8 +4574,8 @@ escape lever, and the deep dreaming area.
 - **Details:** [dreams.md](dreams.md)
 
 ### Vitals
-Health, wounds, dying and death, whatever dealt the harm. Main entry points: `take_damage`,
-`process_damage_consequences` in `src/world/vitals/`. See [vitals.md](vitals.md).
+Health, wounds, dying and death, whatever dealt the harm. Main entry point: `deal_harm`
+in `src/world/vitals/harm/`. See [vitals.md](vitals.md).
 
 ### Relationships
 The ties between characters: labels, depth, tiers, Affection and Conflict. Code in

@@ -16,21 +16,33 @@ clamps health down to a lower maximum.
 
 ## Who lowers health
 
-**`take_damage` (`health.py`) is the only function that lowers a character's health with harm that
-can kill.** Every source of damage calls it. No caller writes `vitals.health` for a blow.
+**`deal_harm(sheet, harm)` (`harm/services.py`) is the only function that hurts a character.** Every
+source of harm calls it: exhaustion, traps and places, an outcome that can kill, a fall, a battle,
+poison and a fight. No caller writes `vitals.health` for a harm.
 
-- It is where anima blocks the part of a blow that would take health below 0
-  ([magic.md](magic.md)). Harm that another player's character caused takes no anima, because it
-  can never kill a player's character.
-- It returns `DamageTaken`. Callers size injuries and knockout by `dealt`, and pass
-  `spare_death=got_through <= 0` to `process_damage_consequences`.
-- The caller passes the same `source_character` to both functions. The rule that one player's
-  character never kills another's reads it.
+`Harm` (`harm/types.py`) carries the amount, the damage type and the cause. The amount is already
+cut by whatever protects against it. The rule that one player's character never kills another's
+reads the cause. `deal_harm` runs these steps, and no kind of harm can skip one:
 
-`take_damage` does not run the survival checks. A caller runs `process_damage_consequences`
-afterwards.
+1. `lower_health` moves health. This is where anima blocks the part of a harm that would take
+   health below 0 ([magic.md](magic.md)). Harm that another player's character caused takes no
+   anima, because it can never kill a player's character.
+2. `harm.landed(result)` runs what a kind of harm adds before the injuries.
+3. `roll_injuries` runs the survival checks below.
+4. `harm.settled(result)` runs what a kind of harm adds after them.
 
-The other writes to health go through `move_health`. Only the terminal write, used by the death
+`HarmResult` says what the harm came to. `damage_dealt` is the whole harm, the part anima blocked
+included, and it sizes the injuries. `got_through` is what took health below 0. A harm of 0 lowers
+nothing and calls for no death check, but it still rolls a knockout for a character who is already
+at a fifth of their health or less.
+
+`SparingHarm` is the kind that stops at 1 health, for a place's harm. `SparedFall` is a fall that
+must not kill.
+
+A fight still calls the two old halves, `take_damage` and `process_damage_consequences`. They are
+thin calls of `lower_health` and `roll_injuries`, and no new code may use them.
+
+The other writes to health also go through `move_health`. Only the terminal write, used by the death
 writers, ends a life:
 
 | Write | Used by | Floor |
@@ -46,12 +58,12 @@ The arithmetic of each write, and the thresholds for the survival checks, are th
 
 ## Survival checks
 
-`process_damage_consequences` runs after health has moved. It runs these steps in order:
+`roll_injuries` (`harm/injuries.py`) runs after health has moved. It runs these steps in order:
 
 1. A dead character is skipped.
 2. **Wound.** A hit of at least half of maximum health is a major wound. A smaller hit collects in
    the round's minor wound.
-3. **Death**, when health is 0 or less. `spare_death` skips this step. A lethal result applies
+3. **Death**, when health is 0 or less and some of the harm got through. A lethal result applies
    Bleeding Out and ends the run, so no knockout is rolled.
 4. **Knockout**, when health is a fifth of the maximum or less. A condition that prevents knockout
    stops the roll ([conditions.md](conditions.md)).

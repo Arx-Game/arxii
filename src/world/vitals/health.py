@@ -29,7 +29,7 @@ def move_health(owner: CharacterVitals | CombatOpponent, event: str, amount: int
 
 @dataclass(frozen=True)
 class DamageTaken:
-    """One blow on a character: what it dealt and what took them below 0 health (#5664)."""
+    """What ``take_damage`` reports of one blow."""
 
     dealt: int  # the whole blow, the part anima blocked included
     got_through: int  # what took health below 0: 0 = not lethal, or all of it blocked
@@ -41,29 +41,17 @@ def take_damage(
     *,
     source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - any attacker object
 ) -> DamageTaken:
-    """Lower a character's health by a blow of ``amount``; every source of damage calls this.
+    """Lower a character's health by a blow, and roll no injury.
 
-    Damage that takes health below 0 is lethal, and the character's anima may block some of
-    it (``block_lethal_damage``). Harm another player's character did takes no anima, so
-    ``source_character`` is the same value the caller gives ``process_damage_consequences``.
-    A caller passes ``spare_death=got_through <= 0`` there, and sizes injuries and knockout
-    by ``dealt``.
+    The old first half of ``deal_harm`` (#5691), kept for the callers that have not moved. Never
+    call it from new code.
     """
-    from world.magic.services.anima_block import block_lethal_damage  # noqa: PLC0415
-    from world.vitals.constants import CharacterLifeState  # noqa: PLC0415
-    from world.vitals.peril_resolution import (  # noqa: PLC0415
-        harmed_by_another_players_character,
-    )
+    from world.vitals.harm.services import lower_health  # noqa: PLC0415
+    from world.vitals.harm.types import Harm  # noqa: PLC0415
 
-    past = amount - max(vitals.health, 0)
-    if past <= 0 or amount <= 0 or vitals.life_state == CharacterLifeState.DEAD:
-        return DamageTaken(dealt=-move_health(vitals, "damage", amount), got_through=0)
-    sheet = vitals.character_sheet
-    if harmed_by_another_players_character(sheet, source_character):
-        return DamageTaken(dealt=-move_health(vitals, "damage", amount), got_through=past)
-    blocked = block_lethal_damage(sheet, past).blocked
-    lowered = -move_health(vitals, "damage", amount - blocked)
-    return DamageTaken(dealt=lowered + blocked, got_through=past - blocked)
+    harm = Harm(amount=amount, damage_type=None, cause=source_character)
+    result = lower_health(vitals.character_sheet, vitals, harm)
+    return DamageTaken(dealt=result.damage_dealt, got_through=result.got_through)
 
 
 def defeated_by_health(opponent: CombatOpponent, *, immune: bool) -> bool:

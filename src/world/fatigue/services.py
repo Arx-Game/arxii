@@ -49,7 +49,8 @@ from world.mechanics.levers import lever_targets, lever_totals, scale_by_percent
 from world.scenes.level_services import level_for_character_scene
 from world.traits.constants import PrimaryStat, whole_stat_points
 from world.traits.services import ensure_stat_trait
-from world.vitals.health import take_damage
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -655,7 +656,7 @@ def _ensure_exhaustion_damage_type() -> DamageType:
 
     Engine-required reference data, seeded in-code like _ensure_*_check_type rather
     than via a fixture/data migration. Null wound/death pools fall back to the
-    VitalsConsequenceConfig defaults in process_damage_consequences.
+    VitalsConsequenceConfig defaults when the injuries roll.
     """
     from world.conditions.models import DamageType  # noqa: PLC0415
 
@@ -671,28 +672,14 @@ def _ensure_exhaustion_damage_type() -> DamageType:
 def apply_exhaustion_damage(character_sheet: CharacterSheet, amount: int) -> None:
     """Apply fatigue-collapse strain as actual health damage.
 
-    Mirrors mechanics._deal_damage: ``take_damage`` (anima may block the lethal part,
-    #5664), then the survivability pipeline (which may apply Unconscious/Bleeding-Out per the
-    consequence pools — the acute exhaustion outcome). No-ops for non-positive
-    strain or a sheet without a CharacterVitals row.
+    ``deal_harm`` may wound, knock out or kill, as the consequence pools say: the acute
+    exhaustion outcome. No-ops for non-positive strain or a sheet without a CharacterVitals row.
     """
     if amount <= 0:
         return
-
-    from world.vitals.services import process_damage_consequences  # noqa: PLC0415
-
-    try:
-        vitals = character_sheet.vitals
-    except (AttributeError, ObjectDoesNotExist):
-        return
-
-    taken = take_damage(vitals, amount)
-
-    process_damage_consequences(
-        character_sheet=character_sheet,
-        damage_dealt=taken.dealt,
-        damage_type=_ensure_exhaustion_damage_type(),
-        spare_death=taken.got_through <= 0,
+    deal_harm(
+        character_sheet,
+        Harm(amount=amount, damage_type=_ensure_exhaustion_damage_type(), cause=None),
     )
 
 

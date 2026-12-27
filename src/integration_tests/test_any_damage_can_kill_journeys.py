@@ -10,9 +10,10 @@ A journey character has no session, which is what a player who is away looks lik
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from evennia.objects.models import ObjectDB
 
 from actions.factories import ActionTemplateFactory
@@ -30,7 +31,7 @@ from integration_tests.test_player_harm_never_kills_players_journeys import (
 from world.areas.positioning.constants import PositionKind
 from world.areas.positioning.factories import wire_fall_triggers
 from world.areas.positioning.models import Position
-from world.areas.positioning.plummet import begin_plummet
+from world.areas.positioning.plummet import begin_plummet, resolve_catch
 from world.areas.positioning.plummet_content import ensure_fall_content
 from world.areas.positioning.services import force_move_to_position
 from world.battles.constants import BattleActionKind, BattleSideRole
@@ -64,7 +65,7 @@ from world.combat.services import resolve_round
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
-from world.conditions.services import apply_condition
+from world.conditions.services import apply_condition, get_condition_instance
 from world.magic.factories import CharacterTechniqueFactory, TechniqueFactory
 from world.mechanics.factories import DeathDeferredPropertyFactory, SituationTrapLinkFactory
 from world.mechanics.situation_services import instantiate_situation
@@ -79,7 +80,7 @@ from world.stories.factories import StoryFactory, StoryProtectedSubjectFactory
 from world.stories.types import StoryStatus
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
-from world.vitals.peril_designations import bleed_out_condition_id
+from world.vitals.peril_designations import bleed_out_condition_id, plummeting_template
 from world.vitals.services import can_act, is_dead, tick_round_for_targets
 
 #: One level of fall deals 5; from 2 health that is past 0, and a fall that stops leaves 1.
@@ -151,14 +152,14 @@ class AFallWithNoAttacker(_AnyDamageCase):
         wire_fall_triggers()
         self.yard = self.make_room("The Yard")
         self.door = exit_between("door", self.room, self.yard)
-        ground = Position.objects.create(
+        self.ground = Position.objects.create(
             room=self.room, name="the floor", kind=PositionKind.PRIMARY
         )
         self.drop = Position.objects.create(
-            room=self.room, name="the drop", kind=PositionKind.CHASM, elevation_anchor=ground
+            room=self.room, name="the drop", kind=PositionKind.CHASM, elevation_anchor=self.ground
         )
         for character in (self.ysmay, self.hobb):
-            force_move_to_position(character, ground)
+            force_move_to_position(character, self.ground)
         self.set_health(HEALTH_BEFORE_A_FALL)
 
     def fall(self) -> None:
@@ -200,6 +201,26 @@ class AFallWithNoAttacker(_AnyDamageCase):
         self.fall()
 
         self.assertEqual(self.health(), 1)
+        self.assertFalse(self.is_bleeding_out())
+
+    @tag("regression")
+    def test_a_fall_softened_to_nothing_calls_for_no_death_check(self) -> None:
+        """Regression for #5691. A landing that does no damage cannot start her dying."""
+        connect(self, self.ysmay)
+        self.fall()
+        self.set_health(0)
+        partial = SimpleNamespace(
+            resolution_type=None, check_result=SimpleNamespace(success_level=0)
+        )
+        while get_condition_instance(self.ysmay, plummeting_template()).severity:
+            resolve_catch(self.ysmay, self.hobb, partial)
+        # Set down on the floor with the fall still to land.
+        force_move_to_position(self.ysmay, self.ground)
+
+        self.resolve_the_round(self.ysmay)
+
+        self.assertIsNone(get_condition_instance(self.ysmay, plummeting_template()))
+        self.assertEqual(self.health(), 0)
         self.assertFalse(self.is_bleeding_out())
 
     def test_a_fall_nobody_is_there_to_catch_can_kill_a_player_who_is_there(self) -> None:

@@ -89,14 +89,14 @@ class ResourceMeterTests(TestCase):
         order = []
         with (
             patch(
-                "world.vitals.services._process_knockout_tier",
+                "world.vitals.harm.injuries._process_knockout_tier",
                 side_effect=lambda **_: order.append("knockout"),
             ),
             patch(
-                "world.vitals.services._process_death_tier",
+                "world.vitals.harm.injuries._process_death_tier",
                 side_effect=lambda **_: order.append("death"),
             ),
-            patch("world.vitals.services._process_wound_tier") as wound,
+            patch("world.vitals.harm.injuries._process_wound_tier") as wound,
         ):
             process_damage_consequences(vitals.character_sheet, 60, None)
             wound.assert_not_called()

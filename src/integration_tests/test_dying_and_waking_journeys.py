@@ -48,6 +48,7 @@ from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.traits.models import CheckOutcome
 from world.vitals.constants import DERIVED_STATUS_DYING, DREAM_ROOM_KEY
 from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.harm.types import HarmResult
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_death_kudos_category, seed_survivability_content
 from world.vitals.services import (
@@ -57,7 +58,6 @@ from world.vitals.services import (
     tick_round_for_targets,
     unconscious_instance,
 )
-from world.vitals.types import DamageConsequenceResult
 
 CONDOLENCE = "Ysmay's story is told. Take the time you need."
 AT_REST = "That character has been laid to rest."
@@ -272,7 +272,7 @@ class KnockedOutAndWaking(JourneyCase):
         super().setUp()
         self.ysmay = ObjectDB.objects.get(pk=self.ysmay_pk)
 
-    def blow(self, outcome: str = "Failure") -> DamageConsequenceResult:
+    def blow(self, outcome: str = "Failure") -> HarmResult:
         """A small one, and the check to stay up."""
         with force_every_check_outcome(CheckOutcome.objects.get(name=outcome)) as rolled:
             result = process_damage_consequences(

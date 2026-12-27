@@ -105,7 +105,7 @@ class MaybeDangerRoundOnBleedOutTest(TestCase):
     def test_non_combat_character_creates_danger_round(self) -> None:
         """A character outside combat causes a DANGER SceneRound to be created."""
         from world.scenes.models import SceneRound
-        from world.vitals.services import _maybe_danger_round_on_bleed_out
+        from world.vitals.harm.injuries import _maybe_danger_round_on_bleed_out
 
         sheet = self._char_in_room()
         _maybe_danger_round_on_bleed_out(sheet)
@@ -117,7 +117,7 @@ class MaybeDangerRoundOnBleedOutTest(TestCase):
         from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
         from world.scenes.constants import RoundStatus
         from world.scenes.models import SceneRound
-        from world.vitals.services import _maybe_danger_round_on_bleed_out
+        from world.vitals.harm.injuries import _maybe_danger_round_on_bleed_out
 
         sheet = self._char_in_room()
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING)
