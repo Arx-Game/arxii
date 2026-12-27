@@ -93283,7 +93283,6 @@ components:
       properties:
         scene:
           type: integer
-          minimum: 1
         challenged_sheet_id:
           type: integer
           minimum: 1

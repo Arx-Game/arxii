@@ -140,7 +140,8 @@ the encounter. Declining or withdrawing it creates nothing.
 A challenge is between the faces worn when it was sent. The inbox and telnet `duel` name those
 faces, and the inbox sends a duellist's sheet id only to a viewer who may link the face. The
 web proposal is `POST /api/combat/duel-challenges/propose_lethal_duel/`, open to staff and to
-the scene's GM or owner. Telnet is `encounter duel`.
+the scene's GM or owner. A finished scene refuses it, and refuses a new encounter
+(`POST /api/combat/`). Telnet is `encounter duel`.
 
 A duelist who yields loses (`yield_duel`). In a duel between two players, when the other
 player is away, the same control ends the duel with nobody winning (`end_duel_without_winner`):

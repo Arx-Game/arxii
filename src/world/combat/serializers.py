@@ -2897,6 +2897,14 @@ class AddParticipantSerializer(serializers.Serializer):
     )
 
 
+def _running_scene(scene: Scene) -> Scene:
+    """``scene``, unless it is finished: no fight is started or proposed in one (#5993)."""
+    if scene.is_finished:
+        msg = "This scene has ended."
+        raise serializers.ValidationError(msg)
+    return scene
+
+
 class ProposeLethalDuelSerializer(serializers.Serializer):
     """Write serializer for a GM proposing a lethal duel (#3068).
 
@@ -2908,11 +2916,14 @@ class ProposeLethalDuelSerializer(serializers.Serializer):
     of surfacing a raw exception.
     """
 
-    scene = serializers.IntegerField(min_value=1)
+    scene = serializers.PrimaryKeyRelatedField(queryset=Scene.objects.all())
     challenged_sheet_id = serializers.IntegerField(min_value=1)
     opponent_name = serializers.CharField(max_length=200)
     tier = serializers.ChoiceField(choices=[(t, t) for t in SIGNIFICANT_NPC_TIERS])
     threat_pool_id = serializers.IntegerField(min_value=1)
+
+    def validate_scene(self, value: Scene) -> Scene:
+        return _running_scene(value)
 
 
 class CoverSerializer(serializers.Serializer):
@@ -3212,6 +3223,9 @@ class EncounterCreateSerializer(EncounterSettingsSerializer):
 
     scene = serializers.PrimaryKeyRelatedField(queryset=Scene.objects.all())
     encounter_type = serializers.ChoiceField(choices=EncounterType.choices, required=False)
+
+    def validate_scene(self, value: Scene) -> Scene:
+        return _running_scene(value)
 
     def create(self, validated_data: dict[str, Any]) -> CombatEncounter:
         return CombatEncounter.objects.create(**validated_data)

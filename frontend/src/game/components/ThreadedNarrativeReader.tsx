@@ -23,6 +23,7 @@ import { FeedNoteBlock } from './FeedNoteBlock';
 import { FeedBlockFrame } from './FeedBlockFrame';
 import { feedItemKey } from '../feedChips';
 import { interleaveNotes } from '../feedRows';
+import { cn } from '@/lib/utils';
 
 // #3759 Wave 9 (demo-fidelity review F1/F2): was `INITIAL_PAGE_SIZE`, a flat
 // whole-list tail-slice size -- repurposed as the default number of a single
@@ -1306,14 +1307,23 @@ export function ThreadedNarrativeReader({
   return (
     <div
       ref={rootRef}
-      className="min-h-0 flex-1 [&_.text-sm]:text-[length:var(--play-prose-size)]"
+      className={cn(
+        'min-h-0 flex-1 [&_.text-sm]:text-[length:var(--play-prose-size)]',
+        chronological && 'flex h-full flex-col'
+      )}
       aria-label="Story reader"
+      data-reader-order={chronological ? 'chronological' : 'threads'}
       style={{
         fontSize: 'var(--play-prose-size)',
         fontFamily: 'var(--play-prose-family)',
       }}
     >
-      <div className="mx-auto w-full max-w-[var(--play-reading-measure,none)] space-y-[var(--play-density-gap,0.75rem)] px-4 py-4">
+      <div
+        className={cn(
+          'mx-auto w-full max-w-[var(--play-reading-measure,none)] space-y-[var(--play-density-gap,0.75rem)] px-4 py-4',
+          chronological && 'flex min-h-0 flex-1 flex-col'
+        )}
+      >
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>
             {/* realThreadGroups, not groups (#3759 Wave 9 fix-round-1 re-review
@@ -1420,22 +1430,11 @@ export function ThreadedNarrativeReader({
               ref={setChronoParent}
               onScroll={handleChronoScroll}
               data-testid="chrono-scroll-container"
-              // Explicit, bounded height (#3759 review Fix round 1 CRITICAL) --
-              // NOT `flex-1` (tried in Wave 8, reverted here): `flex-1` only
-              // resolves against a flex *parent*, and neither GameWindow.tsx's
-              // feed div nor this reader's own root/wrapper divs are
-              // `display: flex` from THIS element's perspective, so the class
-              // was inert -- the container's height collapsed to `auto`
-              // (sized to content), `overflow-y-auto` never engaged,
-              // `onScroll` never fired a real scroll, and
-              // `@tanstack/react-virtual`'s `getScrollElement` saw a viewport
-              // covering all content, defeating Task 10's windowing
-              // entirely. Every pre-existing test still passed because they
-              // stub `scrollHeight`/`clientHeight` directly on this element
-              // and fire synthetic scroll events -- the exact masking
-              // pattern documented on the Threads-view listener below
-              // (Wave 6's original C1), now on its second occurrence.
-              style={{ height: '70vh', overflow: 'auto' }}
+              // This box has to be bounded, or the virtualizer mounts every row and `onScroll`
+              // never fires (#3759). The feed around it is as tall as the window leaves, and the
+              // root and the column above fill it, so this takes what is left. A height of its
+              // own (70vh) put the newest lines below the edge of a shorter feed.
+              className="min-h-0 flex-1 overflow-auto"
             >
               <div
                 ref={chronoStick.contentRef}

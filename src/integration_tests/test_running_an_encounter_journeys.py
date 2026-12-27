@@ -297,6 +297,31 @@ class CreatingAnEncounter(_TheHall):
         self.assertIn("Opponent 'Soldier' added to the encounter.", told)
         self.assertTrue(CombatOpponent.objects.filter(encounter=encounter, name="Soldier").exists())
 
+    @tag("regression")
+    def test_the_web_starts_no_fight_and_proposes_no_duel_in_a_scene_that_has_ended(self) -> None:
+        """Regression for #5993. Orla's page was still open when the scene ended."""
+        seed_default_gm_level_caps()
+        GMProfileFactory(account=self.account_of(self.orla), level=GMLevel.EXPERIENCED)
+        self.scene.finish_scene()
+        page = self.api_as(self.orla)
+        duel = {
+            "scene": self.scene.pk,
+            "challenged_sheet_id": self.kit.sheet_data.pk,
+            "opponent_name": "The Reaver",
+            "tier": OpponentTier.ELITE,
+            "threat_pool_id": self.pool.pk,
+        }
+        for url, sent in (
+            ("/api/combat/", {"scene": self.scene.pk}),
+            ("/api/combat/duel-challenges/propose_lethal_duel/", duel),
+        ):
+            with self.subTest(url=url):
+                refused = page.post(url, sent, format="json")
+                self.assertEqual(refused.status_code, 400, refused.data)
+                self.assertEqual(refused.json(), {"scene": ["This scene has ended."]})
+        self.assertFalse(CombatEncounter.objects.exists())
+        self.assertFalse(DuelChallenge.objects.exists())
+
     def test_a_player_who_does_not_run_the_scene_cannot_create_one(self) -> None:
         told = self.telnet(self.kit, "encounter create")
 
