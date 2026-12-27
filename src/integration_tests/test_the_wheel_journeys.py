@@ -32,6 +32,7 @@ from decimal import Decimal
 import re
 from unittest.mock import patch
 
+from django.test import tag
 from evennia.commands.cmdset import CmdSet
 from evennia.objects.models import ObjectDB
 
@@ -468,6 +469,25 @@ class AChallengeWithAResultThatCanKill(_TheQuarryFace):
                     [level["success_level"] for level in frame["levels"] if level["can_kill"]],
                     [self.botch.success_level],
                 )
+
+    @tag("regression")
+    def test_the_wheel_names_an_outcome_without_effect(self) -> None:
+        """Regression for #5994. The wheel showed the seeded key ``no_effect``."""
+        template = self.sheer_approach.challenge_template
+        clean = template.consequences.get(label="<Clean Climb>")
+        clean.label = "no_effect"
+        clean.save(update_fields=["label"])
+
+        self.climb(self.sheer_approach, self.sheer_face, self.success)
+
+        for player in (self.ysmay, self.bram):
+            [frame] = self.wheels_sent_to(player)
+            landed = next(
+                level
+                for level in frame["levels"]
+                if level["success_level"] == frame["landed_level"]
+            )
+            self.assertEqual([row["label"] for row in landed["outcomes"]], ["Nothing happens."])
 
     def test_a_player_watching_the_scene_gets_the_wheel_and_the_line(self) -> None:
         self.climb(self.sheer_approach, self.sheer_face, self.failure)

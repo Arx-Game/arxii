@@ -21,20 +21,18 @@ from evennia.utils.idmapper.models import flush_cache
 
 from actions.constants import ActionCategory
 from actions.definitions.communication import OOC_EMPTY
-from actions.types import WeightedConsequence
 from evennia_extensions.factories import CharacterFactory
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory, MoodOptionFactory
 from world.character_sheets.types import SheetVisibility
 from world.checks.announce import roll_and_announce
-from world.checks.factories import CheckTypeFactory, ConsequenceFactory
+from world.checks.factories import CheckTypeFactory
 from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.serializers import ConsequenceOutcomeSerializer
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.checks.text import recorded_roll_text, wheel_words
-from world.checks.theater import build_wheel_payload
 from world.conditions.constants import (
     SIGHT_CAPABILITY_NAMES,
     DurationType,
@@ -1064,28 +1062,6 @@ class PlainLinesJourneys(JourneyCase):
         self.assertEqual(
             {wheel_words(label) for label in labels}, {"They fall into a coma.", "They die."}
         )
-
-    def test_the_wheel_names_an_outcome_that_a_line_leaves_out(self) -> None:
-        """Regression for #5994. The wheel drew such an outcome without a name."""
-        success = ensure_canonical_check_outcome("Success")
-        nothing = WeightedConsequence(
-            consequence=ConsequenceFactory(outcome_tier=success, label="no_effect"),
-            weight=1,
-            character_loss=False,
-        )
-        for hidden_ids in (frozenset(), frozenset({nothing.pk})):
-            with self.subTest(hidden=bool(hidden_ids)):
-                wheel = build_wheel_payload(
-                    title="Knockout",
-                    check_result=None,
-                    rows=[nothing],
-                    selected=nothing,
-                    landed_outcome=success,
-                    hidden_ids=hidden_ids,
-                    roller=None,
-                )
-                shown = wheel["revealed_label"] or wheel["levels"][0]["outcomes"][0]["label"]
-                self.assertEqual(shown, "Nothing happens.")
 
     def test_a_pose_that_opens_with_the_first_name_names_the_actor_once(self) -> None:
         """Regression for #5994. The room read "Brenna Fatui Brenna leans"."""
