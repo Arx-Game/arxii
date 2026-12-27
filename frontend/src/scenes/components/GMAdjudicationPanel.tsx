@@ -1733,8 +1733,7 @@ export function GMAdjudicationPanel({
           targetCharacterId={targetCharacterId}
           onChange={setTargetCharacterId}
         />
-        {/* The key starts over when the tools change, so the selected one is always shown. */}
-        <Tabs key={shownTabs.join()} defaultValue={shownTabs[0]}>
+        <Tabs defaultValue={shownTabs[0]}>
           <TabsList>
             {shownTabs.map((tab) => (
               <TabsTrigger key={tab} value={tab} data-testid={`gm-tab-${tab}`}>
