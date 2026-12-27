@@ -23,7 +23,7 @@ from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 
-from world.checks.test_helpers import SeededLevelLadderMixin
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
 from world.combat.constants import (
     INTERPOSE_BASE_FATIGUE_COST,
     ActionCategory,
@@ -186,21 +186,10 @@ class InterposeFiredChargesFatigueTest(FightSetup, SeededLevelLadderMixin, TestC
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_fired_interpose_charges_fatigue(self, mock_check) -> None:
         """A fired INTERPOSE accrues physical fatigue on the guardian."""
-        from world.checks.types import CheckResult
         from world.traits.factories import CheckOutcomeFactory
 
         success = CheckOutcomeFactory(name="CostCleanBlock", success_level=2)
-        mock_check.return_value = CheckResult(
-            check_type=None,
-            outcome=success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        mock_check.return_value = make_check_result(success.success_level, outcome=success)
 
         # guardian fatigue is 0 before the fire
         FatiguePool.flush_instance_cache()
@@ -365,21 +354,12 @@ class DefendAndInterposeBothReduceDamageTest(FightSetup, SeededLevelLadderMixin,
         40 → (Shielded ×0.5) → 20 → (INTERPOSE partial //2) → 10.
         Ally health: 100 - 10 = 90.
         """
-        from world.checks.types import CheckResult
         from world.traits.factories import CheckOutcomeFactory
 
         # partial: success_level == 0 → pre_payload.amount //= 2
         partial_outcome = CheckOutcomeFactory(name="ComposePartial", success_level=0)
-        mock_check.return_value = CheckResult(
-            check_type=None,
-            outcome=partial_outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        mock_check.return_value = make_check_result(
+            partial_outcome.success_level, outcome=partial_outcome
         )
 
         result = apply_damage_to_participant(self.ally_participant, self.NPC_RAW_DAMAGE)
@@ -407,20 +387,11 @@ class DefendAndInterposeBothReduceDamageTest(FightSetup, SeededLevelLadderMixin,
 
         40 → (Shielded ×0.5) → 20 → (INTERPOSE clean block) → 0.
         """
-        from world.checks.types import CheckResult
         from world.traits.factories import CheckOutcomeFactory
 
         clean_outcome = CheckOutcomeFactory(name="ComposeClean", success_level=2)
-        mock_check.return_value = CheckResult(
-            check_type=None,
-            outcome=clean_outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        mock_check.return_value = make_check_result(
+            clean_outcome.success_level, outcome=clean_outcome
         )
 
         result = apply_damage_to_participant(self.ally_participant, self.NPC_RAW_DAMAGE)
@@ -440,20 +411,11 @@ class DefendAndInterposeBothReduceDamageTest(FightSetup, SeededLevelLadderMixin,
         DEFEND is a passive condition — it has no fatigue cost on the trigger step.
         Only the INTERPOSE fire charges fatigue on the guardian.
         """
-        from world.checks.types import CheckResult
         from world.traits.factories import CheckOutcomeFactory
 
         partial_outcome = CheckOutcomeFactory(name="ComposePartialCharge", success_level=0)
-        mock_check.return_value = CheckResult(
-            check_type=None,
-            outcome=partial_outcome,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        mock_check.return_value = make_check_result(
+            partial_outcome.success_level, outcome=partial_outcome
         )
 
         FatiguePool.flush_instance_cache()
