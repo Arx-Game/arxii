@@ -633,7 +633,7 @@ describe('SceneDetailPage', () => {
     // The server refuses a GM's award once the scene is over.
     { reader: 'the GM', is_staff: false, tabs: 'grantitem' },
   ])('offers $reader nothing to play with once the scene has ended', ({ is_staff, tabs }) => {
-    mockAccountFlags = { is_staff };
+    mockAccountFlags = { is_staff, is_gm: true };
     mockSceneData = {
       id: '5',
       name: 'Test Scene',
@@ -655,6 +655,7 @@ describe('SceneDetailPage', () => {
       'place-bar',
       'speaker-queue-bar',
       'scene-tactical-map-stub',
+      'cast-panel',
     ]) {
       expect(screen.queryByTestId(control)).not.toBeInTheDocument();
     }

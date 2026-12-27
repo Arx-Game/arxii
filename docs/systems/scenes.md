@@ -2170,7 +2170,7 @@ live `/game` view rendered a flat monospace log with no threading. `/game` is no
 the one play surface — the full toolset composes there, and `/scenes/:id` remains
 the unchanged record/detail page (`SceneInteractionPanel`).
 Once a scene has ended that page offers nothing to play with: no map, seats, tavern games,
-speaker line or Start Encounter. Of the GM tools it keeps the two that pay out for what was
+speaker line, cast panel or Start Encounter. Of the GM tools it keeps the two that pay out for what was
 played: Grant Item, and Award for staff, because the server refuses anybody else's award there.
 
 **`GamePage`** (`frontend/src/game/GamePage.tsx`) is the composition root: it

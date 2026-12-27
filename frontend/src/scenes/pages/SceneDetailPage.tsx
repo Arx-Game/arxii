@@ -272,7 +272,7 @@ export function SceneDetailPage() {
   // The cast panel lends NPCs and lists Guides: for staff and GMs only. A player who
   // co-owns the scene because they were in the room when it started does not get it.
   const account = useAccount();
-  const showCastPanel = showStoryRail && Boolean(account?.is_staff || account?.is_gm);
+  const showCastPanel = isActive && showStoryRail && Boolean(account?.is_staff || account?.is_gm);
 
   // Scroll the rail into view the moment an encounter first appears
   // (none -> active transition) so a player mid-pose notices combat starting.
