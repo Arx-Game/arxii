@@ -31,7 +31,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatEncounter, CombatRoundAction
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.magic.constants import TargetKind
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -57,11 +56,6 @@ NOT_FOUND = "not found"
 
 class OnTheDocks(JourneyCase):
     """Tessaly Marsh and Bram Holloway, both able to cast, with a scene running."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

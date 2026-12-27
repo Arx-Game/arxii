@@ -50,7 +50,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.combat.tests.test_mounted_combat import _equip_weapon
 from world.covenants.constants import CovenantType, DefenseStyle
 from world.covenants.factories import (
@@ -141,11 +140,6 @@ class _StyledStriker(_StrikeField):
 
 
 class StrikingInStyle(_StyledStriker):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_a_listed_weapon_adds_the_style_skill_and_hits_with_the_style_stat(self) -> None:
         style = self.styled(GearArchetype.MELEE_ONE_HAND)
         sword = self.equip_sword()
@@ -291,11 +285,6 @@ class StrikingInStyle(_StyledStriker):
 
 
 class StrikingUnderAVow(_StyledStriker):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_a_vow_the_style_lists_keeps_the_skill(self) -> None:
         style = self.styled(GearArchetype.MELEE_ONE_HAND)
         quicksilver = CovenantRoleFactory(name="Quicksilver")
@@ -329,11 +318,6 @@ class StrikingUnderAVow(_StyledStriker):
 
 
 class StrikeRecordsTheStyle(_StyledStriker):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_renaming_the_style_later_does_not_rewrite_the_roll(self) -> None:
         style = self.styled(GearArchetype.MELEE_ONE_HAND)
         sword = self.equip_sword()
@@ -504,11 +488,6 @@ class _DefenseYard(_TheYard):
 
 
 class DefendingInStyle(_DefenseYard):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_listed_armor_adds_the_style_skill(self) -> None:
         style = self.styled(GearArchetype.MELEE_ONE_HAND, GearArchetype.LIGHT_ARMOR)
         mira = self.fighter("Mira", style=style)
@@ -551,11 +530,6 @@ class ReadingTheDefenseRoll(_DefenseYard):
     skill. The defense roll lands at Partial Success, the full-damage rung, so the whole
     blow lands. The result line is the roll's outcome, then the damage: "Partial Success,
     <blow> damage", where the blow is what the blade's strike is worth to her."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

@@ -44,7 +44,6 @@ from world.checks.services import perform_check_with_modifiers
 from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
 from world.combat.constants import EngagementLockStatus, ParticipantStatus
 from world.combat.factories import EngagementLockFactory
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import FORCE_FIELD_CONDITION_NAME, DurationType
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -153,11 +152,6 @@ class _TheYardWatched(_TheYard):
 
 class StrikeBackIsNarrated(_TheYardWatched):
     """A thorn ward on Cassian, with Brenna as its source, strikes the brute back."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -279,11 +273,6 @@ class StrikeBackIsNarrated(_TheYardWatched):
 class GuardIsNarrated(_TheYardWatched, _TheGuardedYard):
     """Brenna's standing guard over Cassian steps into the brute's swing."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_the_room_hears_the_authored_line_and_then_the_plain_one(self) -> None:
         self._set_line(
             self.bodyguards_watch,
@@ -303,11 +292,6 @@ class GuardIsNarrated(_TheYardWatched, _TheGuardedYard):
 
 class ProvokeIsNarrated(_TheYardWatched):
     """A call-out laid on the brute by Brenna turns it from Cassian onto her."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def test_the_room_hears_the_authored_line_and_then_the_plain_one(self) -> None:
         self._set_line(self.called_out, "provoke_narration", "{bearer} rounds on {source}!")
@@ -359,11 +343,6 @@ class ProvokeIsNarrated(_TheYardWatched):
 class GraceIsNarrated(SeededLevelLadderMixin, _TheYardWatched):
     """A 3-round grace on Cassian, one swing from the knockout band, stops a knockout twice."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_the_room_hears_the_authored_line_and_then_the_plain_one(self) -> None:
         vitals = CharacterVitals.objects.get(character_sheet=self.cassian.sheet_data)
         # One swing takes Cassian to 13 of 100, inside the knockout band.
@@ -411,11 +390,6 @@ class GraceIsNarrated(SeededLevelLadderMixin, _TheYardWatched):
 
 class SpentIsNarrated(_TheYardWatched):
     """A once-only blessing on Brenna helps her offence roll and is used up."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

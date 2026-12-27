@@ -88,7 +88,6 @@ from world.combat.models import (
 )
 from world.combat.sent_flying_content import ensure_sent_flying_content
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import DurationType
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -223,7 +222,6 @@ class PrimalMomentsScenario(JourneyCase):
         super().setUpTestData()
         CheckSystemSetupFactory.create()
         ensure_level_ladder()
-        seed_damage_levels()
         CheckTypeFactory(name=PERCEPTION_CHECK_TYPE_NAME)
         _celestial, primal, _abyssal = ensure_canonical_affinities()
         for rank, name in ((1, "Faint"), (2, "Strong"), (3, "Blazing")):

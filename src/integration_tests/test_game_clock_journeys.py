@@ -31,7 +31,6 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import Heritage
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import CombatParticipantFactory
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.models import HazardResponseState
 from world.distinctions.models import CharacterDistinction
 from world.events.constants import EventStatus
@@ -512,7 +511,6 @@ class ADelayStillEndsWhileTheClockIsPaused(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        seed_damage_levels()
         self.staff = self.api(AccountFactory(is_staff=True))
         self.plaza = self.make_room("The Plaza")
         self.cellar = self.make_room("The Cellar")

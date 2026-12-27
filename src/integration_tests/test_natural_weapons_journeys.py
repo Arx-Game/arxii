@@ -27,7 +27,6 @@ from world.character_creation.tests.finalization_fixtures import FinalizationTes
 from world.combat.models import CombatOpponent
 from world.combat.services import begin_declaration_phase, resolve_round
 from world.combat.services.declarations.strike import strike_weapon_options
-from world.combat.test_helpers import seed_damage_levels
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import (
     ItemFacetFactory,
@@ -44,7 +43,6 @@ from world.mechanics.constants import MANEUVER_EFFECT_CATEGORY_NAME, ManeuverEff
 from world.mechanics.factories import ModifierTargetFactory
 from world.mechanics.maneuver_effects import get_maneuver_effect
 from world.mechanics.models import ModifierCategory
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 from world.species.factories import SpeciesGiftGrantFactory
 
 CLAWS = "Khati Claws"
@@ -155,7 +153,6 @@ class GainingTheGiftInPlay(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        seed_pool_and_cap_lanes()
         self.room = self.make_room("The Academy Yard")
         self.hobb = self.make_player("Hobb", room=self.room)
         self.sheet = self.hobb.sheet_data
@@ -393,11 +390,6 @@ class TheClawsNeverComeOff(_ClawedField):
 
 
 class StrikingWithClaws(_ClawedField):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_the_turn_panel_lists_the_claws_before_bare_hands(self) -> None:
         response = self.api(self.account_of(self.hobb)).get(f"/api/combat/{self.encounter.pk}/")
 
@@ -481,7 +473,6 @@ class StrikingWithClaws(_ClawedField):
             name="Strike: base damage",
             scope_maneuver_effect=get_maneuver_effect(ManeuverEffectKey.STRIKE_BASE_DAMAGE),
         )
-        seed_pool_and_cap_lanes()
         FacetEffectBonus.objects.create(facet=wolf, target=target, amount_tenths=2)
         self.hobb.equipped_items.invalidate()
         # The first strike read the claws' facets (none); the claws row remembers them.

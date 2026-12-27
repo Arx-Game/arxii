@@ -45,7 +45,6 @@ from world.combat.factories import (
 from world.combat.services import resolve_round
 from world.combat.services.boss.creature_spawn import spawn_from_creature_template
 from world.combat.services.damage_level import npc_blow_damage
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import FORCE_FIELD_CONDITION_NAME
 from world.conditions.factories import ConditionInstanceFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
@@ -193,11 +192,6 @@ class TheBarrierRolls(_TheYard):
 
     BLOW = 64
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         self.sel = self.fighter("Sel", style=self.barrier)
@@ -249,11 +243,6 @@ class TheBarrierRolls(_TheYard):
 class TheWardWithNoStyle(_TheYard):
     """Bram has no combat style, so his ward absorbs without a roll."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_with_no_style_the_ward_absorbs_without_a_roll(self) -> None:
         bram = self.fighter("Bram")
         small_ward = 6
@@ -283,11 +272,6 @@ class AVowTheStyleDoesNotListChangesOnlyTheArmorBucket(_TheYard):
     share and the vow's resonant soak add up as flat soak on a blow are gone, because armor
     and resonant soak no longer take points off a blow (#5424): they are part of toughness.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     RESONANT = 1
 
