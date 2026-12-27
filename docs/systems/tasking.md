@@ -40,11 +40,7 @@ Deliberately NOT here: standing "stay here until recalled" postings — those ar
 ## Services (`services.py`)
 
 - `create_task(template, org, issued_by, *, target_...)` — OPEN instance; caller
-  gates leadership. All three of `create_task`, `assign_agent` and `accept_task` read the
-  template's `eligibility_rule` ([predicates.md](predicates.md)) for the persona who acts, the
-  issuer or the one who takes the task, and raise `TaskNotEligibleError`. An empty rule stops
-  nobody. `TaskTemplate.clean` and the staff API refuse a malformed rule. No page lists
-  templates to a member, so nothing is hidden from one. Sets `OrgTask.derived_difficulty` once at issue (#696 gap 8):
+  gates leadership. Sets `OrgTask.derived_difficulty` once at issue (#696 gap 8):
   the base is the template's `check_difficulty_level` (a level 0 template reads
   as level 1), moved by the local order at the target's area
   (`locations.services.area_order_pressure`, CRIME minus ORDER, a tenth of a level per
@@ -58,6 +54,10 @@ Deliberately NOT here: standing "stay here until recalled" postings — those ar
   dispatch check, the agent's resolution check, and a PC pickup's AUTHORED CHECKs
   (`missions.services.resolution._authored_check_difficulty`, replacing the
   option's difficulty word at the mission's level for that run).
+- **Who may.** `create_task`, `assign_agent` and `accept_task` read the template's
+  `eligibility_rule` ([predicates.md](predicates.md)) for the persona who acts, the issuer or
+  the one who takes the task, and raise `TaskNotEligibleError`. An empty rule stops nobody.
+  `TaskTemplate.clean` and the staff API refuse a malformed rule.
 - `assign_agent(task, npc_asset, handler)` — validates OPEN task, ACTIVE asset,
   handler owns the asset (phase 1; org-owned rows arrive phase 2), handler is an
   active org member. Rolls the handler's **dispatch check**
