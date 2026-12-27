@@ -67,9 +67,9 @@ class ParticipantPortraitQueryCountTests(TestCase):
         # (even the no-row case) on the identity-mapped ObjectDB, so the warm
         # API path pays zero — see EncounterRetrieveQueryCountTests. Portraits
         # themselves remain query-free from the prefetch. Plus 2 for the roster's
-        # persona names (#4802), read once for the whole list, not per row. Plus 5 for who
-        # is ready, also read once for the whole list.
-        with self.assertNumQueries(10):
+        # persona names (#4802), read once for the whole list, not per row. Plus 4 lists for
+        # who is ready, which the fight and its participants keep until somebody declares.
+        with self.assertNumQueries(9):
             data = serializer.data
 
         self.assertTrue(

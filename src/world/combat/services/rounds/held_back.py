@@ -40,9 +40,7 @@ def _narrate_held_back(
     if not candidates:
         return
     # An object action (a set-off) is a declared action with no round row (#4154).
-    declared_object_action = object_action_participant_ids(
-        [p.pk for p in candidates], encounter.round_number
-    )
+    declared_object_action = object_action_participant_ids(encounter, encounter.round_number)
     held = [p for p in candidates if p.pk not in declared_object_action]
     if not held:
         return

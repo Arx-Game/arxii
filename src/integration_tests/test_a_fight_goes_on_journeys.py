@@ -3443,8 +3443,9 @@ class ADissolvedBondEndsItsCondition(_TwoWillingSouls):
 class AFightShowsWhoIsReady(JourneyCase):
     """A fighter's page is told who has made their choice, and not what they chose."""
 
-    def play_a_round(self, pace_mode: str) -> list[dict]:
-        """Three fighters, two of whom declare. What the third reads about all three."""
+    def play_a_round(self, pace_mode: str) -> list[list[bool]]:
+        """Three fighters, two of whom declare in turn. What the third reads about all three,
+        before anybody declares and after each of the two."""
         fight = make_fight(pcs=3, pace_mode=pace_mode)
         characters = []
         for sheet in fight.sheets:
@@ -3455,22 +3456,26 @@ class AFightShowsWhoIsReady(JourneyCase):
             )
             characters.append(sheet.character)
         url = f"/api/combat/{fight.encounter.pk}/"
+        seen = [self.who_is_ready(characters[2], url, fight.participants)]
         for character in characters[:2]:
             fled = self.api_as(character).post(f"{url}flee/", {}, format="json")
             self.assertEqual(fled.status_code, 200, fled.data)
+            seen.append(self.who_is_ready(characters[2], url, fight.participants))
+        return seen
 
-        read = self.api_as(characters[2]).get(url)
-
+    def who_is_ready(self, character, url: str, participants) -> list[bool]:
+        read = self.api_as(character).get(url)
         self.assertEqual(read.status_code, 200, read.data)
         self.assertEqual(read.data["current_round_actions"], [])
         by_id = {row["id"]: row for row in read.data["participants"]}
-        return [by_id[participant.pk] for participant in fight.participants]
+        return [by_id[participant.pk]["is_ready"] for participant in participants]
 
     @tag("regression")
     def test_every_fighter_who_is_ready_is_counted(self) -> None:
         """Regression for #5997: a fight page counted only the viewer's own choice."""
         for pace_mode in (PaceMode.READY, PaceMode.MANUAL):
             with self.subTest(pace_mode=pace_mode):
-                rows = self.play_a_round(pace_mode)
-
-                self.assertEqual([row.get("is_ready") for row in rows], [True, True, False])
+                self.assertEqual(
+                    self.play_a_round(pace_mode),
+                    [[False, False, False], [True, False, False], [True, True, False]],
+                )

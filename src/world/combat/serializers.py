@@ -53,7 +53,6 @@ from world.combat.models import (
     PendingSelection,
     RoundChallengeDeclaration,
     SurgeTuning,
-    SustainedAction,
     ThreatPool,
 )
 from world.combat.services.detonation import volatile_target_of
@@ -793,9 +792,7 @@ def _chosen_ids(participants: list[CombatParticipant]) -> set[int]:
 
     if not participants:
         return set()
-    return participants_who_have_chosen(
-        participants[0].encounter, [participant.pk for participant in participants]
-    )
+    return participants_who_have_chosen(participants[0].encounter, participants)
 
 
 class ParticipantSerializer(serializers.ModelSerializer):
@@ -2354,9 +2351,6 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
     @extend_schema_field(SustainedActionSerializer(many=True))
     def get_sustained_actions(self, obj: CombatEncounter) -> list[dict[str, Any]]:
         """Return public countdown/erosion state, never the private budget."""
-        rows = SustainedAction.objects.filter(encounter=obj).select_related(
-            "participant__character_sheet__character"
-        )
         return [
             {
                 "id": row.pk,
@@ -2370,7 +2364,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
                 "downgrades": row.downgrades,
                 "broken": row.downgrades >= row.absorption_budget,
             }
-            for row in rows
+            for row in obj.cached_sustained_actions
         ]
 
     @extend_schema_field(ProtectionCommitmentSerializer(many=True))

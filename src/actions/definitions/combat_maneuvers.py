@@ -830,7 +830,9 @@ class ReadyAction(Action):
             action = participant.round_actions.create(round_number=round_number)
         # A declared object action (a set-off) is the round's action and counts as ready
         # (#4154); a rider row beside it (a Rally) is marked ready with it.
-        declared_object_action = bool(object_action_participant_ids([participant.pk], round_number))
+        declared_object_action = participant.pk in object_action_participant_ids(
+            participant.encounter, round_number
+        )
         if action is None and not declared_object_action:
             return ActionResult(success=False, message=NO_ACTION_DECLARED_MESSAGE)
         if declared_object_action:

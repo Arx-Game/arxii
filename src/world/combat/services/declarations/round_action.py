@@ -7,6 +7,7 @@ from typing import Any
 from world.combat.constants import SustainedKind
 from world.combat.models import (
     ClashContributionDeclaration,
+    CombatEncounter,
     CombatParticipant,
     CombatRoundAction,
     RoundChallengeDeclaration,
@@ -65,8 +66,8 @@ def upsert_round_action(
     return action, created
 
 
-def object_action_participant_ids(participant_ids: list[int], round_number: int) -> set[int]:
-    """Which of *participant_ids* declared an action this round that has no ``CombatRoundAction``
+def object_action_participant_ids(encounter: CombatEncounter, round_number: int) -> set[int]:
+    """Which participants declared an action this round that has no ``CombatRoundAction``
     and is ready when declared (#4154).
 
     An object action (a set-off, or any action on an object) is a ``RoundChallengeDeclaration``;
@@ -76,15 +77,17 @@ def object_action_participant_ids(participant_ids: list[int], round_number: int)
     participant declared" or "are they ready" adds these ids to the round actions it reads
     (held back, readiness, Ready, compulsions).
     """
-    object_actions = RoundChallengeDeclaration.objects.filter(
-        participant_id__in=participant_ids, round_number=round_number
-    ).values_list("participant_id", flat=True)
-    rituals = SustainedAction.objects.filter(
-        participant_id__in=participant_ids,
-        declared_round=round_number,
-        sustained_kind=SustainedKind.RITUAL,
-    ).values_list("participant_id", flat=True)
-    return {*object_actions, *rituals}
+    object_actions = {
+        row.participant_id
+        for row in encounter.cached_challenge_declarations
+        if row.round_number == round_number
+    }
+    rituals = {
+        row.participant_id
+        for row in encounter.cached_sustained_actions
+        if row.declared_round == round_number and row.sustained_kind == SustainedKind.RITUAL
+    }
+    return object_actions | rituals
 
 
 def has_joined_a_clash(participant: CombatParticipant, round_number: int) -> bool:
@@ -109,6 +112,6 @@ def has_declared_this_round(participant: CombatParticipant, round_number: int) -
         CombatRoundAction.objects.filter(
             participant=participant, round_number=round_number
         ).exists()
-        or bool(object_action_participant_ids([participant.pk], round_number))
+        or participant.pk in object_action_participant_ids(participant.encounter, round_number)
         or has_joined_a_clash(participant, round_number)
     )
