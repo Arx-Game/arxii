@@ -101,7 +101,7 @@ instead of snapshotting per ADR-0170's pattern).
   that wrote or received a line in its scene. When there is none, the
   character the viewer is playing reads what the room heard, whether or not she was there: the
   page shows that line to everybody, and the language hides its meaning only from people who do
-  not speak it. This does not cover a line told to named people, such as a whisper. `render_speech(...)` composes the three into the
+  not speak it. This does not cover a private scene or a line told to named people, such as a whisper. `render_speech(...)` composes the three into the
   full per-listener render. Deafness has degrees (#5350): `speech_band_for(sheet)` reads the
   listener's best way of following speech, the highest effective level among `hearing` and every
   capability an `Application` marks `way_of_perceiving = follows_speech` (lip reading, mind

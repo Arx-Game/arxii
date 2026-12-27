@@ -596,7 +596,8 @@ class InteractionListSerializer(serializers.ModelSerializer):
         viewer is playing (``viewer_sheet``) reads what the room heard, whether or
         not she was there: anyone may open those lines, and the language hides their
         meaning only from people who do not speak it. With no such character the line
-        garbles. This does not cover a line told to named people. Deterministic seed -
+        garbles. This does not cover a private scene, whose log is open to an account
+        and not to each of its characters, or a line told to named people. Deterministic seed -
         matches what the room heard live.
         """
         language = obj.language if obj.language_id else None
@@ -653,12 +654,14 @@ class InteractionListSerializer(serializers.ModelSerializer):
         )
         # A character who only listened left no row that names her, so the one being played
         # reads what the room heard. A line told to named people has rows for all who heard
-        # it, so no row there means she did not.
+        # it, so no row there means she did not. In a private scene she may be the account's
+        # other character, who was not there.
         read_as = participant_sheet_ids
         playing = self.context.get("viewer_sheet")
         if (
             not read_as
             and playing is not None
+            and (obj.scene_id is None or obj.scene.is_public)
             and not _is_delivery_receiver_scoped(obj, has_receivers=bool(receiver_persona_ids))
         ):
             read_as = {playing.pk}

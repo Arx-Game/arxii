@@ -71,7 +71,7 @@ from world.progression.models.rewards import (
 from world.progression.services.dev_cost import cumulative_dp_for_level
 from world.progression.types import DevelopmentSource
 from world.roster.factories import RosterTenureFactory
-from world.scenes.constants import InteractionMode
+from world.scenes.constants import InteractionMode, ScenePrivacyMode
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Interaction, Mute
@@ -845,6 +845,27 @@ class SpeakingATongue(JourneyCase):
                 self.assertEqual(self.reread(away), "...")
                 self.know(away, 100)
                 self.assertEqual(self.reread(away), self.TEXT)
+
+    def test_a_private_line_is_not_translated_by_a_character_who_was_not_there(self) -> None:
+        """Bram, who has no Khatic, listened in a private scene. His player also plays fluent
+        Sella, who was elsewhere."""
+        away = self.make_player("Sella", room=self.make_room("The Mill"))
+        self.know(away, 100)
+        RosterTenureFactory(
+            player_data=PlayerData.objects.get(account=self.account_of(self.bram)),
+            roster_entry=away.sheet_data.roster_entry,
+            player_number=2,
+        )
+        self.lantern.room_profile.is_public = False
+        self.lantern.room_profile.save()
+        scene = SceneFactory(room=self.lantern, privacy_mode=ScenePrivacyMode.PRIVATE)
+        SceneParticipationFactory(scene=scene, account=self.account_of(self.bram))
+        invalidate_active_scene_cache(self.lantern)
+        self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
+        self.assertEqual(self.spoken().scene_id, scene.pk)
+
+        self.assertEqual(self.reread(self.bram), "...")
+        self.assertEqual(self.reread(self.bram, playing=away), "...")
 
     def test_a_whisper_is_not_translated_for_the_one_who_runs_the_scene(self) -> None:
         """Hobb is fluent and may open the row, but the whisper was not told to him."""
