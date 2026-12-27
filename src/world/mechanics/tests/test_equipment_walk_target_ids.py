@@ -47,7 +47,6 @@ from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFac
 from world.mechanics.maneuver_effects import ensure_maneuver_effects, get_maneuver_effect
 from world.mechanics.models import ModifierTarget
 from world.mechanics.services import equipment_walk_target_ids, equipment_walk_total
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 
 
 # The facet walker reads the equipped-items handler over the identity map; SQLite's reused
@@ -56,7 +55,6 @@ from world.seeds.modifier_values import seed_pool_and_cap_lanes
 class EquipmentWalkTargetIdsCoverTheWalkTest(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_pool_and_cap_lanes()
         ensure_maneuver_effects()
         cls.char = CharacterFactory(db_key="WalkTargetsChar")
         cls.sheet = CharacterSheetFactory(character=cls.char, primary_persona=False)

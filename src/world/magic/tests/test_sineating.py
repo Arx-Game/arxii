@@ -55,7 +55,6 @@ from world.relationships.models import CharacterRelationship
 from world.roster.factories import RosterTenureFactory
 from world.roster.models import RosterTenure
 from world.scenes.factories import SceneFactory
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 from world.traits.constants import CANONICAL_OUTCOME_LEVELS
 from world.traits.services import ensure_canonical_check_outcome
 
@@ -165,7 +164,6 @@ class SineatingCase(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        seed_pool_and_cap_lanes()
         sinner_tenure, sineater_tenure, self.resonance = _make_tethered_pair_with_tenures()
         self.sinner = sinner_tenure.roster_entry.character_sheet
         self.sineater = sineater_tenure.roster_entry.character_sheet

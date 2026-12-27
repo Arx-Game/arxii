@@ -14,7 +14,6 @@ from django.test import TestCase
 from world.checks.constants import ModifierLane, ModifierSize
 from world.checks.modifier_values import load_value_table
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.models import PointConversionRange, TraitType
 
 # A strength of 20: a typical stat a buff lands on.
@@ -25,7 +24,6 @@ class StatLaneUniversalityTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
 
     def test_a_stat_buff_moves_a_check_by_the_to_hit_lanes_value(self) -> None:
         to_hit = load_value_table(ModifierLane.TO_HIT)
