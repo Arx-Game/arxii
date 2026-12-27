@@ -24,6 +24,7 @@ import {
   ReviewStage,
   StageErrorBoundary,
 } from './components';
+import { MessageEntry, sentBackNotes } from './components/ApplicationThread';
 import { RestartDialog } from './components/RestartDialog';
 import { LineagePageTurn } from './components/lineage/LineagePageTurn';
 import {
@@ -74,6 +75,7 @@ export function CharacterCreationPage() {
       ? application.status
       : null;
   const readOnly = reviewStatus !== null;
+  const staffNotes = sentBackNotes(application);
   const { data: copy } = useCGExplanations();
   // What becomes of unspent points, said on the points row of the selections panel (#5201).
   const { data: budget } = useCGPointBudget();
@@ -266,7 +268,14 @@ export function CharacterCreationPage() {
       case Stage.FINAL_TOUCHES:
         return <FinalTouchesStage draft={draft} onRegisterBeforeLeave={registerBeforeLeave} />;
       case Stage.REVIEW:
-        return <ReviewStage draft={draft} isStaff={isStaff} onStageSelect={handleStageSelect} />;
+        return (
+          <ReviewStage
+            draft={draft}
+            isStaff={isStaff}
+            onStageSelect={handleStageSelect}
+            shownAboveIds={staffNotes.map((comment) => comment.id)}
+          />
+        );
       default:
         return <OriginStage draft={draft} onStageSelect={handleStageSelect} />;
     }
@@ -306,6 +315,14 @@ export function CharacterCreationPage() {
 
   return (
     <div className="interview">
+      {/* A character that was sent back: what staff wrote comes before every stage. */}
+      {staffNotes.length > 0 && (
+        <section aria-label="Staff note" className="mx-auto w-full max-w-3xl space-y-2 px-4 pt-4">
+          {staffNotes.map((comment) => (
+            <MessageEntry key={comment.id} comment={comment} />
+          ))}
+        </section>
+      )}
       <PointsHint.Provider value={pointsHint(budget?.xp_conversion_rate)}>
         <div className="interview-grid">
           <ContentsRail

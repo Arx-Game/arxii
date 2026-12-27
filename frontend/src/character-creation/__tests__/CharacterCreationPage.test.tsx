@@ -664,4 +664,89 @@ describe('CharacterCreationPage', () => {
       });
     });
   });
+
+  describe('A character that was sent back', () => {
+    it('shows what staff wrote before anything else on the page', async () => {
+      // Regression for #5995. The note was far down the page.
+      vi.mocked(getDraftApplication).mockResolvedValue({
+        status: 'revisions_requested',
+        player_name: 'Alice',
+        reviewed_at: '2026-12-27T17:00:01Z',
+        comments: [
+          {
+            id: 1,
+            author: 99,
+            author_name: 'Keeper',
+            text: 'Please give your character a home.',
+            comment_type: 'message',
+            created_at: '2026-12-27T17:00:00Z',
+          },
+        ],
+      } as never);
+      const queryClient = createTestQueryClient();
+      seedCharacterCreationQueries(queryClient, {
+        canCreate: mockCanCreateYes,
+        draft: mockDraftWithArea,
+        startingAreas: mockStartingAreas,
+        explanations: mockCGExplanations,
+      });
+
+      renderWithCharacterCreationProviders(<CharacterCreationPage />, {
+        queryClient,
+        account: mockPlayerAccount,
+      });
+
+      const note = await screen.findByText('Please give your character a home.');
+      const rail = screen.getByRole('navigation', { name: /character creation stages/i });
+      expect(note.compareDocumentPosition(rail) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('keeps the request at the top until staff read it again, and shows each once', async () => {
+      // Regression for #5995. The note was far down, and only here. It also left the top when
+      // the player resubmitted and then took the character back to edit.
+      const comment = (minute: number, author_name: string | null, text: string) => ({
+        id: minute,
+        author: null,
+        author_name,
+        text,
+        comment_type: author_name === null ? 'status_change' : 'message',
+        created_at: `2026-12-27T17:0${minute}:00Z`,
+      });
+      vi.mocked(getDraftApplication).mockResolvedValue({
+        status: 'revisions_requested',
+        player_name: 'Alice',
+        reviewed_at: '2026-12-27T17:02:01Z',
+        comments: [
+          comment(1, 'Keeper', 'An older note.'),
+          comment(2, 'Keeper', 'Please give your character a home.'),
+          comment(3, null, 'Revisions requested by Keeper.'),
+          comment(4, 'Alice', 'She lives by the river now.'),
+          comment(5, null, 'Application resubmitted for review.'),
+          comment(6, 'Keeper', 'A village is enough.'),
+          comment(7, null, 'Player resumed editing.'),
+        ],
+      } as never);
+      const queryClient = createTestQueryClient();
+      seedCharacterCreationQueries(queryClient, {
+        canCreate: mockCanCreateYes,
+        draft: mockCompleteDraft, // Stage.REVIEW
+        startingAreas: mockStartingAreas,
+        explanations: mockCGExplanations,
+      });
+
+      renderWithCharacterCreationProviders(<CharacterCreationPage />, {
+        queryClient,
+        account: mockPlayerAccount,
+      });
+
+      const top = await screen.findByRole('region', { name: 'Staff note' });
+      expect(within(top).getByText('Please give your character a home.')).toBeInTheDocument();
+      expect(within(top).getByText('A village is enough.')).toBeInTheDocument();
+      expect(within(top).queryByText('An older note.')).not.toBeInTheDocument();
+      expect(within(top).queryByText('She lives by the river now.')).not.toBeInTheDocument();
+      await screen.findByText('Revisions requested by Keeper.');
+      expect(screen.getAllByText('Please give your character a home.')).toHaveLength(1);
+      expect(screen.getAllByText('A village is enough.')).toHaveLength(1);
+    });
+  });
 });

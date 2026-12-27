@@ -31,6 +31,10 @@ in the picker to the body of the dispatch request (#3771, PR #5342).
    callback, component state, parent state, the builder of the request, the field in the
    body, the server code that reads that field. A value that stops in a `useState` nobody
    else reads, or goes to a no-op default (`onChange ?? (() => {})`), is a finding.
+   So is a send that can go nowhere: a button whose connection is gone (a reload keeps the
+   chosen character and drops the socket) must say so, in the one place that sends. Wear on a
+   reloaded Wardrobe did nothing, because `executeAction` returned in silence, and a typed
+   line vanished from the box.
 3. **Check every place the component is mounted.** A shared card or picker mounted twice
    needs the trail in both. A mount whose surface sends nothing for that control (the
    server ignores the field for that declaration) is a finding too.

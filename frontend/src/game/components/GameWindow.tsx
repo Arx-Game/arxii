@@ -26,6 +26,7 @@ import {
 import { saveBeforeSocket, switchTabCharacter } from '@/store/switchTabCharacter';
 import { useSelectCharacterMutation } from '@/roster/queries';
 import { useGameSocket } from '@/hooks/useGameSocket';
+import { Button } from '@/components/ui/button';
 import { Link } from 'react-router-dom';
 import type { MyRosterEntry } from '@/roster/types';
 import { characterAttention, chipUnread, type AttentionOptions } from '@/game/attention';
@@ -823,6 +824,17 @@ export function GameWindow({
     scrollPositionsRef.current.set(activeConvKey, el.scrollTop);
   };
 
+  const handleTabClick = async (name: MyRosterEntry['name']) => {
+    const entry = characters.find((c) => c.name === name);
+    // A session whose character the roster no longer lists under that name.
+    if (!entry) {
+      dispatch(setActiveSession(name));
+      if (!sessions[name].isConnected) reconnect(name);
+      return;
+    }
+    await dispatch(switchTabCharacter(entry, reconnect, selectCharacter.mutateAsync));
+  };
+
   if (characters.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center p-4">
@@ -846,8 +858,13 @@ export function GameWindow({
   if (!active || !session) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <div className="max-w-md rounded-lg border border-dashed p-8 text-center">
+        <div className="flex max-w-md flex-col items-center gap-3 rounded-lg border border-dashed p-8 text-center">
           <p className="text-sm">Choose a character to enter the world.</p>
+          {characters.map((character) => (
+            <Button key={character.id} onClick={() => void handleTabClick(character.name)}>
+              Enter the world as {character.name}
+            </Button>
+          ))}
         </div>
       </div>
     );
@@ -857,17 +874,6 @@ export function GameWindow({
   const awaitingRoom = !session.room && !sceneFeed;
   const { effectiveLifecycle, playReady } = gameWindowReadiness(session, lifecycleState);
   const visibleDiagnostics = diagnostics ?? session.diagnostics ?? [];
-
-  const handleTabClick = async (name: MyRosterEntry['name']) => {
-    const entry = characters.find((c) => c.name === name);
-    // A session whose character the roster no longer lists under that name.
-    if (!entry) {
-      dispatch(setActiveSession(name));
-      if (!sessions[name].isConnected) reconnect(name);
-      return;
-    }
-    await dispatch(switchTabCharacter(entry, reconnect, selectCharacter.mutateAsync));
-  };
 
   return (
     <FeedBlockControlsContext.Provider value={reference ? null : blockControls}>

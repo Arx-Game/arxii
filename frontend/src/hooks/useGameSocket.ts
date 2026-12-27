@@ -18,6 +18,7 @@ import { parseGameMessage } from './parseGameMessage';
 import {
   WS_MESSAGE_TYPE,
   EVENNIA_CONTROL_TYPES,
+  NOT_IN_WORLD,
   ONE_SESSION_CLOSE_REASONS,
   SERVER_QUIT_CLOSE_REASONS,
 } from './types';
@@ -81,6 +82,7 @@ import type { MyRosterEntry } from '@/roster/types';
 import type { AppDispatch } from '@/store/store';
 import { getWebSocketUrl } from '@/config';
 import { toast } from 'sonner';
+import { inventoryKeys } from '@/inventory/hooks/useInventory';
 import { fetchAccount } from '@/evennia_replacements/api';
 import { queryClient } from '@/queryClient';
 import { markTargetMenusStale } from '@/game/target-menu/targetMenuApi';
@@ -691,6 +693,10 @@ function dispatchLegacyText(
       dispatch(addConsoleLine({ character, content: message.content }));
       return true;
     }
+    // An item that arrived from somebody else: no action of this tab says so.
+    if (kwargs?.inventory_changed === true) {
+      queryClient.invalidateQueries({ queryKey: inventoryKeys.all }).catch(() => {});
+    }
     if (kwargs?.type === 'gemit') {
       queryClient.invalidateQueries({ queryKey: gemitKeys.all }).catch(() => {});
     }
@@ -881,6 +887,18 @@ function replaceSocket(
   clearReconnect(character);
   dropSocket(character);
   return connect(character);
+}
+
+/**
+ * The character's open connection. With none nothing can be sent, and the player is told to
+ * enter the world first.
+ */
+function openSocketOrTell(character: MyRosterEntry['name']): WebSocket | null {
+  const socket = sockets[character];
+  if (socket && socket.readyState === WebSocket.OPEN) return socket;
+  // One toast however often the button is pressed.
+  toast.error(NOT_IN_WORLD, { id: 'not-in-world' });
+  return null;
 }
 
 export function useGameSocket() {
@@ -1298,34 +1316,35 @@ export function useGameSocket() {
     [connect, dropSocket]
   );
 
+  /** Send a typed line. Returns whether it was sent (`openSocketOrTell`). */
   const send = useCallback(
-    (character: MyRosterEntry['name'], command: string, clientRequestId?: string) => {
-      const socket = sockets[character];
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        const message: OutgoingMessage = [
-          WS_MESSAGE_TYPE.TEXT,
-          [command],
-          { client_request_id: clientRequestId ?? globalThis.crypto.randomUUID() },
-        ];
-        socket.send(JSON.stringify(message));
-      }
+    (character: MyRosterEntry['name'], command: string, clientRequestId?: string): boolean => {
+      const socket = openSocketOrTell(character);
+      if (!socket) return false;
+      const message: OutgoingMessage = [
+        WS_MESSAGE_TYPE.TEXT,
+        [command],
+        { client_request_id: clientRequestId ?? globalThis.crypto.randomUUID() },
+      ];
+      socket.send(JSON.stringify(message));
+      return true;
     },
     []
   );
 
   /**
    * Send a staff Commands-mode line (#3857): the same text frame, flagged so
-   * the server tags everything it says back for the console.
+   * the server tags everything it says back for the console. Returns whether it was sent.
    */
   const sendConsole = useCallback(
-    (character: MyRosterEntry['name'], command: string) => {
-      const socket = sockets[character];
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        // The console shows the line above what the server says back to it.
-        dispatch(addConsoleLine({ character, content: command, sent: true }));
-        const message: OutgoingMessage = [WS_MESSAGE_TYPE.TEXT, [command], { console: true }];
-        socket.send(JSON.stringify(message));
-      }
+    (character: MyRosterEntry['name'], command: string): boolean => {
+      const socket = openSocketOrTell(character);
+      if (!socket) return false;
+      // The console shows the line above what the server says back to it.
+      dispatch(addConsoleLine({ character, content: command, sent: true }));
+      const message: OutgoingMessage = [WS_MESSAGE_TYPE.TEXT, [command], { console: true }];
+      socket.send(JSON.stringify(message));
+      return true;
     },
     [dispatch]
   );
@@ -1337,28 +1356,31 @@ export function useGameSocket() {
    * backing service, and emits an `ACTION_RESULT` message. Listeners that
    * care about the outcome should subscribe via `useActionResult`.
    *
-   * Silently no-ops when the named character has no open socket — callers
-   * should disable buttons until the session is connected, but a missing
-   * socket should not blow up the page.
+   * Returns whether the action was sent (`openSocketOrTell`): no answer comes for one
+   * that was not, so a caller that waits reads this first.
    */
   const executeAction = useCallback(
-    (character: MyRosterEntry['name'], action: string, kwargs: Record<string, unknown> = {}) => {
-      const socket = sockets[character];
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        const message: OutgoingMessage = [WS_MESSAGE_TYPE.EXECUTE_ACTION, [], { action, kwargs }];
-        socket.send(JSON.stringify(message));
-        const requestId = kwargs.client_request_id;
-        if (typeof requestId !== 'string') return;
-        settleAnswerWait(requestId);
-        unansweredActions.set(
-          requestId,
-          setTimeout(() => {
-            unansweredActions.delete(requestId);
-            // A socket that closed meanwhile has asked already, or will when it is back.
-            if (sockets[character] === socket) resume(character);
-          }, ANSWER_WAIT_MS)
-        );
-      }
+    (
+      character: MyRosterEntry['name'],
+      action: string,
+      kwargs: Record<string, unknown> = {}
+    ): boolean => {
+      const socket = openSocketOrTell(character);
+      if (!socket) return false;
+      const message: OutgoingMessage = [WS_MESSAGE_TYPE.EXECUTE_ACTION, [], { action, kwargs }];
+      socket.send(JSON.stringify(message));
+      const requestId = kwargs.client_request_id;
+      if (typeof requestId !== 'string') return true;
+      settleAnswerWait(requestId);
+      unansweredActions.set(
+        requestId,
+        setTimeout(() => {
+          unansweredActions.delete(requestId);
+          // A socket that closed meanwhile has asked already, or will when it is back.
+          if (sockets[character] === socket) resume(character);
+        }, ANSWER_WAIT_MS)
+      );
+      return true;
     },
     [resume]
   );

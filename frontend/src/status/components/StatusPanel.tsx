@@ -119,9 +119,8 @@ export function StatusPanel({ characterId, characterName }: StatusPanelProps) {
   const handleRecovery = useCallback(
     (action: 'rest' | 'sleep' | 'wake') => {
       if (!characterName) return;
-      awaitingRecovery.current = true;
       setRecoveryLine(null);
-      executeAction(characterName, action, {});
+      awaitingRecovery.current = executeAction(characterName, action, {});
     },
     [characterName, executeAction]
   );
@@ -130,8 +129,7 @@ export function StatusPanel({ characterId, characterName }: StatusPanelProps) {
     if (!characterName) return;
     const amount = parseCoppers(withdrawText);
     if (amount == null) return;
-    executeAction(characterName, 'withdraw_coins', { amount });
-    setWithdrawText('');
+    if (executeAction(characterName, 'withdraw_coins', { amount })) setWithdrawText('');
   }, [characterName, executeAction, withdrawText]);
 
   const handleTakeBreath = useCallback(() => {

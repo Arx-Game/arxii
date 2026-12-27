@@ -27,7 +27,7 @@ function StatusChangeEntry({ comment }: { comment: ApplicationComment }) {
   );
 }
 
-function MessageEntry({ comment }: { comment: ApplicationComment }) {
+export function MessageEntry({ comment }: { comment: ApplicationComment }) {
   return (
     <Card>
       <CardContent className="pt-4">
@@ -41,6 +41,27 @@ function MessageEntry({ comment }: { comment: ApplicationComment }) {
       </CardContent>
     </Card>
   );
+}
+
+/**
+ * What staff wrote when they sent the character back: the message that came with the request,
+ * and any they added after it.
+ */
+export function sentBackNotes(
+  application: DraftApplicationDetail | null | undefined
+): ApplicationComment[] {
+  if (application?.status !== 'revisions_requested' || !application.reviewed_at) return [];
+  const fromStaff = application.comments.filter(
+    (comment) =>
+      comment.comment_type === 'message' && comment.author_name !== application.player_name
+  );
+  // The request's message is written just before `reviewed_at`. Later changes of status are the
+  // player's own: a resubmission, or taking it back to edit.
+  const sentBackAt = new Date(application.reviewed_at);
+  const request = fromStaff
+    .map((comment) => new Date(comment.created_at) <= sentBackAt)
+    .lastIndexOf(true);
+  return fromStaff.slice(Math.max(request, 0));
 }
 
 export function ApplicationThread({

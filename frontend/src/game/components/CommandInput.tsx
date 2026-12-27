@@ -7,6 +7,7 @@ import { addMessageToCache } from '@/channels/queries';
 import { queryClient } from '@/queryClient';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useActionResult } from '@/hooks/actionResultBus';
+import { NOT_IN_WORLD } from '@/hooks/types';
 import type { ActionResultPayload, RoomStateObject } from '@/hooks/types';
 import { useDraftStore, readStoredDraft } from '@/game/useDraftStore';
 import type { Draft, DraftKey, DraftMode, DraftScopeSettling } from '@/game/useDraftStore';
@@ -565,18 +566,6 @@ export function CommandInput({
     answeredRef.current = null;
     if (bannerRef.current.lineId === answered.lineId) bannerRef.current.drop?.();
   }, []);
-  // Every structured send of this composer goes out here, so each carries the line it answers.
-  const executeAction = useCallback(
-    (
-      name: string,
-      key: string,
-      kwargs: { client_request_id: string } & Record<string, unknown>
-    ) => {
-      markAnswer(kwargs.client_request_id);
-      runAction(name, key, { ...kwargs, ...replyFields(replyTarget, key) });
-    },
-    [markAnswer, runAction, replyTarget]
-  );
   const isCommandsMode = composerMode?.command === COMMANDS_MODE;
 
   const activeCharacter = useAppSelector((state) => state.game.active);
@@ -689,6 +678,24 @@ export function CommandInput({
     action: ActionAttachmentInfo;
     fields: AttachedActionFields;
   } | null>(null);
+
+  // Every structured send of this composer goes out here, so each carries the line it answers.
+  // No answer comes for a line that was not sent, so it is refused here and the text stays.
+  const executeAction = useCallback(
+    (
+      name: string,
+      key: string,
+      kwargs: { client_request_id: string } & Record<string, unknown>
+    ) => {
+      const clientRequestId = kwargs.client_request_id;
+      markAnswer(clientRequestId);
+      if (runAction(name, key, { ...kwargs, ...replyFields(replyTarget, key) })) return;
+      pendingSpeechRef.current = null;
+      attachedSendRef.current = null;
+      rejectDraft(clientRequestId, NOT_IN_WORLD);
+    },
+    [markAnswer, rejectDraft, runAction, replyTarget]
+  );
 
   // #3760 Task 11 — a `pending`/`unknown` draft hydrated from storage with
   // NO live send in flight means the tab was reopened (or navigated back to)
@@ -1047,7 +1054,7 @@ export function CommandInput({
     // no structured result to wait for, so it clears the way the plain
     // WebSocket path below does.
     if (composerMode?.command === COMMANDS_MODE) {
-      sendConsole(character, trimmed);
+      if (!sendConsole(character, trimmed)) return;
       discard();
       setHistory((prev) => [...prev, trimmed]);
       setHistoryIndex(-1);
@@ -1518,8 +1525,12 @@ export function CommandInput({
     if (submitEmitAnswer()) return;
 
     // WebSocket path: existing behavior. Server-side auto-link will attach
-    // any pending ACTION interactions when the POSE is created.
-    send(character, fullCommand);
+    // any pending ACTION interactions when the POSE is created. A line that was not sent stays
+    // in the box, and so does the action attached to it.
+    if (!send(character, fullCommand)) {
+      submittingRef.current = false;
+      return;
+    }
     // A legacy command socket has no structured acknowledgement. Treat the
     // command dispatch itself as prose acceptance and dispatch the attached
     // action after it, never before it. Structured REST poses use the

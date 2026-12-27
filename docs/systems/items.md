@@ -1083,7 +1083,10 @@ market ([market.md](market.md)) sells authored stock.
   `src/commands/grant_item.py`) and, since #3431, `GMAdjudicationPanel`'s Grant Item
   tab — a participant picker (sending the picked persona's display name as
   `target_name`, since this action resolves its target by name, not pk) + a
-  searchable `ItemTemplateViewSet`-backed template select.
+  searchable `ItemTemplateViewSet`-backed template select. The action tells the recipient
+  "You have a new item: <name>." through `send_narrative_message`, never who gave it, so a
+  character nobody is playing is told at the next login. The line carries the frame tag
+  `inventory_changed`, and the web client reads the inventory again on it.
 - **Mission reward** — `DeedRewardSink.ITEM` (`world.missions.constants`) on a
   `MissionDeedRewardLine` dispatches `IMMEDIATE` (not queued/cron): `_route_line`
   (`world.missions.services.rewards`) calls `grant_touchstone_item_to_character` directly

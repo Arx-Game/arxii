@@ -43,10 +43,11 @@ function expectScenelessPose(text: string, extra: Record<string, unknown> = {}) 
   });
 }
 
-const sendMock = vi.fn();
-const sendConsoleMock = vi.fn();
+const sendMock = vi.fn(() => true);
+const sendConsoleMock = vi.fn(() => true);
 // #3760 Task 10 — say/whisper now dispatch via executeAction instead of send().
-const executeActionMock = vi.fn();
+// Whether the action went out, as the socket answers.
+const executeActionMock = vi.fn((..._args: unknown[]) => true);
 // Loosely typed: submitPose resolves with the created interaction payload
 // (#2183 reads `id` off it) or undefined in older tests.
 const submitPoseMock = vi.fn((): Promise<unknown> => Promise.resolve());
@@ -1369,6 +1370,53 @@ describe('CommandInput', () => {
       text: 'hello',
       client_request_id: expect.any(String),
     });
+  });
+
+  // Regression for #5995. A line without a structured answer emptied the box unsent.
+  it.each<[string, ComposerMode, string, typeof sendMock]>([
+    ['an emit', { command: 'emit', targets: [], label: 'Emit' }, 'Rain falls.', sendMock],
+    ['a typed command', { command: 'say', targets: [], label: 'Say' }, '/look', sendMock],
+    [
+      'a staff command',
+      { command: 'commands', targets: [], label: 'Commands' },
+      '@dig East',
+      sendConsoleMock,
+    ],
+  ])('keeps %s that could not be sent, and sends it on the next try', (_what, mode, text, sent) => {
+    sent.mockClear();
+    sent.mockReturnValueOnce(false);
+    render(<CommandInput character="Alice" composerMode={mode} />);
+    const textarea = screen.getByRole('textbox');
+
+    fireEvent.change(textarea, { target: { value: text } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(textarea).toBeEnabled();
+    expect(textarea).toHaveValue(text);
+
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(sent).toHaveBeenCalledTimes(2);
+    expect(textarea).toHaveValue('');
+  });
+
+  it('keeps a line that could not be sent, and lets the player go on typing', () => {
+    // Regression for #5995. With no connection the box stayed locked with the text in it.
+    executeActionMock.mockReturnValueOnce(false);
+    const mode: ComposerMode = { command: 'say', targets: [], label: 'Say' };
+    render(<CommandInput character="Alice" composerMode={mode} />);
+    const textarea = screen.getByRole('textbox');
+
+    fireEvent.change(textarea, { target: { value: 'hello' } });
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+
+    expect(textarea).toBeEnabled();
+    expect(textarea).toHaveValue('hello');
+    expect(screen.getByTestId('send-rejected-banner')).toHaveTextContent(
+      'Not sent. You must enter or return to the world first.'
+    );
+
+    fireEvent.keyDown(textarea, { key: 'Enter' });
+    expect(executeActionMock).toHaveBeenCalledTimes(2);
+    expect(textarea).toBeDisabled();
   });
 
   it('tt (tabletalk) dispatches via executeAction with a place kwarg and client_request_id when currentPlaceId is known (#3760 fix)', () => {

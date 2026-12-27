@@ -153,3 +153,36 @@ describe('GameWindow puppet-tab switch wiring (#3479 decision 4)', () => {
     expect(screen.queryByText('Connection lost.')).not.toBeInTheDocument();
   });
 });
+
+describe('GameWindow before a character is in the world', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    act(() => {
+      store.dispatch(resetGame());
+    });
+    sessionStorage.clear();
+  });
+
+  it('offers a button that enters the world as the only character', async () => {
+    // Regression for #5995. The page said to choose a character and offered nothing to press.
+    renderWithProviders(<GameWindow characters={[aria]} onModeChange={vi.fn()} personaId={null} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enter the world as Aria' }));
+
+    await waitFor(() => expect(reconnectMock).toHaveBeenCalledWith('Aria'));
+    expect(store.getState().game.active).toBe('Aria');
+    expect(mutateMock).toHaveBeenCalledWith(aria.id);
+  });
+
+  it('offers one button for each character', () => {
+    // Regression for #5995. The page offered nothing to press.
+    renderGameWindow();
+
+    expect(screen.getByText('Choose a character to enter the world.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enter the world as Aria' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enter the world as Bianca' })).toBeInTheDocument();
+  });
+});

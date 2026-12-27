@@ -19,7 +19,8 @@ vi.mock('../queries', () => ({
   useActionPoints: vi.fn(),
 }));
 
-const executeActionMock = vi.fn();
+// Whether the action went out, as the socket answers.
+const executeActionMock = vi.fn((..._args: unknown[]) => true);
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({
     connect: vi.fn(),
@@ -223,6 +224,33 @@ describe('StatusPanel', () => {
       expect(executeActionMock).toHaveBeenCalledWith('Aria', 'withdraw_coins', { amount: 120 });
       // Implementation clears the text on dispatch (not on the result).
       expect(input).toHaveValue('');
+    });
+  });
+
+  // Regression for #5995. The panel waited for an answer to an action that was never sent.
+  describe('with no connection (#5995)', () => {
+    it("shows no other action's answer as the answer to Rest", async () => {
+      const user = userEvent.setup();
+      executeActionMock.mockReturnValueOnce(false);
+      setQueries();
+      renderWithProviders(<StatusPanel characterId={7} characterName="Aria" />);
+
+      await user.click(screen.getByRole('button', { name: 'Rest 25 AP' }));
+      act(() => emitActionResult({ success: true, message: 'You sit down.', data: null }));
+
+      expect(screen.queryByText('You sit down.')).not.toBeInTheDocument();
+    });
+
+    it('keeps the amount to withdraw', async () => {
+      const user = userEvent.setup();
+      executeActionMock.mockReturnValueOnce(false);
+      setQueries();
+      renderWithProviders(<StatusPanel characterId={7} characterName="Aria" />);
+
+      await user.type(screen.getByLabelText('Amount to withdraw'), '1g 2s');
+      await user.click(screen.getByRole('button', { name: /withdraw/i }));
+
+      expect(screen.getByLabelText('Amount to withdraw')).toHaveValue('1g 2s');
     });
   });
 
