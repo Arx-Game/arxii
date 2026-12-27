@@ -12,9 +12,10 @@ bars, wards and alarms.
   there is one kind per strategy, and `max_level` caps the level.
 - `RoomFeatureInstance` is the installed feature. Its primary key is the room, so a room holds
   one. Dissolving sets `dissolved_at` and keeps the row; `.active()` leaves it out.
-  Because the key is the room, no new feature can be created in a room that holds a dissolved
-  row. The project and staff install checks look only at active rows, so they accept the request
-  and the create then fails.
+  Because the key is the room, a room that holds a dissolved row takes no new feature. The one
+  exception is a dissolved shrine: `found_shrine` deletes its row and founds a new one. The
+  project and staff install checks look only at active rows, so they accept the request and the
+  create then fails.
 - A kind's home app registers a strategy handler (`register_room_feature_strategy`). Resolving a
   `ROOM_FEATURE_PROGRESSION` project runs it, for an install or an upgrade. A kind whose
   `install_mechanism` is `RITUAL` is first installed by its ritual instead.
