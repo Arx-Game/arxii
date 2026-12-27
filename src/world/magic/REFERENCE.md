@@ -938,7 +938,7 @@ The baseline is injected at these call sites:
   traps + consequence damage) and `_apply_round_tick_damage` (condition DoT) (#1251).
 - `recompute_max_health_with_threads(character_sheet) -> int` — adds the MAX_HEALTH
   baseline to the base max-health figure. Called at weave and imbue time.
-- `process_damage_consequences` (`world/vitals/services.py`) adds the matching save
+- `roll_injuries` (`world/vitals/harm/injuries.py`) adds the matching save
   baseline to each tier's roll `extra_modifiers` (wound←PERMANENT_WOUND_RESIST,
   death←DEATH_SAVE, knockout←KNOCKOUT_RESIST) (#1250). Because all damage — combat, DoT,
   and traps — funnels its threshold rolls through this one function, hazard/DoT saves are

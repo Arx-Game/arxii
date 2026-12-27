@@ -3,7 +3,7 @@
 One scenario, built once: Garrick, a guard with 80 health, stands in a fight that has just
 reached round 1 (a bandit's arrow and a thrown knife, an ogre's club, a cut). Each test moves
 the fight to a round, lands the hits the walkthrough names and reads the wounds back. A hit is
-landed the way every damage source lands it, through ``process_damage_consequences`` after the
+landed the way every damage source lands it, through ``deal_harm`` after the
 health is taken; the heal side (the wound picker and the cast) is covered by the later journeys
 of this issue, so here the healable amount is read from ``healable_left`` and tried with
 ``mend_wound``.
@@ -75,9 +75,11 @@ from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
 from world.vitals.constants import WoundKind
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 from world.vitals.models import CharacterVitals, Wound
 from world.vitals.seeds import seed_survivability_content
-from world.vitals.services import mend_wound, process_damage_consequences
+from world.vitals.services import mend_wound
 from world.vitals.wounds import healable_left, is_open
 
 MAX_HEALTH = 80
@@ -208,15 +210,16 @@ class FightWoundsScenario(SeededLevelLadderMixin, JourneyCase):
         fight.save(update_fields=["round_number", "status"])
 
     def hit(self, amount: int, *, outcome_pk: int | None = None) -> None:
-        """Garrick takes ``amount``: health first, then the consequences, as every source does."""
+        """Garrick, unhurt, takes ``amount``."""
+        harm = Harm(amount=amount, damage_type=None, cause=None)
         vitals = CharacterVitals.objects.get(character_sheet=self.garrick())
-        vitals.health = MAX_HEALTH - amount
+        vitals.health = MAX_HEALTH
         vitals.save(update_fields=["health"])
         if outcome_pk is None:
-            process_damage_consequences(self.garrick(), amount, None)
+            deal_harm(self.garrick(), harm)
             return
         with force_check_outcome(CheckOutcome.objects.get(pk=outcome_pk)):
-            process_damage_consequences(self.garrick(), amount, None)
+            deal_harm(self.garrick(), harm)
 
     def wounds(self, kind: str) -> list[Wound]:
         return list(Wound.objects.filter(character_sheet=self.garrick(), kind=kind))

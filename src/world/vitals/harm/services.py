@@ -31,14 +31,14 @@ def deal_harm(sheet: CharacterSheet | None, harm: Harm) -> HarmResult:
         vitals = None
     if sheet is None or vitals is None:
         return HarmResult(message="No vitals found")
-    result = lower_health(sheet, vitals, harm)
+    result = _lower_health(sheet, vitals, harm)
     harm.landed(result)
     roll_injuries(sheet, vitals, harm, result)
     harm.settled(result)
     return result
 
 
-def lower_health(sheet: CharacterSheet, vitals: CharacterVitals, harm: Harm) -> HarmResult:
+def _lower_health(sheet: CharacterSheet, vitals: CharacterVitals, harm: Harm) -> HarmResult:
     """Move health by ``harm``, less what rules absorb of the part that would pass 0."""
     lost = past = absorbed = 0
     if harm.amount > 0:

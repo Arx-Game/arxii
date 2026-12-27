@@ -145,17 +145,13 @@ class SurvivabilityJourneyTests(SeededLevelLadderMixin, TestCase):
         attacker.character.db_account = attacker_account
         attacker.character.save(update_fields=["db_account"])
 
-        from world.vitals.services import process_damage_consequences
+        from world.vitals.harm.services import deal_harm
+        from world.vitals.harm.types import Harm
 
-        vitals.health = -20
+        vitals.health = 20
         vitals.save(update_fields=["health"])
         with force_check_outcome(self.failure_outcome):
-            result = process_damage_consequences(
-                character_sheet=sheet,
-                damage_dealt=40,
-                damage_type=None,
-                source_character=attacker.character,
-            )
+            result = deal_harm(sheet, Harm(amount=40, damage_type=None, cause=attacker.character))
 
         vitals.refresh_from_db()
         self.assertTrue(result.dying)

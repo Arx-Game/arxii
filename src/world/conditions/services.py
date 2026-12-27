@@ -6756,7 +6756,7 @@ def batch_chronic_effect_tick() -> ChronicTickSummary:
     instance whose template carries at least one ``is_long_term=True`` DoT row,
     reduce the target's health DIRECTLY via apply_clamped_chronic_damage — a
     non-lethal clamp that keeps health strictly above the knockout floor and
-    NEVER routes through process_damage_consequences (so it can never wound,
+    NEVER routes through deal_harm (so it can never wound,
     knock out, or kill).
 
     Targets currently owned by an active (non-completed) combat or scene round
@@ -6841,7 +6841,7 @@ def settled_effects_tick() -> SettledTickSummary:
        teardown fires. Allegiance rows are left to ``lapsed_allegiance_sweep``.
     2. Surviving rows with a full ``settled_seconds_per_round`` elapsed deal one
        tick of their template's acute DoT, through ``apply_clamped_chronic_damage``
-       only (never ``process_damage_consequences``): health stays strictly above
+       only (never ``deal_harm``): health stays strictly above
        the knockout floor, so a settled poison can never wound, down or kill.
        One tick per run; later runs catch up.
 

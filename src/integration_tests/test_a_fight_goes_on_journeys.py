@@ -218,12 +218,13 @@ from world.traits.models import CheckOutcome
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.aging import AGING_CHECK_TYPE_NAME, FRAILTY_CONDITION_NAME, run_decline_checks
 from world.vitals.constants import CharacterLifeState
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_unconscious_condition
 from world.vitals.services import (
     calculate_wake_difficulty,
     get_vitals_consequence_config,
-    process_damage_consequences,
 )
 
 FULL_HEALTH = 100
@@ -2750,7 +2751,7 @@ class AKnockoutLastsRoundsOfTheFight(_ABrawl):
         self.assertFalse(self.is_out(self.tobias))
 
         with force_every_check_outcome(ensure_canonical_check_outcome("Failure")):
-            process_damage_consequences(self.tobias.sheet_data, 1, None)
+            deal_harm(self.tobias.sheet_data, Harm(amount=1, damage_type=None, cause=None))
         self.assertTrue(self.is_out(self.tobias))
         self.now += timedelta(seconds=6 * self.GUARANTEED + 1)
         batch_condition_expiration_cleanup()

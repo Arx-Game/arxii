@@ -143,7 +143,7 @@ class BleedOutViaActiveRoundOnlyTests(SeededLevelLadderMixin, TestCase):
     """Bleed-out never advances via the long-term chronic tier.
 
     The long-term tier (batch_chronic_effect_tick) uses apply_clamped_chronic_damage,
-    which never calls process_damage_consequences and therefore can never seed a
+    which never calls deal_harm and therefore can never seed a
     Bleeding-Out condition.  advance_bleed_out is called only from tick_round_for_targets
     (active-round timing==end), so an existing Bleeding-Out condition is unaffected
     by chronic ticks.

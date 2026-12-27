@@ -2600,7 +2600,7 @@ class StakeResolution(PopsParentRowsMixin, SharedMemoryModel):
     validated so a branch can never remove a player character by fiat —
     sets_subject_lifecycle is only legal for NPC_FATE subjects whose sheet is
     not player-held; PC removal must route through peril (escalates_to_risk +
-    consequence pools -> process_damage_consequences).
+    consequence pools -> deal_harm).
     """
 
     parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("stake", "prefetched_resolutions")]

@@ -150,7 +150,7 @@ per column).
 `StakeResolutionSerializer.validate` and `StakeResolution.clean` (shared
 `stake_resolution_payload_problems`): a branch can never write lifecycle state
 onto a player-held sheet — PC removal is mechanically mediated (route into peril
-via `escalates_to_risk` + consequence pools → `process_damage_consequences` →
+via `escalates_to_risk` + consequence pools → `deal_harm` →
 `_mark_dead`, which now also propagates `LifecycleState.DEAD` to the roster).
 The writer itself re-checks the player-held gate at fire time (defense in
 depth) and skips-and-logs instead of raising. Captivity of a PC is deliberately

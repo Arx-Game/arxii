@@ -1486,7 +1486,7 @@ def survivability_save_baselines(character: ObjectDB) -> ThreadSurvivabilitySave
     """Per-tier survivability save modifiers from thread investment (#1250, #5424).
 
     Each is added to the character's rollmod in the matching tier of
-    ``process_damage_consequences``: the soft-capped baseline of her threads, the passive
+    ``roll_injuries``: the soft-capped baseline of her threads, the passive
     ``VITAL_BONUS`` rows authored for that save, and what her pulled threads add this round.
     All 0 for a lone wolf.
     """

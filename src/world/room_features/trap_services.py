@@ -10,7 +10,7 @@ A trap's graded damage lives entirely in its ``consequence_pool``: the detection
 roll's outcome tier selects the consequence to apply, so a success tier (no
 consequence authored) means the entrant spotted and avoided the trap, while a
 failure tier fires the authored damage through the standard effect-handler path
-(``apply_resolution`` -> ``_deal_damage`` -> ``process_damage_consequences``).
+(``apply_resolution`` -> ``_deal_damage`` -> ``deal_harm``).
 
 A trap may optionally be anchored to a specific ``Position`` (#1317) rather than
 covering the whole room — used for hazards a knockback can land a target on/into.

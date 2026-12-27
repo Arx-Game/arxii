@@ -233,9 +233,7 @@ DAMAGE = OwnedOutput(
     allowed=(
         "world/vitals/harm/",
         "world/vitals/wounds.py",
-        "world/combat/services/damage/damage.py",
         "world/combat/services/damage/interception.py",
-        "world/mechanics/effect_handlers.py",
         "world/character_creation/sheet_writers.py",
         "world/combat/services/boss/opponent.py",
         "world/combat/scaling.py",

@@ -24,7 +24,7 @@ poison and a fight. No caller writes `vitals.health` for a harm.
 cut by whatever protects against it. The rule that one player's character never kills another's
 reads the cause. `deal_harm` runs these steps, and no kind of harm can skip one:
 
-1. `lower_health` moves health. This is where anima blocks the part of a harm that would take
+1. `_lower_health` moves health. This is where anima blocks the part of a harm that would take
    health below 0 ([magic.md](magic.md)). Harm that another player's character caused takes no
    anima, because it can never kill a player's character.
 2. `harm.landed(result)` runs what a kind of harm adds before the injuries.
