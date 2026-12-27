@@ -13,7 +13,9 @@ The rules:
 
 from __future__ import annotations
 
+from django.db import connection
 from django.test import override_settings, tag
+from django.test.utils import CaptureQueriesContext
 
 from integration_tests.test_a_fight_goes_on_journeys import _TheYard
 from world.checks.test_helpers import force_every_check_outcome
@@ -75,6 +77,16 @@ class AFightOnTelnet(_TheYard):
             self.type(self.orla, "encounter resolve")
         grunt = CombatOpponent.objects.get(name="Grunt")
         self.assertEqual(grunt.status, OpponentStatus.DEFEATED)
+
+    def beat_tobias(self, fight: CombatEncounter) -> None:
+        """A player's own body can be beaten too."""
+        CombatOpponentFactory(
+            encounter=fight,
+            name="Tobias",
+            objectdb_id=self.tobias.pk,
+            objectdb_is_ephemeral=False,
+            status=OpponentStatus.DEFEATED,
+        )
 
     @tag("regression")
     def test_each_fighter_on_telnet_reads_that_a_round_has_opened(self) -> None:
@@ -161,14 +173,8 @@ class AFightOnTelnet(_TheYard):
         self.assertIn("Grunt", self.type(self.wynn, "look"))
 
         self.fell_the_grunt()
-        # A player's own body can be beaten too. How a player is doing shows on the character.
-        CombatOpponentFactory(
-            encounter=fight,
-            name="Tobias",
-            objectdb_id=self.tobias.pk,
-            objectdb_is_ephemeral=False,
-            status=OpponentStatus.DEFEATED,
-        )
+        # How a player is doing shows on the character.
+        self.beat_tobias(fight)
 
         seen = self.type(self.wynn, "look")
         self.assertIn("Grunt (fallen)", seen)
@@ -184,3 +190,34 @@ class AFightOnTelnet(_TheYard):
         seen = self.type(self.wynn, "look")
         self.assertNotIn("Grunt", seen)
         self.assertNotIn("Brute", seen)
+
+    def test_a_second_look_reads_nothing_about_fights_again(self) -> None:
+        """Who has fallen is kept in memory: the second look asks no table of the fight, with a
+        fight and without one. A blow, or a GM who mends the row, shows on the next look."""
+        self.assert_a_second_look_is_free("Tobias")
+
+        fight = self.open_fight()
+        self.assert_a_second_look_is_free("Grunt")
+        self.fell_the_grunt()
+        self.beat_tobias(fight)
+        self.assert_a_second_look_is_free("Grunt")
+        self.assertIn("Grunt (fallen)", self.type(self.wynn, "look"))
+
+        grunt = CombatOpponent.objects.get(name="Grunt")
+        grunt.status = OpponentStatus.ACTIVE
+        grunt.save()
+        self.assertNotIn("(fallen)", self.type(self.wynn, "look"))
+        self.assertNotIn("(fallen)", self.type(self.wynn, "look Grunt"))
+
+    def assert_a_second_look_is_free(self, name: str) -> None:
+        for line in ("look", f"look {name}"):
+            self.type(self.wynn, line)
+            with CaptureQueriesContext(connection) as queries:
+                self.type(self.wynn, line)
+            read = [
+                query["sql"]
+                for query in queries.captured_queries
+                if '"arxii_combat' in query["sql"] or '"arxii_roster' in query["sql"]
+            ]
+            with self.subTest(line=line):
+                self.assertEqual(read, [])

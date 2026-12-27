@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from evennia_extensions.cached_property import fill_cold_lists
 from world.combat.constants import (
     EncounterOutcome,
     EncounterType,
@@ -24,6 +25,7 @@ from world.scenes.constants import RoundStatus
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -120,14 +122,30 @@ def fallen_opponents(characters: Iterable[ObjectDB]) -> set[int]:  # noqa: OBJEC
     """The pks of those among ``characters`` who are beaten opponents in a fight still going on.
 
     Any character may stand as an opponent, so this takes game objects. A player's own body
-    is left out: how a player is doing shows on the character.
+    is left out: how a player is doing shows on the character. Every look asks, so the rows
+    are kept on the bodies, and those that have none yet are filled in one query.
     """
-    beaten = CombatOpponent.objects.filter(
-        objectdb_id__in=[character.pk for character in characters],
-        status=OpponentStatus.DEFEATED,
-        encounter__completed_at__isnull=True,
-    ).select_related("objectdb")
-    return {body.objectdb_id for body in beaten if not stands_for_a_player(body)}
+    bodies = list(characters)
+    fill_cold_lists(
+        bodies,
+        "cached_opponent_rows",
+        lambda pks: ((row.objectdb_id, row) for row in open_opponent_rows(pks)),
+    )
+    return {
+        body.pk
+        for body in bodies
+        for row in body.cached_opponent_rows
+        if row.status == OpponentStatus.DEFEATED
+        and row.encounter.completed_at is None
+        and not stands_for_a_player(row)
+    }
+
+
+def open_opponent_rows(object_ids: Iterable[int]) -> QuerySet[CombatOpponent]:
+    """The rows of open fights in which these bodies stand as opponents."""
+    return CombatOpponent.objects.filter(
+        objectdb_id__in=object_ids, encounter__completed_at__isnull=True
+    ).select_related("encounter")
 
 
 def stands_for_a_player(opponent: CombatOpponent) -> bool:

@@ -80,6 +80,7 @@ def _tell_fighters_on_commit(encounter: CombatEncounter) -> None:
     round_number = encounter.round_number
 
     def tell() -> None:
+        # ``participants_cached`` lists the active alone. Somebody who left has a seat too.
         seats = CombatParticipant.objects.filter(encounter=encounter).select_related(
             "character_sheet__character"
         )
@@ -89,10 +90,12 @@ def _tell_fighters_on_commit(encounter: CombatEncounter) -> None:
             if seat.status == ParticipantStatus.ACTIVE
         }
         had_a_seat = {seat.character_sheet_id for seat in seats}
-        for body in CombatOpponent.objects.filter(
-            encounter=encounter, status=OpponentStatus.ACTIVE
-        ).select_related("objectdb"):
-            if body.objectdb_id not in had_a_seat and stands_for_a_player(body):
+        for body in encounter.opponents_cached:
+            if (
+                body.status == OpponentStatus.ACTIVE
+                and body.objectdb_id not in had_a_seat
+                and stands_for_a_player(body)
+            ):
                 lines[body.objectdb] = STRUCK_AS_IT_BEGINS
         for character, line in lines.items():
             send_text_to_non_web(

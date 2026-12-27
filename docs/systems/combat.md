@@ -614,11 +614,14 @@ registry key. Both reach the same actions.
 A web page reloads the fight when it changes. A telnet player is sent a line of text instead, and
 browser sessions do not get that line. Each fighter reads that the fight has begun and that each
 later round has begun (`begin_declaration_phase`). A player whom the opening cast struck reads how
-to join. A challenger reads that the duel was accepted (`accept_challenge`). While the fight goes on, `look` puts "(fallen)" after a beaten opponent's
-name (`fallen_opponents`). The body made for an opponent is deleted when the fight ends, unless
-it has a character sheet (`delete_ephemeral_npc`). A won-over opponent's body may stay a little
-longer (`won_over.py`). Code that only reads a character must
-therefore never create a character sheet.
+to join. A challenger reads that the duel was accepted (`accept_challenge`).
+
+While the fight goes on, `look` puts "(fallen)" after a beaten opponent's name
+(`fallen_opponents`). Each body keeps the rows this reads (`cached_opponent_rows`), so a second
+look asks the database nothing. The body made for an opponent is deleted when the fight ends,
+unless it has a character sheet (`delete_ephemeral_npc`). A won-over opponent's body may stay a
+little longer (`won_over.py`). Code that only reads a character must therefore never create a
+character sheet.
 
 | Who | May do |
 |---|---|
