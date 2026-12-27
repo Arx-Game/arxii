@@ -47,7 +47,6 @@ from world.character_creation.factories import CharacterDraftFactory, single_res
 from world.character_creation.services import finalize_magic_data
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
-from world.combat.test_helpers import seed_damage_levels
 from world.magic.constants import EffectKind, GiftKind, TargetKind
 from world.magic.factories import (
     GiftFactory,
@@ -67,7 +66,6 @@ from world.magic.specialization.services import resolve_specialized_variant
 from world.magic.types import PullActionContext
 from world.progression.services.dev_cost import dp_cost_for_step
 from world.roster.factories import RosterEntryFactory, grant_test_tenure
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 from world.species.factories import SpeciesFactory, SpeciesGiftGrantFactory
 
 
@@ -291,7 +289,6 @@ class SpeciesGiftSpineSQLiteTest(_SpeciesGiftJourneyBase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_pool_and_cap_lanes()
         cls._seed_common(drawback_condition=None)
 
     def test_spine_journey(self) -> None:
@@ -371,8 +368,6 @@ class SpeciesGiftFullJourneyPostgresTest(_SpeciesGiftJourneyBase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_pool_and_cap_lanes()
-        seed_damage_levels()
         from world.conditions.factories import (
             ConditionResistanceModifierFactory,
             ConditionTemplateFactory,

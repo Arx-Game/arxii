@@ -2,8 +2,6 @@
 
 from django.test import TestCase
 
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
-
 
 class ResidenceTrickleTickTests(TestCase):
     def test_no_residence_noop(self) -> None:
@@ -241,11 +239,6 @@ class ResonanceWeeklySettlementTickTests(TestCase):
 
 class OutfitDailyTrickleTests(TestCase):
     """Tests for outfit_daily_trickle_for_character (Spec D §5.1)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_pool_and_cap_lanes()
 
     def _build_sheet_with_equipped_facet_item(
         self,

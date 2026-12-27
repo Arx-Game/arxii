@@ -28,7 +28,6 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
-from world.seeds.modifier_values import seed_anima_cost_multipliers
 
 
 def _make_social_template(name: str) -> object:
@@ -124,8 +123,6 @@ class UnifiedPlayerActionsQueryBudgetTests(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        # Production has the anima cost table; once it has a row the reads are cached.
-        seed_anima_cost_multipliers()
         cls.owner_account = AccountFactory()
         cls.owner_player_data = PlayerDataFactory(account=cls.owner_account)
 
