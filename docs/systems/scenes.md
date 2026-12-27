@@ -2435,9 +2435,8 @@ react once. `reaction_services` is the only writer.
   who passes `can_view_interaction` on the line, is not its writer, and has not reacted yet.
 - **Opening:** `react_to_interaction` opens a window on demand only for a `lazy_open` kind
   (kudos, for example). Other kinds are opened by the code that owns them.
-- **Extra data for one kind** goes in a 1:1 sidecar model (`SceneEntryEndorsement`,
-  `societies.SpreadAssistTarget`, `justice.WitnessReactionTarget`), not in new columns on
-  `ReactionWindow`.
+- **Extra data for one kind** goes in a 1:1 sidecar model (`societies.SpreadAssistTarget`,
+  `justice.WitnessReactionTarget`), not in new columns on `ReactionWindow`.
 - **Hidden kinds** (`public=False`) show choices and counts in the feed but never who reacted.
   The witness kind is one. A player also finds its windows at `GET /api/reaction-windows/pending/` (`kind` defaults to `witness`). It
   answers for the caller's active persona, with the same eligibility as reacting, leaves out the
