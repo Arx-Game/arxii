@@ -24,6 +24,7 @@ from world.character_creation.factories import (
     DistinctionOfferFactory,
     EnemyReasonFactory,
     LifeBeatFactory,
+    OfferFirstLookFactory,
     OriginTemplateFactory,
     OriginTemplateSlotChoiceFactory,
     OriginTemplateSlotFactory,
@@ -93,7 +94,7 @@ class DistinctionBuilder(ReviewedPageRules, BuilderPageCase):
             player_line="She learned it properly.",
             sort_order=3,
         )
-        OfferFirstLook.objects.create(
+        OfferFirstLookFactory(
             offer=personality,
             beginning=BeginningsFactory(name="The Household"),
             preselected=True,
