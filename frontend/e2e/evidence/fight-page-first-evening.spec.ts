@@ -263,15 +263,20 @@ for (const [device, size] of Object.entries({
     }
     await page.getByRole('link', { name: /Evening in the courtyard/ }).click();
     await page.setViewportSize(size);
+    // The page grows while it loads: the button and the writing box come last.
+    const actions = page.locator('.play-action-fab button');
+    await expect(actions).toBeVisible();
     await expect(page.getByTestId('submit-declarations-btn')).toBeVisible();
+    await page.waitForLoadState('networkidle');
     await page.evaluate(() => {
       for (const element of document.querySelectorAll('*')) {
         element.scrollTop = element.scrollHeight;
       }
     });
+    await expect(page.getByText('Powered by')).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath(`scene-page-end-${device}.png`) });
 
-    const covered = await page.locator('.play-action-fab button').evaluate((button) => {
+    const covered = await actions.evaluate((button) => {
       const fab = button.getBoundingClientRect();
       return [...document.querySelectorAll('button, a, input, select, textarea')]
         .filter((control) => {
@@ -284,5 +289,6 @@ for (const [device, size] of Object.entries({
         .map((control) => control.textContent);
     });
     expect(covered).toEqual([]);
+    await expect(page.getByText('Powered by')).toBeInViewport();
   });
 }
