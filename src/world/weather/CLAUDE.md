@@ -1,4 +1,4 @@
-# Weather - Climate Baseline & (later) Transient Weather
+# Weather - Climate Baseline & Transient Weather
 
 Mechanical climate for the world (#1522). Built on top of the #1514 climate→comfort
 substrate in `world.locations`: climate makes a region's temperature/moisture **mechanical**
@@ -28,7 +28,7 @@ through play rather than flavour text.
   clock** (`world.game_clock.services.get_ic_now().month`) by `services.current_temperature_shift`.
   It rides on top of each region's flat baseline, so a temperate region crosses into real COLD
   in winter while a tropical region's high baseline keeps it warm year-round ("no real winter")
-  for free. **Moisture has no monthly curve** — its seasonality rides on the (later) weather
+  for free. **Moisture has no monthly curve** — its seasonality rides on the weather
   layer. Magnitudes are `PLACEHOLDER` (author-tuning pass).
 
 ## Integration with comfort
@@ -81,7 +81,7 @@ non-comfort consumers (e.g. a "what's the climate here" display).
 Services (`world.weather.services`):
 - `roll_region_weather(area, *, weather_type=None)` — force a type, or pick a weighted-random
   automated type eligible for the region's climate; writes `RegionWeatherState` + rewrites the
-  region's **decaying source-tagged** (`weather:<area_pk>`) WET/WIND exposure modifiers (fade
+  region's **decaying source-tagged** (`weather:<area_pk>`) exposure and shelter modifiers (fade
   over `WEATHER_FADE_DAYS`, so weather softens between rolls and self-clears if the cron stalls).
 - `eligible_weather_types(area)` — automated/active types whose temp band fits the climate.
 - `apply_weather_exposure(state)` / `clear_region_weather(area)` — (re)write / remove the
@@ -91,8 +91,9 @@ Services (`world.weather.services`):
 
 ### The live loop + player surface (slice 2b)
 
-- **Cron** (`world.weather.tasks.roll_and_echo_weather`, registered in `game_clock` at
-  `timedelta(hours=2)` REAL ≈ 6 IC hours): rerolls each climate-bearing region's weather, then
+- **Cron** (`world.weather.tasks.roll_and_echo_weather`, registered in `game_clock` as
+  `weather.roll`, checked every 5 minutes and acting only when the IC time-of-day phase
+  changes): rerolls each climate-bearing region's weather, then
   echoes one emit to the **online** occupants of its rooms as a `NarrativeCategory.WEATHER`
   message (its own category, so the frontend routes it to a weather tab and players squelch it
   precisely; offline players skip it — no stale catch-up flood).
@@ -121,7 +122,7 @@ Services (`world.weather.services`):
   Feast dates are seed data (PLACEHOLDER). Any *mechanical* madness effect on characters is
   out of scope here (combat/conditions — Tehom's domain).
 
-## Not yet built (later slices of #1522)
+## Seeding and wind
 
 - **Corpus seeding (done — data lives in the seed-data store, not this repo):** Django fixtures
   for 7 `WeatherType` rows (Clear/Stormy/Snowy/Windy/Foggy automated; Eclipse of Mirrors / Moon
@@ -134,7 +135,8 @@ Services (`world.weather.services`):
   a second `loaddata`: `loaddata` can't UPDATE idmapper rows and (pre-#2980) DUPLICATED the
   text-keyed `WeatherEmit` rows on any rewrite (#944/#946).
   `seed.load_weather_seed(fixtures_dir)` upserts each model by natural identity
-  (`WeatherType`→name, `WeatherTypeExposure`→(type, axis), `WeatherEmit`→`key` (a stable
+  (`WeatherType`→name, `WeatherTypeExposure`→(type, axis), `WeatherTypeShelter`→(type, damage
+  type), `WeatherTransition`→(from, to), `WeatherEmit`→`key` (a stable
   `<weather-type-slug>-<nnn>` assigned once and never derived from the text, #2980),
   `FeastDay`→(month, day)), so editing a magnitude/weight/flag/text and re-running mutates in place
   instead of forking a new row. The same generated fixture JSON stays valid for fresh-DB
@@ -153,14 +155,12 @@ Services (`world.weather.services`):
   credit (`written_by`/`reviewed_by` as a natural-key list) via `_resolve_credit_names` before the
   write, dropping an unresolvable name rather than raising (mirrors #2980's
   drop-the-credit-never-the-row rule).
-- **Wind as a mechanic** (flyers/arrows/gale spells, driven by the active weather's WIND) —
-  combat/technique consumer, **Tehom's domain**; filed as **#1555** (`needs-design`). The WIND
-  *provider* side is done (`felt_exposure(room, WIND)` / `current_conditions`).
+- **Wind as a mechanic** (#1555): `felt_exposure(room, stat_key=StatKey.WIND)` feeds combat (NPC
+  attacks and the technique resolver).
 
 ## Conventions
 
 - `SharedMemoryModel` for all concrete models; absolute imports; no JSON fields; 100-char lines.
-- Avoid multiple migrations during early development (new-app discipline).
 - This app depends on `world.locations.constants` (StatKey), `world.game_clock` (IC time),
   and `codex`. The `Area.climate` FK lives on `areas` pointing at `weather.Climate`
-  (mirrors `Area.realm`); `weather` does **not** import `areas` at runtime.
+  (mirrors `Area.realm`); only `weather/tasks.py` imports `areas` at runtime.
