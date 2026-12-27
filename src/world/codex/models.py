@@ -195,7 +195,10 @@ class CodexEntry(NaturalKeyMixin, CreditedContent, DiscoverableContent, SharedMe
     summary = models.CharField(
         max_length=300,
         blank=True,
-        help_text="Short summary for tooltips/modals (1-2 sentences).",
+        help_text=(
+            "One or two neutral sentences, shown in lists and searches and above the lore in "
+            "the pop-up. Do not copy them from the lore: a reader sees both together."
+        ),
     )
     quote = models.CharField(
         max_length=300,
@@ -208,7 +211,11 @@ class CodexEntry(NaturalKeyMixin, CreditedContent, DiscoverableContent, SharedMe
     lore_content = models.TextField(
         blank=True,
         null=True,
-        help_text="In-character world flavor/lore content.",
+        help_text=(
+            "In-character world flavor/lore content. For a Tradition's entry, write what a "
+            "member finds out after joining, such as its founding, teachers, feuds and "
+            "secrets. Do not copy the Tradition's description here."
+        ),
     )
     mechanics_content = models.TextField(
         blank=True,

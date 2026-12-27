@@ -440,9 +440,10 @@ If an agent is asked about any of these topics, this is the system:
 backlog across every credited content model in one place - a worst-first
 queue (placeholder text first, then unwritten, then unreviewed), a row
 editor whose heading is the row's own name, editable, for any model
-`identity_field_for` names (else the plain title), plus its prose fields,
-and reference search - instead of a writer hunting through the stock Django
-admin's per-model change lists one model at a time.
+`identity_field_for` names (else the plain title), plus its prose fields
+with each field's help text under its box, and reference search - instead of
+a writer hunting through the stock Django admin's per-model change lists one
+model at a time.
 
 **Location:** header link ("Authoring Workbench" button, superuser-only,
 beside Tuning/Ops) and a "Author content" link on the Game Setup hub, both

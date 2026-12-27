@@ -344,7 +344,11 @@ class Tradition(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     )
     description = models.TextField(
         blank=True,
-        help_text="Player-facing description of this tradition's philosophy and practices.",
+        help_text=(
+            "The pitch a new player reads on this Tradition's card in character creation: "
+            "why someone would want to join, in the Tradition's own voice. Do not copy the "
+            "codex entry here; a member learns that after joining."
+        ),
     )
     is_active = models.BooleanField(
         default=True,

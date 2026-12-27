@@ -762,6 +762,7 @@ def _build_editor_context(target: _EditorTarget, flags: _EditorFlags, params: Qu
             {
                 "name": name,
                 "value": getattr(target.instance, name) or "",
+                "help": target.model._meta.get_field(name).help_text,  # noqa: SLF001
                 "errors": field_errors.get(name),
             }
             for name in prose_names
