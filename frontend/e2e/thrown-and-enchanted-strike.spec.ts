@@ -210,7 +210,9 @@ test.describe('thrown and enchanted Strikes (#5026)', () => {
     await page.goto(`/admin/arxii/itemtemplate/${SEED.greatsword_template_id}/change/`);
     await page.locator('#id_can_be_thrown').check();
     await page.locator('input[name="_continue"]').click();
-    await expect(page.getByText('Only one-handed melee weapons can also be thrown.')).toBeVisible();
+    await expect(
+      page.getByText('Only small and one-handed melee weapons can also be thrown.')
+    ).toBeVisible();
     await page.screenshot({ path: shotPath('admin-two-handed-refused.png'), fullPage: true });
 
     await page.goto(`/admin/arxii/itemtemplate/${SEED.coat_template_id}/change/`);
