@@ -611,6 +611,14 @@ Telnet uses `combat` and `strike`; `encounter` is the GM's command. The web uses
 and, for maneuvers with no route of their own, the generic action dispatch with a `combat_*`
 registry key. Both reach the same actions.
 
+A web page reads the fight again when it changes. Telnet gets a line in its place, sent only to
+sessions that are not a browser: each fighter reads that the fight has begun and that each later
+round has begun (`begin_declaration_phase`), and a challenger reads that the duel was accepted
+(`accept_challenge`). While the fight goes on, `look` puts "(fallen)" after a beaten opponent's
+name (`fallen_opponents`). The body made for an opponent is deleted when the fight ends, unless
+it has a character sheet (`delete_ephemeral_npc`), so nothing that only reads a character may
+create one.
+
 | Who | May do |
 |---|---|
 | Any signed-in account | List and read the encounters of scenes it may view (staff see all), and list its own duel challenges |

@@ -2517,6 +2517,8 @@ it exists for:
 **Current consumer:** `_dreamside_occupants` (`communication.py`, #2287) — occupants
 whose perception has relocated dreamside (Unconscious or Sleeping) miss waking-room
 chatter; the dead are NOT excluded (a ghost still watches and hears the waking room).
+Whoever wrote a say, pose or emit always reads that line, also while unconscious:
+`message_location` keeps the caller of an `echo_of` line, and the say loop keeps the speaker.
 Self-registers at the bottom of `communication.py`, its long-standing home.
 
 ### Axis 2 — per-viewer content shape/tiering on a recorded event

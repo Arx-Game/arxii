@@ -516,19 +516,6 @@ _STATUS_HEADER = (
 _NO_CHALLENGES = "You have no pending duel challenges."
 
 
-def _duellist_name(actor: ObjectDB, sheet: CharacterSheet, face: object | None) -> str:
-    """The face a challenge was made with, as the actor sees it (#5403).
-
-    A row with no stored face reads the face worn now.
-    """
-    if face is None:
-        return sheet.character.get_display_name(actor)
-    from world.scenes.persona_display import resolve_display_for_viewer  # noqa: PLC0415
-
-    name, _ = resolve_display_for_viewer(face, viewer_sheet=actor.character_sheet)
-    return name
-
-
 def _opponent_is_away(participant: object) -> bool:
     from world.combat.duels import duelist_is_away, other_duelist  # noqa: PLC0415
 
@@ -538,6 +525,8 @@ def _opponent_is_away(participant: object) -> bool:
 
 def duel_status_lines(actor: ObjectDB) -> list[str]:
     """The actor's pending challenges and current duel state, one line each."""
+    from world.combat.duels import duellist_name  # noqa: PLC0415
+
     lines = [_STATUS_HEADER]
     incoming = _pending_challenge_for_challenged(actor)
     outgoing = _pending_challenge_for_challenger(actor)
@@ -547,14 +536,14 @@ def duel_status_lines(actor: ObjectDB) -> list[str]:
         challenger = (
             incoming.opponent_name
             if incoming.challenger_sheet is None
-            else _duellist_name(actor, incoming.challenger_sheet, incoming.challenger_persona)
+            else duellist_name(actor, incoming.challenger_sheet, incoming.challenger_persona)
         )
         lines.append(
             f"{challenger} has challenged you (#{incoming.pk}). "
             "Type 'duel accept' or 'duel decline'."
         )
     if outgoing is not None:
-        challenged = _duellist_name(actor, outgoing.challenged_sheet, outgoing.challenged_persona)
+        challenged = duellist_name(actor, outgoing.challenged_sheet, outgoing.challenged_persona)
         lines.append(
             f"You have challenged {challenged} (#{outgoing.pk}). "
             "Type 'duel withdraw' to take it back."
@@ -633,6 +622,7 @@ class YieldAction(Action):
 
         from world.combat.duels import (  # noqa: PLC0415
             duelist_is_away,
+            duellist_name,
             end_duel_without_winner,
             lock_unfinished_duel,
             other_duelist,
@@ -647,7 +637,7 @@ class YieldAction(Action):
                 encounter = end_duel_without_winner(participant.encounter)
                 message = "You end the duel. Nobody wins it."
             elif truthy_kwarg(kwargs.get("end_without_winner")) and other is not None:
-                name = _duellist_name(actor, other.character_sheet, None)
+                name = duellist_name(actor, other.character_sheet, None)
                 return ActionResult(
                     success=False, message=f"The duel goes on because {name} is back."
                 )

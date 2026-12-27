@@ -23,6 +23,8 @@ from world.scenes.constants import RoundStatus
 if TYPE_CHECKING:
     from core.identity_map import CacheGuard
 
+FIGHT_BEGINS = "The fight begins. Type 'combat' to see what you can do."
+
 
 def begin_declaration_phase(
     encounter: CombatEncounter, *, opened_by_a_person: bool = False
@@ -59,10 +61,28 @@ def begin_declaration_phase(
         with transaction.atomic():
             _open_round(encounter, guard, opened_by_a_person=opened_by_a_person)
             notify_encounter_changed_on_commit(encounter)
+            _tell_fighters_on_commit(encounter)
             _ask_when_open(encounter)
     except BaseException:
         guard.restore()
         raise
+
+
+def _tell_fighters_on_commit(encounter: CombatEncounter) -> None:
+    """Tell each fighter's telnet client that the round has opened. A browser shows it."""
+    from world.scenes.interaction_services import send_text_to_non_web  # noqa: PLC0415
+
+    line = (
+        FIGHT_BEGINS if encounter.round_number == 1 else f"Round {encounter.round_number} begins."
+    )
+
+    def tell() -> None:
+        for participant in CombatParticipant.objects.filter(
+            encounter=encounter, status=ParticipantStatus.ACTIVE
+        ).select_related("character_sheet__character"):
+            send_text_to_non_web(participant.character_sheet.character, line)
+
+    transaction.on_commit(tell)
 
 
 def _ask_when_open(encounter: CombatEncounter) -> None:

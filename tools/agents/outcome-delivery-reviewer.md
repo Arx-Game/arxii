@@ -159,6 +159,14 @@ different model entirely) repeats the same mistake outside the linter's reach.
     healing journeys wrote `SceneParticipation` rows themselves, so no test met the
     refusal).
 
+12. **An event that only a page hears, and a writer left out of their own line.** Worked
+    example (#PRNUM): a round opening sent `combat_encounter_state` and an accepted duel sent
+    nothing, so a player on telnet was never told of either. For each new ping that tells a
+    page to refetch, name the line telnet gets (`send_text_to_non_web`, on commit) or why it
+    needs none. In the same report, the exclusions for a room line
+    (`resolve_broadcast_exclusions`) also dropped its unconscious writer. Whoever wrote a
+    line reads it.
+
 ## What to report
 
 - **Writes that reach a live audience**, each with `file:line`, the seam it
