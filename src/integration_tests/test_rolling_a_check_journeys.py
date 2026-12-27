@@ -42,7 +42,6 @@ from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.scenes.models import Scene
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.stories.factories import BeatFactory, StoryFactory
 from world.traits.models import CheckOutcome, ResultChart
 
@@ -130,7 +129,6 @@ class _TheTable(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         ResultChart.clear_cache()
         self.check = CheckTypeFactory(name="<Test check>", description="<Test check text>")
         self.room = self.make_room("The Test Room")

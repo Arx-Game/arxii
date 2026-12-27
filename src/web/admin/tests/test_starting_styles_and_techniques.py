@@ -24,7 +24,7 @@ from world.combat.factories import CombatRoundActionFactory
 from world.combat.models import CombatOpponent, CombatRoundAction
 from world.combat.services import apply_damage_to_participant
 from world.combat.services.techniques.pc_action import resolve_pc_technique
-from world.combat.test_helpers import Fight, make_fight, seed_damage_levels
+from world.combat.test_helpers import Fight, make_fight
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionTemplateFactory,
@@ -92,7 +92,6 @@ class AGameWithGifts(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_damage_levels()
         cls.warden_pk = AccountFactory(is_staff=True, is_superuser=True).pk
         for path in (*PATHS, CHOSEN):
             PathFactory(name=path, stage=1)

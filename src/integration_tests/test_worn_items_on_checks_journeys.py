@@ -54,7 +54,6 @@ from world.items.factories import ItemInstanceFactory, ItemTemplateFactory, Temp
 from world.items.models import ItemCheckModifier, ItemInstance, ItemTemplate, QualityTier
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.seeds.provisioning_checks import seed_provisioning_content
 from world.traits.factories import StatTraitFactory
 
@@ -68,7 +67,6 @@ class WornItemsOnChecks(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         seed_provisioning_content()
         self.fine = QualityTier.objects.get(name="Fine")
         self.superb = QualityTier.objects.get(name="Superb")
