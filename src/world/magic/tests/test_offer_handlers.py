@@ -13,13 +13,14 @@ bare cast.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 
 from actions.definitions.social import EntranceAction
 from actions.factories import ActionTemplateFactory
 from commands.exceptions import CommandError
+from world.checks.test_helpers import make_check_result
 from world.classes.factories import PathFactory
 from world.classes.models import PathStage
 from world.gm.models import GMPrompt
@@ -38,14 +39,6 @@ from world.scenes.tests.cast_test_helpers import (
     grant_technique,
     make_benign_castable_technique,
 )
-
-
-def _make_check_mock(success_level: int) -> MagicMock:
-    return MagicMock(
-        success_level=success_level,
-        outcome=None,
-        outcome_name="Success" if success_level > 0 else "Failure",
-    )
 
 
 def _make_paths(*names: str):
@@ -207,7 +200,7 @@ class SoulfrayPendingHandlerAcceptEntranceTests(CastScenarioMixin):
             "no hooks fire before the soulfray gate is confirmed",
         )
 
-        with patch("actions.services.perform_check", return_value=_make_check_mock(3)):
+        with patch("actions.services.perform_check", return_value=make_check_result(3)):
             SoulfrayPendingHandler().accept(offer=None, caller=actor, args="")
 
         self.assertTrue(

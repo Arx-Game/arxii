@@ -14,6 +14,7 @@ from evennia_extensions.factories import CharacterFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckType
+from world.checks.test_helpers import make_check_result
 from world.classes.factories import CharacterClassLevelFactory, PathFactory
 from world.magic.constants import DETECT_CAST_CHECK_NAME, TechniqueReach
 from world.magic.factories import GiftFactory, TechniqueFactory, TechniqueStyleFactory
@@ -95,13 +96,6 @@ def _persona_of(character: ObjectDB) -> Persona:
     return active_persona_for_sheet(character.sheet_data)
 
 
-def _check_result_with_success_level(level: int) -> MagicMock:
-    """A stub CheckResult carrying only the attribute resolve_cast_audience reads."""
-    result = MagicMock()
-    result.success_level = level
-    return result
-
-
 @contextmanager
 def _forced_success_level(level: int) -> Iterator[MagicMock]:
     """Patch the service's own perform_check to always return `level`.
@@ -110,7 +104,7 @@ def _forced_success_level(level: int) -> Iterator[MagicMock]:
     imported into the service's own module namespace — not world.checks.services.
     """
     with patch("world.magic.services.cast_observation.perform_check_with_modifiers") as rolled:
-        rolled.return_value = _check_result_with_success_level(level)
+        rolled.return_value = make_check_result(level)
         yield rolled
 
 
@@ -219,7 +213,7 @@ class ResolveCastAudienceTests(TestCase):
             patch("world.magic.services.cast_observation.perform_check_with_modifiers") as rolled,
             patch("world.magic.services.cast_observation.compute_obstacle_rating", return_value=20),
         ):
-            rolled.return_value = _check_result_with_success_level(0)
+            rolled.return_value = make_check_result(0)
             resolve_cast_audience(caster=caster, technique=_ranged_technique())
         self.assertEqual(rolled.call_args.kwargs["target_difficulty"], 45)
 
@@ -260,7 +254,7 @@ class ResolveCastAudienceTests(TestCase):
             patch("world.magic.services.cast_observation.perform_check_with_modifiers") as rolled,
             patch("world.magic.services.cast_observation.compute_obstacle_rating", return_value=0),
         ):
-            rolled.return_value = _check_result_with_success_level(0)
+            rolled.return_value = make_check_result(0)
             resolve_cast_audience(caster=caster, technique=technique)
         self.assertEqual(rolled.call_args.kwargs["target_difficulty"], 25)
 
@@ -284,6 +278,6 @@ class ResolveCastAudienceTests(TestCase):
             patch("world.magic.services.cast_observation.perform_check_with_modifiers") as rolled,
             patch("world.magic.services.cast_observation.compute_obstacle_rating", return_value=0),
         ):
-            rolled.return_value = _check_result_with_success_level(0)
+            rolled.return_value = make_check_result(0)
             resolve_cast_audience(caster=caster, technique=technique)
         self.assertEqual(rolled.call_args.kwargs["target_difficulty"], 25)

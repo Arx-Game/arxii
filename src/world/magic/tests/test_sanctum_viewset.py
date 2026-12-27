@@ -21,6 +21,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 from actions.types import ActionResult
 from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.magic.constants import SanctumSlotKind, TargetKind
 from world.magic.factories import ResonanceFactory, map_ritual_working_skill
 from world.magic.models import SanctumDetails, SanctumOwnerMode, Thread
@@ -495,21 +496,6 @@ class InstallEndpointTests(SanctumViewSetTestBase):
 # ===========================================================================
 
 
-def _mock_check_success_components() -> object:
-    """Return a fake CheckResult wrapping a real SUCCESS-tier CheckOutcome row.
-
-    Mirrors ``test_sanctum_install_action_components.py``'s helper — the
-    Sanctification check is patched deterministic so these tests exercise
-    the component-ownership seam, not the check-roll RNG. Since #1207, the
-    outcome must be a real DB row (not a duck-typed stand-in) because
-    ``perform_sanctification`` reads ``roll.check_result.outcome.name``.
-    """
-    from world.traits.factories import CheckOutcomeFactory
-
-    outcome = CheckOutcomeFactory(name="ViewsetComponentsE2E_Success", success_level=1)
-    return type("CheckResult", (), {"outcome": outcome})()
-
-
 @override_settings(SEED_SAMPLE_CONTENT=True)
 class InstallComponentsOwnershipEndpointTests(SanctumViewSetTestBase):
     """Real (unmocked) install through the web endpoint, component ownership."""
@@ -550,7 +536,7 @@ class InstallComponentsOwnershipEndpointTests(SanctumViewSetTestBase):
 
         self._check_patcher = patch("world.checks.services.perform_check")
         mock_check = self._check_patcher.start()
-        mock_check.return_value = _mock_check_success_components()
+        mock_check.return_value = make_check_result(1)
         self.addCleanup(self._check_patcher.stop)
 
         self.install_room_profile = RoomProfileFactory()

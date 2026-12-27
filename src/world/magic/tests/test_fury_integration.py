@@ -42,7 +42,10 @@ from django.test import TestCase, tag
 from evennia import create_object
 
 from evennia_extensions.factories import ObjectDBFactory
-from world.checks.test_helpers import force_check_outcome, make_check_double_recordable
+from world.checks.test_helpers import (
+    force_check_outcome,
+    make_check_result,
+)
 from world.combat.models import ClashContributionDeclaration
 from world.conditions.models import ConditionInstance
 from world.conditions.services import (
@@ -68,15 +71,6 @@ from world.scenes.action_services import respond_to_action_request
 from world.scenes.factories import PersonaFactory, SceneActionRequestFactory, SceneFactory
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.vitals.models import CharacterVitals
-
-
-class _FakeCheck:
-    """Minimal stand-in for perform_check result used in resolve_fury calls."""
-
-    def __init__(self, success_level: int, outcome=None) -> None:
-        self.success_level = success_level
-        self.outcome = outcome
-
 
 # ---------------------------------------------------------------------------
 # Shared fixture helpers
@@ -174,17 +168,12 @@ class RealCastFuryBerserkIntegrationTests(TestCase):
     @patch("world.scenes.action_services.start_action_resolution")
     def test_real_apply_condition_on_fury_failure(self, mock_resolve: object) -> None:
         """A Berserk tier → real apply_condition(Berserk) → caster has Berserk."""
-        from unittest.mock import MagicMock
 
         from actions.constants import ResolutionPhase
         from actions.types import PendingActionResolution, StepResult
 
         # Build a minimal PendingActionResolution so the action pipeline can complete.
-        check_result = MagicMock()
-        check_result.success_level = -1
-        check_result.outcome = None
-        check_result.outcome_name = "Failure"
-        make_check_double_recordable(check_result)
+        check_result = make_check_result(-1)
         step = StepResult(step_label="main", check_result=check_result, consequence_id=None)
         pending = PendingActionResolution(
             template_id=1,
@@ -483,7 +472,7 @@ class FuryCapZeroTests(TestCase):
         res = resolve_fury(
             tier=self.tier,
             strength=give_in_strength(self.caster_sheet, self.resonance),
-            check_result=_FakeCheck(success_level=5),
+            check_result=make_check_result(5),
         )
         self.assertIsNone(
             res.realized_tier,
@@ -500,6 +489,6 @@ class FuryCapZeroTests(TestCase):
         res = resolve_fury(
             tier=self.tier,
             strength=give_in_strength(self.caster_sheet, None),
-            check_result=_FakeCheck(success_level=5),
+            check_result=make_check_result(5),
         )
         self.assertIsNone(res.realized_tier)
