@@ -2,6 +2,8 @@
 
 from django.db import models
 
+from world.covenants.constants import COVENANT_ORG_TYPE_NAME
+
 
 class RoomFeatureServiceStrategy(models.TextChoices):
     """Identifies which service-strategy function handles a feature kind.
@@ -115,6 +117,30 @@ BRIG_ESCAPE_DIFFICULTY_PER_LEVEL = 2
 
 #: Max level for the seeded Brig kind (#1862).
 BRIG_MAX_LEVEL = 3
+
+
+#: Kinds whose removed feature keeps its row, and so the room. A dissolved Sanctum is history:
+#: threads and payouts hang off its details row. Every other kind gives the room back.
+STRATEGIES_THAT_KEEP_THEIR_ROW: frozenset[str] = frozenset({RoomFeatureServiceStrategy.SANCTUM})
+
+#: The ``OrganizationType.name`` each organization owner type means. No organization type in
+#: the game is a devotional order yet, so no organization owner meets that one.
+OWNER_TYPE_ORG_TYPE_NAMES: dict[str, str] = {
+    RoomFeatureOwnerType.ORGANIZATION_NOBLE: "noble_family",
+    RoomFeatureOwnerType.ORGANIZATION_TRADE: "guild",
+    RoomFeatureOwnerType.ORGANIZATION_CRIMINAL: "gang",
+    RoomFeatureOwnerType.ORGANIZATION_COVENANT: COVENANT_ORG_TYPE_NAME,
+}
+
+#: How a refusal names each allowed owner to a player.
+OWNER_TYPE_WORDS: dict[str, str] = {
+    RoomFeatureOwnerType.PERSONA: "a person",
+    RoomFeatureOwnerType.ORGANIZATION_NOBLE: "a noble house",
+    RoomFeatureOwnerType.ORGANIZATION_TRADE: "a trade guild",
+    RoomFeatureOwnerType.ORGANIZATION_CRIMINAL: "a criminal gang",
+    RoomFeatureOwnerType.ORGANIZATION_COVENANT: "a covenant",
+    RoomFeatureOwnerType.ORGANIZATION_DEVOTIONAL: "a devotional order",
+}
 
 
 class DefenseKind(models.TextChoices):

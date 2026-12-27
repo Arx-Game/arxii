@@ -15,20 +15,38 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from django.db import transaction
+from django.utils import timezone
+
 from world.room_features.constants import (
+    OWNER_TYPE_ORG_TYPE_NAMES,
+    OWNER_TYPE_WORDS,
     SOCIAL_HUB_CROWD_DRAW_PER_LEVEL,
     SOCIAL_HUB_TRAFFIC_SOURCE,
+    STRATEGIES_THAT_KEEP_THEIR_ROW,
+    RoomFeatureOwnerType,
     RoomFeatureServiceStrategy,
+)
+from world.room_features.exceptions import (
+    RoomAlreadyHasFeatureError,
+    RoomFeatureError,
+    RoomKeepsOldFeatureError,
 )
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from evennia.objects.models import ObjectDB
     from evennia.objects.objects import DefaultObject
 
     from evennia_extensions.models import RoomProfile
     from world.checks.types import CheckOutcome
     from world.projects.models import Project
-    from world.room_features.models import RoomFeatureInstance, RoomFeatureProgressionDetails
+    from world.room_features.models import (
+        RoomFeatureInstance,
+        RoomFeatureKind,
+        RoomFeatureProgressionDetails,
+    )
     from world.scenes.models import Persona
 
 
@@ -85,6 +103,108 @@ def reset_room_feature_strategies() -> None:
     """Restore the at-ready baseline registrations. Test-only escape hatch."""
     ROOM_FEATURE_STRATEGIES.clear()
     ROOM_FEATURE_STRATEGIES.update(_DEFAULT_STRATEGIES)
+
+
+# ---------------------------------------------------------------------------
+# A room's one feature row
+# ---------------------------------------------------------------------------
+
+
+def feature_slot_refusal(room_profile: RoomProfile) -> RoomFeatureError | None:
+    """Why no new feature can go into this room, or None when one can.
+
+    A room has one ``RoomFeatureInstance`` row, and removing a feature only dissolves it.
+    """
+    from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
+
+    occupant = RoomFeatureInstance.objects.filter(room_profile=room_profile).first()
+    if occupant is None:
+        return None
+    if occupant.dissolved_at is None:
+        return RoomAlreadyHasFeatureError()
+    if occupant.feature_kind.service_strategy in STRATEGIES_THAT_KEEP_THEIR_ROW:
+        return RoomKeepsOldFeatureError(occupant.feature_kind.name)
+    return None
+
+
+@transaction.atomic
+def put_feature_in_room(
+    room_profile: RoomProfile,
+    feature_kind: RoomFeatureKind,
+    *,
+    level: int = 1,
+    begun_at: datetime | None = None,
+) -> RoomFeatureInstance:
+    """Create the room's feature row, replacing a dissolved one that holds no history.
+
+    Every path that puts a feature into a room calls this. Raises the refusal
+    ``feature_slot_refusal`` names. ``begun_at`` is when the project that ends here began.
+    If the dissolved feature, of the same kind, stood in the room then, the project was an
+    upgrade of it. The feature comes back with its details, so a vault keeps its founder
+    and its access list.
+    """
+    from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+    from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
+
+    # One install at a time for each room: the row found below is deleted, so a second
+    # install waits here and then finds the first one's feature.
+    list(RoomProfile.objects.select_for_update().filter(pk=room_profile.pk))
+    refusal = feature_slot_refusal(room_profile)
+    if refusal is not None:
+        raise refusal
+    dissolved = RoomFeatureInstance.objects.filter(room_profile=room_profile).first()
+    if dissolved is not None:
+        if (
+            begun_at is not None
+            and dissolved.feature_kind_id == feature_kind.pk
+            and dissolved.installed_at <= begun_at < dissolved.dissolved_at
+        ):
+            dissolved.dissolved_at = None
+            dissolved.level = max(level, dissolved.level)
+            dissolved.last_upgraded_at = timezone.now()
+            dissolved.save(update_fields=["dissolved_at", "level", "last_upgraded_at"])
+            return dissolved
+        dissolved.delete()
+    return RoomFeatureInstance.objects.create(
+        room_profile=room_profile, feature_kind=feature_kind, level=level
+    )
+
+
+def building_rules_refusal(room_profile: RoomProfile, feature_kind: RoomFeatureKind) -> str | None:
+    """Why this kind may not be installed here by a player, or None when it may.
+
+    Reads the two limits staff set on a kind: ``allowed_building_kinds`` and
+    ``required_building_owner_types``. No rows means no limit.
+    """
+    from world.buildings.room_services import building_for_room  # noqa: PLC0415
+    from world.locations.constants import HolderType  # noqa: PLC0415
+    from world.locations.services import effective_owner  # noqa: PLC0415
+    from world.room_features.models import RoomFeatureKindOwnerType  # noqa: PLC0415
+
+    allowed_kinds = list(feature_kind.allowed_building_kinds.all())
+    if allowed_kinds:
+        building = building_for_room(room_profile.objectdb)
+        if building is None or building.kind not in allowed_kinds:
+            names = " or ".join(kind.name for kind in allowed_kinds)
+            return f"The {feature_kind.name} can only be built in a building of this kind: {names}."
+    allowed_owners = list(
+        RoomFeatureKindOwnerType.objects.filter(feature_kind=feature_kind).values_list(
+            "owner_type", flat=True
+        )
+    )
+    if not allowed_owners:
+        return None
+    ownership = effective_owner(room_profile.objectdb)
+    if ownership is not None:
+        if ownership.holder_type == HolderType.PERSONA:
+            if RoomFeatureOwnerType.PERSONA in allowed_owners:
+                return None
+        elif ownership.holder_organization.org_type.name in {
+            OWNER_TYPE_ORG_TYPE_NAMES.get(owner) for owner in allowed_owners
+        }:
+            return None
+    words = " or ".join(word for owner, word in OWNER_TYPE_WORDS.items() if owner in allowed_owners)
+    return f"The {feature_kind.name} can only be built in a room owned by {words}."
 
 
 # ---------------------------------------------------------------------------
@@ -173,6 +293,10 @@ def staff_install_feature(
         )
     if existing is not None and target_level <= existing.level:
         return f"{feature_kind.name} is already at level {existing.level}."
+    if existing is None:
+        refusal = feature_slot_refusal(room_profile)
+        if refusal is not None:
+            return refusal.user_message
     now = _tz.now()
     project = Project.objects.create(
         kind=ProjectKind.ROOM_FEATURE_PROGRESSION,
@@ -272,10 +396,11 @@ def _install_or_level_feature(project: Project, target_level: int) -> RoomFeatur
         .first()
     )
     if instance is None:
-        RoomFeatureInstance.objects.create(
-            room_profile=details.target_room_profile,
-            feature_kind=details.target_feature_kind,
+        put_feature_in_room(
+            details.target_room_profile,
+            details.target_feature_kind,
             level=max(1, target_level),
+            begun_at=project.started_at,
         )
         return details
     if target_level > instance.level:
