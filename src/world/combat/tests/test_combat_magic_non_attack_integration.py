@@ -26,7 +26,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_combat_technique
-from world.combat.test_helpers import FightSetup, seed_damage_levels
+from world.combat.test_helpers import FightSetup
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     EffectTypeFactory,
@@ -75,11 +75,6 @@ class TechniqueAffectedFiringTests(FightSetup, EvenniaTestCase):
     """
 
     fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0, "pc_anima": 20}
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def _capture_affected(self, fn):
         """Call fn() while capturing TECHNIQUE_AFFECTED payloads. Return captured list."""

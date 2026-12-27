@@ -351,7 +351,7 @@ for the five-branch validation gate this data must satisfy before submission.
   `_apply_post_cg_bonuses` (`services.py`) each also write a `traits.CharacterTraitChange`
   row (`source=CHARACTER_CREATION`, `old_value=0` for the brand-new stat/skill rows) —
   the acquisition-provenance record for the values CG stamps in place. See
-  `docs/systems/INDEX.md`'s Traits entry.
+  `docs/systems/traits.md`.
 - **Outcome-flavor consequence-pool selection is dropped entirely** (spec
   correction on #2426) — every catalog technique already carries its own authored
   `action_template`; finalize no longer reads a `selected_consequence_pool_id` key

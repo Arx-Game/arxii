@@ -34,7 +34,7 @@ from world.combat.services import (
     apply_damage_to_participant,
     resolve_npc_attack,
 )
-from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight
 from world.fatigue.constants import EffortLevel
 from world.items.constants import BodyRegion, EquipmentLayer, GearArchetype
 from world.items.factories import EquippedItemFactory, ItemInstanceFactory, ItemTemplateFactory
@@ -213,7 +213,6 @@ class WindDefenseModifierTests(FightSetup, TestCase):
     fight_options = {"pc_health": 200, "pc_max_health": 200}
 
     def setUp(self) -> None:
-        seed_damage_levels()
         super().setUp()
         pool = self.opponent.threat_pool
         self.missile_entry = ThreatPoolEntryFactory(pool=pool, delivery=StrikeDelivery.MISSILE)

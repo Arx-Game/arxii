@@ -17,14 +17,12 @@ from world.classes.services import set_primary_class_level
 from world.magic.factories import CharacterAnimaFactory
 from world.magic.services.anima import recompute_max_anima
 from world.progression.services.advancement import apply_class_level_advance
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 
 
 class RecomputeMaxAnimaTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         cls.character_class = CharacterClassFactory()
-        seed_pool_and_cap_lanes()
 
     def test_level_zero_sheet_keeps_small_pool(self) -> None:
         sheet = CharacterSheetFactory()

@@ -33,7 +33,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_round
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import make_fight
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
     ConditionInstanceFactory,
@@ -55,7 +55,6 @@ class LevelOpposedOffenseJourneyTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_check_resolution_tables()
-        seed_damage_levels()
         cls.effect = EffectTypeFactory(name="Journey Strike", base_power=20)
         cls.gift = GiftFactory()
         cls.check_type = CheckTypeFactory(name="Journey Offense Check")

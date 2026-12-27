@@ -79,6 +79,8 @@ not change for a staff-held NPC.
   taken back early; the Guide admin's Last 30 days). The Guide admin
   (`world.gm.admin.GuideProfileAdmin`) shows Who (granted by set on save), Right now
   (active loans with a per-loan Return to GM page) and Last 30 days.
+  Their actions (`actions/definitions/npc_lending.py`): `offer_npc`, `answer_npc_loan`,
+  `take_back_npc`, `request_npc_borrow`.
 - `MyRosterEntrySerializer.is_story_npc` (`entry_is_story_npc`, no query per row) is
   the NPC tag's test; `roster_type` alone also matches a GM's own GM or Staff character.
   Activation is race-safe, takes the NPC from its owner while lent (owner cannot play
@@ -159,6 +161,9 @@ DELETE FROM roster_roster;
 then re-run `world.roster.seeds.ensure_rosters()` (e.g. via the roster or
 character_creation seed cluster) — it creates all seven canonical shelves keyed by
 `roster_type`.
+
+`ensure_rosters()` is for seeding only. Service code looks a shelf up with
+`Roster.objects.get(roster_type=...)` and never calls it at runtime.
 
 ---
 
@@ -340,7 +345,6 @@ on the Hall card and the new-character tile, over `POST /api/roster/entries/{id}
 |-------|---------|------------|
 | `Family` | Family/house definition (SharedMemoryModel) | `name` (unique), `kind` (FK `FamilyKind`, #3617), `influence` (0 = holds no authority; player-named families are always 0), `description`, `is_playable`, `created_by_cg`, `created_by` (FK AccountDB), `origin_realm` (FK Realm) |
 | `FamilyKind` | Authored kind of family: Commoner, Noble, Crime, or any kind staff add (#3617) | `name` (unique), `styles_as_house`, `description`, `is_active`, `sort_order` |
-| `FamilyMember` | Individual member of a family tree | `family` (FK), `member_type` (CHARACTER/PLACEHOLDER/NPC), `character` (OneToOne ObjectDB, nullable), `name`, `description`, `age`, `mother` (FK self), `father` (FK self), `created_by` (FK AccountDB) |
 
 ---
 
@@ -439,25 +443,6 @@ share a character (`MULTISESSION_MODE = 3`, unlimited simultaneous puppets): a s
 on the same character joins it rather than being refused or kicking the first, and the
 "came online"/"went offline" hooks fire on the first/last session only.
 
-### FamilyMember
-
-```python
-from world.roster.models.families import FamilyMember
-
-member.get_display_name()  # Character key or placeholder name
-member.parents             # [mother, father] (non-None only)
-member.children            # Combined children_as_mother + children_as_father
-member.siblings            # Members sharing at least one parent
-
-# Ancestor traversal with depth limit
-member.get_ancestors(max_depth=10)
-
-# Derive relationship to another member
-member.get_relationship_to(other)
-# Returns: "parent", "child", "sibling", "grandparent", "grandchild",
-#          "aunt/uncle", "niece/nephew", "cousin", "self", or None
-```
-
 ### Custom Managers
 
 ```python
@@ -542,7 +527,8 @@ The board and journal feeds did that until #5585.
   Also exposes `lifecycle_state` (#3412 slice 3 — a plain read-only `CharField` mirror
   of `CharacterSheet.lifecycle_state`, no annotation, no migration) so the Hall's
   OffscreenActsPlate can branch on a degraded state (CAPTURED/DEAD/RETIRED/UNKNOWN)
-  without a new endpoint. Deliberately does NOT expose the unconscious overlay (a
+  without a new endpoint. The server-side gate on offscreen acts is
+  `actions.offscreen_gate.offscreen_act_state` (ADR-0246). Deliberately does NOT expose the unconscious overlay (a
   conditions-system read, not a sheet column) — recorded as an open seam, not built.
   Also exposes presence (#4321, ADR-4321): `session_count` (sessions puppeting the
   character right now, read from Evennia's session handler through
@@ -626,7 +612,13 @@ and `friend` of the friends list. Any other id is answered like one that does no
 Web-only surface: compose at `/profile/mail` or in-scene via `MessagePlayerDialog` (pre-fills
 `ComposeMailForm` from the character card's "Message the player" quick action), unread badge
 in the header (`UnreadMailBadge`), mark-read-on-open in `ReceivedMailList`. No telnet mail
-command. In-character letters are a different, built system (persona-addressed, delayed,
+command. An unsent letter is kept in the tab's pose draft store (`useDraftStore`) until the
+server has taken it, the player empties it or signs out. While it is on its way every form that
+shows it is locked (`useSendMail`), and a refused one stays. It belongs to the chosen sender,
+or to the character being played until a sender is chosen; a reply is kept with the letter it
+answers.
+
+In-character letters are a different, built system (persona-addressed, delayed,
 can carry coin and items): see [missives.md](missives.md).
 
 ### Applications (`/api/roster/applications/`) - staff review queue (#3265) and withdrawal (#5751)
@@ -651,19 +643,32 @@ trust-evaluation placeholders that used to sit beside it). Distinct from `charac
 queue is players applying for staff-authored characters already on the Available
 shelf, not new player-made characters going through CG.
 
+A player can hold only one PENDING application per character (a partial unique constraint,
+#2162), so a denied or withdrawn one does not block applying again. The create serializer
+answers the two-tab race with the same `DUPLICATE_PENDING_APPLICATION` code.
+
+### Player invites (`/api/roster/invites/`, #2483, ADR-0141)
+
+`GameInvite` lets any signed-in player invite a friend with a message. The services are
+`create_game_invite`, `resolve_invite`, `claim_game_invite` and `revoke_game_invite`
+(`services/invite_services.py`; the `GMRosterInvite` of [gm.md](gm.md) is a different thing).
+The only gate is `RegistrationConfig.registration_open` (#3182): while registration is closed,
+create and claim refuse (403 at the API) and resolve answers nothing, so a player invite is
+never a side door around the staff `AccountInvite` gate. When the invitee submits a character
+application, `annotate_application` sets `DraftApplication.invited_via` and the inviter gets an
+`invitee_submitted` websocket push.
+
+Backend only: the web client has no page that creates or claims a `GameInvite`. The
+`?invite=` field of the registration page is the staff `AccountInvite` token.
+
 ### Families (`/api/roster/families/`)
 - `GET /api/roster/families/` - List playable families
 - `GET /api/roster/families/{id}/` - Family detail
 - `GET /api/roster/families/{id}/tree/` - Complete family tree with members
 
-**Query Parameters:** `has_open_kin_slots=true` (filter families with placeholder members; renamed from `has_open_positions`, #3648)
+**Query Parameters:** `has_open_kin_slots=true` (filter families with open kin slots; renamed from `has_open_positions`, #3648)
 
 Each family row carries `has_open_seat` (#5130): an unclaimed open seat or a pool with openings left. Character creation offers only families that have one. `GET /api/roster/families/{id}/slots/` lists those seats with each one's `head_relation` and the house head's `head_name`.
-
-### Family Members (`/api/roster/family-members/`)
-- Full CRUD for family members (creator or staff only for write)
-
-**Filters:** `family`, `member_type`
 
 ### Media (`/api/roster/media/`)
 
@@ -787,7 +792,7 @@ Related reads: `GET /api/gm/guides/` (GMs and staff, active Guides by `display_n
 - **Gallery services** (`world.roster.services.gallery`, #4151): the only writers of a look's crop, the worn look, the gallery's order and hides. `gallery_for(entry, include_hidden=)`, `set_look`, `clear_look`, `update_picture`, `reorder_pictures`, `add_pictures`, `delete_picture` (`DeleteOutcome`), `hide_character_art`/`show_character_art`, `wear_look`, `worn_look`, `portrait_url` (query-free worn-look URL for list surfaces) and `look_url` (inserts `c_crop,x_,y_,w_,h_` after `/upload/` in the stored Cloudinary URL). Anything that takes the worn look away re-picks the next showable look, or none. Refusals are `GalleryError` subclasses carrying a `user_message`.
 - **`MediaUploadSerializer`** (`world.roster.serializers.media`, #3164): validates an upload before `MediaViewSet.create` calls the service. `image_file` is required and `FileExtensionValidator`-checked against the extensions the service's content-type allowlist maps to (jpg, jpeg, png, gif, webp); `media_type` defaults to `photo`; `title`/`description` default to blank; `created_by` is an optional `Artist` id. `validate_image_file` rejects a file over `settings.MAX_PLAYER_MEDIA_FILE_BYTES` with the same fixed message the service raises ("This file is larger than the per-file limit."), so an oversized upload is rejected before the network call; staff bypass this check too, matching the service's staff bypass. The quota check stays service-only (it needs a DB aggregate). The serializer's `create()` calls `CloudinaryGalleryService.upload_image` and translates any `django.core.exceptions.ValidationError` it raises into a DRF 400 carrying the same fixed message ("This upload would exceed your media quota." for the quota case). `MediaViewSet` accepts `multipart/form-data` (and `application/x-www-form-urlencoded`, and JSON) for `create` alongside the project's JSON-only default, since `image_file` travels as a real file upload.
 - **Scenes System**: Personas reference characters via ObjectDB, which have `roster_entry` for identity resolution
-- **Character Creation**: `Family` and `FamilyMember` used during CG for family selection; families filtered by `origin_realm`
+- **Character Creation**: `Family` and `Kinsperson` (see [kinship.md](kinship.md)) used during CG for family selection; families filtered by `origin_realm`
 
 ---
 
@@ -889,4 +894,4 @@ the tab's own.
 - `TenureMediaAdmin` - Autocomplete for tenure, roster entry (character art), media and mood; a Look fieldset for the crop
 - `HiddenCharacterArtAdmin` - Autocomplete for tenure and picture
 - `PlayerMailAdmin` - Search by sender/recipient character names; date hierarchy on sent_date; `is_read` boolean display
-- `FamilyAdmin` - List/filter by family type, playability, CG-created status
+- `FamilyAdmin` - List/filter by family kind, playability, CG-created status

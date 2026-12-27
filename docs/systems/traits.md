@@ -58,7 +58,20 @@ from world.traits.models import (
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `CharacterTraitValue` | Character's actual trait value | `character` (FK ObjectDB), `trait` (FK Trait), `value` (int, any value) |
+| `CharacterTraitValue` | Character's actual trait value | `character` (FK CharacterSheet), `trait` (FK Trait), `value` (int, any value) |
+| `CharacterTraitChange` | Provenance ledger of each change to a `CharacterTraitValue.value` (#3055) | `character_sheet`, `trait`, `old_value`, `new_value`, `source` (`TraitChangeSource`), `granting_tenure` (FK RosterTenure, PROTECT, set on a GM grant) |
+
+The game's writers of a trait value record a `CharacterTraitChange` in the same transaction: character
+creation, development level-ups, maturation and level stat points, GM stat raises (`GM_GRANT`),
+XP breakthroughs, staff edit, NPC copies and staff-character presets.
+`TraitHandler.set_trait_value` and `StatHandler.set_stat` record nothing, so game code must not
+use them to change a value. The record lives in
+`world/traits` rather than `world/progression` because `progression` and `character_creation`
+both already depend on `traits`, and "this value changed" is a traits question whoever drove it.
+
+The primary stats are the twelve members of `PrimaryStat` (`world/traits/constants.py`):
+strength, agility, stamina, charm, presence, composure, intellect, wits, stability, luck,
+perception and willpower.
 
 ---
 
@@ -70,6 +83,8 @@ from world.traits.models import (
   creation, maturation, level stat points and GM raises move a stat by.
   `whole_stat_points(value)` (`value // 10`) is an internal step for formulas tuned per whole
   stat point (fatigue capacity); it is never shown.
+- **Character creation** allocates stats from 10 to 50 in steps of 10, writes them as allocated,
+  and writes the creation skills as `CharacterTraitValue` rows too.
 - NPCs may have negative values or values above 100
 
 ---
@@ -171,6 +186,14 @@ handler.clear_cache()
 
 ---
 
+### StatHandler (primary stats)
+
+`character.stats` (`world/traits/stat_handler.py`) wraps the trait handler for primary stats:
+`get_stat(name)` returns the value `get_trait_value` does, with `set_stat` and `get_all_stats`
+beside it.
+
+---
+
 ## Check Resolution Pipeline
 
 The traits app provides the lookup tables. Actual check resolution lives in `world/checks/`.
@@ -188,7 +211,7 @@ roll (1-100) -> ResultChartOutcome -> CheckOutcome
 ## API Endpoints
 
 ### Stat Definitions
-- `GET /api/traits/stat-definitions/` - List all stat-type Trait records (read-only, 9 stats)
+- `GET /api/traits/stat-definitions/` - List all stat-type Trait records (read-only)
 - `GET /api/traits/stat-definitions/{id}/` - Get single stat definition
 
 ---
@@ -209,7 +232,7 @@ All models registered with appropriate admin interfaces:
 ## Integration Points
 
 - **Checks app**: Uses `PointConversionRange`, `CheckRank`, `ResultChart`, `CheckOutcome` for check resolution
-- **Skills app**: `Skill` model links to `Trait` via OneToOneField
+- **Skills app**: `Skill` is a proxy of `Trait` (see "A skill is a Trait" above)
 - **Distinctions app**: Stat modifiers applied via `TraitHandler.get_trait_value()`
 - **Character Creation**: Trait display and stat allocation
 - **Character Sheets**: Trait display via `TraitHandler`

@@ -26,7 +26,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction
 from world.combat.services import resolve_combat_technique
-from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     EffectTypeFactory,
@@ -95,11 +95,6 @@ def _setup_pc_attacking_mook(
 class AnimaDeductionTest(TestCase):
     """Combat-cast technique deducts anima cost from CharacterAnima.current."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_combat_cast_deducts_anima(self) -> None:
         participant, action, _opponent, anima, _technique, _ = _setup_pc_attacking_mook(
             technique_anima_cost=3,
@@ -146,11 +141,6 @@ class AnimaDeductionTest(TestCase):
 
 class EventEmissionTest(TestCase):
     """PRE_CAST and CAST events fire during combat round resolution."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def test_pre_cast_emitted_in_combat(self) -> None:
         participant, action, _opponent, _, _, _ = _setup_pc_attacking_mook()
@@ -308,11 +298,6 @@ class ReactiveScarCancelTest(TestCase):
 class MishapTest(TestCase):
     """When intensity > control, mishap rider fires after the cast."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_mishap_path_invoked_on_control_deficit(self) -> None:
         participant, action, _opponent, _, _, _ = _setup_pc_attacking_mook(
             technique_intensity=15,
@@ -348,11 +333,6 @@ class MishapTest(TestCase):
 
 class FlatBonusPullCheckTest(TestCase):
     """Active FLAT_BONUS CombatPull rows feed extra_modifiers into perform_check."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def test_active_flat_bonus_pulls_added_to_extra_modifiers(self) -> None:
         from world.combat.factories import (
@@ -400,10 +380,6 @@ class FlatBonusPullCheckTest(TestCase):
 class FullHappyPathTest(TestCase):
     """End-to-end: damage applied, anima deducted, events emitted, no errors."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
-
     def test_full_happy_path(self) -> None:
         participant, action, opponent, _anima, _, _ = _setup_pc_attacking_mook(
             technique_anima_cost=2,
@@ -450,11 +426,6 @@ class FullHappyPathTest(TestCase):
 
 class CombatTargetPrerequisitesTest(TestCase):
     """resolve_combat_technique enforces Technique.target_prerequisites (#1793)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def test_resolve_combat_technique_raises_when_target_missing_property(self) -> None:
         participant, action, _opponent, _anima, technique, _room = _setup_pc_attacking_mook()
@@ -569,11 +540,6 @@ class CombatAoETargetPrerequisitesPreFlightTest(FightSetup, TestCase):
 
     fight_options = {"status": RoundStatus.RESOLVING, "opponents": 0, "pc_anima": 20}
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_area_cast_does_not_raise_when_primary_opponent_lacks_property(self) -> None:
         from world.magic.factories import TechniqueDamageProfileFactory
 
@@ -648,11 +614,6 @@ class TargetKeyedSituationalPerkCombatTest(TestCase):
     Task 4 review fix — previously hard-inert, target=None always passed to
     applicable_perks regardless of the real combat target).
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def test_target_favorably_disposed_perk_fires_against_persona_backed_opponent(self) -> None:
         from world.character_sheets.factories import CharacterSheetFactory

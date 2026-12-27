@@ -24,7 +24,6 @@ from unittest.mock import patch
 
 from django.test import TestCase, tag
 
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.services import has_condition
 from world.species.factories import (
     ensure_sunlight_distinctions,
@@ -53,7 +52,6 @@ class SunlightExposureE2ETests(TestCase):
         from world.species.services import provision_species_gifts
         from world.vitals.factories import CharacterVitalsFactory
 
-        seed_damage_levels()  # a damage tick is mitigated by toughness, read off these (#5424)
         self.template = ensure_sunlight_exposure_content()
         self.bane, _allergy = ensure_sunlight_distinctions()
 

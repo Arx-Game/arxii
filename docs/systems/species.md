@@ -13,7 +13,8 @@ The species app has no local enums. Stat bonuses reference `PrimaryStat` from th
 
 ```python
 from world.traits.constants import PrimaryStat
-# STRENGTH, AGILITY, STAMINA, CHARM, PRESENCE, PERCEPTION, INTELLECT, WITS, WILLPOWER
+# STRENGTH, AGILITY, STAMINA, CHARM, PRESENCE, COMPOSURE, INTELLECT, WITS, STABILITY,
+# LUCK, PERCEPTION, WILLPOWER
 ```
 
 ---

@@ -100,6 +100,15 @@ No lint: nearly every `message_location` call correctly omits `echo_of`, so a
 missing keyword is not a signal without knowing whether a structured twin exists.
 
 
+## The reverse: an authored field with no reader
+
+A field staff can fill in, with help text that promises an effect, and no code
+that reads it. `TaskTemplate.eligibility_rule` said who may issue and take a task,
+and nothing read it. When a diff adds a rule or limit field, or a path the rule
+should cover, grep for the field's readers and name each path that skips it.
+A rule that is now read also needs validation where staff save it, since an
+unknown leaf raises.
+
 ## What not to flag
 
 - State that has no source of truth to derive from and whose every producer is the

@@ -41,7 +41,7 @@ from world.combat.models import (
     DuelChallenge,
 )
 from world.combat.scaling import compute_opponent_stat_block
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import make_fight
 from world.conditions.models import ConditionInstance
 from world.covenants.constants import RoleArchetype
 from world.gm.constants import GMLevel
@@ -1102,8 +1102,6 @@ class DeclareAndResolveE2ETest(TestCase):
     """
 
     def setUp(self) -> None:
-        # The level tables a hit's damage is read from (#5424); a test database lacks them.
-        seed_damage_levels()
         # GM account / scene
         self.gm_account = AccountFactory()
         self.gm_character = CharacterFactory()

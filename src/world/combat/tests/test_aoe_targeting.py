@@ -23,7 +23,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import CombatTechniqueResolver
-from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     EffectTypeFactory,
@@ -118,11 +118,6 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
     """AREA technique damages ALL opponents via per-target _profile_damage."""
 
     fight_options = {"opponents": 0}
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def test_area_technique_hits_both_opponents(self) -> None:
         """An AREA technique with SL=1 must produce damage results for BOTH opponents."""
@@ -313,11 +308,6 @@ class AoETargetPrerequisitesTests(TestCase):
     so damage/condition application must apply the SAME silent filter the
     non-combat resolve_targets applies for AoE — not a raise.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def _aerial_prerequisite(self):
         from world.mechanics.constants import PropertyHolder

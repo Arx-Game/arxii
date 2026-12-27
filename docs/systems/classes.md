@@ -36,7 +36,7 @@ from world.classes.models import PathStage
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `CharacterClass` | Class definition with trait requirements | `name`, `description`, `is_hidden`, `minimum_level` (0-10), `core_traits` (M2M to Trait) |
-| `CharacterClassLevel` | Character-to-class assignment with level | `character` (FK ObjectDB), `character_class` (FK), `level` (1-30), `is_primary` |
+| `CharacterClassLevel` | Character-to-class assignment with level | `character` (FK CharacterSheet), `character_class` (FK), `level` (1-30), `is_primary` |
 | `ClassStageHealthRate` | Authored HP-per-level rate per class per PathStage band | `character_class` (FK), `stage` (PathStage), `health_per_level` (PositiveSmallInt); unique `(character_class, stage)` |
 
 ---

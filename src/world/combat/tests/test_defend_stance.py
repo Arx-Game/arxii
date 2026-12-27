@@ -31,7 +31,7 @@ from world.combat.services import (
     _apply_passive_technique,
     resolve_round,
 )
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import make_fight
 from world.conditions.models import ConditionInstance
 from world.magic.models.techniques import ConditionTargetKind, Technique
 from world.vitals.models import CharacterVitals
@@ -217,7 +217,6 @@ class ShieldedConditionHalvesDamageTest(TestCase):
 
     def setUp(self):
         ensure_defend_content()
-        seed_damage_levels()
 
     def _ally_damage_taken(self, *, with_defend: bool) -> int:
         encounter, ally = self._build_round(with_defend=with_defend)

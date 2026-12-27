@@ -60,7 +60,6 @@ from world.mechanics.factories import (
     ModifierTargetFactory,
     TeamDamagePercentTargetFactory,
 )
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import (
     CheckOutcomeFactory,
     CheckRankFactory,
@@ -88,8 +87,6 @@ class TechniquePowerEvalValuatorTestCase(TestCase):
         # rank=0/min_points=0 puts EvalContext's default roller_points=25 and
         # target_difficulty=25 at the same rank -> rank_difference=0.
         CheckRankFactory(rank=0, min_points=0)
-        # The seeded level tables carry the damage and healing ranges and the impact shares.
-        seed_modifier_value_tables()
 
         cls.sl1 = CheckOutcomeFactory(name="Partial", success_level=1)
         cls.sl3 = CheckOutcomeFactory(name="Full", success_level=3)

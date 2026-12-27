@@ -36,7 +36,7 @@ from world.combat.interaction_services import (
 )
 from world.combat.models import CombatRoundAction, PendingSelection
 from world.combat.services import resolve_round
-from world.combat.test_helpers import make_fight, seed_damage_levels
+from world.combat.test_helpers import make_fight
 from world.combat.types import OpponentDamageResult
 from world.covenants.constants import InsightTargetKind
 from world.covenants.factories import (
@@ -277,10 +277,6 @@ class HiddenCastNoticingRollTests(TestCase):
 
 class HiddenFindAnnouncementTests(TestCase):
     """What a hidden cast finds out is told to those who saw the caster (#5618)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
 
     def _cast_unseen(
         self,
@@ -705,10 +701,6 @@ class BroadcastActionOutcomeAudienceTests(TestCase):
 
 class EphemeralWeaknessPickTests(TestCase):
     """A fight that stores no line keeps no audience for the pick to read (#5618)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
 
     _cast_unseen = HiddenFindAnnouncementTests._cast_unseen
     _pick_weakness = HiddenFindAnnouncementTests._pick_weakness

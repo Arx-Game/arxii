@@ -154,7 +154,24 @@ legend entry minted at renown emission with the run's CRIME_WATCH kinds
 participant soaks their own heat as word of their part spreads), and scene-born
 deeds accept `crime_kinds=` on `create_solo_deed` / `create_legend_event`.
 
-## Surfaces (all self-only — leak table on #1765)
+## Lifecycle: lie low, bribe, pardon, wanted (`world/justice/lifecycle.py`, #1826)
+
+- **Lie low** (`LieLowState`, declared, never automatic): heat in that area decays at
+  `LIE_LOW_DECAY_MULT` times the daily rate, and the member's organizations take a malus on
+  `CRIME_KICKUP` collection there. Any interaction or fresh heat in the area ends it.
+- **Bribe** (`attempt_bribe`): a coin sink priced by current heat and a check. The outcome band
+  sets how much heat clears, and a botch mints a `bribery` crime.
+- **Pardon** (`pardon_persona`): the magistrate office or an organization leader of the enforcing
+  society. It clears the heat, lifts standing consequences (below) and writes a `PardonGrant`,
+  which the `tidings` feed shows.
+- **Wanted** (`wanted_rows_for_area`): at or above `WANTED_VALUE_FLOOR` a warrant is public: tier,
+  presented name, society and crime kinds, never numbers. `GET /api/justice/wanted/` also carries
+  the area's `held` captives awaiting trial (so others can help) and `viewer_can_pardon`. The room
+  hub payload exposes `area_id`, and the web `WantedBoard` renders from it.
+
+The player endpoints are `POST /api/justice/lie-low/`, `bribe/` and `pardon/`.
+
+## Surfaces (self-only below the wanted tiers — leak table on #1765)
 
 - Room desc line (`actions.definitions.examine_extras.gather_examine_extras`, the
   `LookAction` seam — ADR-0213) + `heat` field on the web room-state payload — tier
@@ -232,7 +249,10 @@ actions/definitions/investigation). Telnet: the `evidence` namespace, `frame`,
 
 Guard pressure to trial: `maybe_guard_encounter` rolls the trigger ladder
 (NPC_TRANSACTION/PUBLIC_INTERACTION/ROOM_ARRIVAL, each gated behind its own tier floor)
-against active public play only — never offline, never private rooms. An active
+against active public play only — never offline, never private rooms. It is called from
+`dispatch_offer_effect` (NPC transactions), the interaction-recording seam and
+`Character.at_post_move` (arrival). The captive's own case and the stand-trial control are on the
+web Crime tab (`CrimeTab`, `GET /api/justice/my-case/`). An active
 `ExileDecree` on the persona/area is always pressure-eligible regardless of current
 heat (a breach never waits for heat to climb back up). `resolve_guard_encounter` runs
 the evasion check (`_resolve_evasion_level`): escape clean / seen (+heat,
