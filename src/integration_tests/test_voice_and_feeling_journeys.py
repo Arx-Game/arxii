@@ -13,6 +13,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import ClassVar
 
+from django.test import tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 from evennia.utils.idmapper.models import flush_cache
@@ -69,6 +70,7 @@ from world.progression.models.rewards import (
 )
 from world.progression.services.dev_cost import cumulative_dp_for_level
 from world.progression.types import DevelopmentSource
+from world.roster.factories import RosterTenureFactory
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
@@ -798,6 +800,40 @@ class SpeakingATongue(JourneyCase):
     def test_the_viewer_sees_the_same_row_the_telnet_line_describes(self) -> None:
         self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
         self.assertShownRow(self.hobb, self.TEXT)
+
+    @tag("regression")
+    def test_a_listener_who_wrote_nothing_reads_the_line_again_as_it_was_heard(self) -> None:
+        """Regression for #PRNUM. Hobb is fluent and only listened, so the page read "..." where
+        the live line had been clear. Bram has no Khatic and reads no more than before."""
+        for in_a_scene in (False, True):
+            with self.subTest(in_a_scene=in_a_scene):
+                scene_id = SceneFactory(room=self.lantern).pk if in_a_scene else None
+                invalidate_active_scene_cache(self.lantern)
+                Interaction.objects.all().delete()
+                self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
+                self.assertEqual(self.spoken().scene_id, scene_id)
+
+                self.assertEqual(self.reread(self.hobb), self.TEXT)
+                self.assertEqual(self.reread(self.bram), "...")
+
+    def test_a_silent_listener_with_a_second_character_is_not_guessed_at(self) -> None:
+        """Nothing stored says which of an account's characters listened, so the fluent one
+        never gives the other one the words."""
+        second = self.make_player("Runa", room=self.make_room("The Mill"))
+        RosterTenureFactory(
+            player_data=PlayerData.objects.get(account=self.account_of(self.hobb)),
+            roster_entry=second.sheet_data.roster_entry,
+            player_number=2,
+        )
+        self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
+
+        self.assertEqual(self.reread(self.hobb), "...")
+
+    def reread(self, character) -> str:
+        """What the page of ``character`` shows for the line when it loads it again."""
+        page = self.api_as(character).get(f"/api/interactions/{self.spoken().pk}/")
+        self.assertEqual(page.status_code, 200, page.content)
+        return page.json()["content"]
 
 
 class UnderstandingATongue(JourneyCase):

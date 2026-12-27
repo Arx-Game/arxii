@@ -22,6 +22,9 @@ from server.conf.at_server_startstop import at_server_start
 from world.character_sheets.factories import MoodOptionFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome
+from world.combat.constants import OpponentTier
+from world.combat.factories import CombatEncounterFactory, ThreatPoolFactory
+from world.combat.services import add_opponent
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionInstanceFactory,
@@ -62,6 +65,7 @@ from world.missions.factories import (
     MissionTemplateFactory,
 )
 from world.missions.models import MissionGiver, MissionInstance, MissionTemplate
+from world.player_submissions.models import SystemErrorReport
 from world.roster.factories import RosterFactory
 from world.roster.models.choices import RosterType
 from world.scenes.action_models import SceneActionRequest
@@ -702,6 +706,24 @@ class NewcomerFirstMission(ComesAndGoes):
         self.walk(self.tamsin, "alley")
 
         self.assertEqual(self.journal()["An Errand in the Alley"]["status"], MissionStatus.ACTIVE)
+
+    @tag("regression")
+    def test_an_opponent_added_where_a_place_gives_a_mission_is_no_error(self) -> None:
+        """Regression for #PRNUM. Each opponent a GM added in such a room was offered the
+        mission, and staff got a system error for it."""
+        alley = MissionGiver.objects.get(name="alley").target
+        fight = CombatEncounterFactory(room=alley)
+
+        add_opponent(
+            fight,
+            name="Harl",
+            tier=OpponentTier.MOOK,
+            threat_pool=ThreatPoolFactory(),
+            max_health=5,
+        )
+
+        self.assertIn("Harl", [body.key for body in alley.contents])
+        self.assertEqual(list(SystemErrorReport.objects.values_list("message", flat=True)), [])
 
     def test_a_mission_from_a_place_switched_off_still_counts(self) -> None:
         """One mission from a place at a time, also when staff has switched that place off."""

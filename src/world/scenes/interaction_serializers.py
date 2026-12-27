@@ -591,9 +591,9 @@ class InteractionListSerializer(serializers.ModelSerializer):
         two concurrently-active characters on the same account (the exact
         cross-character leak C1 flags); presence is instead derived from
         writer/receiver authorship within the scene itself, via
-        ``_scene_participant_sheet_id_map``. An interaction with no scene
-        (ephemeral broadcast, pre-#2993 row) has no participant evidence to
-        check, so a non-writer/non-receiver always garbles. Deterministic
+        ``_scene_participant_sheet_id_map``. Where no sheet of the viewer's wrote or
+        received a line in the scene, or the line has no scene, an account's only
+        character reads it, and an account with several garbles. Deterministic
         seed - matches what the room heard live.
         """
         language = obj.language if obj.language_id else None
@@ -645,8 +645,13 @@ class InteractionListSerializer(serializers.ModelSerializer):
         speaker_band = fluency_band(
             self._fluency_for_sheet(obj.persona.character_sheet_id, language)
         )
+        # A character who only listened left no row that names her. An account with one
+        # character leaves no doubt who that was; with several, nothing says which was there.
+        read_as = participant_sheet_ids or (
+            viewer_sheet_ids if len(viewer_sheet_ids) == 1 else set()
+        )
         listener_value = max(
-            (self._comprehension_for_sheet(sid, language) for sid in participant_sheet_ids),
+            (self._comprehension_for_sheet(sid, language) for sid in read_as),
             default=0,
         )
         return render_speech(
