@@ -14,7 +14,10 @@ Each builder returns a complete object and takes one `overrides` argument. In
 `makeGMPlaceAction` takes only the place. A test names only the fields it is about:
 
 ```ts
-const encounter = makeEncounter({ status: 'declaring', participants: [makeParticipant()] });
+const encounter = makeEncounter({
+  round_number: 2,
+  participants: [makeParticipant({ health: 4 })],
+});
 ```
 
 - **Do not write the object out in a test file, and do not add a private builder.** The

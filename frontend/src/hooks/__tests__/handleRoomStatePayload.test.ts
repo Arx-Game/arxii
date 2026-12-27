@@ -375,12 +375,7 @@ describe('handleRoomStatePayload', () => {
 
       expect(setSessionScene).toHaveBeenCalledWith({
         character: 'Character',
-        scene: {
-          id: 42,
-          name: 'Full Scene',
-          description: 'A complete scene with all fields',
-          has_unseen_observer: false,
-        },
+        scene,
       });
     });
   });
@@ -689,12 +684,7 @@ describe('handleRoomStatePayload', () => {
 
       expect(setSessionScene).toHaveBeenCalledWith({
         character: 'Sir Lancelot',
-        scene: {
-          id: 123,
-          name: 'The Coronation',
-          description: 'A grand ceremony is underway',
-          has_unseen_observer: false,
-        },
+        scene,
       });
     });
   });
