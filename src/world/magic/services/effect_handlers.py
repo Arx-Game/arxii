@@ -561,9 +561,7 @@ def _bounce_to_attacker(payload: Any, amount: int) -> None:
     from world.combat.services import (  # noqa: PLC0415
         apply_damage_to_opponent,
         apply_damage_to_participant,
-        settle_wound_triggers,
     )
-    from world.vitals.services import process_damage_consequences  # noqa: PLC0415
 
     if isinstance(ref, CombatOpponent):
         apply_damage_to_opponent(
@@ -587,7 +585,7 @@ def _bounce_to_attacker(payload: Any, amount: int) -> None:
             # The blow come back is no cast, though it may land inside her own cast's scope:
             # a place's casting penalty (#3771) stays off the rolls it makes.
             with place_cast_scope(ref.pk, None, frozenset()):
-                bounced = apply_damage_to_participant(
+                apply_damage_to_participant(
                     participant,
                     amount,
                     bypass_pre_apply=True,
@@ -595,22 +593,13 @@ def _bounce_to_attacker(payload: Any, amount: int) -> None:
                     flat=True,
                     source_character=payload.target,
                 )
-                process_damage_consequences(
-                    character_sheet=participant.character_sheet,
-                    damage_dealt=bounced.damage_dealt,
-                    damage_type=payload.damage_type,
-                    source_character=payload.target,
-                    spare_death=not bounced.death_eligible,
-                )
-                # The knockout check has landed: a knockout-band hit's wound triggers roll now.
-                settle_wound_triggers(participant, bounced)
     # else: ref is None / Technique / unknown → payload already zeroed, no bounce
 
 
 def strike_back(*, payload: Any, instance: ConditionInstance) -> None:
     """Answer a landed hit on a warded bearer by striking the NPC that dealt it (#4584).
 
-    Called from the combat damage seam (``_emit_post_damage_events``) right after it
+    Called from the combat damage seam (``Blow``) right after it
     emits DAMAGE_APPLIED, once per instance ``retaliating_instances`` finds on the
     bearer: the ward is designated by its template's ``retaliation_damage`` /
     ``retaliation_condition`` fields, never by its name, and no flow rows are needed.

@@ -145,7 +145,7 @@ def _declare_npc_action(opponent, participant, entry):
 
     A flat-damage threat entry (``defense_check_type=None``) drives
     ``_resolve_npc_action_on_target``'s ``else`` branch (``apply_damage_to_participant``),
-    so the resulting ``ParticipantDamageResult`` is fully deterministic from
+    so the resulting ``HarmResult`` is fully deterministic from
     ``base_damage`` and the target's vitals — no check pipeline to force.
     """
     action = CombatOpponentAction.objects.create(

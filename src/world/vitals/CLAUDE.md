@@ -61,8 +61,8 @@ combat, poison, spells, exhaustion, and any other damage source.
   it needs an example in `EveryKindOfHarm`
   (`integration_tests/fuzz/test_lethal_damage_properties.py`).
 - `apply_clamped_chronic_damage` is the one other way to lose health. It never injures.
-- `take_damage` and `process_damage_consequences` are the two old halves of `deal_harm`. Only the
-  fight code still calls them. Never add a caller.
+- `take_damage` and `process_damage_consequences` are the two old halves of `deal_harm`. Only tests
+  still call them. Never add a caller.
 
 ### `services.py`
 Life state, survival checks, dying, waking and mending:

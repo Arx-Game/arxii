@@ -5076,7 +5076,7 @@ def retaliating_instances(
 
     A strike-back instance is one whose template deals ``retaliation_damage`` or lays a
     ``retaliation_condition`` on an NPC that hits the bearer. The damage seam
-    (``_emit_post_damage_events``) hands each one to ``strike_back``; the template and
+    (``Blow``) hands each one to ``strike_back``; the template and
     the two retaliation FKs ``strike_back`` reads are fetched in the same query.
     """
     return list(

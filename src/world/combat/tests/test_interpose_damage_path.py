@@ -130,7 +130,7 @@ class ApplyDamageZeroAfterInterposeTest(FightSetup, TestCase):
 
     This is the SQLite-safe unit test for the early-return branch added in Step 3.
     We mock _try_interpose to set amount=0 directly, then verify the function
-    returns a ParticipantDamageResult(damage_dealt=0) without touching health.
+    returns a HarmResult(damage_dealt=0) without touching health.
     """
 
     fight_options = {"opponents": 0, "pc_health": None, "status": RoundStatus.RESOLVING}

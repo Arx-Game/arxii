@@ -55,10 +55,7 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatParticipant, CombatRoundAction, FleeConfig, MovementConfig
 from world.combat.services import leave_encounter, resolve_round
-from world.combat.services.damage.damage import (
-    apply_damage_to_participant,
-    settle_wound_triggers,
-)
+from world.combat.services.damage.damage import apply_damage_to_participant
 from world.combat.test_helpers import seed_damage_levels
 from world.conditions.berserk_content import ensure_berserk_content, outcome_at_level
 from world.conditions.constants import (
@@ -277,9 +274,9 @@ class WoundTriggers(_ControlLossCase):
         self.seat = CombatParticipantFactory(encounter=encounter, character_sheet=self.sheet)
 
     def hit(self, damage: int) -> None:
-        """A hit that rolls no knockout check (a bounced blow): its wound triggers roll now."""
+        """A bounced blow, which nothing but her own state answers."""
         with self.captureOnCommitCallbacks(execute=True):
-            settle_wound_triggers(self.seat, apply_damage_to_participant(self.seat, damage))
+            apply_damage_to_participant(self.seat, damage)
 
     def brute_swings(self, outcome, *, level: int = 1) -> MagicMock:
         """A brute's swing through a real round, every roll landing on *outcome*.

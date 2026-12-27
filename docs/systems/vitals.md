@@ -39,8 +39,15 @@ at a fifth of their health or less.
 `SparingHarm` is the kind that stops at 1 health, for a place's harm. `SparedFall` is a fall that
 must not kill.
 
-A fight still calls the two old halves, `take_damage` and `process_damage_consequences`. They are
-thin calls of `lower_health` and `roll_injuries`, and no new code may use them.
+A fight has two kinds (`world/combat/services/damage/blow.py`), and `apply_damage_to_participant`
+or an NPC's attack builds them with `blow_at`:
+
+- `FightHarm` is an attack that may never have reached the character. An evaded, cancelled or
+  fully blocked attack is a harm of 0.
+- `Blow` is an attack that reached them. In `landed` it tells the room's triggers that damage was
+  applied, lets wards strike back, and records the defense roll. In `settled` it rolls the loss of
+  control for a hit into the knockout band. This order matters: a reaction may give the character a
+  condition that stops the knockout.
 
 The other writes to health also go through `move_health`. Only the terminal write, used by the death
 writers, ends a life:

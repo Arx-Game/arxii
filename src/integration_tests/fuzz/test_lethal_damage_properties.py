@@ -22,6 +22,9 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from world.areas.positioning.plummet import SparedFall
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.test_helpers import force_every_check_outcome
+from world.combat.factories import CombatParticipantFactory
+from world.combat.services import blow_at
+from world.combat.services.damage.blow import Blow, FightHarm
 from world.magic.factories import CharacterAnimaFactory, LethalDamageAnimaAwardFactory
 from world.magic.models import CharacterAnima
 from world.magic.services import anima_block
@@ -100,12 +103,14 @@ def kinds_of_harm(kind: type[Harm] = Harm) -> Iterator[type[Harm]]:
 class EveryKindOfHarm(HypothesisTestCase):
     """A rule placed in ``deal_harm`` meets every kind of harm, once and in its place."""
 
-    def an_example(self, kind: type[Harm], amount: int) -> Harm:
+    def an_example(self, kind: type[Harm], sheet, amount: int) -> Harm:
         plain = {"amount": amount, "damage_type": None, "cause": None}
         examples = {
             Harm: lambda: Harm(**plain),
             SparingHarm: lambda: SparingHarm(**plain),
             SparedFall: lambda: SparedFall(**plain),
+            FightHarm: lambda: FightHarm(**plain),
+            Blow: lambda: blow_at(CombatParticipantFactory(character_sheet=sheet), amount),
         }
         assert kind in examples, f"{kind.__name__} is a new kind of harm: add an example of it here"
         return examples[kind]()
@@ -134,7 +139,7 @@ class EveryKindOfHarm(HypothesisTestCase):
         CharacterVitalsFactory(
             character_sheet=sheet, health=health, max_health=120, base_max_health=120
         )
-        harm = self.an_example(kind, amount)
+        harm = self.an_example(kind, sheet, amount)
         steps: list[str] = []
         real_injuries = harm_services.roll_injuries
 
