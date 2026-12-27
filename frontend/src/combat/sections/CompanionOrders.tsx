@@ -16,7 +16,7 @@ import {
 import { useMyCompanions } from '@/companions/queries';
 import type { CompanionSummary } from '@/companions/types';
 import { isDispatchFailure, type EncounterDetail, type Opponent, type Participant } from '../types';
-import { opponentsFacing, ownSide } from '../duelSides';
+import { ownSide, targetsFor } from '../duelSides';
 import { useRegistryDispatch } from '../queries';
 import { findOwnParticipant } from './VitalPools';
 
@@ -112,13 +112,13 @@ function CompanionOrderCard({
   const viewerId = findOwnParticipant(encounter.participants, characterId)?.id ?? null;
   const activeEnemies = useMemo(
     () =>
-      opponentsFacing(encounter.opponents, viewerId).filter(
+      targetsFor(encounter.opponents).filter(
         (opponent) =>
           opponent.status === 'active' &&
           opponent.allegiance === 'enemy' &&
           opponent.id !== deployedOpponent.id
       ),
-    [encounter.opponents, viewerId, deployedOpponent.id]
+    [encounter.opponents, deployedOpponent.id]
   );
   const activeAllies = ownSide(encounter.participants, encounter.opponents, viewerId).filter(
     (participant) => participant.status === 'active'

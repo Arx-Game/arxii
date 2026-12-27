@@ -72,7 +72,7 @@ describe('CompanionOrders', () => {
         makeParticipant({ id: 5, character_sheet_id: null, character_name: 'Tobias' }),
       ],
       opponents: [
-        makeOpponent({ id: 20, name: 'Mira', mirrors_participant_id: 4 }),
+        makeOpponent({ id: 20, name: 'Mira', mirrors_participant_id: 4, is_viewer: true }),
         makeOpponent({ id: 21, name: 'Tobias', mirrors_participant_id: 5 }),
         makeOpponent({ id: 22, objectdb_id: 11, name: 'Ash', allegiance: 'ally' }),
       ],

@@ -1,17 +1,15 @@
 /**
- * Who stands on which side for one fighter.
+ * Who a fighter may pick as a target and as an ally.
  *
- * A duel between players holds each duelist twice: as a participant, and as the opponent the
- * other one strikes (`Opponent.mirrors_participant_id`). In any other fight these two change
- * nothing.
+ * A fight can hold a player twice: as a participant, and as an opponent somebody else strikes.
+ * A duel does that to both players, and a cast at a player does it to that player.
  */
 
 import type { Opponent, Participant } from './types';
 
-/** The opponents without the viewer's own body. Somebody who only watches sees them all. */
-export function opponentsFacing(opponents: Opponent[], viewerId: number | null): Opponent[] {
-  if (viewerId === null) return opponents;
-  return opponents.filter((o) => o.mirrors_participant_id !== viewerId);
+/** The opponents a fighter may aim at: every one but their own body. */
+export function targetsFor(opponents: Opponent[]): Opponent[] {
+  return opponents.filter((o) => !o.is_viewer);
 }
 
 /** The participants on the viewer's side, the viewer included: the other duelist is not. */

@@ -56,6 +56,13 @@ source (`room_name`, `session_count`), it calls that hook or selector. Grep for
 the field's name, read the hook that owns it, and ask what updates the copy the
 screen reads when the thing it describes changes.
 
+A fight can hold one player twice as well: as a participant, and as an opponent somebody
+else strikes. A duel does it to both players, and a cast at a player does it to that player.
+Every picker read the raw opponents and offered a player their own body. The first repair hid
+that row, which is the only place the health of a duel is shown (#5987). When a diff reads
+`encounter.opponents` or `encounter.participants`, a picker goes through `targetsFor` and
+`ownSide` (`frontend/src/combat/duelSides.ts`), and a display keeps both rows.
+
 A kept answer is a second copy too, and the tab's character is a writer of every one
 of them: `apiFetch` sends it on each request, so an answer kept under a key without it
 belongs to whoever played the tab before. Lists were repaired one key at a time until

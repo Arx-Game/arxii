@@ -74,7 +74,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ConditionBadge } from '../components/ConditionBadge';
-import { opponentsFacing } from '../duelSides';
 import { combatKeys, useRegistryDispatch } from '../queries';
 import { isDispatchFailure, shownLabel } from '../types';
 import type { EncounterDetail, Participant, Opponent } from '../types';
@@ -378,7 +377,8 @@ function OpponentRow({
   markedBy = [],
   compulsion = null,
 }: OpponentRowProps) {
-  const showMenu = canDeclareManeuvers && characterId != null;
+  // The viewer's own body stays in the list: a duel is decided by the health shown on it.
+  const showMenu = canDeclareManeuvers && characterId != null && !opponent.is_viewer;
   const { mutateAsync, isPending } = useRegistryDispatch(encounterId, characterId ?? 0);
   // The answer is held here so it stays once the foe is no longer offered (#5125).
   const [harvestAnswer, setHarvestAnswer] = useState<HarvestAnswer | null>(null);
@@ -692,7 +692,6 @@ export function CombatantsList({
     characterId != null
       ? (participants.find((p) => p.character_sheet_id === characterId)?.id ?? null)
       : null;
-  const shownOpponents = opponentsFacing(opponents, viewerParticipantId);
   const viewerLockedOpponentIds = new Set<number>(
     (engagementLocks ?? [])
       .filter((lock) => viewerParticipantId !== null && lock.participant_id === viewerParticipantId)
@@ -744,10 +743,10 @@ export function CombatantsList({
           )}
 
           {/* NPC section */}
-          {shownOpponents.length > 0 && (
+          {opponents.length > 0 && (
             <div className="space-y-1">
               <p className="section-label">Opponents</p>
-              {shownOpponents.map((o) => (
+              {opponents.map((o) => (
                 <OpponentRow
                   key={o.id}
                   opponent={o}

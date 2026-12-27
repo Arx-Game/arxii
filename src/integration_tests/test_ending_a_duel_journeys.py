@@ -165,6 +165,13 @@ class EndingADuel(DuelInTheArena):
 
     # -- the other player is here ---------------------------------------------
 
+    @tag("regression")
+    def test_the_page_marks_which_opponent_is_the_duelist_herself(self) -> None:
+        """Regression for #5987. The page offered each duelist her own body as a target."""
+        for viewer, own in ((self.wynn, "Wynn"), (self.tobias, "Tobias"), (self.orla, None)):
+            marked = [o["name"] for o in self.page(viewer)["opponents"] if o["is_viewer"]]
+            self.assertEqual(marked, [own] if own else [])
+
     def test_with_the_other_player_here_yield_loses_as_before(self) -> None:
         self.assertIs(self.page(self.wynn)["other_duelist_away"], False)
 

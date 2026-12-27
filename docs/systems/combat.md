@@ -121,8 +121,10 @@ Completing a fight does the same work whichever way it ends:
 the encounter. Declining or withdrawing it creates nothing.
 
 - **Between two player characters.** `create_pvp_duel` seats both and gives each a passive
-  mirror opponent that the other attacks. It can never be lethal. The fight panel leaves a
-  duelist's own mirror out of the opponents, and the rival out of the allies (`duelSides.ts`).
+  mirror opponent that the other attacks. It can never be lethal. The blows land on
+  the mirror's health and never on the player's own. The server marks the viewer's own body
+  (`is_viewer`), as it does for the body a cast at a player puts in a fight. The fight panel still
+  shows that row, but offers it as no target, and offers the rival as no ally (`duelSides.ts`).
 - **Against a significant NPC.** A GM proposes it (`create_lethal_duel_challenge`), and only the
   targeted player's own accept opens the lethal fight. A GM can never force a lethal fight on a
   character. The opponent must be Elite, Boss or Hero Killer tier

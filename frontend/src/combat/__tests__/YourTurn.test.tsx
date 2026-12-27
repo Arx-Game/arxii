@@ -1389,14 +1389,14 @@ describe('YourTurn — #1001a focused target', () => {
     });
   }
 
-  it('offers a duelist only the other duelist, and only as an opponent', () => {
+  it('offers a duelist only the other duelist, and only as an opponent', async () => {
     // A duel's opponents are both players' bodies, the viewer's own among them.
     setupMocks();
     const encounter = makeEncounter({
       encounter_type: 'duel',
       participants: [makeSelfParticipant(5), combatant(6, 'Tobias')],
       opponents: [
-        makeOpponent({ id: 11, name: 'Hero', mirrors_participant_id: 5 }),
+        makeOpponent({ id: 11, name: 'Hero', mirrors_participant_id: 5, is_viewer: true }),
         makeOpponent({ id: 12, name: 'Tobias', mirrors_participant_id: 6 }),
       ],
     });
@@ -1408,6 +1408,10 @@ describe('YourTurn — #1001a focused target', () => {
     );
     const { targets } = focusedCall![0] as { targets?: { id: number; kind: string }[] };
     expect(targets?.map((t) => [t.kind, t.id])).toEqual([['opponent', 12]]);
+    await userEvent.click(screen.getByTestId('cover-ally-select'));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'No allies available',
+    ]);
   });
 
   it('passes active opponents + allies as targets to the focused card', () => {

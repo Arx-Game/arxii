@@ -45,7 +45,7 @@ function duelist(id: number, sheet: number, name: string) {
 }
 
 /** The opponent row the server sends for each duelist's own body. */
-function body(id: number, participantId: number, name: string) {
+function body(id: number, participantId: number, name: string, health: number) {
   return {
     id,
     objectdb_id: null,
@@ -55,7 +55,7 @@ function body(id: number, participantId: number, name: string) {
     tier: 'elite',
     status: 'active',
     allegiance: 'enemy',
-    health: 50,
+    health,
     max_health: 50,
     morale_state: 'steady',
     is_enraged: false,
@@ -67,6 +67,7 @@ function body(id: number, participantId: number, name: string) {
     current_position: null,
     harvest_offers: [],
     mirrors_participant_id: participantId,
+    is_viewer: name === 'Wynn',
   };
 }
 
@@ -91,7 +92,7 @@ function duel(here: { other_duelist_away: boolean; waiting_for?: string[] }) {
     round_started_at: '2026-12-25T12:00:00Z',
     created_at: '2026-12-25T11:50:00Z',
     participants: [duelist(501, CHARACTER.character_id, 'Wynn'), duelist(502, 22, 'Tobias')],
-    opponents: [body(601, 501, 'Wynn'), body(602, 502, 'Tobias')],
+    opponents: [body(601, 501, 'Wynn', 30), body(602, 502, 'Tobias', 40)],
     current_round_actions: [],
     surge_beats: [],
     is_participant: true,
@@ -220,12 +221,21 @@ test('a press says that nobody wins', async ({ page }, testInfo) => {
   await page.screenshot({ path: testInfo.outputPath('ended.png') });
 });
 
-test('a duelist is not among her own opponents', async ({ page }, testInfo) => {
+test('a duelist sees her own health in the duel and cannot act on herself', async ({
+  page,
+}, testInfo) => {
   await openTheDuel(page, { other_duelist_away: false });
   await openCombat(page);
 
-  await expect(page.getByTestId('opponent-row-602')).toBeVisible();
-  await expect(page.getByTestId('opponent-row-601')).toHaveCount(0);
-  await page.getByTestId('opponent-row-602').scrollIntoViewIfNeeded();
+  const own = page.getByTestId('opponent-row-601');
+  await expect(own).toContainText('30/50');
+  await expect(page.getByTestId('opponent-menu-trigger-601')).toHaveCount(0);
+  await expect(page.getByTestId('opponent-menu-trigger-602')).toBeVisible();
+  await own.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('opponents.png') });
+
+  // The other duelist is nobody to cover.
+  await page.getByTestId('cover-ally-select').click();
+  await expect(page.getByRole('option')).toHaveText(['No allies available']);
+  await page.screenshot({ path: testInfo.outputPath('nobody-to-cover.png') });
 });

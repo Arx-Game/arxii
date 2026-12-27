@@ -60,7 +60,7 @@ import {
   type StrikeChoice,
   type StrikeWeaponOption,
 } from '../components/StrikeControl';
-import { opponentsFacing, ownSide } from '../duelSides';
+import { ownSide, targetsFor } from '../duelSides';
 import { isMoveAction, waitingStrikeTechniques } from '../roundActionHelpers';
 import {
   SET_OFF_META,
@@ -1478,7 +1478,7 @@ function GuardControl({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={GUARD_DESTINATION_AWAY}>Away (default)</SelectItem>
-            {(encounter?.opponents ?? []).map((opponent) => (
+            {targetsFor(encounter?.opponents ?? []).map((opponent) => (
               <SelectItem
                 key={`opp-${opponent.id}`}
                 value={`${GUARD_DESTINATION_OPPONENT_PREFIX}${opponent.id}`}
@@ -2459,7 +2459,7 @@ export function YourTurn({
 
   // Active opponents — reused by the opponent-targeted Use Item picker and
   // Charge's opponent select (same source CombatantsList/focusedTargets read).
-  const activeOpponents = opponentsFacing(encounter?.opponents ?? [], myParticipantId).filter(
+  const activeOpponents = targetsFor(encounter?.opponents ?? []).filter(
     (o) => o.status === 'active'
   );
 
