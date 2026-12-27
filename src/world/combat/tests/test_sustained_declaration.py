@@ -52,7 +52,6 @@ from world.magic.factories import (
     RitualFactory,
     TechniqueFactory,
 )
-from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import (
     CheckOutcomeFactory,
     CheckRankFactory,
@@ -73,8 +72,6 @@ class _SustainedTestBase(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        # The pool reads the barrier-pool lane and the impact grade table (#5424).
-        seed_level_seam_tables()
         cls.concentration_category = CheckCategoryFactory(name="sustained-composure-checks")
         cls.concentration_check_type = CheckTypeFactory(
             name=CONCENTRATION_CHECK_TYPE_NAME, category=cls.concentration_category

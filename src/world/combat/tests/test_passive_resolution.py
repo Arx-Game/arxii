@@ -24,7 +24,7 @@ from world.combat.services import (
     detect_available_combos,
     resolve_round,
 )
-from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight
 from world.conditions.factories import DamageTypeFactory
 from world.conditions.models import ConditionInstance, ConditionResistanceModifier
 from world.distinctions.factories import DistinctionEffectFactory
@@ -255,11 +255,6 @@ class DefensivePassiveLowersNpcAttackTest(TestCase):
     resistance is live when the NPC hit lands the SAME round — the PC must take
     strictly less damage in the passive case.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     NPC_DAMAGE = 40
     RESIST_AMOUNT = 4
