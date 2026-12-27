@@ -203,7 +203,7 @@ def render_technique_effect_sentence(  # noqa: PLR0913
     row of enum values. The same sentence renders in the web client, over telnet,
     and in character creation.
 
-    Capability grants read as "Grants: X." with each name capitalised: a grant is
+    Capability grants read as "Grants: X." with each name in words, capitalised: a grant is
     what one cast of the technique can do, and knowing the technique gives none
     of it (#5503, ADR-5503). Every technique is cast, so the line does not say
     "when cast". Before #5503 they read "Knowing it grants X" (#3682), when a
@@ -229,7 +229,8 @@ def render_technique_effect_sentence(  # noqa: PLR0913
     if shakes_morale:
         sentences.append("Shakes morale.")
     if grants:
-        granted = _join_phrases([row["name"][:1].upper() + row["name"][1:] for row in grants])
+        words = [row["name"].replace("_", " ") for row in grants]
+        granted = _join_phrases([word[:1].upper() + word[1:] for word in words])
         sentences.append(f"Grants: {granted}.")
 
     if is_underspecified:

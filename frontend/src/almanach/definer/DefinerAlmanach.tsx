@@ -465,7 +465,7 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
 
   // The Seat step keeps its own liege/realm rail; the Record step drops the
   // third column entirely (plate F-VI's own 2-column `.almanac` grid,
-  // reflected in the `gridTemplateColumns` override above); every other
+  // the `two-column` class below); every other
   // step shows the running `RecordSoFar` summary.
   const aside = ((): ReactNode => {
     let aside: ReactNode = null;
@@ -505,10 +505,7 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
           <span className="mode">defining</span>
         </span>
       </div>
-      <div
-        className="almanac"
-        style={step === 'record' ? { gridTemplateColumns: '13rem minmax(0,1fr)' } : undefined}
-      >
+      <div className={step === 'record' ? 'almanac two-column' : 'almanac'}>
         <aside className="contents">
           {DEFINER_CONTENTS.map((group, index) => (
             // "Holdings" repeats as a group label (two distinct `.mv` blocks per

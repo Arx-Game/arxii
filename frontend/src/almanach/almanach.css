@@ -100,6 +100,11 @@
   gap: 2.2rem;
   padding: 1.8rem 1.6rem 2rem;
 }
+/* A spread with no record rail: the definer's record step and the Publish leaf.
+   `:where` adds no specificity, so the narrow-column rules below still apply. */
+.almanach .almanac:where(.two-column) {
+  grid-template-columns: 13rem minmax(0, 1fr);
+}
 /* Tailwind's `contents` utility (display: contents) matches the rail's class
    and would dissolve it into the grid, letting its groups take the tracks. */
 .almanach .contents {
@@ -138,6 +143,10 @@
     display: flex;
     flex-wrap: wrap;
     gap: 1rem 2rem;
+  }
+  /* No record rail, so no second track to hold open beside the chapter. */
+  .almanach .almanac.two-column {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @container (max-width: 44rem) {

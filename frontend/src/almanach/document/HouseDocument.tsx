@@ -374,10 +374,7 @@ export function HouseDocument({ houseId }: { houseId: number }) {
           <span className="mode">staff</span>
         </span>
       </div>
-      <div
-        className="almanac"
-        style={leaf === 'publish' ? { gridTemplateColumns: '13rem minmax(0, 1fr)' } : undefined}
-      >
+      <div className={leaf === 'publish' ? 'almanac two-column' : 'almanac'}>
         <aside className="contents">
           <div className="mv">
             <span className="label">House</span>
