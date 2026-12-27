@@ -104,8 +104,7 @@ The central spine connecting every system in the game. Characters develop throug
   character-creation allocator), so `GoalsPanel` is a small new component reading
   `GET /api/goals/my-goals/` and writing `POST /api/goals/journals/` (both previously
   uncalled from the frontend) rather than an extension of pre-existing UI. See
-  `docs/systems/progression.md`'s "Durance Readiness Hub (web, #3045)" and
-  `docs/systems/INDEX.md`'s progression entry.
+  `docs/systems/progression.md`'s "Durance Readiness Hub (web, #3045)".
 - **Guarded beta-reset wipe (#3055 PR 2, built):** `arx manage beta_reset` performs the
   pristine-world wipe the ledger above derives from — hardcoded-constant + one-way DB
   latch + typed confirmation + verified-fresh-backup guards, dry-run by default.

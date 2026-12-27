@@ -319,7 +319,11 @@ section. An empty field keeps a slot. A save calls
   edits; the standoff profile takes the rule without staff. A character nobody plays belongs
   to staff. `RosterEntry.first_tenure` and `player_number == 1` say who played first, which
   is credit and never permission.
-- **Restore** writes a past version back as a new one; nothing is deleted.
+- **Restore** writes a past version back as a new one; nothing is deleted
+  (`POST /api/character-sheets/{id}/profile-text-versions/{version_id}/restore/`).
+- **The timeline** is `GET /api/character-sheets/{id}/profile-text-versions/`. Each entry carries
+  its IC date and Era, and a request-driven one carries the player's reasoning. Anyone but the
+  owner and staff gets an empty list.
 - **History is tenure-scoped for players** (ADR-3988, amending #2631): staff see every
   version; the current player sees those written since their own current tenure began, so
   a new roster tenant never reads the previous player's prose (the first player sees all of
@@ -623,8 +627,22 @@ sheet reads the real body. Staff may remove any persona that has no history
 
 ---
 
+## Age on the sheet
+
+The three age axes are in the `CharacterSheet` row under "Character Data". The identity section
+gives the owner and staff `chronological_age`, `biological_age` and `withered_years` beside
+`age` and `birthday`. Any other viewer gets the age the face claims and no birthday. Maturation
+points are in [progression.md](progression.md#stat-points-after-character-creation), decline,
+Frailty and the dying window are in vitals, and the birthday digest is in tidings.
+
 ## Integration Points
 
+- **GM tables**: an approved table update request rewrites prose through `update_profile_text`
+- **Stories and game clock**: a prose version is stamped with the active `Era`; chronological age
+  and the aging crons read the game clock
+- **Species**: `eternal_youth` and `decline_start_age` shape aging
+- **Magic**: `ThreadFilter.owner` narrows the thread list to one character
+- **Currency**: Estate shows the purse
 - **Societies**: Personas are the identity layer for organization memberships, reputation, and legend
 - **Character Creation**: `CharacterSheet` fields are populated during `finalize_character()`; use `create_character_with_sheet()` as the blessed creation path
 - **Roster**: `RosterEntry` is OneToOne to CharacterSheet; `sheet.family` links to `roster.Family` (the FK lives on `Profile`; read via the forwarding property, #1270 slice 3)
