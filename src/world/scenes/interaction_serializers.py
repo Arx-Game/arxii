@@ -814,7 +814,7 @@ class InteractionListSerializer(serializers.ModelSerializer):
             actor_name = name
         else:
             name = self.get_persona(obj)["name"]
-            # The face worn, which telnet matches too; ``name`` can be its description.
+            # The face worn, which a pose can open with; ``name`` can be its description.
             actor_name = obj.persona.name
         return render_line(
             name,

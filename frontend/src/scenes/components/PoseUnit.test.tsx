@@ -113,6 +113,7 @@ describe('the actor in the line (#3858)', () => {
     ['Corvin Swale', "Corvin's hand closes on the coin.", 'Corvin'],
     ['Corvin Swale', 'Corvin Swale turns a coin over.', 'Corvin Swale'],
     ['Corvin Swale', 'Corvina turns a coin over.', null],
+    ['a man wearing a Grey Wolf', 'a man wearing a Grey Wolf nods.', 'a man wearing a Grey Wolf'],
     ['a man wearing an owl mask', 'a smile crosses the room.', null],
   ])('finds %s at the start of "%s"', (name, line, found) => {
     render(

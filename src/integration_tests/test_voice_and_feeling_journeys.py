@@ -33,7 +33,7 @@ from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
 from world.checks.serializers import ConsequenceOutcomeSerializer
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
-from world.checks.text import recorded_roll_text
+from world.checks.text import recorded_roll_text, wheel_words
 from world.checks.theater import build_wheel_payload
 from world.conditions.constants import (
     SIGHT_CAPABILITY_NAMES,
@@ -79,10 +79,10 @@ from world.progression.types import DevelopmentSource
 from world.scenes.constants import InteractionMode
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
-from world.scenes.models import Interaction, Mute
+from world.scenes.models import Interaction, Mute, Persona
 from world.scenes.mute_services import set_mute
 from world.scenes.scene_admin_services import finish_scene_full
-from world.scenes.services import active_persona_for_sheet
+from world.scenes.services import active_persona_for_sheet, record_persona_discovery
 from world.seeds.checks import seed_check_resolution_tables
 from world.skills.factories import CharacterSpecializationValueFactory, SpecializationFactory
 from world.species.factories import (
@@ -95,7 +95,7 @@ from world.species.models import LanguageTrainingConfig
 from world.traits.factories import CheckSystemSetupFactory, ensure_level_ladder
 from world.traits.models import CharacterTraitValue, CheckOutcome, Trait, TraitCategory, TraitType
 from world.traits.services import ensure_canonical_check_outcome
-from world.vitals.seeds import ensure_knockout_pool
+from world.vitals.seeds import ensure_knockout_pool, ensure_soulfray_death_failure_pool
 
 NO_SUCH_MOOD = "'{}' not found."
 UNKNOWN_TONGUE = "You don't know that tongue."
@@ -1058,6 +1058,13 @@ class PlainLinesJourneys(JourneyCase):
             self.assertNotIn("_", line)
         self.assertEqual(row.selected_consequence.label, "knocked_out_cold")
 
+    def test_a_soulfray_death_check_reads_as_words(self) -> None:
+        """Regression for #5994. The wheel read "<placeholder> coma"."""
+        labels = {row.label for row in ensure_soulfray_death_failure_pool().cached_consequences}
+        self.assertEqual(
+            {wheel_words(label) for label in labels}, {"They fall into a coma.", "They die."}
+        )
+
     def test_the_wheel_names_an_outcome_that_a_line_leaves_out(self) -> None:
         """Regression for #5994. The wheel drew such an outcome without a name."""
         success = ensure_canonical_check_outcome("Success")
@@ -1086,9 +1093,29 @@ class PlainLinesJourneys(JourneyCase):
         self.telnet(self.brenna, "pose Brenna leans on the bar.")
         self.assertIn("Brenna leans on the bar.", self.mailbox(self.other).text)
         self.assertNotIn("Brenna Fatui Brenna", self.mailbox(self.other).text)
+        self.assertEqual(self._history(), ["Brenna leans on the bar."])
+
+    def _history(self) -> list[str]:
         response = self.api_as(self.other).get(f"/api/interactions/?scene={self.scene.pk}")
-        lines = [row["line"] for row in response.json()["results"]]
-        self.assertEqual(lines, ["Brenna leans on the bar."])
+        return [row["line"] for row in response.json()["results"]]
+
+    def test_a_masked_pose_keeps_the_name_each_reader_knows(self) -> None:
+        """Regression for #5994. The page could not find who a masked figure's pose was by."""
+        self.telnet(self.brenna, "persona mask Grey Wolf")
+        self.telnet(self.brenna, "pose Grey Wolf nods.")
+        self.assertEqual(self._history(), ["a person wearing a Grey Wolf nods."])
+
+        mask = Persona.objects.get(name="Grey Wolf")
+        face = self.brenna.sheet_data.primary_persona
+        record_persona_discovery(mask, face, self.other.sheet_data)
+        self.assertEqual(self._history(), ["Grey Wolf (Brenna Fatui) nods."])
+
+    def test_an_article_is_no_first_name(self) -> None:
+        """Regression for #5994. A pose that opens with "a" still gets the name in front."""
+        self.telnet(self.brenna, "persona mask a masked dancer")
+        self.telnet(self.brenna, "pose a smile crosses the room.")
+        [line] = self._history()
+        self.assertEqual(line, "a person wearing a masked dancer a smile crosses the room.")
 
     def test_the_web_pose_reads_the_same(self) -> None:
         """Regression for #5994. The same first name through the web composer."""

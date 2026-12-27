@@ -161,7 +161,8 @@ whole line (#4128, ADR-4128): no header row, the avatar an indent, the time on
 hover. `world/scenes/line_rendering.render_line` is the one formatter: a pose opens
 with the name (semipose glue for `'s`/`,`; a pose that already opens with the name,
 or with its first name, is left alone; an article is not a first name, and the name is
-always the face worn), say/whisper/mutter/shout quote the text after their verb and name
+always the face worn; a reader of the web history who knows that face by other words reads
+those in its place), say/whisper/mutter/shout quote the text after their verb and name
 the language, emit/action/outcome pass through. Two lead-ins (#4128): a whisper
 whose text opens with `:` is the emote form, `Quietly, Nyx leans in`, and anything
 said or posed at a place opens with the place, `At the long table, Bram deals`

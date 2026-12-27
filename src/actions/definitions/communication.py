@@ -37,7 +37,7 @@ from world.gm.constants import GMLevel
 from world.magic.constants import ReflectionChoice
 from world.scenes.constants import InteractionMode
 from world.scenes.interaction_services import record_interaction, record_whisper_interaction
-from world.scenes.line_rendering import render_line
+from world.scenes.line_rendering import EACH_LISTENERS_NAME, render_line
 from world.scenes.name_search import finds_by_real_name, worn_persona
 from world.scenes.thread_services import (
     InteractionThreadError,
@@ -608,7 +608,7 @@ def broadcast_pose(
     message_location(
         caller_state,
         render_line(
-            "{caller}",
+            EACH_LISTENERS_NAME,
             InteractionMode.POSE,
             as_written(text),
             place_name=as_written(place.name) if place is not None else None,

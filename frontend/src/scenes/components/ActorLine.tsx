@@ -29,7 +29,7 @@ const ARTICLES = ['a', 'an', 'the'];
 
 /**
  * The name `text` opens with: the actor's, or their first name alone, which a pose may open
- * with too (#5994). The server's `_already_named` has the same rule, and an article is no
+ * with too (#5994). The server's `_own_opening` has the same rule, and an article is no
  * first name there either.
  */
 function openingName(text: string, actorName: string): string | null {

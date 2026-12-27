@@ -39,6 +39,8 @@ _SEEDED_OUTCOME_WORDS = {
     "companion_recover": "The companion recovers.",
     "companion_stay_incapacitated": "The companion stays down.",
     "companion_die": "The companion dies.",
+    "<placeholder> coma": "They fall into a coma.",
+    "<placeholder> death": "They die.",
 }
 
 

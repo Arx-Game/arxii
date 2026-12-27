@@ -28,13 +28,16 @@ _SEMIPOSE_OPENERS = ("'", "’", ",")
 
 _ARTICLES = ("a", "an", "the")
 
+# Telnet's name in a line sent to a room: each listener reads their own name for the actor.
+EACH_LISTENERS_NAME = "{caller}"
+
 # A whisper whose content opens with this is an emote, not speech.
 _EMOTE_MARK = ":"
 _WHISPER_EMOTE_LEAD_IN = "Quietly, "
 
 
-def _already_named(name: str, content: str) -> bool:
-    """Whether ``content`` already opens with ``name``, or its first name, as a whole word.
+def _own_opening(name: str, content: str) -> str:
+    """The words of ``name`` that ``content`` opens with, all or the first one; "" for none.
 
     A pose typed as ``Apostate looks up.`` keeps its author's own placement of
     the name instead of gaining a second one (spec decision 6), and so does
@@ -44,20 +47,28 @@ def _already_named(name: str, content: str) -> bool:
     ``name`` is the face worn, so the name behind a mask is never matched.
     """
     if not name:
-        return False
+        return ""
     first = name.split()[0]
     openings = (name,) if first.lower() in _ARTICLES else (name, first)
     for opening in openings:
         rest = content.removeprefix(opening)
         if rest != content and rest and (rest[0].isspace() or rest[0] in _SEMIPOSE_OPENERS):
-            return True
-    return False
+            return opening
+    return ""
 
 
 def _pose_line(name: str, content: str, actor_name: str) -> str:
-    """``name content``, with semipose glue; a pose already naming the actor is left alone."""
-    if not content or _already_named(actor_name, content):
+    """``name content``, with semipose glue; a pose already naming the actor is left alone.
+
+    A reader who knows the face by other words ("a man wearing a Grey Wolf") reads those in
+    place of its name, as in every other line of that face (#5994).
+    """
+    if not content:
         return content
+    if opening := _own_opening(actor_name, content):
+        if name in (actor_name, EACH_LISTENERS_NAME):
+            return content
+        return f"{name}{content[len(opening) :]}"
     glue = "" if content.startswith(_SEMIPOSE_OPENERS) else " "
     return f"{name}{glue}{content}"
 
@@ -81,15 +92,15 @@ def render_line(  # noqa: PLR0913 - the channel knobs of one pure formatter; coh
     """Render the line a viewer reads for ``content`` said or posed by ``name``.
 
     ``name`` is whatever the caller's channel resolves for that viewer: the
-    persona's name (or its mask, #1109) on the web, ``{caller}`` for
+    persona's name (or its mask, #1109) on the web, ``EACH_LISTENERS_NAME`` for
     ``msg_contents``' per-looker names on telnet, the companion's name for a
     companion pose (#3294). ``content`` is the per-viewer content the channel
     already produced, so a comprehension-garbled say (#2993) reads as a garbled
     sentence rather than a bare fragment. ``place_name`` is the place the line
     was said at, when it was said at one (tabletalk). ``actor_name`` is the name
-    an already-named pose would open with; it defaults to ``name`` and exists for
-    telnet, whose ``name`` is the ``{caller}`` placeholder and so could never match
-    the text a player typed (``Bram deals.`` must not read ``Bram Bram deals.``).
+    an already-named pose would open with, the face worn. It defaults to ``name`` and
+    exists for the callers whose ``name`` is another one, so never what a player typed
+    (``Bram deals.`` must not read ``Bram Bram deals.``).
 
     - pose: ``name content`` (semipose glue; an already-named pose is left alone)
     - whisper opening with ``:``: ``Quietly, name content`` (the emote form)

@@ -17,7 +17,7 @@ from world.checks.constants import ModifierSourceKind
 from world.checks.models import Consequence
 from world.checks.outcome_utils import build_outcome_display
 from world.checks.services import collect_check_modifiers, perform_check
-from world.checks.text import result_text
+from world.checks.text import outcome_words, result_text
 from world.checks.theater import deliver_wheel
 from world.checks.types import (
     ModifierBreakdown,
@@ -510,7 +510,7 @@ def _announce_roll(  # noqa: PLR0913 - keyword-only roll context
     label = consequence.label if consequence.pk else ""
     if label == check_result.outcome_name:
         label = ""
-    line = result_text(check_result, who=who, outcome_label=label)
+    line = result_text(check_result, who=who, outcome_label=outcome_words(label))
 
     interaction = _write_roll_interaction(
         character=character,
