@@ -52,21 +52,16 @@ class KnownTongue(Requirement):
         actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
         value: object,
     ) -> Miss | None:
-        from world.species.language_services import fluency_value  # noqa: PLC0415
+        from world.species.language_services import trained_languages  # noqa: PLC0415
 
         sheet = actor.character_sheet
-        if sheet is not None and isinstance(value, Language) and fluency_value(sheet, value) >= 1:
+        known = [] if sheet is None else list(trained_languages(sheet.pk))
+        if value in known:
             return None
-        known = list(
-            Language.objects.filter(
-                trait__character_values__character=sheet, trait__character_values__value__gte=1
-            )
-            .order_by("name")
-            .values_list("name", flat=True)
-        )
         if not known:
             return (None, {})
-        return (RefusalReason.CHOICES, {"choices": iter_to_str(known, endsep=", and")})
+        names = [language.name for language in known]
+        return (RefusalReason.CHOICES, {"choices": iter_to_str(names, endsep=", and")})
 
 
 def _fluent_teacher(language: Language, teacher: PersonInput | ObjectDB | None) -> ObjectDB | None:

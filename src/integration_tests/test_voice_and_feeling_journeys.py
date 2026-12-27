@@ -1094,6 +1094,29 @@ class PlainLinesJourneys(JourneyCase):
             self._history(), ["a person wearing a Grey Wolf Grey light fills the hall."]
         )
 
+    def test_a_first_word_that_names_nobody_keeps_the_author(self) -> None:
+        """Regression for #5994. A room could not tell who had posed such a line."""
+        self.telnet(self.brenna, "persona mask Grey Wolf")
+        lord = self.make_player("Lord Varro", room=self.room)
+        self.watch(self.other)
+        for poser, typed in (
+            (self.brenna, "Grey light fills the hall."),
+            (lord, "Lord Harth bows."),
+        ):
+            with self.subTest(typed=typed):
+                self.telnet(poser, f"pose {typed}")
+                author = "Grey Wolf" if poser is self.brenna else "Lord Varro"
+                self.assertIn(f"{author} {typed}", self.mailbox(self.other).text)
+                self.assertIn(f"{author} {typed}", self.pushed_lines(self.other))
+
+    def pushed_lines(self, reader) -> list[str]:
+        """The line of each row pushed to ``reader``'s open page."""
+        return [
+            kwargs["interaction"][1]["line"]
+            for _args, kwargs in self.mailbox(reader).calls
+            if "interaction" in kwargs
+        ]
+
     def test_an_article_is_no_first_name(self) -> None:
         """Regression for #5994. A pose that opens with "a" still gets the name in front."""
         self.telnet(self.brenna, "persona mask a masked dancer")

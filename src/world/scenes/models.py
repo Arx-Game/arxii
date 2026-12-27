@@ -773,6 +773,18 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
         """Whether this persona can have relationships, reputation, legend."""
         return self.persona_type in (PersonaType.PRIMARY, PersonaType.ESTABLISHED)
 
+    @property
+    def first_name(self) -> str:
+        """The first word of this name, which a pose may open with alone; "" when it is no name.
+
+        A mask or another form can open with an ordinary word ("Grey Wolf"), and any face can
+        be known by an article ("the Stag") (#5994).
+        """
+        first = self.name.partition(" ")[0]
+        if not self.is_established_or_primary or first.lower() in ("a", "an", "the"):
+            return ""
+        return first
+
     @cached_property
     def legend_murmur(self) -> PersonaLegendMurmurHandler:
         """Cached handler for this persona's legend-murmur deed data (#2523)."""

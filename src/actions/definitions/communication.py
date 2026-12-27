@@ -602,7 +602,7 @@ def broadcast_pose(
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     sheet = actor.character_sheet
-    actor_name = active_persona_for_sheet(sheet).name if sheet is not None else actor.key
+    face = active_persona_for_sheet(sheet) if sheet is not None else None
     # The row of a pose at a place goes to its writer and the people at the place, so the line
     # is its echo for them alone; everyone else in the room reads the plain line (#3933).
     message_location(
@@ -613,7 +613,8 @@ def broadcast_pose(
             as_written(text),
             place_name=as_written(place.name) if place is not None else None,
             # Escaped as the text is, so a pose that opens with the name still matches it.
-            actor_name=as_written(actor_name),
+            actor_name=as_written(actor.key if face is None else face.name),
+            first_name=as_written("" if face is None else face.first_name),
         ),
         echo_of=InteractionMode.POSE,
         echo_to=_hearers_of_row(actor, place),

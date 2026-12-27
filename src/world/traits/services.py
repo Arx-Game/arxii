@@ -8,12 +8,24 @@ content-fixture load populates `traits.trait`. See `STAT_TRAIT_DEFAULTS` in
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from world.traits.constants import (
     CANONICAL_OUTCOME_LEVELS,
     LIFTED_OUTCOME_LEVELS,
     STAT_TRAIT_DEFAULTS,
 )
 from world.traits.models import CheckOutcome, Trait
+
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
+
+def trained_traits(sheet_id: int) -> QuerySet[Trait]:
+    """The traits a character has a value above 0 in."""
+    return Trait.objects.filter(
+        character_values__character_id=sheet_id, character_values__value__gt=0
+    )
 
 
 def ensure_check_outcome(name: str, success_level: int) -> CheckOutcome:

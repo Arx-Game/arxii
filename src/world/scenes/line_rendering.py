@@ -26,8 +26,6 @@ _SPEECH_VERBS: dict[str, str] = {
 # renders ``Apostate's cloak``, ``, tired, sits`` renders ``Apostate, tired, sits``.
 _SEMIPOSE_OPENERS = ("'", "’", ",")
 
-_ARTICLES = ("a", "an", "the")
-
 # Telnet's name in a line sent to a room: each listener reads their own name for the actor.
 EACH_LISTENERS_NAME = "{caller}"
 
@@ -36,41 +34,44 @@ _EMOTE_MARK = ":"
 _WHISPER_EMOTE_LEAD_IN = "Quietly, "
 
 
-def _own_opening(name: str, content: str) -> str:
-    """The words of ``name`` that ``content`` opens with, all or the first one; "" for none.
+def _opens_with(name: str, content: str) -> bool:
+    """Whether ``content`` opens with ``name`` as a whole word, with something after it.
+
+    A bare name with nothing after it, or a longer name sharing the prefix (``Rose`` vs
+    ``Rosemary``), does not count.
+    """
+    if not name or not content.startswith(name):
+        return False
+    rest = content[len(name) :]
+    return bool(rest) and (rest[0].isspace() or rest[0] in _SEMIPOSE_OPENERS)
+
+
+def _own_opening(name: str, first_name: str, content: str) -> str:
+    """The actor's own name at the start of ``content``, whole or first alone; "" for none.
 
     A pose typed as ``Apostate looks up.`` keeps its author's own placement of
     the name instead of gaining a second one (spec decision 6), and so does
-    ``Brenna leans.`` from Brenna Fatui (#5994). An article is not a first name
-    ("the Stag", "a man wearing an owl mask"). A bare name with nothing after it,
-    or a longer name sharing the prefix (``Rose`` vs ``Rosemary``), does not count.
-    ``name`` is the face worn, so the name behind a mask is never matched.
+    ``Brenna leans.`` from Brenna Fatui (#5994). A first name with another capitalized word
+    after it is somebody else's name ("Lord Harth bows." from Lord Varro).
     """
-    if not name:
-        return ""
-    first = name.split()[0]
-    openings = (name,) if first.lower() in _ARTICLES else (name, first)
-    for opening in openings:
-        rest = content.removeprefix(opening)
-        if rest != content and rest and (rest[0].isspace() or rest[0] in _SEMIPOSE_OPENERS):
-            return opening
-    return ""
+    if _opens_with(name, content):
+        return name
+    another_name = content.removeprefix(first_name).lstrip()[:1].isupper()
+    return first_name if _opens_with(first_name, content) and not another_name else ""
 
 
-def _pose_line(name: str, content: str, actor_name: str) -> str:
+def _pose_line(name: str, content: str, actor_name: str, first_name: str = "") -> str:
     """``name content``, with semipose glue; a pose already naming the actor is left alone.
 
     A reader who knows the face by other words ("a man wearing a Grey Wolf") reads those in
-    place of its name, as in every other line of that face (#5994). Its first word alone can
-    be an ordinary word ("Grey light fills the hall."), so it stays, after the reader's name.
+    place of its name, as in every other line of that face (#5994).
     """
     if not content:
         return content
-    if opening := _own_opening(actor_name, content):
+    if opening := _own_opening(actor_name, first_name, content):
         if name in (actor_name, EACH_LISTENERS_NAME):
             return content
-        if opening == actor_name:
-            return f"{name}{content[len(opening) :]}"
+        return f"{name}{content[len(opening) :]}"
     glue = "" if content.startswith(_SEMIPOSE_OPENERS) else " "
     return f"{name}{glue}{content}"
 
@@ -90,6 +91,7 @@ def render_line(  # noqa: PLR0913 - the channel knobs of one pure formatter; coh
     language_name: str | None = None,
     place_name: str | None = None,
     actor_name: str | None = None,
+    first_name: str = "",
 ) -> str:
     """Render the line a viewer reads for ``content`` said or posed by ``name``.
 
@@ -102,7 +104,8 @@ def render_line(  # noqa: PLR0913 - the channel knobs of one pure formatter; coh
     was said at, when it was said at one (tabletalk). ``actor_name`` is the name
     an already-named pose would open with, the face worn. It defaults to ``name`` and
     exists for the callers whose ``name`` is another one, so never what a player typed
-    (``Bram deals.`` must not read ``Bram Bram deals.``).
+    (``Bram deals.`` must not read ``Bram Bram deals.``). ``first_name`` is the part of it a
+    pose may open with alone, when the face has one (``Persona.first_name``).
 
     - pose: ``name content`` (semipose glue; an already-named pose is left alone)
     - whisper opening with ``:``: ``Quietly, name content`` (the emote form)
@@ -115,7 +118,7 @@ def render_line(  # noqa: PLR0913 - the channel knobs of one pure formatter; coh
         emote = _pose_line(name, content[len(_EMOTE_MARK) :].lstrip(), named)
         return _at_place(_WHISPER_EMOTE_LEAD_IN + emote if emote else "", place_name)
     if mode == InteractionMode.POSE:
-        return _at_place(_pose_line(name, content, named), place_name)
+        return _at_place(_pose_line(name, content, named, first_name), place_name)
     verb = _SPEECH_VERBS.get(mode)
     if verb is None:
         return content

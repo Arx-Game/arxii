@@ -25,16 +25,9 @@ if TYPE_CHECKING:
 
 def persona_languages(persona: Persona) -> list[Language]:
     """The languages a named NPC's character has trained fluency in, by name."""
-    from world.species.models import Language  # noqa: PLC0415
+    from world.species.language_services import trained_languages  # noqa: PLC0415
 
-    return list(
-        Language.objects.filter(
-            trait__character_values__character_id=persona.character_sheet_id,
-            trait__character_values__value__gt=0,
-        )
-        .distinct()
-        .order_by("name")
-    )
+    return list(trained_languages(persona.character_sheet_id))
 
 
 def group_languages(group: StandoffGroup) -> list[Language]:
