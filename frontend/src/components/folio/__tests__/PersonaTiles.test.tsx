@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { SwitchablePersona } from '@/game/personaQueries';
 import { PersonaTiles } from '../PersonaTiles';
+import { makeSwitchablePersona } from '@/test/utils/accountFixtures';
 
 const { state, mutate } = vi.hoisted(() => ({
   state: { personas: [] as SwitchablePersona[] },
@@ -27,19 +28,12 @@ function persona(
   name: string,
   thumbnailMediaUrl: string | null = null
 ): SwitchablePersona {
-  return {
+  return makeSwitchablePersona({
     id,
     name,
     persona_type: 'established',
-    is_fake_name: false,
-    thumbnail_url: null,
     thumbnail_media_url: thumbnailMediaUrl,
-    guise_concept: '',
-    guise_quote: '',
-    guise_background: '',
-    description: '',
-    has_portrait: false,
-  };
+  });
 }
 
 describe('PersonaTiles', () => {

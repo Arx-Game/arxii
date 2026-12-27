@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GMSlot } from '../GMSlot';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import type { MyRosterEntry } from '@/roster/types';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 interface MockAccount {
   is_gm?: boolean;
@@ -51,31 +52,13 @@ vi.mock('@/game/personaQueries', () => ({
   useSetActivePersonaMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
-const gmEntry: MyRosterEntry = {
+const gmEntry: MyRosterEntry = makeRosterEntry({
   id: 10,
   name: 'Warden Vex',
   character_id: 99,
-  profile_picture_url: null,
-  loan: null,
-  npc_notes: null,
-  is_crowd_voice: false,
-  is_story_npc: false,
   primary_persona_id: null,
-  active_persona_id: null,
-  unread_narrative_count: 0,
-  unread_direct: 0,
-  has_ambient_unread: false,
-  attention_as_of_id: 0,
-  lifecycle_state: 'ALIVE',
-  roster_type: 'Active',
   character_type: 'GM',
-  activity_state: 'ACTIVE',
-  activity_requirement: 'NONE',
-  creation_provenance: 'player',
-  thaw_available_at: null,
-  session_count: 0,
-  room_name: null,
-};
+});
 
 const approvedMineData: MockMineData = {
   id: 1,

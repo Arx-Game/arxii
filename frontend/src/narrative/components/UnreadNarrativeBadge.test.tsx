@@ -13,6 +13,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { UnreadNarrativeBadge } from './UnreadNarrativeBadge';
 import { gameSlice } from '@/store/gameSlice';
 import type { MyRosterEntry } from '@/roster/types';
+import { makeRosterEntry } from '@/test/utils/accountFixtures';
 
 const mockUnreadCount = vi.fn(() => 0);
 vi.mock('@/narrative/queries', () => ({
@@ -43,9 +44,9 @@ function renderBadge(store: ReturnType<typeof makeStore>) {
 }
 
 const entries = [
-  { id: 1, name: 'FirstChar' },
-  { id: 2, name: 'SecondChar' },
-] as MyRosterEntry[];
+  makeRosterEntry({ name: 'FirstChar' }),
+  makeRosterEntry({ id: 2, name: 'SecondChar' }),
+];
 
 describe('UnreadNarrativeBadge', () => {
   beforeEach(() => {

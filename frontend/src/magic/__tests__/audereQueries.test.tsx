@@ -19,6 +19,7 @@ vi.mock('../api', () => ({
 }));
 
 import * as api from '../api';
+import { makeAccount } from '@/test/utils/accountFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -67,11 +68,12 @@ function createAuthStore() {
   });
 
   store.dispatch(
-    authSlice.actions.setAccount({
-      id: 1,
-      username: 'testuser',
-      email: 'test@example.com',
-    } as Parameters<typeof authSlice.actions.setAccount>[0])
+    authSlice.actions.setAccount(
+      makeAccount({
+        username: 'testuser',
+        email: 'test@example.com',
+      })
+    )
   );
 
   return store;

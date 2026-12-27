@@ -55,6 +55,8 @@ vi.mock('@/roster/queries', () => ({
 
 import * as magicApi from '@/magic/api';
 import * as progressionQueries from '../queries';
+import type { AccountData } from '@/evennia_replacements/types';
+import { makeAccount } from '@/test/utils/accountFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -128,12 +130,13 @@ function createAuthStore() {
     reducer: { auth: authSlice.reducer, game: gameSlice.reducer },
   });
   store.dispatch(
-    authSlice.actions.setAccount({
-      id: 1,
-      username: 'testuser',
-      email: 'test@example.com',
-      available_characters: [{ id: 1, name: 'TestChar' }],
-    } as Parameters<typeof authSlice.actions.setAccount>[0])
+    authSlice.actions.setAccount(
+      makeAccount({
+        username: 'testuser',
+        email: 'test@example.com',
+        available_characters: [{ id: 1, name: 'TestChar' }] as AccountData['available_characters'],
+      })
+    )
   );
   return store;
 }
