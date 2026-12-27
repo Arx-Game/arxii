@@ -1497,7 +1497,12 @@ class DraftStrikingFeatureSerializer(serializers.ModelSerializer):
             )
         if not (draft.draft_data.get("form_traits") or {}).get(trait.name):
             raise serializers.ValidationError(
-                {"trait": f"Pick a {trait.display_name.lower()} before making it striking."}
+                {
+                    "trait": (
+                        f"Pick your character's {trait.display_name.lower()} "
+                        "before adding a striking feature."
+                    )
+                }
             )
 
 

@@ -191,7 +191,7 @@ class StrikingFeatureApiTests(TestCase):
         self.draft.save()
         resp = self._post(trait=self.eyes.id, quality="allure")
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
-        assert "Pick a eye color" in str(resp.data["trait"])
+        assert "Pick your character's eye color" in str(resp.data["trait"])
 
     def test_a_trait_the_species_does_not_have_is_refused(self):
         resp = self._post(trait=self.horns.id, quality="allure")
