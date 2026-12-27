@@ -259,7 +259,9 @@ class DistinctionBuilder(ReviewedPageRules, BuilderPageCase):
             (OfferChapter.ENEMY, {"enemy_degree": "ruined"}),
             (OfferChapter.APPEARANCE, {"appearance_section": section.pk}),
         ):
-            self.assertIn(*opener, shows[chapter])
+            (box,) = opener
+            self.assertIn(box, shows[chapter])
+            self.assertIn(f'data-opener="{box}"', page.html)
             page.add_row("offers", chapter=chapter, arrives_as=OfferArrival.CHOICE, **opener)
         opened = {
             (OfferChapter.BACKGROUNDS, beat.pk, None, "", None),

@@ -243,7 +243,9 @@ class FactionRulesPage(SuperuserPageRules, StandoffPageCase):
 
         self.assertIn("Faction rules saved.", saved.text)
         self.assertEqual(saved.url, self.url)
+        self.assertIn("associated_with_org: Company", saved.text)
         rules = FactionRule.objects.filter(organization=self.company_pk)
+        self.assertEqual(rules.count(), 2)
         self.assertEqual(
             {(one.rule["leaf"], one.difficulty_shift_bands) for one in rules},
             {("associated_with_org", -2), ("max_org_reputation", 0)},
