@@ -475,6 +475,7 @@ class WhatIsOwedArrives(JourneyCase):
         """Ysmay files her claim and follows the trail to its one hop, Rook."""
         filed = self.post("file/", item=self.keys[name])
         self.assertEqual(filed.status_code, 201, filed.data)
+        self.assertEqual(filed.data["status_display"], "Open")
         advanced = self.post(f"{filed.data['id']}/advance/")
         self.assertTrue(advanced.data["claim"]["trace_complete"], advanced.data)
         return filed.data["id"]
@@ -486,6 +487,7 @@ class WhatIsOwedArrives(JourneyCase):
             response = self.post(f"{self.traced_claim(name)}/take-back/")
             self.assertEqual(response.status_code, 200, response.data)
             self.assertEqual(response.data["status"], ClaimStatus.RECOVERED_TAKEN)
+            self.assertEqual(response.data["status_display"], "Recovered (Taken Back)")
             self.assertHeldBy(name, self.ysmay)
         self.assertEqual(self.pack(self.rook), [])
         self.assertFalse(EquippedItem.objects.filter(character=sheet_of(self.rook)).exists())

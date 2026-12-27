@@ -32,6 +32,12 @@ class HandlerNotMemberError(TaskAssignmentError):
     user_message = "Only members of the issuing organization can handle its tasks."
 
 
+class TaskNotEligibleError(TaskingError):
+    """Raised when the persona does not pass the template's ``eligibility_rule``."""
+
+    user_message = "You do not meet the requirements for this task."
+
+
 class TargetConsentError(TaskingError):
     """Raised when an offensive job's PC target hasn't opted into espionage."""
 

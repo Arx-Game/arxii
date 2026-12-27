@@ -18,7 +18,6 @@ from world.magic.services.gift_acquisition import (
     spend_xp_on_gift_unlock,
 )
 from world.roster.factories import grant_test_tenure
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 
 
 class ComputeGiftUnlockXpCostTest(TestCase):
@@ -87,11 +86,6 @@ class SpendXpOnGiftUnlockTest(TestCase):
 
 
 class TechniqueCapTest(TestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_pool_and_cap_lanes()
-
     def setUp(self):
         self.gift = GiftFactory(kind=GiftKind.MINOR)
         self.sheet = CharacterSheetFactory()
@@ -244,11 +238,6 @@ class TechniqueCapTest(TestCase):
 
 
 class AcceptTechniqueOfferTest(TestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_pool_and_cap_lanes()
-
     def setUp(self):
         from evennia_extensions.factories import AccountFactory
         from world.action_points.models import ActionPointPool
@@ -542,11 +531,6 @@ class ChargeAndLearnGoldCostTest(TestCase):
     rather than only indirectly through the npc_services TRAIN offer tests.
     """
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_pool_and_cap_lanes()
-
     def setUp(self):
         from evennia_extensions.factories import AccountFactory
         from world.action_points.models import ActionPointPool
@@ -626,11 +610,6 @@ class UnboundMagicLearningApSurchargeTest(TestCase):
     the surcharge's target only invents under SEED_SAMPLE_CONTENT — this test
     asserts on the real surcharge amount, so it opts in.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_pool_and_cap_lanes()
 
     def setUp(self):
         from evennia_extensions.factories import AccountFactory

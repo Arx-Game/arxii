@@ -25,7 +25,6 @@ from world.magic.types.technique_power import (
     ValuationProvenance,
 )
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import (
     CheckOutcomeFactory,
     CheckRankFactory,
@@ -45,7 +44,6 @@ class ConditionPowerEvalTestCase(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         CheckRankFactory(rank=0, min_points=0)
-        seed_modifier_value_tables()
         cls.sl1 = CheckOutcomeFactory(name="Partial", success_level=1)
         cls.sl3 = CheckOutcomeFactory(name="Full", success_level=3)
         chart = ResultChartFactory(rank_difference=0, name="Even")

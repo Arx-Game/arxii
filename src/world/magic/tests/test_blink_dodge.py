@@ -26,7 +26,6 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
 from world.combat.interpose_content import MELEE_DEFENSE_CHECK_TYPE_NAME
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import BLINK_CONDITION_NAME
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionTemplate
@@ -109,7 +108,6 @@ class BlinkDodgeHandlerTests(TestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_damage_levels()
         CheckTypeFactory(name=MELEE_DEFENSE_CHECK_TYPE_NAME)
 
     @staticmethod

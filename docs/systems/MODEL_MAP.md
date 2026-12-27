@@ -12981,6 +12981,8 @@
 - `resolve_task_for_mission(instance, route=None) -> 'None' - Terminal-completion seam (#2820 phase 5) — mirrors the crisis seam.`
 - `target_label(task: 'OrgTask') -> 'str' - What a reader calls the job's target: its name, where it has one (#5709).`
 - `task_difficulty(task: 'OrgTask') -> 'int' - The target difficulty every roll on ``task`` uses (#696 gap 8).`
+- `tasks_on_board(tasks: 'QuerySet[OrgTask]', persona: 'Persona') -> 'QuerySet[OrgTask]' - ``tasks`` without the open ones ``persona`` may not take (ADR-0027).`
+- `validate_predicate_tree(rule: 'object') -> 'list[str]' - Validate a rule tree's well-formedness; return error strings (empty == valid).`
 
 
 ## world.tavern_games

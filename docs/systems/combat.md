@@ -36,6 +36,10 @@ stakes, leaving out quietly any stake a boundary blocks. A Technique Entrance se
 same way; see "Technique Entrance" in `magic.md`. A duel with both its fighters takes nobody
 else, so a hostile cast in its scene is refused unless both ends of it are the duelists.
 
+A duelist's own body, and the body a cast at a player put in the fight, are opponents so that
+others can hit them. No round action can take a fighter's own body as its opponent
+(`refuse_own_body`, asked by `upsert_round_action`), and an area cast leaves the caster out (`aoe_opponent_candidates`).
+
 A player character struck by the cast that opened the fight reads "You were attacked." and may
 join (`may_join_after_attack`). The same offer goes to one struck in a fight already running.
 
@@ -121,7 +125,11 @@ Completing a fight does the same work whichever way it ends:
 the encounter. Declining or withdrawing it creates nothing.
 
 - **Between two player characters.** `create_pvp_duel` seats both and gives each a passive
-  mirror opponent that the other attacks. It can never be lethal.
+  mirror opponent that the other attacks. It can never be lethal. The blows land on
+  the mirror's health and never on the player's own. The server marks the viewer's own body
+  (`is_viewer`), as it does for the body a cast at a player puts in a fight. The fight panel still
+  shows that row, but offers it as no target, and does not offer the rival as somebody to
+  protect (`duelSides.ts`).
 - **Against a significant NPC.** A GM proposes it (`create_lethal_duel_challenge`), and only the
   targeted player's own accept opens the lethal fight. A GM can never force a lethal fight on a
   character. The opponent must be Elite, Boss or Hero Killer tier

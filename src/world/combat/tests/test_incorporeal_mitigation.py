@@ -37,7 +37,7 @@ from world.combat.services import CombatTechniqueResolver, apply_damage_to_parti
 from world.combat.services.damage_level import ImpactRoll
 from world.combat.services.held_ground import encounter_holds
 from world.combat.services.techniques.technique_resolver import TechniqueDamageBonus
-from world.combat.test_helpers import FightSetup, seed_damage_levels
+from world.combat.test_helpers import FightSetup
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionResistanceModifierFactory,
@@ -82,11 +82,6 @@ def _smoke_form(physical, *, intangible=True):
 class UntypedDamageIsPhysicalTests(FightSetup, TestCase):
     fight_options = {"pc_health": 500, "opponents": 0}
 
-    @classmethod
-    def setUpTestData(cls):
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_untyped_resolves_to_the_designated_row(self):
         physical = _designate_physical()
         fire = DamageTypeFactory(name="Fire")
@@ -122,11 +117,6 @@ class UntypedDamageIsPhysicalTests(FightSetup, TestCase):
 
 class IncorporealResistanceTests(FightSetup, TestCase):
     fight_options = {"pc_health": 500, "opponents": 0}
-
-    @classmethod
-    def setUpTestData(cls):
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self):
         self.physical = _designate_physical()
@@ -210,11 +200,6 @@ class OutgoingDamageDealtTests(FightSetup, TestCase):
     """Scenario 4: her Physical strikes are cut, her Fire strikes are not."""
 
     fight_options = {"opponents": 0}
-
-    @classmethod
-    def setUpTestData(cls):
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self):
         self.physical = _designate_physical()

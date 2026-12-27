@@ -96,7 +96,7 @@ def _posts_in_reach(actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - the actin
 
 # A task template by name or number; a task by its number on the board; an agent of the
 # actor's by the name it goes by or its number; a posted listener by its number.
-TASK_TEMPLATE = NamedRow(TaskTemplate, lambda _actor: TaskTemplate.objects.all())
+TASK_TEMPLATE = NamedRow(TaskTemplate, lambda _actor: TaskTemplate.objects.filter(is_active=True))
 TASK = RowByNumber(OrgTask, lambda _actor: OrgTask.objects.all())
 AGENT = NamedRow(NPCAsset, _reachable_agents, name_field="asset_persona.name")
 LISTENER_POST = RowByNumber(ListenerPost, _posts_in_reach)
@@ -126,6 +126,7 @@ class ListOrgTasksAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.societies.office_services import overseen_org_ids  # noqa: PLC0415
+        from world.tasking.services import tasks_on_board  # noqa: PLC0415
 
         persona = _active_persona(actor)
         if persona is None:
@@ -140,11 +141,8 @@ class ListOrgTasksAction(Action):
         if org_id:
             allowed &= {int(org_id)}
 
-        tasks = (
-            OrgTask.objects.filter(org_id__in=allowed)
-            .select_related("template", "org")
-            .order_by("-created_at")[:20]
-        )
+        tasks = tasks_on_board(OrgTask.objects.filter(org_id__in=allowed), persona)
+        tasks = tasks.select_related("template", "org").order_by("-created_at")[:20]
         posts = ListenerPost.objects.filter(
             assignment__is_active=True,
             assignment__npc_asset__promoter_org_id__in=allowed,

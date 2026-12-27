@@ -25,7 +25,7 @@ from world.combat.factories import (
     CombatPullResolvedEffectFactory,
 )
 from world.combat.models import CombatPull, CombatPullResolvedEffect
-from world.combat.test_helpers import FightSetup, seed_damage_levels
+from world.combat.test_helpers import FightSetup
 from world.conditions.factories import DamageTypeFactory
 from world.magic.constants import EffectKind, TargetKind
 from world.magic.factories import (
@@ -176,7 +176,6 @@ class PulledResistanceDamagePathTests(FightSetup, TestCase):
     fight_options = {"opponents": 0}
 
     def setUp(self) -> None:
-        seed_damage_levels()
         super().setUp()
         self.vitals = self.sheet.vitals
         self.fire = DamageTypeFactory(name="Fire")

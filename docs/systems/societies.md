@@ -116,6 +116,11 @@ removal is the readiness gate, not a grade). A GM's
 `Stake.scope` and `MissionTemplate.scope` share the `ImpactTier` ladder, and a stake's
 scope may not exceed its story's scope. Who a story belongs to is `Story.owner`.
 
+**The contribution ledger.** While a stakes contract is open on the running beat, each check
+resolved through `perform_check` writes a `LegendContribution` row
+(`checks.services._record_legend_contribution`), which settlement reads for the standout pass.
+Its `success_level` is server-only and is never serialized to another player.
+
 Authored tuning: `LegendSize`, `RiskCalibration.legend_award`, `RenownMagnitudeAward`,
 `LegendSettlementConfig` (standout dials). Python constants are fallbacks only.
 

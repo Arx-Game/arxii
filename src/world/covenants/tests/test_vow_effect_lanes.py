@@ -15,7 +15,6 @@ from django.test import TestCase
 from world.checks.constants import ModifierLane
 from world.checks.modifier_models import ModifierLevelBaseline
 from world.covenants.added_effects import load_vow_effect_lanes, vow_effect_bonuses
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 
 
 def _effect(unlock: int, severity: int = 0, duration: int = 0, damage: int = 0) -> SimpleNamespace:
@@ -30,10 +29,6 @@ def _effect(unlock: int, severity: int = 0, duration: int = 0, damage: int = 0) 
 
 class VowEffectLaneTests(TestCase):
     """U-keep: per-rung lane arithmetic with no player seam of its own."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_pool_and_cap_lanes()
 
     def test_the_seeded_lanes_give_the_old_rungs_above_unlock_times_the_column(self) -> None:
         # (unlock thread level, vow thread level, column, bonus), the bonus being the old rule's

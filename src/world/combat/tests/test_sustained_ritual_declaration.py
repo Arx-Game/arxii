@@ -33,7 +33,6 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.scenes.constants import RoundStatus
-from world.seeds.modifier_values import seed_level_seam_tables
 
 
 def _make_sustained_ritual(*, sustained_rounds: int = 2):
@@ -50,7 +49,6 @@ class _SustainedRitualDeclarationBase(TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        seed_level_seam_tables()  # the pool reads the barrier-pool lane (#5424)
         cls.concentration_category = CheckCategoryFactory(name="sustained-ritual-composure-checks")
         cls.concentration_check_type = CheckTypeFactory(
             name=CONCENTRATION_CHECK_TYPE_NAME, category=cls.concentration_category

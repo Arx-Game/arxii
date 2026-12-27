@@ -13,7 +13,6 @@ the catalogue backward.
 
 **Source:** `src/world/distinctions/`
 **API Base:** `/api/distinctions/`
-**Implementation Plan:** `docs/plans/2026-01-21-distinctions-system-implementation.md`
 
 ---
 
@@ -21,8 +20,9 @@ the catalogue backward.
 
 ```python
 from world.distinctions.types import (
-    DistinctionOrigin,     # CHARACTER_CREATION, GAMEPLAY (vestigial), GM_AWARD,
-                            # ACHIEVEMENT_AUTO_GRANT, CONSEQUENCE_POOL, ENDORSEMENT_THRESHOLD
+    DistinctionOrigin,     # CHARACTER_CREATION, GAMEPLAY, GM_AWARD, ACHIEVEMENT_AUTO_GRANT,
+                            # CONSEQUENCE_POOL, ENDORSEMENT_THRESHOLD, SPECIES,
+                            # UNLOCK_PURCHASE, STAFF
     OtherStatus,           # PENDING_REVIEW, APPROVED, MAPPED
 )
 
@@ -185,6 +185,10 @@ The one exception is the GM action/telnet path, which surfaces the conflict as a
 | `ACHIEVEMENT_AUTO_GRANT` | `RewardType.DISTINCTION` on `achievements.RewardDefinition` (`distinction` FK, nullable, mirrors `modifier_target`) dispatched by `apply_achievement_rewards` → `_grant_distinction` | `src/world/achievements/services.py`. `AchievementReward.reward_value` parses as an explicit rank when a valid int, else `rank=None` (advance one step — **not** a no-op, unlike `_grant_bonus`'s parse-or-skip for BONUS rewards) |
 | `CONSEQUENCE_POOL` | `EffectType.GRANT_DISTINCTION` on `checks.ConsequenceEffect` (`distinction` FK, CASCADE, mirrors `property`; `distinction_rank` nullable, mirrors `property_value`, null = advance one step) dispatched by the `_grant_distinction` handler | `src/world/mechanics/effect_handlers.py`, registered in the `EffectType` → handler dispatch table |
 | `ENDORSEMENT_THRESHOLD` | `check_distinction_rank_thresholds(character_sheet, resonance)`, called from `grant_resonance` only for `ACCELERATED_GAIN_SOURCES` (sustained in-character endorsement play) | `src/world/magic/services/distinction_resonance.py` — see "Reverse direction — resonance thresholds rank up a held distinction (#2037)" below for the full mechanic (ranks up held distinctions only, never mints a new grant, multi-level catch-up) |
+
+The other origins: `SPECIES` (a species gift's forced drawback), `STAFF` (staff edit mode),
+`CHARACTER_CREATION` (finalize) and `GAMEPLAY` (a system consequence of play that fits no other
+source, such as the drawback re-applied when a character leaves a Tradition).
 
 All five sources are lazy-imported callers of the single seam — none reimplements exclusion
 checking, the create/rank-up branch, or the narrative message.
@@ -380,7 +384,7 @@ Authored in the plain admin (Distinction Item Grants); exported with the content
 
 ## The finalize grants of the life cards (#4852, slice 6 of #4813)
 
-Three more sidecars in the same ADR-0010 shape, each paid once from character creation's
+More sidecars in the same ADR-0010 shape, each paid once from character creation's
 finalize and never by a `reconcile_*`, each raising its own optional ask at Final Touches
 (`character_creation.offers.final_touches_cards`; the card needs no `final_touches_prompt`
 for it). `Distinction` reads each through a `ReverseOneToOneOrNone` (`prestige_grant_or_none`,
@@ -451,11 +455,21 @@ The old `DistinctionVisibility` enum / `default_visibility` / `visibility_overri
 
 `DistinctionEntry` also carries `is_from_glimpse` (#2427) — `True` when
 `CharacterDistinction.from_glimpse` points at the character's `CharacterAura` (the
-distinction was born from the guided Glimpse flow). The own-character sheet's
+distinction was born from the guided Glimpse flow). `from_glimpse` is a nullable FK
+(`SET_NULL`) whose presence is the whole state, set and cleared by
+`world.magic.services.glimpse.link_distinction_to_glimpse` /
+`unlink_distinction_from_glimpse`. The own-character sheet's
 Glimpse editor (`GlimpseEditorDialog`, `frontend/src/magic/components/glimpse/`)
 reads this flag to seed which distinction chips show as already linked, and links
 new ones via `character_distinction_id` — this `DistinctionEntry.id` (the
 CharacterDistinction pk), not a catalog `Distinction` id.
+
+---
+
+## The effect line of a sized check effect
+
+The list serializer's generated effect line names the size ("+Large <target>") for an effect with
+`modifier_size` on a check-scoped target.
 
 ---
 

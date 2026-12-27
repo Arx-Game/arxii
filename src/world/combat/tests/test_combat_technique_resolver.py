@@ -24,7 +24,7 @@ from world.combat.factories import (
 from world.combat.models import CombatRoundAction
 from world.combat.services import CombatTechniqueResolver
 from world.combat.services.techniques.technique_resolver import TechniqueDamageBonus
-from world.combat.test_helpers import FightSetup, damage_dealt_by, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, damage_dealt_by, make_fight
 from world.combat.types import SpectacleShift
 from world.conditions.factories import DamageTypeFactory
 from world.fatigue.constants import EffortLevel
@@ -267,10 +267,6 @@ class CombatTechniqueResolverRollCheckTests(TestCase):
 
 
 class CombatTechniqueResolverApplyDamageTests(TestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
-
     def test_apply_damage_returns_damage_results_when_target_alive(self) -> None:
         resolver = _build_resolver()
         results = damage_dealt_by(resolver)
@@ -566,10 +562,6 @@ class ApplyConditionsTests(TestCase):
 
 
 class CombatTechniqueResolverCallTests(TestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
-
     def test_call_returns_resolution_with_all_fields(self) -> None:
         resolver = _build_resolver(pull_flat_bonus=2, base_power=20)
 
@@ -585,10 +577,6 @@ class CombatTechniqueResolverCallTests(TestCase):
 
 class ApplyMoraleTests(TestCase):
     """The cast's own morale row shakes the opponent it resolves on (#4619)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
 
     def test_apply_morale_records_each_opponent_before_and_after(self) -> None:
         resolver = _build_resolver()
@@ -665,10 +653,6 @@ class ApplyMoraleTests(TestCase):
 
 
 class SumActiveFlatBonusesTests(TestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
-
     def test_returns_zero_when_no_pulls(self) -> None:
         from world.combat.services import _sum_active_flat_bonuses
 
@@ -720,10 +704,6 @@ class PullWideBonusTests(TestCase):
     no ``authored_value``; it reaches a use when any of the pull's threads relates to it
     (#5067). Unit-kept: no journey authors the distinction modifier that makes the row.
     """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
 
     def test_counts_when_any_thread_of_the_pull_relates(self) -> None:
         from world.combat.factories import CombatPullFactory, CombatPullResolvedEffectFactory
@@ -940,10 +920,6 @@ class NonAttackPCActionRoutingTests(FightSetup, TestCase):
 class ApplyDamageWithProfilesTests(EvenniaTestCase):
     """Resolver iterates damage_profiles instead of reading effect_type.base_power."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
-
     def test_skips_when_no_damage_profiles(self) -> None:
         """Technique with no damage_profiles deals nothing."""
 
@@ -1025,10 +1001,6 @@ class CombatPullLedgerTests(TestCase):
     the damage since #5424, never a second addition to the intensity.
     """
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
-
     def _call_resolver(self, resolver: CombatTechniqueResolver, power: int):
         ledger = _ledger(power)
         with force_every_check_outcome(ensure_canonical_check_outcome("Success")):
@@ -1060,10 +1032,6 @@ class CombatPullLedgerTests(TestCase):
 
 class CombatTechniqueResolverPropertyDamageBonusTest(TestCase):
     """_profile_damage folds Property-driven damage bonuses into the damage level (#1793)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        seed_damage_levels()
 
     def _profile_damage(self, resolver, opponent, profile):
         from world.combat.services.damage_level import ImpactRoll

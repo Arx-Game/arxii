@@ -45,7 +45,7 @@ from world.combat.services import (
     declare_action,
     resolve_round,
 )
-from world.combat.test_helpers import FightSetup, make_fight, seed_damage_levels
+from world.combat.test_helpers import FightSetup, make_fight
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import EffectTypeFactory, GiftFactory, RitualFactory, TechniqueFactory
 from world.scenes.constants import RoundStatus
@@ -677,8 +677,6 @@ class SustainedMaturationCriticalFailureBudgetTests(FightSetup, TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        # The pool reads the barrier-pool lane and the impact grade table (#5424).
-        seed_damage_levels()
         cls.concentration_category = CheckCategoryFactory(name="maturation-composure-checks")
         cls.concentration_check_type = CheckTypeFactory(
             name=CONCENTRATION_CHECK_TYPE_NAME, category=cls.concentration_category
@@ -740,8 +738,6 @@ class SustainedDeclaringRoundSkipTests(FightSetup, TestCase):
 
     @classmethod
     def setUpTestData(cls) -> None:
-        # The pool reads the barrier-pool lane and the impact grade table (#5424).
-        seed_damage_levels()
         cls.concentration_category = CheckCategoryFactory(name="skip-wiring-composure-checks")
         cls.concentration_check_type = CheckTypeFactory(
             name=CONCENTRATION_CHECK_TYPE_NAME, category=cls.concentration_category

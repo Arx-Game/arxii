@@ -89,5 +89,5 @@ Three unrelated systems use the word "journal." Always qualify which one is mean
   _Avoid:_ calling the missions ledger "a journal entry" — that phrase means this app's model.
 - **The held-clue journal** — `world.clues`' read surface
   (`GET /api/clues/held/`, `HeldClueSerializer`) is informally called "the held-clue journal" in
-  `docs/systems/INDEX.md` — a scoped list of clues a character holds, not a writable diary and
+  `docs/systems/investigation_and_discovery.md` — a scoped list of clues a character holds, not a writable diary and
   not owned by this app.
