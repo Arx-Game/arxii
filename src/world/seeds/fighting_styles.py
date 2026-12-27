@@ -68,6 +68,8 @@ class StylesReplaced:
     removed: list[CombatStyle] = field(default_factory=list)
     #: The names of the skills switched off because something still points at them.
     skills_kept: list[str] = field(default_factory=list)
+    #: An old style that stayed, and the new one picked for it, which staff have deleted.
+    stayed: list[tuple[str, str]] = field(default_factory=list)
     characters_moved: int = 0
     drafts_moved: int = 0
 
@@ -211,8 +213,8 @@ def replace_fighting_styles(
     """Make the listed styles, then replace each old style in ``moves``.
 
     ``moves`` gives the listed name of the new style for the id of each old one. An old style
-    already gone is passed over, and so is one whose new style staff deleted: the press never
-    makes a listed row twice, so there is nothing to move its characters to.
+    already gone is passed over. One whose new style staff deleted stays, since the press never
+    makes a listed row twice, and ``stayed`` names it.
     """
     guard = CacheGuard()
     guard.watch_created(CombatStyle, CombatStyleGear, Trait, Skill, ModifierTarget)
@@ -227,7 +229,9 @@ def replace_fighting_styles(
             old = CombatStyle.objects.filter(pk__in=moves).exclude(pk__in=listed.values())
             for style in old.order_by("name"):
                 target = listed.get(moves[style.pk])
-                if target is not None:
+                if target is None:
+                    done.stayed.append((style.name, moves[style.pk]))
+                else:
                     replacing.replace(style, CombatStyle.objects.get(pk=target))
     except BaseException:
         guard.restore()

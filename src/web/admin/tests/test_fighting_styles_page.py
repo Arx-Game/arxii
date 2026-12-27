@@ -167,6 +167,16 @@ class ReplacingThePlaceholderStyles(TestCase):
         self.assertIn("Created 0 rows and removed 0 old styles.", said[0])
         self.assertEqual(set(self.listed()), {WRITTEN})
 
+    def test_a_style_whose_new_one_was_deleted_stays_and_the_page_says_so(self) -> None:
+        self.press()
+        CombatStyle.objects.get(name=NEW).delete()
+
+        said = self.press(self.old_pk)
+
+        self.assertIn(OLD, self.listed())
+        self.assertIn(f"Left as it was: {OLD}", " ".join(said))
+        self.assertIn(NEW, " ".join(said))
+
     def test_only_a_superuser_may_open_or_press_it(self) -> None:
         self.client.force_login(AccountFactory(is_staff=True))
 

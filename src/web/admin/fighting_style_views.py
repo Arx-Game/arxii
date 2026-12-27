@@ -58,6 +58,12 @@ def _report(request: HttpRequest, done: StylesReplaced) -> None:
             "Switched off instead of deleted, because something still uses them: "
             f"{', '.join(done.skills_kept)}.",
         )
+    for old, new in done.stayed:
+        messages.warning(
+            request,
+            f"Left as it was: {old}. The style picked for its characters, {new}, was deleted. "
+            "Pick another one.",
+        )
     for refused in done.created.refused:
         messages.error(request, f"Not done: {refused.label}. {refused.reason}")
     for row in done.created.blocked:
