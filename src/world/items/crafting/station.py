@@ -61,8 +61,9 @@ def handle_lab_progression(
             details.target_feature_kind,
             level=max(1, target_level),
         )
-        LabStationDetails.objects.create(
-            feature_instance=instance, durability=new_max, max_durability=new_max
+        LabStationDetails.objects.update_or_create(
+            feature_instance=instance,
+            defaults={"durability": new_max, "max_durability": new_max},
         )
         return
 

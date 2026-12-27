@@ -2889,8 +2889,9 @@ registering a service strategy + per-kind details model.
     excludes them. A dissolved row still holds the room's key, so every path that
     puts a feature into a room calls `services.put_feature_in_room`. It replaces a
     dissolved row, except of a kind in `constants.STRATEGIES_THAT_KEEP_THEIR_ROW`
-    (SANCTUM), whose threads and payouts hang off it. `services.feature_slot_refusal`
-    answers the same question before anybody pays.
+    (SANCTUM), whose threads and payouts hang off it. An upgrade that ends after staff
+    removed the feature brings the same row back with its details.
+    `services.feature_slot_refusal` answers the same question before anybody pays.
   - `RoomFeatureProgressionDetails` — Project per-kind payload for
     `ROOM_FEATURE_PROGRESSION` projects (install + upgrade). Carries the
     `feature_kind` + `target_level` + `existing_instance` (null for

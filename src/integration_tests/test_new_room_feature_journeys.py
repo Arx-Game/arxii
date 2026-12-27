@@ -30,6 +30,7 @@ from world.magic.models.sanctum import SanctumDetails, SanctumOwnerMode
 from world.projects.models import Project
 from world.projects.services import scan_active_projects
 from world.room_features.constants import (
+    VAULT_MAX_ITEMS_PER_LEVEL,
     RoomFeatureInstallMechanism,
     RoomFeatureOwnerType,
     RoomFeatureServiceStrategy,
@@ -184,6 +185,30 @@ class ARoomTakesANewFeature(JourneyCase):
         self.assertEqual(self.standing(), (self.lab.pk, 2))
         station = LabStationDetails.objects.get(feature_instance_id=self.room.pk)
         self.assertEqual(station.durability, station.max_durability)
+
+    def test_a_vault_an_upgrade_brings_back_keeps_its_founder_and_its_access_list(self) -> None:
+        kind = RoomFeatureKindFactory(
+            name="Vault", service_strategy=RoomFeatureServiceStrategy.VAULT
+        )
+        vault = RoomFeatureInstanceFactory(room_profile=self.profile, feature_kind=kind)
+        founder = self.hobb.sheet_data.primary_persona
+        details = VaultDetails.objects.create(feature_instance=vault, founder_persona=founder)
+        entry = VaultAccessEntry.objects.create(
+            vault_details=details,
+            holder_type=HolderType.PERSONA,
+            holder_persona=self.warden.sheet_data.primary_persona,
+            added_by=founder,
+        )
+        self.assertEqual(self.start(kind, level=2), BEGINS.format("Vault", 2))
+        self.staff("staff_remove_room_feature")
+
+        self.hobb_pays_and_the_work_ends()
+
+        self.assertEqual(self.standing(), (kind.pk, 2))
+        details = VaultDetails.objects.get(feature_instance_id=self.room.pk)
+        self.assertEqual(details.founder_persona, founder)
+        self.assertEqual(details.max_items, 2 * VAULT_MAX_ITEMS_PER_LEVEL)
+        self.assertTrue(VaultAccessEntry.objects.filter(pk=entry.pk).exists())
 
     def test_a_removed_vault_or_field_loses_its_details_when_replaced(self) -> None:
         vault = RoomFeatureInstanceFactory(

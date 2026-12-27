@@ -16,6 +16,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.utils import timezone
 
 from world.room_features.constants import (
     OWNER_TYPE_ORG_TYPE_NAMES,
@@ -131,7 +132,9 @@ def put_feature_in_room(
     """Create the room's feature row, replacing a dissolved one that holds no history.
 
     Every path that puts a feature into a room calls this. Raises the refusal
-    ``feature_slot_refusal`` names.
+    ``feature_slot_refusal`` names. A dissolved feature of the same kind comes back with
+    its details when ``level`` is above 1: that is an upgrade which was paid for before
+    staff removed the feature, so a vault keeps its founder and its access list.
     """
     from evennia_extensions.models import RoomProfile  # noqa: PLC0415
     from world.room_features.models import RoomFeatureInstance  # noqa: PLC0415
@@ -144,6 +147,12 @@ def put_feature_in_room(
         raise refusal
     dissolved = RoomFeatureInstance.objects.filter(room_profile=room_profile).first()
     if dissolved is not None:
+        if level > 1 and dissolved.feature_kind_id == feature_kind.pk:
+            dissolved.dissolved_at = None
+            dissolved.level = level
+            dissolved.last_upgraded_at = timezone.now()
+            dissolved.save(update_fields=["dissolved_at", "level", "last_upgraded_at"])
+            return dissolved
         dissolved.delete()
     return RoomFeatureInstance.objects.create(
         room_profile=room_profile, feature_kind=feature_kind, level=level
