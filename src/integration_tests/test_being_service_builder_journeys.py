@@ -308,7 +308,8 @@ class BeingServiceBuilder(ReviewedPageRules, BuilderPageCase):
             "Pledge: Keep the threshold, at its close",
             "Every pledge type has an active closing rite.",
             "nothing supplies it yet",
-            "Ombrin has miracles but no intervention answers: a roll below Success gives nothing.",
+            "Warn: Ombrin has miracles but no intervention answers: a roll below Success gives "
+            "nothing.",
         ):
             self.assertIn(line, shown)
 

@@ -9,6 +9,7 @@ so a save that drops one shows (#5241: three fields the page never drew were cle
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from django.urls import reverse
@@ -245,16 +246,20 @@ class DistinctionBuilder(ReviewedPageRules, BuilderPageCase):
         self.assertEqual(saved.fields[f"{row}-unlocked_by"], [str(jailbird.pk)])
 
     def test_an_offer_keeps_the_beat_the_enemy_or_the_section_that_opens_it(self) -> None:
-        """A page that forgets to draw one of these boxes would clear it with every save."""
+        """A page that forgets to draw one of these boxes would clear it with every save. Its
+        script shows only the boxes that the map on the page names for the chapter."""
         beat, reason = LifeBeatFactory(name="Past Careers"), EnemyReasonFactory(name="A debt")
         section = AppearanceSectionFactory(name="Frame")
         page = self.open(self.url)
+        shows = json.loads(page.html.split('id="opener-field-map"')[1].split(">")[1].split("<")[0])
+        self.assertEqual((shows["personality"], shows["final_touches"]), ([], ["unlocked_by"]))
         for chapter, opener in (
             (OfferChapter.BACKGROUNDS, {"beat": beat.pk}),
             (OfferChapter.ENEMY, {"enemy_reason": reason.pk}),
             (OfferChapter.ENEMY, {"enemy_degree": "ruined"}),
             (OfferChapter.APPEARANCE, {"appearance_section": section.pk}),
         ):
+            self.assertIn(*opener, shows[chapter])
             page.add_row("offers", chapter=chapter, arrives_as=OfferArrival.CHOICE, **opener)
         opened = {
             (OfferChapter.BACKGROUNDS, beat.pk, None, "", None),
@@ -312,7 +317,7 @@ class DistinctionBuilder(ReviewedPageRules, BuilderPageCase):
             "Cannot be held with 1",
             "Offered in 2 chapters",
             "Held by 0 characters",
-            "Offered somewhere; a player can reach it.",
+            "OK: Offered somewhere; a player can reach it.",
         ):
             self.assertIn(line, page.text)
         # Both offers sort at 3; the tradition step is declared before the personality grid.
@@ -329,14 +334,15 @@ class DistinctionBuilder(ReviewedPageRules, BuilderPageCase):
 
         unoffered = self.open(url).text
 
-        self.assertIn("Not offered anywhere; a player can never reach it in CG.", unoffered)
-        self.assertIn("Description is a placeholder", unoffered)
+        self.assertIn("Warn: Not offered anywhere; a player can never reach it in CG.", unoffered)
+        self.assertIn("Warn: Description is a placeholder", unoffered)
 
         DistinctionOfferFactory(
             distinction=loose, chapter=OfferChapter.APPEARANCE, appearance_section=None
         )
         self.assertIn(
-            "The Appearance offer is not opened by anything; a player never sees it until it is.",
+            "Warn: The Appearance offer is not opened by anything; a player never sees it until it "
+            "is.",
             self.open(url).text,
         )
         offer = DistinctionOffer.objects.get(distinction=loose)

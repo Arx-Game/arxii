@@ -189,6 +189,10 @@ class StandoffProfile(CreditedPageRules, StandoffPageCase):
             reverse("admin:arxii_creaturetemplate_change", args=[self.sellsword_pk]),
             fetch_redirect_response=False,
         )
+        # That page leads back here and has no second table to edit the same rules in.
+        change = self.client.get(response.url).content.decode()
+        self.assertIn(self.url, change)
+        self.assertNotIn("Faction rules", change)
 
     def test_a_rule_the_game_cannot_read_is_refused(self) -> None:
         self.assert_refused(
@@ -238,6 +242,7 @@ class FactionRulesPage(SuperuserPageRules, StandoffPageCase):
         saved = self.save(page, save_continue="Save and continue editing")
 
         self.assertIn("Faction rules saved.", saved.text)
+        self.assertEqual(saved.url, self.url)
         rules = FactionRule.objects.filter(organization=self.company_pk)
         self.assertEqual(
             {(one.rule["leaf"], one.difficulty_shift_bands) for one in rules},

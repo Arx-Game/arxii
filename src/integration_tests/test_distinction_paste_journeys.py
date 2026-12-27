@@ -151,7 +151,8 @@ class PastingDistinctions(BuilderPageCase):
             "Squeamish | Personality | -5 | 1 | | | | personality; appearance:Frame |",
             "Escape Artist | Personality | 5 | 1 | Locks open. | | | unlocked:Jailbird |",
             "Lap of Luxury | Personality | 15 | 1 | A great house. | | | "
-            "beat:childhood/Defining Moments/Treatment; beat:Before the Glimpse/past careers |",
+            "beat:childhood/Defining Moments/Treatment; beat:youth/Defining Moments; "
+            "beat:Before the Glimpse/past careers |",
             "Stormcalled | Personality | 20 | 1 | The sky answered. | | | glimpse:wonder |",
             "Glimpse Mystery | Personality | 0 | 1 | | | | memory:blacked out; memory:no_memory |",
         )
@@ -173,10 +174,13 @@ class PastingDistinctions(BuilderPageCase):
             (OfferChapter.FINAL_TOUCHES, choice, "Jailbird"),
         )
         # Beats share a name across stages, so the stage picks; the third part is a heading.
-        moments, careers = self.offers_of("Lap of Luxury")
+        moments, young, careers = self.offers_of("Lap of Luxury")
         self.assertEqual(
             (moments.chapter, moments.beat.life_stage, moments.group),
             (OfferChapter.BACKGROUNDS, LifeStage.CHILDHOOD, "Treatment"),
+        )
+        self.assertEqual(
+            (young.beat.name, young.beat.life_stage), ("Defining Moments", LifeStage.YOUTH)
         )
         self.assertEqual((careers.beat.name, careers.group), ("Past Careers", ""))
         self.assertEqual((moments.arrives_as, careers.arrives_as), (choice, choice))
@@ -297,6 +301,15 @@ class PastingDistinctions(BuilderPageCase):
                 self.assert_refused(
                     preview, "Fix every row that reads error; nothing was created.", action="create"
                 )
+        # One row says everything that is wrong with it, not only the first thing.
+        many = self.check("Ghost | Nowhere | 5 | 1 | | | +Nothing | reason:Nobody | Elsewhere")
+        for unknown in (
+            "category 'Nowhere'",
+            "modifier target 'Nothing'",
+            "reason 'Nobody'",
+            "Beginning 'Elsewhere'",
+        ):
+            self.assertIn(f"unknown {unknown}", many.text)
 
     def test_an_unknown_life_stage_is_answered_with_the_stages(self) -> None:
         midlife = "Lap | Personality | 5 | 1 | | | | beat:midlife/Defining Moments |"

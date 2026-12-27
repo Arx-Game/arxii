@@ -225,6 +225,8 @@ class AnswerBuilder(ReviewedPageRules, BuilderPageCase):
             "The clue's target is reachable only through clues.",
             "Assigns the mission The open gate (1 node).",
             "At this tier: A cold night.",
+            "Pledge type: Keep the threshold 0 0 0 1 0",
+            "No pledge type (live answers) 1 0 0 0 0",
             "answer 1 of 1",
             "No Critical Success answer. Critical Success uses Success.",
             # The pledge row has none here, and the general answer covers it.
