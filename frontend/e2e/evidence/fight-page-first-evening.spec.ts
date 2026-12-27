@@ -5,7 +5,8 @@ import { mockRestRoutes, reachReadySession } from '../support/gameHarness';
  * A fight at a desktop and on a phone, in a room with positions and in one without. Three
  * fighters, two of them ready. The actions button covers no control, a room without
  * positions has no map, the count includes everybody who is ready, and a picked Strike goes
- * out with the Submit button. The scene page of the same fight comes last.
+ * out with the Submit button, unless another action has taken its place. The scene page of
+ * the same fight comes last.
  */
 
 const ENCOUNTER_ID = 92;
@@ -50,26 +51,42 @@ const PLACE = {
   area_h: 3,
 };
 
+interface FightExtras {
+  hobbIsReady?: () => boolean;
+  encounterType?: string;
+  /** What Malvaine's page lists as available actions. */
+  actions?: object[];
+  /** Malvaine is on a horse, so the page offers a Charge. */
+  mounted?: boolean;
+  volatileObjects?: object[];
+}
+
 async function openFight(
   page: Page,
   positions: boolean,
   sent: unknown[],
-  hobbIsReady = () => true
+  extras: FightExtras = {}
 ): Promise<void> {
+  const { hobbIsReady = () => true, actions = [] } = extras;
   await mockRestRoutes(page, { activeEncounterId: ENCOUNTER_ID });
   await page.route(`**/api/combat/${ENCOUNTER_ID}/`, (route) =>
     route.fulfill({
       json: {
         id: ENCOUNTER_ID,
         scene: 1,
-        encounter_type: 'party_combat',
+        encounter_type: extras.encounterType ?? 'party_combat',
         status: 'declaring',
         pace_mode: 'ready',
         round_number: 1,
         is_participant: true,
         is_gm: false,
         participants: [
-          fighter(5, 'Malvaine', false),
+          {
+            ...fighter(5, 'Malvaine', false),
+            active_conditions: extras.mounted
+              ? [{ id: 1, name: 'Mounted', display_priority: 1 }]
+              : [],
+          },
           fighter(6, 'Ysmay', true),
           fighter(7, 'Hobb', hobbIsReady()),
         ],
@@ -93,6 +110,7 @@ async function openFight(
         clashes: [],
         engagement_locks: [],
         held_positions: [],
+        volatile_objects: extras.volatileObjects ?? [],
         pending_attacks: [],
         forced_escape: false,
         is_lethal: false,
@@ -106,7 +124,9 @@ async function openFight(
     })
   );
   await page.route(`**/api/actions/characters/${ME}/available/**`, (route) =>
-    route.fulfill({ json: { count: 0, next: null, previous: null, results: [] } })
+    route.fulfill({
+      json: { count: actions.length, next: null, previous: null, results: actions },
+    })
   );
   await page.route(`**/api/actions/characters/${ME}/dispatch/`, async (route) => {
     sent.push(route.request().postDataJSON());
@@ -203,7 +223,7 @@ for (const [device, size] of Object.entries(SIZES)) {
 test("another fighter's choice shows on an open page", async ({ page }, testInfo) => {
   let ready = false;
   await page.setViewportSize(SIZES.desktop);
-  await openFight(page, false, [], () => ready);
+  await openFight(page, false, [], { hobbIsReady: () => ready });
   await page
     .getByRole('navigation', { name: 'Sidebar modes' })
     .getByRole('button', { name: 'Combat', exact: true })
@@ -217,6 +237,144 @@ test("another fighter's choice shows on an open page", async ({ page }, testInfo
   await count.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('another-fighter-is-ready.png') });
 });
+
+const OIL = 77;
+
+function action(name: string, ref: Record<string, unknown>, more: object = {}) {
+  return {
+    backend: ref.backend,
+    display_name: name,
+    description: '',
+    check_card: null,
+    prerequisite_met: true,
+    prerequisite_reasons: [],
+    check_type: { id: 1, name: 'Melee' },
+    action_template: null,
+    ref,
+    target_spec: null,
+    enhancements: [],
+    action_category: 'physical',
+    reach: 'same',
+    soulfray_warning: null,
+    available_fury_tiers: [],
+    eligible_fury_resonances: [],
+    cast_resonance_options: [],
+    cast_preview: null,
+    volatile_object_options: [],
+    enchants_strike: false,
+    enchant_damage_types: [],
+    ...more,
+  };
+}
+
+const LANCE = action('Lance Thrust', { backend: 'combat', technique_id: 40 });
+const SET_OFF_OIL = action(
+  'Set off the oil',
+  { backend: 'world_interaction', application_id: 12, target_object_id: OIL },
+  { target_object_id: OIL, action_category: null, reach: null }
+);
+
+async function choose(page: Page, picker: string, option: string): Promise<void> {
+  await page.getByTestId(picker).click();
+  await page.getByRole('option', { name: option }).click();
+}
+
+/** Each action that takes the place of a picked Strike, and how a player declares it. */
+const INSTEAD_OF_A_STRIKE: {
+  name: string;
+  extras: FightExtras;
+  sends: object;
+  declare: (page: Page) => Promise<void>;
+}[] = [
+  {
+    name: 'Rally',
+    extras: {},
+    sends: { ref: { registry_key: 'combat_rally' }, kwargs: { ally_participant_id: 6 } },
+    declare: async (page) => {
+      await choose(page, 'rally-ally-select', 'Ysmay');
+      await page.getByTestId('rally-confirm-btn').click();
+    },
+  },
+  {
+    name: 'set-off',
+    extras: {
+      actions: [SET_OFF_OIL],
+      volatileObjects: [
+        {
+          id: OIL,
+          persona_id: null,
+          name: 'Spilled lamp oil',
+          position_id: null,
+          position_name: null,
+          description: 'Slick lamp oil.',
+          caught_names: ['Bandit'],
+        },
+      ],
+    },
+    sends: { ref: { backend: 'world_interaction', target_object_id: OIL } },
+    declare: (page) => page.getByRole('button', { name: /Set off Spilled lamp oil/ }).click(),
+  },
+  {
+    name: 'Charge',
+    extras: { actions: [LANCE], mounted: true },
+    sends: {
+      ref: { registry_key: 'combat_charge' },
+      kwargs: { opponent_id: 77, technique_id: 40 },
+    },
+    declare: async (page) => {
+      await choose(page, 'charge-opponent-select', 'Bandit');
+      await choose(page, 'charge-technique-select', 'Lance Thrust');
+      await page.getByTestId('charge-confirm-btn').click();
+    },
+  },
+  {
+    name: 'Joust',
+    extras: { actions: [LANCE], mounted: true, encounterType: 'duel' },
+    sends: { ref: { registry_key: 'combat_joust' }, kwargs: { technique_id: 40 } },
+    declare: async (page) => {
+      await choose(page, 'joust-technique-select', 'Lance Thrust');
+      await page.getByTestId('joust-confirm-btn').click();
+    },
+  },
+  {
+    name: 'Wait for an Opening',
+    extras: { actions: [LANCE] },
+    sends: { ref: { registry_key: 'combat_await_opening' }, kwargs: { technique_id: 40 } },
+    declare: async (page) => {
+      await choose(page, 'waiting-strike-technique-select', 'Lance Thrust');
+      await page.getByTestId('waiting-strike-confirm-btn').click();
+    },
+  },
+];
+
+for (const { name, extras, sends, declare } of INSTEAD_OF_A_STRIKE) {
+  test(`a ${name} takes the place of a picked Strike`, async ({ page }, testInfo) => {
+    const sent: unknown[] = [];
+    await page.setViewportSize(SIZES.desktop);
+    await openFight(page, false, sent, extras);
+    await page
+      .getByRole('navigation', { name: 'Sidebar modes' })
+      .getByRole('button', { name: 'Combat', exact: true })
+      .click();
+    await page.getByTestId('leading-pick').click();
+    await page
+      .getByTestId('combatant-target-picker')
+      .getByRole('button', { name: /Bandit/ })
+      .click();
+    // The passive slots are away while Strike is picked, and come back when it is not.
+    await expect(page.getByText('Passive Actions')).toHaveCount(0);
+
+    await declare(page);
+    await expect(page.getByText('Passive Actions')).toBeVisible();
+    await page.screenshot({
+      path: testInfo.outputPath(`${name.toLowerCase().replaceAll(' ', '-')}-for-a-strike.png`),
+    });
+    await page.getByTestId('submit-declarations-btn').click();
+
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent).toMatchObject([sends, { ref: { registry_key: 'combat_ready' } }]);
+  });
+}
 
 const EMPTY = { count: 0, next: null, previous: null, results: [] };
 const SCENE_PAGE: Record<string, unknown> = {
