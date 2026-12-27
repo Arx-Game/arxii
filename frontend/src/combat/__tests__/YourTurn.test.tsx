@@ -1427,7 +1427,7 @@ describe('YourTurn — #1001a focused target', () => {
     ]);
   });
 
-  // Regression for #PR.
+  // Regression for #5991.
   it('offers a player a cast struck only as an opponent, and marks an allied companion', () => {
     setupMocks();
     const encounter = makeEncounter({

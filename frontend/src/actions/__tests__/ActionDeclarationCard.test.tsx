@@ -696,7 +696,7 @@ describe('ActionDeclarationCard — #1001a combatant target picker', () => {
     expect(screen.getByRole('option', { name: /no target/i })).toBeInTheDocument();
   });
 
-  // Regression for #PR.
+  // Regression for #5991.
   it('puts a companion who fights for the players under Allies', () => {
     render(
       <ActionDeclarationCard

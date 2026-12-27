@@ -841,7 +841,7 @@ describe('CombatTacticalMap', () => {
     expect(screen.queryByTitle('Rival Knight (bystander)')).not.toBeInTheDocument();
   });
 
-  // Regression for #PR.
+  // Regression for #5991.
   it('draws each duelist once, the rival as an enemy', () => {
     const here = { id: 101, name: 'North Wall' };
     vi.mocked(useCombatEncounter).mockReturnValue({

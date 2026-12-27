@@ -47,7 +47,7 @@ const DUEL = makeEncounter({
 });
 
 describe('fight panel sides and health', () => {
-  // Regression for #PR.
+  // Regression for #5991.
   it('shows the health of the duel among a duelist own pools', () => {
     render(<VitalPools encounter={DUEL} characterId={10} characterSheetId={10} />, {
       wrapper: Wrapper,
@@ -55,14 +55,14 @@ describe('fight panel sides and health', () => {
     expect(screen.getByTestId('vital-health-bar')).toHaveTextContent('12 / 50');
   });
 
-  // Regression for #PR.
+  // Regression for #5991.
   it('shows the health of the duel in each row under Players', () => {
     render(<CombatantsList encounter={DUEL} characterId={10} />, { wrapper: Wrapper });
     expect(screen.getByTestId('participant-row-5')).toHaveTextContent('12/50');
     expect(screen.getByTestId('participant-row-6')).toHaveTextContent('44/50');
   });
 
-  // Regression for #PR.
+  // Regression for #5991.
   it('lists a companion who fights for the players under Allies', () => {
     const fight = makeEncounter({
       participants: [makeParticipant({ id: 5 })],
