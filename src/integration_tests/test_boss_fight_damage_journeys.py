@@ -5,15 +5,15 @@ from the range of its damage level, less a flat share that toughness mitigates. 
 variation of ``BossFightScenarioCase``: one piece of the fight changes (a forced roll, a hard
 pull, a window on the boss, a swarm of targets) and the boss's lost health is read back.
 
-Expected numbers come from the placeholder tables the test seeds, never from the code's output.
-The check lane is 18 points at level 1 and 8 more at each level after. A level 3 character
+Expected numbers come from the placeholder tables every test database has, never from the code's
+output. The check lane is 18 points at level 1 and 8 more at each level after. A level 3 character
 with strength 30 rates 17 + 30 = 47 points, so its attack is level 4 and 5/8, and its technique's
 Large damage size adds half a level. The caster's vow makes her casts stronger by its thread's
-rung, which is one level, so a hit of hers starts at level 6 and 1/8. The damage range
-at level 1 is 10 to 15 and grows 1.5 times per level. An impact roll adds 0, 0.3 or a whole
-level for a Partial Success, a Success or a Critical Success. Mitigation is 25 percent when the
-damage level is one above toughness and 15 percent at two above, between them in proportion.
-A boss is two levels tougher than its own level.
+rung, which is one level, so a hit of hers starts at level 6 and 1/8. The damage range at level 1
+is 10 to 15 and grows 1.5 times per level. An impact roll adds 0, 0.3 or a whole level for a
+Partial Success, a Success or a Critical Success. Mitigation is 25 percent when the damage level
+is one above toughness and 15 percent at two above, between them in proportion. A boss is two
+levels tougher than its own level.
 """
 
 from __future__ import annotations
@@ -80,7 +80,6 @@ from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import CharacterTraitValueFactory, SkillTraitFactory, StatTraitFactory
 from world.traits.models import CharacterTraitValue, CheckOutcome, Trait
 from world.traits.services import ensure_canonical_check_outcome
@@ -182,7 +181,6 @@ class DamageVariations(BossFightScenarioCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_modifier_value_tables()
         strength = StatTraitFactory(name="strength")
         for pk in (cls.caster_pk, cls.unthreaded_pk, *cls.tank_pks.values()):
             sheet = ObjectDB.objects.get(pk=pk).sheet_data

@@ -56,7 +56,6 @@ from world.magic.models.techniques import ConditionTargetKind
 from world.scenes.factories import SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import (
     CharacterTraitValueFactory,
     CheckSystemSetupFactory,
@@ -92,8 +91,6 @@ class TwoHealersTendOneWound(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        # A heal reads its amount from the healing range at its level (#5424).
-        seed_level_seam_tables()
         # A heal's level reads the CHECK ladder, which a test database lacks.
         ensure_level_ladder()
         CheckSystemSetupFactory.create()
@@ -246,8 +243,6 @@ class AnEdgedHealStopsAtTheSameShare(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
-        # A heal reads its amount from the healing range at its level (#5424).
-        seed_level_seam_tables()
         # A heal's level reads the CHECK ladder, which a test database lacks.
         ensure_level_ladder()
         CheckSystemSetupFactory.create()

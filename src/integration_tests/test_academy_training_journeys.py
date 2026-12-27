@@ -53,7 +53,6 @@ from world.npc_services.factories import (
     TrainOfferDetailsFactory,
 )
 from world.progression.factories import CharacterPathHistoryFactory
-from world.seeds.modifier_values import seed_pool_and_cap_lanes
 from world.skills.factories import MagicSkillFactory
 from world.societies.factories import OrganizationFactory
 from world.traits.factories import ensure_level_ladder
@@ -74,11 +73,6 @@ MENU_LINE = "2g 5s · 1 Golden Hare · 5 points of training or more, paid in AP"
 
 class TrainingAtTheAcademy(JourneyCase):
     """Ysmay and Hobb each ask Master Orsolya to teach them a technique for 2g 5s and a Hare."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_pool_and_cap_lanes()
 
     def setUp(self) -> None:
         super().setUp()
@@ -407,11 +401,6 @@ class TheLastTechniqueAGiftAllows(JourneyCase):
     """Regression for #5765. A gift at this depth allows three techniques. Ysmay knows two and
     has the third in training, one point from the end: the last session teaches it, on the web
     and at the command line, and a refused session spends nothing."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_pool_and_cap_lanes()
 
     def setUp(self) -> None:
         super().setUp()

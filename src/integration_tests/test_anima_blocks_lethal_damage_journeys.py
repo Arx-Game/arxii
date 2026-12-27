@@ -67,7 +67,6 @@ from world.magic.seeds_cast import get_magic_check_type
 from world.magic.services.soulfray import soulfray_condition_id
 from world.mechanics.effect_handlers import apply_resolved_damage
 from world.scenes.constants import RoundStatus
-from world.seeds.modifier_values import seed_level_seam_tables
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals, Wound
@@ -101,7 +100,6 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         CheckSystemSetupFactory.create()
-        seed_level_seam_tables()
         seed_survivability_content()
         for name, level, percent, per_ten in RESULTS:
             LethalDamageAnimaAwardFactory(

@@ -60,7 +60,6 @@ from world.magic.models.techniques import ConditionTargetKind
 from world.scenes.factories import InteractionFactory, SceneFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import StatTraitFactory
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
@@ -76,7 +75,6 @@ class SizedBuffsOnChecks(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         self.room = self.make_room("The Watch Hall")
         SceneFactory(room=self.room)
         self.ward_reading = CheckTypeFactory(name="Ward Reading")
@@ -383,7 +381,6 @@ class StaffTuneTheValueTable(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         self.sign_in_staff("tuner")
 
     def test_every_new_table_has_an_admin_page(self) -> None:

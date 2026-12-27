@@ -66,7 +66,6 @@ from world.combat.duels import create_pvp_duel
 from world.combat.factories import CombatOpponentFactory, SwarmOpponentFactory
 from world.combat.models import CombatOpponent, CombatParticipant
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionModifierEffect
 from world.distinctions.factories import DistinctionEffectFactory, DistinctionFactory
@@ -167,11 +166,6 @@ def _set_soak(opponent: CombatOpponent, soak: int) -> None:
 
 class APlateBreakerStrikes(_DamageField):
     """Hobb strikes armored and unarmored opponents with the row on technique damage."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()
@@ -317,11 +311,6 @@ class APlateBreakerStrikes(_DamageField):
 class APlateBreakerCharges(_WolfFangField):
     """Hobb charges an armored bandit with the row on Charge damage."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def test_the_charge_adds_four_against_soak_twenty(self) -> None:
         for profile in TechniqueDamageProfile.objects.filter(technique=self.technique):
             profile.damage_size = ModifierSize.MASSIVE
@@ -343,11 +332,6 @@ class APlateBreakerCharges(_WolfFangField):
 
 class APlateBreakerStrikesWithAWeapon(_StrikeField):
     """Hobb's basic Strike reads the bandit's soak (owner ruling, 2026-11-01)."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def strike_scoped(self, key: str):
         return ModifierTargetFactory(
@@ -400,11 +384,6 @@ class APlateBreakerStrikesWithAWeapon(_StrikeField):
 
 class APlateBreakerInADuel(_DamageField):
     """Hobb duels Vex, who wears armor with soak 10; he strikes her mirror."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

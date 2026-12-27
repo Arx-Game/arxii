@@ -46,7 +46,6 @@ from world.combat.factories import (
 )
 from world.combat.models import ClashContribution, CombatPull, CombatRoundAction
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.distinctions.factories import (
     CharacterDistinctionFactory,
     DistinctionEffectFactory,
@@ -86,11 +85,6 @@ THREAD_BOOST = max(FLAT_BONUS, INTENSITY_BUMP)
 
 class APullBoostsOnlyWhatItRelatesTo(JourneyCase):
     """Decision 14 of #5066: a round's pull reaches a use only through related threads."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

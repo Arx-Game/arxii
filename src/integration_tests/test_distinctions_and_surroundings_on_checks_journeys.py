@@ -68,7 +68,6 @@ from world.scenes.admin import SceneCheckModifierInline
 from world.scenes.factories import SceneFactory
 from world.scenes.models import Scene, SceneCheckModifier
 from world.seeds.checks import seed_check_resolution_tables
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import StatTraitFactory
 
 # The flat per-rank value each effect authors; a sized effect must NOT add it.
@@ -81,7 +80,6 @@ class DistinctionsOnChecks(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         self.room = self.make_room("The River Market")
         self.haggling = CheckTypeFactory(name="Haggling")
         self.stat = StatTraitFactory()
@@ -335,7 +333,6 @@ class SurroundingsOnChecks(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         seed_check_resolution_tables()
-        seed_modifier_value_tables()
         self.room = self.make_room("The River Market")
         self.haggling = CheckTypeFactory(name="Haggling")
         stat = StatTraitFactory()

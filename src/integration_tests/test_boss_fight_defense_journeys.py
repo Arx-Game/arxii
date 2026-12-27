@@ -8,7 +8,7 @@ mage's pool absorbs instead of letting the roll avoid the hit. Every test is a v
 dodge cost) and what the tank lost is read back.
 
 The ladder the evasion cost climbs (Minor, Moderate, Large) and the barrier pool (40 at level 3)
-come from the placeholder tables the test seeds, never from the code's output.
+come from the placeholder tables every test database has, never from the code's output.
 """
 
 from __future__ import annotations
@@ -57,7 +57,6 @@ from world.mechanics.factories import (
     PropertyFactory,
 )
 from world.scenes.constants import RoundStatus
-from world.seeds.modifier_values import seed_modifier_value_tables
 from world.traits.factories import (
     CharacterTraitValueFactory,
     SkillTraitFactory,
@@ -94,7 +93,6 @@ class DefenseVariations(BossFightScenarioCase):
     @classmethod
     def setUpTestData(cls) -> None:
         super().setUpTestData()
-        seed_modifier_value_tables()
         strength = StatTraitFactory(name="strength")
         for pk in (cls.caster_pk, cls.unthreaded_pk, *cls.tank_pks.values()):
             sheet = ObjectDB.objects.get(pk=pk).sheet_data

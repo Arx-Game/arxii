@@ -44,7 +44,6 @@ from world.combat.factories import (
     ThreatPoolEntryFactory,
     wire_escalation_content,
 )
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.berserk_content import ensure_berserk_compulsion
 from world.conditions.constants import (
     UNCONSCIOUS_CONDITION_NAME,
@@ -74,7 +73,6 @@ from world.relationships.factories import (
 )
 from world.scenes.constants import RoundStatus
 from world.scenes.round_services import ensure_round_for_acute_condition
-from world.seeds.modifier_values import seed_check_level_baselines
 from world.traits.models import CheckOutcome
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.constants import DERIVED_STATUS_DYING
@@ -110,11 +108,6 @@ class _StaffRenameRows:
 
 
 class RenamingAudereChangesNothing(_StaffRenameRows, _HighControlOpensAudere):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     def setUp(self) -> None:
         super().setUp()
         self.sign_in_staff()
@@ -274,7 +267,6 @@ class ARenamedBleedingOutStillHolds(_StaffRenameRows, JourneyCase):
         unconscious = ConditionTemplateFactory(
             name=UNCONSCIOUS_CONDITION_NAME, default_duration_type=DurationType.UNTIL_CURED
         )
-        seed_check_level_baselines()
         ConditionCapabilityEffectFactory(
             condition=unconscious, capability=awareness, level_tenths=-100
         )
@@ -304,11 +296,6 @@ class RenamingBleedingOutChangesNothing(SeededLevelLadderMixin, _StaffRenameRows
     """Mira is bonded to Tomas; the captain's blow drops him into the renamed Bleeding Out."""
 
     PERIL_SPIKE = 5
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()  # the captain's blow reads its damage off the level tables (#5424)
 
     def setUp(self) -> None:
         from world.vitals.seeds import seed_survivability_content

@@ -43,7 +43,6 @@ from world.combat.factories import (
 )
 from world.combat.models import CombatOpponent
 from world.combat.services import begin_declaration_phase, resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import DamageTypeFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.exceptions import TechniqueDraftMoraleRemovesNothing
@@ -209,11 +208,6 @@ def by_id(rows: list[dict], pk: int) -> dict:
 
 class ShakingMorale(JourneyCase):
     """Ilse casts Dread on the guards; each one loses the morale the technique says."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     def setUp(self) -> None:
         super().setUp()

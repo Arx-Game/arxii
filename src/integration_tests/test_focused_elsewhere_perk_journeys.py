@@ -38,7 +38,6 @@ from world.combat.factories import (
     ThreatPoolEntryFactory,
 )
 from world.combat.services import resolve_round
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.factories import ConditionInstanceFactory
 from world.covenants.constants import CovenantType
 from world.covenants.factories import (
@@ -200,11 +199,6 @@ class _BanditFight(JourneyCase):
 class StrikingAnEnemyBusyWithSomeoneElse(_BanditFight):
     """Mira's perk answers "Target Focused Elsewhere"."""
 
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
-
     SITUATION = Situation.TARGET_FOCUSED_ELSEWHERE
 
     def test_the_captain_swinging_at_tomas_pays_off(self) -> None:
@@ -292,11 +286,6 @@ class StrikingAnEnemyBusyWithSomeoneElse(_BanditFight):
 
 class ACovenantMateStrikesAnEnemyBusyElsewhere(_BanditFight):
     """Mira's perk rewards her covenant-mates' strikes; "elsewhere" means not on the striker."""
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        super().setUpTestData()
-        seed_damage_levels()
 
     SITUATION = Situation.TARGET_FOCUSED_ELSEWHERE
     BENEFICIARY = PerkBeneficiary.COVENANT_ALLIES

@@ -137,7 +137,6 @@ from world.combat.services.damage_level import npc_blow_damage
 from world.combat.services.encounter.failed_try import FightInMemory
 from world.combat.services.thing_damage import damage_thing
 from world.combat.tasks import check_and_resolve_timed_encounters
-from world.combat.test_helpers import seed_damage_levels
 from world.conditions.constants import (
     UNCONSCIOUS_CONDITION_NAME,
     CompulsionResult,
@@ -211,7 +210,7 @@ from world.scenes.tests.cast_test_helpers import (
     make_benign_castable_technique,
     make_hostile_castable_technique,
 )
-from world.seeds.modifier_values import seed_level_seam_tables
+from world.seeds.modifier_values import seed_modifier_value_tables
 from world.species.factories import SpeciesFactory
 from world.traits.factories import CheckOutcomeFactory, CheckSystemSetupFactory
 from world.traits.models import CheckOutcome
@@ -275,7 +274,6 @@ class _TheYard(JourneyCase):
         super().setUpTestData()
         CheckSystemSetupFactory.create()
         ensure_maneuver_effects()
-        seed_damage_levels()
         seed_scaling_defaults()
         for check_type in ("Unarmed Attack", "Melee Attack"):
             CheckTypeFactory(name=check_type)
@@ -1129,7 +1127,6 @@ class AFightWithAGmStaysWithTheGm(_AFightWithAGm):
     def test_a_ritual_can_be_the_last_choice(self) -> None:
         """Regression for #5753. The web performs a ritual without the dispatcher, which would
         ask whether the round can resolve."""
-        seed_level_seam_tables()
         CheckTypeFactory(name=CONCENTRATION_CHECK_TYPE_NAME)
         ritual = RitualFactory(
             execution_kind=RitualExecutionKind.SERVICE,
@@ -2792,6 +2789,8 @@ class AFailedRoundAndAChoiceAtTheSameMoment(TransactionTestCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A TransactionTestCase that ran before this one has emptied every table.
+        seed_modifier_value_tables()
         AFightWithAGmStaysWithTheGm.setUpTestData()
         self.yard = AFightWithAGmStaysWithTheGm()
         self.yard.setUp()
