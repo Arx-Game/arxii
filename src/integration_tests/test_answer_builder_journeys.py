@@ -212,7 +212,9 @@ class AnswerBuilder(ReviewedPageRules, BuilderPageCase):
         )
 
     def test_the_page_previews_the_vision_and_names_the_tiers_still_unwritten(self) -> None:
-        shown = self.open(self.url).text
+        page = self.open(self.url)
+        self.assertIn("admin/css/widgets.css", page.html)
+        shown = page.text
 
         for line in (
             # The parts in reading order, with the line for the one sacrifice Ombrin favors.

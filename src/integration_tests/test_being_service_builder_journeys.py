@@ -281,7 +281,9 @@ class BeingServiceBuilder(ReviewedPageRules, BuilderPageCase):
         ItemTemplateFactory().inherent_facets.add(Facet.objects.get(pk=self.silk_pk))
         MiracleFactory(being_id=self.ombrin_pk)
 
-        shown = self.open(self.url).text
+        page = self.open(self.url)
+        self.assertIn("admin/css/widgets.css", page.html)
+        shown = page.text
 
         for line in (
             "100% of amount",

@@ -200,7 +200,9 @@ class StandoffProfile(CreditedPageRules, StandoffPageCase):
         )
 
     def test_the_page_shows_what_reaches_the_creature_and_how_it_would_act(self) -> None:
-        shown = self.open(f"{self.url}?level=9&party=3").text
+        page = self.open(f"{self.url}?level=9&party=3")
+        self.assertIn("admin/css/widgets.css", page.html)
+        shown = page.text
 
         for line in (
             "They want to be paid. Offer a purse",
@@ -251,6 +253,12 @@ class FactionRulesPage(SuperuserPageRules, StandoffPageCase):
             {("associated_with_org", -2), ("max_org_reputation", 0)},
         )
         self.assertEqual(list(others.all().values()), before)
+
+    def test_a_rule_is_edited_with_the_rule_builder(self) -> None:
+        """``predicate_widget.js`` finds the field by this element. Without it staff type JSON."""
+        page = self.open(self.url)
+
+        self.assertIn('<div class="pred-host" data-target="id_rules-0-rule"', page.html)
 
     def test_a_society_holds_its_own_rules(self) -> None:
         page = self.open(reverse("admin_faction_rules_society", args=[self.riverland_pk]))

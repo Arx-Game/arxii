@@ -16,6 +16,7 @@ from django.urls import reverse
 from evennia.utils.idmapper.models import flush_cache
 
 from integration_tests.builder_pages import BuilderPageCase, ReviewedPageRules, StaffPage
+from web.admin.distinction_builder.forms import DistinctionForm
 from world.character_creation.constants import FinalTouchesPrompt, OfferArrival, OfferChapter
 from world.character_creation.factories import (
     AppearanceSectionFactory,
@@ -169,6 +170,15 @@ class DistinctionBuilder(ReviewedPageRules, BuilderPageCase):
         self.assertEqual(saved.fields[f"{lineage}-player_line"], ["Drilled by the arms-master."])
         offer = DistinctionOffer.objects.get(chapter=OfferChapter.LINEAGE)
         self.assertEqual(offer.written_by, self.writer)
+
+    def test_every_field_the_card_saves_is_on_the_page(self) -> None:
+        """A text field left off the page keeps its stored value, so a save cannot show the loss."""
+        page = self.open(self.url)
+
+        drawn = [name for name in DistinctionForm.base_fields if f'name="{name}"' in page.html]
+
+        self.assertEqual(drawn, list(DistinctionForm.base_fields))
+        self.assertIn("admin/css/widgets.css", page.html)
 
     def test_a_new_card_takes_its_slug_from_its_name(self) -> None:
         """The slug box is folded away; required and empty there, Save did nothing (#5241)."""
