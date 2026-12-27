@@ -187,7 +187,7 @@ typed, and threading, muting, comprehension and search keep reading it.
   (the speaker's second-person echo, #2993 M2).
 - **Readers:** `ActorLine` (`frontend/src/scenes/components/ActorLine.tsx`) renders
   `line ?? content` as the body in `PoseUnit` and `ExplorationReader`, setting the
-  actor's name semibold when the line opens with it, after any lead-in;
+  actor's name, or the first name alone, semibold when the line opens with it, after any lead-in;
   `ThreadedNarrativeReader`'s thread excerpts read the line. The per-pose collapse
   is gone (#4128): the fold (`FeedBlockFrame`) is the one way a line shrinks.
 

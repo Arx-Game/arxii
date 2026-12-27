@@ -459,7 +459,8 @@ test.describe('the trade window (#5758), live server', () => {
     await typingLine(corvin).press('Enter');
     await sceneLink.click();
     await tessaly.waitForURL(/\/scenes\/\d+$/);
-    await tessaly.getByRole('button', { name: SEED.partner_name, exact: true }).click();
+    // His pose opens with his first name alone, and that is the name with the menu.
+    await tessaly.getByRole('button', { name: 'Corvin', exact: true }).click();
     await tradeRow(tessaly).click();
     const offered = tessaly.locator('[data-sonner-toast]').filter({ hasText: 'Trade offered' });
     await expect(offered).toHaveText(`Trade offered to ${SEED.partner_name}`);
