@@ -92,13 +92,13 @@ const TREASURED = {
   created_at: '2026-12-01T00:00:00Z',
 };
 
-test('the mission journal numbers its steps', async ({ page }, testInfo) => {
+test('the mission journal numbers the deeds', async ({ page }, testInfo) => {
   await openSheet(page, '/missions/journal', {
     '/api/missions/journal/': listOf([JOURNAL]),
     '/api/missions/journal/opportunities/': { here: [], nearby: [], your_organizations: [] },
   });
-  await expect(page.getByText('Step 1')).toBeVisible();
-  await expect(page.getByText('Step 2')).toBeVisible();
+  await expect(page.getByText('Deed 1')).toBeVisible();
+  await expect(page.getByText('Deed 2')).toBeVisible();
   await expect(page.getByText('ledger_office')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('plain-words-journal.png'), fullPage: true });
 });
