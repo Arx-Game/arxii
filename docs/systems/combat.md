@@ -134,7 +134,8 @@ the encounter. Declining or withdrawing it creates nothing.
 - **A player a cast struck.** Once they join, they have a seat and a body too. The panel offers
   the body as a target and the seat as somebody to guard and heal, because their friends may
   join to help them. A cast's blows lower the body and an NPC's lower the character, and
-  either can beat them, so the Health bars show the lower one. The map draws one token, an
+  either can beat them, so the Health bars show the lower one. Another player is not sent the
+  character's health, so for them the seat shows no bar. The map draws one token, an
   enemy to everybody else. The panel knows the viewer's own body by
   `is_viewer`, and that of anybody else by the `persona_id` on both rows. So the map draws
   another player who changes face mid-fight twice again, rather than tying the faces together.

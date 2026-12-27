@@ -123,6 +123,27 @@ describe('fight panel sides and health', () => {
     expect(screen.getByTestId('vital-health-bar')).toHaveTextContent(shown);
   });
 
+  // Regression for #5991. The server hides a character's health from other players, and a body
+  // that a cast made starts at full health.
+  it("shows a friend no health for a struck player, whose character's is hidden", () => {
+    const fight = makeEncounter({
+      participants: [
+        makeParticipant({ id: 5, character_sheet_id: 10 }),
+        makeParticipant({
+          id: 6,
+          character_sheet_id: null,
+          persona_id: 90,
+          health: null,
+          max_health: null,
+        }),
+      ],
+      opponents: [makeOpponent({ id: 12, persona_id: 90, health: 50, max_health: 50 })],
+    });
+    render(<CombatantsList encounter={fight} characterId={10} />, { wrapper: Wrapper });
+    expect(screen.getByTestId('participant-row-6')).not.toHaveTextContent('50/50');
+    expect(screen.getByTestId('opponent-row-12')).toHaveTextContent('50/50');
+  });
+
   // Regression for #5991. The server stops sending the face on a body after a change of face.
   it('still knows the body of a struck viewer who has changed face', () => {
     const fight = makeEncounter({
