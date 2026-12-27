@@ -601,7 +601,7 @@ never overwrite a staff-adjusted row.
   the rejected resonance-halving alternative).
 - Rationale + rejected alternatives: ADR-0137. Full model/service detail:
   `docs/systems/magic.md`, `docs/systems/societies.md`, `docs/systems/currency.md`,
-  `docs/systems/INDEX.md` ("NPC Services", "Societies" entries).
+  `docs/systems/npc-services.md` and `docs/systems/societies.md`.
 
 ## CG starter catalog rides the content pipeline, not a seed function (#2474 — BUILT, 2026-07-18)
 
@@ -988,7 +988,7 @@ Audere into the moment a character's magic reaches powers otherwise out of reach
   ultimates - `UltimateRevealDialog`/`UltimateRevealGate`, the telnet `ultimate`
   reveal handler (snapshot-guarded against a stale listing), and `SpellbookTab`.
 - Full record: `docs/systems/magic.md`'s "Ultimates" section;
-  `docs/systems/INDEX.md`'s Magic section; `docs/systems/vitals.md`;
+  `docs/systems/vitals.md`;
   `docs/architecture/runtime-modifiers-audere.md`'s "Ultimate Reveal During Audere"
   and "Certain Death Deferral" sections; ADR-4098.
 

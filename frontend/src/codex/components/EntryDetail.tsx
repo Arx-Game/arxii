@@ -131,10 +131,7 @@ export function EntryDetail({
             {rail.length > 0 && <CompanionRail groups={rail} onNavigate={handleNavigate} />}
           </div>
         ) : (
-          <div className="italic text-muted-foreground">
-            {entry.summary}
-            <p className="mt-2 text-sm">Continue researching to uncover the full content.</p>
-          </div>
+          <div className="italic text-muted-foreground">{entry.summary}</div>
         )}
         {sections.length > 0 && (
           <CompanionSections sections={sections} onNavigate={handleNavigate} />

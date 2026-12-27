@@ -33,6 +33,7 @@ from flows.events.payloads import (
     DamageSource,
 )
 from flows.factories import FlowDefinitionFactory, FlowStepDefinitionFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
@@ -620,9 +621,7 @@ class AttackPreResolveCancellationTest(TestCase):
         svc_mod.emit_event = capturing_emit
 
         # Stub perform_check to avoid needing full check infrastructure
-        mock_check = MagicMock()
-        mock_check.success_level = 0  # miss → 0 damage
-        mock_check.outcome = None
+        mock_check = make_check_result(0)
 
         def fake_check(char, ct, **kwargs):
             return mock_check
@@ -655,9 +654,7 @@ class AttackPreResolveCancellationTest(TestCase):
 
         check_type = CheckTypeFactory()
 
-        mock_check = MagicMock()
-        mock_check.success_level = -2  # critical hit → should be big damage if not cancelled
-        mock_check.outcome = None
+        mock_check = make_check_result(-2)
 
         def fake_check(char, ct, **kwargs):
             return mock_check

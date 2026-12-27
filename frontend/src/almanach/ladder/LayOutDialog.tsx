@@ -153,7 +153,7 @@ function LayoutReportView({ report }: { report: LayoutReport }) {
             <p className="text-muted-foreground">
               {Object.entries(kingdom.planted)
                 .map(([tier, count]) => `${count} ${tier}`)
-                .join(' · ')}
+                .join(', ')}
             </p>
           )}
           {kingdom.duchies.length > 0 && (

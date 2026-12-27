@@ -165,7 +165,7 @@ export function BuildingBuilderDialog({
               />
             </div>
             <div className="w-80 shrink-0 overflow-y-auto rounded-md border p-3">
-              {selectedRoom ? (
+              {selectedRoom && (
                 <RoomDetailPanel
                   room={selectedRoom}
                   characterId={characterId}
@@ -183,10 +183,6 @@ export function BuildingBuilderDialog({
                     setDecorateOpen(true);
                   }}
                 />
-              ) : (
-                <div className="text-sm text-muted-foreground">
-                  Click + to dig a room. Drag a room to move it.
-                </div>
               )}
             </div>
           </div>

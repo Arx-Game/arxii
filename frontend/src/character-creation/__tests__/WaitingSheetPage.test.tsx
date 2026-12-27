@@ -12,6 +12,8 @@ import { WaitingSheetPage } from '../WaitingSheetPage';
 import type { WaitingSheetPayload } from '../types';
 import { mockStaffAccount } from './mocks';
 import { renderWithCharacterCreationProviders } from './testUtils';
+import { makeQuirk } from '@/test/utils/quirkFixtures';
+import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
 const apiFetch = vi.fn();
 vi.mock('@/evennia_replacements/api', async (importOriginal) => ({
@@ -35,45 +37,30 @@ vi.mock('../queries', async (importOriginal) => ({
 }));
 
 function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingSheetPayload {
-  return {
-    id: null,
-    can_edit: false,
-    staff_edit: null,
+  const blank = makeCharacterSheet();
+  const sheet = makeCharacterSheet({
     identity: {
+      ...blank.identity,
       name: 'Wren',
       fullname: 'Wren Marrow',
       concept: 'A soldier with a drillmaster for a father',
       quote: 'I keep my own counsel.',
-      age: 24,
-      birthday: null,
       chronological_age: 24,
       biological_age: 24,
-      withered_years: null,
       gender: { id: 1, name: 'Female' },
-      pronouns: { subject: 'she', object: 'her', possessive: 'hers' },
       species: { id: 2, name: 'Human' },
-      heritage: null,
       beginnings: [{ id: 3, name: 'Caretaker' }],
       family: { id: 4, name: 'Marrow' },
-      tarot_card: null,
       origin: { id: 5, name: 'Arx' },
       path: { id: 6, name: 'Steel' },
-      worship: null,
-      worship_sincere: null,
-      mood: [],
-      vacancy: null,
     },
     appearance: {
+      ...blank.appearance,
       height_inches: 70,
       height_band: 'Tall',
       build: { id: 1, name: 'Lean' },
-      description: '',
-      form_traits: [],
-      striking_features: [],
-      unknown_lines: [],
     },
     stats: { strength: 30, charm: 20 },
-    buffed_stats: {},
     bonuses: [
       {
         category: 'aspect',
@@ -94,8 +81,6 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
         ],
       },
     ],
-    skills: [],
-    path: null,
     distinctions: [
       {
         id: -1,
@@ -107,6 +92,7 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       },
     ],
     magic: {
+      magic_check: null,
       gifts: [{ name: 'Pyromancy', description: '', resonances: [], techniques: [] }],
       motif: null,
       anima_ritual: null,
@@ -114,28 +100,9 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       resonances: [],
       ultimates: [],
     },
-    story: { background: '', origin_story_state: 'not_started', origin_slots: [] },
-    actor_sheet: {
-      enemy_public_line: '',
-      enemy: null,
-      introductions: [],
-    },
-    goals: [],
-    quirks: [],
-    known_for: [],
-    beats: [],
-    personas: [],
-    theming: {},
-    profile_picture: null,
+    story: { ...blank.story, origin_story_state: 'not_started' },
     viewer_is_friend: true,
     current_residence: { id: -1, name: 'A room above the Drillyard' },
-    looks: [],
-    plate_ink: 'ember',
-    worn: [],
-    natural_weapons: [],
-    combat_style: null,
-    mentors: [],
-    domains: [],
     keyring: [
       {
         id: -1,
@@ -147,6 +114,7 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
       },
     ],
     standing: {
+      ...blank.standing,
       memberships: [
         {
           organization_id: 8,
@@ -156,11 +124,27 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
           favor_note: '',
         },
       ],
-      reputations: [],
     },
-    covenants: [],
-    ties: [],
-    ties_ap_this_week: null,
+    secrets: [
+      {
+        id: -1,
+        level: 'Personal',
+        content: 'She deserted once.',
+        provenance: '',
+        found_at: null,
+        can_grieve: false,
+        subject: 'Wren Marrow',
+        category: 'Shame',
+        consequences: 'Scandal',
+        author: '',
+        anchored_to: [],
+      },
+    ],
+  });
+  return {
+    ...sheet,
+    id: null,
+    staff_edit: null,
     awaiting: { status: 'submitted', status_label: 'Submitted' },
     purse: { balance: 250 },
     carried: [
@@ -179,23 +163,8 @@ function waitingSheet(overrides: Partial<WaitingSheetPayload> = {}): WaitingShee
         temporary_sources: [],
       },
     ],
-    secrets: [
-      {
-        id: -1,
-        level: 'Personal',
-        content: 'She deserted once.',
-        provenance: '',
-        found_at: null,
-        can_grieve: false,
-        subject: 'Wren Marrow',
-        category: 'Shame',
-        consequences: 'Scandal',
-        author: '',
-        anchored_to: [],
-      },
-    ],
     ...overrides,
-  } as WaitingSheetPayload;
+  };
 }
 
 function renderPage(path = '/characters/create/sheet') {
@@ -227,28 +196,13 @@ describe('WaitingSheetPage', () => {
     mockSheet = {
       data: waitingSheet({
         quirks: [
-          {
+          makeQuirk({
             id: -1,
-            kind: 'like',
-            name: 'Risking herself',
             description: 'An absolute daredevil who loves going all out.',
-            status: 'active',
             visibility: 'public',
-            is_shareable: false,
             public_reach: 'well_known',
-            secret_level: null,
-          },
-          {
-            id: -2,
-            kind: 'struggle',
-            name: 'Taking the bait',
-            description: '',
-            status: 'active',
-            visibility: 'private',
-            is_shareable: false,
-            public_reach: '',
-            secret_level: null,
-          },
+          }),
+          makeQuirk({ id: -2, kind: 'struggle', name: 'Taking the bait' }),
         ],
         goals: [
           {

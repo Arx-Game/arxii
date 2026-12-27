@@ -25,7 +25,6 @@ from world.checks.consequence_resolution import apply_resolution
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import make_check_result
-from world.checks.types import CheckResult
 from world.combat.achievement_counters import (
     STAT_KEY_ENCOUNTERS_FLED,
     STAT_KEY_ENCOUNTERS_LOST,
@@ -297,17 +296,7 @@ class CompleteEncounterTests(_CompletionSeamTestBase):
             EncounterOutcome.DEFEAT, encounter.risk_level
         )
 
-        forced = CheckResult(
-            check_type=rule.check_type,
-            outcome=tier,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        forced = make_check_result(tier.success_level, outcome=tier, check_type=rule.check_type)
         with patch(
             "world.checks.consequence_resolution.perform_check",
             return_value=forced,
@@ -785,17 +774,7 @@ class AftermathSerializerTests(_CompletionSeamTestBase):
             risk_level=self.encounter.risk_level,
             consequence_pool=pool,
         )
-        forced = CheckResult(
-            check_type=rule.check_type,
-            outcome=tier,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        forced = make_check_result(tier.success_level, outcome=tier, check_type=rule.check_type)
         with patch(
             "world.checks.consequence_resolution.perform_check",
             return_value=forced,

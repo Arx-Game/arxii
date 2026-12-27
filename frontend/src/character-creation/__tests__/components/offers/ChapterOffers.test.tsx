@@ -16,6 +16,7 @@ import type { OffersResponse, VisibleOffer } from '../../../types';
 import { createMockDraft } from '../../fixtures';
 import { renderWithCharacterCreationProviders } from '../../testUtils';
 import { unreachableClasses } from './classGuard';
+import { makeDraftDistinction, makeVisibleOffer } from '@/test/utils/characterCreationFixtures';
 
 const mutate = vi.fn();
 // Mutable so a test can flip isPending/isError before rendering (F2, #3675
@@ -39,89 +40,46 @@ vi.mock('@/hooks/useDistinctions', () => ({
   useSyncDistinctions: () => ({ mutate, ...syncState }),
 }));
 
-const silverTongue: VisibleOffer = {
+const silverTongue: VisibleOffer = makeVisibleOffer({
   offer_id: 101,
-  distinction_id: 1,
   name: 'Silver Tongue',
-  distinction_name: 'Silver Tongue',
-  distinction_description: '',
   player_line: 'You always know the right thing to say.',
   chapter: 'glimpse',
-  arrives_as: 'choice',
   opener_label: 'Mark',
   cost_per_rank: -25,
-  max_rank: 1,
-  is_locked: false,
-  lock_reason: '',
-  opener_key: '',
-  first_look: false,
-  held: false,
-  effect_line: '',
-  group: '',
-  asks_figure_name: false,
-  effects: [],
-};
+});
 
-const magicalScar: VisibleOffer = {
+const magicalScar: VisibleOffer = makeVisibleOffer({
   offer_id: 102,
   distinction_id: 2,
   name: 'Magical Scar',
-  distinction_name: 'Magical Scar',
-  distinction_description: '',
   player_line: 'A scar that answers magic. Deeper answers more.',
   chapter: 'glimpse',
-  arrives_as: 'choice',
-  opener_label: '',
   cost_per_rank: 5,
   max_rank: 3,
-  is_locked: false,
-  lock_reason: '',
-  opener_key: '',
-  first_look: false,
-  held: false,
-  effect_line: '',
-  group: '',
-  asks_figure_name: false,
-  effects: [],
-};
+});
 
-const highborn: VisibleOffer = {
+const highborn: VisibleOffer = makeVisibleOffer({
   offer_id: 103,
   distinction_id: 3,
   name: 'Highborn',
-  distinction_name: 'Highborn',
-  distinction_description: '',
   player_line: 'Blood runs true.',
   chapter: 'glimpse',
-  arrives_as: 'choice',
   opener_label: 'Public',
   cost_per_rank: 20,
-  max_rank: 1,
   is_locked: true,
   lock_reason: 'Unavailable because mutually exclusive with Generational Talent',
-  opener_key: '',
-  first_look: false,
-  held: false,
-  effect_line: '',
-  group: '',
-  asks_figure_name: false,
-  effects: [],
-};
+});
 
 /** A CHOICE entry from a different chapter's offer, to prove a toggle never drops it. */
-const otherChapterEntry: DraftDistinctionEntry = {
+const otherChapterEntry: DraftDistinctionEntry = makeDraftDistinction({
   distinction_id: 50,
   distinction_name: 'Leal Agent',
-  distinction_slug: 'leal-agent',
-  category_slug: 'social',
   rank: 2,
-  max_rank: 1,
   cost: 10,
-  notes: '',
   offer_ids: [999],
   sources: ['A house bought you out'],
-  arrivals: ['choice'],
-};
+});
 
 let offersResponse: OffersResponse;
 let draftDistinctions: DraftDistinctionEntry[];
@@ -191,19 +149,13 @@ describe('ChapterOffers', () => {
   });
 
   it('toggling an offer sends a sync body without a bundled-only entry (#3675 final fix F1)', async () => {
-    const bundledOnly: DraftDistinctionEntry = {
+    const bundledOnly: DraftDistinctionEntry = makeDraftDistinction({
       distinction_id: 60,
       distinction_name: 'Household Retainer',
-      distinction_slug: 'household-retainer',
-      category_slug: 'social',
-      rank: 1,
-      max_rank: 1,
-      cost: 0,
-      notes: '',
       offer_ids: [888],
       sources: ['A group question'],
       arrivals: ['bundled'],
-    };
+    });
     draftDistinctions = [otherChapterEntry, bundledOnly];
     const user = userEvent.setup();
     renderWithCharacterCreationProviders(
@@ -229,13 +181,13 @@ describe('ChapterOffers', () => {
   });
 
   describe('while a save is in flight (#5134)', () => {
-    const silverTongueHeld: DraftDistinctionEntry = {
+    const silverTongueHeld: DraftDistinctionEntry = makeDraftDistinction({
       ...otherChapterEntry,
       distinction_id: 1,
       distinction_name: 'Silver Tongue',
       rank: 1,
       offer_ids: [101],
-    };
+    });
 
     it('the card being saved shows picked before the server answers', () => {
       // The saved list does not hold Silver Tongue yet; the save in flight does.
@@ -385,19 +337,15 @@ describe('ChapterOffers', () => {
   it("a selected ranked offer's price line adds a second 'N spent' total", () => {
     draftDistinctions = [
       otherChapterEntry,
-      {
+      makeDraftDistinction({
         distinction_id: 2,
         distinction_name: 'Magical Scar',
-        distinction_slug: 'magical-scar',
         category_slug: 'magic',
         rank: 2,
-        max_rank: 1,
         cost: 10,
-        notes: '',
         offer_ids: [102],
         sources: ['The Glimpse'],
-        arrivals: ['choice'],
-      },
+      }),
     ];
     renderWithCharacterCreationProviders(
       <ChapterOffers draft={createMockDraft()} chapter="glimpse" />
@@ -414,44 +362,28 @@ describe('ChapterOffers', () => {
   });
 
   it('a selected ranked offer with a per-rank award gets the award class on its spent line', () => {
-    const refundRanked: VisibleOffer = {
+    const refundRanked: VisibleOffer = makeVisibleOffer({
       offer_id: 104,
       distinction_id: 4,
       name: 'Fading Mark',
-      distinction_name: 'Fading Mark',
-      distinction_description: '',
       player_line: 'It softens with every year you carry it.',
       chapter: 'glimpse',
-      arrives_as: 'choice',
       opener_label: 'Mark',
       cost_per_rank: -5,
       max_rank: 3,
-      is_locked: false,
-      lock_reason: '',
-      opener_key: '',
-      first_look: false,
-      held: false,
-      effect_line: '',
-      group: '',
-      asks_figure_name: false,
-      effects: [],
-    };
+    });
     offersResponse = { ...offersResponse, offers: [...offersResponse.offers, refundRanked] };
     draftDistinctions = [
       otherChapterEntry,
-      {
+      makeDraftDistinction({
         distinction_id: 4,
         distinction_name: 'Fading Mark',
-        distinction_slug: 'fading-mark',
         category_slug: 'magic',
         rank: 2,
-        max_rank: 1,
         cost: -10,
-        notes: '',
         offer_ids: [104],
         sources: ['The Glimpse'],
-        arrivals: ['choice'],
-      },
+      }),
     ];
     renderWithCharacterCreationProviders(
       <ChapterOffers draft={createMockDraft()} chapter="glimpse" />
@@ -666,14 +598,14 @@ describe('ChapterOffers fold, held state and effect line (#3709)', () => {
 });
 
 describe('ChapterOffers toned prices and group headings (#5381)', () => {
-  const free: VisibleOffer = {
+  const free: VisibleOffer = makeVisibleOffer({
     ...silverTongue,
     offer_id: 104,
     distinction_id: 4,
     name: 'Plain',
     distinction_name: 'Plain',
     cost_per_rank: 0,
-  };
+  });
   const tone = (offer: VisibleOffer) => (offer.cost_per_rank > 0 ? 'costs' : 'other');
 
   beforeEach(() => {

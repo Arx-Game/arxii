@@ -16,6 +16,7 @@ from django.test import TestCase, tag
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import RiskLevel
 from world.combat.factories import CombatEncounterFactory
 from world.conditions.constants import TreatmentTargetKind
@@ -41,19 +42,7 @@ from world.magic.services.techniques import use_technique
 from world.mechanics.constants import EngagementType
 from world.mechanics.factories import CharacterEngagementFactory
 from world.scenes.factories import SceneFactory
-from world.traits.factories import CheckOutcomeFactory
 from world.vitals.constants import NEVER_TO_FULL_FRACTION
-
-
-def _make_check_result(success_level: int):
-    """Build a mock CheckResult with a real CheckOutcome row."""
-    result = type("MockResult", (), {})()
-    result.outcome = CheckOutcomeFactory(
-        name=f"Outcome_sl_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
-    result.success_level = success_level
-    return result
 
 
 class ApplyTechniqueTreatmentsTest(TestCase):
@@ -137,7 +126,7 @@ class ApplyTechniqueTreatmentsTest(TestCase):
     @patch("world.checks.services.perform_check")
     def test_treatment_fires_on_matching_condition(self, mock_perform_check):
         """Target carries the condition → perform_treatment is called."""
-        mock_perform_check.return_value = _make_check_result(success_level=2)
+        mock_perform_check.return_value = make_check_result(2)
         ConditionInstanceFactory(
             target=self.target,
             condition=self.condition_template,
@@ -166,7 +155,7 @@ class ApplyTechniqueTreatmentsTest(TestCase):
     @patch("world.checks.services.perform_check")
     def test_treatment_exception_caught_not_raised(self, mock_perform_check):
         """TreatmentAlreadyAttempted is caught; cast continues."""
-        mock_perform_check.return_value = _make_check_result(success_level=2)
+        mock_perform_check.return_value = make_check_result(2)
         ConditionInstanceFactory(
             target=self.target,
             condition=self.condition_template,
@@ -209,7 +198,7 @@ class ApplyTechniqueTreatmentsTest(TestCase):
 
         A second tending in one scene was refused and only logged.
         """
-        mock_perform_check.return_value = _make_check_result(success_level=2)
+        mock_perform_check.return_value = make_check_result(2)
         self.treatment_template.once_per_scene_per_helper = True
         self.treatment_template.save()
         ConditionInstanceFactory(target=self.target, condition=self.condition_template, severity=3)
@@ -232,7 +221,7 @@ class ApplyTechniqueTreatmentsTest(TestCase):
     @patch("world.checks.services.perform_check")
     def test_skip_engagement_gate_passed_to_perform_treatment(self, mock_perform_check):
         """apply_technique_treatments passes skip_engagement_gate=True."""
-        mock_perform_check.return_value = _make_check_result(success_level=2)
+        mock_perform_check.return_value = make_check_result(2)
         ConditionInstanceFactory(
             target=self.target,
             condition=self.condition_template,
@@ -263,7 +252,7 @@ class ApplyTechniqueTreatmentsTest(TestCase):
         default (0), so real mend amounts stay unaffected by effective_power regardless
         of what's forwarded — the wiring exists but has zero effect at the default.
         """
-        mock_perform_check.return_value = _make_check_result(success_level=2)
+        mock_perform_check.return_value = make_check_result(2)
 
         for effective_power in (0, 10, 100):
             with self.subTest(effective_power=effective_power):
@@ -330,7 +319,7 @@ class TreatmentRowOverrideTests(TestCase):
 
     @patch("world.checks.services.perform_check")
     def test_treatment_rows_override_treats_from_the_given_rows(self, mock_check) -> None:
-        mock_check.return_value = _make_check_result(success_level=2)
+        mock_check.return_value = make_check_result(2)
         ConditionInstanceFactory(target=self.ally, condition=self.condition, severity=3)
         results = apply_technique_treatments(
             technique=self.technique_a,
@@ -456,7 +445,7 @@ class TreatmentCostInsideACastTests(TestCase):
         A short healer's treatment inside a cast was refused. It is performed, and the
         overspend joins the cast's one Soulfray accrual.
         """
-        mock_perform_check.return_value = _make_check_result(success_level=2)
+        mock_perform_check.return_value = make_check_result(2)
         caster_sheet = CharacterSheetFactory()
         target_sheet = CharacterSheetFactory()
         caster = caster_sheet.character

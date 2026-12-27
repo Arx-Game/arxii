@@ -17,6 +17,7 @@ import { QueryErrorResetBoundary } from '@tanstack/react-query';
 import { ErrorBoundary as SectionBoundary } from 'react-error-boundary';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import { LabelParts } from '@/components/LabelParts';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -131,7 +132,10 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
   // Build breadcrumb from active entry if available
   const breadcrumb =
     activeEntry?.chapter_order != null && activeEntry?.episode_order != null
-      ? `Chapter ${activeEntry.chapter_order}: ${activeEntry.chapter_title ?? ''} • Episode ${activeEntry.episode_order}: ${activeEntry.current_episode_title ?? ''}`
+      ? [
+          `Chapter ${activeEntry.chapter_order}: ${activeEntry.chapter_title ?? ''}`,
+          `Episode ${activeEntry.episode_order}: ${activeEntry.current_episode_title ?? ''}`,
+        ]
       : null;
 
   return (
@@ -155,7 +159,11 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
           </SideSection>
         </div>
 
-        {breadcrumb && <p className="text-sm text-muted-foreground">{breadcrumb}</p>}
+        {breadcrumb && (
+          <p className="text-sm text-muted-foreground">
+            <LabelParts>{breadcrumb}</LabelParts>
+          </p>
+        )}
 
         {activeEntry && (
           <StatusBadge status={activeEntry.status} label={activeEntry.status_label} />

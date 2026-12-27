@@ -1004,7 +1004,7 @@ class CharacterAnimaViewSet(viewsets.ModelViewSet):
         `world.vitals.views.CharacterVitalsView._can_view`). A scene's GM narrates
         off what the character shows, not a raw resource number. Do not add a
         GM/scene-participant exception without a fresh ruling — see
-        `docs/systems/INDEX.md`'s GM section, "Pool opacity" subsection.
+        `docs/systems/gm.md`, "Pool opacity".
         """
         user = self.request.user
         if user.is_staff:

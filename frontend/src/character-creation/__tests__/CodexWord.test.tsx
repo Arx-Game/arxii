@@ -7,8 +7,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { codexKeys } from '@/codex/queries';
 import { CodexWord } from '../folio/CodexWord';
-import { mockCodexEntry } from './fixtures';
 import { seedQueryData } from './testUtils';
+import { makeCodexEntry } from '@/test/utils/codexFixtures';
 
 function createTestQueryClient() {
   return new QueryClient({
@@ -19,7 +19,7 @@ function createTestQueryClient() {
 describe('CodexWord', () => {
   it('renders a CodexTerm button when the query returns an exact-name match', () => {
     const queryClient = createTestQueryClient();
-    seedQueryData(queryClient, codexKeys.entryByName('Gifted'), mockCodexEntry(30));
+    seedQueryData(queryClient, codexKeys.entryByName('Gifted'), makeCodexEntry({ id: 30 }));
 
     render(
       <QueryClientProvider client={queryClient}>

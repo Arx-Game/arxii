@@ -7,7 +7,7 @@ from django.test import TestCase
 
 from world.action_points.models import ActionPointPool
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.magic.factories import TechniqueFactory
 from world.magic.models import (
     CharacterTechnique,
@@ -190,18 +190,11 @@ class ResolveTrainingCheckTest(TestCase):
 
         def capture_check(character, check_type, target_difficulty=0, **kwargs):
             difficulties.append(target_difficulty)
-            from world.checks.types import CheckResult
 
-            return CheckResult(
-                check_type=check_type,
+            return make_check_result(
+                self.outcomes["Success"].success_level,
                 outcome=self.outcomes["Success"],
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
+                check_type=check_type,
             )
 
         with patch(
@@ -219,18 +212,11 @@ class ResolveTrainingCheckTest(TestCase):
 
         def capture_check(character, check_type, target_difficulty=0, **kwargs):
             difficulties.append(target_difficulty)
-            from world.checks.types import CheckResult
 
-            return CheckResult(
-                check_type=check_type,
+            return make_check_result(
+                self.outcomes["Success"].success_level,
                 outcome=self.outcomes["Success"],
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
+                check_type=check_type,
             )
 
         # A mock teacher with a high check rating.

@@ -10,17 +10,18 @@ import { render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
 
 import { DistinctionsTab } from './DistinctionsTab';
-import type { CharacterSheetPayload, CharacterSheetDistinction } from '@/character_sheets/api';
+import type { CharacterSheetDistinction } from '@/character_sheets/api';
 
 vi.mock('@/character_sheets/queries', () => ({
   useCharacterSheetQuery: vi.fn(),
 }));
 
 import * as queries from '@/character_sheets/queries';
+import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
 
 function mockPayload(distinctions: CharacterSheetDistinction[] | undefined, isLoading = false) {
   vi.mocked(queries.useCharacterSheetQuery).mockReturnValue({
-    data: distinctions === undefined ? undefined : ({ distinctions } as CharacterSheetPayload),
+    data: distinctions === undefined ? undefined : makeCharacterSheet({ distinctions }),
     isLoading,
   } as unknown as ReturnType<typeof queries.useCharacterSheetQuery>);
 }

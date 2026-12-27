@@ -22,6 +22,7 @@ from django.test.utils import CaptureQueriesContext
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatParticipantFactory,
@@ -79,7 +80,6 @@ from world.magic.models import Technique
 from world.magic.models.techniques import ConditionTargetKind
 from world.scenes.factories import SceneFactory
 from world.seeds.modifier_values import seed_pool_and_cap_lanes
-from world.traits.factories import CheckOutcomeFactory
 
 _IN_COMBAT = VowEffectContext.IN_COMBAT
 
@@ -132,16 +132,6 @@ class VowAddedEffectsTestBase(TestCase):
             resolution=resolution,
             target=None,
         )
-
-
-def _check_result(success_level: int) -> object:
-    """A stand-in CheckResult carrying a real CheckOutcome row."""
-    result = type("CheckResultStub", (), {})()
-    result.outcome = CheckOutcomeFactory(
-        name=f"Vow outcome {success_level} {id(result)}", success_level=success_level
-    )
-    result.success_level = success_level
-    return result
 
 
 def _technique_tagged(function: str) -> Technique:
@@ -514,7 +504,7 @@ class PayloadTests(VowAddedEffectsTestBase):
         fired = self._cast(self.ysmay)
 
         with patch("world.checks.services.perform_check") as check:
-            check.return_value = _check_result(success_level=2)
+            check.return_value = make_check_result(2)
             apply_vow_effect_payloads(
                 fired,
                 technique=self.hold,
@@ -569,7 +559,7 @@ class PayloadTests(VowAddedEffectsTestBase):
         fired = self._cast(self.ysmay)
 
         with patch("world.checks.services.perform_check") as check:
-            check.return_value = _check_result(success_level=2)
+            check.return_value = make_check_result(2)
             apply_vow_effect_payloads(
                 fired,
                 technique=self.hold,

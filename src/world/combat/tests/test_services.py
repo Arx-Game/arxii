@@ -16,9 +16,9 @@ from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import (
     SeededLevelLadderMixin,
     force_check_outcome,
+    make_check_result,
     make_player_character,
 )
-from world.checks.types import CheckResult
 from world.combat.constants import (
     ActionCategory,
     CombatManeuver,
@@ -777,16 +777,8 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
         declare_flee(fleer)
 
         success = CheckOutcomeFactory(name="FleeTestCover", success_level=0)
-        forced_result = CheckResult(
-            check_type=config.check_type,
-            outcome=success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
+        forced_result = make_check_result(
+            success.success_level, outcome=success, check_type=config.check_type
         )
         with patch(
             "world.checks.consequence_resolution.perform_check",

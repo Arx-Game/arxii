@@ -15,30 +15,10 @@ vi.mock('../queries', () => ({
 
 import { usePersonaRenownQuery } from '@/renown/queries';
 import { useMyShipsQuery } from '../queries';
+import { makeRenown } from '@/test/utils/renownFixtures';
 
 const mockRenownQuery = vi.mocked(usePersonaRenownQuery);
 const mockShipsQuery = vi.mocked(useMyShipsQuery);
-
-function makeRenown(overrides: Partial<RenownPayload> = {}): RenownPayload {
-  return {
-    persona_id: 1,
-    persona_name: 'Alice',
-    prestige: { dwellings: 0, items: 0, orgs: 0, deeds: 0, fashion: 0, total: 0 },
-    fame: {
-      points: 0,
-      tier: 'unknown',
-      tier_label: 'Unknown',
-      tier_multiplier: 1,
-      next_tier: null,
-      next_tier_threshold: null,
-    },
-    reputation: [],
-    recent_deeds: [],
-    owned_dwellings: [],
-    tenanted_rooms: [],
-    ...overrides,
-  } as RenownPayload;
-}
 
 function setRenown(payload: RenownPayload | undefined, isLoading = false) {
   mockRenownQuery.mockReturnValue({
@@ -131,12 +111,7 @@ describe('LocationsTab', () => {
   });
 
   it('shows a muted notice instead of ships when viewing a non-active character', () => {
-    setRenown(
-      makeRenown({
-        owned_dwellings: [],
-        tenanted_rooms: [],
-      })
-    );
+    setRenown(makeRenown());
     setShips([
       {
         id: 3,

@@ -15,6 +15,7 @@ import type { HouseClaimStatus, HouseTemplateOption } from '@/character-creation
 import { characterCreationKeys } from '@/character-creation/queries';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { DefinerRecord } from '../definer/DefinerRecord';
+import { RecordSoFar } from '../definer/RecordSoFar';
 import type { DefinerDraft } from '../definer/definerDraft';
 
 vi.mock('@/character-creation/api', async (importOriginal) => {
@@ -143,8 +144,14 @@ test('the family line quotes every kin, styled and descriptored, a nameless kin 
       seatName="Fervor"
       seatTier="duchy"
       swornTo="Piropa"
-      landLine="Fervor · 2 baronies · seat Ascua, the Torre Accesa · coast, volcanic · farmland"
-      estateLine="Casa Candela · Perdition"
+      landLine={[
+        'Fervor',
+        '2 baronies',
+        'seat Ascua, the Torre Accesa',
+        'coast, volcanic',
+        'farmland',
+      ]}
+      estateLine={['Casa Candela', 'Perdition']}
       realmId={1}
       youName="Given name"
       reset={vi.fn()}
@@ -153,11 +160,13 @@ test('the family line quotes every kin, styled and descriptored, a nameless kin 
     />
   );
 
-  expect(
-    screen.getByText(
-      'Estuosa za Candela · Dario zas Candela, consort · Given name za Candela, heir · a child, to be defined'
-    )
-  ).toBeInTheDocument();
+  const family = screen.getByText('the family').closest('.field')!.querySelector('.val')!;
+  expect(Array.from(family.children, (entry) => entry.textContent)).toEqual([
+    'Estuosa za Candela',
+    'Dario zas Candela, consort',
+    'Given name za Candela, heir',
+    'a child, to be defined',
+  ]);
 });
 
 test('Submit for review posts the nested claim payload and reports success up', async () => {
@@ -176,8 +185,14 @@ test('Submit for review posts the nested claim payload and reports success up', 
       seatName="Fervor"
       seatTier="duchy"
       swornTo="Piropa"
-      landLine="Fervor · 2 baronies · seat Ascua, the Torre Accesa · coast, volcanic · farmland"
-      estateLine="Casa Candela · Perdition"
+      landLine={[
+        'Fervor',
+        '2 baronies',
+        'seat Ascua, the Torre Accesa',
+        'coast, volcanic',
+        'farmland',
+      ]}
+      estateLine={['Casa Candela', 'Perdition']}
       realmId={1}
       youName="Given name"
       reset={reset}
@@ -202,4 +217,27 @@ test('Submit for review posts the nested claim payload and reports success up', 
   // The house finishes the Lineage stage, which the draft's own answer says (#5773).
   expect(invalidate).toHaveBeenCalledWith({ queryKey: characterCreationKeys.draft() });
   invalidate.mockRestore();
+});
+
+// Regression for the linked houses list being keyed by name: two unnamed kin born into one
+// house got the same key, and the shared test setup fails a test on that warning.
+test('two unnamed kin born into one house each get a line under it', () => {
+  const unnamed = draft().kin[2];
+  const born = { ...unnamed, born_into_id: 5, born_into_name: 'Solano' };
+  renderWithProviders(
+    <RecordSoFar
+      draft={{
+        ...draft(),
+        kin: [
+          { ...born, key: 'first' },
+          { ...born, key: 'second' },
+        ],
+      }}
+      swornTo=""
+      seatName=""
+    />
+  );
+
+  const house = screen.getByText('Solano');
+  expect(house.nextElementSibling!.children).toHaveLength(2);
 });

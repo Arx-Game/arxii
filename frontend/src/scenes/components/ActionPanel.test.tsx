@@ -178,9 +178,10 @@ import {
 import { useThreads, usePullBurnPreview } from '@/magic/queries';
 import { fetchMyGoals } from '@/goals/api';
 import { fetchMyQuirks, fetchReveries } from '@/quirks/api';
-import type { Thread } from '@/magic/types';
 import { throwApiError } from '@/lib/errors';
 import { ActionPanel } from './ActionPanel';
+import { makePullPreview, makeThread } from '@/test/utils/threadFixtures';
+import { makeQuirk } from '@/test/utils/quirkFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -310,7 +311,7 @@ describe('ActionPanel', () => {
     vi.clearAllMocks();
     vi.mocked(useThreads).mockReturnValue({
       data: {
-        results: [{ id: 7, resonance: 4 } as Thread, { id: 9, resonance: 4 } as Thread],
+        results: [makeThread({ id: 7, resonance: 4 }), makeThread({ id: 9, resonance: 4 })],
       },
     } as unknown as ReturnType<typeof useThreads>);
     vi.mocked(fetchMyGoals).mockResolvedValue(NO_GOALS);
@@ -2600,12 +2601,8 @@ describe('ActionPanel', () => {
   it('shows the burn in the cast Strain area and sends it capped at the ceiling', async () => {
     vi.mocked(castTechnique).mockResolvedValue({ id: 99, status: 'pending' });
     vi.mocked(usePullBurnPreview).mockReturnValue({
-      data: {
+      data: makePullPreview({
         resonance_cost: 4,
-        anima_cost: 1,
-        affordable: true,
-        capped_intensity: false,
-        resolved_effects: [],
         burn: {
           ceiling: 4,
           capped: 0,
@@ -2626,9 +2623,7 @@ describe('ActionPanel', () => {
             },
           ],
         },
-        safe: null,
-        power: null,
-      },
+      }),
     } as unknown as ReturnType<typeof usePullBurnPreview>);
     try {
       const user = userEvent.setup();
@@ -3194,21 +3189,7 @@ describe('ActionPanel', () => {
         ],
       });
       vi.mocked(fetchMyQuirks).mockResolvedValue({
-        quirks: [
-          {
-            id: 13,
-            kind: 'struggle',
-            name: 'Taking the bait',
-            description: '',
-            status: 'active',
-            visibility: 'private',
-            is_shareable: false,
-            public_reach: '',
-            secret_level: null,
-            created_at: '2026-12-01T00:00:00Z',
-            updated_at: '2026-12-01T00:00:00Z',
-          },
-        ],
+        quirks: [makeQuirk({ id: 13, kind: 'struggle', name: 'Taking the bait' })],
       } as unknown as Awaited<ReturnType<typeof fetchMyQuirks>>);
       vi.mocked(fetchReveries).mockResolvedValue({ held: 2, limit: 7 });
     }

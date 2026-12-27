@@ -27,7 +27,7 @@
     mode: "0755"
 
 # Created with the install time if missing, left alone if present: a fresh
-# box gets a full 36 hours before the first missed night can alert.
+# box gets the full limit before the first missed dump can alert.
 - name: Backup success stamps exist
   ansible.builtin.file:
     path: "{{ backups_stamp_dir }}/{{ item }}"
@@ -75,6 +75,7 @@
       OnFailure=arxii-alert-failure@%n.service
       [Service]
       Type=oneshot
+      CPUWeight={{ backups_cpu_weight }}
       EnvironmentFile={{ secrets_env_file | default('/etc/arxii/arxii.env') }}
       ExecStart=/usr/local/sbin/arxii-backup
   notify: Reload systemd
@@ -87,7 +88,7 @@
     mode: "0644"
     content: |
       [Unit]
-      Description=Daily Arx II DB backup ({{ backups_window }})
+      Description=Arx II DB backup ({{ backups_window }})
       [Timer]
       OnCalendar=*-*-* {{ backups_window }}:00
       Persistent=true

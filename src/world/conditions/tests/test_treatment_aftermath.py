@@ -4,12 +4,13 @@ What a treatment does and when it is refused is in
 ``integration_tests/fuzz/test_treatment_properties.py``.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.conditions.constants import TreatmentTargetKind
 from world.conditions.factories import (
     ConditionInstanceFactory,
@@ -23,19 +24,6 @@ from world.magic.factories import (
     SoulfrayConfigFactory,
 )
 from world.scenes.factories import SceneFactory
-from world.traits.factories import CheckOutcomeFactory
-
-
-def _make_check_result(success_level: int):
-    """Build a mock CheckResult with a real CheckOutcome row."""
-    outcome = CheckOutcomeFactory(
-        name=f"Outcome_sl_{success_level}_{id(object())}",
-        success_level=success_level,
-    )
-    result = MagicMock()
-    result.outcome = outcome
-    result.success_level = success_level
-    return result
 
 
 def _make_treatment(  # noqa: PLR0913
@@ -114,7 +102,7 @@ class TreatmentDuplicateGateTests(TestCase):
             ),
             self.assertRaises(IntegrityError),
         ):
-            mock_check.return_value = _make_check_result(success_level=1)
+            mock_check.return_value = make_check_result(1)
             perform_treatment(
                 helper_sheet=helper_sheet,
                 target_sheet=target_sheet,
@@ -163,7 +151,7 @@ class TreatmentAnimaOverspendTests(TestCase):
 
         A healer with less anima than the treatment costs was refused.
         """
-        mock_check.return_value = _make_check_result(success_level=1)
+        mock_check.return_value = make_check_result(1)
         anima = CharacterAnimaFactory(character=self.helper_sheet, current=2, maximum=10)
         target_effect = ConditionInstanceFactory(
             target=self.target_sheet.character, condition=self.aftermath_cond, severity=10

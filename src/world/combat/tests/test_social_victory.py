@@ -10,7 +10,7 @@ from evennia.objects.objects import ObjectSessionHandler
 from actions.factories import ConsequencePoolEntryFactory, ConsequencePoolFactory
 from world.checks.factories import CheckTypeFactory, ConsequenceFactory
 from world.checks.outcome_models import ConsequenceOutcome
-from world.checks.types import CheckResult
+from world.checks.test_helpers import make_check_result
 from world.combat.achievement_counters import (
     STAT_KEY_OPPONENTS_WON_OVER,
     _get_or_create_stat_def,
@@ -164,17 +164,7 @@ class SocialVictoryTests(FightSetup, TestCase):
         a = CombatOpponentFactory(encounter=self.enc)
         self._win_over(a, self.charm)
 
-        forced = CheckResult(
-            check_type=rule.check_type,
-            outcome=tier,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        forced = make_check_result(tier.success_level, outcome=tier, check_type=rule.check_type)
         with mock.patch(
             "world.checks.consequence_resolution.perform_check",
             return_value=forced,

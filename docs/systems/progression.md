@@ -393,7 +393,7 @@ get-or-create-then-raise-by-one-stat-point (`STAT_POINT_VALUE`, 10) shape, but n
 set to the GM's own current tenure (`None` for a staff-piloted GM with no tenure — the
 grant still succeeds). Refuses non-`TraitType.STAT` traits and an at-cap raise, both as
 `ValueError`. Sole caller: `GMAwardAction`'s `award_type="stat"` branch (see the
-Adjudication Toolkit entry in `docs/systems/INDEX.md`).
+[gm.md](gm.md#adjudication-toolkit)).
 
 **Check-based accrual (#3039 chokepoint, #3066 caller threading).**
 `world.progression.services.skill_development
@@ -491,7 +491,7 @@ xp_tracker = get_or_create_xp_tracker(account)
 calls this same `award_xp` with `reason=ProgressionReason.GM_STORY_REWARD` (`gm=None` — it is a
 system-issued award, not a manual GM correction; and `character=None`, because running the
 scene is the GM's own work, not a character's play — #3748). See [gm-system.md](../roadmap/gm-system.md) and
-the GM entry in `INDEX.md` for the full players-served formula, weekly cap, and the three
+[gm.md](gm.md#gm-story-reward) for the full players-served formula, weekly cap, and the three
 convergence points (a GM-marked beat, a resolved episode, a completed story) plus the positive
 story-feedback path.
 

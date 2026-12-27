@@ -42,13 +42,19 @@ test('three rolls, three Create buttons, and the realm opens its ladder', () => 
     'href',
     '/staff/almanach/realms/1'
   );
-  expect(screen.getByText('3 titles · 2 held · 1 unclaimed')).toBeInTheDocument();
-  expect(screen.getByText('1 family · 2 gangs · 3 crew slots')).toBeInTheDocument();
+  expect(screen.getByText('3 titles').closest('li')).toHaveTextContent(
+    '3 titles 2 held 1 unclaimed'
+  );
+  expect(screen.getByText('1 family').closest('li')).toHaveTextContent(
+    '1 family 2 gangs 3 crew slots'
+  );
   expect(screen.getByRole('link', { name: 'Teale' })).toHaveAttribute(
     'href',
     '/staff/almanach/families/4'
   );
-  expect(screen.getByText('commoner · 9 on record · 2 appable')).toBeInTheDocument();
+  expect(screen.getByText('commoner').closest('li')).toHaveTextContent(
+    'commoner 9 on record 2 appable'
+  );
 });
 
 test("typing in the Commoner roll's search narrows that roll only", async () => {

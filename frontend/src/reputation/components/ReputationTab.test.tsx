@@ -22,6 +22,7 @@ import {
   usePersonaRenownCardQuery,
 } from '@/renown/queries';
 import { usePersonaHeat } from '@/justice/queries';
+import { makeRenown } from '@/test/utils/renownFixtures';
 
 const mockPersonasQuery = vi.mocked(useRenownEligiblePersonasQuery);
 const mockRenownQuery = vi.mocked(usePersonaRenownQuery);
@@ -29,27 +30,6 @@ const mockRenownCardQuery = vi.mocked(usePersonaRenownCardQuery);
 const mockHeatQuery = vi.mocked(usePersonaHeat);
 
 const NO_STANDING: CharacterSheetStanding = { memberships: [], reputations: [] };
-
-function makeRenown(overrides: Partial<RenownPayload> = {}): RenownPayload {
-  return {
-    persona_id: 1,
-    persona_name: 'Alice',
-    prestige: { dwellings: 0, items: 0, orgs: 0, deeds: 0, fashion: 0, total: 0 },
-    fame: {
-      points: 0,
-      tier: 'unknown',
-      tier_label: 'Unknown',
-      tier_multiplier: 1,
-      next_tier: null,
-      next_tier_threshold: null,
-    },
-    reputation: [],
-    recent_deeds: [],
-    owned_dwellings: [],
-    tenanted_rooms: [],
-    ...overrides,
-  } as RenownPayload;
-}
 
 function makeCard(overrides: Partial<RenownCardPayload> = {}): RenownCardPayload {
   return {
@@ -198,9 +178,7 @@ describe('ReputationTab', () => {
 
   it('shows a Wanted badge on a society row whose id appears in the heat data', () => {
     setRenown(
-      makeRenown({
-        reputation: [{ society_id: 3, society_name: 'The Honest', tier: 'disliked' }],
-      })
+      makeRenown({ reputation: [{ society_id: 3, society_name: 'The Honest', tier: 'disliked' }] })
     );
     setHeat([
       {
@@ -296,9 +274,7 @@ describe('ReputationTab', () => {
 
   it('does not render the account-wide society-reputation list twice (only via RenownPanel)', () => {
     setRenown(
-      makeRenown({
-        reputation: [{ society_id: 3, society_name: 'The Honest', tier: 'disliked' }],
-      })
+      makeRenown({ reputation: [{ society_id: 3, society_name: 'The Honest', tier: 'disliked' }] })
     );
     renderWithProviders(
       <ReputationTab

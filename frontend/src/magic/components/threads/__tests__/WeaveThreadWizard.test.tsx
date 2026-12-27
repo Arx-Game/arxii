@@ -15,7 +15,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { CharacterResonance, ThreadHubSummary } from '../../../types';
 
 // ---------------------------------------------------------------------------
 // Mock apiFetch for anchor pickers
@@ -41,6 +40,7 @@ vi.mock('@/magic/queries', () => ({
 import * as magicQueries from '@/magic/queries';
 import * as apiModule from '@/evennia_replacements/api';
 import { WeaveThreadWizard } from '../WeaveThreadWizard';
+import { makeCharacterResonance, makeThreadHubSummary } from '@/test/utils/threadFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -66,43 +66,6 @@ function createWrapper() {
         <MemoryRouter>{children}</MemoryRouter>
       </QueryClientProvider>
     );
-  };
-}
-
-function makeSummary(overrides: Partial<ThreadHubSummary> = {}): ThreadHubSummary {
-  return {
-    balances: [],
-    ready_thread_ids: [],
-    near_xp_lock_thread_ids: [],
-    blocked_thread_ids: [],
-    weaving_eligibility: {},
-    weavable_traits: [],
-    weavable_techniques: [],
-    weavable_relationship_type_ids: [],
-    ...overrides,
-  };
-}
-
-function makeCharacterResonance(overrides: Partial<CharacterResonance> = {}): CharacterResonance {
-  return {
-    id: 10,
-    character_sheet: 5,
-    resonance: 1,
-    resonance_name: 'Bene',
-    resonance_detail: {
-      id: 1,
-      name: 'Bene',
-      affinity: 1,
-      affinity_name: 'Celestial',
-      description: 'A celestial resonance.',
-      codex_entry_id: null,
-      color_hex: '#8C8C8C',
-    },
-    balance: 42,
-    lifetime_earned: 100,
-    claimed_at: '2025-01-01T00:00:00Z',
-    flavor_text: '',
-    ...overrides,
   };
 }
 
@@ -196,7 +159,7 @@ beforeEach(() => {
 const DEFAULT_PROPS = {
   open: true,
   onOpenChange: vi.fn(),
-  summary: makeSummary(),
+  summary: makeThreadHubSummary(),
   characterSheetId: 5,
 };
 
@@ -224,7 +187,7 @@ describe('WeaveThreadWizard', () => {
     });
 
     it('disables FACET kind when weaving_eligibility[FACET] is false', () => {
-      const summary = makeSummary({ weaving_eligibility: { FACET: false } });
+      const summary = makeThreadHubSummary({ weaving_eligibility: { FACET: false } });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
         wrapper: createWrapper(),
       });
@@ -233,7 +196,7 @@ describe('WeaveThreadWizard', () => {
     });
 
     it('enables FACET kind when weaving_eligibility[FACET] is true', () => {
-      const summary = makeSummary({ weaving_eligibility: { FACET: true } });
+      const summary = makeThreadHubSummary({ weaving_eligibility: { FACET: true } });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
         wrapper: createWrapper(),
       });
@@ -244,7 +207,7 @@ describe('WeaveThreadWizard', () => {
 
     it('shows unlock tooltip text for eligible-but-not-acquired kind', () => {
       // FACET eligible: false — not enabled because no unlock
-      const summary = makeSummary({ weaving_eligibility: { FACET: false } });
+      const summary = makeThreadHubSummary({ weaving_eligibility: { FACET: false } });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
         wrapper: createWrapper(),
       });
@@ -255,7 +218,7 @@ describe('WeaveThreadWizard', () => {
 
     it('enables TRAIT, TECHNIQUE, SANCTUM, RELATIONSHIP_TRACK when eligibility is true', () => {
       // These kinds are now supported — they should be enabled when the character has the unlock.
-      const summary = makeSummary({
+      const summary = makeThreadHubSummary({
         weaving_eligibility: {
           TRAIT: true,
           TECHNIQUE: true,
@@ -274,7 +237,7 @@ describe('WeaveThreadWizard', () => {
 
     it('disables RELATIONSHIP_CAPSTONE (still unsupported)', () => {
       // RELATIONSHIP_CAPSTONE remains deferred/unsupported.
-      const summary = makeSummary({
+      const summary = makeThreadHubSummary({
         weaving_eligibility: { RELATIONSHIP_CAPSTONE: true },
       });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
@@ -286,7 +249,7 @@ describe('WeaveThreadWizard', () => {
 
   describe('Step 2 — Anchor picker', () => {
     it('advances to step 2 when an eligible supported kind is clicked', async () => {
-      const summary = makeSummary({ weaving_eligibility: { FACET: true } });
+      const summary = makeThreadHubSummary({ weaving_eligibility: { FACET: true } });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
         wrapper: createWrapper(),
       });
@@ -297,7 +260,7 @@ describe('WeaveThreadWizard', () => {
     });
 
     it('loads facet options after selecting FACET kind', async () => {
-      const summary = makeSummary({ weaving_eligibility: { FACET: true } });
+      const summary = makeThreadHubSummary({ weaving_eligibility: { FACET: true } });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
         wrapper: createWrapper(),
       });
@@ -310,7 +273,7 @@ describe('WeaveThreadWizard', () => {
     });
 
     it('shows a facet description as a sublabel when present', async () => {
-      const summary = makeSummary({ weaving_eligibility: { FACET: true } });
+      const summary = makeThreadHubSummary({ weaving_eligibility: { FACET: true } });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
         wrapper: createWrapper(),
       });
@@ -321,7 +284,7 @@ describe('WeaveThreadWizard', () => {
     });
 
     it('filters the facet list by the search box', async () => {
-      const summary = makeSummary({ weaving_eligibility: { FACET: true } });
+      const summary = makeThreadHubSummary({ weaving_eligibility: { FACET: true } });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
         wrapper: createWrapper(),
       });
@@ -336,7 +299,7 @@ describe('WeaveThreadWizard', () => {
     });
 
     it('shows a no-match message when the facet search matches nothing', async () => {
-      const summary = makeSummary({ weaving_eligibility: { FACET: true } });
+      const summary = makeThreadHubSummary({ weaving_eligibility: { FACET: true } });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
         wrapper: createWrapper(),
       });
@@ -352,7 +315,7 @@ describe('WeaveThreadWizard', () => {
     });
 
     it('does not show a search box for non-FACET anchor kinds', async () => {
-      const summary = makeSummary({ weaving_eligibility: { COVENANT_ROLE: true } });
+      const summary = makeThreadHubSummary({ weaving_eligibility: { COVENANT_ROLE: true } });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
         wrapper: createWrapper(),
       });
@@ -363,7 +326,7 @@ describe('WeaveThreadWizard', () => {
     });
 
     it('loads covenant role options after selecting COVENANT_ROLE kind', async () => {
-      const summary = makeSummary({ weaving_eligibility: { COVENANT_ROLE: true } });
+      const summary = makeThreadHubSummary({ weaving_eligibility: { COVENANT_ROLE: true } });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
         wrapper: createWrapper(),
       });
@@ -462,7 +425,7 @@ describe('WeaveThreadWizard', () => {
       );
       mockTieApis(TIES_RESPONSE.results);
 
-      const summary = makeSummary({
+      const summary = makeThreadHubSummary({
         weaving_eligibility: { RELATIONSHIP_TRACK: true },
         weavable_relationship_type_ids: [7],
       });
@@ -515,7 +478,7 @@ describe('WeaveThreadWizard', () => {
     it('does not offer a companion-targeted tie as a partner (#3575)', async () => {
       mockTieApis([...TIES_RESPONSE.results, COMPANION_TIE]);
 
-      const summary = makeSummary({
+      const summary = makeThreadHubSummary({
         weaving_eligibility: { RELATIONSHIP_TRACK: true },
         weavable_relationship_type_ids: [7],
       });
@@ -541,7 +504,7 @@ describe('WeaveThreadWizard', () => {
         },
       ]);
 
-      const summary = makeSummary({
+      const summary = makeThreadHubSummary({
         weaving_eligibility: { RELATIONSHIP_TRACK: true },
         weavable_relationship_type_ids: [7],
       });
@@ -560,7 +523,7 @@ describe('WeaveThreadWizard', () => {
 
   describe('Step 3 — Resonance picker', () => {
     async function reachStep3() {
-      const summary = makeSummary({ weaving_eligibility: { FACET: true } });
+      const summary = makeThreadHubSummary({ weaving_eligibility: { FACET: true } });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
         wrapper: createWrapper(),
       });
@@ -594,7 +557,7 @@ describe('WeaveThreadWizard', () => {
 
   describe('Full flow — narrative + confirm + weave', () => {
     async function reachStep5() {
-      const summary = makeSummary({ weaving_eligibility: { FACET: true } });
+      const summary = makeThreadHubSummary({ weaving_eligibility: { FACET: true } });
       render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} />, {
         wrapper: createWrapper(),
       });
@@ -709,7 +672,7 @@ describe('WeaveThreadWizard', () => {
         <WeaveThreadWizard
           open={false}
           onOpenChange={vi.fn()}
-          summary={makeSummary()}
+          summary={makeThreadHubSummary()}
           characterSheetId={5}
         />,
         { wrapper: createWrapper() }

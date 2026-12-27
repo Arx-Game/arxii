@@ -20,6 +20,7 @@ import { ResonanceBudget } from '../sections/ResonanceBudget';
 import { YourTurn } from '../sections/YourTurn';
 import type { EncounterDetail } from '../types';
 import type { PlayerAction } from '@/scenes/actionTypes';
+import { makePayerOption, makePullPreview } from '@/test/utils/threadFixtures';
 
 const THREAD = {
   id: 31,
@@ -38,21 +39,6 @@ const THREAD = {
   level: 3,
   retired_at: null,
 };
-
-function payer(resonanceId: number, name: string, balance = 20) {
-  return {
-    resonance_id: resonanceId,
-    resonance_name: name,
-    cost: 1,
-    balance,
-    affordable: true,
-    effects: [],
-    kindled_strength: null,
-    stronger: false,
-    place_hint: '',
-    place_hint_stage: null,
-  };
-}
 
 const TECHNIQUE = {
   backend: 'combat',
@@ -101,20 +87,31 @@ function answerFor(url: string, veilBalance = 20): unknown {
     return [{ thread_id: THREAD.id, applicable: true, inapplicable_reason: null }];
   }
   if (url.includes('preview')) {
-    return {
+    return makePullPreview({
       resonance_cost: 1,
       anima_cost: 0,
-      affordable: true,
-      capped_intensity: false,
-      resolved_effects: [],
       per_thread: [
         {
           thread_id: THREAD.id,
-          options: [payer(5, 'Veil', veilBalance), payer(6, 'Ember')],
+          options: [
+            makePayerOption({
+              resonance_id: 5,
+              resonance_name: 'Veil',
+              cost: 1,
+              balance: veilBalance,
+              kindled_strength: null,
+            }),
+            makePayerOption({
+              resonance_id: 6,
+              resonance_name: 'Ember',
+              cost: 1,
+              balance: 20,
+              kindled_strength: null,
+            }),
+          ],
         },
       ],
-      burn: null,
-    };
+    });
   }
   if (url.includes('/character-resonances/')) {
     return [

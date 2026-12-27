@@ -25,7 +25,7 @@ from unittest.mock import patch
 
 from django.test import TestCase, override_settings, tag
 
-from world.checks.test_helpers import SeededLevelLadderMixin
+from world.checks.test_helpers import SeededLevelLadderMixin, make_check_result
 from world.combat.constants import CombatManeuver
 from world.combat.factories import CombatRoundAction
 from world.combat.interpose_content import ensure_interpose_content
@@ -270,22 +270,11 @@ class InterposeReducesAllyDamageTest(FightSetup, SeededLevelLadderMixin, TestCas
     @patch("world.mechanics.challenge_resolution.perform_check")
     def test_interpose_reduces_ally_health_by_less_than_raw_damage(self, mock_check) -> None:
         """Guardian's telekinetic interpose reduces the blow: Ally takes less than 40 damage."""
-        from world.checks.types import CheckResult
         from world.traits.factories import CheckOutcomeFactory
 
         # Force a clean-block SUCCESS (success_level=2).
         success = CheckOutcomeFactory(name="CleanBlock", success_level=2)
-        mock_check.return_value = CheckResult(
-            check_type=None,
-            outcome=success,
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=0,
-            trait_points=0,
-            aspect_bonus=0,
-            total_points=0,
-        )
+        mock_check.return_value = make_check_result(success.success_level, outcome=success)
 
         raw_damage = 40
         result = apply_damage_to_participant(self.ally_participant, raw_damage)

@@ -12,6 +12,7 @@
 
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { LabelParts } from '@/components/LabelParts';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -75,12 +76,14 @@ function DossierInner({ orgId }: { orgId: number }) {
             </p>
           )}
           <p className="text-muted-foreground">
-            {data.realm_rank != null && data.realm_cohort_size != null && (
-              <>
-                Rank {data.realm_rank} of {data.realm_cohort_size} polities of the realm
-              </>
-            )}
-            {data.prestige_rank != null && <> · prestige rank {data.prestige_rank}</>}
+            <LabelParts>
+              {data.realm_rank != null && data.realm_cohort_size != null && (
+                <>
+                  Rank {data.realm_rank} of {data.realm_cohort_size} polities of the realm
+                </>
+              )}
+              {data.prestige_rank != null && <>Prestige rank {data.prestige_rank}</>}
+            </LabelParts>
           </p>
         </CardContent>
       </Card>

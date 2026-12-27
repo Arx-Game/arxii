@@ -9,6 +9,9 @@
 #
 # Usage: arxii-alert <message>
 #
+# A failed post exits 0, so it never fails the caller. A caller that has to know
+# whether the message arrived sets ARXII_ALERT_STRICT=1.
+#
 # OFFBOX_ALERT_TOKEN (the base ping URL, including the check id) must
 # already be in the environment — every caller sources the secrets_vault
 # EnvironmentFile via its own systemd unit's EnvironmentFile= line, so this
@@ -19,4 +22,6 @@ set +x
 msg="${1:?usage: arxii-alert <message>}"
 base="${OFFBOX_ALERT_TOKEN:?OFFBOX_ALERT_TOKEN not set}"
 
-curl -fsS -m 10 "${base}/fail" -d "${msg}" >/dev/null || true
+if ! curl -fsS -m 10 "${base}/fail" -d "${msg}" >/dev/null; then
+  [ -z "${ARXII_ALERT_STRICT:-}" ] || exit 1
+fi

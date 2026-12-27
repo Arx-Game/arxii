@@ -15,7 +15,7 @@ All assertions run on the SQLite fast tier — no ``@tag("postgres")`` needed.
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import TestCase
 from evennia.utils import idmapper
@@ -29,6 +29,7 @@ from actions.definitions.projects import (
 from actions.types import ActionResult
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.test_helpers import make_check_result
 from world.currency.services import get_or_create_purse
 from world.projects.constants import (
     CompletionMode,
@@ -172,9 +173,9 @@ class ProjectContributionE2EJourneyTest(TestCase):
         # result.outcome must be a *saved* CheckOutcome (it's FK-stored on Contribution).
         from world.traits.factories import CheckOutcomeFactory
 
-        mock_result = MagicMock()
-        mock_result.outcome = CheckOutcomeFactory(success_level=2, name="Good")
-        mock_result.success_level = 2
+        mock_result = make_check_result(
+            2, outcome=CheckOutcomeFactory(success_level=2, name="Good")
+        )
 
         with patch("world.checks.services.perform_check", return_value=mock_result):
             result = _run(

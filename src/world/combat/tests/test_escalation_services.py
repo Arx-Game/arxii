@@ -1,11 +1,9 @@
 """Tests for the escalation tick + graded control pace check (#872, Task 5)."""
 
-from unittest import mock
-
 from django.test import TestCase, override_settings
 import factory
 
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.combat.escalation import apply_escalation_tick
 from world.combat.factories import EscalationCurveFactory
 from world.combat.test_helpers import FightSetup
@@ -17,10 +15,7 @@ from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 
 def _fake_check(success_level):
     """Build a perform_check stand-in returning an outcome with success_level."""
-    outcome = mock.Mock()
-    outcome.success_level = success_level
-    result = mock.Mock()
-    result.outcome = outcome
+    result = make_check_result(success_level)
 
     def check_fn(character, check_type, target_difficulty=0, extra_modifiers=0, **kwargs):
         return result
@@ -103,11 +98,7 @@ class EscalationTickTests(FightSetup, TestCase):
 
         def spy_check(character, check_type, target_difficulty=0, extra_modifiers=0, **kwargs):
             captured.append(target_difficulty)
-            outcome = mock.Mock()
-            outcome.success_level = 1
-            result = mock.Mock()
-            result.outcome = outcome
-            return result
+            return make_check_result(1)
 
         self.curve.pace_difficulty_base_level = 1
         self.curve.pace_difficulty_per_level_tenths = 10

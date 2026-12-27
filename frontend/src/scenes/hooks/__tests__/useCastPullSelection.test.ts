@@ -25,6 +25,7 @@ vi.mock('@/magic/queries', () => ({
 }));
 
 import { useThreads, useCharacterResonances, usePullBurnPreview } from '@/magic/queries';
+import { makePullPreview } from '@/test/utils/threadFixtures';
 
 const mockUseThreads = vi.mocked(useThreads);
 const mockUseCharacterResonances = vi.mocked(useCharacterResonances);
@@ -307,12 +308,9 @@ describe('useCastPullSelection', () => {
   describe('burn', () => {
     const burnData = (ceiling: number) =>
       ({
-        data: {
+        data: makePullPreview({
           resonance_cost: 2,
           anima_cost: 0,
-          affordable: true,
-          capped_intensity: false,
-          resolved_effects: [],
           burn: {
             ceiling,
             capped: 0,
@@ -345,9 +343,7 @@ describe('useCastPullSelection', () => {
               },
             ],
           },
-          safe: null,
-          power: null,
-        },
+        }),
       }) as unknown as ReturnType<typeof usePullBurnPreview>;
 
     it('answers with the burn preview only once a pull is chosen', () => {

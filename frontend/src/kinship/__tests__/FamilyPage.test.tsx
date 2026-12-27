@@ -222,12 +222,12 @@ describe('FamilyPage', () => {
   it('opens a house-styled family on its gate: kind and realm, name, words, arms, description', () => {
     givenTree(katta());
     renderPage();
-    expect(screen.getByText('Noble House · Umbros')).toBeInTheDocument();
+    expect(screen.getByText('Noble House')).toBeInTheDocument();
+    expect(screen.getByText('Umbros')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'House Katta' })).toBeInTheDocument();
     expect(screen.getByText(/What the dark keeps, the Katta keep/)).toBeInTheDocument();
-    expect(
-      screen.getByText('Colours: black and silver · Sigil: a crowned key')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Colours: black and silver')).toBeInTheDocument();
+    expect(screen.getByText('Sigil: a crowned key')).toBeInTheDocument();
     const description = screen.getByRole('region', { name: 'Description' });
     expect(within(description).getAllByRole('paragraph')).toHaveLength(2);
   });
@@ -262,7 +262,8 @@ describe('FamilyPage', () => {
   it('opens a commoner family on a plain head by its bare name', () => {
     givenTree(tallow());
     renderPage();
-    expect(screen.getByText('Commoner Family · Arx')).toBeInTheDocument();
+    expect(screen.getByText('Commoner Family')).toBeInTheDocument();
+    expect(screen.getByText('Arx')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Tallow' })).toBeInTheDocument();
     expect(screen.queryByText(/House Tallow/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Colours:/)).not.toBeInTheDocument();

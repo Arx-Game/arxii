@@ -62,6 +62,11 @@ vi.mock('../api', () => ({
 }));
 
 import * as api from '../api';
+import {
+  makeCharacterResonance,
+  makeThread,
+  makeThreadHubSummary,
+} from '@/test/utils/threadFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -128,29 +133,22 @@ const mockStageAdvanceOffer = {
   expires_at: '2026-05-01T13:00:00Z',
 };
 
-const mockThread = {
+const mockThread = makeThread({
   id: 7,
   owner: 10,
   resonance: 3,
   resonance_name: 'Starfire',
-  resonances: [],
-  target_kind: 'RELATIONSHIP_CAPSTONE' as const,
-  target_trait_id: null,
-  target_technique_id: null,
+  target_kind: 'RELATIONSHIP_CAPSTONE',
   name: 'Bond of Stars',
-  display_name: 'Bond of Stars',
-  description: '',
-  level: 10,
   developed_points: 100,
   level_cap: 10,
   anchor_cap: 10,
   effective_cap: 10,
-  retired_at: null,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
-};
+});
 
-const mockResonance = {
+const mockResonance = makeCharacterResonance({
   id: 3,
   character_sheet: 10,
   resonance: 3,
@@ -167,7 +165,7 @@ const mockResonance = {
   balance: 50,
   lifetime_earned: 200,
   claimed_at: '2026-01-01T00:00:00Z',
-};
+});
 
 // ---------------------------------------------------------------------------
 // useSoulTetherDetail
@@ -384,11 +382,9 @@ describe('magicKeys', () => {
 // Fixtures for new hooks
 // ---------------------------------------------------------------------------
 
-const mockThreadHubSummary = {
+const mockThreadHubSummary = makeThreadHubSummary({
   balances: [{ resonance_id: 3, balance: 50, lifetime_earned: 200, flavor_text: 'Blazing' }],
   ready_thread_ids: [7],
-  near_xp_lock_thread_ids: [],
-  blocked_thread_ids: [],
   weaving_eligibility: {
     TRAIT: true,
     TECHNIQUE: true,
@@ -397,10 +393,7 @@ const mockThreadHubSummary = {
     FACET: true,
     COVENANT_ROLE: false,
   },
-  weavable_traits: [],
-  weavable_techniques: [],
-  weavable_relationship_type_ids: [],
-};
+});
 
 const mockTeachingOffer = {
   id: 1,

@@ -8,7 +8,6 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KeepsakeState } from '../../api';
-import type { ItemInstance } from '../../types';
 
 const declareMutate = vi.fn();
 const releaseMutate = vi.fn();
@@ -25,8 +24,9 @@ vi.mock('@/roster/usePersonaSearch', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { KeepsakeSection } from '../KeepsakeSection';
+import { makeItemInstance } from '@/test/utils/itemFixtures';
 
-const ITEM = { id: 7, display_name: 'frayed climbing rope' } as ItemInstance;
+const ITEM = makeItemInstance({ id: 7, display_name: 'frayed climbing rope' });
 
 function baseState(overrides: Partial<KeepsakeState> = {}): KeepsakeState {
   return {

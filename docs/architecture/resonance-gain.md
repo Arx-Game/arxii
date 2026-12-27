@@ -13,7 +13,7 @@ tick infrastructure.
 resonance tags are `LocationValueModifier` rows (`key_type=RESONANCE`,
 `source=ROOM_RESONANCE_TAG_SOURCE`) written by `tag_room_resonance`/
 `untag_room_resonance` (`world/magic/services/gain.py`) — no separate room-aura
-model exists; see `world/magic/CLAUDE.md` and `docs/systems/INDEX.md`. The
+model exists; see `world/magic/CLAUDE.md` and `docs/systems/magic.md`. The
 residence-declaration API in §4.1/§4.2 (a raw `PATCH .../character-sheets/<id>/`
 writing `current_residence_id`) was never built either — the shipped seam is
 action-based: `world.locations.services.set_primary_home` (via

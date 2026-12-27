@@ -9,10 +9,11 @@ offbox_ping_interval: "*-*-* *:0/15:00"   # every 15 min
 # itself; Evennia's ssl.cert lives under GAME_DIR/server/, one level deeper.
 offbox_cert_path: "{{ ttc_game_dir | default('/opt/arxii/current/src') }}/server/ssl.cert"
 offbox_cert_warn_days: 10
-# #3152: alert when the nightly backup or offsite job has not finished
-# successfully for this long. The bucket lifecycle rules expire db/ after 14
+# #3152: alert when the backup or offsite job has not finished successfully for
+# this long. The jobs run every 6 hours (#2236), so 9 is one missed run plus
+# half a gap, the same margin the once-a-day job had at 36. The bucket lifecycle rules expire db/ after 14
 # days, so a timer that silently stops firing must be caught well before that.
-offbox_backup_stamp_max_age_hours: 36
+offbox_backup_stamp_max_age_hours: 9
 
 # Memory observability (#3200). Nothing on the box recorded memory before this.
 #
@@ -42,3 +43,8 @@ offbox_backup_stamp_max_age_hours: 36
 # must move with it.
 offbox_slice_name: arxii.slice
 offbox_slice_anon_warn_percent: 60
+
+# #2236: alert when any disk (or its inodes) is this full. Nothing on the box
+# grows fast, so a quarter of the disk still free leaves weeks to act: 10 GB on
+# the 40 GB size of the data volume.
+offbox_disk_warn_percent: 75

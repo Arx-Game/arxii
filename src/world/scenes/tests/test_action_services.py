@@ -18,7 +18,10 @@ from world.checks.factories import (
 )
 from world.checks.gm_words import gm_word_difficulty
 from world.checks.services import level_strength
-from world.checks.test_helpers import SeededLevelLadderMixin, make_check_double_recordable
+from world.checks.test_helpers import (
+    SeededLevelLadderMixin,
+    make_check_result,
+)
 from world.consent.factories import (
     SocialConsentCategoryFactory,
     SocialConsentPreferenceFactory,
@@ -51,16 +54,14 @@ from world.scenes.factories import (
 from world.scenes.models import InteractionTargetPersona, Persona
 from world.scenes.place_models import InteractionReceiver
 from world.scenes.types import EnhancedSceneActionResult
+from world.traits.factories import CheckOutcomeFactory
 
 
 def _make_pending_resolution(success: bool = True) -> PendingActionResolution:
     """Build a minimal PendingActionResolution for mocking."""
-    check_result = MagicMock()
-    check_result.success_level = 1 if success else -1
-    check_result.outcome = None
-    check_result.outcome = None  # a hand-built double rolls no outcome tier
-    check_result.outcome_name = "Success" if success else "Failure"
-    make_check_double_recordable(check_result)
+    level = 1 if success else -1
+    outcome = CheckOutcomeFactory(name="Success" if success else "Failure", success_level=level)
+    check_result = make_check_result(level, outcome=outcome)
     main_result = StepResult(
         step_label="main",
         check_result=check_result,

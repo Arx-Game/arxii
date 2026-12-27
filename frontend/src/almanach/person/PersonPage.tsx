@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { LabelParts } from '@/components/LabelParts';
 import { useAlmanachMutation, useGenders, usePersonDocument, useUnionKinds } from '../queries';
 import type { PersonDocument, SearchHit } from '../types';
 import { RecordRail, type RecordRailDoor, type RecordRailRow } from '../document/RecordRail';
@@ -585,7 +586,14 @@ function personRecordRail(doc: PersonDocument) {
   const rows: RecordRailRow[] = [
     {
       label: 'NPC tier',
-      value: person.is_pc ? 'PC' : `${person.tier_display.number} · ${person.tier_display.label}`,
+      value: person.is_pc ? (
+        'PC'
+      ) : (
+        <LabelParts>
+          {person.tier_display.number}
+          {person.tier_display.label}
+        </LabelParts>
+      ),
     },
     { label: 'status', value: statusMark(person.status) || 'Alive' },
     {

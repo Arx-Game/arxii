@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 
 from django.test import TestCase
 
+from world.checks.test_helpers import make_check_result
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import PersonaFactory, SceneFactory
 from world.societies.factories import LegendEntryFactory
@@ -28,7 +29,7 @@ def _request_with(deed, spreader):
 
 def _result_with(success_level):
     result = MagicMock()
-    result.action_resolution.main_result.check_result.success_level = success_level
+    result.action_resolution.main_result.check_result = make_check_result(success_level)
     return result
 
 

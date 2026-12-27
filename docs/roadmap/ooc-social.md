@@ -170,7 +170,7 @@ the harm — see ADR-0204):
 | Friend adds | both `add_friend`/`add_friend_all_characters` reject, neutral failure | no change |
 | Social action requests (#5412) | refused with the one consent line (`<target> is not receptive.`), the staff flag still written; the action is absent from the persona menu | an IC mute refuses the same way |
 
-See `world/scenes/CLAUDE.md`'s Block/Mute entries, `docs/systems/INDEX.md`, and ADR-0204.
+See `world/scenes/CLAUDE.md`'s Block/Mute entries, and ADR-0204.
 
 ## Built — Web Registration → Application Funnel (#2162)
 

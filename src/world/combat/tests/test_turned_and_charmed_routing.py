@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, CombatAllegiance
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -230,9 +231,7 @@ class AreaSparesCharmedOpponentTests(TestCase):
         )
 
         with patch("world.combat.services.perform_check") as mock_check:
-            mock_check.return_value = type(
-                "CR", (), {"success_level": 1, "roll": 10, "difficulty": 5}
-            )()
+            mock_check.return_value = make_check_result(1)
             resolver(power=20, ledger=PowerLedger(entries=(), total=20))
 
         charmed.refresh_from_db()

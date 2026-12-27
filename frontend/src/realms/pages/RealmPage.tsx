@@ -11,6 +11,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { LabelParts } from '@/components/LabelParts';
 import { Skeleton } from '@/components/ui/skeleton';
 import { urls } from '@/utils/urls';
 import { CharacterAvatarLink, CharacterLink } from '@/components/character';
@@ -164,7 +165,6 @@ export function RealmPage() {
           <div className="realm-crest" aria-hidden="true" />
         )}
         <div>
-          <span className="realm-eyebrow">Realm</span>
           <h1>{realm.name}</h1>
           {realm.formal_name && <p className="realm-formal">{realm.formal_name}</p>}
           <p className="realm-threshold">“{realm.threshold_line}”</p>
@@ -243,9 +243,10 @@ export function RealmPage() {
                     {(org.words || org.sigil_description) && (
                       <>
                         <br />
-                        {org.words && <span className="realm-words">“{org.words}”</span>}
-                        {org.words && org.sigil_description && ' · '}
-                        {org.sigil_description && <span>{org.sigil_description}</span>}
+                        <LabelParts>
+                          {org.words && <span className="realm-words">“{org.words}”</span>}
+                          {org.sigil_description}
+                        </LabelParts>
                       </>
                     )}
                   </div>

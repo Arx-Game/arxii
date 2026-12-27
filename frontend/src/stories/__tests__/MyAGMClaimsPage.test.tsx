@@ -25,6 +25,7 @@ vi.mock('../api', () => ({
 }));
 
 import * as api from '../api';
+import { makeBeat } from '@/test/utils/storyFixtures';
 
 // ---------------------------------------------------------------------------
 // Wrapper
@@ -83,30 +84,15 @@ function mockClaimsForStatus(status: string, claims: AssistantGMClaim[]) {
   vi.mocked(api.getBeat).mockResolvedValue(stubBeat as never);
 }
 
-const stubBeat = {
+const stubBeat = makeBeat({
   id: 50,
-  episode: 10,
-  predicate_type: 'gm_marked' as const,
-  outcome: 'unsatisfied' as const,
-  visibility: 'visible' as const,
+  visibility: 'visible',
   internal_description: 'A mysterious encounter in the fog.',
   player_hint: undefined,
-  player_resolution_text: undefined,
-  order: 1,
-  required_level: undefined,
-  required_achievement: undefined,
-  required_condition_template: undefined,
-  required_codex_entry: undefined,
-  referenced_story: undefined,
-  referenced_milestone_type: undefined,
-  referenced_chapter: undefined,
-  referenced_episode: undefined,
-  required_points: undefined,
   agm_eligible: true,
-  deadline: undefined,
   created_at: '2026-04-01T00:00:00Z',
   updated_at: '2026-04-01T00:00:00Z',
-};
+});
 
 function mockAllEmpty() {
   vi.mocked(api.listAssistantGMClaims).mockResolvedValue(makeClaimsResponse([]));

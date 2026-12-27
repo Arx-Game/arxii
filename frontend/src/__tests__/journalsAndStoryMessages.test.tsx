@@ -25,6 +25,8 @@ import { setAccount } from '@/store/authSlice';
 import { clearBrowsingIdentity, setBrowsingIdentity } from '@/store/gameSlice';
 import { store } from '@/store/store';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
+import { makeJournalEntry } from '@/test/utils/journalFixtures';
+import type { JournalEntrySummary } from '@/journals/api';
 
 type Handler = (url: URL, init?: RequestInit) => unknown;
 
@@ -83,30 +85,17 @@ afterEach(() => {
   });
 });
 
-const journalEntry = (over: Record<string, unknown>) => ({
-  id: 3,
-  author: 101,
-  author_name: 'Anna',
-  title: 'The quay',
-  body: 'The cog is in.',
-  kind: 'entry',
-  is_public: true,
-  response_type: null,
-  parent: null,
-  created_at: '2026-09-17T10:00:00Z',
-  tags: [],
-  response_count: 0,
-  posthumous_override: 'inherit',
-  revealed_at: null,
-  about: null,
-  about_persona: null,
-  about_name: null,
-  author_persona_id: 9,
-  ic_timestamp_display: null,
-  can_retort: false,
-  is_own: false,
+const journalEntry = (over: Partial<JournalEntrySummary>) => ({
+  ...makeJournalEntry({
+    id: 3,
+    author: 101,
+    author_name: 'Anna',
+    title: 'The quay',
+    body: 'The cog is in.',
+    author_persona_id: 9,
+    ...over,
+  }),
   responses: [],
-  ...over,
 });
 
 describe('journals', () => {

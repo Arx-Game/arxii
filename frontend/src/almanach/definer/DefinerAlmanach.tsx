@@ -20,6 +20,7 @@
  */
 import { useState, type ReactNode } from 'react';
 
+import { LabelParts } from '@/components/LabelParts';
 import { useClaimableTitles, useHouseClaim } from '@/character-creation/queries';
 import type { HouseClaimStatus, HouseTemplateOption } from '@/character-creation/api';
 import type { CharacterDraft } from '@/character-creation/types';
@@ -81,13 +82,13 @@ function seatsUnclaimed(unclaimedByTier: Record<string, number>, tier: string): 
   return `${count} ${label} seats unclaimed`;
 }
 
-/** Every rung `houseName` holds, by name, joined "Fervor · Arsura" (plate
+/** Every rung `houseName` holds, by name, joined "Fervor, Arsura" (plate
  * F-I b's `holds` dd) — every row whose own `house_name` matches. */
 function holdingsOf(rows: LadderRow[], houseName: string): string {
   return rows
     .filter((row) => row.house_name === houseName)
     .map((row) => row.name)
-    .join(' · ');
+    .join(', ');
 }
 
 /** "N county seats unclaimed" among `parentTitleId`'s own direct children
@@ -102,13 +103,11 @@ function childSeatsUnclaimed(rows: LadderRow[], parentTitleId: number): string {
   return `${unclaimed} ${label} seats unclaimed`;
 }
 
-/** "the estate" record line (`<name> · <capital>`), or `''` before the
- * definer has named an estate — no capital name known yet reads as the
- * bare estate name rather than a trailing " · ". */
-function estateLineOf(estateName: string, capitalName: string | undefined): string {
-  if (estateName === '') return '';
-  if (capitalName) return `${estateName} · ${capitalName}`;
-  return estateName;
+/** "the estate" record line (the name, then the capital), empty before the
+ * definer has named an estate. */
+function estateLineOf(estateName: string, capitalName: string | undefined): string[] {
+  if (estateName === '') return [];
+  return capitalName ? [estateName, capitalName] : [estateName];
 }
 
 /** What the definer has answered on the template's charter questions, for the
@@ -127,7 +126,7 @@ function charterAnswerOf(
       return question.options.filter((option) => pickedIds.includes(option.id));
     })
     .map((option) => option.name)
-    .join(' · ');
+    .join(', ');
   const label = questions.length === 1 ? questions[0].name.toLowerCase() : 'charter';
   return { label, text };
 }
@@ -206,7 +205,7 @@ function LiegeRealmAside({
               {charter.succession_law.name}
               {charter.succession_law.codex_entry_id != null && (
                 <>
-                  {' · '}
+                  {' '}
                   <a href={urls.codexEntry(charter.succession_law.codex_entry_id)}>codex</a>
                 </>
               )}
@@ -218,7 +217,10 @@ function LiegeRealmAside({
         <dt>particle</dt>
         <dd>
           {charter ? (
-            `${charter.particle.born} · ${charter.particle.taken_in}`
+            <LabelParts>
+              {charter.particle.born}
+              {charter.particle.taken_in}
+            </LabelParts>
           ) : (
             <abbr title="none">—</abbr>
           )}
@@ -309,12 +311,14 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
   const produces = template?.holdings.map((holding) => holding.name) ?? [];
 
   const landFacts = seatId != null ? landFactsOf(rows, seatId) : null;
-  const landLineShort = landFacts ? landBaseLine(landFacts, fd.lands) : '';
+  const landLineShort = landFacts ? landBaseLine(landFacts, fd.lands) : [];
   const landLineFull = landFacts
-    ? `${landLineShort} · ${
-        (fd.lands[landFacts.topRow.title_id]?.land_shape_names ?? []).join(', ') || 'Undefined'
-      } · ${produces.join(', ') || 'Undefined'}`
-    : '';
+    ? [
+        ...landLineShort,
+        (fd.lands[landFacts.topRow.title_id]?.land_shape_names ?? []).join(', ') || 'Undefined',
+        produces.join(', ') || 'Undefined',
+      ]
+    : [];
   const estateLine = estateLineOf(fd.estate_name, charter?.capital_name);
 
   const landOpenTargetId = openBaronyId ?? seatId;

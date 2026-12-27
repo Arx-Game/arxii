@@ -75,6 +75,7 @@ vi.mock('../queries', () => ({
 }));
 
 import * as queries from '../queries';
+import { makeBeat } from '@/test/utils/storyFixtures';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -126,30 +127,11 @@ const mockEpisode = {
   updated_at: '2026-04-19T00:00:00Z',
 };
 
-const mockBeat = {
+const mockBeat = makeBeat({
   id: 100,
-  episode: 10,
-  predicate_type: 'gm_marked',
-  outcome: 'unsatisfied',
-  visibility: 'hinted',
   internal_description: 'GM internal view',
   player_hint: 'Find the lost sword',
-  player_resolution_text: null,
-  order: 1,
-  required_level: null,
-  required_achievement: null,
-  required_condition_template: null,
-  required_codex_entry: null,
-  referenced_story: null,
-  referenced_milestone_type: null,
-  referenced_chapter: null,
-  referenced_episode: null,
-  required_points: null,
-  agm_eligible: false,
-  deadline: null,
-  created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-04-19T00:00:00Z',
-};
+});
 
 function setupMocks(
   opts: {

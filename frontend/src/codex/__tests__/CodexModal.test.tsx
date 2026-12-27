@@ -25,6 +25,7 @@ vi.mock('../api', () => ({
 }));
 
 import * as api from '../api';
+import { makeCodexEntry } from '@/test/utils/codexFixtures';
 
 function createWrapper() {
   const queryClient = new QueryClient({
@@ -37,7 +38,7 @@ function createWrapper() {
   );
 }
 
-function makeEntry(
+function testEntry(
   id: number,
   name: string,
   loreContent: string,
@@ -45,34 +46,20 @@ function makeEntry(
   artUrl: string | null = null,
   perspectiveOf: string | null = null
 ): CodexEntryDetail {
-  return {
+  return makeCodexEntry({
     id,
     name,
     summary: `${name} summary`,
-    quote: '',
-    companion: null,
     lore_content: loreContent,
-    mechanics_content: null,
     lore_links: links,
-    mechanics_links: [],
-    is_public: true,
-    is_featured: false,
-    featured_order: null,
-    subject: 1,
-    subject_name: 'Test Subject',
     subject_path: [
       { type: 'category' as const, id: 1, name: 'Test Category' },
       { type: 'subject' as const, id: 2, name: 'Test Subject' },
     ],
-    display_order: 0,
-    knowledge_status: 'known' as const,
-    known_by: [],
     learn_threshold: 10,
-    research_progress: null,
     art_url: artUrl,
     perspective_of: perspectiveOf,
-    also_filed_under: [],
-  };
+  });
 }
 
 describe('CodexModal navigation', () => {
@@ -81,7 +68,7 @@ describe('CodexModal navigation', () => {
   });
 
   it('View in Codex opens the entry in a new tab and leaves the overlay as it was (#5148)', async () => {
-    vi.mocked(api.getEntry).mockResolvedValue(makeEntry(7, 'Tenebrum', 'A realm.', []));
+    vi.mocked(api.getEntry).mockResolvedValue(testEntry(7, 'Tenebrum', 'A realm.', []));
     const onOpenChange = vi.fn();
     render(<CodexModal entryId={7} open={true} onOpenChange={onOpenChange} />, {
       wrapper: createWrapper(),
@@ -99,7 +86,7 @@ describe('CodexModal navigation', () => {
   });
 
   it('shows back button after navigating to a linked entry', async () => {
-    const entry1 = makeEntry(1, 'First Entry', 'See [[Second Entry]].', [
+    const entry1 = testEntry(1, 'First Entry', 'See [[Second Entry]].', [
       {
         match_text: '[[Second Entry]]',
         entry_id: 2,
@@ -107,7 +94,7 @@ describe('CodexModal navigation', () => {
         accessible: true,
       },
     ]);
-    const entry2 = makeEntry(2, 'Second Entry', 'No links here.', []);
+    const entry2 = testEntry(2, 'Second Entry', 'No links here.', []);
 
     vi.mocked(api.getEntry).mockImplementation(async (id: number) => {
       if (id === 1) return entry1;
@@ -140,7 +127,7 @@ describe('CodexModal navigation', () => {
   });
 
   it('navigates back to previous entry', async () => {
-    const entry1 = makeEntry(1, 'First Entry', 'See [[Second Entry]].', [
+    const entry1 = testEntry(1, 'First Entry', 'See [[Second Entry]].', [
       {
         match_text: '[[Second Entry]]',
         entry_id: 2,
@@ -148,7 +135,7 @@ describe('CodexModal navigation', () => {
         accessible: true,
       },
     ]);
-    const entry2 = makeEntry(2, 'Second Entry', 'No links here.', []);
+    const entry2 = testEntry(2, 'Second Entry', 'No links here.', []);
 
     vi.mocked(api.getEntry).mockImplementation(async (id: number) => {
       if (id === 1) return entry1;
@@ -181,7 +168,7 @@ describe('CodexModal navigation', () => {
   });
 
   it('renders the entry art when art_url is present', async () => {
-    const entry = makeEntry(
+    const entry = testEntry(
       1,
       'The Shroud',
       'A veil between worlds.',
@@ -204,7 +191,7 @@ describe('CodexModal navigation', () => {
   });
 
   it('renders nothing extra when art_url is null', async () => {
-    const entry = makeEntry(2, 'The Flickering', 'Something dim.', [], null);
+    const entry = testEntry(2, 'The Flickering', 'Something dim.', [], null);
 
     vi.mocked(api.getEntry).mockResolvedValue(entry);
 
@@ -220,7 +207,7 @@ describe('CodexModal navigation', () => {
   });
 
   it('shows the attribution line when perspective_of is set', () => {
-    const entry = makeEntry(3, 'The Cleansing', 'A rite of purification.', [], null, 'The Blessed');
+    const entry = testEntry(3, 'The Cleansing', 'A rite of purification.', [], null, 'The Blessed');
 
     render(<EntryDetail entry={entry} onNavigateBreadcrumb={vi.fn()} />, {
       wrapper: createWrapper(),
@@ -230,7 +217,7 @@ describe('CodexModal navigation', () => {
   });
 
   it('hides the attribution line when perspective_of is null', () => {
-    const entry = makeEntry(4, 'The Reckoning', 'A canon entry.', [], null, null);
+    const entry = testEntry(4, 'The Reckoning', 'A canon entry.', [], null, null);
 
     render(<EntryDetail entry={entry} onNavigateBreadcrumb={vi.fn()} />, {
       wrapper: createWrapper(),
@@ -240,7 +227,7 @@ describe('CodexModal navigation', () => {
   });
 
   it('CodexModal shows the attribution line when perspective_of is set', async () => {
-    const entry = makeEntry(5, 'The Vigil', 'A watch kept in silence.', [], null, 'les Ouwoux');
+    const entry = testEntry(5, 'The Vigil', 'A watch kept in silence.', [], null, 'les Ouwoux');
 
     vi.mocked(api.getEntry).mockResolvedValue(entry);
 
@@ -256,7 +243,7 @@ describe('CodexModal navigation', () => {
   });
 
   it('CodexModal hides the attribution line when perspective_of is null', async () => {
-    const entry = makeEntry(6, 'The Founding', 'A canon entry.', [], null, null);
+    const entry = testEntry(6, 'The Founding', 'A canon entry.', [], null, null);
 
     vi.mocked(api.getEntry).mockResolvedValue(entry);
 

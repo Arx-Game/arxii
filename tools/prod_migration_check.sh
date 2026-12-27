@@ -19,7 +19,8 @@
 #                     anything else (arxiidev, a name from src/.env) is refused.
 #                     This exists so the refusal can be demonstrated.
 #
-# What it does: fetch the newest dump with the read-only dev_reader key, create
+# What it does: fetch the newest dump with the read-only dev_reader key (a
+# listing that fails stops the run, so an older dump is never taken), create
 # a fresh scratch database, restore, migrate forward to this branch's head,
 # back to the target, forward again, count rows, list pending migrations. The
 # report on stdout is meant to be pasted as evidence. Exit status is non-zero
@@ -30,7 +31,7 @@
 #     the scratch prefix, must not exist beforehand, and must not be named in
 #     src/.env (assert_scratch, called before every use);
 #   - the only credential for the bucket is the dev_reader key; it issues
-#     `s3 ls` and `s3 cp` and nothing else;
+#     `s3api list-objects-v2` and `s3 cp` and nothing else;
 #   - the migrate runs with DATABASE_URL pointed at the scratch database, and
 #     the database Django actually connected to is read back and compared
 #     before any migration is applied (src/.env cannot silently win: this
@@ -241,11 +242,22 @@ aws_ro() {
 }
 
 log "listing the backups bucket"
-DUMP_NAME="$(aws_ro s3 ls "s3://${BUCKET}/db/" | awk '{print $4}' \
-  | grep -E '^arxii-[0-9TZ]+\.sql\.gz$' | sort | tail -1 || true)"
+# db/ holds the first dump of each day and recent/ the later ones (#2236). An
+# empty prefix lists as "None", which is not a dump's name; a listing that fails
+# stops the run, because the newest dump could be the one it hides.
+LISTING=""
+for prefix in db/ recent/; do
+  LISTED="$(aws_ro s3api list-objects-v2 --bucket "${BUCKET}" --prefix "${prefix}arxii-" \
+    --query 'Contents[].[Key]' --output text)" \
+    || fail "could not list s3://${BUCKET}/${prefix}; no dump was taken"
+  LISTING+="${LISTED}"$'\n'
+done
+DUMP_KEY="$(awk -F/ 'NF == 2 && $2 ~ /^arxii-[0-9]+T[0-9]+Z\.sql\.gz$/ {print $2, $0}' <<<"${LISTING}" \
+  | sort | tail -n 1 | cut -d' ' -f2)"
+DUMP_NAME="${DUMP_KEY#*/}"
 [[ -n "${DUMP_NAME}" ]] || fail "no dump found in the backups bucket"
 log "downloading ${DUMP_NAME}"
-aws_ro s3 cp --only-show-errors "s3://${BUCKET}/db/${DUMP_NAME}" "${WORK}/dump.sql.gz"
+aws_ro s3 cp --only-show-errors "s3://${BUCKET}/${DUMP_KEY}" "${WORK}/dump.sql.gz"
 
 # ---- scratch database ------------------------------------------------------
 assert_scratch "${SCRATCH_DB}"

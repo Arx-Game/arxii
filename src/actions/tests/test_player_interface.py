@@ -24,6 +24,7 @@ from actions.errors import ActionDispatchError
 from evennia_extensions.factories import ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
 from world.conditions.factories import CapabilityTypeFactory
@@ -1130,7 +1131,6 @@ class TestDispatchPlayerActionWorldInteraction(django.test.TestCase):
     def test_dispatch_mints_instance_and_applies_success_effect(self) -> None:
         """Dispatch mints a ChallengeInstance, resolves it, and success adds 'lit'."""
         from actions.player_interface import dispatch_player_action
-        from world.checks.types import CheckResult
         from world.mechanics.models import ChallengeInstance, ObjectProperty
         from world.mechanics.types import ChallengeResolutionResult
 
@@ -1138,16 +1138,10 @@ class TestDispatchPlayerActionWorldInteraction(django.test.TestCase):
 
         with patch(
             "world.mechanics.challenge_resolution.perform_check",
-            return_value=CheckResult(
-                check_type=self.approach.check_type,
+            return_value=make_check_result(
+                self.outcome_success.success_level,
                 outcome=self.outcome_success,
-                chart=None,
-                roller_rank=None,
-                target_rank=None,
-                rank_difference=0,
-                trait_points=0,
-                aspect_bonus=0,
-                total_points=0,
+                check_type=self.approach.check_type,
             ),
         ):
             result = dispatch_player_action(self.character, ref, {})

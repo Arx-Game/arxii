@@ -34,6 +34,7 @@ vi.mock('@/evennia_replacements/api', () => ({
 }));
 
 import { apiFetch } from '@/evennia_replacements/api';
+import { makeRitual } from '@/test/utils/ritualFixtures';
 
 // ---------------------------------------------------------------------------
 // Mock react-query hooks (rituals)
@@ -153,16 +154,15 @@ const sampleSessionDetail: RitualSessionDetail = {
   participant_fields: '',
 };
 
-const sampleRitual: RitualWithSchema = {
+const sampleRitual: RitualWithSchema = makeRitual({
   id: 10,
   name: 'Covenant Formation',
   description: 'Forms a covenant.',
   narrative_prose: 'The pact is sealed.',
-  execution_kind: 'SESSION',
+  execution_kind: 'SESSION' as RitualWithSchema['execution_kind'],
   input_schema: { fields: [] },
   client_hosted: false,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-} as any;
+});
 
 // ---------------------------------------------------------------------------
 // Wrapper helpers

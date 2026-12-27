@@ -20,10 +20,12 @@
  * they're two separate rows (the quiddity is a live, still-changeable pick
  * sitting right there in the same chapter); from the Family step on (plate
  * F-III onward, where the House chapter itself is out of view) they read as
- * one settled fact, "Candela · the Veiled". Omitting `step` (or passing
+ * one settled fact, the house and the quiddity side by side. Omitting `step` (or passing
  * `'house'`/`'seat'`) keeps the two-row form.
  */
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
+
+import { LabelParts } from '@/components/LabelParts';
 
 import type { DefinerDraft } from './definerDraft';
 import type { DefinerStep } from './steps';
@@ -51,19 +53,19 @@ export interface RecordSoFarProps {
    * (see the module doc comment). Omitted keeps the two-row House-step form. */
   step?: DefinerStep;
   /** The plate's own "the land" line (`steps.ts`'s `landBaseLine`,
-   * `<top> · <n> baronies · seat <name>, <hall>`) — omitted before the Land
-   * chapter is reached, matching plates F-II/F-III's own `.todo` "the land"
-   * row (#3983 Plan B Task 6). When provided (even `''`), it replaces the
+   * one part each) — omitted before the Land chapter is reached, matching
+   * plates F-II/F-III's own `.todo` "the land"
+   * row (#3983 Plan B Task 6). When provided (even empty), it replaces the
    * placeholder "N holdings" count below outright — the caller decides when
    * the real line is known. */
-  landText?: string;
-  /** The plate's own "the estate" line (`<name> · <capital>`) — omitted
+  landText?: string[];
+  /** The plate's own "the estate" line (name, then capital) — omitted
    * before the Estate chapter is reached, matching plates F-II through F-IV's
    * own `.todo` "the estate" row (#3983 Plan B Task 6). */
-  estateText?: string;
+  estateText?: string[];
 }
 
-type RecordEntry = { q: string; text: string };
+type RecordEntry = { q: string; text: ReactNode };
 type RecordSummary = { entries: RecordEntry[]; todos: string[] };
 
 function addSeatAndHouse(summary: RecordSummary, props: RecordSoFarProps): void {
@@ -71,7 +73,12 @@ function addSeatAndHouse(summary: RecordSummary, props: RecordSoFarProps): void 
   if (seatName !== '') {
     summary.entries.push({
       q: 'seat',
-      text: swornTo !== '' ? `${seatName} · sworn to ${swornTo}` : seatName,
+      text: (
+        <LabelParts>
+          {seatName}
+          {swornTo !== '' && `sworn to ${swornTo}`}
+        </LabelParts>
+      ),
     });
   } else summary.todos.push('the seat');
 
@@ -80,9 +87,14 @@ function addSeatAndHouse(summary: RecordSummary, props: RecordSoFarProps): void 
     summary.entries.push({
       q: 'house',
       text:
-        combine && quiddityName != null
-          ? `${draft.house_name} · ${quiddityName}`
-          : draft.house_name,
+        combine && quiddityName != null ? (
+          <LabelParts>
+            {draft.house_name}
+            {quiddityName}
+          </LabelParts>
+        ) : (
+          draft.house_name
+        ),
     });
   } else summary.todos.push('the house');
   if (quiddityName != null && !combine)
@@ -103,12 +115,21 @@ function addFamilySummary(summary: RecordSummary, props: RecordSoFarProps): void
   if (youName == null) return;
   let place = draft.founder_is_heir ? 'heir' : 'younger';
   if (draft.founder_relation === 'head') place = 'head of house';
-  summary.entries.push({ q: 'character', text: `${youName} · ${place}` });
+  summary.entries.push({
+    q: 'character',
+    text: (
+      <LabelParts>
+        {youName}
+        {place}
+      </LabelParts>
+    ),
+  });
 }
 
 function addLandAndEstateSummary(summary: RecordSummary, props: RecordSoFarProps): void {
   const { draft, landText, estateText } = props;
-  if (landText != null) summary.entries.push({ q: 'the land', text: landText });
+  if (landText != null)
+    summary.entries.push({ q: 'the land', text: <LabelParts>{landText}</LabelParts> });
   else {
     const count = Object.keys(draft.lands).length;
     if (count > 0)
@@ -118,7 +139,8 @@ function addLandAndEstateSummary(summary: RecordSummary, props: RecordSoFarProps
       });
     else summary.todos.push('the land');
   }
-  if (estateText != null) summary.entries.push({ q: 'the estate', text: estateText });
+  if (estateText != null)
+    summary.entries.push({ q: 'the estate', text: <LabelParts>{estateText}</LabelParts> });
   else if (draft.estate_name !== '')
     summary.entries.push({ q: 'the estate', text: draft.estate_name });
   else summary.todos.push('the estate');
@@ -193,7 +215,11 @@ export function RecordSoFar(props: RecordSoFarProps) {
                 {/* No staff route a definer can open a house on yet (Plan B
                     is a player-facing surface) — the name prints without a
                     link, unlike the staff Almanach's own "open" doors. */}
-                <dd>{names.map((name) => `${name}, born`).join(' · ')}</dd>
+                <dd>
+                  {names.map((name, index) => (
+                    <div key={index}>{`${name}, born`}</div>
+                  ))}
+                </dd>
               </Fragment>
             ))}
           </dl>

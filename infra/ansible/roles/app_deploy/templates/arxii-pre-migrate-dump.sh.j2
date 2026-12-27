@@ -9,14 +9,14 @@
 # conditions, catalogs, grid rooms - that exists in NO other copy. Fixtures are
 # gitignored and the content repo is downstream-only (ADR-0238), so a
 # RemoveField/DeleteModel that reached main and got applied here is a permanent
-# loss, not an inconvenience. The nightly dump (roles/backups) can be almost 24h
+# loss, not an inconvenience. The last backup (roles/backups) can be almost 6h
 # stale at that instant. This closes that window, and it is the only guard in
 # the chain that works against a mistake nobody anticipated - a classifier can
 # only catch the operation classes someone thought to enumerate.
 #
 # It deliberately does NOT upload. The failure mode it insures against is "the
 # migration I just applied ate data on a healthy box," where a local copy is
-# both sufficient and fast. Box loss is the nightly + offsite chain's job, and
+# both sufficient and fast. Box loss is the backup + offsite chain's job, and
 # an upload here would add a network failure mode to the deploy path for no
 # gain against the risk actually being covered.
 set -euo pipefail

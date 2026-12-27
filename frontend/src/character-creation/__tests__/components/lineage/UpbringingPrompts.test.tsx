@@ -16,6 +16,7 @@ import type { OffersResponse, OriginTemplate, VisibleOffer } from '../../../type
 import { createMockDraft } from '../../fixtures';
 import { renderWithCharacterCreationProviders } from '../../testUtils';
 import { unreachableClasses } from '../offers/classGuard';
+import { makeVisibleOffer } from '@/test/utils/characterCreationFixtures';
 
 const updateDraftMutate = vi.fn();
 
@@ -129,80 +130,41 @@ const template: OriginTemplate = {
   ],
 };
 
-const somehowAlwaysBroke: VisibleOffer = {
+const somehowAlwaysBroke: VisibleOffer = makeVisibleOffer({
   offer_id: 13,
   distinction_id: 23,
   name: 'Somehow Always Broke',
-  distinction_name: 'Somehow Always Broke',
-  distinction_description: '',
   player_line: 'You learned to spend before someone took it.',
   chapter: 'lineage',
-  arrives_as: 'choice',
   opener_label: 'Ran, with nothing',
   cost_per_rank: -50,
-  max_rank: 1,
-  is_locked: false,
-  lock_reason: '',
-  opener_key: '',
-  first_look: false,
-  held: false,
-  effect_line: '',
-  group: '',
-  asks_figure_name: false,
-  effects: [],
-};
+});
 
 /** Its `offer_id` (14) is in the chosen choice's own `offers`, but its
  * `opener_label` names the OTHER, unchosen answer - proof the mount matches
  * by id, never by label/name (#3676). */
-const waryOfDebts: VisibleOffer = {
+const waryOfDebts: VisibleOffer = makeVisibleOffer({
   offer_id: 14,
   distinction_id: 24,
   name: 'Wary of Debts',
-  distinction_name: 'Wary of Debts',
-  distinction_description: '',
   player_line: 'You do not trust a favor that arrives free.',
   chapter: 'lineage',
-  arrives_as: 'choice',
   opener_label: 'A house bought you out',
   cost_per_rank: 5,
-  max_rank: 1,
-  is_locked: false,
-  lock_reason: '',
-  opener_key: '',
-  first_look: false,
-  held: false,
-  effect_line: '',
-  group: '',
-  asks_figure_name: false,
-  effects: [],
-};
+});
 
 /** Its `opener_label` matches the chosen choice's own name, but its
  * `offer_id` (99) is not among the chosen choice's `offers` - it must not
  * render under the chosen answer's block (#3676: id match, never label). */
-const decoyMatchingLabel: VisibleOffer = {
+const decoyMatchingLabel: VisibleOffer = makeVisibleOffer({
   offer_id: 99,
   distinction_id: 99,
   name: 'Should Not Render',
-  distinction_name: 'Should Not Render',
-  distinction_description: '',
   player_line: 'Matches the label but not the id.',
   chapter: 'lineage',
-  arrives_as: 'choice',
   opener_label: 'Ran, with nothing',
   cost_per_rank: 5,
-  max_rank: 1,
-  is_locked: false,
-  lock_reason: '',
-  opener_key: '',
-  first_look: false,
-  held: false,
-  effect_line: '',
-  group: '',
-  asks_figure_name: false,
-  effects: [],
-};
+});
 
 let offersResponse: OffersResponse;
 

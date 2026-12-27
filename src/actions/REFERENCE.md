@@ -4,7 +4,7 @@ Reference detail moved verbatim from `CLAUDE.md` in this folder (#5486): the fil
 catalogue of action definitions, the dispatch flow, the prerequisite implementations, the
 persona menu, the enhancement models and what is not built yet. Rules and traps stay in
 `CLAUDE.md`; a few of their sentences are repeated here in place. The system docs are
-`docs/systems/INDEX.md` and `docs/systems/scenes.md`.
+indexed in `docs/systems/INDEX.md`; scenes are in `docs/systems/scenes.md`.
 
 # Actions — Self-Contained Game Actions
 

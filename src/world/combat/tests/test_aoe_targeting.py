@@ -12,6 +12,7 @@ from django.test.utils import tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import ActionCategory, OpponentStatus, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -133,9 +134,7 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
         resolver = _resolver(participant, action)
 
         with patch("world.combat.services.perform_check") as mock_check:
-            mock_check.return_value = type(
-                "CR", (), {"success_level": 1, "roll": 10, "difficulty": 5}
-            )()
+            mock_check.return_value = make_check_result(1)
             result = resolver(power=20, ledger=_ledger(20))
 
         # Should have results for both opponents
@@ -153,9 +152,7 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
         resolver = _resolver(participant, action)
 
         with patch("world.combat.services.perform_check") as mock_check:
-            mock_check.return_value = type(
-                "CR", (), {"success_level": 1, "roll": 10, "difficulty": 5}
-            )()
+            mock_check.return_value = make_check_result(1)
             result = resolver(power=20, ledger=_ledger(20))
 
         hit_targets = {r.opponent_id for r in result.damage_results}
@@ -175,9 +172,7 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
         resolver = _resolver(participant, action)
 
         with patch("world.combat.services.perform_check") as mock_check:
-            mock_check.return_value = type(
-                "CR", (), {"success_level": 1, "roll": 10, "difficulty": 5}
-            )()
+            mock_check.return_value = make_check_result(1)
             result = resolver(power=20, ledger=_ledger(20))
 
         hit_targets = {r.opponent_id for r in result.damage_results}
@@ -225,9 +220,7 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
         resolver = _resolver(participant, action)
 
         with patch("world.combat.services.perform_check") as mock_check:
-            mock_check.return_value = type(
-                "CR", (), {"success_level": 1, "roll": 10, "difficulty": 5}
-            )()
+            mock_check.return_value = make_check_result(1)
             result = resolver(power=20, ledger=_ledger(20))
 
         hit_targets = {r.opponent_id for r in result.damage_results}
@@ -277,9 +270,7 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
         resolver = _resolver(participant, action)
 
         with patch("world.combat.services.perform_check") as mock_check:
-            mock_check.return_value = type(
-                "CR", (), {"success_level": 1, "roll": 10, "difficulty": 5}
-            )()
+            mock_check.return_value = make_check_result(1)
             result = resolver(power=20, ledger=_ledger(20))
 
         hit_targets = {r.opponent_id for r in result.damage_results}
@@ -305,9 +296,7 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
         resolver = _resolver(participant, action)
 
         with patch("world.combat.services.perform_check") as mock_check:
-            mock_check.return_value = type(
-                "CR", (), {"success_level": 1, "roll": 10, "difficulty": 5}
-            )()
+            mock_check.return_value = make_check_result(1)
             result = resolver(power=20, ledger=_ledger(20))
 
         hit_targets = {r.opponent_id for r in result.damage_results}
@@ -355,9 +344,7 @@ class AoETargetPrerequisitesTests(TestCase):
         resolver = _resolver(participant, action)
 
         with patch("world.combat.services.perform_check") as mock_check:
-            mock_check.return_value = type(
-                "CR", (), {"success_level": 1, "roll": 10, "difficulty": 5}
-            )()
+            mock_check.return_value = make_check_result(1)
             result = resolver(power=20, ledger=_ledger(20))
 
         hit_targets = {r.opponent_id for r in result.damage_results}
@@ -387,9 +374,7 @@ class AoETargetPrerequisitesTests(TestCase):
         resolver = _resolver(participant, action)
 
         with patch("world.combat.services.perform_check") as mock_check:
-            mock_check.return_value = type(
-                "CR", (), {"success_level": 1, "roll": 10, "difficulty": 5}
-            )()
+            mock_check.return_value = make_check_result(1)
             result = resolver(power=20, ledger=_ledger(20))
 
         hit_targets = {r.opponent_id for r in result.damage_results}
@@ -569,9 +554,7 @@ class AoEConditionExpansionTests(FightSetup, TestCase):
             side_effect=capturing_apply,
         ):
             with patch("world.combat.services.perform_check") as mock_check:
-                mock_check.return_value = type(
-                    "CR", (), {"success_level": 1, "roll": 10, "difficulty": 5}
-                )()
+                mock_check.return_value = make_check_result(1)
                 resolver(power=10, ledger=_ledger(10))
 
         enemy_targets = captured_targets.get(ConditionTargetKind.ENEMY, [])

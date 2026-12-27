@@ -57,7 +57,7 @@
     mode: "0644"
     content: |
       [Unit]
-      Description=Daily Arx II offsite replication to R2 ({{ offsite_window }})
+      Description=Arx II offsite replication to R2 ({{ offsite_window }})
       [Timer]
       OnCalendar=*-*-* {{ offsite_window }}:00
       Persistent=true

@@ -12,6 +12,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { LabelParts } from '@/components/LabelParts';
 import { bulletinErrorsFrom, type BulletinFieldErrors } from '../bulletinErrors';
 import { FieldError, FormErrors } from './FieldError';
 import { Button } from '@/components/ui/button';
@@ -236,15 +237,15 @@ export function BulletinPostCard({ post, isGMOrStaff, canReply }: BulletinPostCa
             <div>
               <h3 className="font-semibold leading-tight">{post.title}</h3>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                <span className="font-medium">{authorName}</span>
-                {' · '}
-                <span title={post.created_at}>{formatRelativeTime(post.created_at)}</span>
-                {post.updated_at !== post.created_at && (
-                  <span className="italic" title={post.updated_at}>
-                    {' '}
-                    (edited)
-                  </span>
-                )}
+                <LabelParts>
+                  <span className="font-medium">{authorName}</span>
+                  <span title={post.created_at}>{formatRelativeTime(post.created_at)}</span>
+                  {post.updated_at !== post.created_at && (
+                    <span className="italic" title={post.updated_at}>
+                      (edited)
+                    </span>
+                  )}
+                </LabelParts>
               </p>
             </div>
 

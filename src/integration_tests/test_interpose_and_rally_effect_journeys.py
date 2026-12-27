@@ -17,14 +17,13 @@ the catalog's 15 gives 45; a +5 on Mira's Rally morale (her vow at thread level 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 from django.test import override_settings
 
 from integration_tests.harness import JourneyCase
 from integration_tests.test_surge_rolls_journeys import _SurgeField
 from world.areas.positioning.plummet_content import ensure_catch_content
-from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult
 from world.combat.constants import (
@@ -102,25 +101,15 @@ def give_effect_bonus(character: ObjectDB, key: str, bonus: int) -> None:
 
 def _partial_interpose(*_args: object, **_kwargs: object) -> CheckResult:
     """An interpose roll that lands as a partial: success level 0."""
-    return CheckResult(
-        check_type=CheckTypeFactory(),
-        outcome=CheckOutcomeFactory(name="Partial interpose", success_level=0),
-        chart=None,
-        roller_rank=None,
-        target_rank=None,
-        rank_difference=0,
-        trait_points=0,
-        aspect_bonus=0,
-        total_points=0,
-    )
+    return make_check_result(0)
 
 
-def _full_swing(*_args: object, **_kwargs: object) -> MagicMock:
+def _full_swing(*_args: object, **_kwargs: object) -> CheckResult:
     """Hobb's own defence roll at success level 0: the swing lands at full strength."""
     return make_check_result(0)
 
 
-def _no_offense(*_args: object, **_kwargs: object) -> MagicMock:
+def _no_offense(*_args: object, **_kwargs: object) -> CheckResult:
     return make_check_result(0)
 
 
