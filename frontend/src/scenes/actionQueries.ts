@@ -30,15 +30,28 @@ import type { CheckContextFields } from '@/quirks/types';
  *
  * Calls GET /api/actions/characters/<characterId>/available/ — the unified
  * challenge + combat + registry availability endpoint introduced in the
- * unified-action-interface initiative.  Returns a paginated PlayerAction list.
+ * unified-action-interface initiative.  Returns every entry: the pages past the first are read
+ * too, since an entry left out reads as one the server would refuse.
  *
  * Each PlayerAction carries inline `target_spec`, `enhancements`, and `strain`
  * fields — the old `/api/action-requests/available/` endpoint and its
  * `fetchSceneActions` helper have been removed in favor of this unified shape.
  */
 export async function fetchAvailableActions(characterId: number): Promise<PlayerActionsResponse> {
-  // One page of 100: a GM in a staged room is offered many entries (#4675).
-  const res = await apiFetch(`/api/actions/characters/${characterId}/available/?page_size=100`);
+  // Pages of 100, the most the server gives: a GM in a staged room is offered many (#4675).
+  const url = `/api/actions/characters/${characterId}/available/?page_size=100`;
+  const list = await fetchActionsPage(url);
+  let { next } = list;
+  for (let page = 2; next; page += 1) {
+    const further = await fetchActionsPage(`${url}&page=${page}`);
+    list.results.push(...further.results);
+    next = further.next;
+  }
+  return { ...list, next };
+}
+
+async function fetchActionsPage(url: string): Promise<PlayerActionsResponse> {
+  const res = await apiFetch(url);
   if (!res.ok) throw new Error('Failed to load available actions');
   return res.json() as Promise<PlayerActionsResponse>;
 }

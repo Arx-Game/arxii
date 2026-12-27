@@ -2109,8 +2109,8 @@ the tabs the server would accept. The character's available actions carry one en
 tool whose own prerequisites pass (`_gm_tool_actions`, `actions/player_interface.py`), so no GM
 level is written in the page. With no entry there is no panel, and a player who only started
 the scene has no GM tab in the fight rail either. The generic action menus leave these entries
-out (`isMapOnlyAction`). A new tab needs its action in `_GM_PANEL_TOOL_KEYS`, in
-`TAB_ACTION_KEYS` and in that menu filter.
+out (`isMapOnlyAction`). A new tab needs its action in `_GM_PANEL_TOOL_KEYS` and in
+`GM_TOOL_ACTION_KEYS` (`combat/roundActionHelpers.ts`), which that filter reads.
 
 **Dispatch seam:** these actions carry no `ActionTemplate`; the listing above only says which
 of them would be accepted. The panel builds its `ActionRef`s directly and fires

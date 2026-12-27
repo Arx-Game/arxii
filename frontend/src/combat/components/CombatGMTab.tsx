@@ -13,7 +13,7 @@
  *   encounter is active, so no lever has two homes.
  * - `GMFeatureControls` (#4675): add a feature to a place, or remove one.
  *
- * The tab itself is shown only when `scene.viewer_can_gm` (CombatRail).
+ * `CombatRail` shows the tab itself, and only when it holds something this viewer may use.
  */
 
 import { useCombatEncounter, useOpenStandoff } from '@/combat/queries';

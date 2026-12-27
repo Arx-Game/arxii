@@ -2452,7 +2452,6 @@ def _gm_tool_actions(character: ObjectDB) -> list[PlayerAction]:
     """One entry for each GM panel tool whose own prerequisites accept ``character``.
 
     The panel shows the tabs listed here, so no GM level is written a second time in the page.
-    Last in the list, so it pushes no other entry off the first page.
     """
     from actions.registry import get_action  # noqa: PLC0415
 

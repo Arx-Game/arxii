@@ -179,6 +179,7 @@ import { useThreads, usePullBurnPreview } from '@/magic/queries';
 import { fetchMyGoals } from '@/goals/api';
 import { fetchMyQuirks, fetchReveries } from '@/quirks/api';
 import { throwApiError } from '@/lib/errors';
+import { GM_TOOL_ACTION_KEYS } from '@/combat/roundActionHelpers';
 import { ActionPanel } from './ActionPanel';
 import { makePullPreview, makeThread } from '@/test/utils/threadFixtures';
 import { makeQuirk } from '@/test/utils/quirkFixtures';
@@ -758,6 +759,9 @@ describe('ActionPanel', () => {
           display_name: 'Enlist Battle Participant',
           ref: makeActionRef({ registry_key: 'enlist_battle_participant' }),
         }),
+        ...Object.values(GM_TOOL_ACTION_KEYS).map((registry_key) =>
+          makePlayerAction({ display_name: 'A GM tool', ref: makeActionRef({ registry_key }) })
+        ),
       ],
     });
     const user = userEvent.setup();
@@ -778,6 +782,8 @@ describe('ActionPanel', () => {
       'Stage Battle Map',
       'Spawn Battle Units',
       'Enlist Battle Participant',
+      // Regression for #5996: these belong to the GM panel's tabs.
+      'A GM tool',
     ]) {
       expect(screen.queryByText(name)).not.toBeInTheDocument();
     }

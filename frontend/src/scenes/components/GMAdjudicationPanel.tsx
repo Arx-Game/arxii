@@ -11,8 +11,8 @@
  * `gm_trigger_dramatic_beat` — #3387) directly over the generic REST dispatch seam
  * (`useDispatchPlayerAction` -> `POST /api/actions/characters/{id}/dispatch/`),
  * mirroring `PersonaContextMenu.tsx`'s `challenge`/`identify` items — these
- * actions carry no `ActionTemplate`, so they never appear in the generic
- * `get_player_actions` listing.
+ * actions carry no `ActionTemplate`. `get_player_actions` lists one for each tab only
+ * to say which tools the server would accept.
  *
  * The panel is for whoever `scene.viewer_can_gm` names (staff, the scene's own
  * GM, or its owner). Which tabs it shows is the server's answer
