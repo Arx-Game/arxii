@@ -32,8 +32,6 @@ back from the code under test:
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
 from django.test import tag
 
 from actions.constants import ActionBackend
@@ -42,6 +40,8 @@ from actions.player_interface import dispatch_player_action
 from actions.types import ActionRef
 from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
+from world.checks.test_helpers import make_check_result
+from world.checks.types import CheckResult
 from world.combat.constants import (
     ActionCategory,
     ParticipantStatus,
@@ -98,9 +98,9 @@ STRAIN_WORN = 5
 STRAIN_FRAYED = 10
 
 
-def _plain_success(*args: object, **kwargs: object) -> MagicMock:
+def _plain_success(*args: object, **kwargs: object) -> CheckResult:
     """A defence roll fixed at success level 0, which takes the swing at full strength."""
-    return MagicMock(success_level=0)
+    return make_check_result(0)
 
 
 class ConditionsThatReachTheFight(JourneyCase):

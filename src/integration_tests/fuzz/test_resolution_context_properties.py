@@ -20,8 +20,9 @@ from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.constants import EffectType
-from world.checks.factories import CheckTypeFactory, ConsequenceEffectFactory, ConsequenceFactory
+from world.checks.factories import ConsequenceEffectFactory, ConsequenceFactory
 from world.checks.services import mirrored_outcome
+from world.checks.test_helpers import make_check_result
 from world.checks.types import CheckResult, ResolutionContext
 from world.classes.factories import CharacterClassFactory, CharacterClassLevelFactory
 from world.combat.factories import CombatEncounterFactory, CombatOpponentFactory
@@ -111,17 +112,12 @@ class ARollReadFromTheOtherSide(HypothesisTestCase):
         outcomes = {
             at: CheckOutcomeFactory(name=f"<level {at}>", success_level=at) for at in (-2, -1, 1, 2)
         }
-        rolled = CheckResult(
-            check_type=CheckTypeFactory(),
+        rolled = make_check_result(
+            level,
             outcome=outcomes[level],
-            chart=None,
-            roller_rank=None,
-            target_rank=None,
-            rank_difference=gap,
-            trait_points=points,
-            aspect_bonus=0,
             total_points=points,
             effective_roll=face,
+            rank_difference=gap,
         )
 
         mirrored = rolled.with_outcome(mirrored_outcome(rolled.outcome))

@@ -50,7 +50,7 @@ from evennia.utils.idmapper import models as idmapper_models
 
 from commands.combat import CmdDeclareTechnique
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import recordable_check_double
+from world.checks.test_helpers import make_check_result
 from world.combat.constants import (
     CombatAllegiance,
     OpponentTier,
@@ -209,7 +209,7 @@ class SummonSpiritTelnetE2ETests(TestCase):
 
         # --- Step 2: resolve round 1 (cast → Summoning condition → summon_ally) ---
         with patch("world.combat.services.perform_check") as mock_check:
-            mock_check.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_check.return_value = make_check_result(2)
             resolve_round(self.encounter)
 
         # --- Step 3: assert the ALLY CombatOpponent was created ---
@@ -250,7 +250,7 @@ class SummonSpiritTelnetE2ETests(TestCase):
 
         # --- Step 6: resolve round 2 (summon attacks ENEMY) ---
         with patch("world.combat.services.perform_check") as mock_check:
-            mock_check.return_value = recordable_check_double(success_level=2, outcome=None)
+            mock_check.return_value = make_check_result(2)
             resolve_round(self.encounter)
 
         # --- Headline DoD: the summoned ally damaged the enemy NPC ---
