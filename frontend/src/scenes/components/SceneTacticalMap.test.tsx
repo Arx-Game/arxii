@@ -83,8 +83,8 @@ import {
   makeMoveAction,
   makePlayerAction,
 } from '@/test/utils/playerActionFixtures';
-import { makeSceneDetail } from '@/test/utils/sceneFixtures';
 import { makePositionNode } from '@/test/utils/encounterFixtures';
+import { makeSceneDetail } from '@/test/utils/sceneFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -114,12 +114,6 @@ function createWrapperWithClient() {
 
 const MOCK_SCENE = makeSceneDetail({
   id: 10,
-  date_started: '',
-  location: null,
-  participants: [
-    { id: 1, name: 'Alice' },
-    { id: 2, name: 'Bob' },
-  ],
   positions: [
     { id: 101, name: 'North Wall' },
     { id: 102, name: 'Center' },

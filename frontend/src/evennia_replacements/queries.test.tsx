@@ -32,7 +32,7 @@ import {
 import { clearTabIdentity, readTabIdentity, writeTabIdentity } from '@/store/browsingIdentity';
 import { makeAccount, makeRosterEntry } from '@/test/utils/accountFixtures';
 
-/** A character id is never the roster entry id; `rosterEntry` below uses the same pair. */
+/** A character id is never the roster entry id; here it is ten times the entry id. */
 function availableCharacter(entryId: number, name: string): AvailableCharacter {
   return {
     id: entryId * 10,

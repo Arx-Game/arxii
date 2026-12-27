@@ -58,7 +58,7 @@ describe('getThreadKey', () => {
   });
 
   it('still groups an ordinary targeted pose by its targets', () => {
-    const pose = said({ target_persona_ids: [42], thread_id: null });
+    const pose = said({ mode: 'pose', target_persona_ids: [42], thread_id: null });
     expect(getThreadKey(pose)).toBe('target:42');
   });
 
