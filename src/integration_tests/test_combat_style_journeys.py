@@ -16,7 +16,7 @@ code's output:
 - the PC defense roll adds the style skill while the worn armor and vows are on the style;
 - the bonus lapses on an unlisted weapon or vow: the style skill stops counting,
   the hit stat and the defense type still apply, and the style's armor share is
-  unchanged (the roll still reads "Armor, 5 of 10", and the same blow lands either way);
+  unchanged (the roll still reads "Armor, 50% effective", and the same blow lands either way);
 - armor the style does not list ends the style skill on every roll and dims the vow
   (2026-12-27);
 - the breakdown names the reason, the style struck through, and keeps the style's name
@@ -630,7 +630,7 @@ class ReadingTheDefenseRoll(_DefenseYard):
                     {"label": "Dodge", "value": "15", "detail": "defense skill", "lapsed": False},
                     {"label": STYLE, "value": "20", "detail": "style skill", "lapsed": False},
                     {
-                        "label": "Armor, 5 of 10",
+                        "label": "Armor, 50% effective",
                         "value": "",
                         "detail": "the style's armor share",
                         "lapsed": False,
@@ -655,7 +655,7 @@ class ReadingTheDefenseRoll(_DefenseYard):
                 "lapsed": True,
             },
         )
-        self.assertEqual(lines[2]["label"], "Armor, 5 of 10")
+        self.assertEqual(lines[2]["label"], "Armor, 50% effective")
         self.assertEqual(self.health(mira), 100 - self.blow)
 
     def test_a_bystander_sees_no_breakdown(self) -> None:
@@ -702,4 +702,4 @@ class ReadingTheDefenseRoll(_DefenseYard):
 
         lines = self.defense_row(mira)["roll_breakdown"]["lines"]
         self.assertEqual(lines[1]["label"], STYLE)
-        self.assertEqual(lines[2]["label"], "Armor, 5 of 10")
+        self.assertEqual(lines[2]["label"], "Armor, 50% effective")
