@@ -1483,10 +1483,10 @@ sized by the mate's thread, never the caster's, and a holder with no vow thread 
 exactly once per real cast resolution (`use_technique`'s single orchestration call).
 
 **Attributability gap (documented, not fixed this slice):** the ledger's TERM-stage label
-for this provider is the same static function-name-derived string every other
-multi-source provider in this file gets (`_derive_power`'s TERM loop labels once per
+for this provider is one written name (`POWER_TERM_NAMES`,
+`VOW_TERM_NAMES`), like every other multi-source provider in this file (`_derive_power`'s TERM loop labels once per
 provider, not once per return value) — a cast boosted by two different firing perks shows
-one summed "vow situational power" line, not two named lines. The per-perk name reaches
+one summed "vow perks with <vow> engaged" line, not two named lines. The per-perk name reaches
 the player through `announce_fired_perks`'s dual-dispatch line instead, which is where
 ruling 1's "loud, visible moment" actually needs to land. See ADR-0151 for the reasoning.
 
@@ -6300,7 +6300,7 @@ grammar is what #2206 made actually reach validation/persistence in combat.
 | `move_position_on_condition(*, payload, destination_position_id)` | CONDITION_APPLIED adapter | Thin wrapper → `move_position` |
 | `create_obstacle_on_condition(*, payload, ...)` | CONDITION_APPLIED adapter | Thin wrapper → `create_obstacle` |
 | `summon_ally_on_condition(*, payload, threat_pool_name, ...)` | CONDITION_APPLIED adapter | Bridges `ConditionAppliedPayload` (`.target` as bearer/caster) → `summon_ally` |
-| `init_absorb_buffer(*, payload, buffer)` | CONDITION_APPLIED handler | Seeds `ConditionInstance.absorb_remaining` on Aegis Field application |
+| `init_absorb_buffer(*, payload, buffer)` | CONDITION_APPLIED handler | Seeds `ConditionInstance.absorb_remaining` when a barrier lands. The trigger stands on the bearer and fires for every condition she takes, so the handler fills only a condition whose own `reactive_triggers` run it |
 
 **Once-only wards and markers end after a successful fire (#4584).** An `UNTIL_USED`
 condition is spent through `spend_condition_use` (`world/conditions/services.py`): `reflect_damage`,
@@ -8484,8 +8484,8 @@ execute_flow("cast_power", context={
   (Personal + Covenant) carry seeded `RitualComponentRequirement` rows (a touchstone tied to the
   founding Resonance + three generic reagents; see "Touchstones + reagents" above).
   `sanctum_install` validates/consumes them via `resolve_and_consume_ritual_components` before
-  calling `perform_sanctification`. `CmdSanctum`'s `install` subverb auto-gathers everything the
-  caller is carrying (`_gather_components`, mirrors `CmdRitual`); the web `install` endpoint takes
+  calling `perform_sanctification`. Telnet `sanctum install` runs `SanctumInstallHereAction`, which
+  offers everything the caller is carrying; the web `install` endpoint takes
   an explicit `components` list of the caller's own `ItemInstance` pks
   (`SanctifyActionSerializer.components`).
 - **Currency has no cap** - `CharacterResonance.balance` grows freely; the strategic tension is over allocation, not over a ceiling.

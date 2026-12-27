@@ -684,7 +684,7 @@ class TargetKeyedSituationalPerkCombatTest(TestCase):
         vow_entries = [
             entry
             for entry in result.power_ledger.entries
-            if entry.source_label == "vow situational power"
+            if entry.source_label.startswith("vow perks")
         ]
         self.assertEqual(len(vow_entries), 1)
         # level_width(11) = 8: 8 * 20 / 10 = 16
@@ -694,7 +694,7 @@ class TargetKeyedSituationalPerkCombatTest(TestCase):
         """Same perk/thread/disposition setup, but the opponent is a bare
         (non-persona) NPC — _resolve_primary_target_sheet correctly returns
         None for it, so the target-keyed situation never holds and the ledger
-        carries no 'vow situational power' contribution at all."""
+        carries no vow perk contribution at all."""
         from world.covenants.factories import (
             CharacterCovenantRoleFactory,
             CovenantFactory,
@@ -751,6 +751,6 @@ class TargetKeyedSituationalPerkCombatTest(TestCase):
         vow_entries = [
             entry
             for entry in result.power_ledger.entries
-            if entry.source_label == "vow situational power"
+            if entry.source_label.startswith("vow perks")
         ]
         self.assertEqual(vow_entries, [])

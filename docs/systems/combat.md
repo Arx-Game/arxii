@@ -36,6 +36,10 @@ stakes, leaving out quietly any stake a boundary blocks. A Technique Entrance se
 same way; see "Technique Entrance" in `magic.md`. A duel with both its fighters takes nobody
 else, so a hostile cast in its scene is refused unless both ends of it are the duelists.
 
+A duelist's own body, and the body a cast at a player put in the fight, are opponents so that
+others can hit them. No round action can take a fighter's own body as its opponent
+(`refuse_own_body`, asked by `upsert_round_action`), and an area cast leaves the caster out (`aoe_opponent_candidates`).
+
 A player character struck by the cast that opened the fight reads "You were attacked." and may
 join (`may_join_after_attack`). The same offer goes to one struck in a fight already running.
 
@@ -121,7 +125,11 @@ Completing a fight does the same work whichever way it ends:
 the encounter. Declining or withdrawing it creates nothing.
 
 - **Between two player characters.** `create_pvp_duel` seats both and gives each a passive
-  mirror opponent that the other attacks. It can never be lethal.
+  mirror opponent that the other attacks. It can never be lethal. The blows land on
+  the mirror's health and never on the player's own. The server marks the viewer's own body
+  (`is_viewer`), as it does for the body a cast at a player puts in a fight. The fight panel still
+  shows that row, but offers it as no target, and does not offer the rival as somebody to
+  protect (`duelSides.ts`).
 - **Against a significant NPC.** A GM proposes it (`create_lethal_duel_challenge`), and only the
   targeted player's own accept opens the lethal fight. A GM can never force a lethal fight on a
   character. The opponent must be Elite, Boss or Hero Killer tier
@@ -184,6 +192,25 @@ complete the encounter. Opponent rows are never deleted.
 An opponent's morale is a pool that the fight drains. A faltering opponent skips the threat
 entries marked `requires_steady`, and a broken one retreats (ADR-4609). Some tiers have no
 morale of their own, and they resist rather than being immune.
+
+### Displays of power
+
+An earned display shakes the enemy opponents who witness it: their morale falls once per
+caster and move, and allied NPCs take heart (spectacle, ADR-4147, `combat/spectacle.py`).
+The kinds (`SpectacleKind`) are Audere entry, a Crossing, an ultimate, a critical technique
+and an action that removes a large share of the enemy side's health. A caster in Audere or
+Audere Majora counts extra levels (`check_level_bonus` on the threshold rows) when the hit
+is compared with the opponent's level, and an ultimate never fails
+(`floor_ultimate_check`).
+
+`SpectacleConfig` (one row, made with working defaults) holds the hits and thresholds,
+`SpectacleRecord` the once-per-move memory, and `SpectacleReactionLine` the staff-authored
+flavour that plays when no GM runs the scene (Required content entry
+`spectacle-reaction-lines`). All three have admin pages. Combat and Audere post the lines
+after commit (`deliver_spectacle`), only to those who saw the caster when the cast was
+concealed (#5618). A casting press in a standoff returns them with the press result (see
+[standoffs.md](standoffs.md#display-of-power-and-morale-4147)). Each opponent and standoff
+group shows a public `morale_state`.
 
 ### What players see
 

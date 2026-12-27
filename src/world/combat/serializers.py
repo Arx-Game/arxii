@@ -332,6 +332,9 @@ class OpponentSerializer(serializers.ModelSerializer):
     # Viewer-relative (#5125): the Primum this slain foe holds that the viewer's characters
     # perceive and nobody has harvested yet, one row per character who can take it.
     harvest_offers = serializers.SerializerMethodField()
+    # Viewer-relative: this row is the body of the character the request acts as. A duel or a
+    # cast at them put it here so that somebody can strike it.
+    is_viewer = serializers.SerializerMethodField()
     current_position = PositionSummarySerializer(read_only=True, allow_null=True)
     current_square = serializers.SerializerMethodField()
     # The in-world ObjectDB pk, distinct from this opponent's own pk (``id``).
@@ -385,7 +388,13 @@ class OpponentSerializer(serializers.ModelSerializer):
             "current_position",
             "current_square",
             "mirrors_participant_id",
+            "is_viewer",
         ]
+
+    def get_is_viewer(self, obj: CombatOpponent) -> bool:
+        # A sheet and its game object share a key.
+        persona = _acting_persona(self.context)
+        return persona is not None and persona.character_sheet_id == obj.objectdb_id
 
     @extend_schema_field(SquareSerializer(allow_null=True))
     def get_current_square(self, obj: CombatOpponent) -> dict[str, int] | None:

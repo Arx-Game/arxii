@@ -6,7 +6,7 @@ engaged vow carries a power perk of 10 tenths, a share of one level's width at t
 the HOLDER's vow thread (#5093). Mira and Tomas (her covenant-mate, with his own engaged vow)
 each hold one vow thread at level 30, rung 3, where a level is 8 points wide on the example
 ladder, so a firing adds 1.0 x 8 = 8 power to the
-striker's technique (the "vow situational power" line of the round's power breakdown) and
+striker's technique (the vow perks line of the round's power breakdown) and
 announces itself.
 
 Mira declares her technique at the captain through dispatch and the round resolves. What the
@@ -74,7 +74,6 @@ if TYPE_CHECKING:
     from world.combat.models import CombatOpponent, CombatParticipant
 
 PAYOFF = 8
-VOW_LABEL = "vow situational power"
 
 
 @contextmanager
@@ -141,6 +140,7 @@ class _BanditFight(JourneyCase):
         engage_vow_with_thread(
             self.tomas.sheet_data, tomas_role, covenant=covenant, thread_level=30
         )
+        self.vow_names = {self.mira: mira_role.name, self.tomas: tomas_role.name}
         self.watch(self.mira, self.tomas)
 
     def fighter(self, name: str) -> ObjectDB:
@@ -192,7 +192,7 @@ class _BanditFight(JourneyCase):
         return sum(
             InteractionPowerLedgerEntry.objects.filter(
                 interaction__persona=striker.sheet_data.primary_persona,
-                source_label=VOW_LABEL,
+                source_label=f"vow perks with {self.vow_names.get(striker)} engaged",
             ).values_list("amount", flat=True)
         )
 

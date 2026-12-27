@@ -77696,6 +77696,9 @@ components:
           type: integer
           readOnly: true
           nullable: true
+        is_viewer:
+          type: boolean
+          readOnly: true
       required:
       - active_conditions
       - break_bar_current
@@ -77707,6 +77710,7 @@ components:
       - health
       - id
       - is_enraged
+      - is_viewer
       - is_wall_broken
       - level
       - max_health

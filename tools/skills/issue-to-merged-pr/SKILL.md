@@ -420,9 +420,11 @@ frequently. The plan's spec-review-loop applies to brainstorming runs; for
 skipped-design tasks, just edit and commit.
 
 **Keep docs in tandem (CLAUDE.md "Docs Are Directives").** Before opening the PR,
-update the docs your change affects *in the same PR* — system doc +
-`docs/systems/INDEX.md`, `docs/systems/MODEL_MAP.md` (regen after model/signature
-changes), the relevant `docs/architecture/*.md` and its diagrams, and the roadmap.
+update the docs your change affects *in the same PR* — system doc,
+`docs/systems/MODEL_MAP.md` (regen after model/signature changes), the relevant
+`docs/architecture/*.md` and its diagrams, and the roadmap. Edit
+`docs/systems/INDEX.md` only when a system or one of its main entry points is
+added, renamed or removed.
 A code change that leaves its docs stale is incomplete; stale docs misdirect the
 next agent.
 

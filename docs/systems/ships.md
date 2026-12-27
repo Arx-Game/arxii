@@ -132,11 +132,11 @@ battle deployment:
 2. The hull `Fortification`'s integrity is overwritten from
    `ship.building.fortification_level + bonus.hull` (a damaged ship — `needs_repair`
    — takes a `DAMAGED_HULL_DISCOUNT` integrity penalty).
-3. A `speed` `BattleUnitCapability` is set to `ship.effective_handling() +
+3. A `speed` `MilitaryUnitCapability` (on the vehicle unit's `military_unit`) is set to `ship.effective_handling() +
    bonus.handling` — read by REPOSITION (`world.battles.resolution`).
-4. `BattleUnit.strength` is set to `ship.effective_armament() + bonus.armament`.
+4. The military unit's `strength` is set to `ship.effective_armament() + bonus.armament`.
 5. Each capability the sanctum's authored rows confer is written as a
-   `BattleUnitCapability` at the curved value. This step **mints nothing** — it writes
+   `MilitaryUnitCapability` at the curved value. This step **mints nothing** — it writes
    only capabilities that already exist as authored content. Before #2736 it
    `get_or_create`'d a `sanctum_<resonance>` `CapabilityType` per resonance at a flat 1,
    growing the exported content corpus by a row per resonance any player ever
@@ -170,25 +170,17 @@ the same REGISTRY seam the web will use — to the Actions in
 
 ```
 ship                                            — status hub
-ship status [ship_id=<n>]                       — status hub, or one ship's report
+ship status [ship=<ship>]                       — the ship you name, else the one you stand on
 ship commission ship=<name> [covenant=<name>] name=<ship name>
-ship upgrade stat=<handling | armament | hull> level=<n> [ship_id=<n>]
-ship repair [ship_id=<n>]
+ship upgrade stat=<handling | armament | hull> level=<n> [ship=<ship>]
+ship repair [ship=<ship>]
 ```
 
-`commission` resolves `ship_type`/`covenant` to model instances in the command
-(mirrors `crafting_station.py`'s `feature_kind`/`room_profile` contract);
-`upgrade`/`repair`/`status` resolve their target ship inside the Action itself
-(`_resolve_ship` — explicit `ship_id`, else the actor's current room) and the
-command only forwards `ship_id` when supplied. `ship=`, `covenant=` and
-`name=` may each hold spaces: the values run to the next `key=` token, through
-the shared `parse_key_values` tokenizer (#3657 tranche 17: only `name=` had,
-so `covenant=The Tide` was looked up as "The"). A ship reads as its area name
-(`ShipDetails.__str__`, `Sloop 'Wavecutter'`), on the status line and in the
-upgrade and repair projects' descriptions; it had read "Sloop (building 12)".
-The quay, the deck, both upgrades, the repair gate and every refusal are typed
-in `integration_tests/test_keeping_what_is_yours_journeys.py`
-(`CommissioningAShip`).
+On `commission`, `ship=` names the kind of ship; on the other verbs it names a ship you or your
+covenant own, or the one you are aboard, by area name or number (`_resolve_ship` falls back to the
+room you stand in). `ship=`, `covenant=` and `name=` may each hold spaces. A ship reads as its
+area name (`Sloop 'Wavecutter'`). The journeys are in
+`integration_tests/test_keeping_what_is_yours_journeys.py` (`CommissioningAShip`).
 
 ## Actions (`actions/definitions/ships.py`, all REGISTRY, `category="ships"`)
 
@@ -226,7 +218,7 @@ endpoint is a fast-follow once the frontend needs one):
 `world.buildings` (Building/BuildingKind/entry room — a ship IS a maritime
 Building), `world.areas` (Area + ownership transfer), `world.projects` (the four
 Project kinds + `register_kind_handler`), `world.battles` (`create_battle_vehicle`,
-`BattleUnitCapability`, `Fortification`, `register_battle_conclusion_hook` — see
+`MilitaryUnitCapability`, `Fortification`, `register_battle_conclusion_hook` — see
 ADR-0010: `ships` depends on `battles`' reusable primitives, never the reverse),
 `world.magic` (`SanctumDetails`/`Thread`/`Resonance` — read-only, no `magic`→`ships`
 import), `world.locations` (`transfer_ownership`/`is_owner`), `world.scenes`

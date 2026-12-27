@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { makeActionRef, makePlayerAction } from '../../src/test/utils/playerActionFixtures';
 import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHarness';
 
 /**
@@ -16,8 +17,26 @@ import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHar
 
 const ENCOUNTER_ID = 77;
 const EMPTY = { count: 0, next: null, previous: null, results: [] };
+const ASH = {
+  id: 7,
+  name: 'Ash',
+  archetype: { id: 1, name: 'Direwolf' },
+  bonded_at: '2026-12-01T00:00:00Z',
+  released_at: null,
+  objectdb_id: 77,
+  is_present: true,
+};
 
-function duelist(id: number, sheet: number, name: string) {
+/** A technique that can also send a guarded blow somewhere else. */
+const TURNING_HAND = makePlayerAction({
+  backend: 'combat',
+  display_name: 'Turning Hand',
+  ref: makeActionRef({ backend: 'combat', technique_id: 30 }),
+  action_category: 'physical',
+  protective_flavor: 'redirect',
+});
+
+function duelist(id: number, sheet: number | null, name: string) {
   return {
     id,
     character_sheet_id: sheet,
@@ -44,7 +63,44 @@ function duelist(id: number, sheet: number, name: string) {
   };
 }
 
-function duel(here: { other_duelist_away: boolean; waiting_for?: string[] }) {
+/** The opponent row the server sends for each duelist's own body. */
+function body(id: number, participantId: number | null, name: string, health: number) {
+  return {
+    id,
+    objectdb_id: null,
+    persona_id: null,
+    name,
+    description: '',
+    tier: 'elite',
+    status: 'active',
+    allegiance: 'enemy',
+    health,
+    max_health: 50,
+    morale_state: 'steady',
+    is_enraged: false,
+    is_wall_broken: false,
+    active_conditions: [],
+    thumbnail_url: '',
+    thumbnail_media_url: null,
+    current_square: null,
+    current_position: null,
+    harvest_offers: [],
+    mirrors_participant_id: participantId,
+    is_viewer: false,
+  };
+}
+
+interface Here {
+  other_duelist_away: boolean;
+  waiting_for?: string[];
+  /** The page of somebody who only looks on, in place of Wynn's. */
+  watching?: boolean;
+  /** Wynn has sent her companion Ash into the duel. */
+  companion?: boolean;
+}
+
+function duel(here: Here) {
+  const watching = here.watching ?? false;
   const waiting = here.waiting_for ?? [];
   return {
     id: ENCOUNTER_ID,
@@ -64,11 +120,20 @@ function duel(here: { other_duelist_away: boolean; waiting_for?: string[] }) {
     other_duelist_away: here.other_duelist_away,
     round_started_at: '2026-12-25T12:00:00Z',
     created_at: '2026-12-25T11:50:00Z',
-    participants: [duelist(501, CHARACTER.character_id, 'Wynn'), duelist(502, 22, 'Tobias')],
-    opponents: [],
+    participants: [
+      duelist(501, watching ? null : CHARACTER.character_id, 'Wynn'),
+      duelist(502, null, 'Tobias'),
+    ],
+    opponents: [
+      { ...body(601, 501, 'Wynn', 30), is_viewer: !watching },
+      body(602, 502, 'Tobias', 40),
+      ...(here.companion
+        ? [{ ...body(603, null, 'Ash', 20), objectdb_id: ASH.objectdb_id, allegiance: 'ally' }]
+        : []),
+    ],
     current_round_actions: [],
     surge_beats: [],
-    is_participant: true,
+    is_participant: !watching,
     is_gm: false,
     clashes: [],
     engagement_locks: [],
@@ -97,7 +162,7 @@ function duel(here: { other_duelist_away: boolean; waiting_for?: string[] }) {
   };
 }
 
-async function openTheDuel(page: Page, first: Parameters<typeof duel>[0]) {
+async function openTheDuel(page: Page, first: Here) {
   await mockRestRoutes(page, { activeEncounterId: ENCOUNTER_ID });
   await page.route(`**/api/combat/${ENCOUNTER_ID}/`, (route) =>
     route.fulfill({ json: duel(first) })
@@ -106,12 +171,16 @@ async function openTheDuel(page: Page, first: Parameters<typeof duel>[0]) {
     [`combat/${ENCOUNTER_ID}/available_combos/`, []],
     ['magic/applicable-pulls/', []],
     ['checks/consequence-outcomes/**', EMPTY],
-    [`actions/characters/${CHARACTER.character_id}/available/**`, EMPTY],
+    [
+      `actions/characters/${CHARACTER.character_id}/available/**`,
+      { ...EMPTY, count: 1, results: [TURNING_HAND] },
+    ],
     ['items/inventory/**', EMPTY],
     ['magic/character-anima/**', EMPTY],
     ['magic/threads/**', EMPTY],
     ['magic/audere/pending/', EMPTY],
     ['magic/audere-majora/pending/', EMPTY],
+    ['companions/companions/**', { results: first.companion ? [ASH] : [] }],
   ] as const) {
     await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
   }
@@ -192,4 +261,77 @@ test('a press says that nobody wins', async ({ page }, testInfo) => {
   );
   expect(sent).toMatchObject({ kwargs: { end_without_winner: true } });
   await page.screenshot({ path: testInfo.outputPath('ended.png') });
+});
+
+test('a duelist sees her own health in the duel and cannot act on herself', async ({
+  page,
+}, testInfo) => {
+  await openTheDuel(page, { other_duelist_away: false });
+  await openCombat(page);
+
+  const own = page.getByTestId('opponent-row-601');
+  await expect(own).toContainText('30/50');
+  await expect(page.getByTestId('opponent-menu-trigger-601')).toHaveCount(0);
+  await expect(page.getByTestId('opponent-menu-trigger-602')).toBeVisible();
+  await own.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('opponents.png') });
+});
+
+/** Opens a picker, reads what it offers, takes a picture and closes it again. */
+async function offers(page: Page, picker: string, expected: string[], picture: string) {
+  await page.getByTestId(picker).scrollIntoViewIfNeeded();
+  await page.getByTestId(picker).click();
+  const list = page.getByRole('listbox');
+  await expect(list.getByRole('option')).toHaveText(expected);
+  await page.screenshot({ path: picture });
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+}
+
+test('a duel offers the rival as the only target and nobody to protect', async ({
+  page,
+}, testInfo) => {
+  await openTheDuel(page, { other_duelist_away: false });
+  await openCombat(page);
+
+  const targets = page.getByTestId('combatant-target-picker').first();
+  await expect(targets.getByRole('button', { name: 'Tobias' })).toBeVisible();
+  await expect(targets.getByRole('button', { name: 'Wynn' })).toHaveCount(0);
+  await targets.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('technique-targets.png') });
+
+  const picture = (name: string) => testInfo.outputPath(`${name}.png`);
+  await offers(page, 'cover-ally-select', ['No allies available'], picture('nobody-to-cover'));
+  await offers(page, 'guard-ally-select', ['Anyone'], picture('nobody-to-guard'));
+  await page.getByTestId('guard-technique-select').click();
+  await page.getByRole('option', { name: /Turning Hand/ }).click();
+  await offers(
+    page,
+    'guard-redirect-destination-select',
+    ['Away (default)', 'Tobias'],
+    picture('where-a-guarded-blow-goes')
+  );
+});
+
+test('a companion in a duel attacks the rival and defends its owner', async ({
+  page,
+}, testInfo) => {
+  await openTheDuel(page, { other_duelist_away: false, companion: true });
+  await openCombat(page);
+
+  const picture = (name: string) => testInfo.outputPath(`${name}.png`);
+  await page.getByTestId('companion-attack_target-7').click();
+  await offers(page, 'companion-attack-target-7', ['Tobias'], picture('companion-attack'));
+  await page.getByTestId('companion-defend_ally-7').click();
+  await offers(page, 'companion-defend-ally-7', ['Wynn'], picture('companion-defend'));
+});
+
+test('somebody who watches sees both duelists as opponents', async ({ page }, testInfo) => {
+  await openTheDuel(page, { other_duelist_away: false, watching: true });
+  await openCombat(page);
+
+  await expect(page.getByTestId('opponent-row-601')).toBeVisible();
+  await expect(page.getByTestId('opponent-row-602')).toBeVisible();
+  await page.getByTestId('opponent-row-602').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('watching.png') });
 });

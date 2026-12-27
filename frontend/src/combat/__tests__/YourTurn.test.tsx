@@ -1389,6 +1389,44 @@ describe('YourTurn — #1001a focused target', () => {
     });
   }
 
+  it('offers a duelist only the other duelist, and only as an opponent', async () => {
+    // A duel's opponents are both players' bodies, the viewer's own among them.
+    setupMocks();
+    const encounter = makeEncounter({
+      encounter_type: 'duel',
+      participants: [makeSelfParticipant(5), combatant(6, 'Tobias')],
+      opponents: [
+        makeOpponent({ id: 11, name: 'Hero', mirrors_participant_id: 5, is_viewer: true }),
+        makeOpponent({ id: 12, name: 'Tobias', mirrors_participant_id: 6 }),
+      ],
+    });
+
+    const redirect = makeCastPlayerAction(30, 'Turning Hand', { protective_flavor: 'redirect' });
+
+    render(<YourTurn {...defaultProps({ availableActions: [redirect], encounter })} />, {
+      wrapper: createWrapper(),
+    });
+
+    const focusedCall = mockActionDeclarationCard.mock.calls.find(
+      (c) => (c[0] as { actionContext: { slot: string } }).actionContext.slot === 'focused'
+    );
+    const { targets } = focusedCall![0] as { targets?: { id: number; kind: string }[] };
+    expect(targets?.map((t) => [t.kind, t.id])).toEqual([['opponent', 12]]);
+    const offered = async (picker: string) => {
+      await userEvent.click(screen.getByTestId(picker));
+      const names = screen.getAllByRole('option').map((o) => o.textContent);
+      await userEvent.keyboard('{Escape}');
+      return names;
+    };
+    expect(await offered('cover-ally-select')).toEqual(['No allies available']);
+    await userEvent.click(screen.getByTestId('guard-technique-select'));
+    await userEvent.click(screen.getByRole('option', { name: /Turning Hand/ }));
+    expect(await offered('guard-redirect-destination-select')).toEqual([
+      'Away (default)',
+      'Tobias',
+    ]);
+  });
+
   it('passes active opponents + allies as targets to the focused card', () => {
     setupMocks();
 

@@ -1,7 +1,7 @@
 """Fuzz: the points that raise a stat, from a level, from age and from a GM.
 
 A level past the first gives one point (#3001). Maturing gives one at each milestone year: 24,
-27, 30, 34, 38, 42, 47, 52, 58, 64 and 75 (#3635, docs/systems/INDEX.md "Maturation Points").
+27, 30, 34, 38, 42, 47, 52, 58, 64 and 75 (#3635, docs/systems/progression.md "Maturation points").
 Neither point is banked anywhere: it stands while the level or the year that gave it stands. A GM
 reward needs no point (#3055, docs/systems/progression.md). All three raise a stat by one shown
 dot, 10 stored, and stop at the stage's cap: 50 for a Prospect and 60 for a Potential (#3001).

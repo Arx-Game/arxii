@@ -1390,13 +1390,24 @@ class AFightACastBegan(_TheYard):
         self.assertIn("You join the fight.", self.telnet(self.tobias, "combat join"))
         return CombatOpponent.objects.get(encounter=self.fight_now(), objectdb=self.tobias)
 
-    def told_of_an_attack(self, character: ObjectDB) -> bool:
-        """Whether the character's page says "You were attacked." and offers Join Encounter."""
+    def fight_page(self, character: ObjectDB) -> dict[str, Any]:
         fight = self.api(self.account_of(character)).get(
             f"/api/combat/{self.fight_now().pk}/", HTTP_X_CHARACTER_ID=str(character.pk)
         )
         self.assertEqual(fight.status_code, 200, fight.content)
-        return fight.json()["may_join_after_attack"]
+        return fight.json()
+
+    def told_of_an_attack(self, character: ObjectDB) -> bool:
+        """Whether the character's page says "You were attacked." and offers Join Encounter."""
+        return self.fight_page(character)["may_join_after_attack"]
+
+    @tag("regression")
+    def test_who_joins_after_a_cast_at_them_is_marked_as_themself(self) -> None:
+        """Regression for #5987. His page offered Tobias his own body as a target."""
+        body = self.tobias_joins_and_the_fight_has_a_brute()
+        for viewer, own in ((self.tobias, [body.pk]), (self.wynn, [])):
+            opponents = self.fight_page(viewer)["opponents"]
+            self.assertEqual([o["id"] for o in opponents if o["is_viewer"]], own)
 
     @tag("regression")
     def test_only_a_player_who_was_struck_and_may_join_is_told_of_an_attack(self) -> None:

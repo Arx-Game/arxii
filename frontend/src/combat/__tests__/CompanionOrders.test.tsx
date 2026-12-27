@@ -64,6 +64,31 @@ describe('CompanionOrders', () => {
     expect(mutateAsync).not.toHaveBeenCalled();
   });
 
+  it('sends a companion in a duel at the rival and never at its owner', async () => {
+    const user = userEvent.setup();
+    const duel = makeEncounter({
+      participants: [
+        makeParticipant({ id: 4, character_sheet_id: 9, character_name: 'Mira' }),
+        makeParticipant({ id: 5, character_sheet_id: null, character_name: 'Tobias' }),
+      ],
+      opponents: [
+        makeOpponent({ id: 20, name: 'Mira', mirrors_participant_id: 4, is_viewer: true }),
+        makeOpponent({ id: 21, name: 'Tobias', mirrors_participant_id: 5 }),
+        makeOpponent({ id: 22, objectdb_id: 11, name: 'Ash', allegiance: 'ally' }),
+      ],
+    });
+    render(<CompanionOrders encounter={duel} encounterId={3} characterId={9} />);
+
+    await user.click(screen.getByTestId('companion-attack_target-7'));
+    await user.click(screen.getByRole('combobox'));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Tobias']);
+    await user.keyboard('{Escape}');
+
+    await user.click(screen.getByTestId('companion-defend_ally-7'));
+    await user.click(screen.getByRole('combobox'));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Mira']);
+  });
+
   it('dispatches Hold immediately through the registry seam', async () => {
     const user = userEvent.setup();
     render(<CompanionOrders encounter={encounter} encounterId={3} characterId={9} />);

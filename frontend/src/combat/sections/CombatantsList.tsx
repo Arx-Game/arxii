@@ -169,7 +169,9 @@ function HpBar({ health, maxHealth, className }: HpBarProps) {
   );
 }
 
-/** One ally-targeted maneuver offered by a participant row's click-menu (#4737). */
+/** What a participant row's click-menu offers against another player (#4737). It stays on the
+ * rival's row in a duel: a taunted player rolls Composure, and the Taunt on an opponent row
+ * would treat the rival as an NPC. */
 const ALLY_MANEUVERS: { key: 'taunt'; label: string }[] = [{ key: 'taunt', label: 'Taunt' }];
 
 interface AllyMenuProps {
@@ -377,7 +379,8 @@ function OpponentRow({
   markedBy = [],
   compulsion = null,
 }: OpponentRowProps) {
-  const showMenu = canDeclareManeuvers && characterId != null;
+  // The viewer's own body stays in the list: a duel is decided by the health shown on it.
+  const showMenu = canDeclareManeuvers && characterId != null && !opponent.is_viewer;
   const { mutateAsync, isPending } = useRegistryDispatch(encounterId, characterId ?? 0);
   // The answer is held here so it stays once the foe is no longer offered (#5125).
   const [harvestAnswer, setHarvestAnswer] = useState<HarvestAnswer | null>(null);

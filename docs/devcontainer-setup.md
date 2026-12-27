@@ -435,8 +435,7 @@ inside the container for an immediate one-off override.
 The container ships with `gh` installed and reads `GH_TOKEN` from `dev.env`
 at startup. This lets the in-container Claude run the
 `issue-to-merged-pr` skill (see
-`tools/skills/issue-to-merged-pr/README.md` and the
-[design spec](superpowers/specs/2026-05-25-issue-to-merged-pr-design.md))
+`tools/skills/issue-to-merged-pr/README.md`)
 — picking up issues, opening PRs, watching CI, addressing comments, and
 cleaning up after merge.
 

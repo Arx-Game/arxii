@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from world.assets.constants import AssetStatus
@@ -24,6 +25,7 @@ from world.checks.services import (
     difficulty_step_points,
     load_difficulty_tables,
 )
+from world.predicates.validation import validate_predicate_tree
 from world.tasking.constants import (
     BRIEFING_TENTHS_PER_SUCCESS,
     DISPATCH_MARGIN_STEP,
@@ -36,12 +38,15 @@ from world.tasking.exceptions import (
     HandlerNotMemberError,
     NoActiveFulfillmentError,
     TargetConsentError,
+    TaskNotEligibleError,
     TaskNotOpenError,
     TaskResolutionError,
 )
-from world.tasking.models import OrgTask, TaskFulfillment
+from world.tasking.models import OrgTask, TaskFulfillment, TaskTemplate
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
     from world.areas.models import Area
     from world.assets.models import NPCAsset
     from world.character_sheets.models import CharacterSheet
@@ -49,7 +54,7 @@ if TYPE_CHECKING:
     from world.roster.models import RosterTenure
     from world.scenes.models import Persona
     from world.societies.models import Organization
-    from world.tasking.models import TaskOutcomeRoute, TaskTemplate
+    from world.tasking.models import TaskOutcomeRoute
 
 _DEFAULT_REPORT = "{agent} reports back on {task}: nothing worth passing along."
 
@@ -161,6 +166,46 @@ def _is_active_member(persona: Persona, org: Organization) -> bool:
     ).exists()
 
 
+def _is_eligible(template: TaskTemplate, persona: Persona) -> bool:
+    """``template.eligibility_rule`` says who may issue and who may take; empty stops nobody.
+
+    A saved rule the game cannot read lets nobody through, so it never breaks the board.
+    """
+    from world.predicates.predicates import CharacterPredicateContext, evaluate  # noqa: PLC0415
+
+    rule = template.eligibility_rule or {}
+    if validate_predicate_tree(rule):
+        return False
+    context = CharacterPredicateContext(
+        persona.character_sheet.character, presented_persona=persona
+    )
+    return evaluate(rule, context)
+
+
+def _assert_eligible(template: TaskTemplate, persona: Persona) -> None:
+    if not _is_eligible(template, persona):
+        raise TaskNotEligibleError
+
+
+def tasks_on_board(tasks: QuerySet[OrgTask], persona: Persona) -> QuerySet[OrgTask]:
+    """``tasks`` without the open ones ``persona`` may not take (ADR-0027).
+
+    The issuer, and whoever oversees the organization, still see them to follow progress.
+    """
+    from world.societies.office_services import overseen_org_ids  # noqa: PLC0415
+
+    on_offer = tasks.filter(status=TaskStatus.OPEN).values("template_id")
+    ruled = TaskTemplate.objects.filter(pk__in=on_offer).exclude(eligibility_rule={})
+    closed = [template.pk for template in ruled if not _is_eligible(template, persona)]
+    if not closed:
+        return tasks
+    return tasks.exclude(
+        Q(status=TaskStatus.OPEN, template_id__in=closed)
+        & ~Q(issued_by=persona)
+        & ~Q(org_id__in=overseen_org_ids(persona))
+    )
+
+
 def create_task(  # noqa: PLR0913 - the six target kwargs are co-equal discriminator legs
     template: TaskTemplate,
     org: Organization,
@@ -174,6 +219,7 @@ def create_task(  # noqa: PLR0913 - the six target kwargs are co-equal discrimin
     target_band=None,
 ) -> OrgTask:
     """Create an OPEN task instance. Caller (view/action) gates leadership."""
+    _assert_eligible(template, issued_by)
     task = OrgTask(
         template=template,
         org=org,
@@ -272,6 +318,7 @@ def assign_agent(task: OrgTask, npc_asset: NPCAsset, handler: Persona) -> TaskFu
         raise ForeignAgentError
     if not _is_active_member(handler, task.org):
         raise HandlerNotMemberError
+    _assert_eligible(task.template, handler)
 
     handler_character = handler.character_sheet.character
     dispatch_result = perform_check_with_modifiers(
@@ -550,6 +597,7 @@ def accept_task(task: OrgTask, handler: Persona) -> TaskFulfillment:
         raise TaskResolutionError
     if not _is_active_member(handler, task.org):
         raise HandlerNotMemberError
+    _assert_eligible(task.template, handler)
 
     character = handler.character_sheet.character
     instance = staff_assign_mission(
