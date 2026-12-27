@@ -98,9 +98,11 @@ instead of snapshotting per ADR-0170's pattern).
   text)` so live delivery, the WS push, and every later scene-log read garble identically for a
   given viewer's fluency — the retroactive-readability property ADR-0214 calls out (learn the
   language later, reread old logs in the clear). A stored line is read by the viewer's characters
-  that wrote or received a line in its scene. When there is none, because she only listened or the
-  line has no scene, an account's only character reads it. An account with several characters
-  reads "...", because nothing stored says which of them was there. `render_speech(...)` composes the three into the
+  that wrote or received a line in its scene. When there is none, an account's only
+  character reads what the room heard. She may have listened, or she may not have been there: no
+  row tells the two apart. An account with several characters reads "...", because nothing stored
+  says whose knowledge to use. This does not cover a line told
+  to named people, such as a whisper. `render_speech(...)` composes the three into the
   full per-listener render. Deafness has degrees (#5350): `speech_band_for(sheet)` reads the
   listener's best way of following speech, the highest effective level among `hearing` and every
   capability an `Application` marks `way_of_perceiving = follows_speech` (lip reading, mind

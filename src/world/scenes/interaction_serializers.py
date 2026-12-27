@@ -593,8 +593,10 @@ class InteractionListSerializer(serializers.ModelSerializer):
         writer/receiver authorship within the scene itself, via
         ``_scene_participant_sheet_id_map``. Where no sheet of the viewer's wrote or
         received a line in the scene, or the line has no scene, an account's only
-        character reads it, and an account with several garbles. Deterministic
-        seed - matches what the room heard live.
+        character reads what the room heard, and an account with several garbles.
+        That character may have listened or may not have been there: no row tells
+        the two apart. This does not cover a line told to named people.
+        Deterministic seed - matches what the room heard live.
         """
         language = obj.language if obj.language_id else None
         tagged = language is not None and not language.is_universal
@@ -609,6 +611,9 @@ class InteractionListSerializer(serializers.ModelSerializer):
             return obj.content
         viewer_persona_ids: set[int] = set(self.context.get("persona_ids", set()))
         receiver_persona_ids = {r.persona_id for r in obj.cached_receivers}
+        from world.scenes.interaction_services import (  # noqa: PLC0415
+            _is_delivery_receiver_scoped,
+        )
         from world.species.language_constants import Fluency, fluency_band  # noqa: PLC0415
         from world.species.language_services import render_speech  # noqa: PLC0415
 
@@ -645,11 +650,16 @@ class InteractionListSerializer(serializers.ModelSerializer):
         speaker_band = fluency_band(
             self._fluency_for_sheet(obj.persona.character_sheet_id, language)
         )
-        # A character who only listened left no row that names her. An account with one
-        # character leaves no doubt who that was; with several, nothing says which was there.
-        read_as = participant_sheet_ids or (
-            viewer_sheet_ids if len(viewer_sheet_ids) == 1 else set()
-        )
+        # A character who only listened left no row that names her, and neither did one who was
+        # elsewhere. An account's only character reads what the room heard either way; with
+        # several, nothing says whose knowledge to use. A line told to named people has rows
+        # for all who heard it, so no row there means she did not.
+        read_as = participant_sheet_ids
+        if not read_as and len(viewer_sheet_ids) == 1:
+            told_to_some = _is_delivery_receiver_scoped(
+                obj, has_receivers=bool(receiver_persona_ids)
+            )
+            read_as = set() if told_to_some else viewer_sheet_ids
         listener_value = max(
             (self._comprehension_for_sheet(sid, language) for sid in read_as),
             default=0,

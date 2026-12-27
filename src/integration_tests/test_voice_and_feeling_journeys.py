@@ -72,7 +72,7 @@ from world.progression.services.dev_cost import cumulative_dp_for_level
 from world.progression.types import DevelopmentSource
 from world.roster.factories import RosterTenureFactory
 from world.scenes.constants import InteractionMode
-from world.scenes.factories import PersonaFactory, SceneFactory
+from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
 from world.scenes.models import Interaction, Mute
 from world.scenes.mute_services import set_mute
@@ -828,6 +828,18 @@ class SpeakingATongue(JourneyCase):
         self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
 
         self.assertEqual(self.reread(self.hobb), "...")
+
+    def test_a_whisper_is_not_translated_for_the_one_who_runs_the_scene(self) -> None:
+        """Hobb is fluent and may open the row, but the whisper was not told to him."""
+        scene = SceneFactory(room=self.lantern)
+        SceneParticipationFactory(scene=scene, account=self.account_of(self.hobb), is_gm=True)
+        invalidate_active_scene_cache(self.lantern)
+        self.telnet(self.ysmay, "speak Khatic")
+        self.telnet(self.ysmay, f"whisper Bram={self.TEXT}")
+        self.assertEqual(self.spoken().scene_id, scene.pk)
+
+        self.assertEqual(self.reread(self.hobb), "...")
+        self.assertEqual(self.reread(self.bram), self.TEXT)
 
     def reread(self, character) -> str:
         """What the page of ``character`` shows for the line when it loads it again."""
