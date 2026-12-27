@@ -686,7 +686,7 @@ read it when working on a specific command. The traps that apply to every comman
   resonance `resonance=<name>`; the preview of a pose whose author reached for a resonance is
   committed with the `/confirm` switch (`endorse/confirm pose <char>`). The actions find the active
   scene from the caller's room (`get_active_scene`, #1340). The REST create views still name the pose,
-  or the sheet and scene, by row, which the same actions read. 
+  or the sheet and scene, by row, which the same actions read.
   Also typed: `endorse decline`.
 - **`fashion.py`**: `CmdJudgePresentation` (`showcase judge`) — telnet face of
   `JudgePresentationAction`; parses `showcase judge <presentation_id>` (#1340).
