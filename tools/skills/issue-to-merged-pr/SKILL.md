@@ -524,7 +524,9 @@ commit time.
 
 Before opening the PR, inspect the actual diff and record selected/skipped lanes
 in the PR Notes. Dispatch only reviewers whose triggers match the touched surfaces;
-do not convene a permanent council. How much review a diff gets follows what a mistake in
+do not convene a permanent council. A cloud session has no reviewer agents
+installed: start a general-purpose agent that has not seen your reasoning, tell it to
+read `tools/agents/<name>.md` and follow it, and use the `model` that file names. How much review a diff gets follows what a mistake in
 it could cost (owner, 2026-12-24). Documents only get none, and `first-look-reviewer`
 (Haiku) handles a simple diff. Sonnet judges copied code, needless complexity and
 ordinary bugs. Opus judges migrations and other dangerous changes, and whether the
@@ -543,7 +545,7 @@ change is a good idea at all. Existing narrow reviewers take precedence:
 | Portal, websocket, telnet protocol, or Portal-read setting | `portal-code-deploy-reviewer` |
 | Approved visual/demo surface | `demo-fidelity-reviewer` (optional) |
 | Any behavior claim | `evidence-challenge-reviewer` runs on the PR automatically (Step 6a); dispatch it locally first when you want the challenge before the PR opens |
-| New helper, class, option, wrapper, or abstraction | `lean-diff-reviewer` |
+| Any code at all, and again before a push that makes an open PR bigger | `lean-diff-reviewer`, given the requester's own words. On a `CUT` verdict, make the cuts or ask the owner about the ones that cost something, before the PR opens or grows |
 | Auth, permissions, privileged writes, input/trust boundary, IC/OOC audience, private content, query/resource cost, recovery, or operational burden with no narrower trigger | `implementation-quality-reviewer` with exactly the selected lens and a focused prompt |
 
 The fallback reviewer is not a generic approval. Its report must name the lens,
