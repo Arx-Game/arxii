@@ -49,9 +49,7 @@ function RoomNodeComponent({ data }: NodeProps<RoomNodeType>) {
           </Badge>
         )}
       </div>
-      {!room.is_public && (
-        <p className="mt-1 text-[10px] uppercase tracking-wide text-muted-foreground">private</p>
-      )}
+      {!room.is_public && <p className="mt-1 text-[10px] text-muted-foreground">Private</p>}
       <Handle type="source" position={Position.Bottom} className="!opacity-0" />
     </div>
   );

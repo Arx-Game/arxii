@@ -185,23 +185,27 @@ export function landFactsOf(rows: LadderRow[], titleId: number): DefinerLandFact
 }
 
 /** "the land" record line's own base clause (#3983 Plan B Task 6, plates
- * F-IV/F-VI's `.sofar`/`.val` rows): `<top> · <n> baronies · seat <name>,
- * <hall>`. Shared between `RecordSoFar`'s abbreviated line and
+ * F-IV/F-VI's `.sofar`/`.val` rows): the top rung, the barony count, the seat
+ * and the hall, one part each. Shared between `RecordSoFar`'s abbreviated line and
  * `DefinerRecord`'s own fuller one (which appends land shapes/produces) so
  * the two never drift on the shared prefix. */
 export function landBaseLine(
   facts: DefinerLandFacts,
   lands: Record<number, { hall_name: string }>
-): string {
+): string[] {
   // A missing seat barony and a present-but-undefined one both print
   // "Undefined" — the two only diverge in the barony TABLE's own richer
   // three-way rendering (`DefinerLandsLeaf`'s `rungCell`), not in this
-  // plain-string line.
+  // plain line.
   const seatName =
     facts.seatBarony && facts.seatBarony.is_defined ? facts.seatBarony.name : 'Undefined';
   const hall = facts.seatBarony
     ? lands[facts.seatBarony.title_id]?.hall_name || 'Undefined'
     : 'Undefined';
   const count = facts.baronies.length;
-  return `${facts.topRow.name} · ${count} ${count === 1 ? 'barony' : 'baronies'} · seat ${seatName}, ${hall}`;
+  return [
+    facts.topRow.name,
+    `${count} ${count === 1 ? 'barony' : 'baronies'}`,
+    `seat ${seatName}, ${hall}`,
+  ];
 }

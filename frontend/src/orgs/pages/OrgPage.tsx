@@ -14,6 +14,7 @@
 
 import { useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { LabelParts } from '@/components/LabelParts';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { urls } from '@/utils/urls';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -175,14 +176,16 @@ function StatureCard({ stature }: { stature: HouseStature }) {
           )}
         </ul>
         <p className="text-muted-foreground">
-          {stature.realm_rank != null && stature.realm_cohort_size != null && (
-            <>
-              {ordinal(stature.realm_rank)} of {stature.realm_cohort_size} polities of the realm
-            </>
-          )}
-          {stature.prestige_rank != null && (
-            <> · prestige rank {stature.prestige_rank} among all companies and houses</>
-          )}
+          <LabelParts>
+            {stature.realm_rank != null && stature.realm_cohort_size != null && (
+              <>
+                {ordinal(stature.realm_rank)} of {stature.realm_cohort_size} polities of the realm
+              </>
+            )}
+            {stature.prestige_rank != null && (
+              <>Prestige rank {stature.prestige_rank} among all companies and houses</>
+            )}
+          </LabelParts>
         </p>
       </CardContent>
     </Card>
@@ -270,8 +273,10 @@ function HouseSection({ orgId, house }: { orgId: number; house: HouseDetail }) {
               <ul className="space-y-1">
                 {house.observances.map((day) => (
                   <li key={`${day.ic_month}-${day.ic_day}-${day.name}`}>
-                    <span className="font-medium">{day.name}</span>{' '}
-                    <span className="text-muted-foreground">· {day.when}</span>
+                    <LabelParts>
+                      <span className="font-medium">{day.name}</span>
+                      <span className="text-muted-foreground">{day.when}</span>
+                    </LabelParts>
                     {day.lore && <p className="text-muted-foreground">{day.lore}</p>}
                   </li>
                 ))}
@@ -317,8 +322,11 @@ function HouseSection({ orgId, house }: { orgId: number; house: HouseDetail }) {
                   <li key={domain.name} className="flex items-baseline justify-between">
                     <span>{domain.name}</span>
                     <span className="text-muted-foreground">
-                      pop {domain.population} · prosperity {domain.prosperity} · unrest{' '}
-                      {domain.unrest}
+                      <LabelParts>
+                        <>pop {domain.population}</>
+                        <>prosperity {domain.prosperity}</>
+                        <>unrest {domain.unrest}</>
+                      </LabelParts>
                     </span>
                   </li>
                 ))}

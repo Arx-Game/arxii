@@ -29,6 +29,7 @@
  */
 import { useState, type ReactNode } from 'react';
 
+import { LabelParts } from '@/components/LabelParts';
 import { useAlmanachMutation, useHouseDocument } from '../queries';
 import { PUBLISH_STATUS, houseFamilyPage, houseOrgPage } from '../copy';
 import { urls } from '@/utils/urls';
@@ -114,7 +115,12 @@ function leafPresentation(leaf: Leaf, houseId: number, doc: HouseDoc, actions: L
         { label: 'holds', value: stringOrDash(realm.holds) },
         {
           label: 'demesne',
-          value: `${realm.demesne.length} · seat ${stringOr(lands.seat, 'none')}`,
+          value: (
+            <LabelParts>
+              {realm.demesne.length}
+              {`seat ${stringOr(lands.seat, 'none')}`}
+            </LabelParts>
+          ),
         },
         { label: 'vassals', value: valueOrDash(realm.vassals.length) },
       ];
@@ -157,7 +163,7 @@ function leafPresentation(leaf: Leaf, houseId: number, doc: HouseDoc, actions: L
         { label: 'population', value: valueOrDash(lands.population) },
         {
           label: 'produces',
-          value: lands.produces.length > 0 ? lands.produces.join(' · ') : <Dash />,
+          value: lands.produces.length > 0 ? lands.produces.join(', ') : <Dash />,
         },
         { label: 'seat', value: stringOrDash(lands.seat) },
       ];
@@ -297,20 +303,16 @@ export function HouseDocument({ houseId }: { houseId: number }) {
   const titlesExtra = (
     <>
       <div className="field">
-        <button type="button" className="add" onClick={() => setPlantOpen(true)}>
-          Add title
-        </button>{' '}
-        {doc.realm.holds_title_id != null && (
-          <>
-            <span className="meta">·</span>{' '}
+        <LabelParts>
+          <button type="button" className="add" onClick={() => setPlantOpen(true)}>
+            Add title
+          </button>
+          {doc.realm.holds_title_id != null && (
             <button type="button" className="add" onClick={() => setBatchOpen(true)}>
               Add vacant seats
-            </button>{' '}
-          </>
-        )}
-        {vacantVassals.length > 0 && (
-          <>
-            <span className="meta">·</span>{' '}
+            </button>
+          )}
+          {vacantVassals.length > 0 && (
             <select
               aria-label="Add vassal house"
               value={vassalTitleId ?? ''}
@@ -326,8 +328,8 @@ export function HouseDocument({ houseId }: { houseId: number }) {
                 </option>
               ))}
             </select>
-          </>
-        )}
+          )}
+        </LabelParts>
       </div>
       {vassalTitle && doc.realm.realm_id != null && (
         <CreateFamilyForm

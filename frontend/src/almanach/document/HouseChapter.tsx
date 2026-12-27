@@ -243,7 +243,6 @@ export function HouseChapter({ house, realmTheme, onSave }: HouseChapterProps) {
                 {house.default_succession_law.codex_entry_id != null && (
                   <>
                     {' '}
-                    ·{' '}
                     <Link to={urls.codexEntry(house.default_succession_law.codex_entry_id)}>
                       codex
                     </Link>

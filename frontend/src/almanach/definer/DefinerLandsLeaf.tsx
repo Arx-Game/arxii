@@ -153,7 +153,7 @@ export function DefinerLandsLeaf({
             {swornCounties.length > 0 ? (
               swornCounties.map((row, index) => (
                 <Fragment key={row.title_id}>
-                  {index > 0 && ' · '}
+                  {index > 0 && ', '}
                   {row.is_defined ? row.name : <span className="chip undef">Undefined</span>}
                 </Fragment>
               ))

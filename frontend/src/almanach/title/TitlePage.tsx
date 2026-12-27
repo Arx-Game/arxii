@@ -8,6 +8,7 @@ import { Globe } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { LabelParts } from '@/components/LabelParts';
 import {
   useAllHouses,
   useAlmanachMutation,
@@ -234,7 +235,10 @@ export function TitlePage({ titleId }: { titleId: number }) {
           <h3>
             {title.name || 'unnamed'}{' '}
             <span className="tier">
-              {title.tier} · {title.realm}
+              <LabelParts>
+                {title.tier}
+                {title.realm}
+              </LabelParts>
             </span>{' '}
             {firstRegionMap && (
               <Link
@@ -768,13 +772,14 @@ export function TitlePage({ titleId }: { titleId: number }) {
                 )}
                 <tr>
                   <td colSpan={4}>
-                    <button type="button" className="add" onClick={() => setPlantOpen(true)}>
-                      Create vassal domain
-                    </button>{' '}
-                    <span className="meta">·</span>{' '}
-                    <button type="button" className="add" onClick={() => setBatchOpen(true)}>
-                      Add vacant seats
-                    </button>
+                    <LabelParts>
+                      <button type="button" className="add" onClick={() => setPlantOpen(true)}>
+                        Create vassal domain
+                      </button>
+                      <button type="button" className="add" onClick={() => setBatchOpen(true)}>
+                        Add vacant seats
+                      </button>
+                    </LabelParts>
                   </td>
                 </tr>
               </tbody>

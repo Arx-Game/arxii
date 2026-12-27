@@ -9,6 +9,7 @@
  */
 
 import { Link } from 'react-router-dom';
+import { LabelParts } from '@/components/LabelParts';
 import type { SceneListItem } from '@/scenes/types';
 import { useSceneExcerpt } from './queries';
 
@@ -37,7 +38,9 @@ export function ScenesChapter() {
                 {pose.content}
               </p>
             ))}
-            <span className="gatefold-scene-meta">{sceneMetaLine(data.scene)}</span>
+            <span className="gatefold-scene-meta">
+              <LabelParts>{sceneMetaParts(data.scene)}</LabelParts>
+            </span>
           </article>
         )}
         <div className="gatefold-testament">
@@ -46,7 +49,12 @@ export function ScenesChapter() {
             one of the last. But there have yet been Glimpses among the young. In time their Durance
             may begin. I must have hope.”
           </blockquote>
-          <cite>The last white journal of Perenna · Taken by the Vanishing</cite>
+          <cite>
+            <LabelParts>
+              <>The last white journal of Perenna</>
+              <>Taken by the Vanishing</>
+            </LabelParts>
+          </cite>
         </div>
         <p className="gatefold-more-line">
           <Link to="/scenes">
@@ -65,12 +73,12 @@ export function ScenesChapter() {
   );
 }
 
-/** Builds the "A public scene in <location> · N players · <date>" meta line. */
-function sceneMetaLine(scene: SceneListItem): string {
+/** Where the scene is, how many players it has, and its date. */
+function sceneMetaParts(scene: SceneListItem): string[] {
   const parts: string[] = [];
   parts.push(scene.location ? `A public scene in ${scene.location.name}` : 'A public scene');
   const count = scene.participants.length;
   parts.push(`${count} ${count === 1 ? 'player' : 'players'}`);
   parts.push(new Date(scene.date_started).toLocaleDateString());
-  return parts.join(' · ');
+  return parts;
 }

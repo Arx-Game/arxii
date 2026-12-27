@@ -83,12 +83,7 @@ function SignonDialog({ orgId, appeal }: { orgId: number; appeal: OrgAppeal }) {
         </DialogHeader>
         <div className="space-y-2">
           <Label htmlFor="appeal-signon-note">Note (optional)</Label>
-          <Input
-            id="appeal-signon-note"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="I'll ride with them."
-          />
+          <Input id="appeal-signon-note" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         <DialogFooter>
           <Button onClick={handleSubmit} disabled={signon.isPending}>
@@ -153,7 +148,6 @@ function ResolveDialog({ orgId, appeal }: { orgId: number; appeal: OrgAppeal }) 
               id="appeal-answer"
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
-              placeholder="Guards are dispatched to the road at dawn."
               rows={3}
             />
           </div>

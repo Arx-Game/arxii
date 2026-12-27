@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { LabelParts } from '@/components/LabelParts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -46,14 +47,17 @@ export function ComfortSection({ roomId, characterId, runAction }: ComfortSectio
         <Badge variant={data.level >= 5 ? 'secondary' : 'destructive'}>Level {data.level}</Badge>
       </div>
       <p className="text-xs text-muted-foreground">
-        Enclosure: {data.enclosure.replace('_', ' ')} · Amenity +{data.amenity}
+        <LabelParts>
+          <>Enclosure: {data.enclosure.replace('_', ' ')}</>
+          <>Amenity +{data.amenity}</>
+        </LabelParts>
       </p>
       {bitingAxes.length === 0 && (
         <p className="text-xs text-muted-foreground">No discomfort here.</p>
       )}
       {bitingAxes.map((axis) => (
         <div key={axis.key} className="flex items-center justify-between text-xs">
-          <span className="uppercase tracking-wide">{axis.key}</span>
+          <span className="capitalize">{axis.key}</span>
           <span>
             +{axis.pressure} − {axis.mitigation}
             {axis.sheltered ? ' (sheltered)' : ''} ={' '}
