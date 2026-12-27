@@ -1,0 +1,84 @@
+import { expect, test } from '@playwright/test';
+import { mockRestRoutes, reachReadySession } from '../support/gameHarness';
+
+const NOTHING_WAITING = {
+  count: 0,
+  next: null,
+  previous: null,
+  page_size: 20,
+  num_pages: 1,
+  current_page: 1,
+  results: [],
+};
+
+const ANSWERS: Record<string, unknown> = {
+  'magic/soul-tether/stage-advance/pending/**': NOTHING_WAITING,
+  'magic/entry-flourish/pending/**': NOTHING_WAITING,
+  'magic/anima-ritual-endorsements/**': NOTHING_WAITING,
+  'reaction-windows/pending/**': NOTHING_WAITING,
+  'precapture-consent-requests/**': [],
+  'roster/tenures/mine/**': [],
+  'scenes/1/highlight-reel/': { featured: null, index: [] },
+  'places/**': {
+    ...NOTHING_WAITING,
+    count: 1,
+    results: [{ id: 4, name: 'Corner Table', description: '', viewer_is_present: false }],
+  },
+};
+
+const scene = (isActive: boolean) => ({
+  id: 1,
+  name: 'Evening in the courtyard',
+  description: 'Rain, and two people who should not have met.',
+  date_started: '2026-12-24T10:42:10Z',
+  date_finished: isActive ? null : '2026-12-24T12:42:10Z',
+  is_active: isActive,
+  location: { id: 2, name: 'Quiet courtyard' },
+  participants: [],
+  is_owner: false,
+  viewer_can_gm: true,
+  viewer_can_name_tag_resonance: true,
+  viewer_can_set_level: false,
+  running_beat: null,
+  privacy_mode: 'public',
+  is_ephemeral: false,
+  personas: [],
+  positions: [],
+  position_adjacency: [],
+  position_nodes: [],
+  position_edges: [],
+  persona_positions: [],
+  active_round: null,
+  declared_risk: null,
+  clock: null,
+  art_url: null,
+  level: null,
+  beat_level: null,
+  has_unseen_presence: false,
+});
+
+// Review evidence for #5993: the page of one scene, as its GM sees it before and after it ends.
+for (const isActive of [true, false]) {
+  test(`a GM reads ${isActive ? 'a running' : 'an ended'} scene's page`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 1400 });
+    await mockRestRoutes(page);
+    for (const [path, json] of Object.entries(ANSWERS)) {
+      await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
+    }
+    await page.route('**/api/scenes/1/', (route) => route.fulfill({ json: scene(isActive) }));
+    await reachReadySession(page);
+    await page.getByRole('link', { name: /Evening in the courtyard/ }).click();
+
+    await expect(page.getByRole('tab', { name: 'Award', exact: true })).toBeVisible();
+    const shown = isActive ? 1 : 0;
+    await expect(page.getByRole('button', { name: 'Start Encounter' })).toHaveCount(shown);
+    await expect(page.getByRole('button', { name: 'Corner Table' })).toHaveCount(shown);
+    await expect(page.getByRole('tab', { name: 'Run Beat' })).toHaveCount(shown);
+    await page.screenshot({
+      path: testInfo.outputPath(`${isActive ? 'running' : 'ended'}-scene.png`),
+      animations: 'disabled',
+    });
+  });
+}

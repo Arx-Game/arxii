@@ -49,6 +49,7 @@ import { ScenarioCard } from '../components/ScenarioCard';
 import { LinkedStoriesPanel } from '@/crossover/components/LinkedStoriesPanel';
 import {
   GMAdjudicationPanel,
+  ENDED_SCENE_GM_TOOL_TABS,
   GM_TOOL_TABS,
   NON_COMBAT_GM_TOOL_TABS,
 } from '../components/GMAdjudicationPanel';
@@ -376,6 +377,9 @@ export function SceneDetailPage() {
     isInSceneRoom && isConnected ? (liveRoom.viewer_place_id ?? null) : listedPlaceId;
   const isAtPlace = currentPlaceId !== null;
 
+  let gmToolTabs = hasActiveEncounter ? NON_COMBAT_GM_TOOL_TABS : GM_TOOL_TABS;
+  if (!isActive) gmToolTabs = ENDED_SCENE_GM_TOOL_TABS;
+
   // The foldable part of the header (#3557): rendered inline when idle, inside
   // the "Scene tools" accordion during an encounter. Same order as before.
   // Folding remounts the subtree, so a local draft in SelfCheckPanel or
@@ -429,10 +433,7 @@ export function SceneDetailPage() {
       )}
       {scene?.viewer_can_gm && (
         <div className="mt-2">
-          <GMAdjudicationPanel
-            scene={scene}
-            tabs={hasActiveEncounter ? NON_COMBAT_GM_TOOL_TABS : GM_TOOL_TABS}
-          />
+          <GMAdjudicationPanel scene={scene} tabs={gmToolTabs} />
         </div>
       )}
     </>

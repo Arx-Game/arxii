@@ -653,8 +653,11 @@ describe('SceneDetailPage', () => {
     ]) {
       expect(screen.queryByTestId(control)).not.toBeInTheDocument();
     }
-    // Awards for a scene are given after it, too.
-    expect(screen.getByTestId('gm-adjudication-panel-stub')).toBeInTheDocument();
+    // Awards for a scene are given after it, too. Run Beat can start a fight, so it goes.
+    expect(screen.getByTestId('gm-adjudication-panel-stub')).toHaveAttribute(
+      'data-tabs',
+      'check,callforcheck,award,condition,situation,dramaticbeat,summon,grantitem,stage,traps'
+    );
   });
 
   it('shows a Battle Writeup link when a concluded battle exists for the scene (#1735)', () => {

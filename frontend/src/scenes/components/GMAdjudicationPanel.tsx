@@ -1638,6 +1638,11 @@ export const NON_COMBAT_GM_TOOL_TABS: readonly GMToolTab[] = GM_TOOL_TABS.filter
   (tab) => !COMBAT_GM_TOOL_TABS.includes(tab)
 );
 
+/** What a finished scene's page keeps: Run Beat would start a fight wherever the GM stands now. */
+export const ENDED_SCENE_GM_TOOL_TABS: readonly GMToolTab[] = GM_TOOL_TABS.filter(
+  (tab) => tab !== 'runbeat'
+);
+
 const TAB_LABELS: Record<GMToolTab, string> = {
   check: 'Call Check',
   callforcheck: 'Call for a check',

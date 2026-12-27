@@ -2171,6 +2171,7 @@ the one play surface — the full toolset composes there, and `/scenes/:id` rema
 the unchanged record/detail page (`SceneInteractionPanel`).
 Once a scene has ended that page offers nothing to play with: no map, seats, tavern games,
 speaker line or Start Encounter. The GM tools stay, because awards are also given afterwards.
+Run Beat goes, because it can start a fight.
 
 **`GamePage`** (`frontend/src/game/GamePage.tsx`) is the composition root: it
 derives the active session's `sceneId`/`roomName`, calls `useSceneInteractions` +
