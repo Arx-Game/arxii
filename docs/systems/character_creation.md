@@ -1023,7 +1023,9 @@ revisions view puts "Review Sheet" beside Resubmit.
 Once an application exists, the Review stage (which is what `/characters/create/application`
 shows) lists its thread: the submission notes, every comment and every status change
 (`ApplicationThread`, read-only for the player, who answers in "Notes for staff" when
-resubmitting). The list is `DraftApplication.cached_comments`, cleared on a comment's save or
+resubmitting). On a character that was sent back, the staff message that came with the request
+and any that staff added later (`sentBackNotes`) stand above every stage instead, and the list
+leaves them out. The list is `DraftApplication.cached_comments`, cleared on a comment's save or
 delete through `DraftApplicationComment.related_cache_fields`.
 
 **Review shows the whole character (#5203).** Before submitting, the Review stage reads the

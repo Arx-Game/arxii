@@ -7,6 +7,7 @@ import { addMessageToCache } from '@/channels/queries';
 import { queryClient } from '@/queryClient';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useActionResult } from '@/hooks/actionResultBus';
+import { NOT_IN_WORLD } from '@/hooks/types';
 import type { ActionResultPayload, RoomStateObject } from '@/hooks/types';
 import { useDraftStore, readStoredDraft } from '@/game/useDraftStore';
 import type { Draft, DraftKey, DraftMode, DraftScopeSettling } from '@/game/useDraftStore';
@@ -565,18 +566,6 @@ export function CommandInput({
     answeredRef.current = null;
     if (bannerRef.current.lineId === answered.lineId) bannerRef.current.drop?.();
   }, []);
-  // Every structured send of this composer goes out here, so each carries the line it answers.
-  const executeAction = useCallback(
-    (
-      name: string,
-      key: string,
-      kwargs: { client_request_id: string } & Record<string, unknown>
-    ) => {
-      markAnswer(kwargs.client_request_id);
-      runAction(name, key, { ...kwargs, ...replyFields(replyTarget, key) });
-    },
-    [markAnswer, runAction, replyTarget]
-  );
   const isCommandsMode = composerMode?.command === COMMANDS_MODE;
 
   const activeCharacter = useAppSelector((state) => state.game.active);
@@ -689,6 +678,24 @@ export function CommandInput({
     action: ActionAttachmentInfo;
     fields: AttachedActionFields;
   } | null>(null);
+
+  // Every structured send of this composer goes out here, so each carries the line it answers.
+  // No answer comes for a line that was not sent, so it is refused here and the text stays.
+  const executeAction = useCallback(
+    (
+      name: string,
+      key: string,
+      kwargs: { client_request_id: string } & Record<string, unknown>
+    ) => {
+      const clientRequestId = kwargs.client_request_id;
+      markAnswer(clientRequestId);
+      if (runAction(name, key, { ...kwargs, ...replyFields(replyTarget, key) })) return;
+      pendingSpeechRef.current = null;
+      attachedSendRef.current = null;
+      rejectDraft(clientRequestId, NOT_IN_WORLD);
+    },
+    [markAnswer, rejectDraft, runAction, replyTarget]
+  );
 
   // #3760 Task 11 — a `pending`/`unknown` draft hydrated from storage with
   // NO live send in flight means the tab was reopened (or navigated back to)

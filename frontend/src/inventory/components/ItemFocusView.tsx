@@ -96,8 +96,7 @@ export function ItemFocusView({
 
   const handleSteal = useCallback(() => {
     if (!character || data?.game_object_id == null) return;
-    setStealPending(true);
-    executeAction(character, 'steal', { target_id: data.game_object_id });
+    setStealPending(executeAction(character, 'steal', { target_id: data.game_object_id }));
   }, [character, data, executeAction]);
 
   if (isLoading) {

@@ -19,6 +19,48 @@ async function shot(page: Page, info: TestInfo, name: string) {
 
 const empty = { count: 0, next: null, previous: null, results: [] };
 
+// What the page of a running scene reads.
+const SCENE_PAGE: Record<string, unknown> = {
+  'magic/soul-tether/stage-advance/pending/**': empty,
+  'magic/entry-flourish/pending/**': empty,
+  'magic/anima-ritual-endorsements/**': empty,
+  'reaction-windows/pending/**': empty,
+  'precapture-consent-requests/**': [],
+  'roster/tenures/mine/**': [],
+  'scenes/1/highlight-reel/': { featured: null, index: [] },
+  'places/**': empty,
+  'scenes/1/': {
+    id: 1,
+    name: 'Evening in the courtyard',
+    description: '',
+    date_started: '2026-12-27T17:00:00Z',
+    date_finished: null,
+    is_active: true,
+    location: { id: 2, name: 'Quiet courtyard' },
+    participants: [],
+    is_owner: false,
+    viewer_can_gm: false,
+    viewer_can_name_tag_resonance: false,
+    viewer_can_set_level: false,
+    running_beat: null,
+    privacy_mode: 'public',
+    is_ephemeral: false,
+    personas: [],
+    positions: [],
+    position_adjacency: [],
+    position_nodes: [],
+    position_edges: [],
+    persona_positions: [],
+    active_round: null,
+    declared_risk: null,
+    clock: null,
+    art_url: null,
+    level: null,
+    beat_level: null,
+    has_unseen_presence: false,
+  },
+};
+
 for (const size of SIZES) {
   test.describe(size.name, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
@@ -84,6 +126,26 @@ for (const size of SIZES) {
       await page.getByRole('button', { name: 'Wear', exact: true }).click();
       await expect(page.getByText('You must enter the world first.')).toBeVisible();
       await shot(page, info, `wear-${size.name}`);
+    });
+
+    test('a line said on a reloaded scene page is kept', async ({ page }, info) => {
+      await mockRestRoutes(page);
+      for (const [path, json] of Object.entries(SCENE_PAGE)) {
+        await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
+      }
+      await page.goto('/scenes/1');
+      await page.getByRole('button', { name: 'Pose', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Say' }).click();
+      const line = page.locator('.play-composer-safe textarea');
+      await line.fill('Is there wine left?');
+      await line.press('Enter');
+      await expect(
+        page.getByText('You must enter the world first.', { exact: true })
+      ).toBeVisible();
+      await expect(page.getByText('Not sent. You must enter the world first.')).toBeVisible();
+      await expect(line).toHaveValue('Is there wine left?');
+      await expect(line).toBeEnabled();
+      await shot(page, info, `say-${size.name}`);
     });
 
     test('an open Items panel shows what a GM gave', async ({ page }, info) => {

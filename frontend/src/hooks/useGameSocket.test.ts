@@ -337,8 +337,12 @@ describe('useGameSocket wake resume (#3933)', () => {
     // Regression for #5995. A reloaded Wardrobe page did nothing on Wear and said nothing.
     const { result } = renderHook(() => useGameSocket());
 
-    act(() => result.current.executeAction('Never-Connected', 'equip', { target_id: 1 }));
+    let sent = true;
+    act(() => {
+      sent = result.current.executeAction('Never-Connected', 'equip', { target_id: 1 });
+    });
 
+    expect(sent).toBe(false);
     expect(mockToast.error).toHaveBeenCalledWith('You must enter the world first.', {
       id: 'not-in-world',
     });

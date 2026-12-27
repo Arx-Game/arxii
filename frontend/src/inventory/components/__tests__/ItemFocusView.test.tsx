@@ -22,7 +22,8 @@ vi.mock('../../hooks/useVisibleItemDetail', () => ({
   useVisibleItemDetail: vi.fn(),
 }));
 
-const executeActionMock = vi.fn();
+// Whether the action went out, as the socket answers.
+const executeActionMock = vi.fn((..._args: unknown[]) => true);
 vi.mock('@/hooks/useGameSocket', () => ({
   useGameSocket: () => ({
     connect: vi.fn(),
@@ -198,6 +199,24 @@ describe('ItemFocusView', () => {
       expect(executeActionMock).toHaveBeenCalledWith('Aria', 'steal', { target_id: 700 });
       // stealPending set on dispatch — button disabled while awaiting result.
       expect(stealButton).toBeDisabled();
+    });
+
+    it('waits for no answer when the steal was not sent', async () => {
+      // Regression for #5995. The button stayed disabled, and the next answer of any kind
+      // closed the item as stolen.
+      const user = userEvent.setup();
+      const onStolen = vi.fn();
+      executeActionMock.mockReturnValueOnce(false);
+      mockUseVisibleItemDetail({ data: silverBrooch({ can_steal: true }), isSuccess: true });
+      renderWithProviders(
+        <ItemFocusView item={itemRef} observerId={1} character="Aria" onStolen={onStolen} />
+      );
+
+      await user.click(screen.getByRole('button', { name: /steal/i }));
+
+      expect(screen.getByRole('button', { name: /steal/i })).toBeEnabled();
+      act(() => emitActionResult({ success: true, message: 'You sit down.', data: null }));
+      expect(onStolen).not.toHaveBeenCalled();
     });
 
     it('ignores an action result that arrives when no steal is pending', async () => {

@@ -69,12 +69,13 @@ export function WardrobePage() {
   // outfits/inventory), but NOT which character WS actions dispatch to.
   // `useGameSocket().executeAction` looks up `sockets[characterName]`, a
   // live-session socket that exists only for a character THIS TAB has
-  // puppeted (`startSession`) - it silently no-ops for any other name. So
-  // the browsing identity and this tab's live-session character
-  // (`state.game.active`) are read separately: the browsing identity drives
-  // display, `activeCharacter` (the live session name) stays the target for
-  // every `executeAction` call and the room-characters lookup below, exactly
-  // as ADR-0247 requires for live-session concerns.
+  // puppeted (`startSession`) - for any other name it sends nothing and tells
+  // the player to enter the world first. So the browsing identity and this
+  // tab's live-session character (`state.game.active`) are read separately:
+  // the browsing identity drives display, `activeCharacter` (the live session
+  // name) stays the target for every `executeAction` call and the
+  // room-characters lookup below, exactly as ADR-0247 requires for
+  // live-session concerns.
   const { entryId: browsingEntryId, entry: activeEntry, name: myName } = useBrowsingIdentity();
   const activeCharacter = useAppSelector((state) => state.game.active);
   const accountId = useAppSelector((state) => state.auth.account?.id ?? null);

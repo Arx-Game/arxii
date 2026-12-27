@@ -18,6 +18,7 @@ import { parseGameMessage } from './parseGameMessage';
 import {
   WS_MESSAGE_TYPE,
   EVENNIA_CONTROL_TYPES,
+  NOT_IN_WORLD,
   ONE_SESSION_CLOSE_REASONS,
   SERVER_QUIT_CLOSE_REASONS,
 } from './types';
@@ -1343,16 +1344,21 @@ export function useGameSocket() {
    * care about the outcome should subscribe via `useActionResult`.
    *
    * With no open socket for the named character nothing is sent, and the player
-   * is told to enter the world first. A page needs no check of its own.
+   * is told to enter the world first. Returns whether the action was sent: no
+   * answer comes for one that was not, so a caller that waits reads this first.
    */
   const executeAction = useCallback(
-    (character: MyRosterEntry['name'], action: string, kwargs: Record<string, unknown> = {}) => {
+    (
+      character: MyRosterEntry['name'],
+      action: string,
+      kwargs: Record<string, unknown> = {}
+    ): boolean => {
       const socket = sockets[character];
       if (socket && socket.readyState === WebSocket.OPEN) {
         const message: OutgoingMessage = [WS_MESSAGE_TYPE.EXECUTE_ACTION, [], { action, kwargs }];
         socket.send(JSON.stringify(message));
         const requestId = kwargs.client_request_id;
-        if (typeof requestId !== 'string') return;
+        if (typeof requestId !== 'string') return true;
         settleAnswerWait(requestId);
         unansweredActions.set(
           requestId,
@@ -1362,10 +1368,11 @@ export function useGameSocket() {
             if (sockets[character] === socket) resume(character);
           }, ANSWER_WAIT_MS)
         );
-      } else {
-        // One toast however often the button is pressed.
-        toast.error('You must enter the world first.', { id: 'not-in-world' });
+        return true;
       }
+      // One toast however often the button is pressed.
+      toast.error(NOT_IN_WORLD, { id: 'not-in-world' });
+      return false;
     },
     [resume]
   );
