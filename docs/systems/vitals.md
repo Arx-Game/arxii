@@ -16,9 +16,9 @@ clamps health down to a lower maximum.
 
 ## Who lowers health
 
-**`deal_harm(sheet, harm)` (`harm/services.py`) is the only function that hurts a character.** Every
-source of harm calls it: exhaustion, traps and places, an outcome that can kill, a fall, a battle,
-poison and a fight. No caller writes `vitals.health` for a harm.
+**`deal_harm(sheet, harm)` (`harm/services.py`) hurts a character everywhere outside a fight.**
+Exhaustion, traps and places, an outcome that can kill, a fall, a battle and poison call it. A
+fight still calls its two halves, as described below. No caller writes `vitals.health` for a harm.
 
 `Harm` (`harm/types.py`) carries the amount, the damage type and the cause. The amount is already
 cut by whatever protects against it. The rule that one player's character never kills another's

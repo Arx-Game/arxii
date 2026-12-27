@@ -110,7 +110,7 @@ Every point of fight damage lands in a wound a heal can partly mend; a heal name
 - `record_minor_damage(sheet, amount) -> Wound | None` adds the damage of a hit below the major-wound
   threshold to the character's minor wound for the fight's current round (made on first damage). It does
   nothing outside a fight, for `amount <= 0` and for a body with no sheet. Callers: the below-threshold
-  branch of `_process_wound_tier` (`deal_harm`: NPC blows, reflected blows, traps,
+  branch of `_process_wound_tier` (`roll_injuries`: NPC blows, reflected blows, traps,
   falls, battles, technique damage) and the condition damage tick (one call per target with the tick's
   total). A hit at or past the threshold is a
   major `Wound` of its own (`_record_major_wound` in `harm/injuries.py`), made whether or not its check applied
