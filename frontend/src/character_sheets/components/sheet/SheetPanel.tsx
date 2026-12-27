@@ -21,6 +21,7 @@
  * no control (`ReadOnlyEntries`).
  */
 
+import { CONNECTION_KIND_LABELS, LIFE_STAGE_LABELS } from '@/character-creation/types';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
@@ -296,8 +297,14 @@ function OriginsBlock({
               }
               tags={
                 <>
-                  {slot.connection_kind && <Tag>{slot.connection_kind}</Tag>}
-                  {slot.life_stage && <Tag>{slot.life_stage}</Tag>}
+                  {slot.connection_kind && (
+                    <Tag>
+                      {CONNECTION_KIND_LABELS[slot.connection_kind] ?? slot.connection_kind}
+                    </Tag>
+                  )}
+                  {slot.life_stage && (
+                    <Tag>{LIFE_STAGE_LABELS[slot.life_stage] ?? slot.life_stage}</Tag>
+                  )}
                 </>
               }
               gloss={slot.choice_description || slot.choice_name || undefined}

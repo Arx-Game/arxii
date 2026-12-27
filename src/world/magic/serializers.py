@@ -1802,7 +1802,9 @@ class RitualPatchSerializer(serializers.ModelSerializer):
 class ThreadWeavingTeachingOfferSerializer(serializers.ModelSerializer):
     """Serializer for ThreadWeavingTeachingOffer records (Spec A §4.5)."""
 
-    unlock_target_kind = serializers.CharField(source="unlock.target_kind", read_only=True)
+    unlock_target_kind = serializers.CharField(
+        source="unlock.get_target_kind_display", read_only=True
+    )
     unlock_display_name = serializers.CharField(source="unlock.display_name", read_only=True)
     unlock_xp_cost = serializers.IntegerField(source="unlock.xp_cost", read_only=True)
     # Anonymity-respecting display from RosterTenure.display_name — e.g. "2nd

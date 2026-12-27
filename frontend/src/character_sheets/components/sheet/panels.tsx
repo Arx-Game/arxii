@@ -12,6 +12,7 @@
  * not to any one character, so it moved off the sheet entirely (`/settings`).
  */
 
+import { perkWords } from '@/magic/burn';
 import { Link } from 'react-router-dom';
 import { AdvancementTab } from '@/progression/components/advancement/AdvancementTab';
 import { AgreementsPanel } from '@/estates/components/AgreementsPanel';
@@ -235,7 +236,7 @@ function ThreadsBlock({ sheetId }: { sheetId: number }) {
             name={thread.display_name}
             tags={
               <>
-                <Tag>{thread.target_kind}</Tag>
+                <Tag>{perkWords(thread.target_kind)}</Tag>
                 <Tag>Level {thread.level}</Tag>
                 {thread.resonance_name && <Tag>{thread.resonance_name}</Tag>}
               </>

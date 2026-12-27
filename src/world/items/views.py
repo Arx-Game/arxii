@@ -2004,6 +2004,7 @@ class ReclamationClaimViewSet(viewsets.ViewSet):
             "id": claim.pk,
             "item_name": claim.item_instance.display_name,
             "status": claim.status,
+            "status_display": claim.get_status_display(),
             "origin": claim.origin,
             "trace_position": claim.trace_position,
             "trace_complete": trace_complete(claim),

@@ -355,17 +355,6 @@ def _build_resonance_involvements(  # noqa: PLR0913 - the cast plus its charged 
     return tuple(involvements)
 
 
-def _power_term_label(provider: Callable[..., int]) -> str:
-    """Human-readable ledger label for a power-term provider function.
-
-    ``level_power_term`` → "level power"; falls back to the cleaned name for
-    any provider that does not follow the ``*_term`` convention.
-    """
-    name = provider.__name__
-    name = name.removesuffix("_term")
-    return name.replace("_", " ")
-
-
 def _partition_power_targets(
     *,
     technique: Technique | None,
@@ -697,6 +686,7 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
         PowerTermContext,
         affinity_edge_lines,
         get_power_term_providers,
+        power_term_name,
     )
 
     if character is None:
@@ -748,7 +738,7 @@ def _derive_power(  # noqa: PLR0913 — internal helper, one kwarg per orthogona
     for provider in get_power_term_providers():
         builder.add(
             PowerStage.TERM,
-            _power_term_label(provider),
+            power_term_name(provider, sheet),
             provider(ctx),
             raises_level=provider not in PROVIDERS_COUNTED_IN_LEVELS,
         )
@@ -993,7 +983,9 @@ def _reconcile_precast_ledger(pre_payload: TechniquePreCastPayload) -> PowerLedg
         return effective_ledger
     return (
         PowerLedgerBuilder.from_ledger(effective_ledger)
-        .add(PowerStage.REACTIVE, "pre-cast edit", pre_payload.power - effective_ledger.total)
+        .add(
+            PowerStage.REACTIVE, "late change to power", pre_payload.power - effective_ledger.total
+        )
         .build()
     )
 
@@ -1665,13 +1657,14 @@ def _cast_power_parts(
         PowerTermContext,
         kindled_cast_power_term,
         kindled_place_power,
+        power_term_name,
     )
     from world.magic.services.resonance_environment import (  # noqa: PLC0415
         ResonanceEnvironmentEffect,
     )
 
     environment = preparation.environment_effect
-    kindled_label = _power_term_label(kindled_cast_power_term)
+    kindled_label = power_term_name(kindled_cast_power_term)
     kindled_power = sum(
         entry.amount
         for entry in preparation.effective_ledger.entries
@@ -2303,7 +2296,10 @@ def _prepare_technique_cast(  # noqa: PLR0913
         # The worth an edge already rolled for an affinity stands for the pull too (#5347).
         worth_by_affinity = {**cast_edge.worth_by_affinity, **worth_by_affinity}
     if cast_pull is not None:
-        from world.magic.services.power_terms import thread_power_term  # noqa: PLC0415
+        from world.magic.services.power_terms import (  # noqa: PLC0415
+            power_term_name,
+            thread_power_term,
+        )
 
         power_before_pull = effective_power
         (
@@ -2330,7 +2326,7 @@ def _prepare_technique_cast(  # noqa: PLR0913
             PowerLedgerBuilder.from_ledger(effective_ledger)
             .add(
                 PowerStage.TERM,
-                _power_term_label(thread_power_term),
+                power_term_name(thread_power_term),
                 effective_power - power_before_pull,
             )
             .build()

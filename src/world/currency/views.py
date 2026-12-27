@@ -330,7 +330,7 @@ def _books_payload(organization) -> dict:
             {
                 "id": s.pk,
                 "name": s.name,
-                "kind": s.kind,
+                "kind": s.get_kind_display(),
                 "gross_amount": s.gross_amount,
                 "uncollected_pool": s.uncollected_pool,
                 "active": s.active,

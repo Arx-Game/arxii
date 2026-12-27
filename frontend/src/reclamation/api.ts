@@ -19,6 +19,7 @@ export interface ReclamationClaimRow {
   id: number;
   item_name: string;
   status: string;
+  status_display: string;
   origin: string;
   trace_position: number;
   trace_complete: boolean;

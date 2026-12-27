@@ -13,6 +13,7 @@
  *   PullEffectPreview
  *   Footer: [Retire Thread] (opens ThreadRetireDialog, destructive variant)
  */
+import { perkWords } from '@/magic/burn';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -199,7 +200,7 @@ export function ThreadDetailPage() {
           <div>
             <dt className="text-muted-foreground">Anchor</dt>
             <dd className="font-medium" data-testid="thread-stat-anchor">
-              {thread.target_kind}
+              {perkWords(thread.target_kind)}
             </dd>
           </div>
           {thread.level_cap !== undefined && thread.level_cap !== null && (

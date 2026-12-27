@@ -133,7 +133,7 @@ function JournalEntryCard({ entry }: { entry: JournalEntry }) {
             <ul className="mt-1 space-y-0.5 text-sm">
               {entry.deeds.map((deed, idx) => (
                 <li key={idx} className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">{deed.node_key}</span>
+                  <span className="text-muted-foreground">Step {idx + 1}</span>
                   {deed.outcome_name ? <Badge variant="outline">{deed.outcome_name}</Badge> : null}
                 </li>
               ))}

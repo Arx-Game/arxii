@@ -11,6 +11,7 @@
  * anchored, the group they belong to.
  */
 
+import { CONNECTION_KIND_LABELS } from '@/character-creation/types';
 import { Link } from 'react-router-dom';
 import type { CharacterSheetOriginSlot } from '@/character_sheets/api';
 import { Heading, Stack } from './primitives';
@@ -34,7 +35,7 @@ export function CastRow({ slots }: CastRowProps) {
       members.push({
         key: `group-${slot.slot_id}`,
         who: slot.organization_name,
-        how: slot.connection_kind || slot.slot_name,
+        how: CONNECTION_KIND_LABELS[slot.connection_kind] || slot.connection_kind || slot.slot_name,
         to: slot.organization_id ? `/orgs/${slot.organization_id}` : null,
       });
     } else if (slot.kind === 'person' && slot.figure_name) {
