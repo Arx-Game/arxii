@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PayerOptions, ThreadMakeup } from '../PayerOptions';
-import type { PayerOption, Thread } from '../../../types';
+import type { Thread } from '../../../types';
+import { makePayerOption, makeThread } from '@/test/utils/threadFixtures';
 
 const effect = (kind: string, value: number, snippet = '') => ({
   kind,
@@ -20,30 +21,8 @@ const effect = (kind: string, value: number, snippet = '') => ({
   resistance_damage_type_name: null,
 });
 
-const option = (
-  id: number,
-  name: string,
-  balance: number,
-  effects: PayerOption['effects'],
-  levelRead = 3
-): PayerOption => ({
-  resonance_id: id,
-  resonance_name: name,
-  cost: 3,
-  balance,
-  affordable: balance >= 3,
-  effects,
-  level_read: levelRead,
-  place_hint: '',
-  place_hint_stage: null,
-  stronger: false,
-});
-
-const makeThread = (overrides: Partial<Thread> = {}): Thread =>
-  ({
-    id: 1,
-    owner: 100,
-    resonance: 1,
+const furyThread = (overrides: Partial<Thread> = {}): Thread =>
+  makeThread({
     resonance_name: 'Fury',
     resonances: [
       { resonance_id: 1, resonance_name: 'Fury', amount: 30, leads: true },
@@ -51,25 +30,33 @@ const makeThread = (overrides: Partial<Thread> = {}): Thread =>
     ],
     target_kind: 'GIFT',
     name: 'Pyromancy',
-    display_name: 'Pyromancy',
     level: 3,
     ...overrides,
-  }) as Thread;
+  });
 
 const OPTIONS = [
-  option(1, 'Fury', 22, [
-    effect('FLAT_BONUS', 4),
-    effect('INTENSITY_BUMP', 2, 'The flames answer your anger before you call them.'),
-  ]),
-  option(2, 'Domination', 14, [effect('FLAT_BONUS', 2)], 2),
-  option(3, 'Wonder', 9, []),
+  makePayerOption({
+    resonance_name: 'Fury',
+    balance: 22,
+    effects: [
+      effect('FLAT_BONUS', 4),
+      effect('INTENSITY_BUMP', 2, 'The flames answer your anger before you call them.'),
+    ],
+  }),
+  makePayerOption({
+    resonance_id: 2,
+    resonance_name: 'Domination',
+    effects: [effect('FLAT_BONUS', 2)],
+    level_read: 2,
+  }),
+  makePayerOption({ resonance_id: 3, resonance_name: 'Wonder', balance: 9 }),
 ];
 
 describe('PayerOptions', () => {
   it('lists each payer of a multi-resonance thread with its own perks, starting on the leader', () => {
     render(
       <PayerOptions
-        thread={makeThread()}
+        thread={furyThread()}
         options={OPTIONS}
         selectedResonanceId={1}
         onSelect={vi.fn()}
@@ -99,7 +86,7 @@ describe('PayerOptions', () => {
     ];
     render(
       <PayerOptions
-        thread={makeThread()}
+        thread={furyThread()}
         options={options}
         selectedResonanceId={1}
         onSelect={vi.fn()}
@@ -114,7 +101,7 @@ describe('PayerOptions', () => {
     const options = [OPTIONS[0], { ...OPTIONS[1], stronger: true }, OPTIONS[2]];
     render(
       <PayerOptions
-        thread={makeThread()}
+        thread={furyThread()}
         options={options}
         selectedResonanceId={1}
         onSelect={vi.fn()}
@@ -128,7 +115,7 @@ describe('PayerOptions', () => {
   it('marks the stronger payer in the fixed layout of a one-resonance thread', () => {
     render(
       <PayerOptions
-        thread={makeThread({
+        thread={furyThread({
           resonances: [{ resonance_id: 1, resonance_name: 'Fury', amount: 30, leads: true }],
         })}
         options={[{ ...OPTIONS[0], stronger: true }]}
@@ -143,7 +130,7 @@ describe('PayerOptions', () => {
   it('draws each perk as a shaded bar with the value in its own right-hand cell', () => {
     render(
       <PayerOptions
-        thread={makeThread()}
+        thread={furyThread()}
         options={OPTIONS}
         selectedResonanceId={1}
         onSelect={vi.fn()}
@@ -168,7 +155,7 @@ describe('PayerOptions', () => {
     const onSelect = vi.fn();
     render(
       <PayerOptions
-        thread={makeThread()}
+        thread={furyThread()}
         options={OPTIONS}
         selectedResonanceId={1}
         onSelect={onSelect}
@@ -182,8 +169,11 @@ describe('PayerOptions', () => {
     const onSelect = vi.fn();
     render(
       <PayerOptions
-        thread={makeThread()}
-        options={[OPTIONS[0], option(2, 'Domination', 1, [])]}
+        thread={furyThread()}
+        options={[
+          OPTIONS[0],
+          makePayerOption({ resonance_id: 2, resonance_name: 'Domination', balance: 1 }),
+        ]}
         selectedResonanceId={1}
         onSelect={onSelect}
       />
@@ -192,7 +182,7 @@ describe('PayerOptions', () => {
   });
 
   it('shows no choice on a thread with one resonance', () => {
-    const single = makeThread({
+    const single = furyThread({
       resonances: [{ resonance_id: 1, resonance_name: 'Fury', amount: 30, leads: true }],
     });
     render(
@@ -208,7 +198,7 @@ describe('PayerOptions', () => {
   it('opens Inspect perks for the payer, showing the source and the level read', () => {
     render(
       <PayerOptions
-        thread={makeThread()}
+        thread={furyThread()}
         options={OPTIONS}
         selectedResonanceId={1}
         onSelect={vi.fn()}
@@ -223,7 +213,7 @@ describe('PayerOptions', () => {
     expect(panel).toHaveTextContent('2 (thread is 3; Domination is not its leading resonance)');
   });
   it('shows the choice on a single-resonance thread whose own resonance cannot pay', () => {
-    const single = makeThread({
+    const single = furyThread({
       resonances: [{ resonance_id: 1, resonance_name: 'Fury', amount: 30, leads: true }],
     });
     const onSelect = vi.fn();
@@ -231,7 +221,7 @@ describe('PayerOptions', () => {
     render(
       <PayerOptions
         thread={single}
-        options={[option(1, 'Fury', 1, []), OPTIONS[1]]}
+        options={[makePayerOption({ resonance_name: 'Fury', balance: 1 }), OPTIONS[1]]}
         selectedResonanceId={undefined}
         onSelect={onSelect}
         onResolve={onResolve}
@@ -249,7 +239,7 @@ describe('PayerOptions', () => {
     const onResolve = vi.fn();
     render(
       <PayerOptions
-        thread={makeThread()}
+        thread={furyThread()}
         options={OPTIONS}
         selectedResonanceId={undefined}
         onSelect={vi.fn()}
@@ -261,14 +251,14 @@ describe('PayerOptions', () => {
   });
 
   it('names a picked payer, and nobody once the choice is no longer shown', () => {
-    const single = makeThread({
+    const single = furyThread({
       resonances: [{ resonance_id: 1, resonance_name: 'Fury', amount: 30, leads: true }],
     });
     const onResolve = vi.fn();
     const { rerender } = render(
       <PayerOptions
         thread={single}
-        options={[option(1, 'Fury', 1, []), OPTIONS[1]]}
+        options={[makePayerOption({ resonance_name: 'Fury', balance: 1 }), OPTIONS[1]]}
         selectedResonanceId={2}
         onSelect={vi.fn()}
         onResolve={onResolve}
@@ -293,7 +283,7 @@ describe('PayerOptions', () => {
     const onResolve = vi.fn();
     const { unmount } = render(
       <PayerOptions
-        thread={makeThread()}
+        thread={furyThread()}
         options={OPTIONS}
         selectedResonanceId={2}
         onSelect={vi.fn()}
@@ -307,7 +297,7 @@ describe('PayerOptions', () => {
   });
 
   it('names no resonance twice for a single-resonance thread makeup', () => {
-    const single = makeThread({
+    const single = furyThread({
       resonances: [{ resonance_id: 1, resonance_name: 'Fury', amount: 30, leads: true }],
     });
     render(<ThreadMakeup thread={single} />);

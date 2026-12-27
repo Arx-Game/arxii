@@ -196,6 +196,7 @@ import type { YourTurnProps } from '../sections/YourTurn';
 import type { EncounterDetail, Opponent, Participant, RoundCombo, RoundComboSlot } from '../types';
 import type { PlayerAction } from '@/scenes/actionTypes';
 import { checkCardFixture } from './checkCardFixture';
+import { makePullPreview } from '@/test/utils/threadFixtures';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -1708,12 +1709,9 @@ describe('YourTurn — Task 8 move-to-position actions', () => {
 
 describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
   const BURN_PREVIEW = {
-    data: {
+    data: makePullPreview({
       resonance_cost: 2,
       anima_cost: 0,
-      affordable: true,
-      capped_intensity: false,
-      resolved_effects: [],
       burn: {
         ceiling: 5,
         capped: 0,
@@ -1734,9 +1732,7 @@ describe('YourTurn — combat pull dispatch kwargs (issue-1455, #4736)', () => {
           },
         ],
       },
-      safe: null,
-      power: null,
-    },
+    }),
   };
 
   type BurnCardProps = CardProps & {

@@ -18,6 +18,7 @@ import type { RitualSessionDetail } from '../api';
 import { RitualCard } from '../components/RitualCard';
 import { RitualSessionResponseDialog } from '../components/RitualSessionResponseDialog';
 import type { RitualField, RitualWithSchema } from '../types';
+import { makeRitual } from '@/test/utils/ritualFixtures';
 
 vi.mock('@/evennia_replacements/api', () => ({ apiFetch: vi.fn() }));
 
@@ -37,18 +38,7 @@ const SHEET = 42;
 const SESSIONS_URL = '/api/magic/rituals/sessions/';
 
 function ritual(fields: Partial<Record<keyof RitualWithSchema, unknown>>): RitualWithSchema {
-  return {
-    id: 10,
-    name: 'A rite',
-    description: '',
-    narrative_prose: '',
-    execution_kind: 'SERVICE',
-    participation_rule: 'FORMATION',
-    client_hosted: false,
-    begun_on_covenant_page: false,
-    input_schema: null,
-    ...fields,
-  } as unknown as RitualWithSchema;
+  return makeRitual({ id: 10, name: 'A rite', ...(fields as Partial<RitualWithSchema>) });
 }
 
 const roles = {
