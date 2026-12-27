@@ -38,7 +38,7 @@ def _already_named(name: str, content: str) -> bool:
 
     A pose typed as ``Apostate looks up.`` keeps its author's own placement of
     the name instead of gaining a second one (spec decision 6), and so does
-    ``Brenna leans.`` from Brenna Fatui (#PRNUM). An article is not a first name
+    ``Brenna leans.`` from Brenna Fatui (#5994). An article is not a first name
     ("the Stag", "a man wearing an owl mask"). A bare name with nothing after it,
     or a longer name sharing the prefix (``Rose`` vs ``Rosemary``), does not count.
     ``name`` is the face worn, so the name behind a mask is never matched.

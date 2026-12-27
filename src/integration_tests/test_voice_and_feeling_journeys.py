@@ -1021,7 +1021,7 @@ class StudyingATongue(JourneyCase):
 
 @tag("regression")
 class PlainLinesJourneys(JourneyCase):
-    """Regression for #PRNUM."""
+    """Regression for #5994."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -1043,7 +1043,7 @@ class PlainLinesJourneys(JourneyCase):
             )
 
     def test_a_knockout_reads_as_words(self) -> None:
-        """Regression for #PRNUM. Players read ``knocked_out_cold``."""
+        """Regression for #5994. Players read ``knocked_out_cold``."""
         _pending, announced = self._roll_knockout("Failure")
         row = ConsequenceOutcome.objects.get(action_interaction_id=announced.interaction.pk)
         read = [
@@ -1057,7 +1057,7 @@ class PlainLinesJourneys(JourneyCase):
         self.assertEqual(row.selected_consequence.label, "knocked_out_cold")
 
     def test_a_pose_that_opens_with_the_first_name_names_the_actor_once(self) -> None:
-        """Regression for #PRNUM. The room read "Brenna Fatui Brenna leans"."""
+        """Regression for #5994. The room read "Brenna Fatui Brenna leans"."""
         self.watch(self.other)
         self.telnet(self.brenna, "pose Brenna leans on the bar.")
         self.assertIn("Brenna leans on the bar.", self.mailbox(self.other).text)
@@ -1067,7 +1067,7 @@ class PlainLinesJourneys(JourneyCase):
         self.assertEqual(lines, ["Brenna leans on the bar."])
 
     def test_the_web_pose_reads_the_same(self) -> None:
-        """Regression for #PRNUM. The same first name through the web composer."""
+        """Regression for #5994. The same first name through the web composer."""
         self.watch(self.other)
         self.web(
             self.brenna,
@@ -1078,7 +1078,7 @@ class PlainLinesJourneys(JourneyCase):
         self.assertNotIn("Brenna Fatui Brenna", self.mailbox(self.other).text)
 
     def test_speak_lists_the_languages_the_character_knows(self) -> None:
-        """Regression for #PRNUM. The answer was "That is not a valid target."."""
+        """Regression for #5994. The answer was "That is not a valid target."."""
         known = make_language_with_target("Oldtongue")[0]
         CharacterTraitValue.objects.create(
             character=self.brenna.sheet_data, trait=known.trait, value=100
@@ -1088,7 +1088,7 @@ class PlainLinesJourneys(JourneyCase):
         self.assertIn("You do not know that language. Choices: Oldtongue.", told)
 
     def test_the_status_line_ends_with_one_full_stop(self) -> None:
-        """Regression for #PRNUM. A condition's own full stop was followed by another."""
+        """Regression for #5994. A condition's own full stop was followed by another."""
         for words in ("looks pale.", "is bleeding."):
             ConditionInstanceFactory(
                 target=self.brenna,

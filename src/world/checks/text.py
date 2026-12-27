@@ -43,7 +43,7 @@ _SEEDED_OUTCOME_WORDS = {
 
 
 def outcome_words(label: str) -> str:
-    """A consequence's label as a reader sees it (#PRNUM).
+    """A consequence's label as a reader sees it (#5994).
 
     Every place that shows a ``Consequence.label`` to a player reads it through here. A label
     staff wrote is returned as written.
