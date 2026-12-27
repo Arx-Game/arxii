@@ -99,7 +99,9 @@ def _apply_passive_technique(
         CombatOpponent.objects.filter(
             encounter=encounter,
             status=OpponentStatus.ACTIVE,
-        ).select_related("objectdb")
+        )
+        .exclude(objectdb=actor)  # in a duel her own body is an opponent too
+        .select_related("objectdb")
     )
     allegiances = effective_allegiances(active_opponents)
     active_allies = list(

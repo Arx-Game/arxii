@@ -40,13 +40,14 @@ from world.combat.services.damage_level import npc_blow_damage
 from world.combat.test_helpers import seed_damage_levels
 from world.companions.mount_content import MOUNTED_CONDITION_NAME
 from world.conditions.factories import ConditionTemplateFactory, DamageTypeFactory
-from world.conditions.services import apply_condition
+from world.conditions.services import apply_condition, has_condition
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     CharacterAnimaFactory,
     CharacterTechniqueFactory,
     EffectTypeFactory,
     GiftFactory,
+    TechniqueAppliedConditionFactory,
     TechniqueDamageProfileFactory,
     TechniqueFactory,
     TechniqueStyleFactory,
@@ -341,6 +342,21 @@ class AreaCastNarration(JourneyCase):
 
         self.assertGreater(self.lost(wren, started_with=100), 0)
         self.assertEqual(self.lost(hobb, started_with=100), 0)
+
+    @tag("regression")
+    def test_a_passive_against_enemies_spares_the_duelist_who_uses_it(self) -> None:
+        """Regression for #5964. A passive that weakens every enemy also landed on the
+        duelist who used it, since her own body is one of the opponents."""
+        _hobb, wren = self.duel_with_wren()
+        technique = self.technique(ActionTargetType.SINGLE)
+        shaken = ConditionTemplateFactory(name="Shaken")
+        TechniqueAppliedConditionFactory(technique=technique, condition=shaken)
+        self.telnet(self.hobb, f"cast/secondary {technique.name}")
+
+        resolve_round(self.encounter)
+
+        self.assertTrue(has_condition(wren.objectdb, shaken))
+        self.assertFalse(has_condition(self.hobb, shaken))
 
     @tag("regression")
     def test_nobody_can_attack_her_own_body(self) -> None:
