@@ -37,7 +37,7 @@ rule for who can receive what is addressed to them. Code in `src/world/scenes/`.
 - Main entry points: `assign_interaction_thread` (a reply) and `persona_can_receive`
   (reachability, shared by replies and tagging).
 - See [scene-interaction-threads.md](scene-interaction-threads.md) and
-  [ADR-0293](../adr/0293-anchored-reply-threads-and-reachability.md).
+  [ADR-0293](../adr/0293-reachability-governs-addressing-not-audience-promotion.md).
 
 ### Traits
 Character stats and other trait values, and the lookup tables a check resolves against (points,
