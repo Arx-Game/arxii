@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mockRestRoutes, pushForeignPose, reachReadySession } from '../support/gameHarness';
 
-// Regression for #PRNUM. On a laptop, a room with places left the feed shorter than the timeline
+// Regression for #5993. On a laptop, a room with places left the feed shorter than the timeline
 // inside it. The timeline was at its end, and the newest lines were under the edge of the feed.
 test('a laptop, a room with places, Chronological: the newest line can be seen', async ({
   page,

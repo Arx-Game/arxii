@@ -626,7 +626,7 @@ describe('SceneDetailPage', () => {
     expect(fetchPlaces).toHaveBeenCalledWith('777');
   });
 
-  // Regression for #PRNUM. Whoever ran a scene could still press Start Encounter on its page
+  // Regression for #5993. Whoever ran a scene could still press Start Encounter on its page
   // after it had ended.
   it('offers nothing to play with once the scene has ended', () => {
     mockSceneData = {
