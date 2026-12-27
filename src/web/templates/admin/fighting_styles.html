@@ -25,21 +25,21 @@
         <p>Ticked styles are removed. Their characters and drafts move to the style you pick, and keep the rating they had in its skill. A style somebody named starts unticked.</p>
         <table id="old-fighting-styles">
             <thead>
-                <tr><th>Remove</th><th>Old style</th><th>Defense</th><th>Gear</th><th>Characters</th><th>Drafts</th><th>Move them to</th></tr>
+                <tr><th>Remove</th><th>Old style</th><th>Defense</th><th>Gear</th><th>Characters</th><th>Drafts</th><th id="move-to">Move them to</th></tr>
             </thead>
             <tbody>
                 {% for old in old_styles %}
                 <tr>
                     <td><input type="checkbox" name="{{ remove_field }}" value="{{ old.style.pk }}" id="remove-{{ old.style.pk }}"{% if old.unwritten %} checked{% endif %}></td>
-                    <td><label for="remove-{{ old.style.pk }}">{{ old.style.name }}</label></td>
+                    <td><label id="old-{{ old.style.pk }}" for="remove-{{ old.style.pk }}">{{ old.style.name }}</label></td>
                     <td>{{ old.style.get_defense_style_display }}</td>
                     <td>{{ old.gear|join:", " }}</td>
                     <td>{{ old.characters }}</td>
                     <td>{{ old.drafts }}</td>
                     <td>
-                        <select name="{{ move_prefix }}{{ old.style.pk }}" aria-label="Move {{ old.style.name }} to">
-                            {% for name in new_styles %}
-                            <option value="{{ name }}"{% if name == old.suggested %} selected{% endif %}>{{ name }}</option>
+                        <select name="{{ move_prefix }}{{ old.style.pk }}" aria-labelledby="move-to old-{{ old.style.pk }}">
+                            {% for choice in new_styles %}
+                            <option value="{{ choice }}"{% if choice == old.suggested %} selected{% endif %}>{{ choice }}</option>
                             {% endfor %}
                         </select>
                     </td>
