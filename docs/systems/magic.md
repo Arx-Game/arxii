@@ -1483,10 +1483,10 @@ sized by the mate's thread, never the caster's, and a holder with no vow thread 
 exactly once per real cast resolution (`use_technique`'s single orchestration call).
 
 **Attributability gap (documented, not fixed this slice):** the ledger's TERM-stage label
-for this provider is the same static function-name-derived string every other
-multi-source provider in this file gets (`_derive_power`'s TERM loop labels once per
+for this provider is one written name (`POWER_TERM_NAMES`,
+`VOW_TERM_NAMES`), like every other multi-source provider in this file (`_derive_power`'s TERM loop labels once per
 provider, not once per return value) — a cast boosted by two different firing perks shows
-one summed "vow situational power" line, not two named lines. The per-perk name reaches
+one summed "vow perks with <vow> engaged" line, not two named lines. The per-perk name reaches
 the player through `announce_fired_perks`'s dual-dispatch line instead, which is where
 ruling 1's "loud, visible moment" actually needs to land. See ADR-0151 for the reasoning.
 
