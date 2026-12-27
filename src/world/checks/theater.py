@@ -20,7 +20,7 @@ from django.db import transaction
 from world.checks.display import chance_percents, whole_percents
 from world.checks.models import Consequence, ConsequenceEffect
 from world.checks.outcome_tiers import tier_read_by
-from world.checks.text import outcome_words, result_head_parts
+from world.checks.text import result_head_parts, wheel_words
 
 logger = logging.getLogger(__name__)
 
@@ -271,7 +271,7 @@ def _wheel_levels(
         shares = whole_percents([row.weight for row in lower])
         outcomes = [
             {
-                "label": None if row.pk in hidden_ids else outcome_words(row.label),
+                "label": None if row.pk in hidden_ids else wheel_words(row.label),
                 "hidden": row.pk in hidden_ids,
                 "can_kill": bool(row.character_loss),
                 "weight": row.weight,
@@ -363,9 +363,7 @@ def build_wheel_payload(  # noqa: PLR0913 - the wheel's fields are explicit
         ),
         "landed_level": landed_level,
         "landed_outcome_index": landed_index,
-        "revealed_label": (
-            outcome_words(landed_row.label) if landed_hidden and landed_row else None
-        ),
+        "revealed_label": (wheel_words(landed_row.label) if landed_hidden and landed_row else None),
         "discovery": _discovery_payload(landed_row.pk) if landed_hidden and landed_row else None,
     }
 

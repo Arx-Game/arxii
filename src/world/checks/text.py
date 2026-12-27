@@ -51,6 +51,11 @@ def outcome_words(label: str) -> str:
     return _SEEDED_OUTCOME_WORDS.get(label, label)
 
 
+def wheel_words(label: str) -> str:
+    """``outcome_words`` for the wheel, which names every outcome, one without effect too."""
+    return outcome_words(label) or ("Nothing happens." if label else "")
+
+
 #: The sign of a negative gap in text: a plain hyphen (the web card draws a true minus).
 MINUS_SIGN = "-"
 
