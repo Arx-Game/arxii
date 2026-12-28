@@ -134,6 +134,8 @@ yarn.lock
 *.temp
 *.isorted
 tmpclaude-*
+# Scratch folder: notes, transcripts and drafts stay on the machine (public repo)
+/tmp/
 
 # Windows NUL file issue
 NUL
