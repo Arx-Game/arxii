@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 
     from world.checks.types import ModifierBreakdown
     from world.conditions.models import ConditionTemplate, DamageType
+    from world.conditions.types import DamageInteractionResult
     from world.scenes.models import Interaction
 
 
@@ -30,6 +31,7 @@ class HarmResult:
     knockout_eligible: bool = False
     death_eligible: bool = False
     permanent_wound_eligible: bool = False
+    damage_interaction: DamageInteractionResult | None = None  # what her conditions made of it
 
     knocked_out: bool = False
     dying: bool = False

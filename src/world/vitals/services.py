@@ -643,7 +643,7 @@ def process_damage_consequences(  # noqa: PLR0913 - the old call's own keywords
 ) -> HarmResult:
     """Roll the injuries of a blow whose health is already taken.
 
-    The old second half of ``deal_harm`` (#5691), kept for the callers that have not moved.
+    The old second half of ``deal_harm`` (#5691), kept for the tests that have not moved.
     Never call it from new code.
     """
     from world.vitals.harm.injuries import roll_injuries  # noqa: PLC0415

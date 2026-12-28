@@ -16,9 +16,9 @@ clamps health down to a lower maximum.
 
 ## Who lowers health
 
-**`deal_harm(sheet, harm)` (`harm/services.py`) hurts a character everywhere outside a fight.**
-Exhaustion, traps and places, an outcome that can kill, a fall, a battle and poison call it. A
-fight still calls its two halves, as described below. No caller writes `vitals.health` for a harm.
+**`deal_harm(sheet, harm)` (`harm/services.py`) is the only function that hurts a character.** Every
+source of harm calls it: exhaustion, traps and places, an outcome that can kill, a fall, a battle,
+poison and a fight. No caller writes `vitals.health` for a harm.
 
 `Harm` (`harm/types.py`) carries the amount, the damage type and the cause. The amount is already
 cut by whatever protects against it. The rule that one player's character never kills another's
@@ -39,8 +39,15 @@ at a fifth of their health or less.
 `SparingHarm` is the kind that stops at 1 health, for a place's harm. `SparedFall` is a fall that
 must not kill.
 
-A fight still calls the two old halves, `take_damage` and `process_damage_consequences`. They are
-thin calls of `lower_health` and `roll_injuries`, and no new code may use them.
+A fight has two kinds (`world/combat/services/damage/blow.py`), and `apply_damage_to_participant`
+or an NPC's attack builds them with `blow_at`:
+
+- `FightHarm` is an attack that may never have reached the character. An evaded, cancelled or
+  fully blocked attack is a harm of 0.
+- `Blow` is an attack that reached them. In `landed` it tells the room's triggers that damage was
+  applied, lets wards strike back, and records the defense roll. In `settled` it rolls the loss of
+  control for a hit into the knockout band. This order matters: a reaction may give the character a
+  condition that stops the knockout.
 
 The other writes to health also go through `move_health`. Only the terminal write, used by the death
 writers, ends a life:

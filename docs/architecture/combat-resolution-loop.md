@@ -271,7 +271,7 @@ if opponent.status == OpponentStatus.DEFEATED:
 # In apply_damage_to_participant (services.py):
 increment_counter(target_character_sheet, "damage_received", damage)
 
-# In world.vitals.services.process_damage_consequences (or KO/death apply path):
+# In world.vitals.harm.injuries (or KO/death apply path):
 increment_counter(source_character_sheet, "killshots", 1)  # on DEATH
 increment_counter(source_character_sheet, "knockouts_dealt", 1)  # on KO
 increment_counter(target_character_sheet, "times_kod", 1)  # on KO
@@ -1670,9 +1670,9 @@ never races it — see ADR-0162 and `world.combat.sent_flying_content`'s module 
 ```
 _resolve_npc_action_on_target (PC resolution loop, either the defense-check or
                                 flat-damage branch)
-  dmg_result = apply_damage_to_participant(...) / resolve_npc_attack(...).damage_result
-  npc_action.threat_entry.sends_flying AND dmg_result.damage_dealt > 0?
-    yes → _trigger_sent_flying(target_participant, npc_action, dmg_result.damage_dealt)
+  harmed = resolve_flat_npc_attack(...) / resolve_npc_attack(...).damage_result  # both deal_harm
+  npc_action.threat_entry.sends_flying AND harmed.damage_dealt > 0?
+    yes → _trigger_sent_flying(target_participant, npc_action, harmed.damage_dealt)
             → apply_condition(character, Sent Flying template)
             → participant.sent_flying_damage = damage; save()
             → _broadcast_sent_flying_launch          # "X is sent FLYING by the blow!"
@@ -1701,7 +1701,7 @@ _resolve_sent_flying_markers (end of resolve_round, see ordering change above)
             # hands off entirely to the EXISTING FELL → begin_plummet machinery (#1228)
       no  → impact = floor(sent_flying_damage * SENT_FLYING_IMPACT_FRACTION)  # 0.5
             apply_damage_to_participant(participant, impact, damage_type=Physical)
-            process_damage_consequences(...)   # standard path — NO extra narration
+                                                # standard path — NO extra narration
                                                 # (unanswered = unremarked)
 ```
 

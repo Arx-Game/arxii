@@ -43,7 +43,7 @@ def take_damage(
 ) -> DamageTaken:
     """Lower a character's health by a blow, and roll no injury.
 
-    The old first half of ``deal_harm`` (#5691), kept for the callers that have not moved. Never
+    The old first half of ``deal_harm`` (#5691), kept for the tests that have not moved. Never
     call it from new code.
     """
     from world.vitals.harm.services import lower_health  # noqa: PLC0415

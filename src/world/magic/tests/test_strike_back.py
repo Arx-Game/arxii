@@ -1,7 +1,7 @@
 """A ward that strikes back at the NPC that hits its bearer (#4584).
 
 ``strike_back`` is read directly where combat damage lands on a player character
-(``_emit_post_damage_events``), designated by the ward's ``retaliation_damage`` and
+(``Blow``), designated by the ward's ``retaliation_damage`` and
 ``retaliation_condition`` fields, never by its name and never by a seeded flow.
 Every row here is mutated by some test and lives in the idmapper cache, so the
 fixtures are rebuilt in ``setUp``.

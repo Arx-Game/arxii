@@ -293,12 +293,12 @@ resolve_round
        _try_interpose: named declaration → standing guards → guard-anyone declaration
          └─ _attempt_guardian_interpose (reaction penalty, ABSORPTION_CAP_PER_MOMENT,
             interpose fatigue); a guardian with any declared Interpose acts only through it
-       apply_damage_to_participant
-         └─ _emit_post_damage_events: DAMAGE_APPLIED, then _answer_with_strike_backs
-              ← retaliating_instances → strike_back  retaliation_damage / _damage_type /
-              _condition: NPC attackers only, PC bearers only, narrated (retaliation_narration)
-       vitals _process_knockout_tier ← knockout_preventing_instance   prevents_knockout
-         PC only (an NPC opponent has no knockout roll)
+       deal_harm(sheet, blow_at(...))
+         ├─ Blow.landed: DAMAGE_APPLIED, then _answer_with_strike_backs
+         │    ← retaliating_instances → strike_back  retaliation_damage / _damage_type /
+         │    _condition: NPC attackers only, PC bearers only, narrated (retaliation_narration)
+         └─ _process_knockout_tier ← knockout_preventing_instance   prevents_knockout
+              PC only (an NPC opponent has no knockout roll)
 
 any real roll that counted a condition's check term
   └─ spend_contributing_conditions / spend_conditions_by_id → spend_condition_use

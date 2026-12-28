@@ -28,6 +28,7 @@ from world.combat.factories import (
 from world.combat.models import CombatOpponentAction
 from world.combat.services import (
     apply_damage_to_participant,
+    blow_at,
     resolve_npc_attack,
     resolve_round,
     select_npc_actions,
@@ -213,11 +214,10 @@ class ResolveNpcAttackPassesOnHitPoolTest(FightSetup, TestCase):
         self.check_type = CheckTypeFactory(name="Defense")
 
     def test_resolve_npc_attack_passes_on_hit_pool_through(self) -> None:
-        with patch("world.combat.services.apply_damage_to_participant") as mock_apply:
-            mock_apply.return_value = None
+        with patch("world.combat.services.blow_at", wraps=blow_at) as mock_blow:
             resolve_npc_attack(self.opponent_action, self.participant, self.check_type)
 
-        _, kwargs = mock_apply.call_args
+        _, kwargs = mock_blow.call_args
         self.assertEqual(kwargs["on_hit_pool"], self.threat_entry.on_hit_consequence_pool)
 
 

@@ -61,8 +61,8 @@ combat, poison, spells, exhaustion, and any other damage source.
   it needs an example in `EveryKindOfHarm`
   (`integration_tests/fuzz/test_lethal_damage_properties.py`).
 - `apply_clamped_chronic_damage` is the one other way to lose health. It never injures.
-- `take_damage` and `process_damage_consequences` are the two old halves of `deal_harm`. Only the
-  fight code still calls them. Never add a caller.
+- `take_damage` and `process_damage_consequences` are the two old halves of `deal_harm`. Only tests
+  still call them. Never add a caller.
 
 ### `services.py`
 Life state, survival checks, dying, waking and mending:
@@ -110,7 +110,7 @@ Every point of fight damage lands in a wound a heal can partly mend; a heal name
 - `record_minor_damage(sheet, amount) -> Wound | None` adds the damage of a hit below the major-wound
   threshold to the character's minor wound for the fight's current round (made on first damage). It does
   nothing outside a fight, for `amount <= 0` and for a body with no sheet. Callers: the below-threshold
-  branch of `_process_wound_tier` (`roll_injuries`: NPC blows, reflected blows, traps,
+  branch of `_process_wound_tier` (`deal_harm`: NPC blows, reflected blows, traps,
   falls, battles, technique damage) and the condition damage tick (one call per target with the tick's
   total). A hit at or past the threshold is a
   major `Wound` of its own (`_record_major_wound` in `harm/injuries.py`), made whether or not its check applied
