@@ -1378,23 +1378,12 @@ class Character(ObjectParent, DefaultCharacter):
         followers = followers_here(self)
         going = followers_who_go_along(self, followers)
         if move_hooks and self.location is not None:
-            target = destination
-            # Mirror Evennia's own exit resolution so the payload carries the
-            # room a flow would expect, not the exit object.
-            if use_destination and target is not None:
-                # Every ObjectDB carries `destination` (the db_destination
-                # alias); it is set only on exits and None everywhere else, so
-                # this resolves an exit to the room it leads to and leaves a
-                # room untouched - the same thing Evennia's own move_to does.
-                target = target.destination or target
-            if target is not None:
-                resolved = self._dispatch_move_pre_depart(target, move_type=move_type, **kwargs)
-                if resolved is None:
-                    return False
-                resolved = led_to or resolved
-                if resolved != target:
-                    sent_to = resolved
-                destination = resolved
+            landing = self._landing_of_move(
+                destination, led_to, use_destination=use_destination, move_type=move_type, **kwargs
+            )
+            if landing is None:
+                return False
+            destination, sent_to = landing
 
         if quiet:
             # #5534: a quiet move still announces the arrival, nameless while hidden, and
@@ -1432,6 +1421,27 @@ class Character(ObjectParent, DefaultCharacter):
                 actor=self,
             )
         return moved
+
+    def _landing_of_move(self, destination, led_to, *, use_destination, move_type, **kwargs):
+        """Where a move lands, and that room again when it is not the one asked for.
+
+        Returns ``None`` when a reactive listener cancelled the move. ``led_to`` is the room
+        a follower's leader landed in; it wins over any redirect.
+        """
+        target = destination
+        # Mirror Evennia's own exit resolution so the payload carries the room a flow would
+        # expect, not the exit object. Every ObjectDB carries `destination` (the
+        # db_destination alias); it is set only on exits and None everywhere else, so this
+        # leaves a room untouched.
+        if use_destination and target is not None:
+            target = target.destination or target
+        if target is None:
+            return destination, None
+        resolved = self._dispatch_move_pre_depart(target, move_type=move_type, **kwargs)
+        if resolved is None:
+            return None
+        resolved = led_to or resolved
+        return resolved, resolved if resolved != target else None
 
     def _dispatch_move_pre_depart(self, destination, move_type="move", **kwargs):
         """Emit MOVE_PRE_DEPART; return the (possibly redirected) destination.
