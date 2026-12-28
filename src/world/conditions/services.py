@@ -6768,7 +6768,7 @@ def batch_chronic_effect_tick() -> ChronicTickSummary:
     row opts in.
     """
     from actions.round_context import get_active_round_context  # noqa: PLC0415
-    from world.vitals.services import apply_clamped_chronic_damage  # noqa: PLC0415
+    from world.vitals.harm.services import apply_clamped_chronic_damage  # noqa: PLC0415
 
     summary = ChronicTickSummary()
 
@@ -6849,7 +6849,7 @@ def settled_effects_tick() -> SettledTickSummary:
     Expired rows are removed whether or not the bearer is in a round.
     """
     from actions.round_context import get_active_round_context  # noqa: PLC0415
-    from world.vitals.services import apply_clamped_chronic_damage  # noqa: PLC0415
+    from world.vitals.harm.services import apply_clamped_chronic_damage  # noqa: PLC0415
 
     summary = SettledTickSummary()
     now = timezone.now()

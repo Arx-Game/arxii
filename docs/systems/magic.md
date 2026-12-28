@@ -2571,7 +2571,7 @@ damage" below.
 
 ### Anima against lethal damage (#5664, ADR-5664) [BUILT & WIRED]
 
-Lethal damage is damage that would take health below 0. `world.vitals.health.take_damage` lowers
+Lethal damage is damage that would take health below 0. `world.vitals.harm.services.deal_harm` lowers
 health to 0 first and hands the rest to `block_lethal_damage(sheet, lethal_damage)`
 (`services/anima_block.py`), its only caller. The character rolls the magic check of their current
 Path (`get_magic_check_type` with the Path's stat and skill terms) against the difficulty of the
@@ -3229,7 +3229,7 @@ and `docs/adr/adr-5347-c-one-consent-rule-for-vow-perks-techniques-and-signature
   `edge_mitigation_percent_per_skill_point` (default 0), in the "Edges" fieldset of `AuraPowerConfigAdmin`.
   `ClashConfig.affinity_tilt_coefficient` and `clash.affinity_tilt` are gone: the tilt never reached a roll.
 - **The wound remembers its source.** `Wound.source_affinity` (nullable, `SET_NULL`) is stamped when a
-  major wound is recorded (`vitals.services._record_major_wound`, `_wound_source_affinity`; #5436 renamed
+  major wound is recorded (`_record_major_wound`, `_wound_source_affinity` in `vitals/harm/injuries.py`; #5436 renamed
   `WoundDetails` to `Wound`, and a minor wound carries none): the damage type's
   resonance's affinity when it has one, else the attacker's affinity through `entity_affinity`. Steel with no
   attacker affinity has none. The `WOUND_SOURCE_AFFINITY` situation reads it, so a healer's vow perk can answer a

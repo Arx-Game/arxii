@@ -20,8 +20,8 @@ from world.mechanics.models import ObjectProperty
 from world.mechanics.types import AppliedEffect
 from world.room_features.brig_services import brig_has_capacity as _brig_has_capacity
 from world.roster.models import RosterEntry
-from world.vitals.health import move_health, take_damage
-from world.vitals.services import process_damage_consequences
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm, SparingHarm
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -543,8 +543,8 @@ def deal_lethal_hit(
     """Deal what "Can kill" means (#5664): to 0 health, then one blow of ``level`` past it.
 
     The blow is the middle of the level's damage range after protection, at least 1 (1 when
-    the damage ladder has no row for the level). It goes through ``take_damage``, so anima may
-    block it, and then the survivability pipeline, whose death check meets what gets through.
+    the damage ladder has no row for the level). It goes through ``deal_harm``, so anima may
+    block it and the death check meets what gets through.
     Returns the damage dealt; 0 for a target with no vitals or one already dead.
 
     ``source_character`` is who caused the harm; who may kill whom reads it (ADR-0023).
@@ -571,15 +571,10 @@ def deal_lethal_hit(
         else:
             middle = round_half_up(Decimal(low + high) / 2)
             blow = max(1, damage_after_protection(target, middle, damage_type))
-        taken = take_damage(vitals, max(vitals.health, 0) + blow, source_character=source_character)
-        process_damage_consequences(
-            character_sheet=target.sheet_data,
-            damage_dealt=taken.dealt,
-            damage_type=damage_type,
-            source_character=source_character,
-            spare_death=taken.got_through <= 0,
+        harm = Harm(
+            amount=max(vitals.health, 0) + blow, damage_type=damage_type, cause=source_character
         )
-    return taken.dealt
+        return deal_harm(target.sheet_data, harm).damage_dealt
 
 
 def apply_resolved_damage(
@@ -592,13 +587,10 @@ def apply_resolved_damage(
 ) -> int:
     """Apply a resolved (post-interpose, if any) damage amount to *target*'s health.
 
-    Shared tail of the non-combat damage pipeline: thread-DR, toughness mitigation (#5424, with
-    the damage-type resistance counted in the toughness), vitals debit, survivability
-    consequences. Used both by the
-    immediate path (no reactive beat needed) and by
-    ``world.scenes.sudden_harm.resolve_pending_interpose_harm`` (post-interpose resolution).
-    Returns the actual amount dealt (0 if fully absorbed). Lethal damage goes through
-    ``take_damage``, so anima may block the part below 0 health (#5664).
+    Shared tail of the non-combat damage pipeline: what protects the target
+    (``damage_after_protection``), then ``deal_harm``. Used both by the immediate path (no
+    reactive beat needed) and by ``world.scenes.sudden_harm.resolve_pending_interpose_harm``
+    (post-interpose resolution). Returns the damage dealt (0 if fully absorbed).
 
     ``lethal=False`` (a place's harm, #3771) never kills: health stops at 1, the death step
     is skipped and the wound and knockout steps run as usual. A target already at 0 health or
@@ -617,24 +609,9 @@ def apply_resolved_damage(
         effective = damage_after_protection(target, amount, damage_type)
         if effective <= 0:
             return 0
-
-        vitals = target.sheet_data.vitals
-        if lethal:
-            taken = take_damage(vitals, effective, source_character=source_character)
-            effective = taken.dealt
-            spare_death = taken.got_through <= 0
-        else:
-            move_health(vitals, "nonlethal", effective)
-            spare_death = True
-
-        process_damage_consequences(
-            character_sheet=target.sheet_data,
-            damage_dealt=effective,
-            damage_type=damage_type,
-            source_character=source_character,
-            spare_death=spare_death,
-        )
-        return effective
+        kind = Harm if lethal else SparingHarm
+        harm = kind(amount=effective, damage_type=damage_type, cause=source_character)
+        return deal_harm(target.sheet_data, harm).damage_dealt
 
 
 def _deal_damage(

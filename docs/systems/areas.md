@@ -1325,13 +1325,10 @@ the Plummeting condition it walks one `elevation_anchor` level down via `force_m
 and accumulates depth on the `Plummeting` `ConditionInstance.severity` (one per round — the
 standard severity→consequence scaling). The round the target lands on solid ground (the new
 position's `elevation_anchor is None`) `_apply_fall_impact` fires: `damage = severity *
-settings.FALL_IMPACT_PER_LEVEL` (env-backed config, default 5). It **takes that damage off the
-faller's health first, through `take_damage`** (the same order as `_apply_round_tick_damage`
-/ combat's `_apply_damage` — `process_damage_consequences` resolves wound/death/knockout
-tiers but does not itself debit health), then routes the same magnitude through
-`process_damage_consequences` with the `Fall` `DamageType` (null pools → config-default
-survivability). Both steps no-op gracefully for a faller without a `CharacterVitals` row. A fall
-can kill (#5664, ADR-5664). It stops at 1 health when the faller's player is not connected, or when
+settings.FALL_IMPACT_PER_LEVEL` (env-backed config, default 5). It lands through `deal_harm` with
+the `Fall` `DamageType` (null pools → config-default survivability). It does nothing for a faller
+without a `CharacterVitals` row. A fall can kill (#5664, ADR-5664), but one softened to no damage
+calls for no death check. It stops at 1 health when the faller's player is not connected, or when
 the faller could act and took no action in the round they land. A fight reads that before the round's
 blows, so a faller those blows knock out is still spared, and an action on an object counts as an
 action. The round passes those ids as `advance_plummet(targets, *, spared=frozenset())`. `end_plummet(faller, *, caught=False)` then removes the Plummeting condition

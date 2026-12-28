@@ -34,8 +34,10 @@ class ThreadSavesWiringTests(SeededLevelLadderMixin, TestCase):
         invested.sheet_data.vitals.health = 0
         invested.sheet_data.vitals.save(update_fields=["health"])
         with (
-            mock.patch("world.vitals.services._apply_death_tier", return_value=False) as death_tier,
-            mock.patch("world.vitals.services._death_pool", return_value=object()),
+            mock.patch(
+                "world.vitals.harm.injuries._apply_death_tier", return_value=False
+            ) as death_tier,
+            mock.patch("world.vitals.harm.injuries._death_pool", return_value=object()),
         ):
             process_damage_consequences(
                 character_sheet=invested.sheet_data,

@@ -638,8 +638,8 @@ to: dream danger, dreamwalking and the deep dreaming. Code in `src/world/dreams/
 - See [dreams.md](dreams.md).
 
 ### Vitals
-Health, wounds, dying and death, whatever dealt the harm. Main entry points: `take_damage`,
-`process_damage_consequences` in `src/world/vitals/`. See [vitals.md](vitals.md).
+Health, wounds, dying and death, whatever dealt the harm. Main entry point: `deal_harm`
+in `src/world/vitals/harm/`. See [vitals.md](vitals.md).
 
 ### Relationships
 The ties between characters: labels, depth, tiers, Affection and Conflict. Code in

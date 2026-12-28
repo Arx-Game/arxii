@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from world.magic.types.power_ledger import PowerLedger
-from world.vitals.types import DamageConsequenceResult
+from world.vitals.harm.types import HarmResult
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -209,7 +209,7 @@ class ActionOutcome:
     # The opponent a critical success landed on (#5424): the break bar counts a crit as a feed
     # of its own. None when the attack roll was no crit.
     crit_opponent_id: int | None = None
-    damage_consequences: list[DamageConsequenceResult] = field(default_factory=list)
+    damage_consequences: list[HarmResult] = field(default_factory=list)
     participant_id: int | None = None
     effect_type_id: int | None = None
 

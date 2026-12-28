@@ -37,9 +37,9 @@ from world.mechanics.factories import max_health_modifier_target
 from world.traits.constants import PrimaryStat
 from world.vitals.constants import FRAILTY_CONDITION_NAME, WOUND_DESCRIPTIONS
 from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.harm.services import apply_clamped_chronic_damage
 from world.vitals.models import CharacterVitals
 from world.vitals.services import (
-    apply_clamped_chronic_damage,
     derive_base_max_health,
     frailty_floor_reached,
     get_vitals_consequence_config,

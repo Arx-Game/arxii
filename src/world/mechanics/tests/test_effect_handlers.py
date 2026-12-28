@@ -118,7 +118,7 @@ class DealDamageHandlerTests(TestCase):
         )
         self.vitals.refresh_from_db()
 
-    @patch("world.mechanics.effect_handlers.process_damage_consequences", autospec=True)
+    @patch("world.vitals.harm.services.roll_injuries", autospec=True)
     def test_applies_damage_to_vitals(self, mock_pipeline: MagicMock) -> None:
         """DEAL_DAMAGE handler reduces health on CharacterVitals."""
         context = ResolutionContext(character=self.character)
@@ -128,19 +128,19 @@ class DealDamageHandlerTests(TestCase):
         # 30 reads as damage level 3.14, and a gap of 2.64 to a level 1 character's toughness
         # (0.5) takes 8.6 percent off: 30 x 0.914 is 27.4.
         assert self.vitals.health == 100 - 27
-        mock_pipeline.assert_called_once_with(
-            character_sheet=self.sheet,
-            damage_dealt=27,
-            damage_type=self.damage_type,
-            # Harm the actor does to themselves names nobody (#5664).
-            source_character=None,
-            # Damage that does not take health below 0 makes no death check (#5664).
-            spare_death=True,
-        )
+        mock_pipeline.assert_called_once()
+        sheet, _vitals, harm, came_to = mock_pipeline.call_args.args
+        assert sheet == self.sheet
+        assert came_to.damage_dealt == 27
+        assert harm.damage_type == self.damage_type
+        # Harm the actor does to themselves names nobody (#5664).
+        assert harm.cause is None
+        # Damage that does not take health below 0 makes no death check (#5664).
+        assert came_to.got_through == 0
 
     def test_returns_applied_true_with_description(self) -> None:
         """Successful damage returns applied=True with a descriptive message."""
-        with patch("world.mechanics.effect_handlers.process_damage_consequences", autospec=True):
+        with patch("world.vitals.harm.services.roll_injuries", autospec=True):
             context = ResolutionContext(character=self.character)
             result = apply_effect(self.effect, context)
         assert result.applied is True
@@ -202,7 +202,7 @@ class DealDamageHandlerTests(TestCase):
             damage_type=self.damage_type,
         )
         context = ResolutionContext(character=self.character)
-        with patch("world.mechanics.effect_handlers.process_damage_consequences", autospec=True):
+        with patch("world.vitals.harm.services.roll_injuries", autospec=True):
             result = apply_effect(effect, context)
 
         self.vitals.refresh_from_db()

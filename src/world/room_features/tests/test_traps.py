@@ -267,7 +267,7 @@ class DealDamageThreadReductionTest(TestCase):
         )
         context = ResolutionContext(character=self.character)
 
-        with patch("world.mechanics.effect_handlers.process_damage_consequences", autospec=True):
+        with patch("world.vitals.harm.services.roll_injuries", autospec=True):
             result = apply_effect(effect, context)
 
         assert result.applied is True
@@ -294,7 +294,7 @@ class DealDamageThreadReductionTest(TestCase):
         )
         context = ResolutionContext(character=character_no_threads)
 
-        with patch("world.mechanics.effect_handlers.process_damage_consequences", autospec=True):
+        with patch("world.vitals.harm.services.roll_injuries", autospec=True):
             apply_effect(effect, context)
 
         vitals_no_threads.refresh_from_db()
