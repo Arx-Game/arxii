@@ -18,6 +18,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils import create as evennia_create
 from evennia.utils.idmapper.models import flush_cache
 
+from actions.definitions.movement import ROUTE_LEFT
 from flows.constants import EventName
 from flows.consts import FlowActionChoices
 from flows.factories import (
@@ -50,10 +51,10 @@ class FollowingSomeone(JourneyCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         taproom, yard, lane = (cls.make_room(f"The {n}") for n in ("Taproom", "Yard", "Lane"))
-        for room in (taproom, yard, lane):
+        hedge = [cls.make_room(f"Hedge {n}") for n in range(5)]
+        for room in (taproom, yard, lane, hedge[0]):
             room.room_profile.is_public = True
             room.room_profile.save()
-        hedge = [cls.make_room(f"Hedge {n}") for n in range(5)]
         cls.exit_between("out", taproom, yard)
         cls.exit_between("lane", yard, lane)
         cls.exit_between("hedge", taproom, hedge[0])
@@ -161,18 +162,22 @@ class FollowingSomeone(JourneyCase):
         self.assertLessEqual(landings, self.hedge_pks)
         self.assertGreater(len(landings), 1, "the hedge should be random in this test")
 
-    def test_an_automatic_walk_brings_the_followers(self) -> None:
-        self.bram.move_to(ObjectDB.objects.get(pk=self.lane_pk), quiet=True)
-        self.telnet(self.hobb, "follow ysmay")
+    def travel(self, walker: ObjectDB, line: str) -> None:
+        """Type a ``travel`` line and run each step of the walk as its time comes."""
         waiting = []
         with patch(
             "actions.definitions.movement.delay",
             side_effect=lambda _seconds, step, *args: waiting.append((step, args)),
         ):
-            self.telnet(self.ysmay, "travel bram")
+            self.telnet(walker, line)
             while waiting:
                 step, args = waiting.pop(0)
                 step(*args)
+
+    def test_an_automatic_walk_brings_the_followers(self) -> None:
+        self.bram.move_to(ObjectDB.objects.get(pk=self.lane_pk), quiet=True)
+        self.telnet(self.hobb, "follow ysmay")
+        self.travel(self.ysmay, "travel bram")
         self.assertAt(self.lane_pk, self.ysmay, self.hobb, self.bram)
 
     # -- ending it ------------------------------------------------------------
@@ -258,6 +263,55 @@ class FollowingSomeone(JourneyCase):
         self.assertAt(self.taproom_pk, self.hobb)
         self.assertTold(self.hobb, "You can't follow Ysmay. You are barred from entering there.")
         self.assertIn(NOBODY, self.telnet(self.hobb, "unfollow"))
+
+    def test_a_follower_barred_from_the_room_the_leader_was_sent_to_stays_behind(self) -> None:
+        """The bar stands on the hedge rooms the flow picks, not on the exit's own room."""
+        self.telnet(self.hobb, "follow ysmay")
+        first = min(self.hedge_pks)
+        for pk in self.hedge_pks - {first}:
+            ExpulsionBar.objects.create(
+                room=ObjectDB.objects.get(pk=pk).room_profile,
+                barred_sheet=self.hobb.character_sheet,
+                barred_persona=worn_persona(self.hobb),
+                imposed_by=worn_persona(self.bram),
+            )
+        other = max(self.hedge_pks)
+        with patch("random.choice", return_value=other):
+            self.telnet(self.ysmay, "hedge")
+        self.assertAt(other, self.ysmay)
+        self.assertAt(self.taproom_pk, self.hobb)
+        self.assertTold(self.hobb, "You can't follow Ysmay. You are barred from entering there.")
+
+    def test_travel_sent_elsewhere_on_its_last_exit_does_not_say_it_arrived(self) -> None:
+        first, other = min(self.hedge_pks), max(self.hedge_pks)
+        with patch("random.choice", return_value=first):
+            self.telnet(self.bram, "hedge")
+        self.assertAt(first, self.bram)
+        with patch("random.choice", return_value=other):
+            self.travel(self.ysmay, "travel bram")
+        self.assertAt(other, self.ysmay)
+        self.assertTold(self.ysmay, ROUTE_LEFT)
+        self.assertNotTold(self.ysmay, "You arrive.")
+
+    def test_a_follower_who_hides_is_not_taken_along(self) -> None:
+        """The leader could not ditch them, since she no longer finds them."""
+        self.telnet(self.hobb, "follow ysmay")
+        self.hide(self.hobb)
+        before = self.said(self.ysmay)
+        self.telnet(self.ysmay, "out")
+        self.assertAt(self.taproom_pk, self.hobb)
+        self.assertTold(self.hobb, "You can't follow Ysmay. You are hidden.")
+        self.assertNotIn("Hobb", self.said(self.ysmay)[len(before) :])
+
+    def test_a_story_npc_left_standing_follows_nobody(self) -> None:
+        """Its player logs out and it keeps its place, so nobody may lead it away."""
+        self.telnet(self.hobb, "follow ysmay")
+        self.telnet(self.bram, "follow hobb")
+        with patch.object(type(self.hobb), "_stays_when_unplayed", return_value=True):
+            self.hobb.at_post_unpuppet(self.account_of(self.hobb))
+        self.telnet(self.ysmay, "out")
+        self.assertAt(self.taproom_pk, self.hobb)
+        self.assertIn(NOBODY, self.telnet(self.bram, "unfollow"))
 
     def test_nobody_follows_a_leader_they_cannot_see_leave(self) -> None:
         self.telnet(self.hobb, "follow ysmay")

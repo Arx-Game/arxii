@@ -19,7 +19,7 @@ The person followed is told and is not asked.
   on arrival is their own: if guards take them to a cell, the followers stay in the room they
   walked into, and the following ends.
 - **What ends it:** `unfollow`, `ditch`, any move of the follower's own, being unable to go
-  along (being in a fight included), and the leader leaving by no exit (a portal, staff).
+  along (being in a fight or hidden included), and the leader leaving by no exit (a portal, staff).
 - **Who is not taken along:** somebody who cannot see the leader leave, somebody who followed
   another face, and somebody a block or an in-character mute closes the leader to. They are
   told nothing, since the line would give away the departure, the face or the block.
@@ -45,7 +45,8 @@ this (`MovedPayload` is frozen). A one-shot `ndb.suppress_move_pre_depart` flag 
 `at_pre_move` from emitting the event again for the same move.
 
 `traverse_exit` counts the room a flow chose (`ndb.sent_to`) as an arrival. Landing anywhere
-else that the exit does not lead to still reads "You cannot go that way."
+else that the exit does not lead to still reads "You cannot go that way." `travel` stops with
+"Your route stops here." wherever a flow sends the walker off the route, the last exit included.
 
 ## Generic verbs
 

@@ -1531,12 +1531,12 @@ class Character(ObjectParent, DefaultCharacter):
         # keeps its room, and a quick return finds the walk over too.
         self.ndb.active_travel_token = None
         self.ndb.active_travel_task = None
+        from world.player_submissions.services import run_safely
+        from world.scenes.follow_services import end_following_at_logout
+
+        run_safely("following_at_logout", lambda: end_following_at_logout(self))
         stays = self._stays_when_unplayed()
         if not stays:
-            from world.player_submissions.services import run_safely
-            from world.scenes.follow_services import end_following_at_logout
-
-            run_safely("following_at_logout", lambda: end_following_at_logout(self))
             self._leave_the_grid(reason=kwargs.get("reason", ""))
         elif origin is not None:
             # An unplayed story NPC stays in the room but no longer holds its scene
@@ -1546,8 +1546,6 @@ class Character(ObjectParent, DefaultCharacter):
             finish_empty_scene_after_wait(origin, account)
 
         if origin is not None:
-            from world.player_submissions.services import run_safely
-
             run_safely("room_state_for_others", lambda: self._refresh_room_for_others(origin))
 
         # Clear presence-tied resonance buff on logout; character is no longer present.

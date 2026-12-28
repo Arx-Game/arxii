@@ -21,6 +21,7 @@ from actions.types import ActionContext, ActionResult, TargetType, character_of
 from commands.exceptions import CommandError
 from world.conditions.services import can_perceive, is_concealed
 from world.magic.services.perks import in_a_fight
+from world.npc_services.expulsion_services import active_bar_for
 from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL
 from world.scenes.follow_services import (
     followed_by,
@@ -76,8 +77,9 @@ def _bring(follower: ObjectDB, exit_obj: ObjectDB, landed: ObjectDB) -> None:
     """
     if follower.location != exit_obj.location:
         return
-    if in_a_fight(follower.character_sheet):
-        _leave_behind(follower, "You are in a fight.")
+    refusal = _kept_back(follower, landed)
+    if refusal is not None:
+        _leave_behind(follower, refusal)
         return
     follower.ndb.led_to = landed
     try:
@@ -90,6 +92,18 @@ def _bring(follower: ObjectDB, exit_obj: ObjectDB, landed: ObjectDB) -> None:
         _leave_behind(follower, refusal or "")
     elif follower.location != landed:
         stop_following(follower)
+
+
+def _kept_back(follower: ObjectDB, landed: ObjectDB) -> str | None:
+    """What keeps ``follower`` from going along that the exit itself does not ask."""
+    if in_a_fight(follower.character_sheet):
+        return "You are in a fight."
+    if is_concealed(follower):  # the leader could not ditch somebody they do not find
+        return "You are hidden."
+    # The exit asks only about its own room; a flow may have sent the leader elsewhere.
+    if active_bar_for(landed, follower.character_sheet) is not None:
+        return "You are barred from entering there."
+    return None
 
 
 def _leave_behind(follower: ObjectDB, reason: str) -> None:
