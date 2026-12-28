@@ -677,11 +677,9 @@ class EditAreaAction(_WorldBuilderAction):
     ) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
-        from evennia_extensions.models import RoomProfile  # noqa: PLC0415
-        from world.areas.city_map import settle_new_rooms  # noqa: PLC0415
+        from world.areas.city_map import settle_edited_area  # noqa: PLC0415
         from world.areas.grid_services import (  # noqa: PLC0415
             ensure_slug_change_allowed,
-            map_areas,
             map_root,
         )
         from world.buildings.handover_services import open_waiting_ways_in  # noqa: PLC0415
@@ -689,7 +687,7 @@ class EditAreaAction(_WorldBuilderAction):
         area = _resolve_area(kwargs.get("area_id"))
         if area is None:
             return ActionResult(success=False, message=_NO_SUCH_AREA)
-        old_map = map_root(area)
+        old_map, old_level = map_root(area), area.level
         new_slug = kwargs.get("slug")
         refusal = ensure_slug_change_allowed(area, new_slug)
         if refusal is not None:
@@ -704,10 +702,7 @@ class EditAreaAction(_WorldBuilderAction):
             area.save()
         except ValidationError as exc:
             return ActionResult(success=False, message="; ".join(exc.messages))
-        if map_root(area) != old_map:
-            # Its rooms joined another city's map, whose squares are numbered apart (#6002).
-            rooms = RoomProfile.objects.filter(area__in=map_areas(area))
-            settle_new_rooms(area, set(rooms.values_list("pk", flat=True)))
+        settle_edited_area(area, old_map=old_map, old_level=old_level)
         if kwargs.get("parent_id") is not None:
             open_waiting_ways_in(area)
         return ActionResult(success=True, message=f"{area.name} updated.")

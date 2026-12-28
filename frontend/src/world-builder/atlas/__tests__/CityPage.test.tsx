@@ -22,10 +22,8 @@ function city(overrides: Partial<CityMap> = {}): CityMap {
     id,
     name,
     level,
-    level_display: '',
     parent_id,
     map_color: '',
-    owner_name: '',
     owner_color: '',
   });
   const room = (
@@ -35,7 +33,7 @@ function city(overrides: Partial<CityMap> = {}): CityMap {
     x: number | null,
     y: number | null,
     floor = 0
-  ) => ({ id, name, area_id, x, y, floor, published: true });
+  ) => ({ id, name, area_id, x, y, floor, published: true, leads_off: [] as string[] });
   const exit = (id: number, name: string, from_room_id: number, to_room_id: number) => ({
     id,
     name,
@@ -43,7 +41,6 @@ function city(overrides: Partial<CityMap> = {}): CityMap {
     to_room_id,
   });
   return {
-    root: { id: 1, name: 'Harbor City' },
     areas: [
       area(1, 'Harbor City', 40, null),
       area(2, 'Old Town', 30, 1),
@@ -86,6 +83,20 @@ describe('the city map model', () => {
     // A longer street, and the far end of a one-way street, still lead to a room.
     expect(side(12, EAST)).toEqual(['insert', 'Yard']);
     expect(side(13, WEST)).toEqual(['insert', 'Lane']);
+  });
+
+  it('offers nothing on a side that already has a way out', () => {
+    const map = city();
+    // The gate's west door goes into a building; the cellar's north way leaves the map.
+    const off: Record<number, string[]> = { 10: ['west'], 14: ['north'] };
+    const rooms = map.rooms.map((room) => ({ ...room, leads_off: off[room.id] ?? [] }));
+    // The yard's north way goes to a room that has no square yet.
+    const exits = [...map.exits, { id: 9, name: 'north', from_room_id: 13, to_room_id: 16 }];
+    const model = buildCityModel({ ...map, rooms, exits });
+    expect(model.sideOf(model.roomById.get(10)!, WEST)).toBeNull();
+    expect(model.sideOf(model.roomById.get(12)!, SOUTH)).toBeNull();
+    expect(model.sideOf(model.roomById.get(13)!, NORTH)).toBeNull();
+    expect(model.sideOf(model.roomById.get(13)!, SOUTH)).toEqual({ kind: 'add' });
   });
 
   it('fills the square a longer street passes over with the near neighborhood', () => {

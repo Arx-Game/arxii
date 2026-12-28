@@ -56793,8 +56793,6 @@ components:
       type: object
       description: 'A whole city as one map (#6002): ``world.areas.city_map.city_map_payload``.'
       properties:
-        root:
-          $ref: '#/components/schemas/CityMapRoot'
         areas:
           type: array
           items:
@@ -56821,7 +56819,6 @@ components:
       - exits
       - loose_buildings
       - rooms
-      - root
     CityMapArea:
       type: object
       description: |-
@@ -56836,25 +56833,19 @@ components:
           type: string
         level:
           type: integer
-        level_display:
-          type: string
         parent_id:
           type: integer
           nullable: true
         map_color:
-          type: string
-        owner_name:
           type: string
         owner_color:
           type: string
       required:
       - id
       - level
-      - level_display
       - map_color
       - name
       - owner_color
-      - owner_name
       - parent_id
     CityMapBuilding:
       type: object
@@ -56901,8 +56892,10 @@ components:
       - to_room_id
     CityMapRoom:
       type: object
-      description: One room on a city's map. ``x``/``y`` are null until it is placed;
-        north is +y.
+      description: |-
+        One room on a city's map. ``x``/``y`` are null until it is placed; north is +y.
+
+        ``leads_off`` names the directions whose exits leave the map: into a building, or beyond.
       properties:
         id:
           type: integer
@@ -56920,25 +56913,19 @@ components:
           type: integer
         published:
           type: boolean
+        leads_off:
+          type: array
+          items:
+            type: string
       required:
       - area_id
       - floor
       - id
+      - leads_off
       - name
       - published
       - x
       - y
-    CityMapRoot:
-      type: object
-      description: The city a map is of.
-      properties:
-        id:
-          type: integer
-        name:
-          type: string
-      required:
-      - id
-      - name
     ClaimAspectPickRequest:
       type: object
       description: One aspect definition's picked option(s), as the claim body sends

@@ -33715,7 +33715,6 @@ export interface components {
     };
     /** @description A whole city as one map (#6002): ``world.areas.city_map.city_map_payload``. */
     CityMap: {
-      root: components['schemas']['CityMapRoot'];
       areas: components['schemas']['CityMapArea'][];
       rooms: components['schemas']['CityMapRoom'][];
       exits: components['schemas']['CityMapExit'][];
@@ -33732,10 +33731,8 @@ export interface components {
       id: number;
       name: string;
       level: number;
-      level_display: string;
       parent_id: number | null;
       map_color: string;
-      owner_name: string;
       owner_color: string;
     };
     /** @description A building no street room opens into yet. */
@@ -33756,7 +33753,11 @@ export interface components {
       from_room_id: number;
       to_room_id: number;
     };
-    /** @description One room on a city's map. ``x``/``y`` are null until it is placed; north is +y. */
+    /**
+     * @description One room on a city's map. ``x``/``y`` are null until it is placed; north is +y.
+     *
+     *     ``leads_off`` names the directions whose exits leave the map: into a building, or beyond.
+     */
     CityMapRoom: {
       id: number;
       name: string;
@@ -33765,11 +33766,7 @@ export interface components {
       y: number | null;
       floor: number;
       published: boolean;
-    };
-    /** @description The city a map is of. */
-    CityMapRoot: {
-      id: number;
-      name: string;
+      leads_off: string[];
     };
     /** @description One aspect definition's picked option(s), as the claim body sends them. */
     ClaimAspectPickRequest: {

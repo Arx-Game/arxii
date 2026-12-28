@@ -1,99 +1,182 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/**
- * Review evidence for #6002, against a live server, run by hand with
- * `just shot --db rt_6002 --spec e2e/evidence/atlas-city-map-6002.spec.ts`.
- *
- * Needs a staff account `atlas_admin` with a character, a made-up city whose "West Side" area
- * is WEST_ID, and a house (HOUSE_ID) that owns its "Old Town" ward. It adds rooms, so each run
- * wants a fresh city.
- */
-const HOUSE = process.env.HOUSE_ID ?? '1';
-const WEST = Number(process.env.WEST_ID ?? '1');
+import { mockRestRoutes } from '../support/gameHarness';
+import { PIROPA_HOUSE_ID, REALM, buildPiropaDocument } from './fixtures/inferna';
 
-async function login(page: Page) {
-  await page.goto('/login');
-  await page.getByPlaceholder('Username or Email').fill('atlas_admin');
-  await page.getByPlaceholder('Password').fill('TestPass123!');
-  await page.getByRole('button', { name: 'Log In', exact: true }).click();
-  await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15_000 });
+/**
+ * Pictures for #6002: the Atlas on one map of a whole city, and a house's two colors on its
+ * Almanach page. The API is answered by fixtures; `atlas-city-map-live-6002.spec.ts` is the
+ * same page against a real server.
+ */
+const CITY = 1;
+const WEST = 3;
+
+const mapArea = (
+  id: number,
+  name: string,
+  level: number,
+  parent_id: number | null,
+  owner = ''
+) => ({
+  id,
+  name,
+  level,
+  parent_id,
+  map_color: '',
+  owner_color: owner,
+});
+const AREAS = [
+  mapArea(CITY, 'Harbor City', 40, null),
+  mapArea(2, 'Old Town', 30, CITY, '#7a1f35'),
+  mapArea(WEST, 'West Side', 20, 2, '#7a1f35'),
+  mapArea(4, 'East Side', 20, 2, '#7a1f35'),
+  mapArea(5, 'The Quays', 20, CITY),
+];
+
+// Three neighborhoods side by side, four rooms high, with the square at 1,2 left open.
+const ROOMS = Array.from({ length: 36 }, (_, n) => ({ x: n % 9, y: Math.floor(n / 9) }))
+  .filter(({ x, y }) => !(x === 1 && y === 2))
+  .map(({ x, y }) => ({
+    id: 100 + y * 9 + x,
+    name: `${['Mill', 'Rope', 'Tanner', 'Lamp', 'Bell', 'Salt', 'Anchor', 'Gull', 'Net'][x]} ${['Lane', 'Street', 'Row', 'Walk'][y]}`,
+    area_id: [WEST, 4, 5][Math.floor(x / 3)],
+    x,
+    y,
+    floor: 0,
+    published: !(x === 2 && y === 3),
+    leads_off: [],
+  }));
+const EXITS = ROOMS.flatMap((from) =>
+  [
+    ['north', 0, 1],
+    ['south', 0, -1],
+    ['east', 1, 0],
+    ['west', -1, 0],
+  ].flatMap(([name, dx, dy], side) => {
+    const to = ROOMS.find((r) => r.x === from.x + Number(dx) && r.y === from.y + Number(dy));
+    return to
+      ? [{ id: from.id * 10 + side, name: String(name), from_room_id: from.id, to_room_id: to.id }]
+      : [];
+  })
+);
+const CITY_MAP = {
+  areas: AREAS,
+  rooms: ROOMS,
+  exits: EXITS,
+  doors: [{ room_id: 110, area_id: 50, name: 'Rope Hall' }],
+  loose_buildings: [],
+};
+
+/** An area as the world-builder list and its manager page send it. */
+function builderArea(id: number) {
+  const { name, level, parent_id } = AREAS.find((a) => a.id === id)!;
+  return {
+    id,
+    name,
+    slug: name.toLowerCase().replaceAll(' ', '-'),
+    level,
+    level_display: { 20: 'Neighborhood', 30: 'Ward', 40: 'Barony' }[level],
+    origin: 'authored',
+    parent: parent_id,
+    children_count: 0,
+    grid_x: null,
+    grid_y: null,
+    realm: null,
+    climate: null,
+    dominant_society: null,
+    effective_climate: null,
+    art_url: null,
+    description: '',
+    color: '',
+    map_color: '',
+    permit_eligibility: 'none',
+  };
 }
 
-async function openAtlas(page: Page, id: number) {
-  const me = (await (await page.request.get('/api/user/')).json()) as { id: number };
-  await page.evaluate(
-    ([account, area]) =>
-      localStorage.setItem(
-        `world-builder-atlas:${account}:last-location`,
-        JSON.stringify({ kind: 'area', id: area })
-      ),
-    [me.id, id]
-  );
+const CATALOGS = Object.fromEntries(
+  [
+    'species',
+    'resonances',
+    'distinctions',
+    'fame_tiers',
+    'realms',
+    'climates',
+    'societies',
+    'permit_options',
+    'feature_kinds',
+    'npc_roles',
+    'blueprints',
+    'size_tiers',
+    'starting_areas',
+    'beginnings',
+  ].map((key) => [key, []])
+);
+
+async function openAtlas(page: Page) {
+  await mockRestRoutes(page, { staff: true });
+  await page.route('**/api/world-builder/**', async (route) => {
+    const url = new URL(route.request().url());
+    const managed = url.pathname.match(/areas\/(\d+)\/manager\/$/);
+    if (url.pathname.endsWith('/city-map/')) await route.fulfill({ json: CITY_MAP });
+    else if (managed) {
+      const area = builderArea(Number(managed[1]));
+      await route.fulfill({
+        json: { area, catalogs: CATALOGS, breadcrumb: [], rooms: [], resonances: [], exits: [] },
+      });
+    } else if (url.pathname.endsWith('/grants/')) {
+      await route.fulfill({ json: { is_staff: true, grants: [] } });
+    } else if (/(unfiled-rooms|room-search)\/$/.test(url.pathname)) {
+      await route.fulfill({ json: [] });
+    } else if (url.pathname.endsWith('/areas/')) {
+      const results = url.searchParams.get('has_parent') === 'false' ? [builderArea(CITY)] : [];
+      await route.fulfill({ json: { count: results.length, next: null, previous: null, results } });
+    } else await route.fulfill({ status: 404, json: { detail: 'Not found.' } });
+  });
   await page.goto('/staff/world-builder');
   await expect(page.getByTestId('city-map')).toBeVisible();
 }
 
-test('staff build a city on one map', async ({ page }, info) => {
-  test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.setViewportSize({ width: 1500, height: 1050 });
-  await login(page);
-  await openAtlas(page, WEST);
-  const shot = (name: string) =>
-    page.screenshot({ path: info.outputPath(`${name}.png`), animations: 'disabled' });
-  const room = (name: string) => page.getByRole('button', { name, exact: true }).first();
-  await shot('1-a-neighborhood');
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the city on one map, ${colorScheme}`, async ({ page }, info) => {
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width: 1400, height: 1000 });
+    await openAtlas(page);
+    await page.getByRole('button', { name: 'Whole city' }).click();
+    await page.screenshot({ path: info.outputPath(`whole-city-${colorScheme}.png`) });
 
-  // Across the border: from the next neighborhood's room into the open square.
-  await page.getByRole('button', { name: 'Whole city' }).click();
-  await shot('2-whole-city');
-  await page.getByLabel('Go to').selectOption({ label: 'West Side (Old Town)' });
+    await page.getByLabel('Go to').selectOption({ label: 'West Side (Old Town)' });
+    await page.getByRole('button', { name: 'Rope Street', exact: true }).click();
+    await expect(page.getByTestId('add-north')).toBeVisible();
+    await expect(page.getByTestId('insert-east')).toBeVisible();
+    await page.screenshot({ path: info.outputPath(`picked-room-${colorScheme}.png`) });
+  });
+}
 
-  await room('Tanner Street').click();
-  await shot('3-picked-room');
-  await page.getByTestId('add-north').click();
-  await page.getByLabel('Name').fill('Bell Court');
-  await shot('4-name-it');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(room('Bell Court, not open to players')).toHaveAttribute('aria-pressed', 'true');
-
-  // One street of the Mill row gets a room slipped in; the map makes space.
-  await room('Rope Street').click();
-  await page.getByTestId('insert-east').click();
-  await page.getByLabel('Name').fill('Narrow Gate');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(room('Narrow Gate')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('street-square').first()).toBeAttached();
-  await shot('5-slipped-in');
-
-  // A building, then its own map.
-  await page.getByRole('button', { name: 'Add a building here' }).click();
-  await page.getByLabel('Name').fill('Old Mill');
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(
-    page.getByTestId('city-room-panel').getByText('Old Mill', { exact: true })
-  ).toBeVisible();
-  await shot('6-a-building');
-
-  // Colors: by hand, then back.
-  await page.getByLabel('Color of West Side').fill('#2f6f4f');
-  await page.getByRole('button', { name: 'Use this color' }).click();
-  await expect(page.getByRole('button', { name: 'Back to its own shade' })).toBeVisible();
-  await page.goto(`/staff/almanach/houses/${HOUSE}`);
-  await page.getByLabel('main color').fill('#7a1f35');
-  await page.getByLabel('second color').fill('#c09020');
-  await shot('7-house-colors');
-  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
-  await page.waitForTimeout(800);
-  await openAtlas(page, WEST);
-  await page.getByRole('button', { name: 'Whole city' }).click();
-  await shot('8-house-shades');
-  await page.getByRole('button', { name: 'Upper level' }).click();
-  await shot('9-upper-level');
-
+test('the map on a phone', async ({ page }, info) => {
   await page.setViewportSize({ width: 420, height: 900 });
-  await openAtlas(page, WEST);
-  await shot('10-narrow');
-  expect(errors).toEqual([]);
+  await openAtlas(page);
+  const sideways = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  expect(sideways).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: info.outputPath('phone.png'), fullPage: true });
+});
+
+test("a house's two colors on its Almanach page", async ({ page }, info) => {
+  const base = buildPiropaDocument(false);
+  const document = {
+    ...base,
+    house: { ...base.house, primary_color: '#7a1f35', secondary_color: '#c09020' },
+  };
+  await mockRestRoutes(page, { staff: true });
+  await page.route('**/api/almanach/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/document/')) await route.fulfill({ json: document });
+    else {
+      const results = path.endsWith('/realms/') ? [REALM] : [];
+      await route.fulfill({ json: { count: results.length, next: null, previous: null, results } });
+    }
+  });
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await page.goto(`/staff/almanach/houses/${PIROPA_HOUSE_ID}`);
+  await expect(page.getByLabel('main color', { exact: true })).toHaveValue('#7a1f35');
+  await page.screenshot({ path: info.outputPath('house-colors.png') });
 });

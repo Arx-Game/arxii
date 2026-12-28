@@ -188,6 +188,13 @@ export function CityMap({
     />
   );
 
+  const plusesOn =
+    picked && picked.floor === floor && !onSquare && view.scale >= PLUSES_FROM ? picked : null;
+  // A name under the pluses cannot be read; the picked room's panel says it.
+  const labels = mapLabels(model, floor, view.scale).filter(
+    ({ x, y }) => !plusesOn || Math.abs(x - plusesOn.x) > 1 || Math.abs(y - plusesOn.y) > 0
+  );
+
   return (
     <svg
       ref={svgRef}
@@ -251,7 +258,7 @@ export function CityMap({
       ))}
       <Borders model={model} rooms={shown} floor={floor} />
       <g aria-hidden="true" pointerEvents="none">
-        {mapLabels(model, floor, view.scale).map((label) => (
+        {labels.map((label) => (
           <text
             key={label.id}
             x={label.x * U}
@@ -267,9 +274,7 @@ export function CityMap({
           </text>
         ))}
       </g>
-      {picked && picked.floor === floor && !onSquare && view.scale >= PLUSES_FROM && (
-        <Pluses model={model} room={picked} press={press} onSide={onSide} />
-      )}
+      {plusesOn && <Pluses model={model} room={plusesOn} press={press} onSide={onSide} />}
     </svg>
   );
 }
@@ -395,9 +400,7 @@ function Pluses({ model, room, press, onSide }: PlusesProps) {
     const y = -(room.y + side.dy * (beside ? 1 : 0.5)) * U;
     const label = {
       add: `Add a room to the ${side.name}`,
-      insert: beside
-        ? ''
-        : `Add a room between here and ${choice.kind === 'insert' ? choice.to.name : ''}`,
+      insert: `Add a room between here and ${choice.kind === 'insert' ? choice.to.name : ''}`,
       join: `Join to ${choice.kind === 'join' ? choice.to.name : ''}`,
     }[choice.kind];
     return (

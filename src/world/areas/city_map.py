@@ -7,6 +7,7 @@ stay on ``RoomProfile``. Nothing here decides where a character can walk.
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -65,20 +66,30 @@ def _save_squares(profiles: list[RoomProfile]) -> None:
     )
 
 
-def settle_new_rooms(area: Area, new_room_ids: Collection[int]) -> None:
+def settle_new_rooms(
+    area: Area, new_room_ids: Collection[int], *, came_from: dict[int, int] | None = None
+) -> None:
     """Put rooms that just joined ``area``'s map on it, where their exits say they belong.
 
-    Rooms from one area keep their positions relative to each other; the rooms already on
-    the map stay where they are. A building's rooms keep the squares they were given: that
-    map is the building's own.
+    Rooms numbered together keep their positions relative to each other: those of one area,
+    or of all the areas ``came_from`` gives the same former map. The rooms already on the map
+    stay where they are. A building's rooms keep the squares they were given: that map is the
+    building's own.
     """
+    came_from = came_from or {}
     if not has_city_map(area) or not new_room_ids:
         return
     new = set(new_room_ids)
     profiles = {profile.pk: profile for profile in rooms_sharing_map(area)}
     squares = lay_out(
         [
-            MapRoom(p.pk, p.area_id if p.pk in new else _ON_THE_MAP, p.grid_x, p.grid_y, p.floor)
+            MapRoom(
+                p.pk,
+                came_from.get(p.area_id, p.area_id) if p.pk in new else _ON_THE_MAP,
+                p.grid_x,
+                p.grid_y,
+                p.floor,
+            )
             for p in profiles.values()
         ],
         _map_ways(exits_for_rooms(set(profiles))),
@@ -90,6 +101,25 @@ def settle_new_rooms(area: Area, new_room_ids: Collection[int]) -> None:
             profiles[pk].grid_x, profiles[pk].grid_y = squares[pk]
             moved.append(profiles[pk])
     _save_squares(moved)
+
+
+def settle_edited_area(area: Area, *, old_map: Area, old_level: int) -> None:
+    """Number ``area``'s rooms on the map they are on after its parent or level changed.
+
+    A moved area's rooms already shared one map, so they move as one. An area that was
+    larger than a barony had no map to share: each area right under it had its own.
+    """
+    grew_a_map = area.level <= AreaLevel.BARONY < old_level
+    if map_root(area) == old_map and not grew_a_map:
+        return
+    areas = map_areas(area)
+    came_from = {area.pk: area.pk}
+    # Parents come before their children in ``map_areas``.
+    for each in areas[1:]:
+        own_map = grew_a_map and each.parent_id == area.pk
+        came_from[each.pk] = each.pk if own_map else came_from[each.parent_id]
+    rooms = RoomProfile.objects.filter(area__in=areas).values_list("pk", flat=True)
+    settle_new_rooms(area, set(rooms), came_from=came_from)
 
 
 @dataclass(frozen=True)
@@ -265,8 +295,8 @@ def copy_open_air(profile: RoomProfile, neighbor: RoomProfile) -> None:
     profile.save(update_fields=["is_outdoor", "enclosure"])
 
 
-def _owner_colors(areas: Iterable[Area]) -> dict[int, dict]:
-    """The name and main color of the organization holding each area, by area id.
+def _owner_colors(areas: Iterable[Area]) -> dict[int, str]:
+    """The main color of the organization holding each area, by area id.
 
     An area with no holder of its own takes the nearest one above it. One query.
     """
@@ -285,14 +315,11 @@ def _owner_colors(areas: Iterable[Area]) -> dict[int, dict]:
             ended_at__isnull=True, area_id__in={pk for chain in chains.values() for pk in chain}
         ).select_related("holder_organization")
     }
-    owners: dict[int, dict] = {}
+    owners: dict[int, str] = {}
     for pk, chain in chains.items():
         row = next((holders[step] for step in chain if step in holders), None)
         if row is not None and row.holder_organization is not None:
-            owners[pk] = {
-                "owner_name": row.holder_organization.name,
-                "owner_color": row.holder_organization.primary_color,
-            }
+            owners[pk] = row.holder_organization.primary_color
     return owners
 
 
@@ -321,8 +348,7 @@ def city_map_payload(area: Area, *, covered: Collection[int] | None = None) -> d
     ``covered`` limits the answer to the areas a game master's warrant reaches; None is
     everything. The number of queries does not grow with the number of rooms.
     """
-    root = map_root(area)
-    areas = [a for a in map_areas(root) if covered is None or a.pk in covered]
+    areas = [a for a in map_areas(map_root(area)) if covered is None or a.pk in covered]
     area_ids = [a.pk for a in areas]
     profiles = list(
         RoomProfile.objects.filter(area_id__in=area_ids)
@@ -341,19 +367,20 @@ def city_map_payload(area: Area, *, covered: Collection[int] | None = None) -> d
     doors = _building_doors([e for e in outgoing if e.db_destination_id not in room_ids], buildings)
     behind_doors = {door["area_id"] for door in doors}
     owners = _owner_colors(areas)
+    leads_off: dict[int, set[str]] = defaultdict(set)
+    for exit_obj in outgoing:
+        side = exit_obj.db_key.strip().lower()
+        if exit_obj.db_destination_id not in room_ids and side in DIRECTIONS:
+            leads_off[exit_obj.db_location_id].add(side)
     return {
-        "root": {"id": root.pk, "name": root.name},
         "areas": [
             {
                 "id": a.pk,
                 "name": a.name,
                 "level": a.level,
-                "level_display": a.get_level_display(),
                 "parent_id": a.parent_id,
                 "map_color": a.map_color,
-                "owner_name": "",
-                "owner_color": "",
-                **owners.get(a.pk, {}),
+                "owner_color": owners.get(a.pk, ""),
             }
             for a in areas
         ],
@@ -366,6 +393,7 @@ def city_map_payload(area: Area, *, covered: Collection[int] | None = None) -> d
                 "y": p.grid_y,
                 "floor": p.floor,
                 "published": p.published_at is not None,
+                "leads_off": sorted(leads_off[p.pk]),
             }
             for p in profiles
         ],

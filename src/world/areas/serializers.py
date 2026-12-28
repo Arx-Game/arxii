@@ -411,13 +411,6 @@ class WorldBuilderRoomDetailSerializer(serializers.Serializer):
     dominant_affinity = serializers.CharField(allow_null=True)
 
 
-class CityMapRootSerializer(serializers.Serializer):
-    """The city a map is of."""
-
-    id = serializers.IntegerField()
-    name = serializers.CharField()
-
-
 class CityMapAreaSerializer(serializers.Serializer):
     """One area drawn on a city's map, and what its color comes from (#6002).
 
@@ -428,15 +421,16 @@ class CityMapAreaSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
     level = serializers.IntegerField()
-    level_display = serializers.CharField()
     parent_id = serializers.IntegerField(allow_null=True)
     map_color = serializers.CharField(allow_blank=True)
-    owner_name = serializers.CharField(allow_blank=True)
     owner_color = serializers.CharField(allow_blank=True)
 
 
 class CityMapRoomSerializer(serializers.Serializer):
-    """One room on a city's map. ``x``/``y`` are null until it is placed; north is +y."""
+    """One room on a city's map. ``x``/``y`` are null until it is placed; north is +y.
+
+    ``leads_off`` names the directions whose exits leave the map: into a building, or beyond.
+    """
 
     id = serializers.IntegerField()
     name = serializers.CharField()
@@ -445,6 +439,7 @@ class CityMapRoomSerializer(serializers.Serializer):
     y = serializers.IntegerField(allow_null=True)
     floor = serializers.IntegerField()
     published = serializers.BooleanField()
+    leads_off = serializers.ListField(child=serializers.CharField())
 
 
 class CityMapExitSerializer(serializers.Serializer):
@@ -474,7 +469,6 @@ class CityMapBuildingSerializer(serializers.Serializer):
 class CityMapSerializer(serializers.Serializer):
     """A whole city as one map (#6002): ``world.areas.city_map.city_map_payload``."""
 
-    root = CityMapRootSerializer()
     areas = CityMapAreaSerializer(many=True)
     rooms = CityMapRoomSerializer(many=True)
     exits = CityMapExitSerializer(many=True)

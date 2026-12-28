@@ -108,7 +108,7 @@ class BuildingACityOnOneMap(JourneyCase):
         whole = self.read(self.city)
         self.assertEqual(self.read(self.ward), whole)
         self.assertEqual(self.read(self.west), whole)
-        self.assertEqual(whole["root"]["name"], "Harbor City")
+        self.assertEqual(whole["areas"][0]["name"], "Harbor City")
         self.assertEqual(
             self.squares(),
             {
@@ -310,6 +310,40 @@ class BuildingACityOnOneMap(JourneyCase):
         self.assertEqual(squares["Yard"], (0, 1))
         self.assertEqual(squares["Lane"], (-1, 1))
         self.assertEqual(len(set(squares.values())), 6)
+
+    def test_a_moved_ward_keeps_its_own_shape(self) -> None:
+        # The far side has no street to the rest of the ward: only its square says where it is.
+        far = self.area("Far Side", AreaLevel.NEIGHBORHOOD, self.ward)
+        self.street("Far Court", far, 7, 5)
+        before = self.squares()
+        port = self.area("Port City", AreaLevel.BARONY, None)
+        self.join(self.street("Pier", port, 0, 0), "north", "south", self.yard)
+        self.build("edit_area", area_id=self.ward.pk, parent_id=port.pk)
+        after = {room["name"]: (room["x"], room["y"]) for room in self.read(port)["rooms"]}
+        # The yard goes from (2, 0) to the square north of the pier, and the ward with it.
+        for name, (x, y) in before.items():
+            self.assertEqual(after[name], (x - 2, y + 1), name)
+
+    def test_wards_that_come_to_share_a_map_take_no_square_twice(self) -> None:
+        county = self.area("Wide County", AreaLevel.COUNTY, None)
+        for side in ("North", "South"):
+            ward = self.area(f"{side} Ward", AreaLevel.WARD, county)
+            for x in range(3):
+                self.street(f"{side} Street {x}", ward, x, 0)
+        self.build("edit_area", area_id=county.pk, level=AreaLevel.BARONY)
+        rooms = self.read(county)["rooms"]
+        self.assertEqual(len({(room["x"], room["y"]) for room in rooms}), 6)
+        for side in ("North", "South"):
+            row = [room for room in rooms if room["name"].startswith(side)]
+            self.assertEqual([room["x"] - row[0]["x"] for room in row], [0, 1, 2])
+
+    def test_the_map_says_which_sides_lead_off_it(self) -> None:
+        house = self.area("Lane House", AreaLevel.BUILDING, self.east)
+        hall = create_room(area=house, name="Hall", grid_x=0, grid_y=0)
+        self.join(self.lane, "south", "north", hall)
+        rooms = {room["name"]: room["leads_off"] for room in self.read(self.city)["rooms"]}
+        self.assertEqual(rooms["Lane"], ["south"])
+        self.assertEqual(rooms["Gate"], [])
 
     def test_a_player_reads_nothing_and_a_game_master_their_own_part(self) -> None:
         client = APIClient()

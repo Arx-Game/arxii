@@ -176,10 +176,15 @@ export function buildCityModel(map: CityMap): CityModel {
   const squares = new Map(rooms.map((room) => [key(room.x, room.y, room.floor), room]));
   // Which room each room's streets lead to, by the side they leave from.
   const leads = new Map<string, PlacedRoom>();
+  // Sides whose exit goes somewhere the map cannot draw, so nothing can be added there.
+  const taken = new Set(
+    map.rooms.flatMap((room) => room.leads_off.map((side) => `${room.id}:${side}`))
+  );
   const streets = new Map<string, Street>();
   for (const exit of map.exits) {
     const from = roomById.get(exit.from_room_id);
     const to = roomById.get(exit.to_room_id);
+    if (from && !to) taken.add(`${from.id}:${exit.name.trim().toLowerCase()}`);
     if (!from || !to || from === to) continue;
     streets.set(`${Math.min(from.id, to.id)}-${Math.max(from.id, to.id)}`, { a: from, b: to });
     const side = SIDES.find((each) => each.name === exit.name.trim().toLowerCase());
@@ -201,7 +206,11 @@ export function buildCityModel(map: CityMap): CityModel {
     sideOf: (room, side) => {
       const to = leads.get(`${room.id}:${side.name}`);
       if (to) return liesAlong(room, to, side) ? { kind: 'insert', to } : null;
+      if (taken.has(`${room.id}:${side.name}`)) return null;
       const beside = roomAt(room.x + side.dx, room.y + side.dy, room.floor);
+      // The room beside this one may already have a way out on the side they would meet.
+      const facing = beside && `${beside.id}:${side.opposite}`;
+      if (facing && (leads.has(facing) || taken.has(facing))) return null;
       return beside ? { kind: 'join', to: beside } : { kind: 'add' };
     },
     fillOf: (areaId) => fills.get(areaId) ?? 'hsl(var(--muted))',

@@ -503,7 +503,9 @@ is `world/areas/grid_services.py`, shared with the owner's Room Builder
   when both neighborhoods are on one map. Interiors never move the city's map.
 - **Placing rooms by their exits:** `map_layout.lay_out` is arithmetic with no database.
   `city_map.settle_new_rooms` runs it when rooms join a map: after a Grid paste, and when an area
-  moves to another city. Rooms already on the map stay where they are.
+  moves to another city or becomes a barony (`settle_edited_area`). Rooms already on the map stay
+  where they are. A grid export file written before #6002 numbers each area apart, and the
+  importer takes squares as they are written: export again before importing one.
 - **Colors on it:** `Area.map_color`, set by hand (`edit_area`, `""` clears), wins. Otherwise the
   page shades the main color of the organization that owns the land (`LocationOwnership`, nearest
   area up), or a default color. Nothing copies a house's color onto an area.

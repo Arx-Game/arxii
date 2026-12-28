@@ -9,7 +9,7 @@ e2e/evidence/action-panel-fits-5373.spec.ts
 e2e/evidence/anima-blocks-lethal-5664.spec.ts
 e2e/evidence/anima-ritual-create-5210.spec.ts
 e2e/evidence/anima-ritual-teacher-5603.spec.ts
-e2e/evidence/atlas-city-map-6002.spec.ts
+e2e/evidence/atlas-city-map-live-6002.spec.ts
 e2e/evidence/attested-resonance-5327.spec.ts
 e2e/evidence/card-words-5654.spec.ts
 e2e/evidence/check-display-fix-c-5373.spec.ts
