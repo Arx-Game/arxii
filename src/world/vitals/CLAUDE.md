@@ -51,18 +51,16 @@ combat, poison, spells, exhaustion, and any other damage source.
 ### `harm/` (#5691)
 - **Hurt a character only with `deal_harm(sheet, harm)`** (`harm/services.py`). `Harm` carries the
   amount, the damage type and the cause. Never write `vitals.health` for a harm, and never call
-  `lower_health` or `roll_injuries` from outside this package.
+  `_lower_health` or `roll_injuries` from outside this package.
 - **`cause` names who did it.** Every harm one character does to another names them: the rule that a
   player's character never kills another player's (ADR-0023) reads it.
-- **A rule about harm goes inside this package**: `lower_health` for what absorbs a harm,
+- **A rule about harm goes inside this package**: `_lower_health` for what absorbs a harm,
   `injuries.py` for what it does to the body. Callers do not change.
 - **A new kind of harm subclasses `Harm`** and overrides only whether it can kill, what its injuries
   are judged by, or what runs around the injury rolls. It never skips or repeats a shared step, and
   it needs an example in `EveryKindOfHarm`
   (`integration_tests/fuzz/test_lethal_damage_properties.py`).
 - `apply_clamped_chronic_damage` is the one other way to lose health. It never injures.
-- `take_damage` and `process_damage_consequences` are the two old halves of `deal_harm`. Only tests
-  still call them. Never add a caller.
 
 ### `services.py`
 Life state, survival checks, dying, waking and mending:

@@ -7,11 +7,12 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.models import ConditionInstance
 from world.seeds.modifier_values import seed_check_level_baselines
 from world.vitals.factories import CharacterVitalsFactory
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm
 from world.vitals.services import (
     calculate_death_difficulty,
     calculate_knockout_difficulty,
     calculate_wound_difficulty,
-    process_damage_consequences,
 )
 
 
@@ -61,11 +62,7 @@ class ProcessDamageConsequencesTest(TestCase):
         This is the graceful-degradation path: a fresh/unseeded DB must not crash
         combat. With no knockout/death/wound pool configured, no condition applies.
         """
-        result = process_damage_consequences(
-            character_sheet=self.character.sheet_data,
-            damage_dealt=5,
-            damage_type=None,
-        )
+        result = deal_harm(self.character.sheet_data, Harm(amount=5, damage_type=None, cause=None))
         assert result.knocked_out is False
         assert result.dying is False
 
@@ -78,11 +75,7 @@ class ProcessDamageConsequencesTest(TestCase):
         the "no sheet at all" branch (the function's first guard).
         """
         CharacterFactory(db_key="no_vitals")
-        result = process_damage_consequences(
-            character_sheet=None,
-            damage_dealt=5,
-            damage_type=None,
-        )
+        result = deal_harm(None, Harm(amount=5, damage_type=None, cause=None))
         assert result.message == "No vitals found"
 
 

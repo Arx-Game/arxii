@@ -48,13 +48,13 @@ from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.traits.models import CheckOutcome
 from world.vitals.constants import DERIVED_STATUS_DYING, DREAM_ROOM_KEY
 from world.vitals.factories import CharacterVitalsFactory
-from world.vitals.harm.types import HarmResult
+from world.vitals.harm.services import deal_harm
+from world.vitals.harm.types import Harm, HarmResult
 from world.vitals.models import CharacterVitals
 from world.vitals.seeds import ensure_death_kudos_category, seed_survivability_content
 from world.vitals.services import (
     defer_or_apply_certain_death,
     get_vitals_consequence_config,
-    process_damage_consequences,
     tick_round_for_targets,
     unconscious_instance,
 )
@@ -273,11 +273,16 @@ class KnockedOutAndWaking(JourneyCase):
         self.ysmay = ObjectDB.objects.get(pk=self.ysmay_pk)
 
     def blow(self, outcome: str = "Failure") -> HarmResult:
-        """A small one, and the check to stay up."""
+        """A small one, and the checks it calls for.
+
+        It leaves her health where it is now, unless she is at 0 or below: then it goes past 0
+        and calls for a death check.
+        """
+        health = CharacterVitals.objects.get(character_sheet=self.ysmay.sheet_data).health
+        if health > 0:
+            self.at_health(health + 5)
         with force_every_check_outcome(CheckOutcome.objects.get(name=outcome)) as rolled:
-            result = process_damage_consequences(
-                character_sheet=self.ysmay.sheet_data, damage_dealt=5, damage_type=None
-            )
+            result = deal_harm(self.ysmay.sheet_data, Harm(amount=5, damage_type=None, cause=None))
         self.helped_by = [call.extra_modifiers for call in rolled.calls]
         return result
 
@@ -369,7 +374,9 @@ class KnockedOutAndWaking(JourneyCase):
 
         self.blow("Success")
 
-        self.assertEqual(alone, [0] * len(self.helped_by))
+        # One roll to stay alive and one to stay up.
+        self.assertEqual(alone, [0, 0])
+        self.assertEqual(len(self.helped_by), 2)
         self.assertGreater(min(self.helped_by), 0)
 
     def test_poison_and_strain_take_her_down_as_a_blow_does(self) -> None:

@@ -146,8 +146,7 @@ class ApplyDamageToParticipantTest(TestCase):
         """force_death no longer mutates vitals.status / dying_final_round.
 
         Incapacitation/dying are now conditions applied by
-        process_damage_consequences. apply_damage_to_participant only applies
-        the health change and reports eligibility; force_death drives the
+        the injury rolls. force_death drives the
         CHARACTER_KILLED event but writes no life-state to vitals.
         """
         result = apply_damage_to_participant(self.participant, 10, force_death=True)

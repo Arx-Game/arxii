@@ -70,7 +70,6 @@ if TYPE_CHECKING:
     )
     from world.conditions.types import RoundTickResult
     from world.scenes.models import Interaction, Scene
-    from world.vitals.harm.types import HarmResult
     from world.vitals.models import VitalsConsequenceConfig, Wound
 
 logger = logging.getLogger(__name__)
@@ -630,40 +629,6 @@ def mend_wound(
     wound.health_mended_total += mended
     wound.save(update_fields=["health_mended_total"])
     return mended
-
-
-def process_damage_consequences(  # noqa: PLR0913 - the old call's own keywords
-    character_sheet: CharacterSheet | None,
-    damage_dealt: int,
-    damage_type: DamageType | None,
-    *,
-    combat_interaction_factory: Callable[[], Interaction] | None = None,
-    source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
-    spare_death: bool = False,
-) -> HarmResult:
-    """Roll the injuries of a blow whose health is already taken.
-
-    The old second half of ``deal_harm`` (#5691), kept for the tests that have not moved.
-    Never call it from new code.
-    """
-    from world.vitals.harm.injuries import roll_injuries  # noqa: PLC0415
-    from world.vitals.harm.types import Harm, HarmResult  # noqa: PLC0415
-
-    try:
-        vitals = character_sheet.vitals if character_sheet is not None else None
-    except (AttributeError, ObjectDoesNotExist):
-        vitals = None
-    if character_sheet is None or vitals is None:
-        return HarmResult(message="No vitals found")
-    harm = Harm(
-        amount=damage_dealt,
-        damage_type=damage_type,
-        cause=source_character,
-        row=combat_interaction_factory,
-    )
-    result = HarmResult(damage_dealt=damage_dealt, death_eligible=not spare_death)
-    roll_injuries(character_sheet, vitals, harm, result)
-    return result
 
 
 def _is_terminal_stage(instance: ConditionInstance) -> bool:
