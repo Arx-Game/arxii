@@ -579,12 +579,12 @@ class SurroundedAtTheLastStage(JourneyCase):
             current_stage=self.content["stages"][-1],
         )
 
-    def overrun(self) -> None:
-        """A battle round ends with every roll a Failure; her peril ticks without her."""
+    def overrun(self, outcome: str = "Failure") -> None:
+        """A battle round ends with every roll at ``outcome``; her peril ticks without her."""
         self.battle.afk_peril_override = True
         self.battle.save(update_fields=["afk_peril_override"])
         battle_round = begin_battle_round(battle=self.battle)
-        with every_roll_fails():
+        with force_every_check_outcome(CheckOutcome.objects.get(name=outcome)):
             resolve_battle_round(battle_round=battle_round)
 
     def is_surrounded(self) -> bool:
@@ -625,6 +625,18 @@ class SurroundedAtTheLastStage(JourneyCase):
 
         self.overrun()
         self.assertEqual(self.status(), BattleParticipantStatus.INCAPACITATED)
+
+    def test_a_fighter_who_gets_away_is_not_told_that_she_is_down(self) -> None:
+        """Regression for #5994. The wheel said "They stay down but live." and she fought on."""
+        connect(self, self.ysmay)
+        self.watch(self.ysmay)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.overrun("Partial Success")
+
+        self.assertEqual(self.landed_words(), "They only just pull through.")
+        self.assertFalse(self.is_surrounded())
+        self.assertEqual(self.status(), BattleParticipantStatus.ACTIVE)
 
     def test_a_fighter_whose_player_is_away_outlives_it(self) -> None:
         self.overrun()

@@ -17,22 +17,24 @@ _SENTENCE_END = (".", "!", "?")
 #: What a player reads for each label the code's own seeds write. ``Consequence.label`` is a
 #: lookup key too, so the stored label stays and only the reading changes. An empty string
 #: shows nothing.
+#:
+#: Several pools share a row, and it is read before its effects land. So each sentence is true
+#: of all of them: "recover" is said of somebody bleeding out and of a surrounded fighter who
+#: is unhurt, and somebody who drew "die" can still be spared.
 _SEEDED_OUTCOME_WORDS = {
     "no_effect": "",
-    "shrug_it_off": "They shrug the blow off.",
+    "shrug_it_off": "They stay conscious.",
     "knocked_out": "They are knocked out.",
     "knocked_out_cold": "They are knocked out cold.",
     "defiant_survival": "They refuse to die.",
-    "grievous_but_stable": "They are badly hurt but not getting worse.",
+    "grievous_but_stable": "They are badly hurt but alive.",
     "mortal_blow": "They take a wound that could kill them.",
     "shaken_off": "They shake the wound off.",
     "lasting_ache": "They are left with a lasting ache.",
     "lasting_scar": "They are left with a crippling wound.",
     "captured_alive": "They are taken alive.",
-    "recover": "They recover.",
-    "stay_incapacitated": "They stay down but live.",
-    # The wheel is read before the death: a story can still protect the character, and in some
-    # pools the row is a blow they may live through (#5664).
+    "recover": "They pull through.",
+    "stay_incapacitated": "They only just pull through.",
     "die": "Their strength gives out.",
     "<placeholder> death": "Their strength gives out.",
     "surrounded": "They are surrounded.",
