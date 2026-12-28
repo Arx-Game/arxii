@@ -17,6 +17,13 @@ column with its own scroll container. At the end of that scroll the button still
 covered part of the Actions grid. Component tests render in jsdom, which has no
 layout, so every one passed.
 
+Padding under one pane is not enough for a button that every page width puts over something.
+The same button still covered Send on a phone and the fight panel's controls on a desktop, so
+on the game page it now has a row of its own (`.play-action-fab`). A row in the page's flow is
+right only where the column has the window's height. On the scene page, which scrolls as a
+whole, the same row sat below the fold and carried its open menu out of the window, so the
+button floats there. Check every page that mounts a control, at both sizes.
+
 ## The second shape: a fixed-height column that starves its scroller
 
 The game's story column has the window's height and clips what overflows. In a

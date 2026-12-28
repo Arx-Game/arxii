@@ -25,7 +25,13 @@ describe('Regression for #5363. the floating actions button on a phone', () => {
     expect(context).toContain('check-context-body');
     const css = read('../../index.css');
     expect(css).toMatch(
-      /@media \(max-width: 959px\)\s*\{\s*body:has\(\.play-action-fab\) \.play-composer-safe \.check-context-toggle,\s*body:has\(\.play-action-fab\) \.play-composer-safe \.check-context-body\s*\{\s*padding-right:\s*5rem;/
+      /@media \(max-width: 959px\)\s*\{\s*body:has\(:not\(\.play-story-pane\) > \.play-action-fab\) \.play-composer-safe \.check-context-toggle,\s*body:has\(:not\(\.play-story-pane\) > \.play-action-fab\) \.play-composer-safe \.check-context-body\s*\{\s*padding-right:\s*5rem;/
     );
+  });
+
+  // Regression for #5997: the floating button covered Send and the fight panel on /game.
+  it("takes a row of its own in the game page's story column", () => {
+    const css = read('../../index.css');
+    expect(css).toMatch(/\.play-story-pane > \.play-action-fab\s*\{[^}]*position:\s*static/);
   });
 });

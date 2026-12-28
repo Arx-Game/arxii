@@ -376,6 +376,28 @@ class CombatEncounter(AbstractRound):
         """This encounter's ACTIVE engagement locks."""
         return list(engagement_lock_payload_queryset().filter(encounter=self))
 
+    # What the players declared besides a round action, across every round: the reader picks
+    # the round. Any save or delete of a row drops its list (``PopsParentRowsMixin``).
+
+    @PrunedCachedProperty
+    def cached_sustained_actions(self) -> list["SustainedAction"]:
+        """The commitments that take several rounds, a ritual's or a technique's."""
+        return list(
+            self.sustained_actions.select_related(
+                "participant__character_sheet__character", "ritual", "technique"
+            )
+        )
+
+    @PrunedCachedProperty
+    def cached_challenge_declarations(self) -> list["RoundChallengeDeclaration"]:
+        """The declared actions on an object."""
+        return list(self.challenge_declarations.all())
+
+    @PrunedCachedProperty
+    def cached_clash_declarations(self) -> list["ClashContributionDeclaration"]:
+        """The declared parts in a clash."""
+        return list(self.clash_declarations.all())
+
     def save(self, *args: object, **kwargs: object) -> None:
         super().save(*args, **kwargs)
         del self.participants_cached
@@ -2444,7 +2466,7 @@ class CombatOpponentMove(SharedMemoryModel):
         return f"{self.opponent.name} Round {self.round_number}: {self.get_kind_display()}"
 
 
-class SustainedAction(SharedMemoryModel):
+class SustainedAction(PopsParentRowsMixin, SharedMemoryModel):
     """A PC's multi-round commitment: a ritual under fire, or a winding-up technique (#2705).
 
     The PC-side mirror of ``PendingOpponentAttack``. Declared in one round,
@@ -2459,6 +2481,10 @@ class SustainedAction(SharedMemoryModel):
     the resolution loop. Unlike the NPC row there is no damage ramp; a held action
     resolves at full effect or not at all (ADR-0188).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("encounter", "cached_sustained_actions")
+    ]
 
     encounter = models.ForeignKey(
         CombatEncounter,
@@ -2926,7 +2952,7 @@ class CombatPullResolvedEffect(SharedMemoryModel):
 # =============================================================================
 
 
-class RoundChallengeDeclaration(SharedMemoryModel):
+class RoundChallengeDeclaration(PopsParentRowsMixin, SharedMemoryModel):
     """Consumer-owned bridge recording a participant's challenge declaration for a round.
 
     Mutually exclusive with CombatRoundAction for the same (encounter, round,
@@ -2936,6 +2962,10 @@ class RoundChallengeDeclaration(SharedMemoryModel):
     The combat app owns this bridge; the mechanics app gets no FK back into combat
     (project rule: bridge tables over cross-system FKs).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("encounter", "cached_challenge_declarations")
+    ]
 
     encounter = models.ForeignKey(
         COMBAT_ENCOUNTER_MODEL,
@@ -4481,7 +4511,7 @@ class BreakBarContribution(SharedMemoryModel):
 # =============================================================================
 
 
-class ClashContributionDeclaration(CommittingDeclaration, SharedMemoryModel):
+class ClashContributionDeclaration(PopsParentRowsMixin, CommittingDeclaration, SharedMemoryModel):
     """A PC's declared clash contribution for one round, awaiting resolve_round's post-pass.
 
     Written by Task 7.1's player-facing surface (``declare_clash_contribution``)
@@ -4496,6 +4526,10 @@ class ClashContributionDeclaration(CommittingDeclaration, SharedMemoryModel):
     from ``clash.triggering_threat_entry`` so the declaration is agnostic to the
     affinity resolution strategy.
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [
+        ("encounter", "cached_clash_declarations")
+    ]
 
     encounter = models.ForeignKey(
         COMBAT_ENCOUNTER_MODEL,

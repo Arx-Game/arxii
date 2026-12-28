@@ -7,7 +7,7 @@ import { mockRestRoutes, reachReadySession } from './support/gameHarness';
  * Screen 1). The fixture is what the server sends a player whose parrying dagger can also
  * be thrown and who knows one fire weapon technique: the dagger offered twice (the throw at
  * its 75 percent share), an "Enchant with" row with the technique and its anima cost, and
- * the soulfray accept box when the cast carries a warning. Striking sends `combat_strike`
+ * the soulfray accept box when the cast carries a warning. Submit sends `combat_strike`
  * with the throw and the technique. The live-server half is
  * `thrown-and-enchanted-strike.spec.ts`.
  */
@@ -318,7 +318,7 @@ async function openFight(
 }
 
 test.describe('#5026 the Strike picker: throw and enchant', () => {
-  test('the dagger is offered twice, the enchantment sits under it, and Strike sends both', async ({
+  test('the dagger is offered twice, the enchantment sits under it, and Submit sends both', async ({
     page,
   }) => {
     const sent: unknown[] = [];
@@ -351,7 +351,7 @@ test.describe('#5026 the Strike picker: throw and enchant', () => {
       await control.screenshot({ path: `${SCREENSHOTS}/s01-strike-picker.png` });
       await page.screenshot({ path: `${SCREENSHOTS}/s02-game-page.png`, fullPage: true });
     }
-    await page.getByTestId('strike-confirm-btn').click();
+    await page.getByTestId('submit-declarations-btn').click();
     await expect.poll(() => sent.length).toBe(1);
     expect(sent[0]).toMatchObject({
       ref: { backend: 'registry', registry_key: 'combat_strike' },

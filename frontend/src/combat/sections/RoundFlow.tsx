@@ -4,12 +4,11 @@
  *
  * Data sources: EncounterDetail
  * - round_number
- * - participants[]
- * - current_round_actions[] — participants with an action entry have acted
+ * - participants[].is_ready, for who has acted: the server says it of everybody
  *
  * Chips are ordered by `resolution_order` (the server's PC initiative order).
  * Initiative chip states:
- * - Acted (✓): participant has a row in current_round_actions
+ * - Acted (✓): participant is ready
  * - On deck (▶): the first not-yet-acted participant in resolution order while
  *   the round is declaring — the next PC to resolve
  * - Pending (…): a later not-yet-acted participant
@@ -36,7 +35,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { useEndEncounter } from '../queries';
-import type { EncounterDetail, Participant, RoundAction, SurgeBeatTyped } from '../types';
+import type { EncounterDetail, Participant, SurgeBeatTyped } from '../types';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -47,28 +46,6 @@ export interface RoundFlowProps {
   /** Whether the section is collapsed. Controlled by parent (Task 8.6). */
   collapsed?: boolean;
   onToggleCollapse?: () => void;
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/**
- * Build a set of participant IDs that have acted this round.
- *
- * current_round_actions has shape {[key: string]: unknown}[]. The backend's
- * RoundActionSerializer includes `participant` (the CombatParticipant PK).
- * We read it safely with a type guard.
- */
-function buildActedSet(roundActions: RoundAction[]): Set<number> {
-  const acted = new Set<number>();
-  for (const action of roundActions) {
-    const pid = action['participant'];
-    if (typeof pid === 'number') {
-      acted.add(pid);
-    }
-  }
-  return acted;
 }
 
 // ---------------------------------------------------------------------------
@@ -189,14 +166,9 @@ function InitiativeChip({ participant, state }: ChipProps) {
 // ---------------------------------------------------------------------------
 
 export function RoundFlow({ encounter, collapsed = false, onToggleCollapse }: RoundFlowProps) {
-  const {
-    round_number: roundNumber,
-    participants,
-    current_round_actions: roundActions,
-  } = encounter;
+  const { round_number: roundNumber, participants } = encounter;
 
-  const actedSet = buildActedSet(roundActions);
-  const actedCount = participants.filter((p) => actedSet.has(p.id)).length;
+  const actedCount = participants.filter((p) => p.is_ready).length;
   const totalCount = participants.length;
 
   // Order chips by server initiative (resolution_order); participants not in it
@@ -211,11 +183,11 @@ export function RoundFlow({ encounter, collapsed = false, onToggleCollapse }: Ro
   // only meaningful while the round is still declaring.
   const currentActorId =
     encounter.status === 'declaring'
-      ? (resolutionOrder.find((id) => !actedSet.has(id)) ?? null)
+      ? (resolutionOrder.find((id) => !byId.get(id)?.is_ready) ?? null)
       : null;
 
   function chipState(p: Participant): ChipState {
-    if (actedSet.has(p.id)) return 'acted';
+    if (p.is_ready) return 'acted';
     if (p.id === currentActorId) return 'current';
     return 'pending';
   }

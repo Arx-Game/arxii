@@ -157,8 +157,8 @@ def _berserk_of(character):
 # since the absence is remembered, and the viewer's fighting seat, which comes from the
 # sheet's cached enlistments. Each opponent's morale state reads its morale meter (#5495):
 # the state row, the definition catalog and the published rules are kept after the first
-# read, so the warm read adds none.
-COMPELLED_READ_QUERIES = 31
+# read, so the warm read adds none. Neither does who is ready, nor the commitments shown.
+COMPELLED_READ_QUERIES = 30
 
 
 def rolled(check: str, who: str, outcome: str) -> str:

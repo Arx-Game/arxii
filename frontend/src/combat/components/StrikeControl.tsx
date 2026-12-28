@@ -7,9 +7,9 @@
  * naming its damage share. Bare hands are always offered. "Enchant with" lists the
  * character's weapon techniques with their anima cost, plus "No enchantment"; picking one
  * casts it into this Strike, paid on the attack. A cast carrying a Soulfray warning shows
- * the accept box, and Strike waits for it. The target is the Focused Action's own target
- * selection. The button dispatches the `combat_strike` registry action; the server refuses
- * what it cannot declare and the message shows inline.
+ * the accept box. The target is the Focused Action's own target selection. The rows have no
+ * button of their own: they report what is picked, and the turn's Submit button declares it
+ * with `combat_strike`, as it declares a technique.
  */
 
 import { useEffect, useState } from 'react';
@@ -26,12 +26,18 @@ const BARE_HANDS_VALUE = 'bare';
 /** The value for "No enchantment". */
 const NO_ENCHANTMENT = 'none';
 
-/** What the Strike button sends: the weapon, how it is used, and the enchantment. */
+/** What a Strike sends: the weapon, how it is used, and the enchantment. */
 export interface StrikeChoice {
   itemInstanceId: number | null;
   thrown: boolean;
   techniqueId: number | null;
   confirmSoulfrayRisk: boolean;
+}
+
+/** The rows as they stand: the choice (null with no weapon) and an unticked accept box. */
+export interface StrikeDraft {
+  choice: StrikeChoice | null;
+  needsSoulfrayAccept: boolean;
 }
 
 export interface StrikeControlProps {
@@ -47,17 +53,13 @@ export interface StrikeControlProps {
   declaredThrown?: boolean;
   /** The technique cast into this round's declared Strike, if any. */
   declaredTechniqueId?: number | null;
-  /** The opponent picked in the Focused Action's target selection, if any. */
-  targetOpponentId: number | null;
   /** "Bandit archer · 2 positions away": the picked target and how far it stands. */
   targetSummary?: string | null;
   /** The opponent this round's declared Strike is aimed at, when one is declared. */
   declaredTargetName: string | null;
-  error: string | null;
   /** Every control is inert: locked, out of the declaring phase, or mid-dispatch. */
   disabled: boolean;
-  pending: boolean;
-  onStrike: (opponentId: number, choice: StrikeChoice) => void;
+  onDraftChange: (draft: StrikeDraft) => void;
 }
 
 function weaponValue(weapon: StrikeWeaponOption): string {
@@ -106,13 +108,10 @@ export function StrikeControl({
   declaredItemInstanceId,
   declaredThrown,
   declaredTechniqueId,
-  targetOpponentId,
   targetSummary = null,
   declaredTargetName,
-  error,
   disabled,
-  pending,
-  onStrike,
+  onDraftChange,
 }: StrikeControlProps) {
   const declaredValue = declaredWeaponValue(declaredItemInstanceId, declaredThrown);
   const [weapon, setWeapon] = useState(
@@ -135,8 +134,27 @@ export function StrikeControl({
   const chosen = weapons.find((option) => weaponValue(option) === weapon);
   const chosenEnchantment = enchantments.find((a) => enchantmentValue(a) === enchantment);
   const warning = chosenEnchantment?.soulfray_warning ?? null;
-  const blocked =
-    targetOpponentId === null || chosen === undefined || (warning !== null && !soulfrayAccepted);
+  const needsSoulfrayAccept = warning !== null && !soulfrayAccepted;
+  const itemInstanceId = chosen?.item_instance_id ?? null;
+  const thrown = chosen?.thrown ?? false;
+  const hasChoice = chosen !== undefined;
+  const techniqueId = chosenEnchantment?.ref.technique_id ?? null;
+  const confirmSoulfrayRisk = chosenEnchantment !== undefined && soulfrayAccepted;
+
+  useEffect(() => {
+    onDraftChange({
+      choice: hasChoice ? { itemInstanceId, thrown, techniqueId, confirmSoulfrayRisk } : null,
+      needsSoulfrayAccept,
+    });
+  }, [
+    hasChoice,
+    itemInstanceId,
+    thrown,
+    techniqueId,
+    confirmSoulfrayRisk,
+    needsSoulfrayAccept,
+    onDraftChange,
+  ]);
 
   return (
     <div className="space-y-1.5" data-testid="strike-control">
@@ -232,34 +250,6 @@ export function StrikeControl({
           onAcceptChange={setSoulfrayAccepted}
           disabled={disabled}
         />
-      )}
-      <button
-        type="button"
-        disabled={disabled || blocked}
-        onClick={() => {
-          if (targetOpponentId === null || chosen === undefined) return;
-          onStrike(targetOpponentId, {
-            itemInstanceId: chosen.item_instance_id,
-            thrown: chosen.thrown,
-            techniqueId: chosenEnchantment?.ref.technique_id ?? null,
-            confirmSoulfrayRisk: chosenEnchantment !== undefined && soulfrayAccepted,
-          });
-        }}
-        data-testid="strike-confirm-btn"
-        className={cn(
-          'w-full rounded-md border px-4 py-1.5 text-xs font-semibold transition-colors',
-          'disabled:cursor-not-allowed disabled:opacity-50',
-          disabled || blocked
-            ? 'border-border bg-muted text-muted-foreground'
-            : 'border-primary bg-primary/10 text-primary hover:bg-primary/20'
-        )}
-      >
-        {pending ? 'Declaring…' : 'Strike'}
-      </button>
-      {error !== null && (
-        <p role="alert" className="text-sm text-destructive" data-testid="strike-error">
-          {error}
-        </p>
       )}
     </div>
   );

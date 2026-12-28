@@ -65,6 +65,7 @@ export function makeParticipant(overrides: Partial<Participant> = {}): Participa
     id,
     character_sheet_id: id + 1000,
     persona_id: null,
+    is_ready: false,
     character_name: 'Aerande',
     status: 'active',
     health: 8,

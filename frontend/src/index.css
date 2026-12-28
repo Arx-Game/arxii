@@ -470,6 +470,21 @@
   right: 1.5rem;
   bottom: calc(4.5rem + env(safe-area-inset-bottom));
 }
+/* On the game page the story column has the window's height, so the button takes a row of its
+   own under the composer. Floating, it covered Send on a phone and the sidebar's fight panel. */
+.play-story-pane > .play-action-fab {
+  position: static;
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  padding: 0.25rem 0.5rem;
+}
+/* The scene page scrolls as a whole, so the button stays in the corner there. Its columns end
+   with room enough to scroll their last control clear of it. */
+body:has(.play-action-fab) [data-testid='scene-detail-left'],
+body:has(.play-action-fab) [data-testid='scene-detail-combat-rail'] {
+  padding-bottom: 5rem;
+}
 @media (min-width: 960px) {
   .play-action-fab {
     bottom: 1.5rem;
@@ -541,16 +556,21 @@
 /* A fight on a phone (#3771): the map, the feed and the composer do not fit one screen, so
    the story column scrolls and the feed keeps 10rem instead of giving up all its height. */
 @media (max-width: 767px) {
-  .play-story-pane:has(> .play-fight-map) {
+  .play-story-pane:has(> .play-fight-map:not(:empty)) {
     overflow-y: auto;
   }
-  .play-fight-map ~ .play-game-window {
+  .play-fight-map:not(:empty) ~ .play-game-window {
     flex: 1 0 auto;
   }
-  .play-fight-map ~ .play-game-window > .play-feed-body {
+  .play-fight-map:not(:empty) ~ .play-game-window > .play-feed-body {
     flex: 1 0 auto;
     height: 10rem;
   }
+}
+
+/* A room with no positions has no map, so its box takes no room either. */
+[data-testid='combat-main-map']:empty {
+  display: none;
 }
 
 .play-composer-safe {
@@ -562,8 +582,8 @@
    clear there, so both are drawn beside the button: the button is 3rem wide and 1.5rem
    from the edge, and the Context starts 0.5rem from it. */
 @media (max-width: 959px) {
-  body:has(.play-action-fab) .play-composer-safe .check-context-toggle,
-  body:has(.play-action-fab) .play-composer-safe .check-context-body {
+  body:has(:not(.play-story-pane) > .play-action-fab) .play-composer-safe .check-context-toggle,
+  body:has(:not(.play-story-pane) > .play-action-fab) .play-composer-safe .check-context-body {
     padding-right: 5rem;
   }
 }
