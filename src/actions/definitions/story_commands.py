@@ -30,9 +30,11 @@ if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
     from evennia.objects.models import ObjectDB
 
+    from evennia_extensions.models import PlayerData
     from world.character_sheets.models import CharacterSheet
     from world.gm.models import GMProfile
     from world.stories.models import (
+        Beat,
         CrossoverInvite,
         CustodyClearance,
         Story,
@@ -67,6 +69,26 @@ def _account(actor: ObjectDB | None) -> AccountDB | None:  # noqa: OBJECTDB_PARA
 def _value(chosen: Any) -> str:
     """The text of a bound choice."""
     return str(chosen)
+
+
+def _withdraw_treasured_signoff(
+    beat: Beat, player_data: PlayerData, token: str, *, hidden: bool
+) -> list[str]:
+    """Withdraw an active sign-off visible to this player."""
+    from world.stories.models import TreasuredSignoff  # noqa: PLC0415
+    from world.stories.services.boundaries import withdraw_treasured_signoff  # noqa: PLC0415
+
+    active = TreasuredSignoff.objects.filter(
+        beat=beat, player_data=player_data, withdrawn_at__isnull=True
+    ).select_related("treasured_subject")
+    signoff = _match_subject_token(token, [(s.treasured_subject, s) for s in active])
+    if signoff is None:
+        if hidden:
+            raise CommandError(NO_SUCH_BEAT)
+        msg = f"No active sign-off for '{token}' on beat {beat.pk}."
+        raise CommandError(msg)
+    withdraw_treasured_signoff(signoff)
+    return [f"Withdrawn: {signoff.treasured_subject.subject_label} on beat {beat.pk}."]
 
 
 def _require_owner_or_lead(account: AccountDB | None, story: Story) -> None:
@@ -231,12 +253,11 @@ class StorySignoffAction(StoryCommandAction):
 
     def perform(self, actor: ObjectDB | None, **kwargs: Any) -> list[str]:  # noqa: OBJECTDB_PARAM - the acting character
         from world.boundaries.models import TreasuredSubject  # noqa: PLC0415
-        from world.stories.models import Beat, TreasuredSignoff  # noqa: PLC0415
+        from world.stories.models import Beat  # noqa: PLC0415
         from world.stories.permissions import beat_is_hidden_from  # noqa: PLC0415
         from world.stories.services.boundaries import (  # noqa: PLC0415
             grant_treasured_signoff,
             player_pending_treasured_signoffs,
-            withdraw_treasured_signoff,
         )
 
         beat = Beat.objects.filter(pk=resolve_numeric_beat_id_or_error(str(kwargs["beat"]))).first()
@@ -253,17 +274,7 @@ class StorySignoffAction(StoryCommandAction):
             raise CommandError(msg)
 
         if kwargs.get("withdraw"):
-            active = TreasuredSignoff.objects.filter(
-                beat=beat, player_data=player_data, withdrawn_at__isnull=True
-            ).select_related("treasured_subject")
-            signoff = _match_subject_token(token, [(s.treasured_subject, s) for s in active])
-            if signoff is None:
-                if hidden:
-                    raise CommandError(NO_SUCH_BEAT)
-                msg = f"No active sign-off for '{token}' on beat {beat.pk}."
-                raise CommandError(msg)
-            withdraw_treasured_signoff(signoff)
-            return [f"Withdrawn: {signoff.treasured_subject.subject_label} on beat {beat.pk}."]
+            return _withdraw_treasured_signoff(beat, player_data, token, hidden=hidden)
 
         entries = player_pending_treasured_signoffs(player_data, [beat])
         if hidden and not entries:

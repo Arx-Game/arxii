@@ -508,6 +508,22 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
             msg = "They are under no charm to settle."
             raise ValidationError(msg)
 
+    _validate_request_boon(boon, action_key, initiator_persona, target_persona)
+
+    if delivery == ActionDelivery.TABLE_TALK and current_place_for(initiator_persona) is None:
+        msg = "Table-talk delivery requires you to be at a place."
+        raise ValidationError(msg)
+
+
+def _validate_request_boon(
+    boon: BoonAsk | None,
+    action_key: str,
+    initiator_persona: Persona,
+    target_persona: Persona | None,
+) -> None:
+    """Check the boon payload and whether the target can supply it."""
+    from django.core.exceptions import ValidationError  # noqa: PLC0415
+
     if boon is not None:
         from world.scenes.boon_services import (  # noqa: PLC0415
             check_boon_availability,
@@ -525,10 +541,6 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
         check_boon_availability(ask=boon, target_persona=target_persona)
     elif action_key in BOON_ACTION_KEYS:
         msg = "This ask needs a boon payload."
-        raise ValidationError(msg)
-
-    if delivery == ActionDelivery.TABLE_TALK and current_place_for(initiator_persona) is None:
-        msg = "Table-talk delivery requires you to be at a place."
         raise ValidationError(msg)
 
 

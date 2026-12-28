@@ -486,7 +486,7 @@ class InviteToEventAction(Action):
             invite_society,
         )
         from world.events.types import EventError  # noqa: PLC0415
-        from world.scenes.known_faces import contact_faces, known_persona  # noqa: PLC0415
+        from world.scenes.known_faces import contact_faces  # noqa: PLC0415
         from world.scenes.models import Persona  # noqa: PLC0415
         from world.societies.models import Organization, Society  # noqa: PLC0415
 
@@ -524,10 +524,8 @@ class InviteToEventAction(Action):
         invited_by_id = kwargs.get("invited_by_persona_id")
         if invited_by_id is not None:
             # A block is read against this face, so it is one of the sender's own.
-            invited_by = known_persona(invited_by_id)
-            if invited_by is None or not (
-                _is_staff(account) or invited_by.pk in account.cached_persona_ids
-            ):
+            invited_by = _inviting_face(account, invited_by_id)
+            if invited_by is None:
                 return ActionResult(success=False, message=EventError.INVITE_NOT_YOUR_FACE)
         else:
             invited_by = _sending_host_face(event, account)
@@ -549,6 +547,16 @@ class InviteToEventAction(Action):
             message=f"You invite {target_name} to '{event.name}'.",
             data={"invitation_id": invitation.pk},
         )
+
+
+def _inviting_face(account: Any, persona_id: int) -> Persona | None:
+    """Resolve an active face the sender is allowed to invite through."""
+    from world.scenes.known_faces import known_persona  # noqa: PLC0415
+
+    persona = known_persona(persona_id)
+    if persona is not None and (_is_staff(account) or persona.pk in account.cached_persona_ids):
+        return persona
+    return None
 
 
 def _sending_host_face(event: Event, account: Any) -> Persona | None:

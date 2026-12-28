@@ -79,12 +79,12 @@ class PathGiftGrantInlineForm(forms.ModelForm):
         model = PathGiftGrant
         fields = ["gift"]
 
-    def clean(self) -> dict:
+    def clean(self) -> None:
         cleaned = super().clean()
         gift = cleaned.get("gift")
         grant = self.instance  # still the saved row: the posted gift is assigned after clean()
         if gift is None or grant.pk is None or gift.pk == grant.gift_id:
-            return cleaned
+            return
         if (
             grant.starter_techniques.exclude(gift=gift).exists()
             or grant.ultimate_techniques.exclude(gift=gift).exists()
@@ -94,7 +94,6 @@ class PathGiftGrantInlineForm(forms.ModelForm):
                 "This row lists techniques of another gift. Use its Change link to change "
                 "the gift and the techniques together.",
             )
-        return cleaned
 
 
 class PathGiftGrantInline(admin.TabularInline):

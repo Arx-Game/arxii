@@ -613,17 +613,15 @@ class InteractionListSerializer(serializers.ModelSerializer):
             return obj.content
         viewer_persona_ids: set[int] = set(self.context.get("persona_ids", set()))
         receiver_persona_ids = {r.persona_id for r in obj.cached_receivers}
-        from world.scenes.interaction_services import (  # noqa: PLC0415
-            _is_delivery_receiver_scoped,
-        )
         from world.species.language_constants import Fluency, fluency_band  # noqa: PLC0415
         from world.species.language_services import render_speech  # noqa: PLC0415
 
-        if viewer_persona_ids & receiver_persona_ids:
-            # The speaker chose her, so the language never garbles it; her hearing still
-            # grades it (#5350).
-            if not followed_by_ear:
-                return obj.content
+        is_receiver = bool(viewer_persona_ids & receiver_persona_ids)
+        # The speaker chose her, so the language never garbles it; her hearing still
+        # grades it (#5350).
+        if is_receiver and not followed_by_ear:
+            return obj.content
+        if is_receiver:
             return render_speech(
                 obj.content,
                 language=None,
@@ -632,16 +630,17 @@ class InteractionListSerializer(serializers.ModelSerializer):
                 speech_band=self._speech_band_for_viewer(set()),
             )
 
-        if obj.scene_id is None:
-            participant_sheet_ids: set[int] = set()
-        else:
-            participant_sheet_ids = self._scene_participant_sheet_id_map().get(obj.scene_id, set())
+        participant_sheet_ids = (
+            self._scene_participant_sheet_id_map().get(obj.scene_id, set())
+            if obj.scene_id is not None
+            else set()
+        )
         speech_band = (
             self._speech_band_for_viewer(participant_sheet_ids)
             if followed_by_ear
             else Fluency.FLUENT
         )
-        if not tagged or language is None:
+        if language is None or language.is_universal:
             return render_speech(
                 obj.content,
                 language=language,
@@ -652,19 +651,9 @@ class InteractionListSerializer(serializers.ModelSerializer):
         speaker_band = fluency_band(
             self._fluency_for_sheet(obj.persona.character_sheet_id, language)
         )
-        # A character who only listened left no row that names her, so the one being played
-        # reads what the room heard. A line told to named people has rows for all who heard
-        # it, so no row there means she did not. In a private scene she may be the account's
-        # other character, who was not there.
-        read_as = participant_sheet_ids
-        playing = self.context.get("viewer_sheet")
-        if (
-            not read_as
-            and playing is not None
-            and (obj.scene_id is None or obj.scene.is_public)
-            and not _is_delivery_receiver_scoped(obj, has_receivers=bool(receiver_persona_ids))
-        ):
-            read_as = {playing.pk}
+        read_as = self._language_readers(
+            obj, participant_sheet_ids, has_receivers=bool(receiver_persona_ids)
+        )
         listener_value = max(
             (self._comprehension_for_sheet(sid, language) for sid in read_as),
             default=0,
@@ -676,6 +665,28 @@ class InteractionListSerializer(serializers.ModelSerializer):
             listener_value=listener_value,
             speech_band=speech_band,
         )
+
+    def _language_readers(
+        self, obj: Interaction, participant_sheet_ids: set[int], *, has_receivers: bool
+    ) -> set[int]:
+        """Find the viewer's sheets that can supply comprehension for this line."""
+        from world.scenes.interaction_services import (  # noqa: PLC0415
+            _is_delivery_receiver_scoped,
+        )
+
+        # A character who only listened left no row that names her, so the one being played
+        # reads what the room heard. A line told to named people has rows for all who heard
+        # it, so no row there means she did not. In a private scene she may be the account's
+        # other character, who was not there.
+        playing = self.context.get("viewer_sheet")
+        if (
+            not participant_sheet_ids
+            and playing is not None
+            and (obj.scene_id is None or obj.scene.is_public)
+            and not _is_delivery_receiver_scoped(obj, has_receivers=has_receivers)
+        ):
+            return {playing.pk}
+        return participant_sheet_ids
 
     def _speech_band_for_viewer(self, participant_sheet_ids: set[int]) -> "Fluency | None":
         """How well this viewer follows speech at all (#5350).

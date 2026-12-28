@@ -157,26 +157,25 @@ def _pending_windups(encounter: Any) -> list[Any]:
 def _render_windup_lines(participant: Any, pending: list[Any]) -> list[str]:
     if not pending:
         return []
+    round_number = participant.encounter.round_number
+    return ["|wWind-ups|n:", *(_render_windup(row, round_number) for row in pending)]
+
+
+def _render_windup(row: Any, round_number: int) -> str:
     from world.combat.constants import WINDUP_NO_TARGET_LABEL  # noqa: PLC0415
 
-    round_number = participant.encounter.round_number
-    lines = ["|wWind-ups|n:"]
-    for row in pending:
-        target = (
-            str(row.target.character_sheet.character) if row.target_id else WINDUP_NO_TARGET_LABEL
-        )
-        left = max(row.resolves_round - round_number, 0)
-        rounds = "round" if left == 1 else "rounds"
-        landing = "lands this round" if left == 0 else f"lands in {left} {rounds}"
-        notes = []
-        if row.called_out:
-            notes.append("called out")
-        if row.downgrades:
-            plural = "" if row.downgrades == 1 else "s"
-            notes.append(f"{row.downgrades} stagger{plural}")
-        suffix = f" ({', '.join(notes)})" if notes else ""
-        lines.append(f"  {row.opponent.name} -> {target}, {landing}{suffix}")
-    return lines
+    target = str(row.target.character_sheet.character) if row.target_id else WINDUP_NO_TARGET_LABEL
+    left = max(row.resolves_round - round_number, 0)
+    rounds = "round" if left == 1 else "rounds"
+    landing = "lands this round" if left == 0 else f"lands in {left} {rounds}"
+    notes = []
+    if row.called_out:
+        notes.append("called out")
+    if row.downgrades:
+        plural = "" if row.downgrades == 1 else "s"
+        notes.append(f"{row.downgrades} stagger{plural}")
+    suffix = f" ({', '.join(notes)})" if notes else ""
+    return f"  {row.opponent.name} -> {target}, {landing}{suffix}"
 
 
 def _render_mark_lines(participant: Any) -> list[str]:

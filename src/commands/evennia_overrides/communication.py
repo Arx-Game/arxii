@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.core.exceptions import ObjectDoesNotExist
 from evennia import Command
@@ -29,6 +29,10 @@ from commands.utils.argsplit import split_bracketed_prefix
 from world.scenes.place_models import Place
 from world.scenes.real_person import objects_for_page
 from world.species.models import Language
+
+if TYPE_CHECKING:
+    from evennia.objects.models import ObjectDB
+
 
 _CMD_ALL_LOCK = "cmd:all()"
 _SWITCH_REFLECT = "reflect"
@@ -304,6 +308,16 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
             viewer_sheet=sender_char.character_sheet if sender_char else None,
         )
 
+    def _page_sender(self) -> ObjectDB | None:
+        # Suppression justified: Evennia cmdhandler sets .session at runtime.
+        session = getattr(self, "session", None)  # noqa: GETATTR_LITERAL
+        sender_char = session.puppet if session is not None else None
+        if sender_char is None and not isinstance(self.caller, AccountDB):
+            # Typed through a character with no session on the line (#3657): the
+            # character is the sender, and the block and mute checks below need it.
+            sender_char = self.caller
+        return sender_char
+
     def func(self) -> None:
         """Execute the page command."""
         if not self.args or "=" not in self.args:
@@ -324,13 +338,7 @@ class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noq
             self.caller.msg(f"Character '{charname}' has no active player.")
             return
 
-        # Suppression justified: Evennia cmdhandler sets .session at runtime.
-        session = getattr(self, "session", None)  # noqa: GETATTR_LITERAL
-        sender_char = session.puppet if session is not None else None
-        if sender_char is None and not isinstance(self.caller, AccountDB):
-            # Typed through a character with no session on the line (#3657): the
-            # character is the sender, and the block and mute checks below need it.
-            sender_char = self.caller
+        sender_char = self._page_sender()
         refusal = self._quiet_mode_refusal(sender_char, account)
         if refusal is not None:
             self.caller.msg(refusal)

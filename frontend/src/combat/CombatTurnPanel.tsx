@@ -274,6 +274,26 @@ export function CombatTurnPanel({
   const audereState = viewerParticipant?.audere_state ?? null;
   const isCeremonyActive = audereState !== null;
 
+  const isStandoff = Boolean(encounter.standoff || encounter.standoff_summary);
+  const mayToggleOpenEncounter = isOpenEncounter && isBetweenRounds;
+  const mayJoin = (mayToggleOpenEncounter && !isParticipant) || mayJoinAfterAttack;
+
+  function renderLeaveButton() {
+    return (
+      <CompulsionMark compulsion={viewerParticipant?.compulsion} actionKey="leave">
+        <button
+          type="button"
+          data-testid="open-encounter-leave-btn"
+          onClick={() => leaveEncounter()}
+          disabled={isLeaving}
+          className="w-full rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground hover:bg-muted/80 disabled:opacity-50"
+        >
+          {isLeaving ? 'Leaving…' : 'Leave Encounter'}
+        </button>
+      </CompulsionMark>
+    );
+  }
+
   return (
     <div
       className={cn('flex flex-col gap-3 rounded-lg border border-border bg-card p-3 shadow-sm')}
@@ -282,7 +302,7 @@ export function CombatTurnPanel({
       {/* Panel header — round number + observer badge */}
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-foreground">
-          {encounter.standoff || encounter.standoff_summary ? 'Standoff' : `Round ${roundNumber}`}
+          {isStandoff ? 'Standoff' : `Round ${roundNumber}`}
         </h2>
         {!isParticipant && (
           <span className="rounded border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">
@@ -365,7 +385,7 @@ export function CombatTurnPanel({
       {mayJoinAfterAttack && <p className="text-sm">You were attacked.</p>}
       {/* Open Encounter join/leave — only between rounds. Whom a cast struck may also join
           while the round is being declared. */}
-      {((isOpenEncounter && isBetweenRounds && !isParticipant) || mayJoinAfterAttack) && (
+      {mayJoin && (
         <button
           type="button"
           data-testid="open-encounter-join-btn"
@@ -378,7 +398,7 @@ export function CombatTurnPanel({
       )}
       {/* #3771, #5618 Your Turn shows a fighter's conditions and kindled resonances; a
           watcher, or anyone during a standoff, reaches them here. */}
-      {(!isParticipant || encounter.standoff || encounter.standoff_summary) && (
+      {(!isParticipant || isStandoff) && (
         <>
           <OwnConditionsPanel characterId={characterId} />
           <KindledResonancesPanel characterSheetId={characterSheetId} refreshKey={roundNumber} />
@@ -388,7 +408,7 @@ export function CombatTurnPanel({
       <StandoffCards encounter={encounter} encounterId={encounterId} characterId={characterId} />
 
       {/* A standoff is pre-round: its card is the whole panel until round one begins. */}
-      {encounter.standoff || encounter.standoff_summary ? null : (
+      {isStandoff ? null : (
         <>
           {/* §2 — Section order: YourTurn → ResonanceBudget → VitalPools →
             CombatantsList → ActiveState → RoundFlow */}
@@ -409,19 +429,7 @@ export function CombatTurnPanel({
                 onPositionShapeChange={onPositionShapeChange}
               />
               {/* The compulsion banner (in YourTurn) sits above Leave (#4802). */}
-              {isOpenEncounter && isBetweenRounds && isParticipant && (
-                <CompulsionMark compulsion={viewerParticipant?.compulsion} actionKey="leave">
-                  <button
-                    type="button"
-                    data-testid="open-encounter-leave-btn"
-                    onClick={() => leaveEncounter()}
-                    disabled={isLeaving}
-                    className="w-full rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground hover:bg-muted/80 disabled:opacity-50"
-                  >
-                    {isLeaving ? 'Leaving…' : 'Leave Encounter'}
-                  </button>
-                </CompulsionMark>
-              )}
+              {mayToggleOpenEncounter && renderLeaveButton()}
             </>
           ) : (
             <>

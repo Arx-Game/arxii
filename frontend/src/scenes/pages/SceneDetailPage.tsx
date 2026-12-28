@@ -188,6 +188,11 @@ function useSceneEncounterRail(sceneIdNum: number) {
   };
 }
 
+function sceneToolTabs(isActive: boolean, hasActiveEncounter: boolean) {
+  if (!isActive) return ENDED_SCENE_GM_TOOL_TABS;
+  return hasActiveEncounter ? NON_COMBAT_GM_TOOL_TABS : GM_TOOL_TABS;
+}
+
 export function SceneDetailPage() {
   const { id = '' } = useParams();
   const { data: scene, refetch } = useQuery<SceneDetail>({
@@ -377,8 +382,56 @@ export function SceneDetailPage() {
     isInSceneRoom && isConnected ? (liveRoom.viewer_place_id ?? null) : listedPlaceId;
   const isAtPlace = currentPlaceId !== null;
 
-  let gmToolTabs = hasActiveEncounter ? NON_COMBAT_GM_TOOL_TABS : GM_TOOL_TABS;
-  if (!isActive) gmToolTabs = ENDED_SCENE_GM_TOOL_TABS;
+  const gmToolTabs = sceneToolTabs(isActive, hasActiveEncounter);
+
+  function renderComposer() {
+    if (!isActive) return null;
+    return (
+      <div className="shrink-0">
+        {activeCharacter && (
+          <>
+            <PendingActionAttachments
+              sceneId={id}
+              personaId={personaId}
+              detachedIds={detachedActionIds}
+              onDetach={handleDetach}
+              onUndoDetach={handleUndoDetach}
+            />
+            <CommandInput
+              key={activeCharacter}
+              character={activeCharacter}
+              characterSheetId={characterSheetId > 0 ? characterSheetId : null}
+              composerMode={composerMode}
+              onModeChange={handleComposerModeChange}
+              targetToAppend={targetToAppend}
+              onTargetConsumed={handleTargetConsumed}
+              sceneId={id}
+              actionAttachment={actionAttachment}
+              onActionAttach={handleActionAttach}
+              onActionDetach={handleActionDetach}
+              onSubmitAction={handleSubmitAction}
+              personaId={personaId}
+              pendingActionIds={pendingActionIds}
+              detachedActionIds={detachedActionIds}
+              onPoseSubmitted={handlePoseSubmitted}
+              isAtPlace={isAtPlace}
+              currentPlaceId={currentPlaceId}
+              speakingAs={
+                activeEntry
+                  ? {
+                      name: activeEntry.name,
+                      thumbnailUrl: activeEntry.profile_picture_url,
+                    }
+                  : undefined
+              }
+              ready={isConnected}
+            />
+          </>
+        )}
+        <ActionPanel sceneId={id} />
+      </div>
+    );
+  }
 
   // The foldable part of the header (#3557): rendered inline when idle, inside
   // the "Scene tools" accordion during an encounter. Same order as before.
@@ -528,52 +581,7 @@ export function SceneDetailPage() {
                 <GMPromptQueue sceneId={id} personas={scene.personas ?? []} />
               )}
 
-              {/* Composer + Action Panel */}
-              {isActive && (
-                <div className="shrink-0">
-                  {activeCharacter && (
-                    <>
-                      <PendingActionAttachments
-                        sceneId={id}
-                        personaId={personaId}
-                        detachedIds={detachedActionIds}
-                        onDetach={handleDetach}
-                        onUndoDetach={handleUndoDetach}
-                      />
-                      <CommandInput
-                        key={activeCharacter}
-                        character={activeCharacter}
-                        characterSheetId={characterSheetId > 0 ? characterSheetId : null}
-                        composerMode={composerMode}
-                        onModeChange={handleComposerModeChange}
-                        targetToAppend={targetToAppend}
-                        onTargetConsumed={handleTargetConsumed}
-                        sceneId={id}
-                        actionAttachment={actionAttachment}
-                        onActionAttach={handleActionAttach}
-                        onActionDetach={handleActionDetach}
-                        onSubmitAction={handleSubmitAction}
-                        personaId={personaId}
-                        pendingActionIds={pendingActionIds}
-                        detachedActionIds={detachedActionIds}
-                        onPoseSubmitted={handlePoseSubmitted}
-                        isAtPlace={isAtPlace}
-                        currentPlaceId={currentPlaceId}
-                        speakingAs={
-                          activeEntry
-                            ? {
-                                name: activeEntry.name,
-                                thumbnailUrl: activeEntry.profile_picture_url,
-                              }
-                            : undefined
-                        }
-                        ready={isConnected}
-                      />
-                    </>
-                  )}
-                  <ActionPanel sceneId={id} />
-                </div>
-              )}
+              {renderComposer()}
             </div>
 
             {(showCombatRail || showStoryRail) && (

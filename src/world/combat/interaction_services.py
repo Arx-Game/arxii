@@ -454,6 +454,23 @@ def _authored_head(text: str, actor_label: str, target_label: str) -> str:
     return line.rstrip().removesuffix(".")
 
 
+def _render_no_damage_line(
+    actor_label: str,
+    technique_name: str,
+    target_label: str,
+    *,
+    authored: str,
+    landed: bool,
+) -> str:
+    """Render a targeted action that missed or landed without inflicting damage."""
+    if authored:
+        base = _authored_head(authored, actor_label, target_label)
+    else:
+        verb = "lands on" if landed else "misses"
+        base = f"{actor_label}’s {technique_name} {verb} {target_label}"
+    return base
+
+
 def render_action_outcome_narration(  # noqa: PLR0913 - all params describe one narration; cohesive
     *,
     actor_label: str,
@@ -535,12 +552,13 @@ def render_action_outcome_narration(  # noqa: PLR0913 - all params describe one 
 
     # Targeted action with no damage and no wounds → miss (or warded bounce).
     if total_damage <= 0 and not wounds:
-        authored = hit_text if landed_without_damage else miss_text
-        if authored:
-            base = _authored_head(authored, actor_label, target_label)
-        else:
-            verb = "lands on" if landed_without_damage else "misses"
-            base = f"{actor_label}’s {technique_name} {verb} {target_label}"
+        base = _render_no_damage_line(
+            actor_label,
+            technique_name,
+            target_label,
+            authored=hit_text if landed_without_damage else miss_text,
+            landed=landed_without_damage,
+        )
         return f"{base} {suffix}." if suffix else f"{base}."
 
     split = _damage_by_opponent(

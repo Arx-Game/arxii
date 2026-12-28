@@ -282,6 +282,18 @@ def recoil_damage(*, striking_toughness: Decimal, struck_toughness: Decimal) -> 
     return round_half_up(Decimal(low) + Decimal(high - low) * MIDDLE_OF_RANGE)
 
 
+def _strike_surface(thing: ObjectDB) -> ObjectDB:  # noqa: OBJECTDB_PARAM - any object can be struck
+    """Prefer the held exit half, taking the one with standing bars first."""
+    from world.apartments.doors import holding_halves  # noqa: PLC0415
+
+    # What holds a door may be on the way back (#5829): the blow lands there, bars first.
+    if thing.db_destination_id is not None:
+        held = holding_halves(thing)
+        if held:
+            thing = next((each for each in held if _standing_bars(each) is not None), held[0])
+    return thing
+
+
 def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
     sheet: CharacterSheet,
     thing: ObjectDB,  # noqa: OBJECTDB_PARAM - any object can be struck: a door, a wall, a vase
@@ -301,7 +313,7 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
     toughness something else holds for the thing (an exit's bars): it sets the toughness and the
     pool in place of the durability property.
     """
-    from world.apartments.doors import forcing_refused, holding_halves  # noqa: PLC0415
+    from world.apartments.doors import forcing_refused  # noqa: PLC0415
     from world.combat.services.declarations.strike import (  # noqa: PLC0415
         bare_hands,
         strike_check_type,
@@ -311,12 +323,7 @@ def strike_thing(  # noqa: PLR0913 - who strikes, what, with what, and where
     if forcing_refused(thing):
         raise DoorNotForceable
 
-    # What holds a door may be on the way back (#5829): the blow lands there, bars first.
-    if thing.db_destination_id is not None:
-        held = holding_halves(thing)
-        if held:
-            thing = next((each for each in held if _standing_bars(each) is not None), held[0])
-
+    thing = _strike_surface(thing)
     bars = _standing_bars(thing)
     if standing_level is None and bars is not None:
         standing_level = bars.level

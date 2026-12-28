@@ -208,6 +208,29 @@ export function TargetMenuInputs({
     choiceLabel = `Choose ${requiredInputs.map((input) => inputLabel(input.name).toLowerCase()).join(' and ')}`;
   }
 
+  function renderCandidatePagination() {
+    return (
+      <>
+        {nextCandidateCursor !== null ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={() => void loadMoreCandidates()}
+            disabled={loadingMore}
+          >
+            {loadingMore ? 'Loading more choices…' : 'Load more choices'}
+          </Button>
+        ) : null}
+        {loadMoreError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {loadMoreError}
+          </p>
+        ) : null}
+      </>
+    );
+  }
+
   const presentation = chooserPresentation(effectiveEntry, refreshed?.label);
 
   return (
@@ -231,22 +254,7 @@ export function TargetMenuInputs({
                 choiceLabel={choiceLabel}
                 onSelect={setSelectedKey}
               />
-              {nextCandidateCursor !== null ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => void loadMoreCandidates()}
-                  disabled={loadingMore}
-                >
-                  {loadingMore ? 'Loading more choices…' : 'Load more choices'}
-                </Button>
-              ) : null}
-              {loadMoreError ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {loadMoreError}
-                </p>
-              ) : null}
+              {renderCandidatePagination()}
             </div>
           ) : null}
           <OptionalUseFields

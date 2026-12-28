@@ -175,9 +175,9 @@ def markings_line(markings: list[OddityLine]) -> str:
     return f"{_heading(MARKINGS_LABEL)} {joined}."
 
 
-def format_character_look(parts: CharacterLookParts) -> str:
+def format_character_look(parts: CharacterLookParts, *, name_suffix: str = "") -> str:
     """The telnet text of a look or a glance. An empty part is left out."""
-    lines = [parts.name, *_sight_sections(parts), *_details_sections(parts)]
+    lines = [f"{parts.name}{name_suffix}", *_sight_sections(parts), *_details_sections(parts)]
     if parts.description:
         if parts.description_written:
             lines.append(_heading(DESCRIPTION_HEADING))

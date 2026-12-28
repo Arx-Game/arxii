@@ -213,7 +213,7 @@ export function CharacterCreationPage() {
   }
 
   // No draft yet: the arrival plate, the first of the two night moments.
-  if (!draft) {
+  function renderArrival() {
     const backgroundUrl = backgrounds
       ? pageBackgroundStyle(backgrounds, 'cg_stage', 'Character Creation')
           ?.backgroundImage?.toString()
@@ -245,6 +245,8 @@ export function CharacterCreationPage() {
       </div>
     );
   }
+
+  if (!draft) return renderArrival();
 
   // Render current stage
   const renderStage = () => {
@@ -297,14 +299,16 @@ export function CharacterCreationPage() {
   // Origin draws its own door while it takes input (it waits for a realm); a stage that
   // staff are reading leaves every door to the page, outside the disabled group.
   const isReview = draft.current_stage === Stage.REVIEW;
-  let pageTurn: ReactNode = null;
-  if (readOnly) {
-    if (!isReview) pageTurn = <PageTurn back={backDoor} next={nextDoor} />;
-  } else if (draft.current_stage === Stage.LINEAGE) {
-    // Lineage puts "Restart: Clear All Choices" between the two doors (#5146).
-    pageTurn = <LineagePageTurn draft={draft} copy={copy} back={backDoor} next={nextDoor} />;
-  } else if (draft.current_stage !== Stage.ORIGIN && !isReview) {
-    pageTurn = <PageTurn back={backDoor} next={nextDoor} />;
+  const pageTurn = renderPageTurn(draft);
+
+  function renderPageTurn(currentDraft: NonNullable<typeof draft>): ReactNode {
+    if (readOnly) return isReview ? null : <PageTurn back={backDoor} next={nextDoor} />;
+    if (currentDraft.current_stage === Stage.LINEAGE) {
+      // Lineage puts "Restart: Clear All Choices" between the two doors (#5146).
+      return <LineagePageTurn draft={currentDraft} copy={copy} back={backDoor} next={nextDoor} />;
+    }
+    if (currentDraft.current_stage === Stage.ORIGIN || isReview) return null;
+    return <PageTurn back={backDoor} next={nextDoor} />;
   }
 
   const restartDoor = (
