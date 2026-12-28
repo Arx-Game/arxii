@@ -103,14 +103,15 @@ def faction_rule_matches(
     return matches
 
 
-def _active_sheets(group: StandoffGroup) -> list[CharacterSheet]:
+def active_sheets(group: StandoffGroup) -> list[CharacterSheet]:
+    """The characters still taking part in the group's standoff."""
     from world.combat.constants import ParticipantStatus  # noqa: PLC0415
 
     return [
         participant.character_sheet
         for participant in group.encounter.participants.filter(
             status=ParticipantStatus.ACTIVE
-        ).select_related("character_sheet")
+        ).select_related("character_sheet__character")
     ]
 
 
@@ -148,7 +149,7 @@ def cause_effects(group: StandoffGroup) -> CauseEffects:
     from world.standoffs.constants import CauseEffect  # noqa: PLC0415
     from world.standoffs.services.profile import group_rules  # noqa: PLC0415
 
-    sheets = _active_sheets(group)
+    sheets = active_sheets(group)
     rules = [entry for entry in group_rules(group) if entry.rule.cause_effect != CauseEffect.NONE]
     if not sheets or not rules:
         return CauseEffects(provoked_by=None, suppressed=False)

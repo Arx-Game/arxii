@@ -11,6 +11,7 @@ from unittest.mock import patch
 from django.test import tag
 
 from integration_tests.harness import JourneyCase
+from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.checks.services import _compute_check_breakdown, perform_check
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
@@ -22,6 +23,7 @@ from world.combat.factories import (
     CreatureTemplateFactory,
     seed_scaling_defaults,
 )
+from world.combat.models import CombatOpponent
 from world.combat.round_context import CombatRoundContext
 from world.combat.services import resolve_round
 from world.conditions.constants import DurationType, StackBehavior
@@ -38,6 +40,7 @@ from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
     CovenantRoleFactory,
+    SubroleCovenantRoleFactory,
     VowSituationalPerkFactory,
     VowSituationalPerkSituationFactory,
 )
@@ -74,6 +77,8 @@ PERK_BONUS = 8  # magnitude_tenths 10 = 1.0 x one level's width (8) at the vow t
 class StandoffJourneyBase(JourneyCase):
     """Ysmay faces a band of Roadside Toughs at the river gate, one tough standing."""
 
+    them = "Roadside Toughs"
+
     def setUp(self) -> None:
         super().setUp()
         seed_scaling_defaults()
@@ -100,11 +105,14 @@ class StandoffJourneyBase(JourneyCase):
         self.participant = CombatParticipantFactory(
             encounter=self.encounter, character_sheet=self.sheet
         )
-        self.tough = CombatOpponentFactory(
-            encounter=self.encounter, creature_template=self.toughs, name="a tough"
-        )
+        self.tough = self.stand_tough()
         open_standoff(self.encounter)
         self.success = CheckOutcomeFactory(name="Standoff success (journey)", success_level=1)
+
+    def stand_tough(self) -> CombatOpponent:
+        return CombatOpponentFactory(
+            encounter=self.encounter, creature_template=self.toughs, name="a tough"
+        )
 
     def press(self, outcome) -> str:
         with force_check_outcome(outcome):
@@ -288,7 +296,7 @@ class CynosureTurnsTheStandoffIntoPreparation(StandoffJourneyBase):
     def display(self) -> str:
         with force_check_outcome(self.success):
             return self.telnet(
-                self.ysmay, "standoff display Chilling Look (journey) on Roadside Toughs"
+                self.ysmay, f"standoff display Chilling Look (journey) on {self.them}"
             )
 
     def difficulty(self) -> int:
@@ -333,3 +341,29 @@ class CynosureTurnsTheStandoffIntoPreparation(StandoffJourneyBase):
         self.assertIsNone(self.dread_on_the_tough())
         self.assertTrue(has_condition(self.ysmay, self.steadied))
         self.assertFalse(has_condition(self.wren, self.steadied))
+
+    def test_a_sub_role_of_the_cynosure_counts(self) -> None:
+        self.vow.covenant_role = SubroleCovenantRoleFactory(parent_role=self.vow.covenant_role)
+        self.vow.save(update_fields=["covenant_role"])
+
+        self.assertIn("Success", self.display())
+
+        self.assertIsNotNone(self.dread_on_the_tough())
+        self.assertTrue(has_condition(self.wren, self.steadied))
+
+
+class CynosureFacesANamedNpc(CynosureTurnsTheStandoffIntoPreparation):
+    """Captain Vael stands there in person: he has a character sheet, and is no participant."""
+
+    them = "Captain Vael"
+
+    def stand_tough(self) -> CombatOpponent:
+        persona = CharacterSheetFactory().primary_persona
+        persona.name = self.them
+        persona.save(update_fields=["name"])
+        return CombatOpponentFactory(
+            encounter=self.encounter,
+            creature_template=self.toughs,
+            persona=persona,
+            name=self.them,
+        )

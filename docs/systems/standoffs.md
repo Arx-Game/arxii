@@ -201,7 +201,7 @@ PLACEHOLDER names (#5662).
   eased difficulty is the sum of hit-drive strengths in bands; the sway modifier counts once
   plus once per eased band. A success (tier 1 or better) also lays the approach's conditions
   (#4808, `_lay_approach_conditions`): `target_condition` on every active member of the pressed
-  group, `ally_condition` on the actor, both through `apply_condition` with the actor as source.
+  group, `ally_condition` on the actor, both through `bulk_apply_conditions` with the actor as source.
   While any active participant has the Cynosure vow (or a sub-role of it) active
   (`any_active_cynosure`, by the vow's slug), `ally_condition` goes on every active participant,
   whoever pressed.

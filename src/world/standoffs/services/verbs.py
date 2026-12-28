@@ -36,7 +36,12 @@ from world.combat.morale import (
     tier_has_morale,
 )
 from world.combat.spectacle import apply_spectacle, classify_cast
-from world.conditions.services import apply_condition, spend_contributing_conditions
+from world.conditions.services import (
+    apply_condition,
+    bulk_apply_conditions,
+    spend_contributing_conditions,
+)
+from world.conditions.types import BulkConditionApplication
 from world.covenants.perks.context import SituationContext
 from world.covenants.selectors import any_active_cynosure
 from world.fatigue.constants import EffortLevel
@@ -83,6 +88,7 @@ from world.standoffs.services.character_profile import target_refusal
 from world.standoffs.services.ending import pay_standoff_ending
 from world.standoffs.services.faction_rules import (
     MatchedFactionRule,
+    active_sheets,
     band_shift_from,
     drive_strength_from,
     faction_rule_matches,
@@ -869,7 +875,7 @@ def _press_effects(  # noqa: PLR0913
     message = "Your words do not move them." if approach.is_verbal else "It does not move them."
     morale_line = ""
     if meter_keys.APPROACH in effects:
-        party = _active_party(encounter)
+        party = active_sheets(group)
         cynosure = any_active_cynosure(party)
         _lay_approach_conditions(approach, members, sheet, party if cynosure else [sheet])
         if cynosure and use is not None and technique is not None:
@@ -910,15 +916,6 @@ def _morale_shift_line(
     return f"{active_persona_for_sheet(sheet).name} shakes {group.referent}: they {word}."
 
 
-def _active_party(encounter: CombatEncounter) -> list[CharacterSheet]:
-    return [
-        participant.character_sheet
-        for participant in encounter.participants.filter(
-            status=ParticipantStatus.ACTIVE
-        ).select_related("character_sheet__character")
-    ]
-
-
 def _lay_approach_conditions(
     approach: StandoffApproach,
     members: list[CombatOpponent],
@@ -932,17 +929,19 @@ def _lay_approach_conditions(
     ordinary conditions on the game objects, so they are still there when the standoff
     breaks into round one.
     """
+    applications = []
     if approach.target_condition is not None:
-        for member in members:
-            if member.objectdb is not None:
-                apply_condition(
-                    member.objectdb, approach.target_condition, source_character=actor.character
-                )
+        applications += [
+            BulkConditionApplication(target=member.objectdb, template=approach.target_condition)
+            for member in members
+            if member.objectdb is not None
+        ]
     if approach.ally_condition is not None:
-        for ally in allies:
-            apply_condition(
-                ally.character, approach.ally_condition, source_character=actor.character
-            )
+        applications += [
+            BulkConditionApplication(target=ally.character, template=approach.ally_condition)
+            for ally in allies
+        ]
+    bulk_apply_conditions(applications, source_character=actor.character)
 
 
 def _lay_displayed_debuffs(
