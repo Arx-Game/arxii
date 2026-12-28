@@ -363,6 +363,34 @@ class AGuidePlaysALentNpc(JourneyCase):
         self.assertEqual(self.vael.location, self.room)
         self.assertIn("Captain Vael", self._cast())
 
+    def test_a_lent_npc_whose_player_logged_out_can_still_be_taken_back(self) -> None:
+        """Off the grid, Vael keeps his row on the cast list: Take back is there (#6006)."""
+        loan_id = self._lend()
+        session = self._signed_in(self.ilsa, sessid=4425)
+        self.telnet(self.ilsa, "@ic Captain Vael")
+        session.account.unpuppet_object(session)
+        self.assertIsNone(self.vael.location)
+
+        cast = self.api(self.gm).get(f"/api/scenes/{self.scene.pk}/cast-list/").json()
+        self.assertEqual(
+            [(row["name"], row["loan_id"]) for row in cast if row["loan_id"]],
+            [("Captain Vael", loan_id)],
+        )
+        taken = self.web(self.ravenna, "take_back_npc", loan_id=loan_id)
+        self.assertTrue(taken.detail.success, taken.detail.message)
+        self.assertNotIn("Captain Vael", self._cast())
+
+    def test_a_loan_that_ends_with_its_scene_takes_the_npc_off_the_grid(self) -> None:
+        self._lend()
+        session = self._signed_in(self.ilsa, sessid=4426)
+        self.assertIn("Now controlling Captain Vael.", self.telnet(self.ilsa, "@ic Captain Vael"))
+
+        finished = self.web(self.ravenna, "finish_scene")
+
+        self.assertTrue(finished.detail.success, finished.detail.message)
+        self.assertIsNot(session.puppet, self.vael)
+        self.assertIsNone(self.vael.location)
+
     def test_a_gm_who_started_the_scene_may_offer_an_npc_for_it(self) -> None:
         # #4418 bug 9: Start Scene makes Ravenna an owner, not the scene's GM.
         self.scene.is_active = False

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.db.models import Q
 
 from world.combat.constants import OpponentStatus, OpponentTier
 from world.conditions.thumbnail_services import persona_face_url
@@ -229,19 +230,29 @@ def sheet_description(sheet: CharacterSheet) -> str:
 def _room_npc_entries(scene: Scene, voice_persona_ids: set[int]) -> list[RosterEntry]:
     """Story NPCs in the scene's room, by name, minus the voices of listed crowds.
 
+    One lent or offered for this scene is listed off the grid too, where it goes when its
+    player logs out (#6006): its row is how the GM takes it back.
+
     A voice whose crowd is no longer in the fight (its encounters finished, its
     bodies all down) is an ordinary story NPC again and is listed here.
     """
     from web.api.character_type import TYPECLASS_TO_CHARACTER_TYPE  # noqa: PLC0415
-    from world.roster.models import RosterEntry  # noqa: PLC0415
+    from world.roster.models import NPCLoan, RosterEntry  # noqa: PLC0415
     from world.roster.models.choices import RosterType  # noqa: PLC0415
 
     room = scene.room
     if room is None:
         return []
+    lent_here = NPCLoan.objects.filter(
+        scene=scene, status__in=(NPCLoanStatus.ACTIVE, NPCLoanStatus.OFFERED)
+    )
     return list(
         RosterEntry.objects.filter(
-            character_sheet__character__db_location=room,
+            Q(character_sheet__character__db_location=room)
+            | Q(
+                character_sheet__character__db_location__isnull=True,
+                pk__in=lent_here.values("roster_entry_id"),
+            ),
             roster__roster_type=RosterType.NPC,
         )
         .exclude(

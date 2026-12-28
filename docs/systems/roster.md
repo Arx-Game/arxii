@@ -130,9 +130,11 @@ participation) read `world.scenes.interaction_services.playing_accounts_for_shee
 the same rule, so a borrower's poses and whispers are the borrower's.
 A story NPC leaves the grid when its last session leaves, as a player character does
 (#6006): a logout, a disconnect, a take-back or a loan that ends takes it out of the room
-and off the cast list. Whoever plays it next finds it in the room it left. An NPC that a GM
+and off the cast list. While it is lent or offered for the scene its row stays, so the GM
+can take it back. Whoever plays it next finds it in the room it left. An NPC that a GM
 placed in a scene without playing it stands there until somebody moves it or plays it. A
-fight still does not wait for an NPC (`players_away`).
+fight or battle waits for an NPC that left with its player, on either side of the fight, and
+the GM can let it go on; an NPC that stands there unplayed holds nothing (`players_away`).
 
 **Roster entry payload.** `GET /api/roster/entries/mine/` rows carry `loan`
 (`{id, scene_title, offered_by_name}` or null), `npc_notes` (the owner's notes for a

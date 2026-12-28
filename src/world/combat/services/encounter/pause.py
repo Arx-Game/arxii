@@ -10,14 +10,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
-from world.combat.constants import ParticipantStatus
-from world.combat.models import CombatEncounter, CombatParticipant
+from world.combat.constants import OpponentStatus, ParticipantStatus
+from world.combat.models import CombatEncounter, CombatOpponent, CombatParticipant
 from world.combat.services.encounter.state_ping import (
     notify_encounter_changed_on_commit,
     watchers_of,
 )
+from world.roster.services.activity import story_npc_sheet_ids
 from world.roster.services.npc_lending import current_player_of
 from world.roster.services.presence import pause_line, players_away
 
@@ -42,7 +44,24 @@ def _away_from(encounter: CombatEncounter) -> dict[int, list[CharacterSheet]]:
         .select_related("character_sheet__character")
         .order_by("pk")
     )
-    return players_away(seat.character_sheet for seat in seats)
+    return players_away([*(seat.character_sheet for seat in seats), *_npc_foes(encounter)])
+
+
+def _npc_foes(encounter: CombatEncounter) -> list[CharacterSheet]:
+    """The story NPCs fought against here, whom a player may be playing (#6006).
+
+    A duelist's body is an opponent too, and is left out: its seat already counts.
+    """
+    foes = (
+        encounter.opponents.filter(status=OpponentStatus.ACTIVE, persona__isnull=False)
+        .select_related("persona__character_sheet__character")
+        .order_by("pk")
+    )
+    sheets = {foe.persona.character_sheet_id: foe.persona.character_sheet for foe in foes}
+    if not sheets:
+        return []
+    story_npcs = story_npc_sheet_ids(sheets)
+    return [sheet for pk, sheet in sheets.items() if pk in story_npcs]
 
 
 def waiting_for(encounter: CombatEncounter) -> list[str]:
@@ -142,12 +161,16 @@ def settle_fight_pause(character_sheet: CharacterSheet, *, leaving: bool = False
     player is not overruled when a third one reconnects.
     """
     seats = CombatParticipant.objects.filter(
-        character_sheet=character_sheet,
-        status=ParticipantStatus.ACTIVE,
-        encounter__completed_at__isnull=True,
-    ).select_related("encounter")
-    for seat in seats:
-        encounter = seat.encounter
+        character_sheet=character_sheet, status=ParticipantStatus.ACTIVE
+    )
+    foes = CombatOpponent.objects.filter(
+        persona__character_sheet=character_sheet, status=OpponentStatus.ACTIVE
+    )
+    encounters = CombatEncounter.objects.filter(
+        Q(pk__in=seats.values("encounter_id")) | Q(pk__in=foes.values("encounter_id")),
+        completed_at__isnull=True,
+    )
+    for encounter in encounters:
         if not leaving:
             was_waiting = encounter.paused_for_absence
             go_on_if_everyone_is_back(encounter)

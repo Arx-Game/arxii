@@ -1969,20 +1969,49 @@ class AFightWaitsForAPlayerWhoLostTheConnection(ComesAndGoes, _AFightWithAGm):
 
         self.assertGoesOn()
 
-    def test_a_fight_goes_on_without_a_story_npc_whose_player_left(self) -> None:
-        """An NPC is not waited for (#5770), and the round resolves with it off the grid (#6006)."""
-        entry = self.tobias.sheet_data.roster_entry
-        entry.move_to_roster(RosterFactory(roster_type=RosterType.NPC))
-        self.leave(self.tobias)
-        self.assertIsNone(self.tobias.location)
-        self.assertGoesOn()
+    def as_a_story_npc(self, character: ObjectDB) -> ObjectDB:
+        shelf = RosterFactory(roster_type=RosterType.NPC)
+        character.sheet_data.roster_entry.move_to_roster(shelf)
+        return character
 
-        self.assertEqual(self.the_timer_runs_out(), [self.fight_pk])
-        self.begin()
-        self.assertDeclaring(2)
+    def test_it_waits_for_a_story_npc_that_left_with_its_player(self) -> None:
+        """The NPC is off the grid (#6006), so no round may strike it there."""
+        self.leave(self.as_a_story_npc(self.tobias))
+        self.assertIsNone(self.tobias.location)
+        self.assertPausedFor("Tobias")
+        self.assertEqual(self.the_timer_runs_out(), [])
 
         self.arrive(self.tobias)
         self.assertEqual(self.tobias.location, self.yard)
+        self.assertGoesOn()
+
+    def test_it_waits_for_a_story_npc_they_fight_against(self) -> None:
+        """#6006. A foe whose player is gone neither strikes nor is struck."""
+        vael = self.as_a_story_npc(self.make_player("Vael", room=self.yard))
+        CombatOpponentFactory(
+            encounter=self.fight_now(),
+            name="Vael",
+            persona=vael.sheet_data.primary_persona,
+            objectdb=vael,
+            objectdb_is_ephemeral=False,
+            threat_pool=None,
+        )
+        self.arrive(vael)
+        self.leave(vael)
+        self.assertPausedFor("Vael")
+
+        self.arrive(vael)
+        self.assertGoesOn()
+
+    def test_a_story_npc_nobody_was_playing_does_not_hold_the_fight(self) -> None:
+        """#6006. A GM placed it, so it stands in the fight with no player to wait for."""
+        vael = self.as_a_story_npc(self.make_player("Vael", room=self.yard))
+        add_participant(self.fight_now(), vael.sheet_data)
+        self.leave(self.tobias)
+        self.assertPausedFor("Tobias")
+
+        self.arrive(self.tobias)
+        self.assertGoesOn()
 
     def test_a_second_window_keeps_the_player_here(self) -> None:
         """Regression for #5770. Closing one of two connections is not leaving."""

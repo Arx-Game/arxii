@@ -72,9 +72,11 @@ def players_away(
     A player is here while a session puppets any character of theirs in ``seated``: a second
     tab or a telnet client beside the browser counts, and so does their other character in
     the same fight. A session on a character outside the fight does not, since from there
-    nobody can act in it. A character who is down or dead is not waited for, nor is an NPC or
-    a character nobody plays. ``waited_for_only=False`` asks about the connection alone, and
-    so keeps a character who is down or is not a player character.
+    nobody can act in it. A character who is down or dead is not waited for, nor is a
+    character nobody plays. A story NPC is waited for once it has left the grid with its
+    player (#6006): in no room, it can neither act nor be struck. One that stands there
+    unplayed, where a GM placed it, is not. ``waited_for_only=False`` asks about the connection
+    alone, and so keeps a character who is down and an NPC that stands unplayed.
     """
     from world.roster.services.activity import is_player_character  # noqa: PLC0415
     from world.roster.services.npc_lending import current_player_of  # noqa: PLC0415
@@ -88,7 +90,9 @@ def players_away(
             continue
         if sheet.character.sessions.all():
             here.add(player.pk)
-        elif not waited_for_only or (is_player_character(sheet) and can_act(sheet)):
+        elif not waited_for_only or (
+            (sheet.character.location is None or is_player_character(sheet)) and can_act(sheet)
+        ):
             away.setdefault(player.pk, []).append(sheet)
     return {player_id: sheets for player_id, sheets in away.items() if player_id not in here}
 
