@@ -129,6 +129,7 @@ from commands.events import CmdEvent
 from commands.expulsion import CmdExpel  # #2989
 from commands.fashion import CmdJudgePresentation
 from commands.fatigue import CmdRest
+from commands.follow import CmdDitch, CmdFollow, CmdUnfollow  # #6004
 from commands.form import CmdForm
 from commands.functionary import CmdFunctionary
 from commands.gemit import CmdGemit
@@ -632,6 +633,10 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdPosition,
             # #2163 — "go there" travel: auto-walk to a character's location.
             CmdTravel,
+            # #6004 - go along with someone from room to room.
+            CmdFollow,
+            CmdUnfollow,
+            CmdDitch,
             CmdVoyage,
             # #2222 — portal anchor install/dissolve namespace.
             CmdPortalAnchor,

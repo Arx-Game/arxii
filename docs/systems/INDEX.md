@@ -71,6 +71,15 @@ chart, shown to players as a check card and line. Code in `src/world/checks/`.
   scene check actions (`SceneSelfCheckAction`, `CallForCheckAction`).
 - See [checks.md](checks.md).
 
+### Following Someone (#6004)
+`follow`, `unfollow` and `ditch`: a character goes along through each exit another walks through.
+Kept on `ndb` until logout. Code in `src/world/scenes/follow_services.py` and
+`src/actions/definitions/following.py`.
+
+- Main entry points: `FollowAction`, `UnfollowAction`, `DitchAction`,
+  `settle_following_after_move` (called by `Character.move_to`).
+- See [movement.md](movement.md).
+
 ### Authored Movement Redirection (#3416, ADR-0242)
 Labyrinths, one-way thresholds and other special movement are authored as flow, trigger and
 condition rows, never modeled per space. The seam is in `src/typeclasses/characters.py`.

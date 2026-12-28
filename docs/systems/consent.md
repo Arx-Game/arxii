@@ -395,6 +395,7 @@ shown, before anything is paid, rolled or written.
 | Request | Where it is asked |
 |---------|-------------------|
 | Trade | `require_can_propose` (`world/items/trade/services.py`); the menu's `trade_is_closed` |
+| Following someone (#6004) | `following_is_closed` (`world/scenes/follow_services.py`), asked when it starts and at each exit. The persona menu leaves out Follow |
 | Treatment, anima ritual | `_refuse_closed_requests` in `create_action_request` (any request with no social template). The persona menu leaves out Treat and the ritual item |
 | Ritual session, Soul Tether included | `draft_session` (`world/magic/services/sessions.py`), by the face named. A training site whose trainer it refuses is passed over |
 | Cast | `request_technique_cast` (`_refuse_closed_cast_targets`) |

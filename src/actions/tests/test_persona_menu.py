@@ -69,7 +69,7 @@ class PersonaMenuServiceTests(django.test.TestCase):
         assert menu.notice == SELF_NOTICE
         assert [g.key for g in menu.groups] == [PersonaMenuGroupKey.PERCEPTION]
 
-    def test_quiet_room_lists_look_study_challenge_trade_mute_block_and_scene_empty_state(
+    def test_quiet_room_lists_look_study_challenge_trade_follow_mute_block_and_empty_scene(
         self,
     ) -> None:
         # #5423: Study sits with Look in the perception group; it took Identify's place.
@@ -81,6 +81,7 @@ class PersonaMenuServiceTests(django.test.TestCase):
             "study",
             "challenge",
             "propose_trade",
+            "follow",
             "mute",
             "block",
         ]

@@ -47,6 +47,7 @@ import {
   Ban,
   DoorOpen,
   Eye,
+  Footprints,
   Handshake,
   Heart,
   HeartPulse,
@@ -216,6 +217,7 @@ const dropdownKit: MenuKit = {
 
 /** #5534: shown only if the server sends no refusal line of its own. */
 const REVEAL_FAILED = 'Could not let them see you.';
+const FOLLOWING_FAILED = 'That did not work.';
 
 // One icon per server item key (#4030). 'look' is drawn separately (always first).
 const ITEM_ICONS: Record<string, LucideIcon> = {
@@ -233,6 +235,10 @@ const ITEM_ICONS: Record<string, LucideIcon> = {
   charm_asset: Heart,
   // #5758: opens the game page's TradeWindow for both.
   propose_trade: Handshake,
+  // #6004: go along with someone from room to room.
+  follow: Footprints,
+  unfollow: Footprints,
+  ditch: Footprints,
   mute: VolumeX,
   block: Ban,
   // #5534: a hider lets this person see them.
@@ -380,6 +386,10 @@ export function PersonaMenu({
   const { mutateAsync: dispatchCharmAsset, isPending: isCharmAssetPending } =
     useDispatchPlayerAction(characterId ?? 0);
   const { mutateAsync: dispatchReveal, isPending: isRevealPending } = useDispatchPlayerAction(
+    characterId ?? 0
+  );
+
+  const { mutateAsync: dispatchFollowing, isPending: isFollowingPending } = useDispatchPlayerAction(
     characterId ?? 0
   );
 
@@ -594,6 +604,25 @@ export function PersonaMenu({
       });
   }
 
+  /** #6004: follow, stop following, or ditch. The menu offers another of them afterwards. */
+  function handleFollowing(key: 'follow' | 'unfollow' | 'ditch') {
+    dispatchFollowing({
+      ref: { backend: 'registry', registry_key: key },
+      kwargs: key === 'unfollow' ? {} : { target_persona_id: personaId },
+    })
+      .then((result) => {
+        queryClient.invalidateQueries({ queryKey: ['persona-menu'] });
+        if (isDispatchFailure(result)) {
+          toast.error(result.message ?? FOLLOWING_FAILED);
+          return;
+        }
+        if (result.message) toast.success(result.message);
+      })
+      .catch((err: unknown) => {
+        toast.error(err instanceof Error ? err.message : FOLLOWING_FAILED);
+      });
+  }
+
   function handleCharmAsset() {
     dispatchCharmAsset({
       ref: { backend: 'registry', registry_key: 'charm_asset' },
@@ -657,6 +686,10 @@ export function PersonaMenu({
         return handleCharmAsset;
       case 'reveal_to':
         return handleReveal;
+      case 'follow':
+      case 'unfollow':
+      case 'ditch':
+        return () => handleFollowing(key);
       case 'treat':
         return () => setTreatDialogOpen(true);
       case 'rally':
@@ -699,6 +732,9 @@ export function PersonaMenu({
     send_away: isSendAwayPending,
     charm_asset: isCharmAssetPending,
     reveal_to: isRevealPending,
+    follow: isFollowingPending,
+    unfollow: isFollowingPending,
+    ditch: isFollowingPending,
     rally: isRallyPending,
     propose_trade: proposeTrade.isPending,
     mute: createMute.isPending,

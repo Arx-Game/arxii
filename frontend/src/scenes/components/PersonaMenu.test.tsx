@@ -94,6 +94,9 @@ const ITEM_GROUPS: Record<string, (typeof GROUP_KEYS)[number]> = {
   give_mission: 'scene',
   rally: 'scene',
   propose_trade: 'social',
+  follow: 'social',
+  unfollow: 'social',
+  ditch: 'social',
   mute: 'social',
   block: 'social',
 };
@@ -110,6 +113,9 @@ const ITEM_LABELS: Record<string, string> = {
   give_mission: 'Give mission',
   rally: 'Rally',
   propose_trade: 'Trade',
+  follow: 'Follow',
+  unfollow: 'Stop following',
+  ditch: 'Ditch',
   mute: 'Mute',
   block: 'Block',
 };
@@ -516,6 +522,35 @@ describe('PersonaMenu', () => {
       kwargs: { target_persona_id: 10 },
     });
   });
+
+  it.each([
+    ['follow', 'Follow', { target_persona_id: 10 }],
+    ['unfollow', 'Stop following', {}],
+    ['ditch', 'Ditch', { target_persona_id: 10 }],
+  ])(
+    'sends %s, says what happened and reads the menu again (#6004)',
+    async (key, label, kwargs) => {
+      const user = userEvent.setup();
+      const mutateAsync = vi.fn(() =>
+        Promise.resolve({ backend: 'registry', deferred: false, success: true, message: 'Done.' })
+      );
+      vi.mocked(useDispatchPlayerAction).mockReturnValue({
+        mutateAsync,
+        isPending: false,
+      } as unknown as ReturnType<typeof useDispatchPlayerAction>);
+      mockMenu({ items: [item('look'), item(key)] });
+      const invalidateSpy = vi.spyOn(renderMenu({ personaId: 10 }), 'invalidateQueries');
+      fireEvent.contextMenu(screen.getByText('Cassia Vell'));
+      const menu = await screen.findByRole('menu');
+      await user.click(within(menu).getByRole('menuitem', { name: label }));
+      expect(mutateAsync).toHaveBeenCalledWith({
+        ref: { backend: 'registry', registry_key: key },
+        kwargs,
+      });
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Done.'));
+      expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['persona-menu'] });
+    }
+  );
 
   // #4091 task 12 wired send_away/charm_asset into the menu's items list but
   // left no handlerFor case, so clicking either did nothing (found while

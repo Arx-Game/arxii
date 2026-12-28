@@ -1358,7 +1358,21 @@ class Character(ObjectParent, DefaultCharacter):
         is unchanged. A one-shot ndb flag suppresses the duplicate emission
         that would otherwise fire when ``super().move_to`` calls the hook -
         without it every trigger would run twice per move.
+
+        A follower walks the exit like anybody, flows included, but lands where the
+        leader landed (``ndb.led_to``, #6004), so a redirect never splits them up.
+        ``ndb.sent_to`` holds the room a move was sent to in place of the one asked
+        for, which ``traverse_exit`` counts as an arrival.
         """
+        from actions.definitions.following import settle_following_after_move
+        from world.player_submissions.services import run_safely
+        from world.scenes.follow_services import followers_here, followers_who_go_along
+
+        led_to, self.ndb.led_to = self.ndb.led_to, None
+        sent_to = None
+        origin = self.location
+        followers = followers_here(self)
+        going = followers_who_go_along(self, followers)
         if move_hooks and self.location is not None:
             target = destination
             # Mirror Evennia's own exit resolution so the payload carries the
@@ -1373,6 +1387,9 @@ class Character(ObjectParent, DefaultCharacter):
                 resolved = self._dispatch_move_pre_depart(target, move_type=move_type, **kwargs)
                 if resolved is None:
                     return False
+                resolved = led_to or resolved
+                if resolved != target:
+                    sent_to = resolved
                 destination = resolved
 
         if quiet:
@@ -1383,7 +1400,7 @@ class Character(ObjectParent, DefaultCharacter):
             kwargs[QUIET_MOVE_KWARG] = True
         self.ndb.suppress_move_pre_depart = True
         try:
-            return super().move_to(
+            moved = super().move_to(
                 destination,
                 quiet=False,
                 emit_to_obj=emit_to_obj,
@@ -1395,6 +1412,16 @@ class Character(ObjectParent, DefaultCharacter):
             )
         finally:
             self.ndb.suppress_move_pre_depart = False
+        self.ndb.sent_to = sent_to
+        if moved and self.location != origin:
+            run_safely(
+                "following_on_move",
+                lambda: settle_following_after_move(
+                    self, followers, going, exit_obj=kwargs.get("exit_obj"), led=led_to is not None
+                ),
+                actor=self,
+            )
+        return moved
 
     def _dispatch_move_pre_depart(self, destination, move_type="move", **kwargs):
         """Emit MOVE_PRE_DEPART; return the (possibly redirected) destination.
@@ -1486,6 +1513,9 @@ class Character(ObjectParent, DefaultCharacter):
         self.ndb.active_travel_task = None
         stays = self._stays_when_unplayed()
         if not stays:
+            from world.scenes.follow_services import end_following_at_logout
+
+            end_following_at_logout(self)
             self._leave_the_grid(reason=kwargs.get("reason", ""))
         elif origin is not None:
             # An unplayed story NPC stays in the room but no longer holds its scene
