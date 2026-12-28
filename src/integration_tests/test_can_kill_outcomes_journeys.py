@@ -606,7 +606,9 @@ class SurroundedAtTheLastStage(JourneyCase):
         level = next(x for x in wheel["levels"] if x["success_level"] == wheel["landed_level"])
         return level["outcomes"][wheel["landed_outcome_index"]]["label"]
 
+    @tag("regression")
     def test_it_deals_a_lethal_hit_and_she_stays_surrounded(self) -> None:
+        """Regression for #5994. The wheel said "They die." and she lived."""
         connect(self, self.ysmay)
         self.watch(self.ysmay)
 
@@ -617,7 +619,6 @@ class SurroundedAtTheLastStage(JourneyCase):
         self.assertTrue(is_bleeding_out(self.ysmay))
         self.assertTrue(self.is_surrounded())
         self.assertEqual(self.status(), BattleParticipantStatus.ACTIVE)
-        # Regression for #5994. The wheel said "They die." and she lived.
         self.assertEqual(self.landed_words(), "Their strength gives out.")
 
         bleed_to_the_end(self.ysmay)
@@ -626,6 +627,7 @@ class SurroundedAtTheLastStage(JourneyCase):
         self.overrun()
         self.assertEqual(self.status(), BattleParticipantStatus.INCAPACITATED)
 
+    @tag("regression")
     def test_a_fighter_who_gets_away_is_not_told_that_she_is_down(self) -> None:
         """Regression for #5994. The wheel said "They stay down but live." and she fought on."""
         connect(self, self.ysmay)
