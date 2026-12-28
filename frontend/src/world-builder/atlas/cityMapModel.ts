@@ -141,7 +141,8 @@ function squaresBetween(a: PlacedRoom, b: PlacedRoom): StreetSquare[] {
   const [low, high] = across
     ? [Math.min(a.x, b.x), Math.max(a.x, b.x)]
     : [Math.min(a.y, b.y), Math.max(a.y, b.y)];
-  const near = (across ? a.x : a.y) === low ? a : b;
+  const aStarts = across ? a.x === low : a.y === low;
+  const near = aStarts ? a : b;
   return Array.from({ length: Math.max(0, high - low - 1) }, (_, step) => {
     const at = low + step + 1;
     return {
@@ -280,7 +281,7 @@ export function middleRoom(rooms: PlacedRoom[]): PlacedRoom {
   const x = rooms.reduce((sum, room) => sum + room.x, 0) / rooms.length;
   const y = rooms.reduce((sum, room) => sum + room.y, 0) / rooms.length;
   const away = (room: PlacedRoom) => Math.hypot(room.x - x, room.y - y);
-  return rooms.reduce((best, room) => (away(room) < away(best) ? room : best));
+  return rooms.reduce((best, room) => (away(room) < away(best) ? room : best), rooms[0]);
 }
 
 /**
@@ -310,7 +311,7 @@ export function mapLabels(model: CityModel, floor: number, scale: number): MapLa
 export function nameLines(name: string, width = 10): string[] {
   const lines = [''];
   for (const word of name.split(/\s+/)) {
-    const last = lines[lines.length - 1];
+    const last = lines.at(-1);
     if (last && `${last} ${word}`.length > width) lines.push(word);
     else lines[lines.length - 1] = `${last} ${word}`.trim();
   }

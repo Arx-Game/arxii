@@ -353,7 +353,7 @@ export function CityPage({
           Whole city
         </Button>
         {model.floors.length > 1 && (
-          <div className="flex gap-1" role="group" aria-label="Level">
+          <fieldset className="flex gap-1" aria-label="Level">
             {model.floors.map((each) => (
               <Button
                 key={each}
@@ -366,7 +366,7 @@ export function CityPage({
                 {floorName(each)}
               </Button>
             ))}
-          </div>
+          </fieldset>
         )}
         {mayBuild(NEIGHBORHOOD_LEVEL) &&
           map.areas.some((area) => area.level > NEIGHBORHOOD_LEVEL) && (
@@ -384,12 +384,12 @@ export function CityPage({
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0">
           {placing && (
-            <p className="mb-2 flex flex-wrap items-center gap-2 text-sm" role="status">
+            <output className="mb-2 flex flex-wrap items-center gap-2 text-sm">
               Click the square where {placing.name} goes.
               <Button type="button" variant="ghost" size="sm" onClick={() => setPlacingId(null)}>
                 Cancel
               </Button>
-            </p>
+            </output>
           )}
           <CityMap
             model={model}

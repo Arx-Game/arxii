@@ -202,7 +202,7 @@ export function CityMap({
       className={`block h-[70vh] min-h-[420px] w-full touch-none select-none border border-border bg-card ${
         onSquare ? 'cursor-crosshair' : 'cursor-grab'
       }`}
-      role="group"
+      role="application"
       aria-label="City map. Drag to move it and scroll to zoom. With a room picked, the arrow keys walk the streets."
       onPointerDown={handleDown}
       onPointerMove={handleMove}

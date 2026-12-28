@@ -174,14 +174,20 @@ export function HouseChapter({ house, realmTheme, onSave }: HouseChapterProps) {
   };
 
   const save = () => {
-    const fields: EditHouseFields = {};
-    if (houseState !== house.house_state) fields.house_state = houseState;
-    if (words.value !== house.words) fields.words = words.value;
-    if (colors.value !== house.colors) fields.colors = colors.value;
-    if (mainColor !== house.primary_color) fields.primary_color = mainColor;
-    if (secondColor !== house.secondary_color) fields.secondary_color = secondColor;
-    if (sigil.value !== house.sigil_description) fields.sigil_description = sigil.value;
-    if (description.value !== house.description) fields.description = description.value;
+    const entered = {
+      house_state: houseState,
+      words: words.value,
+      colors: colors.value,
+      primary_color: mainColor,
+      secondary_color: secondColor,
+      sigil_description: sigil.value,
+      description: description.value,
+    };
+    const fields: EditHouseFields = Object.fromEntries(
+      Object.entries(entered).filter(
+        ([field, value]) => value !== house[field as keyof typeof entered]
+      )
+    );
     if (JSON.stringify(observances) !== JSON.stringify(editableObservances(house)))
       fields.observances = observances;
     const chosen = flattenPicks(picks, house);
