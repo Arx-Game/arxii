@@ -556,7 +556,9 @@ two shapes; see Recipe 7 in `docs/systems/family-authoring-recipes.md`.
   `HouseCharterOption` below.
 - **Shared stylings** — `Organization.words/colors/sigil_description`
   (org-level: gangs and guilds get them free), collected as required claim
-  inputs. Land writing is a separate, structured surface: see "Definer
+  inputs. `primary_color`/`secondary_color` (#6002) are the colors themselves, as `#rrggbb` or
+  blank. Staff set them on the house's Almanach page (`almanach_edit_house`), and the Atlas
+  shades the land the house owns with the main one ([areas.md](areas.md)). Land writing is a separate, structured surface: see "Definer
   claims" below (`HouseClaimLand`, #3983 Plan B — supersedes the old
   free-text `HouseClaim.lands_writeup` field, dropped in migration 0157).
 - **Days of remembrance** (`OrganizationObservance`, #4206) — a house's own

@@ -11,7 +11,7 @@
  * `estate: []` (a list, never `null` — `_estate_payload` always returns a
  * list), `lands.baronies[].id` (not `domain_id`).
  */
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
@@ -29,6 +29,8 @@ const doc: HouseDocumentPayload = {
     description: '',
     words: '',
     colors: '',
+    primary_color: '',
+    secondary_color: '',
     sigil_description: '',
     house_state: 'standing',
     published_at: null,
@@ -177,6 +179,24 @@ test('Gentry toggles like any other state when the realm theme is luxen', async 
 
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
   expect(mutate).toHaveBeenCalledWith({ org_id: 9, house_state: 'gentry' });
+});
+
+test("a house's two colors are chosen and cleared (#6002)", async () => {
+  const mutate = vi.fn();
+  vi.mocked(queries.useAlmanachMutation).mockReturnValue({ mutate, mutateAsync: vi.fn() } as never);
+  vi.mocked(queries.useHouseDocument).mockReturnValue({
+    data: { ...doc, house: { ...doc.house, secondary_color: '#c09020' } },
+    isLoading: false,
+  } as never);
+  renderWithProviders(<HouseDocument houseId={9} />);
+  fireEvent.change(screen.getByLabelText('main color'), { target: { value: '#7a1f35' } });
+  await userEvent.click(screen.getByRole('button', { name: 'Clear the second color' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(mutate).toHaveBeenCalledWith({
+    org_id: 9,
+    primary_color: '#7a1f35',
+    secondary_color: '',
+  });
 });
 
 test('a house with no charter answers shows no Quiddity heading, and answers group under their question (#4533)', () => {

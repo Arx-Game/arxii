@@ -57,6 +57,7 @@ import { useAccount } from '@/store/hooks';
 
 import type { DispatchResult } from '@/map-canvas/dispatch';
 import { AREA_LEVELS } from '../types';
+import { slugify } from './constants';
 import { AddDialog, type AddDialogConnection, type AddDialogRealizePayload } from './AddDialog';
 import {
   boundsContaining,
@@ -142,18 +143,6 @@ function findAdjacent(tiles: LatticeTile[], x: number, y: number): LatticeTile |
     if (hit) return hit;
   }
   return null;
-}
-
-function slugify(value: string): string {
-  const slug = value
-    .trim()
-    .toLowerCase()
-    // The collapse above leaves at most one dash at each end, so these match a
-    // single character rather than a run - no quantifier left to backtrack.
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-/, '')
-    .replace(/-$/, '');
-  return slug || 'area';
 }
 
 function cellState(key: CellKey, sketch: LatticeSketch): 'planned' | 'void' | 'empty' {

@@ -862,6 +862,10 @@ def _prepare_house_edit(*, org, kwargs):
         if kwargs.get(field) is not None:
             setattr(org, field, kwargs[field])
             update_fields.append(field)
+    colors = _apply_house_colors(org, kwargs)
+    if isinstance(colors, ActionResult):
+        return colors
+    update_fields.extend(colors)
     for step in (_apply_house_state, _apply_succession_law, _apply_patron):
         written = step(org, kwargs)
         if isinstance(written, ActionResult):
@@ -935,6 +939,25 @@ def _resolve_house_facets(facet_option_ids):
     return facet_options
 
 
+def _apply_house_colors(org, kwargs):
+    """Set the house's two real colors (#6002); ``""`` clears one, absent leaves it alone.
+
+    Returns the fields written, or the refusal for a value that is not a color.
+    """
+    from world.forms.colors import is_hex  # noqa: PLC0415
+
+    written = []
+    for field in ("primary_color", "secondary_color"):
+        if kwargs.get(field) is None:
+            continue
+        value = str(kwargs[field]).strip().lower()
+        if value and not is_hex(value):
+            return ActionResult(success=False, message="Enter a color as #rrggbb.")
+        setattr(org, field, value)
+        written.append(field)
+    return written
+
+
 _PATRON_BEING_ID = "patron_being_id"
 
 
@@ -975,6 +998,7 @@ class AlmanachEditHouseAction(_AlmanachAction):
 
     Kwargs: ``org_id``, optional ``name``/``words``/``colors``/
     ``sigil_description``/``description`` (absent leaves untouched),
+    optional ``primary_color``/``secondary_color`` (``#rrggbb``, ``""`` clears, #6002),
     optional ``house_state``, optional ``default_succession_law_id`` (falsy
     clears it), optional ``patron_being_id`` (a god the realm's patron question
     offers; ``None`` clears it, #5110), and optional ``facet_option_ids``/``feature_ids``/

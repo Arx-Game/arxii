@@ -517,6 +517,16 @@ payload (`WorldBuilderRoomSerializer`) gains a `published_at` field so the
 canvas can show unpublished rooms distinctly. Not built this task: a canvas
 UI affordance for the Publish action itself (a later task in the #3477 arc).
 
+## Built (2026-12-28, #6002: a city is one map)
+
+The Atlas opens a barony, a ward or a neighborhood on one map of the whole city
+(`CityPage`, `CityMap`, `cityMapModel` in `frontend/src/world-builder/atlas/`), in place of
+the grid of squares for that one area. Staff add a room beside a picked one, slip one into a
+street, join two neighbors, move a room to another square or neighborhood, add a building
+behind a door, and color a neighborhood. Buildings, and areas above a barony, keep `Lattice`.
+House colors are set on the Almanach's house page. Not built: undo, and house colors in the
+character creation claim. See [areas.md](../systems/areas.md) and ADR-6002.
+
 ## Built (2026-08-31, #3478 — GM onboarding moves to the Hall; mint banner removed)
 
 The staff-mint form the world-builder actor banner grew below (#3283) is gone.

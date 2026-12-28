@@ -3,6 +3,7 @@ import { throwApiError } from '@/lib/errors';
 import { dispatchCanvasAction, type DispatchResult } from '@/map-canvas/dispatch';
 
 import type {
+  CityMap,
   PaginatedWorldBuilderAreaList,
   WorldBuilderActionKey,
   WorldBuilderArea,
@@ -46,6 +47,11 @@ export function fetchWorldBuilderArea(areaId: number): Promise<WorldBuilderArea>
 
 export function fetchAreaManager(areaId: number): Promise<WorldBuilderAreaManager> {
   return getJson(`/api/world-builder/areas/${areaId}/manager/`, 'Failed to load the area map.');
+}
+
+/** The whole city an area is in, as one map (#6002). A building has none and answers 404. */
+export function fetchCityMap(areaId: number): Promise<CityMap> {
+  return getJson(`/api/world-builder/areas/${areaId}/city-map/`, 'Failed to load the city map.');
 }
 
 /** Selection-time room detail (#3269): exit profiles, comfort, ambient rows. */

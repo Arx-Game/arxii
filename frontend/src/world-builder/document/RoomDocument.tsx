@@ -34,10 +34,12 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 
 import { AddDialog, type AddDialogRealizePayload } from '../atlas/AddDialog';
+import { hasCityMap } from '../atlas/constants';
 import { ArtDialog } from './ArtDialog';
 import { CategoryDoorDialog } from './CategoryDoorDialog';
 import {
   useAreaManagerQuery,
+  useCityMapQuery,
   useRoomDetailQuery,
   useRoomSearchQuery,
   useWorldBuilderAction,
@@ -48,7 +50,7 @@ import type {
   WorldBuilderRoomDetail,
 } from '../types';
 import { useWorldBuilderActor } from '../useWorldBuilderActor';
-import { Compass } from './Compass';
+import { Compass, type CompassNeighbor } from './Compass';
 import { ExitEditorDialog } from './ExitEditorDialog';
 import { Marginalia, type MarginaliaDoor } from './Marginalia';
 import { PreviewDialog } from './PreviewDialog';
@@ -112,6 +114,26 @@ function RoomDocumentBody({
   const areaId = room.area_id;
 
   const { data: manager } = useAreaManagerQuery(areaId);
+  // Outside a building, the rooms beside this one may be another neighborhood's (#6002).
+  const onCityMap = manager != null && hasCityMap(manager.area.level);
+  const { data: cityMap } = useCityMapQuery(onCityMap ? areaId : null);
+  const compassRooms: CompassNeighbor[] = onCityMap
+    ? (cityMap?.rooms ?? []).map((each) => ({
+        id: each.id,
+        name: each.name,
+        grid_x: each.x,
+        grid_y: each.y,
+        floor: each.floor,
+        published: each.published,
+      }))
+    : (manager?.rooms ?? []).map((each) => ({
+        id: each.id,
+        name: each.name,
+        grid_x: each.grid_x,
+        grid_y: each.grid_y,
+        floor: each.floor,
+        published: each.published_at != null,
+      }));
   const characterId = useWorldBuilderActor();
   const { mutate: runMutation } = useWorldBuilderAction(characterId ?? 0, areaId);
 
@@ -350,7 +372,8 @@ function RoomDocumentBody({
               gridY: room.grid_y,
               floor: room.floor,
             }}
-            rooms={manager?.rooms ?? []}
+            rooms={compassRooms}
+            onCityMap={onCityMap}
             onOpenRoom={onNavigateRoom}
             runAction={runAction}
           />

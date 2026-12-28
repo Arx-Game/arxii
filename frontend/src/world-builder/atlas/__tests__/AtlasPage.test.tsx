@@ -279,7 +279,7 @@ describe('AtlasPage', () => {
     ]);
   });
 
-  it('inserting above a room moves the room inside the new level and places it at the origin', async () => {
+  it('inserting above a room moves the room inside the new level, on the square it has', async () => {
     window.localStorage.setItem(
       'world-builder-atlas:anon:last-location',
       JSON.stringify({ kind: 'roomdoc', id: 100 })
@@ -312,7 +312,7 @@ describe('AtlasPage', () => {
     await userEvent.type(screen.getByTestId('insert-level-name'), 'Central Ward');
     await userEvent.click(screen.getByTestId('insert-level-submit'));
 
-    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledTimes(2));
     expect(mutateAsync.mock.calls.map(([input]) => input)).toEqual([
       {
         key: 'create_area',
@@ -326,7 +326,6 @@ describe('AtlasPage', () => {
         },
       },
       { key: 'staff_move_room', kwargs: { room_id: 100, area_id: 77 } },
-      { key: 'staff_place_room', kwargs: { room_id: 100, grid_x: 0, grid_y: 0, floor: 0 } },
     ]);
   });
 

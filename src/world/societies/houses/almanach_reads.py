@@ -757,6 +757,8 @@ def _house_payload(house: Organization) -> dict:
         "description": house.description,
         "words": house.words,
         "colors": house.colors,
+        "primary_color": house.primary_color,
+        "secondary_color": house.secondary_color,
         "sigil_description": house.sigil_description,
         "house_state": house.house_state,
         "published_at": house.published_at,

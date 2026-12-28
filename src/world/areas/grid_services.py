@@ -18,7 +18,7 @@ from django.utils.text import slugify
 
 from evennia_extensions.models import RoomProfile, RoomSizeTier
 from evennia_extensions.services.display import set_permanent_description
-from world.areas.constants import GridOrigin
+from world.areas.constants import AreaLevel, GridOrigin
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -189,9 +189,52 @@ def create_exit_pair(  # noqa: PLR0913 — a symmetric pair needs both direction
     return forward, backward
 
 
+def map_root(area: Area) -> Area:
+    """The area whose map ``area``'s rooms are drawn on (#6002).
+
+    A building's rooms are on the building's own map. Any other room is on its city's: the
+    highest area above it no larger than a barony. An area larger than a barony that holds
+    rooms of its own has a map to itself.
+    """
+    if area.level == AreaLevel.BUILDING:
+        return area
+    root = area
+    while root.parent is not None and root.parent.level <= AreaLevel.BARONY:
+        root = root.parent
+    return root
+
+
+def map_areas(root: Area) -> list[Area]:
+    """``root`` and every area whose rooms share its map, one query for each level down.
+
+    Walks ``parent`` links, never the ``AreaClosure`` view, for the reason
+    ``_descendant_area_ids`` gives.
+    """
+    from world.areas.models import Area as AreaModel  # noqa: PLC0415
+
+    areas = [root]
+    if not AreaLevel.BUILDING < root.level <= AreaLevel.BARONY:
+        return areas
+    frontier = [root.pk]
+    while frontier:
+        found = list(
+            AreaModel.objects.filter(parent_id__in=frontier, level__gt=AreaLevel.BUILDING).order_by(
+                "name", "pk"
+            )
+        )
+        areas.extend(found)
+        frontier = [area.pk for area in found]
+    return areas
+
+
+def rooms_sharing_map(area: Area) -> QuerySet[RoomProfile]:
+    """Every room drawn on the same map as ``area``'s own rooms."""
+    return RoomProfile.objects.filter(area__in=map_areas(map_root(area)))
+
+
 def cell_occupied(area: Area, x: int, y: int, floor: int) -> bool:
-    """Whether a room already sits at this grid cell within ``area``."""
-    return RoomProfile.objects.filter(area=area, grid_x=x, grid_y=y, floor=floor).exists()
+    """Whether a room already sits at this cell of the map ``area``'s rooms are on."""
+    return rooms_sharing_map(area).filter(grid_x=x, grid_y=y, floor=floor).exists()
 
 
 def exits_for_rooms(room_ids: set[int]) -> QuerySet:
@@ -274,10 +317,13 @@ def place_room_on_grid(*, profile: RoomProfile, grid_x: int, grid_y: int, floor:
     Placement never gates play — the one guard is cell collision on the
     target floor, so the map stays readable.
     """
+    on_map = (
+        rooms_sharing_map(profile.area)
+        if profile.area is not None
+        else RoomProfile.objects.filter(area=None)
+    )
     occupied = (
-        RoomProfile.objects.filter(area=profile.area, grid_x=grid_x, grid_y=grid_y, floor=floor)
-        .exclude(pk=profile.pk)
-        .exists()
+        on_map.filter(grid_x=grid_x, grid_y=grid_y, floor=floor).exclude(pk=profile.pk).exists()
     )
     if occupied:
         msg = "That spot on the map is already occupied."

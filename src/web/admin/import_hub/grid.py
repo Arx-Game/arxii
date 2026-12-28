@@ -12,6 +12,10 @@ row makes the pair, there and back. The rules are the paste scaffold's
 that resolves to nothing is an error; nothing is deleted; one transaction makes every row or
 none. New rooms are drafts, as a room dug in the Atlas is (#3477), unless the operator ticks
 the box that opens them.
+
+A room's x and y say where it stands among the rooms of its own area. Outside a building the
+Atlas draws a whole city as one map (#6002), so once the exits are made, each area's new rooms
+are set down on that map together, where their exits join them to the rest.
 """
 
 from __future__ import annotations
@@ -43,12 +47,14 @@ from web.admin.paste_common import (
     refusal,
 )
 from web.admin.tuning.views import superuser_required
+from world.areas.city_map import settle_new_rooms
 from world.areas.constants import DIRECTIONS, UNFINISHED_ROOM_DESC, AreaLevel, GridOrigin
 from world.areas.grid_services import (
     create_exit_pair,
     create_room,
     exits_from_rooms,
     is_slug_segment,
+    map_root,
 )
 from world.areas.models import Area
 from world.buildings.handover_services import open_waiting_ways_in
@@ -184,13 +190,17 @@ class _Known:
             if parent and x is not None and y is not None:
                 known.area_cells.add((parent, x, y))
         room_keys: dict[int, str] = {}
-        for pk, key, slug, floor, x, y in RoomProfile.objects.filter(
+        for pk, key, slug, level, floor, x, y in RoomProfile.objects.filter(
             Q(fixture_key__in=keys) | Q(area__slug__in=slugs)
-        ).values_list("pk", "fixture_key", "area__slug", "floor", "grid_x", "grid_y"):
+        ).values_list(
+            "pk", "fixture_key", "area__slug", "area__level", "floor", "grid_x", "grid_y"
+        ):
             if key:
                 known.rooms.add(key)
                 room_keys[pk] = key
-            if slug and x is not None and y is not None:
+            # Only a building's rooms are still numbered the way its rows are; a street's
+            # square is a city square, and new streets go wherever their exits say.
+            if level == AreaLevel.BUILDING and slug and x is not None and y is not None:
                 known.room_cells.add((slug, floor, x, y))
         for name, start, end in exits_from_rooms(set(room_keys)).values_list(
             "db_key", "db_location_id", "db_destination_id"
@@ -427,6 +437,15 @@ def _create_exits(rows: list[GridRow], made: dict[str, RoomProfile]) -> Counter[
     return per_area
 
 
+def _place_on_city_maps(made: dict[str, RoomProfile]) -> None:
+    """Set the new rooms down on their cities' maps, once for each city."""
+    by_map: dict[Area, set[int]] = {}
+    for profile in made.values():
+        by_map.setdefault(map_root(profile.area), set()).add(profile.pk)
+    for root, room_ids in by_map.items():
+        settle_new_rooms(root, room_ids)
+
+
 def _create_rows(rows: list[GridRow], user_id: int, *, publish: bool) -> dict[str, int]:
     """Make every ``create`` row, with one log line for each area it touches.
 
@@ -441,6 +460,7 @@ def _create_rows(rows: list[GridRow], user_id: int, *, publish: bool) -> dict[st
     made = _create_rooms(wanted[KIND_ROOM], areas, publish=publish)
     exits = _create_exits(wanted[KIND_EXIT], made)
     rooms = Counter(areas[row.parent_slug] for row in wanted[KIND_ROOM])
+    _place_on_city_maps(made)
     if publish:
         # A new street opens the owned buildings that waited for one, as publishing it in the
         # Atlas does. After the exits, so a building takes a name the table did not.

@@ -1,0 +1,7 @@
+# ADR-6002: A city is one map, and a room slipped into a street pushes the rest over
+
+Each area used to number its own squares, so the Atlas showed one neighborhood at a time and nobody could see how a street went on into the next. On 2026-12-27 the owner ruled that the streets of a city are one map and that neighborhoods are colors and borders on it, "for an outdoor grid you really want to see all the rooms at once". So a room outside a building is numbered on its city's map, and slipping a room between two neighbors moves everything beyond over by one. That can rewrite the square of every room in half a city to add one room. We accept it because squares only place the drawing: a longer street is still one step, and exits, names and locks do not change.
+
+We rejected keeping each area's own numbers and working out the shared map on every read. Staff could then not place a room by hand and have it stay, and two people could see different maps after one exit changed. We also rejected making buildings part of the map: a door may lead to a mansion of hundreds of rooms, and the owner ruled that only the outdoor map has to make sense from outside. Land colors are read from the owner each time and never copied onto an area, so they change the moment the house or its colors do.
+
+> Status: accepted · Source: issue #6002 and the owner's rulings of 2026-12-27 and 2026-12-28 · Verify against `map_root` in `src/world/areas/grid_services.py` and `insert_room` in `src/world/areas/city_map.py`

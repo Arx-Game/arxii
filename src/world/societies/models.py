@@ -21,7 +21,7 @@ from decimal import Decimal
 from typing import Any, ClassVar
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import connection, models
 from django.utils import timezone
 from django.utils.functional import cached_property
@@ -33,6 +33,7 @@ from evennia_extensions.cached_property import PopsParentRowsMixin, PrunedCached
 from world.checks.constants import EffectType
 from world.checks.models import OutcomeTierAward
 from world.contributors.models import CreditedContent
+from world.forms.constants import HEX_COLOR_PATTERN
 from world.societies.constants import (
     COMMON_KNOWLEDGE_MULTIPLIER,
     ORGANIZATION_RELATION_SHARE_DEFAULT,
@@ -291,6 +292,23 @@ class Organization(NaturalKeyMixin, SharedMemoryModel):
         max_length=200,
         blank=True,
         help_text="The organization's colors, in prose (#2079).",
+    )
+    primary_color = models.CharField(
+        max_length=7,
+        blank=True,
+        default="",
+        validators=[RegexValidator(HEX_COLOR_PATTERN, "Enter a color as #rrggbb.")],
+        help_text=(
+            "The main color itself (#6002). The Atlas shades the land this organization owns "
+            "with it. Blank until chosen."
+        ),
+    )
+    secondary_color = models.CharField(
+        max_length=7,
+        blank=True,
+        default="",
+        validators=[RegexValidator(HEX_COLOR_PATTERN, "Enter a color as #rrggbb.")],
+        help_text="The second color itself (#6002). Blank until chosen.",
     )
     sigil_description = models.TextField(
         blank=True,

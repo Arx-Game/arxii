@@ -916,6 +916,7 @@ class ActionRegistryTests(TestCase):
             "staff_duplicate_room",
             "staff_edit_place",
             "staff_install_room_feature",
+            "staff_insert_room",
             "staff_move_room",
             "staff_place_room",
             "staff_publish_room",

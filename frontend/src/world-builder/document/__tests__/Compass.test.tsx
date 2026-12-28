@@ -8,7 +8,7 @@ import { vi } from 'vitest';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { store } from '@/store/store';
 import type { WorldBuilderRoom } from '../../types';
-import { Compass, type CompassProps } from '../Compass';
+import { Compass, type CompassNeighbor, type CompassProps } from '../Compass';
 import { makeWorldBuilderRoom } from '@/test/utils/worldBuilderFixtures';
 
 // `renderWithProviders`'s own `rerender` re-renders a bare element with no
@@ -90,8 +90,8 @@ vi.mock('../../atlas/AddDialog', () => ({
     ) : null,
 }));
 
-function unplacedRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
-  return makeWorldBuilderRoom({
+function unplacedRoom(overrides: Partial<WorldBuilderRoom> = {}): CompassNeighbor {
+  const room = makeWorldBuilderRoom({
     name: 'City Center',
     is_outdoor: true,
     enclosure: 'open_air',
@@ -100,6 +100,7 @@ function unplacedRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRo
     published_at: '2026-01-01T00:00:00Z',
     ...overrides,
   });
+  return { ...room, published: room.published_at != null };
 }
 
 const CURRENT_ROOM = { id: 1, name: 'The Grand Foyer', gridX: 0, gridY: 0, floor: 0 };

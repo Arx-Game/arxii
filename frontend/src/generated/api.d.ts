@@ -28649,6 +28649,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/world-builder/areas/{id}/city-map/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * @description GET /api/world-builder/areas/<id>/city-map/ — the whole city this area is in (#6002).
+     *
+     *     A game master gets the part of the city their warrant covers. A building, or an area
+     *     larger than a barony, has no city map and answers 404.
+     */
+    get: operations['world_builder_areas_city_map_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/world-builder/areas/{id}/manager/': {
     parameters: {
       query?: never;
@@ -30104,6 +30126,8 @@ export interface components {
       description: string;
       words: string;
       colors: string;
+      primary_color: string;
+      secondary_color: string;
       sigil_description: string;
       house_state: string;
       /** Format: date-time */
@@ -33688,6 +33712,61 @@ export interface components {
     /** @description The character choosing is the one the request acts as. */
     ChooseUltimateRequest: {
       choice_key: string;
+    };
+    /** @description A whole city as one map (#6002): ``world.areas.city_map.city_map_payload``. */
+    CityMap: {
+      areas: components['schemas']['CityMapArea'][];
+      rooms: components['schemas']['CityMapRoom'][];
+      exits: components['schemas']['CityMapExit'][];
+      doors: components['schemas']['CityMapDoor'][];
+      loose_buildings: components['schemas']['CityMapBuilding'][];
+    };
+    /**
+     * @description One area drawn on a city's map, and what its color comes from (#6002).
+     *
+     *     ``map_color`` is set by hand and wins. ``owner_color`` is the owning organization's main
+     *     color, blank when it has none or nobody owns the land.
+     */
+    CityMapArea: {
+      id: number;
+      name: string;
+      level: number;
+      parent_id: number | null;
+      map_color: string;
+      owner_color: string;
+    };
+    /** @description A building no street room opens into yet. */
+    CityMapBuilding: {
+      id: number;
+      name: string;
+    };
+    /** @description A building a street room opens into; it takes no square of its own. */
+    CityMapDoor: {
+      room_id: number;
+      area_id: number;
+      name: string;
+    };
+    /** @description One exit between two rooms of the same city's map. */
+    CityMapExit: {
+      id: number;
+      name: string;
+      from_room_id: number;
+      to_room_id: number;
+    };
+    /**
+     * @description One room on a city's map. ``x``/``y`` are null until it is placed; north is +y.
+     *
+     *     ``leads_off`` names the directions whose exits leave the map: into a building, or beyond.
+     */
+    CityMapRoom: {
+      id: number;
+      name: string;
+      area_id: number;
+      x: number | null;
+      y: number | null;
+      floor: number;
+      published: boolean;
+      leads_off: string[];
     };
     /** @description One aspect definition's picked option(s), as the claim body sends them. */
     ClaimAspectPickRequest: {
@@ -59768,6 +59847,8 @@ export interface components {
       readonly description: string;
       /** @description Evennia colour tag for this area in the `where` hierarchy path (e.g. '|y', '|520'). Inherited by descendants that leave their own colour blank, so a colour set on a region/house cascades down. Author-set flavour (#1463). */
       readonly color: string;
+      /** @description This area's own color on its city's map in the Atlas (#6002). Blank takes a shade of the owning house's main color, or a default shade. */
+      readonly map_color: string;
       readonly permit_eligibility: components['schemas']['PermitEligibilityEnum'];
     };
     /** @description The full staff-only area-manager payload: area header + rooms + exits. */
@@ -99145,6 +99226,27 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['WorldBuilderArea'];
+        };
+      };
+    };
+  };
+  world_builder_areas_city_map_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['CityMap'];
         };
       };
     };
