@@ -873,7 +873,7 @@ class StaffInsertRoomAction(_WorldBuilderAction):
         return ActionResult(
             success=True,
             message=(
-                f"{room_name} made between {start.objectdb.db_key} and "
+                f"Created {room_name}. It joins {start.objectdb.db_key} and "
                 f"{end.objectdb.db_key}.{moved}"
             ),
             data={"room_id": made.profile.pk},
