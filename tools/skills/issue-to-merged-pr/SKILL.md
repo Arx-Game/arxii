@@ -583,9 +583,11 @@ matches the work it delivers.
    non-test `frontend/src/**/*.tsx`, unless a person dropped an image into the body
    or a line says `No visual change: <reason>`.
 3. **Order matters.** The evidence challenge starts when the PR opens or is
-   marked ready, and it opens the pictures of the finished CI run. Open the PR as a
-   draft and mark it ready when CI has finished. A challenge that started too early
-   marks the claim `WAITING`; answer it when the run has finished.
+   marked ready, and it opens the pictures of the finished CI run. Open a PR that
+   needs pictures as a draft (`PR_DRAFT=1` for `open-pr.sh`). When CI has finished,
+   mark it ready and only then tell the maintainer about it. Any other PR opens ready
+   for review (CLAUDE.md). A challenge that started too early marks the claim
+   `WAITING`; answer it when the run has finished.
 
 See `references/evidence-screenshots-not-in-main.md` for the details.
 

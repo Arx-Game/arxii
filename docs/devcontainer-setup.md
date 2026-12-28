@@ -200,6 +200,7 @@ bar at the bottom shows the rest):
   `just dc-attach <name>`.
 - `Ctrl-t n` / `Ctrl-t 1..9` — new tab / switch tabs, for several agents in one
   session.
+- `Ctrl-o i` / `Ctrl-o n` — list the panes that need an answer / jump to the next one.
 - `zellij ls` (from any container shell) — list sessions.
 
 Prefer one named session (or tab) per workstream — `just dc-attach 2450-maps` —

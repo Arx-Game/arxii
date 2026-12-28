@@ -63,6 +63,8 @@ case "$*" in
   *"issue view"*assignees*) echo "stub-user" ;;
   "api user"*) echo "stub-user" ;;
   "repo view"*) echo "Arx-Game/arxii" ;;
+  "pr create"*) echo "$*" >&2; echo "https://github.com/Arx-Game/arxii/pull/1" ;;
+  "pr view"*) echo "1" ;;
   *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac
 """
@@ -82,7 +84,9 @@ _VERIFICATION = (
 )
 
 
-def _run_dry_run(extra_env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+def _run_dry_run(
+    extra_env: dict[str, str] | None = None, *, dry_run: bool = True
+) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as directory:
         for name, script in _STUBS.items():
             stub = Path(directory) / name
@@ -99,8 +103,9 @@ def _run_dry_run(extra_env: dict[str, str] | None = None) -> subprocess.Complete
         )
         env.update(extra_env or {})
         env["PATH"] = f"{directory}{os.pathsep}{env['PATH']}"
+        flags = ["--dry-run"] if dry_run else []
         return subprocess.run(
-            ["bash", str(OPEN_PR), "--dry-run", "some-branch", ISSUE],
+            ["bash", str(OPEN_PR), *flags, "some-branch", ISSUE],
             capture_output=True,
             text=True,
             env=env,
@@ -186,6 +191,15 @@ class OpenPrBodyTests(unittest.TestCase):
             )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("PR_KEEP_OPEN is no longer supported", result.stderr)
+
+    def test_a_pr_opens_as_a_draft_only_when_asked(self) -> None:
+        """The gh stub writes the arguments of `gh pr create` to stderr."""
+        for value, expected in (("", False), ("0", False), ("1", True)):
+            with self.subTest(value=value):
+                result = _run_dry_run({"PR_DRAFT": value}, dry_run=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("pr create", result.stderr)
+                self.assertEqual("--draft" in result.stderr.split(), expected)
 
     def test_open_pr_requires_a_verification_report(self) -> None:
         for missing in ("", "   ", "not recorded"):

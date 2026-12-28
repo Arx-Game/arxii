@@ -131,8 +131,8 @@ app, and CI takes them (ADR-5745): add or change a spec in `frontend/e2e/evidenc
 that opens the screen with its own fixtures, and the `frontend-e2e` job puts its
 pictures on a page linked from the job summary (`docs/testing/README.md`, "Pictures of
 a changed screen"). An HTML mock or a Claude artifact of the design is never such a
-picture. The evidence reviewer opens the page of the finished run, so open the PR as a
-draft and mark it ready when CI has finished.
+picture. The evidence reviewer opens the page of the finished run, so a PR that needs
+pictures opens as a draft and is marked ready when CI has finished.
 
 To look at a screen of the running app here, against a real server, one command does
 Form B's whole setup for you:
