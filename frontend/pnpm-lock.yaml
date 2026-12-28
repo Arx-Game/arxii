@@ -34,8 +34,8 @@ importers:
   .:
     dependencies:
       '@fontsource-variable/brygada-1918':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource-variable/sofia-sans-semi-condensed':
         specifier: 5.3.1
         version: 5.3.1
@@ -658,8 +658,8 @@ packages:
   '@floating-ui/utils@0.2.10':
     resolution: {integrity: sha512-aGTxbpbg8/b5JfU1HXSrbH3wXZuLPJcNEcZQFMxLs3oSzgtVu6nFPkbbGGUvBcUjKV2YyB9Wxxabo+HEH9tcRQ==}
 
-  '@fontsource-variable/brygada-1918@5.3.1':
-    resolution: {integrity: sha512-cKtkckuXsLO0pEM+yWhBHbjfMV40dh4sHjkuVCXAE227vOJFdZF7ehErEetsxOZ5UlIxfsO0Gc/+/PZg7a4RSA==}
+  '@fontsource-variable/brygada-1918@6.0.0':
+    resolution: {integrity: sha512-EhHtjXHDlMMQrpzCdnlcIh40tn+5IHzY/N6SHOsCBPPwUtVJF1XLdm+twfiVgbocc8JxVF4iogBgGQpM4hkv/g==}
 
   '@fontsource-variable/sofia-sans-semi-condensed@5.3.1':
     resolution: {integrity: sha512-GHX/uOA38yzVt+d3P3G8GJtyco6rZy/Ypz9GuULg8ZPDGX1Rbx94AeGkiK5RNVTtLEMmv2ScMtTo8kAJn030/A==}
@@ -3836,7 +3836,7 @@ snapshots:
 
   '@floating-ui/utils@0.2.10': {}
 
-  '@fontsource-variable/brygada-1918@5.3.1': {}
+  '@fontsource-variable/brygada-1918@6.0.0': {}
 
   '@fontsource-variable/sofia-sans-semi-condensed@5.3.1': {}
 
