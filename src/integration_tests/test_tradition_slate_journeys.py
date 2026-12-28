@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from django.test import tag
 from django.urls import reverse
 from evennia.utils.idmapper.models import flush_cache
 
@@ -161,6 +162,28 @@ class TraditionSlate(ReviewedPageRules, BuilderPageCase):
         self.assertEqual(self_taught.entry_line, "Self-taught, alone")
         (rank_one,) = SchoolingLine.objects.filter(**ours)
         self.assertEqual((rank_one.rank, rank_one.player_line), (1, "Born to it."))
+
+    @tag("regression")
+    def test_a_saved_slate_is_what_character_creation_offers_next(self) -> None:
+        """Regression for #6012. Creation keeps a Beginning's list in memory, and a save on this
+        page left the old list there until the server restarted."""
+
+        def offered() -> list[str]:
+            url = reverse("character_creation:tradition-list")
+            response = self.client.get(url, {"beginning_id": self.hold_pk})
+            return [row["name"] for row in response.json()]
+
+        self.assertEqual(offered(), ["The Vigil", "Metallic Order"])
+        wanderers = TraditionFactory(name="The Wanderers")
+
+        # ``submit``, not ``save``: ``save`` empties the memory this journey is about.
+        page = self.open(self.url)
+        self.submit(page.add_row("slate", tradition=wanderers.pk, sort_order=3))
+        self.assertEqual(offered(), ["The Vigil", "Metallic Order", "The Wanderers"])
+
+        page = self.open(self.url)
+        self.submit(page.fill(page.row_of("slate", "sort_order", 1), DELETE="on"))
+        self.assertEqual(offered(), ["Metallic Order", "The Wanderers"])
 
     def test_a_line_nobody_has_written_is_offered_and_saved_only_once_written(self) -> None:
         """Opening the page never writes: it used to make all six rows to have six to show
