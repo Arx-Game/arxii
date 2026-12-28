@@ -21,8 +21,12 @@ The person followed is told and is not asked.
 - **What ends it:** `unfollow`, `ditch`, any move of the follower's own, being unable to go
   along (being in a fight included), and the leader leaving by no exit (a portal, staff).
 - **Who is not taken along:** somebody who cannot see the leader leave, somebody who followed
-  another face of the leader's or has put on another face since, and somebody a block or an
-  in-character mute closes the leader to. They are told nothing, since the line would give away the departure, the face or the block.
+  another face, and somebody a block or an in-character mute closes the leader to. They are
+  told nothing, since the line would give away the departure, the face or the block.
+- **Masks:** a face put on in front of the other person changes nothing
+  (`carry_following_to_face`, called by `set_active_persona`), so two people who mask outside a
+  masquerade go in together. A face put on where the other cannot see it ends the following
+  without a word, whichever of the two put it on.
 - **Refusals:** the "is not receptive" line across a block or mute (`closed_request_targets`),
   and a hidden character, whose following would be announced.
 

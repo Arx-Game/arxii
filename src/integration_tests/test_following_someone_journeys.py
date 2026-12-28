@@ -33,7 +33,8 @@ from world.conditions.factories import (
     ConditionStageFactory,
     ConditionTemplateFactory,
 )
-from world.conditions.services import apply_condition
+from world.conditions.models import ConditionTemplate
+from world.conditions.services import apply_condition, remove_condition
 from world.npc_services.models import ExpulsionBar
 from world.scenes.block_services import create_block
 from world.scenes.name_search import worn_persona
@@ -268,9 +269,28 @@ class FollowingSomeone(JourneyCase):
         self.assertIn("while you are hidden", self.telnet(self.hobb, "follow ysmay"))
         self.assertNotTold(self.ysmay, "following you")
 
+    def test_two_people_mask_in_front_of_each_other_and_go_in_together(self) -> None:
+        """The masquerade: new masks go on outside, in plain sight, and nobody is left behind."""
+        self.telnet(self.hobb, "follow ysmay")
+        self.telnet(self.ysmay, "persona mask The Grey Fox")
+        self.telnet(self.hobb, "persona mask The Red Hart")
+        self.assertEqual(worn_persona(self.ysmay).name, "The Grey Fox")
+        self.assertEqual(worn_persona(self.hobb).name, "The Red Hart")
+        self.assertTrue(self.menu(self.hobb, self.ysmay)["unfollow"])
+        self.assertTrue(self.menu(self.ysmay, self.hobb)["ditch"])
+        self.telnet(self.ysmay, "out")
+        self.assertAt(self.yard_pk, self.ysmay, self.hobb)
+        self.assertIn("no longer following The Grey Fox", self.telnet(self.hobb, "unfollow"))
+        self.assertTold(self.ysmay, "The Red Hart is no longer following you.")
+
+    def mask_out_of_sight(self, character: ObjectDB, name: str) -> None:
+        veil = self.hide(character)
+        create_mask(character.character_sheet, name=name)
+        remove_condition(character, veil)
+
     def test_a_new_face_is_not_followed_and_nothing_says_whose_it_is(self) -> None:
         self.telnet(self.hobb, "follow ysmay")
-        create_mask(self.ysmay.character_sheet, name="The Grey Fox")
+        self.mask_out_of_sight(self.ysmay, "The Grey Fox")
         before = self.said(self.hobb)
         self.telnet(self.ysmay, "out")
         self.assertAt(self.taproom_pk, self.hobb)
@@ -279,7 +299,7 @@ class FollowingSomeone(JourneyCase):
     def test_a_followers_new_face_is_never_tied_to_who_followed(self) -> None:
         """Neither the menu, ``ditch`` nor ``unfollow`` says who the Grey Fox is."""
         self.telnet(self.hobb, "follow ysmay")
-        create_mask(self.hobb.character_sheet, name="The Grey Fox")
+        self.mask_out_of_sight(self.hobb, "The Grey Fox")
         self.assertNotIn("ditch", self.menu(self.ysmay, self.hobb))
         self.assertIn("isn't following you", self.telnet(self.ysmay, "ditch The Grey Fox"))
         before = self.said(self.ysmay)
@@ -323,9 +343,10 @@ class FollowingSomeone(JourneyCase):
             self.assertIsNone(self.hobb.ndb.following, line)
 
     @staticmethod
-    def hide(character: ObjectDB) -> None:
+    def hide(character: ObjectDB) -> ConditionTemplate:
         veil = ConditionTemplateFactory(
             name="Veil",
             category=ConditionCategoryFactory(name="Veiled", conceals_from_perception=True),
         )
         apply_condition(character, veil)
+        return veil
