@@ -52,8 +52,8 @@ def outcome_words(label: str) -> str:
     """A consequence's label as a reader sees it (#5994).
 
     A place that shows a ``Consequence.label`` to a player should read it through here. The card
-    before a roll, the soulfray warning, crafting, worship and allegiance endings do not yet. A
-    label staff wrote is returned as written.
+    before a roll, the soulfray warning, a cast's mishap, crafting, worship and allegiance
+    endings do not yet. A label staff wrote is returned as written.
     """
     return _SEEDED_OUTCOME_WORDS.get(label, label)
 
