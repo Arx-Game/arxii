@@ -358,6 +358,7 @@ from actions.definitions.fashion import (
     ShowcaseAction,
 )
 from actions.definitions.fatigue import RestAction
+from actions.definitions.following import DitchAction, FollowAction, UnfollowAction
 from actions.definitions.forms import (
     ListAlternateSelvesAction,
     RevertFormAction,
@@ -1329,6 +1330,9 @@ _ALL_ACTIONS: list[Action] = [
     TravelAction(),
     TravelToPersonAction(),
     StopTravelAction(),
+    FollowAction(),
+    UnfollowAction(),
+    DitchAction(),
     HomeAction(),
     MoveToPositionAction(),
     PassHeldGroundAction(),

@@ -105,6 +105,7 @@ def traverse_exit(
     Raises:
         CommandError: If traversal finishes without reaching the supplied destination.
     """
+    caller.obj.ndb.sent_to = None
     # Use the exit's existing traversal and failure hooks.
     if hasattr(exit.obj, "at_traverse"):
         try:
@@ -125,17 +126,19 @@ def traverse_exit(
             raise CommandError(msg)
 
     # Hooks can refuse without raising or move the actor somewhere else.
-    # Only the supplied destination counts as arrival for this traversal.
-    if caller.obj.location != destination.obj:
+    # Only the supplied destination counts as arrival for this traversal, or the room a
+    # flow or a leader sent the actor to in its place (#3416, #6004).
+    arrival = caller.obj.ndb.sent_to or destination.obj
+    if caller.obj.location != arrival:
         msg = "You cannot go that way."
         raise CommandError(msg)
 
     # React to wards and charge movement fatigue only on actual arrival.
-    if caller.obj.location == destination.obj:
+    if caller.obj.location == arrival:
         from world.items.services.encumbrance import charge_move_fatigue  # noqa: PLC0415
         from world.room_features.services import react_to_unauthorized_entry  # noqa: PLC0415
 
-        react_to_unauthorized_entry(caller.obj, destination.obj)
+        react_to_unauthorized_entry(caller.obj, arrival)
         # Encumbrance move cost (#2862): free under capacity, always; above
         # it the room costs physical fatigue and says so.
         charge_move_fatigue(caller.obj)

@@ -145,7 +145,11 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
                 )
             )
         scene_actions = _targeted_scene_actions(actor, viewer_persona, persona)
-    items += [*_trade_items(actor, persona), *_social_items(viewer_persona)]
+    items += [
+        *_trade_items(actor, persona),
+        *_follow_items(actor, persona, closed=closed),
+        *_social_items(viewer_persona),
+    ]
     groups = [
         PersonaMenuGroup(key=PersonaMenuGroupKey.PERCEPTION),
         PersonaMenuGroup(key=PersonaMenuGroupKey.CONFLICT),
@@ -225,6 +229,23 @@ def _trade_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]:
             {"target_persona_id": persona.pk},
         )
     ]
+
+
+def _follow_items(actor: ObjectDB, persona: Persona, *, closed: bool) -> list[PersonaMenuItem]:
+    """Follow or Stop following, and Ditch for somebody who follows the viewer (#6004)."""
+    from world.scenes.follow_services import is_following  # noqa: PLC0415
+
+    target = persona.character_sheet.character
+    named = {"target_persona_id": persona.pk}
+    social = PersonaMenuGroupKey.SOCIAL
+    items = []
+    if is_following(actor, target):
+        items.append(_registry_item(actor, "unfollow", "Stop following", social, {}))
+    elif not closed:
+        items.append(_registry_item(actor, "follow", "Follow", social, named))
+    if is_following(target, actor):
+        items.append(_registry_item(actor, "ditch", "Ditch", social, named))
+    return items
 
 
 def _registry_item(

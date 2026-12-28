@@ -1358,22 +1358,32 @@ class Character(ObjectParent, DefaultCharacter):
         is unchanged. A one-shot ndb flag suppresses the duplicate emission
         that would otherwise fire when ``super().move_to`` calls the hook -
         without it every trigger would run twice per move.
+
+        A follower walks the exit like anybody, flows included, but lands where the
+        leader landed (``ndb.led_to``, #6004), so a redirect never splits them up.
+        ``ndb.sent_to`` holds the room a move was sent to in place of the one asked
+        for, which ``traverse_exit`` counts as an arrival.
         """
+        from actions.definitions.following import settle_following_after_move
+        from world.player_submissions.services import run_safely
+        from world.scenes.follow_services import (
+            followers_here,
+            followers_who_go_along,
+            stop_following,
+        )
+
+        led_to, self.ndb.led_to = self.ndb.led_to, None
+        sent_to = None
+        origin = self.location
+        followers = followers_here(self)
+        going = followers_who_go_along(self, followers)
         if move_hooks and self.location is not None:
-            target = destination
-            # Mirror Evennia's own exit resolution so the payload carries the
-            # room a flow would expect, not the exit object.
-            if use_destination and target is not None:
-                # Every ObjectDB carries `destination` (the db_destination
-                # alias); it is set only on exits and None everywhere else, so
-                # this resolves an exit to the room it leads to and leaves a
-                # room untouched - the same thing Evennia's own move_to does.
-                target = target.destination or target
-            if target is not None:
-                resolved = self._dispatch_move_pre_depart(target, move_type=move_type, **kwargs)
-                if resolved is None:
-                    return False
-                destination = resolved
+            landing = self._landing_of_move(
+                destination, led_to, use_destination=use_destination, move_type=move_type, **kwargs
+            )
+            if landing is None:
+                return False
+            destination, sent_to = landing
 
         if quiet:
             # #5534: a quiet move still announces the arrival, nameless while hidden, and
@@ -1383,7 +1393,7 @@ class Character(ObjectParent, DefaultCharacter):
             kwargs[QUIET_MOVE_KWARG] = True
         self.ndb.suppress_move_pre_depart = True
         try:
-            return super().move_to(
+            moved = super().move_to(
                 destination,
                 quiet=False,
                 emit_to_obj=emit_to_obj,
@@ -1395,6 +1405,43 @@ class Character(ObjectParent, DefaultCharacter):
             )
         finally:
             self.ndb.suppress_move_pre_depart = False
+        self.ndb.sent_to = sent_to
+        if moved and self.location != origin:
+            if led_to is None:
+                stop_following(self)  # a move of their own ends what they follow
+            run_safely(
+                "following_on_move",
+                lambda: settle_following_after_move(
+                    self,
+                    followers,
+                    going,
+                    exit_obj=kwargs.get("exit_obj"),
+                    landed=destination,
+                ),
+                actor=self,
+            )
+        return moved
+
+    def _landing_of_move(self, destination, led_to, *, use_destination, move_type, **kwargs):
+        """Where a move lands, and that room again when it is not the one asked for.
+
+        Returns ``None`` when a reactive listener cancelled the move. ``led_to`` is the room
+        a follower's leader landed in; it wins over any redirect.
+        """
+        target = destination
+        # Mirror Evennia's own exit resolution so the payload carries the room a flow would
+        # expect, not the exit object. Every ObjectDB carries `destination` (the
+        # db_destination alias); it is set only on exits and None everywhere else, so this
+        # leaves a room untouched.
+        if use_destination and target is not None:
+            target = target.destination or target
+        if target is None:
+            return destination, None
+        resolved = self._dispatch_move_pre_depart(target, move_type=move_type, **kwargs)
+        if resolved is None:
+            return None
+        resolved = led_to or resolved
+        return resolved, resolved if resolved != target else None
 
     def _dispatch_move_pre_depart(self, destination, move_type="move", **kwargs):
         """Emit MOVE_PRE_DEPART; return the (possibly redirected) destination.
@@ -1484,6 +1531,10 @@ class Character(ObjectParent, DefaultCharacter):
         # keeps its room, and a quick return finds the walk over too.
         self.ndb.active_travel_token = None
         self.ndb.active_travel_task = None
+        from world.player_submissions.services import run_safely
+        from world.scenes.follow_services import end_following_at_logout
+
+        run_safely("following_at_logout", lambda: end_following_at_logout(self))
         stays = self._stays_when_unplayed()
         if not stays:
             self._leave_the_grid(reason=kwargs.get("reason", ""))
@@ -1495,8 +1546,6 @@ class Character(ObjectParent, DefaultCharacter):
             finish_empty_scene_after_wait(origin, account)
 
         if origin is not None:
-            from world.player_submissions.services import run_safely
-
             run_safely("room_state_for_others", lambda: self._refresh_room_for_others(origin))
 
         # Clear presence-tied resonance buff on logout; character is no longer present.

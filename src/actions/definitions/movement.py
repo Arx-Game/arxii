@@ -769,6 +769,11 @@ class TravelAction(Action):
 
             caller_state = sdm.initialize_state_for_object(actor)
             send_room_state(caller_state)
+            if actor.location != destination_room:  # a flow sent the walker elsewhere
+                actor.ndb.active_travel_token = None
+                actor.ndb.active_travel_task = None
+                actor.msg(ROUTE_LEFT)
+                return
         except CommandError as err:
             actor.ndb.active_travel_token = None
             actor.ndb.active_travel_task = None
