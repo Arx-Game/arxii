@@ -39,6 +39,12 @@ vi.mock('../Lattice', () => ({
   ),
 }));
 
+vi.mock('../CityPage', () => ({
+  CityPage: ({ areaId, highlightRoomId }: { areaId: number; highlightRoomId: number | null }) => (
+    <div data-testid="city-mock" data-area-id={areaId} data-highlight={highlightRoomId ?? ''} />
+  ),
+}));
+
 const { useAreaManagerQuery, useWorldBuilderAreasQuery } = await import('../../queries');
 
 function unplacedRoom(overrides: Partial<WorldBuilderRoom> = {}): WorldBuilderRoom {
@@ -62,7 +68,7 @@ function areaManager(
   });
 }
 
-const ward = makeWorldBuilderArea();
+const duchy = makeWorldBuilderArea({ name: 'The Duchy', level: 53, level_display: 'Duchy' });
 const foyer = makeWorldBuilderArea({
   id: 2,
   name: 'The Grand Foyer',
@@ -113,7 +119,7 @@ describe('AreaPage', () => {
 
   it('renders children (sub-areas and direct rooms) as ledger rows, and both as Lattice tiles', () => {
     mockQueries({
-      areaManagers: { 1: areaManager(ward, [cityCenter]) },
+      areaManagers: { 1: areaManager(duchy, [cityCenter]) },
       wardChildren: [foyer],
     });
 
@@ -134,7 +140,7 @@ describe('AreaPage', () => {
   });
 
   it('descends into a child area on click', async () => {
-    mockQueries({ areaManagers: { 1: areaManager(ward, []) }, wardChildren: [foyer] });
+    mockQueries({ areaManagers: { 1: areaManager(duchy, []) }, wardChildren: [foyer] });
     const onDescend = vi.fn();
 
     renderWithProviders(<AreaPage areaId={1} onDescend={onDescend} onOpenAreaDoc={vi.fn()} />);
@@ -144,7 +150,7 @@ describe('AreaPage', () => {
   });
 
   it('opens a direct room as a room document on click', async () => {
-    mockQueries({ areaManagers: { 1: areaManager(ward, [cityCenter]) }, wardChildren: [] });
+    mockQueries({ areaManagers: { 1: areaManager(duchy, [cityCenter]) }, wardChildren: [] });
     const onDescend = vi.fn();
 
     renderWithProviders(<AreaPage areaId={1} onDescend={onDescend} onOpenAreaDoc={vi.fn()} />);
@@ -156,7 +162,7 @@ describe('AreaPage', () => {
   it("shows a BUILDING child's own room total alongside its unpublished count", () => {
     mockQueries({
       areaManagers: {
-        1: areaManager(ward, []),
+        1: areaManager(duchy, []),
         2: areaManager(foyer, [foyerUnpublishedRoom, foyerPublishedRoom]),
       },
       wardChildren: [foyer],
@@ -169,7 +175,7 @@ describe('AreaPage', () => {
   });
 
   it('calls onOpenAreaDoc from the ✎ Edit affordance', async () => {
-    mockQueries({ areaManagers: { 1: areaManager(ward, []) }, wardChildren: [] });
+    mockQueries({ areaManagers: { 1: areaManager(duchy, []) }, wardChildren: [] });
     const onOpenAreaDoc = vi.fn();
 
     renderWithProviders(<AreaPage areaId={1} onDescend={vi.fn()} onOpenAreaDoc={onOpenAreaDoc} />);
@@ -205,7 +211,7 @@ describe('AreaPage', () => {
   });
 
   it('passes highlightRoomId through to the Lattice as highlightTileId', () => {
-    mockQueries({ areaManagers: { 1: areaManager(ward, [cityCenter]) }, wardChildren: [] });
+    mockQueries({ areaManagers: { 1: areaManager(duchy, [cityCenter]) }, wardChildren: [] });
 
     renderWithProviders(
       <AreaPage areaId={1} onDescend={vi.fn()} onOpenAreaDoc={vi.fn()} highlightRoomId={100} />
@@ -216,7 +222,7 @@ describe('AreaPage', () => {
 
   it('opens a Lattice area tile at its own level', async () => {
     mockQueries({
-      areaManagers: { 1: areaManager(ward, []) },
+      areaManagers: { 1: areaManager(duchy, []) },
       wardChildren: [foyer],
     });
     const onDescend = vi.fn();
@@ -226,4 +232,21 @@ describe('AreaPage', () => {
 
     expect(onDescend).toHaveBeenCalledWith({ kind: 'roomgrid', id: 2 });
   });
+
+  it.each([20, 30, 40] as const)(
+    'shows the city map for an area at level %i, and no ledger',
+    (level) => {
+      const part = makeWorldBuilderArea({ level });
+      mockQueries({ areaManagers: { 1: areaManager(part, [cityCenter]) }, wardChildren: [] });
+
+      renderWithProviders(
+        <AreaPage areaId={1} onDescend={vi.fn()} onOpenAreaDoc={vi.fn()} highlightRoomId={100} />
+      );
+
+      expect(screen.getByTestId('city-mock')).toHaveAttribute('data-area-id', '1');
+      expect(screen.getByTestId('city-mock')).toHaveAttribute('data-highlight', '100');
+      expect(screen.queryByTestId('area-ledger')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('lattice-mock')).not.toBeInTheDocument();
+    }
+  );
 });

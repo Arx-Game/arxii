@@ -9,6 +9,9 @@ import type { components } from '@/generated/api';
 
 export type WorldBuilderArea = components['schemas']['WorldBuilderArea'];
 export type WorldBuilderAreaManager = components['schemas']['WorldBuilderAreaManager'];
+export type CityMap = components['schemas']['CityMap'];
+export type CityMapArea = components['schemas']['CityMapArea'];
+export type CityMapRoom = components['schemas']['CityMapRoom'];
 export type WorldBuilderRoom = components['schemas']['WorldBuilderRoom'];
 export type WorldBuilderPortalAnchor = components['schemas']['WorldBuilderPortalAnchor'];
 export type WorldBuilderExit = components['schemas']['WorldBuilderExit'];
@@ -19,6 +22,7 @@ export type WorldBuilderActionKey =
   | 'create_area'
   | 'edit_area'
   | 'staff_dig_room'
+  | 'staff_insert_room'
   | 'staff_edit_room'
   | 'staff_publish_room'
   | 'staff_set_room_desc_variant'

@@ -55,6 +55,8 @@ import { urls } from '@/utils/urls';
 export interface EditHouseFields {
   name?: string;
   words?: string;
+  primary_color?: string;
+  secondary_color?: string;
   colors?: string;
   sigil_description?: string;
   description?: string;
@@ -136,6 +138,8 @@ export function HouseChapter({ house, realmTheme, onSave }: HouseChapterProps) {
   const [houseState, setHouseState] = useState(house.house_state);
   const words = useDraft(house.id, 'house-words', house.words);
   const colors = useDraft(house.id, 'house-colors', house.colors);
+  const [mainColor, setMainColor] = useState(house.primary_color);
+  const [secondColor, setSecondColor] = useState(house.secondary_color);
   const sigil = useDraft(house.id, 'house-sigil_description', house.sigil_description);
   const description = useDraft(house.id, 'house-description', house.description);
   // The house's charter answers, grouped under the question each answers (#4533):
@@ -174,6 +178,8 @@ export function HouseChapter({ house, realmTheme, onSave }: HouseChapterProps) {
     if (houseState !== house.house_state) fields.house_state = houseState;
     if (words.value !== house.words) fields.words = words.value;
     if (colors.value !== house.colors) fields.colors = colors.value;
+    if (mainColor !== house.primary_color) fields.primary_color = mainColor;
+    if (secondColor !== house.secondary_color) fields.secondary_color = secondColor;
     if (sigil.value !== house.sigil_description) fields.sigil_description = sigil.value;
     if (description.value !== house.description) fields.description = description.value;
     if (JSON.stringify(observances) !== JSON.stringify(editableObservances(house)))
@@ -290,6 +296,20 @@ export function HouseChapter({ house, realmTheme, onSave }: HouseChapterProps) {
             onChange={(event) => colors.setValue(event.target.value)}
           />
         </div>
+      </div>
+      <div className="row2">
+        <HouseColor
+          id={`house-main-color-${house.id}`}
+          label="main color"
+          value={mainColor}
+          onChange={setMainColor}
+        />
+        <HouseColor
+          id={`house-second-color-${house.id}`}
+          label="second color"
+          value={secondColor}
+          onChange={setSecondColor}
+        />
       </div>
       <div className="field">
         <label htmlFor={`house-sigil-${house.id}`}>sigil</label>
@@ -447,5 +467,43 @@ export function HouseChapter({ house, realmTheme, onSave }: HouseChapterProps) {
         </button>
       </div>
     </main>
+  );
+}
+
+interface HouseColorProps {
+  id: string;
+  label: string;
+  /** `#rrggbb`, or blank while none is chosen. */
+  value: string;
+  onChange: (value: string) => void;
+}
+
+/** One of a house's two colors (#6002). A color input always shows a color, so blank says so. */
+function HouseColor({ id, label, value, onChange }: HouseColorProps) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          id={id}
+          type="color"
+          className="h-9 w-14 cursor-pointer p-1"
+          value={value || '#888888'}
+          onChange={(event) => onChange(event.target.value)}
+        />
+        {value ? (
+          <button
+            type="button"
+            className="chip"
+            aria-label={`Clear the ${label}`}
+            onClick={() => onChange('')}
+          >
+            clear
+          </button>
+        ) : (
+          <span className="ds">none yet</span>
+        )}
+      </div>
+    </div>
   );
 }

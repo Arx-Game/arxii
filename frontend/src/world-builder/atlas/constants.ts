@@ -11,6 +11,11 @@ import type { AtlasViewKind } from './useAtlasState';
 export const BUILDING_LEVEL = 10;
 /** Mirrors `AreaLevel.BARONY`: the smallest area with a footprint on the world map (#4242). */
 export const BARONY_LEVEL = 40;
+/** Whether an area is drawn on its city's map (#6002): a barony, a ward or a neighborhood. */
+export function hasCityMap(level: number): boolean {
+  return level > BUILDING_LEVEL && level <= BARONY_LEVEL;
+}
+
 /** Mirrors `AreaLevel.CONTINENT`: the rung a region map is the geography of (#4242). */
 export const CONTINENT_LEVEL = 70;
 
@@ -28,6 +33,19 @@ export function regionMapTabUrl(regionId: number, focusAreaId: number | null): s
  */
 export function areaViewKind(level: number): AtlasViewKind {
   return level === BUILDING_LEVEL ? 'roomgrid' : 'area';
+}
+
+/** A slug to suggest for a new area's name. */
+export function slugify(value: string): string {
+  const slug = value
+    .trim()
+    .toLowerCase()
+    // The collapse leaves at most one dash at each end, so these match a single character
+    // rather than a run - no quantifier left to backtrack.
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-/, '')
+    .replace(/-$/, '');
+  return slug || 'area';
 }
 
 const ORDERED_LEVELS = AREA_LEVELS.map((choice) => choice.value).sort((a, b) => a - b);

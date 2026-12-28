@@ -202,6 +202,8 @@ def _upsert_single_area(area_data: dict, parent: Area | None, bundle_name: str) 
                 "dominant_society": society,
                 "description": area_data["description"],
                 "color": area_data["color"],
+                # Absent from a bundle written before #6002.
+                "map_color": area_data.get("map_color", ""),
                 "grid_x": area_data["grid_x"],
                 "grid_y": area_data["grid_y"],
                 "permit_eligibility": area_data["permit_eligibility"],

@@ -85,6 +85,7 @@ class WorldBuilderAreaSerializer(serializers.ModelSerializer):
             "art_url",
             "description",
             "color",
+            "map_color",
             "permit_eligibility",
         ]
         read_only_fields = fields
@@ -408,6 +409,77 @@ class WorldBuilderRoomDetailSerializer(serializers.Serializer):
     ambient_emits = WorldBuilderAmbientEmitSerializer(many=True)
     resonances = WorldBuilderResonanceReadingSerializer(many=True)
     dominant_affinity = serializers.CharField(allow_null=True)
+
+
+class CityMapRootSerializer(serializers.Serializer):
+    """The city a map is of."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class CityMapAreaSerializer(serializers.Serializer):
+    """One area drawn on a city's map, and what its color comes from (#6002).
+
+    ``map_color`` is set by hand and wins. ``owner_color`` is the owning organization's main
+    color, blank when it has none or nobody owns the land.
+    """
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    level = serializers.IntegerField()
+    level_display = serializers.CharField()
+    parent_id = serializers.IntegerField(allow_null=True)
+    map_color = serializers.CharField(allow_blank=True)
+    owner_name = serializers.CharField(allow_blank=True)
+    owner_color = serializers.CharField(allow_blank=True)
+
+
+class CityMapRoomSerializer(serializers.Serializer):
+    """One room on a city's map. ``x``/``y`` are null until it is placed; north is +y."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    area_id = serializers.IntegerField()
+    x = serializers.IntegerField(allow_null=True)
+    y = serializers.IntegerField(allow_null=True)
+    floor = serializers.IntegerField()
+    published = serializers.BooleanField()
+
+
+class CityMapExitSerializer(serializers.Serializer):
+    """One exit between two rooms of the same city's map."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    from_room_id = serializers.IntegerField()
+    to_room_id = serializers.IntegerField()
+
+
+class CityMapDoorSerializer(serializers.Serializer):
+    """A building a street room opens into; it takes no square of its own."""
+
+    room_id = serializers.IntegerField()
+    area_id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class CityMapBuildingSerializer(serializers.Serializer):
+    """A building no street room opens into yet."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class CityMapSerializer(serializers.Serializer):
+    """A whole city as one map (#6002): ``world.areas.city_map.city_map_payload``."""
+
+    root = CityMapRootSerializer()
+    areas = CityMapAreaSerializer(many=True)
+    rooms = CityMapRoomSerializer(many=True)
+    exits = CityMapExitSerializer(many=True)
+    doors = CityMapDoorSerializer(many=True)
+    loose_buildings = CityMapBuildingSerializer(many=True)
 
 
 class WorldBuilderAreaManagerSerializer(serializers.Serializer):

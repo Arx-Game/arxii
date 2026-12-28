@@ -37,6 +37,7 @@ import {
 vi.mock('../../queries', () => ({
   useRoomDetailQuery: vi.fn(),
   useAreaManagerQuery: vi.fn(),
+  useCityMapQuery: vi.fn(() => ({ data: undefined })),
   useWorldBuilderAction: vi.fn(),
   useRoomSearchQuery: vi.fn(),
 }));

@@ -65,6 +65,7 @@ def _serialize_area(area) -> dict:
         "dominant_society": area.dominant_society.name if area.dominant_society_id else None,
         "description": area.description,
         "color": area.color,
+        "map_color": area.map_color,
         "grid_x": area.grid_x,
         "grid_y": area.grid_y,
         "permit_eligibility": area.permit_eligibility,

@@ -25,8 +25,8 @@
  * Growing the ladder from the crumb (2026-09-09): a ⊕ between two crumb
  * entries opens `InsertLevelDialog`; confirming dispatches `create_area`
  * under the upper entry at the lower entry's spot on that map, then moves the
- * lower entry inside (`staff_move_room` + `staff_place_room` at the origin
- * for a room, `edit_area` with the new parent for an area). Each step's
+ * lower entry inside (`staff_move_room` for a room, plus `staff_place_room` at
+ * the origin when the new level is a building, `edit_area` with the new parent for an area). Each step's
  * result gates the next, so a refused create leaves nothing half-moved.
  */
 import { useEffect, useState } from 'react';
@@ -54,7 +54,7 @@ import {
 import type { WorldBuilderActionKey } from '../types';
 import { useWorldBuilderActor } from '../useWorldBuilderActor';
 import { AreaPage } from './AreaPage';
-import { areaViewKind } from './constants';
+import { areaViewKind, BUILDING_LEVEL, slugify } from './constants';
 import { FolioCrumb, type FolioCrumbEntry } from './FolioCrumb';
 import { IndexRail } from './IndexRail';
 import { InsertLevelDialog } from './InsertLevelDialog';
@@ -66,16 +66,6 @@ interface PlacedCrumbEntry extends FolioCrumbEntry {
   grid_x: number | null;
   grid_y: number | null;
   floor?: number;
-}
-
-function slugify(value: string): string {
-  const slug = value
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-/, '')
-    .replace(/-$/, '');
-  return slug || 'area';
 }
 
 /** How long a search-hit highlight ring stays lit before fading on its own. */
@@ -181,7 +171,8 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
     if (typeof newAreaId !== 'number') return;
     if (lower.kind === 'room') {
       const moved = await run('staff_move_room', { room_id: lower.id, area_id: newAreaId });
-      if (moved?.success === false) return;
+      // A new ward or neighborhood is on the same city map, so the room keeps its square (#6002).
+      if (moved?.success === false || level !== BUILDING_LEVEL) return;
       await run('staff_place_room', {
         room_id: lower.id,
         grid_x: 0,

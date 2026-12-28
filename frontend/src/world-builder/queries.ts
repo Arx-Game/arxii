@@ -1,9 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import {
   dispatchWorldBuilder,
   fetchAreaManager,
+  fetchCityMap,
   fetchMyGrants,
   fetchWorldBuilderArea,
   fetchWorldBuilderAreas,
@@ -23,6 +24,7 @@ export const worldBuilderKeys = {
   areas: (params: AreaListParams = {}) => [...worldBuilderKeys.all, 'areas', params] as const,
   area: (areaId: number) => [...worldBuilderKeys.all, 'area', areaId] as const,
   manager: (areaId: number) => [...worldBuilderKeys.all, 'manager', areaId] as const,
+  cityMap: (areaId: number) => [...worldBuilderKeys.all, 'city-map', areaId] as const,
   regionMaps: () => [...worldBuilderKeys.all, 'region-maps'] as const,
   regionMapPips: (regionId: number) =>
     [...worldBuilderKeys.all, 'region-map-pips', regionId] as const,
@@ -46,12 +48,28 @@ export function useWorldBuilderAreaQuery(areaId: number | null | undefined) {
   });
 }
 
-export function useAreaManagerQuery(areaId: number | null | undefined) {
+/**
+ * One area's page. `keepPrevious` leaves the last area's answer in place while the next one
+ * loads, marked `isPlaceholderData`, so a city's map stays drawn from ward to ward (#6002).
+ */
+export function useAreaManagerQuery(areaId: number | null | undefined, keepPrevious = false) {
   return useQuery({
     queryKey: worldBuilderKeys.manager(areaId ?? 0),
     queryFn: () => fetchAreaManager(areaId!),
     enabled: areaId != null,
     staleTime: 15_000,
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
+  });
+}
+
+/** The whole city an area is in (#6002). Every part of one city reads the same map. */
+export function useCityMapQuery(areaId: number | null) {
+  return useQuery({
+    queryKey: worldBuilderKeys.cityMap(areaId ?? 0),
+    queryFn: () => fetchCityMap(areaId!),
+    enabled: areaId != null,
+    staleTime: 15_000,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -145,6 +163,7 @@ export function useWorldBuilderAction(characterId: number, areaId: number | null
         queryClient.invalidateQueries({ queryKey: worldBuilderKeys.manager(areaId) });
       }
       queryClient.invalidateQueries({ queryKey: [...worldBuilderKeys.all, 'room-detail'] });
+      queryClient.invalidateQueries({ queryKey: [...worldBuilderKeys.all, 'city-map'] });
       if (AREA_TREE_KEYS.has(key)) {
         queryClient.invalidateQueries({ queryKey: [...worldBuilderKeys.all, 'areas'] });
         queryClient.invalidateQueries({ queryKey: [...worldBuilderKeys.all, 'area'] });

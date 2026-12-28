@@ -1,13 +1,14 @@
 """Staff world-builder actions (#2449) — the canvas's dispatch seam.
 
-Forty-three REGISTRY actions (eleven original + six discovery/portal-authoring
+Forty-four REGISTRY actions (eleven original + six discovery/portal-authoring
 #2451, plus the #3269 recoverability pair, the Phase B room-authoring set:
 stats, places, ambient lines/emits, feature fiat, staffing, travel hub,
 blueprint, starting-room bindings, exit detail, duplicate, batch dig, the
 #3291 description-variant pair, ``author_clue`` (#3432),
-``staff_publish_room`` (#3477 Task 2), and the ``staff_add_ambient_condition``/
-``staff_remove_ambient_condition`` pair (#3477 Task 3 — wires the pre-existing
-``AmbientEmoteCondition`` model to the canvas)), all
+``staff_publish_room`` (#3477 Task 2), ``staff_insert_room`` (#6002), and the
+``staff_add_ambient_condition``/``staff_remove_ambient_condition`` pair
+(#3477 Task 3 — wires the pre-existing ``AmbientEmoteCondition`` model to the
+canvas)), all
 ``category="world_builder"``, ``target_type=SELF``. Every one of them except
 ``author_clue`` is gated by
 ``BuildWarrantPrerequisite`` (#3477 — staff bypass unconditionally, same as
@@ -68,6 +69,7 @@ from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
+from actions.kwarg_parsing import truthy_kwarg
 from actions.prerequisites import BuildWarrantPrerequisite, MinimumGMLevelPrerequisite, Prerequisite
 from actions.types import ActionResult, TargetType
 from world.gm.constants import GMLevel
@@ -307,7 +309,7 @@ def _apply_area_named_fks(area: Any, kwargs: dict[str, Any]) -> str | None:
 
 
 def _apply_area_plain_fields(area: Any, kwargs: dict[str, Any]) -> str | None:
-    """Apply description/color/permits/ward-grid coords (#3269 Phase C)."""
+    """Apply description/color/permits/map color/ward-grid coords (#3269 Phase C, #6002)."""
     if kwargs.get("description") is not None:
         area.description = kwargs["description"]
     if kwargs.get("color") is not None:
@@ -320,6 +322,13 @@ def _apply_area_plain_fields(area: Any, kwargs: dict[str, Any]) -> str | None:
             options = ", ".join(PermitEligibility.values)
             return f"No '{value}' permit eligibility. Options: {options}."
         area.permit_eligibility = value
+    if kwargs.get("map_color") is not None:
+        from world.forms.colors import is_hex  # noqa: PLC0415
+
+        map_color = str(kwargs["map_color"]).strip().lower()
+        if map_color and not is_hex(map_color):
+            return "Enter a color as #rrggbb."
+        area.map_color = map_color
     return _apply_area_grid(area, kwargs)
 
 
@@ -414,10 +423,12 @@ def _relational_dig_target(
     """Resolve the ``from_room_id``/``direction`` relational-dig kwargs (#3269).
 
     Returns ``(anchor_profile, direction_spec, error)``. Both anchor and
-    direction must come together; the anchor must sit placed in the target
-    area, since the new cell derives from its area-local coordinates.
+    direction must come together; the anchor must sit placed on the map the
+    target area is on, since the new cell derives from its square. On a city's
+    map that may be a room of the next neighborhood (#6002).
     """
     from world.areas.constants import DIRECTIONS  # noqa: PLC0415
+    from world.areas.grid_services import map_root  # noqa: PLC0415
 
     from_room_id = kwargs.get("from_room_id")
     direction = (kwargs.get("direction") or "").strip().lower()
@@ -432,8 +443,8 @@ def _relational_dig_target(
     anchor = _resolve_room_profile(from_room_id)
     if anchor is None:
         return None, None, _NO_SUCH_ROOM_MSG
-    if anchor.area_id != area.pk:
-        return None, None, "The anchor room is in a different area."
+    if anchor.area is None or map_root(anchor.area) != map_root(area):
+        return None, None, "The anchor room is on a different map."
     if anchor.grid_x is None or anchor.grid_y is None:
         return None, None, "Place the anchor room on the grid first."
     return anchor, spec, None
@@ -628,6 +639,7 @@ class CreateAreaAction(_WorldBuilderAction):
 @dataclass
 class EditAreaAction(_WorldBuilderAction):
     """Edit an area. Kwargs: ``area_id``, optional ``name``/``slug``/``level``/
+    ``map_color`` (``#rrggbb`` on the city's map, ``""`` clears, #6002)/
     ``parent_id``, plus the Phase C metadata (#3269): ``realm``/``climate``/
     ``dominant_society`` (names; empty string clears), ``description``,
     ``color``, ``permit_eligibility``, ``grid_x``/``grid_y`` (parent-local
@@ -665,12 +677,19 @@ class EditAreaAction(_WorldBuilderAction):
     ) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
-        from world.areas.grid_services import ensure_slug_change_allowed  # noqa: PLC0415
+        from evennia_extensions.models import RoomProfile  # noqa: PLC0415
+        from world.areas.city_map import settle_new_rooms  # noqa: PLC0415
+        from world.areas.grid_services import (  # noqa: PLC0415
+            ensure_slug_change_allowed,
+            map_areas,
+            map_root,
+        )
         from world.buildings.handover_services import open_waiting_ways_in  # noqa: PLC0415
 
         area = _resolve_area(kwargs.get("area_id"))
         if area is None:
             return ActionResult(success=False, message=_NO_SUCH_AREA)
+        old_map = map_root(area)
         new_slug = kwargs.get("slug")
         refusal = ensure_slug_change_allowed(area, new_slug)
         if refusal is not None:
@@ -685,9 +704,35 @@ class EditAreaAction(_WorldBuilderAction):
             area.save()
         except ValidationError as exc:
             return ActionResult(success=False, message="; ".join(exc.messages))
+        if map_root(area) != old_map:
+            # Its rooms joined another city's map, whose squares are numbered apart (#6002).
+            rooms = RoomProfile.objects.filter(area__in=map_areas(area))
+            settle_new_rooms(area, set(rooms.values_list("pk", flat=True)))
         if kwargs.get("parent_id") is not None:
             open_waiting_ways_in(area)
         return ActionResult(success=True, message=f"{area.name} updated.")
+
+
+def _link_dug_room(profile: RoomProfile, anchor: RoomProfile, direction: str) -> None:
+    """Join a room dug beside ``anchor`` to it, both ways.
+
+    On a city's map the new room is as open to the sky as its neighbor (#6002).
+    """
+    from world.areas.city_map import copy_open_air, has_city_map  # noqa: PLC0415
+    from world.areas.constants import DIRECTIONS  # noqa: PLC0415
+    from world.areas.grid_services import create_exit_pair  # noqa: PLC0415
+
+    spec = DIRECTIONS[direction]
+    if has_city_map(profile.area):
+        copy_open_air(profile, anchor)
+    create_exit_pair(
+        name=direction,
+        aliases=spec.aliases,
+        reverse_name=spec.opposite,
+        reverse_aliases=DIRECTIONS[spec.opposite].aliases,
+        room_a=anchor.objectdb,
+        room_b=profile.objectdb,
+    )
 
 
 @dataclass
@@ -702,6 +747,10 @@ class StaffDigRoomAction(_WorldBuilderAction):
     path) — and ``like_room_id``, an exemplar whose size and description seed
     the new room (cross-area allowed). A blank description defaults to the
     PLACEHOLDER stub so the needs-prose list can find it later.
+
+    On a city's map (#6002) a relational dig may start from a room in another
+    neighborhood, the new room is as open to the sky as that room, and the rest
+    of the map moves over when the square beside it is not open ground.
     """
 
     key: str = "staff_dig_room"
@@ -716,11 +765,11 @@ class StaffDigRoomAction(_WorldBuilderAction):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.areas.constants import DIRECTIONS, GridOrigin  # noqa: PLC0415
+        from world.areas.city_map import make_space_beside  # noqa: PLC0415
+        from world.areas.constants import GridOrigin  # noqa: PLC0415
         from world.areas.grid_services import (  # noqa: PLC0415
             GridServiceError,
             cell_occupied,
-            create_exit_pair,
             create_room,
             suggest_fixture_key,
         )
@@ -740,12 +789,13 @@ class StaffDigRoomAction(_WorldBuilderAction):
                 fixture_key = suggest_fixture_key(area, room_name)
             except GridServiceError as exc:
                 return ActionResult(success=False, message=exc.user_message)
-        grid_x, grid_y, floor, anchor, direction_spec, placement_error = _resolve_dig_placement(
-            kwargs, area
-        )
+        grid_x, grid_y, floor, anchor, _spec, placement_error = _resolve_dig_placement(kwargs, area)
         if placement_error is not None:
             return ActionResult(success=False, message=placement_error)
         description = _resolve_dig_description(kwargs, like_profile)
+        direction_name = (kwargs.get("direction") or "").strip().lower()
+        if anchor is not None:
+            make_space_beside(anchor, direction_name)
         unplaced_note = ""
         if grid_x is not None and grid_y is not None and cell_occupied(area, grid_x, grid_y, floor):
             # Cosmetic coordinates never block creation (mirrors dig_room's
@@ -765,21 +815,73 @@ class StaffDigRoomAction(_WorldBuilderAction):
             fixture_key=fixture_key,
         )
         link_note = ""
-        if anchor is not None and direction_spec is not None:
-            direction_name = (kwargs.get("direction") or "").strip().lower()
-            create_exit_pair(
-                name=direction_name,
-                aliases=direction_spec.aliases,
-                reverse_name=direction_spec.opposite,
-                reverse_aliases=DIRECTIONS[direction_spec.opposite].aliases,
-                room_a=anchor.objectdb,
-                room_b=profile.objectdb,
-            )
+        if anchor is not None:
+            _link_dug_room(profile, anchor, direction_name)
             link_note = f" Linked {direction_name} from {anchor.objectdb.db_key}."
         return ActionResult(
             success=True,
             message=f"{profile.objectdb.db_key} dug (#{profile.pk}).{link_note}{unplaced_note}",
             data={"room_id": profile.pk},
+        )
+
+
+@dataclass
+class StaffInsertRoomAction(_WorldBuilderAction):
+    """Make a room on the street between two joined rooms of a city's map (#6002).
+
+    Kwargs: ``room_a_id``, ``room_b_id``, ``name``, optional ``area_id`` (the
+    neighborhood the new room belongs to; the first room's by default) and
+    ``publish``, which opens it to players at once. Without it the street is
+    closed to players until staff publish the room, as with any new room.
+    The warrant covers both rooms and the new room's area. Rooms elsewhere on
+    the map may move over by one, which changes the drawing and nothing else.
+    """
+
+    key: str = "staff_insert_room"
+    name: str = "Insert World Room"
+    icon: str = "hammer"
+    warrant_targets: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("room", "room_a_id"),
+        ("room", "room_b_id"),
+        ("room_container", "area_id"),
+    )
+    warrant_adds_rooms: ClassVar[bool] = True
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from world.areas.city_map import insert_room  # noqa: PLC0415
+        from world.areas.grid_services import GridServiceError  # noqa: PLC0415
+        from world.buildings.handover_services import open_waiting_ways_in  # noqa: PLC0415
+
+        start = _resolve_room_profile(kwargs.get("room_a_id"))
+        end = _resolve_room_profile(kwargs.get("room_b_id"))
+        if start is None or end is None:
+            return ActionResult(success=False, message=_NO_SUCH_ROOM_MSG)
+        room_name = (kwargs.get("name") or "").strip()
+        if not room_name:
+            return ActionResult(success=False, message="Name the room.")
+        area, area_error = _resolve_authored_area(kwargs.get("area_id") or start.area_id)
+        if area_error is not None:
+            return ActionResult(success=False, message=area_error)
+        publish = truthy_kwarg(kwargs.get("publish"))
+        try:
+            made = insert_room(start=start, end=end, area=area, name=room_name, publish=publish)
+        except GridServiceError as exc:
+            return ActionResult(success=False, message=exc.user_message)
+        if publish:
+            open_waiting_ways_in(area)
+        moved = f" {made.moved} rooms moved over to make space." if made.moved else ""
+        return ActionResult(
+            success=True,
+            message=(
+                f"{room_name} made between {start.objectdb.db_key} and "
+                f"{end.objectdb.db_key}.{moved}"
+            ),
+            data={"room_id": made.profile.pk},
         )
 
 
@@ -1151,8 +1253,9 @@ class StaffRemoveAreaAction(_WorldBuilderAction):
 class StaffMoveRoomAction(_WorldBuilderAction):
     """Re-parent a room to another AUTHORED area. Kwargs: ``room_id``, ``area_id``.
 
-    Grid coordinates reset to unplaced — cells are area-local, so the old
-    position is meaningless in the new area. A fixture key, if already set,
+    A room that changes neighborhood on one city's map keeps its square
+    (#6002). On any other move the coordinates reset to unplaced: the two maps
+    are numbered apart, so the old square means nothing. A fixture key, if already set,
     keeps its old area prefix (permanent by ADR-0140); the result message says
     so, and round-tripping is unaffected since import keys on fixture_key
     globally (#3269).
@@ -1172,6 +1275,7 @@ class StaffMoveRoomAction(_WorldBuilderAction):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
+        from world.areas.grid_services import map_root  # noqa: PLC0415
         from world.buildings.handover_services import open_waiting_ways_in  # noqa: PLC0415
 
         profile = _resolve_room_profile(kwargs.get("room_id"))
@@ -1182,9 +1286,11 @@ class StaffMoveRoomAction(_WorldBuilderAction):
             return ActionResult(success=False, message=area_error)
         if profile.area_id == area.pk:
             return ActionResult(success=False, message="That room is already in this area.")
+        same_map = profile.area is not None and map_root(profile.area) == map_root(area)
         profile.area = area
-        profile.grid_x = None
-        profile.grid_y = None
+        if not same_map:
+            profile.grid_x = None
+            profile.grid_y = None
         profile.save(update_fields=["area", "grid_x", "grid_y"])
         open_waiting_ways_in(area)
         note = ""
@@ -1193,10 +1299,10 @@ class StaffMoveRoomAction(_WorldBuilderAction):
                 " Its fixture key keeps the old area prefix (keys are permanent); "
                 "exports still resolve it by key."
             )
+        where = "" if same_map else " It has no spot on that map yet; place it there."
         return ActionResult(
             success=True,
-            message=f"{profile.objectdb.db_key} moved to {area.name}; it is unplaced — "
-            f"drag it into position.{note}",
+            message=f"{profile.objectdb.db_key} moved to {area.name}.{where}{note}",
         )
 
 

@@ -32,11 +32,13 @@ from rest_framework.response import Response
 
 from evennia_extensions.models import ObjectDisplayData, RoomProfile
 from world.apartments.doors import without_apartments
+from world.areas.city_map import city_map_payload, has_city_map
 from world.areas.constants import UNFINISHED_ROOM_DESC
 from world.areas.filters import AreaFilter
 from world.areas.grid_services import exits_from_rooms, one_way_exit_ids
 from world.areas.models import Area, AreaClosure
 from world.areas.serializers import (
+    CityMapSerializer,
     WorldBuilderAreaManagerSerializer,
     WorldBuilderAreaSerializer,
     WorldBuilderGrantsSerializer,
@@ -771,3 +773,17 @@ class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
         """
         payload = area_manager_payload(self.get_object())
         return Response(WorldBuilderAreaManagerSerializer(payload).data)
+
+    @extend_schema(responses={200: CityMapSerializer})
+    @action(detail=True, methods=["get"], url_path="city-map")
+    def city_map(self, request: Request, pk: str | None = None) -> Response:
+        """GET /api/world-builder/areas/<id>/city-map/ — the whole city this area is in (#6002).
+
+        A game master gets the part of the city their warrant covers. A building, or an area
+        larger than a barony, has no city map and answers 404.
+        """
+        area = self.get_object()
+        if not has_city_map(area):
+            return Response({"detail": "This area is not part of a city's map."}, status=404)
+        payload = city_map_payload(area, covered=_covered_area_ids(request))
+        return Response(CityMapSerializer(payload).data)

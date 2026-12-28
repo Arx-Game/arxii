@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import connection, models
 from django.utils import timezone
 
@@ -6,6 +7,7 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from world.areas.constants import AreaLevel, GridOrigin
 from world.buildings.constants import PermitEligibility
+from world.forms.constants import HEX_COLOR_PATTERN
 from world.locations.row_lists import LocationRowListsMixin
 
 
@@ -72,6 +74,17 @@ class Area(LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
             "Evennia colour tag for this area in the `where` hierarchy path (e.g. '|y', "
             "'|520'). Inherited by descendants that leave their own colour blank, so a "
             "colour set on a region/house cascades down. Author-set flavour (#1463)."
+        ),
+    )
+
+    map_color = models.CharField(
+        max_length=7,
+        blank=True,
+        default="",
+        validators=[RegexValidator(HEX_COLOR_PATTERN, "Enter a color as #rrggbb.")],
+        help_text=(
+            "This area's own color on its city's map in the Atlas (#6002). Blank takes a shade "
+            "of the owning house's main color, or a default shade."
         ),
     )
 

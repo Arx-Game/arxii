@@ -29,7 +29,6 @@ import { cn } from '@/lib/utils';
 
 import { AddDialog, type AddDialogRealizePayload } from '../atlas/AddDialog';
 import { directionBetween, FANCIFUL_EXIT_NAME } from '../atlas/latticeState';
-import type { WorldBuilderRoom } from '../types';
 
 const COMPASS_OFFSETS: { dx: number; dy: number }[] = [
   { dx: -1, dy: 1 },
@@ -51,11 +50,23 @@ export interface CompassRoom {
   floor: number;
 }
 
+/** A room that may stand beside this one: the same map, so in a city any neighborhood's. */
+export interface CompassNeighbor {
+  id: number;
+  name: string;
+  grid_x: number | null;
+  grid_y: number | null;
+  floor: number;
+  published: boolean;
+}
+
 export interface CompassProps {
   areaId: number;
   currentRoom: CompassRoom;
-  /** Every room in the current room's area (siblings) — from the area manager payload. */
-  rooms: WorldBuilderRoom[];
+  /** Every room on the current room's map: its building's, or its whole city's (#6002). */
+  rooms: CompassNeighbor[];
+  /** Whether that map is a city's, where an unplaced room is placed from the map's own list. */
+  onCityMap?: boolean;
   onOpenRoom: (roomId: number) => void;
   runAction: (key: string, kwargs: Record<string, unknown>) => void;
 }
@@ -73,11 +84,18 @@ interface PendingLink {
   exit: { roomId: number; exitName: string } | null;
 }
 
-function roomAt(rooms: WorldBuilderRoom[], x: number, y: number, floor: number) {
+function roomAt(rooms: CompassNeighbor[], x: number, y: number, floor: number) {
   return rooms.find((r) => r.grid_x === x && r.grid_y === y && r.floor === floor);
 }
 
-export function Compass({ areaId, currentRoom, rooms, onOpenRoom, runAction }: CompassProps) {
+export function Compass({
+  areaId,
+  currentRoom,
+  rooms,
+  onCityMap = false,
+  onOpenRoom,
+  runAction,
+}: CompassProps) {
   const placed = currentRoom.gridX != null && currentRoom.gridY != null;
   const [addCell, setAddCell] = useState<{ x: number; y: number } | null>(null);
 
@@ -173,8 +191,9 @@ export function Compass({ areaId, currentRoom, rooms, onOpenRoom, runAction }: C
           className="mb-2 font-serif text-xs italic text-muted-foreground"
           data-testid="compass-unplaced-note"
         >
-          this room isn't placed on the grid yet: on its area's map, click a planned square and type
-          this room's name to place it
+          {onCityMap
+            ? "this room isn't on the city's map yet: open the map and place it from the list below it"
+            : "this room isn't placed on the grid yet: on its area's map, click a planned square and type this room's name to place it"}
         </p>
       )}
       <div className="grid grid-cols-3 gap-0.5" data-testid="compass-grid">
@@ -210,7 +229,7 @@ export function Compass({ areaId, currentRoom, rooms, onOpenRoom, runAction }: C
                 type="button"
                 className={cn(
                   'min-h-12 border px-1 text-center text-[0.7rem] hover:bg-accent',
-                  !neighbor.published_at && 'border-dashed text-muted-foreground'
+                  !neighbor.published && 'border-dashed text-muted-foreground'
                 )}
                 onClick={() => onOpenRoom(neighbor.id)}
                 data-testid={`compass-neighbor-${neighbor.id}`}

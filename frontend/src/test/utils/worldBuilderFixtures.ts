@@ -26,6 +26,7 @@ export function makeWorldBuilderArea(overrides: Partial<WorldBuilderArea> = {}):
     art_url: null,
     description: '',
     color: '',
+    map_color: '',
     permit_eligibility: 'open',
     ...overrides,
   };

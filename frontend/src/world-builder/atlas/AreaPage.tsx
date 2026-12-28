@@ -12,6 +12,9 @@
  * The old disabled "⊕ add a building…" ledger row (Task 4 placeholder) is
  * gone — the Lattice's own empty-cell click is that affordance now, for real.
  *
+ * A barony, a ward or a neighborhood is part of a city, and a city is one map (#6002): those
+ * three show `CityPage`, which moves to this area, and no ledger.
+ *
  * Per-child "unpublished"/room-total counts (a BUILDING child's own room
  * tally) cost one extra `useAreaManagerQuery` per BUILDING child currently
  * listed in this ledger — bounded by this area's own direct children, not
@@ -32,7 +35,8 @@ import {
 } from '../queries';
 import type { WorldBuilderActionKey, WorldBuilderArea, WorldBuilderRoom } from '../types';
 import { useWorldBuilderActor } from '../useWorldBuilderActor';
-import { areaViewKind, BARONY_LEVEL, BUILDING_LEVEL, childLevelOf } from './constants';
+import { CityPage } from './CityPage';
+import { areaViewKind, BARONY_LEVEL, BUILDING_LEVEL, childLevelOf, hasCityMap } from './constants';
 import { Lattice, type LatticeTile } from './Lattice';
 import type { AtlasView } from './useAtlasState';
 
@@ -98,8 +102,9 @@ export function AreaPage({
   onOpenMap,
   highlightRoomId = null,
 }: AreaPageProps) {
-  const { data: manager, isLoading } = useAreaManagerQuery(areaId);
+  const { data: manager, isLoading, isPlaceholderData } = useAreaManagerQuery(areaId, true);
   const area = manager?.area;
+  const inCity = area != null && hasCityMap(area.level);
   const isBuilding = area?.level === BUILDING_LEVEL;
   const { data: regionMaps } = useRegionMapsQuery(Boolean(onOpenMap));
   // the region this area is the geography of (a continent's own map), else the first
@@ -108,7 +113,7 @@ export function AreaPage({
 
   const { data: childrenPage } = useWorldBuilderAreasQuery(
     { parent: areaId },
-    area != null && !isBuilding
+    area != null && !isBuilding && !inCity
   );
   const childAreas = childrenPage?.results ?? [];
   const rooms = manager?.rooms ?? [];
@@ -140,7 +145,8 @@ export function AreaPage({
     }
   };
 
-  if (isLoading || !area) {
+  // The last area stays up while the next one loads only when both are drawn as a city's map.
+  if (isLoading || !area || (isPlaceholderData && !inCity)) {
     return (
       <div className="p-8 text-sm text-muted-foreground" data-testid="area-page-loading">
         Loading…
@@ -161,7 +167,7 @@ export function AreaPage({
   };
 
   return (
-    <section className="max-w-5xl px-8 py-6" data-testid="area-page">
+    <section className={cn('px-4 py-6 sm:px-8', !inCity && 'max-w-5xl')} data-testid="area-page">
       <header className="flex items-baseline gap-3">
         <h2 className="theme-heading text-2xl font-semibold">{area.name}</h2>
         <Button
@@ -190,7 +196,7 @@ export function AreaPage({
         {area.description || 'Nothing written yet.'}
       </p>
 
-      {!isBuilding && (
+      {!isBuilding && !inCity && (
         <Plate className="mt-4 divide-y p-0" role="list" data-testid="area-ledger">
           {childAreas.map((child) => (
             <ChildAreaRow key={`area-${child.id}`} area={child} onSelect={onDescend} />
@@ -201,18 +207,32 @@ export function AreaPage({
         </Plate>
       )}
 
-      <div className="mt-6" data-testid="lattice-slot">
-        <Lattice
-          mode={isBuilding ? 'rooms' : 'areas'}
-          nodeId={areaId}
-          tiles={tiles}
-          onOpen={handleLatticeOpen}
-          runAction={runAction}
-          childAreaLevel={isBuilding ? undefined : childLevelOf(area.level)}
-          maxBuildLevel={maxBuildLevel}
-          highlightTileId={highlightRoomId}
-        />
-      </div>
+      {inCity && (
+        <div className="mt-4">
+          <CityPage
+            areaId={areaId}
+            onDescend={onDescend}
+            runAction={runAction}
+            maxBuildLevel={maxBuildLevel}
+            highlightRoomId={highlightRoomId}
+          />
+        </div>
+      )}
+
+      {!inCity && (
+        <div className="mt-6" data-testid="lattice-slot">
+          <Lattice
+            mode={isBuilding ? 'rooms' : 'areas'}
+            nodeId={areaId}
+            tiles={tiles}
+            onOpen={handleLatticeOpen}
+            runAction={runAction}
+            childAreaLevel={isBuilding ? undefined : childLevelOf(area.level)}
+            maxBuildLevel={maxBuildLevel}
+            highlightTileId={highlightRoomId}
+          />
+        </div>
+      )}
     </section>
   );
 }

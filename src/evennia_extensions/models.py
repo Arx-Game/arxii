@@ -715,14 +715,15 @@ class RoomProfile(RoomRowListsMixin, LocationRowListsMixin, NaturalKeyMixin, Sha
         null=True,
         blank=True,
         help_text=(
-            "Building-local map column (#670). Cosmetic layout only — never gates "
+            "Map column (#670): on the building's own map for a room in a building, on its "
+            "city's shared map for any other (#6002). Cosmetic layout only — never gates "
             "creation or movement. NULL (with grid_y) = unplaced on the map."
         ),
     )
     grid_y = models.SmallIntegerField(
         null=True,
         blank=True,
-        help_text="Building-local map row (#670). See grid_x; north renders as +y.",
+        help_text="Map row (#670). See grid_x; north renders as +y.",
     )
     floor = models.SmallIntegerField(
         default=0,

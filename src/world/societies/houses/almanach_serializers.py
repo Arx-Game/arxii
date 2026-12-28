@@ -219,6 +219,8 @@ class AlmanachHouseDocumentHouseSerializer(serializers.Serializer):
     description = serializers.CharField(allow_blank=True)
     words = serializers.CharField(allow_blank=True)
     colors = serializers.CharField(allow_blank=True)
+    primary_color = serializers.CharField(allow_blank=True)
+    secondary_color = serializers.CharField(allow_blank=True)
     sigil_description = serializers.CharField(allow_blank=True)
     house_state = serializers.CharField()
     published_at = serializers.DateTimeField(allow_null=True)

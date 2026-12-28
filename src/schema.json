@@ -46208,6 +46208,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorldBuilderArea'
           description: ''
+  /api/world-builder/areas/{id}/city-map/:
+    get:
+      operationId: world_builder_areas_city_map_retrieve
+      description: |-
+        GET /api/world-builder/areas/<id>/city-map/ — the whole city this area is in (#6002).
+
+        A game master gets the part of the city their warrant covers. A building, or an area
+        larger than a barony, has no city map and answers 404.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - world-builder
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CityMap'
+          description: ''
   /api/world-builder/areas/{id}/manager/:
     get:
       operationId: world_builder_areas_manager_retrieve
@@ -48833,6 +48858,10 @@ components:
           type: string
         colors:
           type: string
+        primary_color:
+          type: string
+        secondary_color:
+          type: string
         sigil_description:
           type: string
         house_state:
@@ -48885,7 +48914,9 @@ components:
       - offices
       - particle
       - patron
+      - primary_color
       - published_at
+      - secondary_color
       - sigil_description
       - words
     AlmanachHouseFacet:
@@ -56758,6 +56789,156 @@ components:
           maxLength: 80
       required:
       - choice_key
+    CityMap:
+      type: object
+      description: 'A whole city as one map (#6002): ``world.areas.city_map.city_map_payload``.'
+      properties:
+        root:
+          $ref: '#/components/schemas/CityMapRoot'
+        areas:
+          type: array
+          items:
+            $ref: '#/components/schemas/CityMapArea'
+        rooms:
+          type: array
+          items:
+            $ref: '#/components/schemas/CityMapRoom'
+        exits:
+          type: array
+          items:
+            $ref: '#/components/schemas/CityMapExit'
+        doors:
+          type: array
+          items:
+            $ref: '#/components/schemas/CityMapDoor'
+        loose_buildings:
+          type: array
+          items:
+            $ref: '#/components/schemas/CityMapBuilding'
+      required:
+      - areas
+      - doors
+      - exits
+      - loose_buildings
+      - rooms
+      - root
+    CityMapArea:
+      type: object
+      description: |-
+        One area drawn on a city's map, and what its color comes from (#6002).
+
+        ``map_color`` is set by hand and wins. ``owner_color`` is the owning organization's main
+        color, blank when it has none or nobody owns the land.
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        level:
+          type: integer
+        level_display:
+          type: string
+        parent_id:
+          type: integer
+          nullable: true
+        map_color:
+          type: string
+        owner_name:
+          type: string
+        owner_color:
+          type: string
+      required:
+      - id
+      - level
+      - level_display
+      - map_color
+      - name
+      - owner_color
+      - owner_name
+      - parent_id
+    CityMapBuilding:
+      type: object
+      description: A building no street room opens into yet.
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
+    CityMapDoor:
+      type: object
+      description: A building a street room opens into; it takes no square of its
+        own.
+      properties:
+        room_id:
+          type: integer
+        area_id:
+          type: integer
+        name:
+          type: string
+      required:
+      - area_id
+      - name
+      - room_id
+    CityMapExit:
+      type: object
+      description: One exit between two rooms of the same city's map.
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        from_room_id:
+          type: integer
+        to_room_id:
+          type: integer
+      required:
+      - from_room_id
+      - id
+      - name
+      - to_room_id
+    CityMapRoom:
+      type: object
+      description: One room on a city's map. ``x``/``y`` are null until it is placed;
+        north is +y.
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        area_id:
+          type: integer
+        x:
+          type: integer
+          nullable: true
+        y:
+          type: integer
+          nullable: true
+        floor:
+          type: integer
+        published:
+          type: boolean
+      required:
+      - area_id
+      - floor
+      - id
+      - name
+      - published
+      - x
+      - y
+    CityMapRoot:
+      type: object
+      description: The city a map is of.
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+      - id
+      - name
     ClaimAspectPickRequest:
       type: object
       description: One aspect definition's picked option(s), as the claim body sends
@@ -108950,6 +109131,11 @@ components:
             (e.g. '|y', '|520'). Inherited by descendants that leave their own colour
             blank, so a colour set on a region/house cascades down. Author-set flavour
             (#1463).
+        map_color:
+          type: string
+          readOnly: true
+          description: This area's own color on its city's map in the Atlas (#6002).
+            Blank takes a shade of the owning house's main color, or a default shade.
         permit_eligibility:
           allOf:
           - $ref: '#/components/schemas/PermitEligibilityEnum'
@@ -108967,6 +109153,7 @@ components:
       - id
       - level
       - level_display
+      - map_color
       - name
       - origin
       - parent

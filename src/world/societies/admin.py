@@ -491,6 +491,8 @@ class OrganizationAdmin(ReviewedDeleteMixin, GrantReachOnSaveMixin, admin.ModelA
                     "patron",
                     "words",
                     "colors",
+                    "primary_color",
+                    "secondary_color",
                     "sigil_description",
                 ),
                 "description": (

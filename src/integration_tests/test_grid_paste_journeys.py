@@ -80,6 +80,25 @@ class StaffPasteAGrid(AdminJourneyCase):
         self.telnet(ysmay, "south")
         self.assertEqual(ysmay.location, self.square)
 
+    def test_new_streets_join_the_citys_map_where_their_exits_say(self) -> None:
+        self.paste(GRID)
+        self.paste(
+            "room | harbor-city/quay | Quay | 0 | 0\n"
+            "exit | old-town-1/yard | east | harbor-city/quay"
+        )
+        rooms = RoomProfile.objects.order_by("pk").values_list(
+            "objectdb__db_key", "grid_x", "grid_y"
+        )
+        self.assertEqual(
+            list(rooms),
+            [
+                ("The Square", 0, 0),
+                ("Lantern Lane", 0, 1),
+                ("Cooper Yard", 0, 2),
+                ("Quay", 1, 2),
+            ],
+        )
+
     def test_a_draft_grid_keeps_players_out(self) -> None:
         self.assertIn("2 room(s) as drafts", self.paste(GRID))
         ysmay = self.make_player("Ysmay", room=self.square)
