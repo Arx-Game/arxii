@@ -303,16 +303,6 @@ class FollowingSomeone(JourneyCase):
         self.assertTold(self.hobb, "You can't follow Ysmay. You are hidden.")
         self.assertNotIn("Hobb", self.said(self.ysmay)[len(before) :])
 
-    def test_a_story_npc_left_standing_follows_nobody(self) -> None:
-        """Its player logs out and it keeps its place, so nobody may lead it away."""
-        self.telnet(self.hobb, "follow ysmay")
-        self.telnet(self.bram, "follow hobb")
-        with patch.object(type(self.hobb), "_stays_when_unplayed", return_value=True):
-            self.hobb.at_post_unpuppet(self.account_of(self.hobb))
-        self.telnet(self.ysmay, "out")
-        self.assertAt(self.taproom_pk, self.hobb)
-        self.assertIn(NOBODY, self.telnet(self.bram, "unfollow"))
-
     def test_nobody_follows_a_leader_they_cannot_see_leave(self) -> None:
         self.telnet(self.hobb, "follow ysmay")
         self.hide(self.ysmay)

@@ -20,7 +20,8 @@ from world.missions.factories import (
 from world.missions.models import MissionDeedRecord
 from world.missions.services.run import staff_assign_mission
 from world.roster.constants import NPCLoanStatus
-from world.roster.factories import NPCLoanFactory
+from world.roster.factories import NPCLoanFactory, RosterFactory
+from world.roster.models.choices import RosterType
 
 
 class _AMissionParty(ComesAndGoes):
@@ -74,6 +75,19 @@ class AMissionPartyComesAndGoes(_AMissionParty):
 
         self.arrive(self.hobb)
 
+        self.assertFalse(self.is_paused())
+
+    def test_the_run_waits_for_a_story_npc_as_for_anybody(self) -> None:
+        """#6006. The NPC leaves the grid with its player, and the run waits for them."""
+        shelf = RosterFactory(roster_type=RosterType.NPC)
+        self.hobb.sheet_data.roster_entry.move_to_roster(shelf)
+        self.leave(self.hobb)
+        self.assertIsNone(self.hobb.location)
+        self.assertTrue(self.is_paused())
+
+        self.arrive(self.hobb)
+
+        self.assertEqual(self.hobb.location, self.room)
         self.assertFalse(self.is_paused())
 
     def test_the_run_stays_paused_until_every_absent_member_is_back(self) -> None:

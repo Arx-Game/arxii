@@ -803,28 +803,6 @@ class Character(ObjectParent, DefaultCharacter):
         if room is not None and hasattr(room, "_broadcast_room_state"):
             room._broadcast_room_state(exclude=self)  # noqa: SLF001
 
-    def _stays_when_unplayed(self) -> bool:
-        """Whether this character keeps its place when its last session leaves (#4418).
-
-        A story NPC (``is_story_npc``) is meant to stand in its scene unplayed, so a
-        disconnect, a loan ending or a take-back leaves it in the room and on the cast
-        list. Because it never leaves, ``prelogout_location`` is not written, and
-        Evennia's ``at_pre_puppet`` (which only moves a location-less character) does
-        not move it on the next puppet. Player characters, and GM and Staff OOC
-        characters, still leave the grid.
-
-        Staying also skips the rest of the off-grid cleanup in ``at_post_unpuppet``,
-        on purpose: the encounter, battle and mission pause-on-disconnect protects
-        PCs (AFK never kills a PC), so a story NPC whose player disconnects pauses
-        nothing. Its room's scene is still checked for emptiness: an unplayed story
-        NPC never holds a scene open (``maybe_finish_empty_scene``), so the last
-        player leaving, even one who was playing a story NPC, finishes it.
-        """
-        from world.roster.services.activity import is_story_npc
-
-        sheet = self.character_sheet
-        return sheet is not None and is_story_npc(sheet)
-
     def _leave_the_grid(self, *, reason: str = "") -> None:
         """Take the character off the grid when its last session leaves (#4336).
 
@@ -1527,23 +1505,16 @@ class Character(ObjectParent, DefaultCharacter):
             # Another window still has this character (#3812): closing one of
             # two tabs is not going offline, and the character stays on the grid.
             return
-        # Nobody is walking any more: a scheduled hop checks this token (#5774). A story NPC
-        # keeps its room, and a quick return finds the walk over too.
+        # Nobody is walking any more: a scheduled hop checks this token (#5774), and a quick
+        # return finds the walk over too.
         self.ndb.active_travel_token = None
         self.ndb.active_travel_task = None
         from world.player_submissions.services import run_safely
         from world.scenes.follow_services import end_following_at_logout
 
         run_safely("following_at_logout", lambda: end_following_at_logout(self))
-        stays = self._stays_when_unplayed()
-        if not stays:
-            self._leave_the_grid(reason=kwargs.get("reason", ""))
-        elif origin is not None:
-            # An unplayed story NPC stays in the room but no longer holds its scene
-            # open, so its player leaving may have emptied it (#4418).
-            from world.scenes.round_services import finish_empty_scene_after_wait
-
-            finish_empty_scene_after_wait(origin, account)
+        # A story NPC goes too: one that lingered would be a presence nobody plays (#6006).
+        self._leave_the_grid(reason=kwargs.get("reason", ""))
 
         if origin is not None:
             run_safely("room_state_for_others", lambda: self._refresh_room_for_others(origin))

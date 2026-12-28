@@ -962,8 +962,8 @@ def maybe_finish_empty_scene(
             sheet = obj.sheet_data
         except (AttributeError, ObjectDoesNotExist):
             continue
-        # A story NPC stays in the room unplayed (#4418), so it keeps the scene open
-        # only while someone is puppeting it; otherwise nobody is there to play.
+        # A GM can place a story NPC in a room without playing it (#4418), so it keeps the
+        # scene open only while someone is puppeting it; otherwise nobody is there to play.
         if not obj.sessions.all() and (played_only or is_story_npc(sheet)):
             continue
         return  # someone with a player behind them remains: the scene stays active
