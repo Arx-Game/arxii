@@ -41,6 +41,48 @@ function fighter(id: number, name: string, ready: boolean) {
   };
 }
 
+/** The condition row the server sends for a rider. */
+const MOUNTED = {
+  id: 1,
+  name: 'Mounted',
+  description: '',
+  icon: '',
+  color_hex: '',
+  display_priority: 1,
+  is_visible_to_others: true,
+  category_name: 'Physical',
+  is_negative: false,
+  stacks: 1,
+  max_stacks: 1,
+  severity: 1,
+  effective_severity: 1,
+  severity_scale: 1,
+  meter: null,
+  duration_type: 'until_removed',
+  rounds_remaining: null,
+  stage_rounds_remaining: null,
+  applied_at: '2026-12-27T20:00:00Z',
+  expires_at: null,
+  stage_name: null,
+  stage_order: null,
+  total_stages: null,
+  is_suppressed: false,
+  suppressed_until: null,
+  awaiting_consent: false,
+  source_character_name: null,
+  source_technique_name: null,
+  source_technique_is_mend: false,
+  source_vow_name: null,
+  source_description: '',
+  nudge_source: null,
+  nudge_source_name: null,
+  can_break_free: false,
+  condition_name: 'Mounted',
+  is_feeling: false,
+  feeling_reason: '',
+  can_calm: false,
+};
+
 const PLACE = {
   id: 1,
   name: 'Courtyard',
@@ -83,9 +125,7 @@ async function openFight(
         participants: [
           {
             ...fighter(5, 'Malvaine', false),
-            active_conditions: extras.mounted
-              ? [{ id: 1, name: 'Mounted', display_priority: 1 }]
-              : [],
+            active_conditions: extras.mounted ? [MOUNTED] : [],
           },
           fighter(6, 'Ysmay', true),
           fighter(7, 'Hobb', hobbIsReady()),
@@ -270,7 +310,7 @@ function action(name: string, ref: Record<string, unknown>, more: object = {}) {
 const LANCE = action('Lance Thrust', { backend: 'combat', technique_id: 40 });
 const SET_OFF_OIL = action(
   'Set off the oil',
-  { backend: 'world_interaction', application_id: 12, target_object_id: OIL },
+  { backend: 'world_interaction', technique_id: null, application_id: 12, target_object_id: OIL },
   { target_object_id: OIL, action_category: null, reach: null }
 );
 
@@ -289,7 +329,7 @@ const INSTEAD_OF_A_STRIKE: {
   {
     name: 'Rally',
     extras: {},
-    sends: { ref: { registry_key: 'combat_rally' }, kwargs: { ally_participant_id: 6 } },
+    sends: { ref: { registry_key: 'rally' }, kwargs: { ally_participant_id: 6 } },
     declare: async (page) => {
       await choose(page, 'rally-ally-select', 'Ysmay');
       await page.getByTestId('rally-confirm-btn').click();
