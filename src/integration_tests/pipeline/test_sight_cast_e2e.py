@@ -18,8 +18,13 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome
 from world.combat.constants import EncounterOutcome
-from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
+from world.combat.factories import (
+    CombatEncounterFactory,
+    CombatOpponentFactory,
+    CombatParticipantFactory,
+)
 from world.combat.services import complete_encounter
+from world.conditions.consent import answer_condition_consent
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
@@ -115,6 +120,40 @@ class SightCastTests(TestCase):
         self.assertFalse(sight_values(self.sheet).senses)
         settled_effects_tick()
         self.assertFalse(ConditionInstance.objects.filter(target=self.sheet.character).exists())
+
+    def test_a_buff_cast_outside_a_fight_runs_out_by_its_rounds(self) -> None:
+        since = timezone.now()
+        instance = self._cast(self._sight_technique(self._sight_template("<placeholder buff>")), 1)
+
+        lasts = timedelta(seconds=2 * get_settle_config().settled_seconds_per_round)
+        self.assertIsNone(instance.rounds_remaining)
+        self.assertGreaterEqual(instance.expires_at, since + lasts)
+        self.assertLessEqual(instance.expires_at, timezone.now() + lasts)
+
+    def test_a_debuff_cast_on_a_named_npc_in_a_fight_keeps_its_count(self) -> None:
+        CombatOpponentFactory(
+            encounter=CombatEncounterFactory(), persona=self.sheet.primary_persona
+        )
+        instance = self._cast(
+            self._sight_technique(self._sight_template("<placeholder debuff>")), 1
+        )
+
+        self.assertEqual(instance.rounds_remaining, 2)
+        self.assertIsNone(instance.expires_at)
+
+    def test_an_offer_accepted_late_lasts_its_full_time(self) -> None:
+        instance = self._cast(self._sight_technique(self._sight_template("<placeholder offer>")), 1)
+        lasts = instance.expires_at - instance.last_settled_tick_at
+        hour_ago = timezone.now() - timedelta(hours=1)
+        instance.last_settled_tick_at = hour_ago
+        instance.expires_at = hour_ago + lasts
+        instance.is_suppressed = instance.awaiting_consent = True
+        instance.save()
+
+        since = timezone.now()
+        answer_condition_consent(instance, accept=True)
+
+        self.assertGreaterEqual(instance.expires_at, since + lasts)
 
     def test_a_cast_in_a_scene_round_runs_out_in_real_time(self) -> None:
         SceneRoundParticipantFactory(character_sheet=self.sheet)

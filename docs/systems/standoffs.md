@@ -202,6 +202,9 @@ PLACEHOLDER names (#5662).
   plus once per eased band. A success (tier 1 or better) also lays the approach's conditions
   (#4808, `_lay_approach_conditions`): `target_condition` on every active member of the pressed
   group, `ally_condition` on the actor, both through `apply_condition` with the actor as source.
+  While any active participant has the Cynosure vow (or a sub-role of it) active
+  (`any_active_cynosure`, by the vow's slug), `ally_condition` goes on every active participant,
+  whoever pressed.
   A partial, failure or botch lays nothing. They are ordinary conditions on the game objects,
   so a fight that breaks out finds them still in place in round one.
 - **Vow perks on standoff rolls** (#4808): the read and press (plain and display cast)
@@ -307,6 +310,11 @@ PLACEHOLDER names (#5662).
   A caster carrying Soulfray is refused with the stage's warning and spends nothing
   (`StandoffActionResult.soulfray_warning`) until the press is re-sent with
   `confirm_soulfray_risk=True`. A success eases terms exactly as any press does.
+- **Under an active Cynosure vow a display also debuffs.** `_lay_displayed_debuffs` puts the
+  technique's own conditions for an enemy on every active member of the group, at the press's
+  success level and the cast's power. The technique's direct damage never lands and the
+  standoff goes on. Damage a condition deals each round starts with round one. Without a
+  Cynosure a display lays only what its approach lays.
 - **A cast that earns a display shakes the group.** `_display_morale_line` runs
   `classify_cast` on the technique, its runtime intensity and the success level. When it
   returns a kind (an ultimate, or a critical technique), `apply_spectacle` runs against

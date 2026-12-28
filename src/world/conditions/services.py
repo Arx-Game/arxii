@@ -1618,7 +1618,7 @@ def _return_to_round_accounting(instance: ConditionInstance, template: Condition
 
     A converted row (ROUNDS template with ``expires_at`` and ``last_settled_tick_at``
     set) has no live round count. A fight ending converts it (``settle_round_effects``),
-    and so does casting a sight outside a fight (``_start_sight_clock``, #5403). A
+    and so does casting a condition outside a fight (``_start_cast_clock``, #5403). A
     re-application treats it like a fresh ROUNDS application: the wall-clock fields are
     cleared and the caller sets ``rounds_remaining``. ``lapse_warned_at`` is cleared so a
     reinforced hold can warn again. A sight keeps its clock unless a later cast replaces
@@ -2029,7 +2029,7 @@ def _bulk_apply_one(  # noqa: PLR0913
         _stamp_cast_positions(result.instance, app)
         _stamp_modifier_sizing(result.instance, app)
         if app.cast_success_level is not None:
-            _start_sight_clock(result.instance)
+            _start_cast_clock(result.instance)
             _end_earlier_cast_sights(app.target, app.template, cast_applied)
             ctx.forget_spent_instances(app.target.pk)
         if app.template.breaks_held_breath and take_breath(app.target):
@@ -2885,23 +2885,41 @@ def last_for_seconds(instance: ConditionInstance, seconds: int) -> None:
     instance.save(update_fields=["rounds_remaining", "expires_at"])
 
 
-def _start_sight_clock(instance: ConditionInstance) -> None:
-    """Start the real-time clock on a sight cast outside a fight (#5403, ADR-4120).
+def _start_cast_clock(instance: ConditionInstance) -> None:
+    """Start the real-time clock on a condition cast outside a fight (#5403, ADR-4120).
 
     ``settled_effects_tick`` removes it when the time is up. Only a combat encounter
-    keeps the round count: a battle's rounds count no condition down, and a scene round
-    can end with rounds left, which would leave the sight up for good.
+    keeps the round count, on either side of it: a battle's rounds count no condition
+    down, and a scene round can end with rounds left, which would leave the condition on
+    for good. Acute perils stay counted in scene rounds. A hold on someone's allegiance
+    keeps its count until a fight ends.
     """
-    if instance.rounds_remaining is None or not is_sight(instance.condition):
+    if (
+        instance.rounds_remaining is None
+        or instance.condition.sets_allegiance
+        or instance.condition_id in acute_peril_hand_off_condition_ids()
+    ):
         return
     sheet = _sheet_or_none(instance.target)
     if sheet is None:
         return
     from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
 
-    if resolve_combat_round_context(sheet) is not None:
+    if resolve_combat_round_context(sheet) is not None or any(
+        row.encounter.completed_at is None for row in instance.target.cached_opponent_rows
+    ):
         return
     _settle_into_wall_clock(instance, config=get_settle_config(), now=timezone.now())
+
+
+def restart_cast_clock(instance: ConditionInstance) -> None:
+    """Give a condition its full real time again, for one that waited for an answer."""
+    if not _is_converted(instance, instance.condition):
+        return
+    now = timezone.now()
+    instance.expires_at = now + (instance.expires_at - instance.last_settled_tick_at)
+    instance.last_settled_tick_at = now
+    instance.save(update_fields=["expires_at", "last_settled_tick_at"])
 
 
 @transaction.atomic
@@ -6834,7 +6852,7 @@ def settled_effects_tick() -> SettledTickSummary:
 
     Works on converted rows only, a ROUNDS-template instance with ``expires_at`` and
     ``last_settled_tick_at`` set: those ``settle_round_effects`` converted when a fight
-    ended, and the sights ``_start_sight_clock`` converted when they were cast outside a
+    ended, and those ``_start_cast_clock`` converted when they were cast outside a
     fight (#5403). Nothing else removes an expired converted row, so this does:
 
     1. Rows past ``expires_at`` are removed through ``remove_condition`` so the full

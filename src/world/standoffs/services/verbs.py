@@ -38,11 +38,16 @@ from world.combat.morale import (
 from world.combat.spectacle import apply_spectacle, classify_cast
 from world.conditions.services import apply_condition, spend_contributing_conditions
 from world.covenants.perks.context import SituationContext
+from world.covenants.selectors import any_active_cynosure
 from world.fatigue.constants import EffortLevel
+from world.magic.models.techniques import ConditionTargetKind
 from world.magic.services.capability_requirements import technique_performable
+from world.magic.services.condition_application import apply_technique_conditions
 from world.magic.services.magic_skills import technique_skill_term, technique_skill_term_for_path
 from world.magic.services.techniques import use_technique
 from world.magic.services.ultimates import floor_ultimate_check, readied_ultimate
+from world.magic.specialization.services import cast_resonance_for
+from world.mechanics.effect_targets import TechniqueConditionBonus
 from world.mechanics.meters import (
     MeterSpec,
     advance,
@@ -864,7 +869,11 @@ def _press_effects(  # noqa: PLR0913
     message = "Your words do not move them." if approach.is_verbal else "It does not move them."
     morale_line = ""
     if meter_keys.APPROACH in effects:
-        _lay_approach_conditions(approach, members, sheet)
+        party = _active_party(encounter)
+        cynosure = any_active_cynosure(party)
+        _lay_approach_conditions(approach, members, sheet, party if cynosure else [sheet])
+        if cynosure and use is not None and technique is not None:
+            _lay_displayed_debuffs(technique, use, tier, members, sheet)
         display_line = (
             None
             if use is None or technique is None
@@ -901,14 +910,27 @@ def _morale_shift_line(
     return f"{active_persona_for_sheet(sheet).name} shakes {group.referent}: they {word}."
 
 
+def _active_party(encounter: CombatEncounter) -> list[CharacterSheet]:
+    return [
+        participant.character_sheet
+        for participant in encounter.participants.filter(
+            status=ParticipantStatus.ACTIVE
+        ).select_related("character_sheet__character")
+    ]
+
+
 def _lay_approach_conditions(
-    approach: StandoffApproach, members: list[CombatOpponent], actor: CharacterSheet
+    approach: StandoffApproach,
+    members: list[CombatOpponent],
+    actor: CharacterSheet,
+    allies: list[CharacterSheet],
 ) -> None:
     """A successful press lays its approach's conditions, sourced to the actor (#4808).
 
     ``target_condition`` goes on every active member of the pressed group, ``ally_condition``
-    on the actor. Both are ordinary conditions on the game objects, so they are still there
-    when the standoff breaks into round one.
+    on ``allies``: the whole party under an active Cynosure vow, else the actor. Both are
+    ordinary conditions on the game objects, so they are still there when the standoff
+    breaks into round one.
     """
     if approach.target_condition is not None:
         for member in members:
@@ -917,7 +939,36 @@ def _lay_approach_conditions(
                     member.objectdb, approach.target_condition, source_character=actor.character
                 )
     if approach.ally_condition is not None:
-        apply_condition(actor.character, approach.ally_condition, source_character=actor.character)
+        for ally in allies:
+            apply_condition(
+                ally.character, approach.ally_condition, source_character=actor.character
+            )
+
+
+def _lay_displayed_debuffs(
+    technique: Technique,
+    use: TechniqueUseResult,
+    tier: int,
+    members: list[CombatOpponent],
+    actor: CharacterSheet,
+) -> None:
+    """A display under an active Cynosure vow lays the technique's conditions for an enemy.
+
+    Its direct damage never lands and the standoff goes on. Damage a condition deals each
+    round waits for round one.
+    """
+    apply_technique_conditions(
+        technique=technique,
+        success_level=tier,
+        effective_power=use.power_total,
+        targets_by_kind={
+            ConditionTargetKind.ENEMY: [m.objectdb for m in members if m.objectdb is not None]
+        },
+        source_character=actor.character,
+        target_bonus=TechniqueConditionBonus.for_cast(
+            actor, technique, cast_resonance=cast_resonance_for(actor.character, technique)
+        ).for_target,
+    )
 
 
 def _drive_revealed(group: StandoffGroup, property_id: int) -> bool:

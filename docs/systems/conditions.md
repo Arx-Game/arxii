@@ -113,7 +113,10 @@ persistent NPCs alike) gets `expires_at = now + rounds * SettleConfig.settled_se
 `last_settled_tick_at = now` and `rounds_remaining = None` (idempotent: a converted row has no
 round count), except the acute perils (Bleeding Out, Plummeting; the templates
 `VitalsConsequenceConfig` designates, listed by `acute_peril_hand_off_condition_ids`, #4739), which keep their scene-round hand-off and stay ROUNDS rows.
-That is a **settled round**. Then:
+That is a **settled round**. A `ROUNDS` condition that a technique cast puts on a character outside
+a combat encounter is converted at once by the same rule (`_start_cast_clock`), so a two-round buff
+lasts two settled rounds. One that waits for its bearer's consent gets its full time when she
+accepts. One laid without a cast, or one that holds allegiance, keeps its round count. Then:
 
 - **Tick and expiry (`settled_effects_tick`, cron `conditions.settled_effects`, one minute,
   `CronPhase.CLEANUP`).** Converted rows past `expires_at` come off through `remove_condition`
