@@ -59,6 +59,12 @@ in the picker to the body of the dispatch request (#3771, PR #5342).
    server took it. The server refuses it too, because an open page can be a minute behind
    (found on 2026-12-27).
 
+10. **A control is offered only to someone the server would accept.** "May run this scene" is
+    wider than most GM actions, which ask for a GM level or for the scene's GM. Ask the server
+    what it would accept (the action's prerequisites, through the available actions); never
+    gate on the wider flag or write the levels in the page. The GM tools showed every tab to
+    whoever had started a scene (found on 2026-12-27).
+
 ## What not to flag
 
 - State that only changes the view: a filter box, "show inapplicable", an open panel.

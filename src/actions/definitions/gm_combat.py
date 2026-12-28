@@ -220,6 +220,22 @@ def _active_encounter_for_gm(
     return _fetch_encounter_and_permission(actor, _active_encounter_in_room)
 
 
+class RunsTheFightHerePrerequisite(MinimumGMLevelPrerequisite):
+    """The GM level first, then a fight in the actor's room that the actor runs."""
+
+    def is_met(
+        self,
+        actor: ObjectDB,
+        target: ObjectDB | None = None,
+        context: dict | None = None,
+    ) -> tuple[bool, str]:
+        met, reason = super().is_met(actor, target, context)
+        if not met:
+            return met, reason
+        _encounter, error = _active_encounter_for_gm(actor)
+        return (True, "") if error is None else (False, error.message)
+
+
 @dataclass
 class BeginEncounterRoundAction(Action):
     """Advance the active encounter from BETWEEN_ROUNDS to DECLARING."""
@@ -1155,7 +1171,7 @@ class GMTriggerDramaticBeatAction(Action):
     _DEFAULT_SURGE_AMOUNT = 2
 
     def get_prerequisites(self) -> list[Prerequisite]:
-        return [MinimumGMLevelPrerequisite(GMLevel.SENIOR)]
+        return [RunsTheFightHerePrerequisite(GMLevel.SENIOR)]
 
     def execute(
         self,

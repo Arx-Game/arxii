@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { mockRestRoutes, reachReadySession } from '../support/gameHarness';
 
 const NOTHING_WAITING = {
@@ -55,13 +55,32 @@ const EVERY_TOOL = [
   'Award',
   'Condition',
   'Situation',
-  'Dramatic Beat',
   'Summon',
   'Grant Item',
   'Stage',
   'Traps',
   'Run Beat',
 ];
+
+// What the server lists for a Senior GM with no fight. Once the scene ends nobody is running
+// it here, so the tools that need its GM go. Staff keep Award.
+const listedTools = (isActive: boolean, staff: boolean) =>
+  [
+    'gm_invoke_check',
+    'call_for_check',
+    'set_situation',
+    'grant_item',
+    'list_room_traps',
+    ...(isActive || staff ? ['gm_award_progression'] : []),
+    ...(isActive ? ['gm_apply_condition', 'summon_player', 'stage_prop', 'run_beat'] : []),
+  ].map((registry_key) => ({
+    backend: 'registry',
+    display_name: registry_key,
+    ref: { backend: 'registry', registry_key },
+    prerequisite_met: true,
+    target_spec: null,
+    enhancements: [],
+  }));
 
 const scene = (isActive: boolean) => ({
   id: 1,
@@ -107,6 +126,19 @@ const scene = (isActive: boolean) => ({
   has_unseen_presence: false,
 });
 
+async function openTheScene(page: Page, isActive: () => boolean, staff = false): Promise<void> {
+  await mockRestRoutes(page, { staff });
+  for (const [path, json] of Object.entries(ANSWERS)) {
+    await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
+  }
+  await page.route('**/api/scenes/1/', (route) => route.fulfill({ json: scene(isActive()) }));
+  await page.route('**/api/actions/characters/*/available/**', (route) =>
+    route.fulfill({ json: { ...NOTHING_WAITING, results: listedTools(isActive(), staff) } })
+  );
+  await reachReadySession(page);
+  await page.getByRole('link', { name: /Evening in the courtyard/ }).click();
+}
+
 // Review evidence for #5993: the page of one scene, before and after it ends, as its GM sees it
 // and as staff do.
 for (const { who, staff, isActive } of [
@@ -118,13 +150,7 @@ for (const { who, staff, isActive } of [
   const name = `${who}-reads-${isActive ? 'a-running' : 'an-ended'}-scene`;
   test(name, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 1800 });
-    await mockRestRoutes(page, { staff });
-    for (const [path, json] of Object.entries(ANSWERS)) {
-      await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
-    }
-    await page.route('**/api/scenes/1/', (route) => route.fulfill({ json: scene(isActive) }));
-    await reachReadySession(page);
-    await page.getByRole('link', { name: /Evening in the courtyard/ }).click();
+    await openTheScene(page, () => isActive, staff);
 
     const tabs = page.getByTestId('gm-adjudication-panel').getByRole('tab');
     const endedTools = staff ? ['Award', 'Grant Item'] : ['Grant Item'];
@@ -143,3 +169,18 @@ for (const { who, staff, isActive } of [
     });
   });
 }
+
+test('a scene that ends while its page is open leaves a tool selected', async ({ page }) => {
+  let running = true;
+  await openTheScene(page, () => running);
+  const tools = page.getByTestId('gm-adjudication-panel');
+  await expect(tools.getByRole('tab', { selected: true })).toHaveText('Call Check');
+
+  running = false;
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  // The page reads the accepted tools again every 10 seconds.
+  await expect(tools.getByRole('tab', { selected: true })).toHaveText('Grant Item', {
+    timeout: 15_000,
+  });
+  await expect(tools.getByTestId('gm-adjudication-grantitem-tab')).toBeVisible();
+});

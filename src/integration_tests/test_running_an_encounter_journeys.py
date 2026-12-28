@@ -30,6 +30,7 @@ from world.battles.factories import (
     BattlePlaceFactory,
     BattleSideFactory,
 )
+from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_every_check_outcome
 from world.combat.constants import (
     EncounterOutcome,
@@ -62,6 +63,7 @@ from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, seed_default_gm_level_caps
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
+from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import CheckSystemSetupFactory
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.models import CharacterVitals
@@ -321,6 +323,93 @@ class CreatingAnEncounter(_TheHall):
                 self.assertEqual(refused.json(), {"scene": ["This scene has ended."]})
         self.assertFalse(CombatEncounter.objects.exists())
         self.assertFalse(DuelChallenge.objects.exists())
+
+    @tag("regression")
+    def test_the_web_lists_a_gm_tool_only_for_somebody_it_would_accept(self) -> None:
+        """Regression for #5996. The panel offered every tool to whoever could run the scene."""
+        seed_default_gm_level_caps()
+        gm = GMProfileFactory(account=self.account_of(self.orla), level=GMLevel.JUNIOR)
+        starter = self.make_player("Vera", room=self.hall)
+        SceneParticipationFactory(scene=self.scene, account=self.account_of(starter), is_owner=True)
+        junior = {
+            "call_for_check",
+            "gm_award_progression",
+            "gm_apply_condition",
+            "set_situation",
+            "summon_player",
+            "grant_item",
+            "stage_prop",
+            "list_room_traps",
+            "run_beat",
+        }
+        self.assertEqual(self.gm_tools_listed(self.orla), junior)
+        # The page sends both tools with the same choices.
+        seed_check_resolution_tables()
+        call = {
+            "check_type_ref": CheckTypeFactory(name="<Test check>").pk,
+            "difficulty": "normal",
+        }
+        refused = self.dispatched(self.orla, "gm_invoke_check", target=self.kit.pk, **call)
+        self.assertFalse(refused["success"])
+        self.assertEqual(refused["message"], "Requires Senior GM or higher.")
+        taken = self.dispatched(self.orla, "call_for_check", targets=[self.kit.pk], **call)
+        self.assertTrue(taken["success"], taken["message"])
+
+        gm.level = GMLevel.SENIOR
+        gm.save()
+        senior = junior | {"gm_invoke_check"}
+        self.assertEqual(self.gm_tools_listed(self.orla), senior)
+        # The spotlight needs a fight that this GM runs.
+        fight = CombatEncounterFactory(
+            room=self.hall, scene=self.scene, status=RoundStatus.BETWEEN_ROUNDS
+        )
+        self.assertEqual(self.gm_tools_listed(self.orla), senior | {"gm_trigger_dramatic_beat"})
+        # The page has a GM tab in a fight for its GM, or for somebody with a tool listed.
+        self.assertFalse(self.api_as(starter).get(f"/api/combat/{fight.pk}/").json()["is_gm"])
+        self.assertEqual(self.gm_tools_listed(starter), set())
+        # A GM level does not make the one who started a scene its GM.
+        GMProfileFactory(account=self.account_of(starter), level=GMLevel.JUNIOR)
+        self.assertEqual(
+            self.gm_tools_listed(starter),
+            {"call_for_check", "set_situation", "grant_item", "list_room_traps"},
+        )
+        # A finished scene has nobody running it, so an award there is for staff.
+        self.scene.finish_scene()
+        self.assertNotIn("gm_award_progression", self.gm_tools_listed(self.orla))
+        self.assertIn("grant_item", self.gm_tools_listed(self.orla))
+
+    def dispatched(self, character, key: str, **kwargs) -> dict:
+        """What the web answers ``character`` who uses the tool ``key``."""
+        return (
+            self.api_as(character)
+            .post(
+                f"/api/actions/characters/{character.pk}/dispatch/",
+                {"ref": {"backend": "registry", "registry_key": key}, "kwargs": kwargs},
+                format="json",
+            )
+            .json()
+        )
+
+    def gm_tools_listed(self, character) -> set[str]:
+        """The GM tools in the list of what ``character`` may do, as the web reads it."""
+        response = self.api_as(character).get(
+            f"/api/actions/characters/{character.pk}/available/?page_size=100"
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        keys = {row["ref"]["registry_key"] for row in response.json()["results"]}
+        return keys & {
+            "gm_invoke_check",
+            "call_for_check",
+            "gm_award_progression",
+            "gm_apply_condition",
+            "set_situation",
+            "gm_trigger_dramatic_beat",
+            "summon_player",
+            "grant_item",
+            "stage_prop",
+            "list_room_traps",
+            "run_beat",
+        }
 
     def test_a_player_who_does_not_run_the_scene_cannot_create_one(self) -> None:
         told = self.telnet(self.kit, "encounter create")

@@ -40,6 +40,34 @@ describe('actionQueries', () => {
       expect(result).toEqual(mockData);
     });
 
+    it('reads the pages past the first', async () => {
+      // Regression for #5996. An entry past the hundredth was never read.
+      vi.mocked(apiFetch)
+        .mockResolvedValueOnce(
+          mockOkResponse({
+            count: 101,
+            next: 'http://api.test/api/actions/characters/42/available/?page=2&page_size=100',
+            previous: null,
+            results: ['first'],
+          })
+        )
+        .mockResolvedValueOnce(
+          mockOkResponse({ count: 101, next: null, previous: 'page 1', results: ['last'] })
+        );
+
+      const result = await fetchAvailableActions(42);
+
+      expect(apiFetch).toHaveBeenLastCalledWith(
+        '/api/actions/characters/42/available/?page=2&page_size=100'
+      );
+      expect(result).toEqual({
+        count: 2,
+        next: null,
+        previous: null,
+        results: ['first', 'last'],
+      });
+    });
+
     it('throws on error response', async () => {
       vi.mocked(apiFetch).mockResolvedValue(mockErrorResponse());
 

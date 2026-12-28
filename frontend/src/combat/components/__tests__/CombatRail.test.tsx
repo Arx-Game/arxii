@@ -11,7 +11,7 @@
  * - fetchEncounter and getCharacterAnima (the queries themselves are real)
  */
 
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -84,6 +84,12 @@ vi.mock('@/combat/modals/DeepLinkModalHost', () => ({
   ),
 }));
 
+let mockGmTools: string[] = ['traps'];
+vi.mock('@/scenes/components/GMAdjudicationPanel', () => ({
+  COMBAT_GM_TOOL_TABS: ['condition', 'dramaticbeat', 'traps'],
+  useGMToolTabs: (characterId: number | null) => (characterId === null ? [] : mockGmTools),
+}));
+
 // Stub CombatGMTab (#3557): has its own test; here we only assert the tab
 // strip mounts it with the rail's props.
 vi.mock('@/combat/components/CombatGMTab', () => ({
@@ -131,6 +137,7 @@ const fetchAnima = vi.mocked(magicApi.getCharacterAnima);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockGmTools = ['traps'];
   // Never answers, unless a test says otherwise.
   fetchEncounter.mockReset().mockReturnValue(new Promise(() => {}));
   fetchAnima.mockReset().mockResolvedValue(null);
@@ -186,6 +193,14 @@ describe('CombatRail - GM tab (#3557)', () => {
     render(<CombatRail sceneId={1} encounterId={7} />, { wrapper: createWrapper() });
     expect(screen.queryByTestId('rail-tab-gm')).not.toBeInTheDocument();
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+  });
+
+  // Regression for #5996.
+  it('has no GM tab for a player who started the scene and may use nothing in it', async () => {
+    mockGmTools = [];
+    fetchEncounter.mockResolvedValue(makeEncounter({ id: 7, is_gm: false }));
+    render(<CombatRail sceneId={1} encounterId={7} viewerCanGm />, { wrapper: createWrapper() });
+    await waitFor(() => expect(screen.queryByTestId('rail-tab-gm')).not.toBeInTheDocument());
   });
 
   it('shows a GM tab for a scene GM and still defaults to Turn', () => {
