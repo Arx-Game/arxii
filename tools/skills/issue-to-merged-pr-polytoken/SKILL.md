@@ -316,8 +316,9 @@ scope and make this PR close that child instead of leaving the parent open.
 For a design/demo issue you may run `demo-fidelity-reviewer` before opening. It is
 optional and writes no report. Pictures of a changed screen: add or change a spec in
 `frontend/e2e/evidence/`, and CI takes them (ADR-5745). Open a PR that needs pictures as
-a draft, so the evidence challenge finds them. When CI has finished, mark it ready and
-only then tell the maintainer about it. Any other PR opens ready for review (CLAUDE.md).
+a draft (`PR_DRAFT=1` for `open-pr.sh`), so the evidence challenge finds them. When CI
+has finished, mark it ready and only then tell the maintainer about it. Any other PR
+opens ready for review (CLAUDE.md).
 
 Compose the PR body's substitution values. For each deferred follow-up, call
 `scripts/file-followup.sh <title> <body-path> <labels...>` NOW (before opening

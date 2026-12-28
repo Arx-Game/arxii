@@ -22,6 +22,8 @@
 #                             built on another slice names that one's branch
 #   PR_SIZE_REASON          - required above 50 files or 10,000 changed lines: what was
 #                             taken out, and why the rest cannot be smaller (#5804)
+#   PR_DRAFT                - 1 opens a draft: only for a PR whose pictures CI still
+#                             has to take; any other PR opens ready for review
 #
 # Every PR opened by this script closes its issue. If the work is a partial
 # step, file a child issue for the remaining scope and pass that child issue
@@ -70,6 +72,8 @@ QUALITY_REVIEW_SUMMARY="${PR_QUALITY_REVIEW:-}"
 SYNC_SUMMARY="${PR_SYNC_SUMMARY:-(no rebase performed)}"
 BASE="${PR_BASE:-main}"
 SIZE_REASON="${PR_SIZE_REASON:-}"
+DRAFT_FLAG=()
+[[ "${PR_DRAFT:-}" == "1" ]] && DRAFT_FLAG=(--draft)
 ISSUE_METADATA=$(gh issue view "$ISSUE" --json labels)
 ISSUE_LABELS=$(jq -r '[.labels[].name] | join("\n")' <<<"$ISSUE_METADATA")
 VALIDATOR="$SCRIPT_DIR/validate-discovery.sh"
@@ -223,6 +227,6 @@ printf '%s' "$BODY" > "$BODY_FILE"
 # we can ask gh pr view for the number after the fact (more robust than
 # regex-parsing the URL, which would silently break under set -e if the URL
 # format gains a suffix).
-URL=$(gh pr create --base "$BASE" --head "$BRANCH" --title "$PR_TITLE" --body-file "$BODY_FILE")
+URL=$(gh pr create --base "$BASE" --head "$BRANCH" --title "$PR_TITLE" --body-file "$BODY_FILE" "${DRAFT_FLAG[@]}")
 PR_NUMBER=$(gh pr view "$URL" --json number --jq .number)
 echo "$PR_NUMBER"
