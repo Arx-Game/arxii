@@ -39,11 +39,9 @@ function encounterWith(
   roundNumber = 1,
   overrides: Partial<EncounterDetail> = {}
 ): EncounterDetail {
-  const currentRoundActions = actedParticipantIds.map((pid) => ({ participant: pid }));
   return makeEncounter({
     round_number: roundNumber,
-    participants,
-    current_round_actions: currentRoundActions,
+    participants: participants.map((p) => ({ ...p, is_ready: actedParticipantIds.includes(p.id) })),
     ...overrides,
   });
 }
@@ -78,6 +76,19 @@ describe('RoundFlow', () => {
     render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
 
     expect(screen.getByTestId('round-flow-summary')).toHaveTextContent('1/2 acted');
+  });
+
+  // Regression for #5997. Their own page read 3/3 while the fight still waited for them.
+  it('counts a player who has declared but is not ready as everybody else does', () => {
+    const participants = [makeParticipant(), makeParticipant({ id: 2, character_name: 'Lyris' })];
+    const encounter = encounterWith(participants, [2], 1, {
+      current_round_actions: [{ participant: 1, is_ready: false }],
+    });
+
+    render(<RoundFlow encounter={encounter} />, { wrapper: createWrapper() });
+
+    expect(screen.getByTestId('round-flow-summary')).toHaveTextContent('1/2 acted');
+    expect(screen.getByTestId('initiative-chip-1')).not.toHaveTextContent('✓');
   });
 
   it('renders one chip per participant', () => {
