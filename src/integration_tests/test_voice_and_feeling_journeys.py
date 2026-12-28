@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from typing import ClassVar
+from uuid import uuid4
 
 from django.test import tag
 from evennia.objects.models import ObjectDB
@@ -20,15 +21,18 @@ from evennia.utils.idmapper.models import flush_cache
 
 from actions.constants import ActionCategory
 from actions.definitions.communication import OOC_EMPTY
-from actions.errors import TARGET_INVALID_MESSAGE
 from evennia_extensions.factories import CharacterFactory
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from world.character_sheets.factories import CharacterSheetFactory, MoodOptionFactory
 from world.character_sheets.types import SheetVisibility
+from world.checks.announce import roll_and_announce
 from world.checks.factories import CheckTypeFactory
+from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
+from world.checks.serializers import ConsequenceOutcomeSerializer
 from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
+from world.checks.text import recorded_roll_text, wheel_words
 from world.conditions.constants import (
     SIGHT_CAPABILITY_NAMES,
     DurationType,
@@ -74,10 +78,10 @@ from world.roster.factories import RosterTenureFactory
 from world.scenes.constants import InteractionMode, ScenePrivacyMode
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
-from world.scenes.models import Interaction, Mute
+from world.scenes.models import Interaction, Mute, Persona
 from world.scenes.mute_services import set_mute
 from world.scenes.scene_admin_services import finish_scene_full
-from world.scenes.services import active_persona_for_sheet
+from world.scenes.services import active_persona_for_sheet, record_persona_discovery
 from world.seeds.checks import seed_check_resolution_tables
 from world.skills.factories import CharacterSpecializationValueFactory, SpecializationFactory
 from world.species.factories import (
@@ -89,9 +93,12 @@ from world.species.language_progression import get_language_training_config
 from world.species.models import LanguageTrainingConfig
 from world.traits.factories import CheckSystemSetupFactory, ensure_level_ladder
 from world.traits.models import CharacterTraitValue, CheckOutcome, Trait, TraitCategory, TraitType
+from world.traits.services import ensure_canonical_check_outcome
+from world.vitals.seeds import ensure_knockout_pool, ensure_soulfray_death_failure_pool
 
 NO_SUCH_MOOD = "'{}' not found."
 UNKNOWN_TONGUE = "You don't know that tongue."
+UNKNOWN_LANGUAGE = "You do not know that language."
 
 
 class FeelingAndSensing(JourneyCase):
@@ -740,7 +747,7 @@ class SpeakingATongue(JourneyCase):
         self.assertIsNone(self.ysmay.sheet_data.current_language_id)
 
         self.assertIn("'Nope' not found.", self.telnet(self.ysmay, "speak Nope"))
-        self.assertIn(TARGET_INVALID_MESSAGE, self.telnet(self.bram, "speak Khatic"))
+        self.assertIn(UNKNOWN_LANGUAGE, self.telnet(self.bram, "speak Khatic"))
         self.bram.sheet_data.refresh_from_db()
         self.assertIsNone(self.bram.sheet_data.current_language_id)
 
@@ -748,7 +755,7 @@ class SpeakingATongue(JourneyCase):
         result = self.web(self.ysmay, "set_language", language_id=self.khatic.pk)
         self.assertEqual(result.detail.message, "You will now speak Khatic.")
         for who, language_id, line in (
-            (self.bram, self.khatic.pk, TARGET_INVALID_MESSAGE),
+            (self.bram, self.khatic.pk, UNKNOWN_LANGUAGE),
             (self.ysmay, 999999, "'999999' not found."),
         ):
             refused = self.web(who, "set_language", language_id=language_id)
@@ -1098,3 +1105,146 @@ class StudyingATongue(JourneyCase):
         LanguageFactory(name="Sealed", trait=trait, restricted=True)
         CharacterTraitValue.objects.create(character=self.ysmay.sheet_data, trait=trait, value=1)
         self.assertIn("through self-study", self.telnet(self.ysmay, "train language Sealed"))
+
+
+@tag("regression")
+class PlainLinesJourneys(JourneyCase):
+    """Regression for #5994."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.room = self.make_room("The Long Hall")
+        self.scene = SceneFactory(location=self.room.room_profile, is_active=True)
+        self.brenna = self.make_player("Brenna Fatui", room=self.room)
+        self.other = self.make_player("Corin Vale", room=self.room)
+
+    def _roll_knockout(self, outcome_name: str):
+        pool = ensure_knockout_pool()
+        outcome = ensure_canonical_check_outcome(outcome_name)
+        with force_check_outcome(outcome):
+            return roll_and_announce(
+                self.brenna,
+                CheckTypeFactory(),
+                0,
+                list(pool.cached_consequences),
+                pool=pool,
+            )
+
+    def test_a_knockout_reads_as_words(self) -> None:
+        """Regression for #5994. Players read ``knocked_out_cold``."""
+        _pending, announced = self._roll_knockout("Failure")
+        row = ConsequenceOutcome.objects.get(action_interaction_id=announced.interaction.pk)
+        read = [
+            announced.line,
+            recorded_roll_text(row),
+            ConsequenceOutcomeSerializer(row).data["outcome_label"],
+        ]
+        for line in read:
+            self.assertIn("They are knocked out cold.", line)
+            self.assertNotIn("_", line)
+        self.assertEqual(row.selected_consequence.label, "knocked_out_cold")
+
+    def test_a_soulfray_death_check_reads_as_words(self) -> None:
+        """Regression for #5994. The wheel read "<placeholder> coma"."""
+        labels = {row.label for row in ensure_soulfray_death_failure_pool().cached_consequences}
+        self.assertEqual(
+            {wheel_words(label) for label in labels},
+            {"They fall into a coma.", "Their strength gives out."},
+        )
+
+    def test_a_pose_that_opens_with_the_first_name_names_the_actor_once(self) -> None:
+        """Regression for #5994. The room read "Brenna Fatui Brenna leans"."""
+        self.watch(self.other)
+        self.telnet(self.brenna, "pose Brenna leans on the bar.")
+        self.assertIn("Brenna leans on the bar.", self.mailbox(self.other).text)
+        self.assertNotIn("Brenna Fatui Brenna", self.mailbox(self.other).text)
+        self.assertEqual(self._history(), ["Brenna leans on the bar."])
+
+    def _history(self) -> list[str]:
+        response = self.api_as(self.other).get(f"/api/interactions/?scene={self.scene.pk}")
+        return [row["line"] for row in response.json()["results"]]
+
+    def test_a_masked_pose_keeps_the_name_each_reader_knows(self) -> None:
+        """Regression for #5994. The page could not find who a masked figure's pose was by."""
+        self.telnet(self.brenna, "persona mask Grey Wolf")
+        self.telnet(self.brenna, "pose Grey Wolf nods.")
+        self.assertEqual(self._history(), ["a person wearing a Grey Wolf nods."])
+
+        mask = Persona.objects.get(name="Grey Wolf")
+        face = self.brenna.sheet_data.primary_persona
+        record_persona_discovery(mask, face, self.other.sheet_data)
+        self.assertEqual(self._history(), ["Grey Wolf (Brenna Fatui) nods."])
+
+    def test_a_masked_pose_keeps_a_first_word_that_is_no_name(self) -> None:
+        """Regression for #5994. The history left out a word the player typed."""
+        self.telnet(self.brenna, "persona mask Grey Wolf")
+        self.telnet(self.brenna, "pose Grey light fills the hall.")
+        self.assertEqual(
+            self._history(), ["a person wearing a Grey Wolf Grey light fills the hall."]
+        )
+
+    def test_a_first_word_that_names_nobody_keeps_the_author(self) -> None:
+        """Regression for #5994. A room could not tell who had posed such a line."""
+        self.telnet(self.brenna, "persona mask Grey Wolf")
+        lord = self.make_player("Lord Varro", room=self.room)
+        self.watch(self.other)
+        for poser, typed in (
+            (self.brenna, "Grey light fills the hall."),
+            (lord, "Lord Harth bows."),
+        ):
+            with self.subTest(typed=typed):
+                self.telnet(poser, f"pose {typed}")
+                author = "Grey Wolf" if poser is self.brenna else "Lord Varro"
+                self.assertIn(f"{author} {typed}", self.mailbox(self.other).text)
+                self.assertIn(f"{author} {typed}", self.pushed_lines(self.other))
+
+    def pushed_lines(self, reader) -> list[str]:
+        """The line of each row pushed to ``reader``'s open page."""
+        return [
+            kwargs["interaction"][1]["line"]
+            for _args, kwargs in self.mailbox(reader).calls
+            if "interaction" in kwargs
+        ]
+
+    def test_an_article_is_no_first_name(self) -> None:
+        """Regression for #5994. A pose that opens with "a" still gets the name in front."""
+        self.telnet(self.brenna, "persona mask a masked dancer")
+        self.telnet(self.brenna, "pose a smile crosses the room.")
+        [line] = self._history()
+        self.assertEqual(line, "a person wearing a masked dancer a smile crosses the room.")
+
+    def test_the_web_pose_reads_the_same(self) -> None:
+        """Regression for #5994. The same first name through the web composer."""
+        self.watch(self.other)
+        self.web(
+            self.brenna,
+            "pose",
+            text="Brenna nods.",
+            client_request_id=str(uuid4()),
+        )
+        self.assertNotIn("Brenna Fatui Brenna", self.mailbox(self.other).text)
+
+    def test_speak_lists_the_languages_the_character_knows(self) -> None:
+        """Regression for #5994. The answer was "That is not a valid target."."""
+        known = make_language_with_target("Oldtongue")[0]
+        CharacterTraitValue.objects.create(
+            character=self.brenna.sheet_data, trait=known.trait, value=100
+        )
+        make_language_with_target("Deepspeech")
+        told = self.telnet(self.brenna, "speak Deepspeech")
+        self.assertIn("You do not know that language. Choices: Oldtongue.", told)
+
+    def test_the_status_line_ends_with_one_full_stop(self) -> None:
+        """Regression for #5994. A condition's own full stop was followed by another."""
+        for words in ("looks pale.", "is bleeding."):
+            ConditionInstanceFactory(
+                target=self.brenna,
+                condition=ConditionTemplateFactory(
+                    observer_description=f"Brenna {words}", is_visible_to_others=True
+                ),
+            )
+        told = self.telnet(self.other, "look Brenna Fatui")
+        status = next(line for line in told.splitlines() if "Status:" in line)
+        self.assertTrue(status.endswith("."), status)
+        self.assertNotIn("..", status)
+        self.assertNotIn(".,", status)

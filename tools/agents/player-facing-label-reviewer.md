@@ -90,6 +90,13 @@ exercises.
    never `f"{key} {family.name}"`. Flag a composed name that skips it, and ask
    for a test against a character with a family.
 
+7. **A stored string that is also a lookup key, shown as it is stored.** `Consequence.label`
+   is part of the natural key, and the seeds write keys there, so players read
+   `knocked_out_cold`. Any new reader of it goes through `outcome_words`
+   (`world/checks/text.py`), and a new seeded key gets words there. The same class of fault
+   is a game-composed line that repeats what its part already holds: a condition's text
+   with its own full stop, or a pose that already opens with the actor's first name.
+
 ## What to report
 
 Per finding: the file:line, the exact expression that builds the name, what

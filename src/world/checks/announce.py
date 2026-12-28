@@ -20,7 +20,7 @@ from world.checks.consequence_resolution import (
     selected_consequence_row,
 )
 from world.checks.services import perform_check
-from world.checks.text import result_text
+from world.checks.text import outcome_words, result_text
 from world.checks.theater import deliver_wheel
 
 if TYPE_CHECKING:
@@ -93,7 +93,7 @@ def announce_pool_roll(
     label = consequence.label if consequence is not None else ""
     if label == check_result.outcome_name:
         label = ""
-    line = result_text(check_result, who=who, outcome_label=label)
+    line = result_text(check_result, who=who, outcome_label=outcome_words(label))
 
     encounter = encounter_for_character(character)
     # The wheel reaches the room its row reaches: the fight's room, wherever she stands.

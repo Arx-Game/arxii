@@ -13153,6 +13153,7 @@
 - `ensure_canonical_check_outcome(name: 'str') -> 'CheckOutcome' - Return one of the five canonical tiers (``CANONICAL_OUTCOME_LEVELS``), or one of the`
 - `ensure_check_outcome(name: 'str', success_level: 'int') -> 'CheckOutcome' - Return the named CheckOutcome at ``success_level``, creating or correcting it (#4378).`
 - `ensure_stat_trait(name: 'str') -> 'Trait' - Ensure the named STAT Trait exists, creating it from STAT_TRAIT_DEFAULTS if not.`
+- `trained_traits(sheet_id: 'int') -> 'QuerySet[Trait]' - The traits a character has a value above 0 in.`
 
 
 ## world.travel

@@ -344,6 +344,8 @@ class CharacterState(BaseState):
 
         if not clauses:
             return ""
+        # A condition's own text often ends in a full stop; the line adds the one it needs.
+        clauses = [clause.rstrip(".") for clause in clauses]
         return f"|wStatus:|n {iter_to_str(clauses, endsep=', and')}."
 
     def get_display_allegiance(

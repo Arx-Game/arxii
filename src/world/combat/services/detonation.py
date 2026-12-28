@@ -20,6 +20,7 @@ from django.db import transaction
 from world.areas.positioning.services import position_of
 from world.checks.consequence_resolution import clamp_tier_to_pool, resolve_pool_consequences
 from world.checks.constants import EffectTarget, EffectType
+from world.checks.text import outcome_words
 from world.checks.types import ResolutionContext
 from world.combat.constants import CombatAllegiance, OpponentStatus
 from world.combat.models import CombatEncounter, CombatOpponent
@@ -702,8 +703,9 @@ def detonate_volatile_object(  # noqa: PLR0913 - keyword-only trigger options
         unattributed_narration=UNATTRIBUTED_LINE.format(object=object_name, caught=caught_phrase),
     )
     for consequence in consequences:
-        if consequence.label:
-            broadcast_action_outcome(encounter=encounter, narration=consequence.label)
+        words = outcome_words(consequence.label)
+        if words:
+            broadcast_action_outcome(encounter=encounter, narration=words)
     return DetonationResult(
         caught=caught,
         damage_results=damage_results,

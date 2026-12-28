@@ -37,7 +37,7 @@ from world.gm.constants import GMLevel
 from world.magic.constants import ReflectionChoice
 from world.scenes.constants import InteractionMode
 from world.scenes.interaction_services import record_interaction, record_whisper_interaction
-from world.scenes.line_rendering import render_line
+from world.scenes.line_rendering import EACH_LISTENERS_NAME, render_line
 from world.scenes.name_search import finds_by_real_name, worn_persona
 from world.scenes.thread_services import (
     InteractionThreadError,
@@ -603,18 +603,19 @@ def broadcast_pose(
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
     sheet = actor.character_sheet
-    actor_name = active_persona_for_sheet(sheet).name if sheet is not None else actor.key
+    face = active_persona_for_sheet(sheet) if sheet is not None else None
     # The row of a pose at a place goes to its writer and the people at the place, so the line
     # is its echo for them alone; everyone else in the room reads the plain line (#3933).
     message_location(
         caller_state,
         render_line(
-            "{caller}",
+            EACH_LISTENERS_NAME,
             InteractionMode.POSE,
             as_written(text),
             place_name=as_written(place.name) if place is not None else None,
             # Escaped as the text is, so a pose that opens with the name still matches it.
-            actor_name=as_written(actor_name),
+            actor_name=as_written(actor.key if face is None else face.name),
+            first_name=as_written("" if face is None else face.first_name),
         ),
         echo_of=InteractionMode.POSE,
         echo_to=_hearers_of_row(actor, place),

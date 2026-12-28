@@ -159,8 +159,12 @@ A pose or a say reads as a whole sentence with its actor in it on every protocol
 `Apostate is testing`, `Apostate says, "Test"`. On the web that sentence is the
 whole line (#4128, ADR-4128): no header row, the avatar an indent, the time on
 hover. `world/scenes/line_rendering.render_line` is the one formatter: a pose opens
-with the name (semipose glue for `'s`/`,`; a pose that already opens with the name
-is left alone), say/whisper/mutter/shout quote the text after their verb and name
+with the name (semipose glue for `'s`/`,`; a pose that already opens with the name of
+the face worn is left alone; so is one that opens with its first name alone
+(`Persona.first_name`), unless another capitalized word follows, as in "Lord Harth bows."
+from Lord Varro; a mask, another form and a companion have no first name, because "Grey
+Wolf" opens with an ordinary word; a reader of the web history who knows the face by other
+words reads those in its place), say/whisper/mutter/shout quote the text after their verb and name
 the language, emit/action/outcome pass through. Two lead-ins (#4128): a whisper
 whose text opens with `:` is the emote form, `Quietly, Nyx leans in`, and anything
 said or posed at a place opens with the place, `At the long table, Bram deals`
@@ -186,7 +190,7 @@ typed, and threading, muting, comprehension and search keep reading it.
   (the speaker's second-person echo, #2993 M2).
 - **Readers:** `ActorLine` (`frontend/src/scenes/components/ActorLine.tsx`) renders
   `line ?? content` as the body in `PoseUnit` and `ExplorationReader`, setting the
-  actor's name semibold when the line opens with it, after any lead-in;
+  actor's name, or the first name alone, semibold when the line opens with it, after any lead-in;
   `ThreadedNarrativeReader`'s thread excerpts read the line. The per-pose collapse
   is gone (#4128): the fold (`FeedBlockFrame`) is the one way a line shrinks.
 

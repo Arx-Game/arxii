@@ -23,6 +23,7 @@ from world.species.types import ConditionFluencyBonus
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+    from django.db.models import QuerySet
     from evennia.objects.models import ObjectDB
 
     from world.character_sheets.models import CharacterSheet
@@ -68,6 +69,17 @@ def fluency_value(sheet: CharacterSheet, language: Language) -> int:
 
     row = CharacterTraitValue.objects.filter(character=sheet, trait_id=language.trait_id).first()
     return row.value if row else 0
+
+
+def trained_languages(sheet_id: int) -> QuerySet[Language]:
+    """The languages a character has trained any fluency in, by name.
+
+    What a condition lends (``condition_language_bonuses``) is not among them.
+    """
+    from world.species.models import Language  # noqa: PLC0415
+    from world.traits.services import trained_traits  # noqa: PLC0415
+
+    return Language.objects.filter(trait__in=trained_traits(sheet_id)).order_by("name")
 
 
 def comprehension_value(sheet: CharacterSheet, language: Language) -> int:

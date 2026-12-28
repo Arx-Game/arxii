@@ -579,12 +579,12 @@ class SurroundedAtTheLastStage(JourneyCase):
             current_stage=self.content["stages"][-1],
         )
 
-    def overrun(self) -> None:
-        """A battle round ends with every roll a Failure; her peril ticks without her."""
+    def overrun(self, outcome: str = "Failure") -> None:
+        """A battle round ends with every roll at ``outcome``; her peril ticks without her."""
         self.battle.afk_peril_override = True
         self.battle.save(update_fields=["afk_peril_override"])
         battle_round = begin_battle_round(battle=self.battle)
-        with every_roll_fails():
+        with force_every_check_outcome(CheckOutcome.objects.get(name=outcome)):
             resolve_battle_round(battle_round=battle_round)
 
     def is_surrounded(self) -> bool:
@@ -596,21 +596,49 @@ class SurroundedAtTheLastStage(JourneyCase):
         self.participant.refresh_from_db()
         return self.participant.status
 
-    def test_it_deals_a_lethal_hit_and_she_stays_surrounded(self) -> None:
-        connect(self, self.ysmay)
+    def landed_words(self) -> str:
+        """The outcome her first wheel stopped on, as she reads it."""
+        [_args, wheel] = next(
+            frame["roulette_result"]
+            for _args, frame in self.mailbox(self.ysmay).calls
+            if "roulette_result" in frame
+        )
+        level = next(x for x in wheel["levels"] if x["success_level"] == wheel["landed_level"])
+        return level["outcomes"][wheel["landed_outcome_index"]]["label"]
 
-        self.overrun()
+    @tag("regression")
+    def test_it_deals_a_lethal_hit_and_she_stays_surrounded(self) -> None:
+        """Regression for #5994. The wheel said "They die." and she lived."""
+        connect(self, self.ysmay)
+        self.watch(self.ysmay)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.overrun()
 
         self.assertLess(health_of(self.ysmay), 0)
         self.assertTrue(is_bleeding_out(self.ysmay))
         self.assertTrue(self.is_surrounded())
         self.assertEqual(self.status(), BattleParticipantStatus.ACTIVE)
+        self.assertEqual(self.landed_words(), "Their strength gives out.")
 
         bleed_to_the_end(self.ysmay)
         self.assertTrue(is_dead(self.ysmay.sheet_data))
 
         self.overrun()
         self.assertEqual(self.status(), BattleParticipantStatus.INCAPACITATED)
+
+    @tag("regression")
+    def test_a_fighter_who_gets_away_is_not_told_that_she_is_down(self) -> None:
+        """Regression for #5994. The wheel said "They stay down but live." and she fought on."""
+        connect(self, self.ysmay)
+        self.watch(self.ysmay)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.overrun("Partial Success")
+
+        self.assertEqual(self.landed_words(), "They only just pull through.")
+        self.assertFalse(self.is_surrounded())
+        self.assertEqual(self.status(), BattleParticipantStatus.ACTIVE)
 
     def test_a_fighter_whose_player_is_away_outlives_it(self) -> None:
         self.overrun()

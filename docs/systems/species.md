@@ -93,7 +93,9 @@ instead of snapshotting per ADR-0170's pattern).
   is what CG/universal grants set. `BAND_KEEP_RATIO` maps each band to the fraction of a heard
   sentence's words that survive garbling (broken 1/6, conversational 1/2, fluent 1.0).
 - **Comprehension services** (`world/species/language_services.py`) — `fluency_value(sheet,
-  language)` reads the `CharacterTraitValue`; `effective_band(speaker_band, listener_band)` is
+  language)` reads the `CharacterTraitValue`; `trained_languages(sheet_id)` is the one read of the
+  languages a character has trained above 0, for the refusal of an unknown tongue
+  (`actions/definitions/language.py`) and for a standoff; `effective_band(speaker_band, listener_band)` is
   `min()` (a broken speaker is hard for everyone, not just a weak listener); `garble_text(text,
   keep_ratio, seed_key=...)` does deterministic per-word survival keyed on `speech_seed(language_id,
   text)` so live delivery, the WS push, and every later scene-log read garble identically for a

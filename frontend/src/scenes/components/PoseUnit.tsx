@@ -659,6 +659,7 @@ export function PoseUnit({
           <ActorLine
             line={interaction.line}
             content={interaction.content}
+            mode={interaction.mode}
             actorName={interaction.attributed_companion?.name ?? interaction.persona.name}
             renderName={
               readOnly

@@ -808,13 +808,14 @@ def _broadcast_to_location(
     _send_to_objects(location.contents, payload, render_for=render_for)
 
 
-def _line_for(payload: InteractionPayload, content: str) -> str:
+def _line_for(payload: InteractionPayload, content: str, *, first_name: str = "") -> str:
     """The sentence a viewer reads for ``content`` under ``payload``'s actor and mode (#3858).
 
     A companion pose (#3294) reads as the companion; a language-tagged say names
     the language. Called once by the builder and again per object when a
     comprehension renderer rewrites the content, so the garbled read is a
-    garbled sentence, never a bare fragment.
+    garbled sentence, never a bare fragment. Only a pose reads ``first_name``, and no
+    pose is garbled.
     """
     name = payload["attributed_companion_name"] or payload["persona"]["name"]
     return render_line(
@@ -823,6 +824,7 @@ def _line_for(payload: InteractionPayload, content: str) -> str:
         content,
         language_name=payload["language_name"],
         place_name=payload.get("place_name"),
+        first_name="" if payload["attributed_companion_name"] else first_name,
     )
 
 
@@ -906,7 +908,7 @@ def _build_interaction_payload(  # noqa: PLR0913 - payload needs all interaction
         pending_actions=feed["pending_actions"],
         check_lines=feed["check_lines"],
     )
-    payload["line"] = _line_for(payload, content)
+    payload["line"] = _line_for(payload, content, first_name=persona.first_name)
     return payload
 
 

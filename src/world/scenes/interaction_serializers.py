@@ -831,14 +831,21 @@ class InteractionListSerializer(serializers.ModelSerializer):
             return ""
         if obj.attributed_companion_id is not None:
             name = obj.attributed_companion.name
+            actor_name = name
+            first_name = ""
         else:
             name = self.get_persona(obj)["name"]
+            # The face worn, which a pose can open with; ``name`` can be its description.
+            actor_name = obj.persona.name
+            first_name = obj.persona.first_name
         return render_line(
             name,
             obj.mode,
             content,
             language_name=self.get_language_name(obj),
             place_name=self.get_place_name(obj),
+            actor_name=actor_name,
+            first_name=first_name,
         )
 
     def get_attributed_companion(self, obj: Interaction) -> dict | None:

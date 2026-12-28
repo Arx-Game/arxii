@@ -14,6 +14,55 @@ if TYPE_CHECKING:
 _SENTENCE_END = (".", "!", "?")
 
 
+#: What a player reads for each label the code's own seeds write. ``Consequence.label`` is a
+#: lookup key too, so the stored label stays and only the reading changes. An empty string
+#: shows nothing.
+#:
+#: Several pools share a row, and it is read before its effects land. So each sentence is true
+#: of all of them: "recover" is said of somebody bleeding out and of a surrounded fighter who
+#: is unhurt, and somebody who drew "die" can still be spared.
+_SEEDED_OUTCOME_WORDS = {
+    "no_effect": "",
+    "shrug_it_off": "They stay conscious.",
+    "knocked_out": "They are knocked out.",
+    "knocked_out_cold": "They are knocked out cold.",
+    "defiant_survival": "They refuse to die.",
+    "grievous_but_stable": "They are badly hurt but alive.",
+    "mortal_blow": "They take a wound that could kill them.",
+    "shaken_off": "They shake the wound off.",
+    "lasting_ache": "They are left with a lasting ache.",
+    "lasting_scar": "They are left with a crippling wound.",
+    "captured_alive": "They are taken alive.",
+    "recover": "They pull through.",
+    "stay_incapacitated": "They only just pull through.",
+    "die": "Their strength gives out.",
+    "<placeholder> death": "Their strength gives out.",
+    "surrounded": "They are surrounded.",
+    "wake_shaken": "They wake up shaken.",
+    "nightmares": "Bad dreams follow them after they wake.",
+    "madness": "Something breaks in their mind.",
+    "companion_recover": "The companion recovers.",
+    "companion_stay_incapacitated": "The companion stays down.",
+    "companion_die": "The companion dies.",
+    "<placeholder> coma": "They fall into a coma.",
+}
+
+
+def outcome_words(label: str) -> str:
+    """A consequence's label as a reader sees it (#5994).
+
+    A place that shows a ``Consequence.label`` to a player should read it through here. The card
+    before a roll, the soulfray warning, a cast's mishap, crafting, worship and allegiance
+    endings do not yet. A label staff wrote is returned as written.
+    """
+    return _SEEDED_OUTCOME_WORDS.get(label, label)
+
+
+def wheel_words(label: str) -> str:
+    """``outcome_words`` for the wheel, which names every outcome, one without effect too."""
+    return outcome_words(label) or ("Nothing happens." if label else "")
+
+
 #: The sign of a negative gap in text: a plain hyphen (the web card draws a true minus).
 MINUS_SIGN = "-"
 
@@ -99,7 +148,8 @@ def recorded_roll_text(row: ConsequenceOutcome, *, who: str = "") -> str:
     word = None if row.rank_gap is None else difficulty_word(row.rank_gap)
     head = check_head(row.check_type.public_name, word, row.rank_gap)
     text = f"{head} {who}: {row.outcome.name}." if who else f"{head} {row.outcome.name}."
-    label = "" if row.selected_consequence is None else str(row.selected_consequence.label)
+    selected = row.selected_consequence
+    label = "" if selected is None else outcome_words(selected.label)
     return f"{text} {label}" if label else text
 
 
