@@ -221,6 +221,20 @@ class BuildingACityOnOneMap(JourneyCase):
         self.telnet(self.ysmay, "south")
         self.assertEqual(self.ysmay.location, self.new.objectdb)
 
+    def test_a_room_added_in_its_neighbors_own_part_is_joined_both_ways(self) -> None:
+        made = self.build(
+            "staff_dig_room",
+            area_id=self.east.pk,
+            name="Steps",
+            from_room_id=self.yard.pk,
+            direction="north",
+        )
+        self.assertEqual((made.area, made.grid_x, made.grid_y), (self.yard.area, 2, 1))
+        page = self.read(self.city)
+        ways = {(e["name"], e["from_room_id"], e["to_room_id"]) for e in page["exits"]}
+        self.assertIn(("north", self.yard.pk, made.pk), ways)
+        self.assertIn(("south", made.pk, self.yard.pk), ways)
+
     def test_the_map_makes_space_for_a_room_where_another_stands(self) -> None:
         # North of the yard is open; east of New Street stands nothing until this room.
         self.build(
@@ -282,6 +296,12 @@ class BuildingACityOnOneMap(JourneyCase):
         self.assertEqual(self.color(self.west), ("", ""))
         self.build("almanach_edit_house", org_id=gilded.pk, primary_color=GOLD.upper())
         self.assertEqual(self.color(self.west), ("", GOLD))
+        # The second color is kept with the house and changes nothing on the map.
+        whole = self.read(self.city)
+        self.build("almanach_edit_house", org_id=gilded.pk, secondary_color=GREEN)
+        gilded.refresh_from_db()
+        self.assertEqual((gilded.primary_color, gilded.secondary_color), (GOLD, GREEN))
+        self.assertEqual(self.read(self.city), whole)
         # Land that changes hands changes color; the rest of the ward keeps its own.
         crimson = OrganizationFactory(name="House Crimson", primary_color=RED)
         transfer_ownership(area=self.east, to_organization=crimson)

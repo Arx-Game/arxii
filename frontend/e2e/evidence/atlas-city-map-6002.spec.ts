@@ -149,6 +149,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('add-north')).toBeVisible();
     await expect(page.getByTestId('insert-east')).toBeVisible();
     await page.screenshot({ path: info.outputPath(`picked-room-${colorScheme}.png`) });
+
+    // The new room starts in the picked room's neighborhood.
+    await page.getByTestId('add-north').click();
+    await expect(page.getByRole('dialog').getByLabel('Neighborhood')).toHaveValue(String(WEST));
+    await page.screenshot({ path: info.outputPath(`new-room-${colorScheme}.png`) });
   });
 }
 
