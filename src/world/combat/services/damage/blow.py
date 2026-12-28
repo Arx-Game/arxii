@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 import contextlib
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from flows.constants import EventName
 from flows.events.payloads import CharacterIncapacitatedPayload, DamageAppliedPayload
@@ -52,7 +52,7 @@ class FightHarm(Harm):
         record_defense: Callable[[int], object] | None = None,
     ) -> FightHarm:
         """Copy the harm with the encounter's shared row and optional defense roll."""
-        return replace(self, row=row, record_defense=record_defense)
+        return cast(FightHarm, replace(self, row=row, record_defense=record_defense))
 
     def landed(self, result: HarmResult) -> None:
         if self.record_defense is not None:

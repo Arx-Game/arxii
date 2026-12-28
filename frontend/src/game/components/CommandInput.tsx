@@ -1301,6 +1301,169 @@ export function CommandInput({
     }
     if (dispatchStructuredSpeech()) return;
 
+    function submitScenePose(sceneId: string, personaId: number) {
+      // The action is correlated to this prose request and runs only after the
+      // prose is accepted. This prevents an action from firing when the pose
+      // is rejected, and lets retries reuse the same correlation id.
+      const attachedAction = actionAttachment;
+      const detachedSet = new Set(detachedActionIds ?? []);
+      const hasDetachments = detachedSet.size > 0;
+      // REST path: explicit action_link_ids override when the user has detached
+      // one or more pending actions. WebSocket send() is intentionally skipped
+      // to avoid creating two POSE Interactions for the same pose.
+      //
+      // #3760 Task 16 fix — this is now ack-gated exactly like the say/
+      // whisper/tt `executeAction` branches above: `beginSend` mints/reuses a
+      // `client_request_id` (the backend's `PoseSubmitSerializer` field is
+      // REQUIRED; every REST pose submission 400'd without this) and
+      // `pendingSpeechRef` tracks it so `isStrandedDraft` (above) can tell a
+      // genuinely in-flight send from a reopened stranded one. The draft is
+      // only cleared on a matching `acknowledge()` (#2156 review fix's
+      // original intent, now enforced by the same id-matching guard Task 8
+      // built rather than an unconditional clear) — a rejected request (the
+      // co-location 400, or a 409 payload conflict on client_request_id
+      // reuse) must not silently eat the player's text; the composer keeps
+      // it and the server's error surfaces via toast so a retry doesn't mean
+      // retyping the whole pose.
+      // #4346 — a typed leading `@Nyx,@Bob` addresses them here too: the names
+      // join the picked targets (the endpoint reads only `target_names`) and stay
+      // in the text, so a name the server matches to nobody does not vanish from
+      // the pose. Once each, without case.
+      const composerTargets = uniqueNames([...(composerMode?.targets ?? []), ...typedTargets]);
+      const clientRequestId = beginSend(liveSpeechMode);
+      pendingSpeechRef.current = { clientRequestId, text: trimmed };
+      const reachRequest = reachFields(reach);
+      const feelingRequest = feelingFields(feeling);
+      // The Context (#5381). With an action attached it belongs to that action's roll and
+      // goes with the action, so the roll is recorded once; with none, the goal and the like
+      // or struggle go with the pose itself.
+      const rollContext = attachedFields ?? checkContextFields(checkContext);
+      const poseTags = attachedAction ? {} : entryTagFields(checkContext);
+      function settleContext(response: SubmitPoseResult | undefined) {
+        setCheckContext(NO_CHECK_CONTEXT);
+        // The live frame carries no tag, so the writer's own row is read again.
+        if (Object.keys(poseTags).length > 0 && typeof response?.id === 'number') {
+          refreshSceneFeedRow(queryClient, {
+            interactionId: response.id,
+            sceneId: Number(sceneId),
+          }).catch(() => {});
+        }
+      }
+      // What each structured attachment does once the pose is accepted, each kept out of the
+      // ack callback below so the callback reads as the order of what happens.
+      function settleReach(response: SubmitPoseResult | undefined) {
+        if (reachRequest.reach_resonance_id === undefined) return;
+        setReach(NO_REACH);
+        if (response?.mark_line) {
+          showMarkLine(response.mark_line, response.mark_recorded !== false);
+        }
+        refreshRecordedActs();
+      }
+      function settleFeeling(response: SubmitPoseResult | undefined) {
+        if (feelingRequest.mood_id === undefined) return;
+        setFeeling(NO_FEELING);
+        if (response?.mood_recorded === false && response.mood_line) {
+          showMarkLine(response.mood_line, false);
+        }
+        refreshFeeling();
+      }
+      function settleSineating(response: SubmitPoseResult | undefined) {
+        if (!isSineating(sineating)) return;
+        if (response?.sineating_line) {
+          showSineatingLine(response.sineating_line, response.sineating_recorded !== false);
+        }
+        setSineating(NO_SINEATING);
+        refreshSineating();
+      }
+      function settleReflection(response: SubmitPoseResult | undefined) {
+        if (!isReflecting(reflection)) return;
+        if (response?.reflection_line) {
+          showReflectionLine(response.reflection_line, response.reflection_recorded !== false);
+        }
+        setReflection(NO_REFLECTION);
+        refreshReflectionOptions();
+      }
+      function dispatchEntranceTechnique(response: SubmitPoseResult | undefined) {
+        // #2183 — an entrance technique was attached: dispatch it now that
+        // the entry pose exists, so EntranceAction can anchor to it. Plain
+        // entrances (no technique attached) send nothing further — byte
+        // identical to pre-#2183 behavior.
+        if (isEntrance && entranceTechnique && sceneId !== undefined) {
+          createActionRequest(sceneId, {
+            action_key: 'entrance',
+            initiator_persona: personaId,
+            technique_id: entranceTechnique.techniqueId,
+            target_persona_id: entranceTechnique.targetPersonaId,
+            entry_interaction_id: typeof response?.id === 'number' ? response.id : undefined,
+          }).catch((error: unknown) => {
+            const message =
+              error instanceof Error ? error.message : 'Failed to dispatch entrance technique.';
+            toast.error(message);
+          });
+        }
+      }
+      markAnswer(clientRequestId);
+      submitPose({
+        persona_id: personaId,
+        scene_id: Number(sceneId),
+        content: spoken,
+        client_request_id: clientRequestId,
+        pose_kind: isEntrance ? 'entry' : undefined,
+        ...(composerTargets.length > 0 ? { target_names: composerTargets } : {}),
+        ...(hasDetachments
+          ? {
+              action_link_ids: (pendingActionIds ?? []).filter((id) => !detachedSet.has(id)),
+            }
+          : {}),
+        ...replyFields(replyTarget),
+        ...reflectionFields(reflection),
+        ...sineatingFields(sineating),
+        ...reachRequest,
+        ...feelingRequest,
+        ...poseTags,
+      })
+        .then((response) => {
+          refreshPendingActions();
+          settleReach(response);
+          settleFeeling(response);
+          settleSineating(response);
+          settleReflection(response);
+          settleContext(response);
+          if (attachedAction && onSubmitAction) {
+            onSubmitAction(attachedAction, clientRequestId, rollContext);
+          }
+          // A newer edit made after the request went out survives this ack:
+          // `acknowledge` only clears while the dispatched id is still the
+          // draft's, and `setContent` nulled it on that edit (#3784).
+          acknowledge(clientRequestId);
+          onPoseSubmitted?.();
+          // The reply is now recorded -- clear the composer's reply context
+          // the same way "Cancel reply" does, so a second Enter doesn't
+          // re-attach the same parent to an unrelated next pose.
+          settleAnswer(clientRequestId);
+          // #3784's draft store now owns the stale-edit guard this branch
+          // used to spell out here: `acknowledge` clears only while the
+          // dispatched id is still the draft's, so a newer edit survives the
+          // ack without a `commandRef` comparison of our own.
+          setHistory((prev) => [...prev, trimmed]);
+          setHistoryIndex(-1);
+          dispatchEntranceTechnique(response);
+          setEntranceTechnique(null);
+        })
+        .catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : 'Failed to submit pose.';
+          rejectDraft(clientRequestId, message);
+          toast.error(message);
+        })
+        .finally(() => {
+          if (pendingSpeechRef.current?.clientRequestId === clientRequestId) {
+            pendingSpeechRef.current = null;
+          }
+          submittingRef.current = false;
+        });
+      return;
+    }
+
     function submitPoseOrCommand() {
       // Determine submission path. The REST path (submit_pose) is now the
       // canonical route for scene poses: it carries scene_id explicitly and the
@@ -1316,170 +1479,7 @@ export function CommandInput({
       // whatever the mode: in a scene it goes over the socket as typed, not to
       // the pose endpoint as prose (#3857).
       const isPose = isPoseDispatch(hasExplicitCommandOverride, dispatchMode);
-      const detachedSet = new Set(detachedActionIds ?? []);
-      const hasDetachments = detachedSet.size > 0;
       const usesRestSubmit = isPose && sceneId !== undefined && personaId != null;
-
-      function submitScenePose(sceneId: string, personaId: number) {
-        // The action is correlated to this prose request and runs only after the
-        // prose is accepted. This prevents an action from firing when the pose
-        // is rejected, and lets retries reuse the same correlation id.
-        const attachedAction = actionAttachment;
-        // REST path: explicit action_link_ids override when the user has detached
-        // one or more pending actions. WebSocket send() is intentionally skipped
-        // to avoid creating two POSE Interactions for the same pose.
-        //
-        // #3760 Task 16 fix — this is now ack-gated exactly like the say/
-        // whisper/tt `executeAction` branches above: `beginSend` mints/reuses a
-        // `client_request_id` (the backend's `PoseSubmitSerializer` field is
-        // REQUIRED; every REST pose submission 400'd without this) and
-        // `pendingSpeechRef` tracks it so `isStrandedDraft` (above) can tell a
-        // genuinely in-flight send from a reopened stranded one. The draft is
-        // only cleared on a matching `acknowledge()` (#2156 review fix's
-        // original intent, now enforced by the same id-matching guard Task 8
-        // built rather than an unconditional clear) — a rejected request (the
-        // co-location 400, or a 409 payload conflict on client_request_id
-        // reuse) must not silently eat the player's text; the composer keeps
-        // it and the server's error surfaces via toast so a retry doesn't mean
-        // retyping the whole pose.
-        // #4346 — a typed leading `@Nyx,@Bob` addresses them here too: the names
-        // join the picked targets (the endpoint reads only `target_names`) and stay
-        // in the text, so a name the server matches to nobody does not vanish from
-        // the pose. Once each, without case.
-        const composerTargets = uniqueNames([...(composerMode?.targets ?? []), ...typedTargets]);
-        const clientRequestId = beginSend(liveSpeechMode);
-        pendingSpeechRef.current = { clientRequestId, text: trimmed };
-        const reachRequest = reachFields(reach);
-        const feelingRequest = feelingFields(feeling);
-        // The Context (#5381). With an action attached it belongs to that action's roll and
-        // goes with the action, so the roll is recorded once; with none, the goal and the like
-        // or struggle go with the pose itself.
-        const rollContext = attachedFields ?? checkContextFields(checkContext);
-        const poseTags = attachedAction ? {} : entryTagFields(checkContext);
-        function settleContext(response: SubmitPoseResult | undefined) {
-          setCheckContext(NO_CHECK_CONTEXT);
-          // The live frame carries no tag, so the writer's own row is read again.
-          if (Object.keys(poseTags).length > 0 && typeof response?.id === 'number') {
-            refreshSceneFeedRow(queryClient, {
-              interactionId: response.id,
-              sceneId: Number(sceneId),
-            }).catch(() => {});
-          }
-        }
-        // What each structured attachment does once the pose is accepted, each kept out of the
-        // ack callback below so the callback reads as the order of what happens.
-        function settleReach(response: SubmitPoseResult | undefined) {
-          if (reachRequest.reach_resonance_id === undefined) return;
-          setReach(NO_REACH);
-          if (response?.mark_line) {
-            showMarkLine(response.mark_line, response.mark_recorded !== false);
-          }
-          refreshRecordedActs();
-        }
-        function settleFeeling(response: SubmitPoseResult | undefined) {
-          if (feelingRequest.mood_id === undefined) return;
-          setFeeling(NO_FEELING);
-          if (response?.mood_recorded === false && response.mood_line) {
-            showMarkLine(response.mood_line, false);
-          }
-          refreshFeeling();
-        }
-        function settleSineating(response: SubmitPoseResult | undefined) {
-          if (!isSineating(sineating)) return;
-          if (response?.sineating_line) {
-            showSineatingLine(response.sineating_line, response.sineating_recorded !== false);
-          }
-          setSineating(NO_SINEATING);
-          refreshSineating();
-        }
-        function settleReflection(response: SubmitPoseResult | undefined) {
-          if (!isReflecting(reflection)) return;
-          if (response?.reflection_line) {
-            showReflectionLine(response.reflection_line, response.reflection_recorded !== false);
-          }
-          setReflection(NO_REFLECTION);
-          refreshReflectionOptions();
-        }
-        function dispatchEntranceTechnique(response: SubmitPoseResult | undefined) {
-          // #2183 — an entrance technique was attached: dispatch it now that
-          // the entry pose exists, so EntranceAction can anchor to it. Plain
-          // entrances (no technique attached) send nothing further — byte
-          // identical to pre-#2183 behavior.
-          if (isEntrance && entranceTechnique && sceneId !== undefined) {
-            createActionRequest(sceneId, {
-              action_key: 'entrance',
-              initiator_persona: personaId,
-              technique_id: entranceTechnique.techniqueId,
-              target_persona_id: entranceTechnique.targetPersonaId,
-              entry_interaction_id: typeof response?.id === 'number' ? response.id : undefined,
-            }).catch((error: unknown) => {
-              const message =
-                error instanceof Error ? error.message : 'Failed to dispatch entrance technique.';
-              toast.error(message);
-            });
-          }
-        }
-        markAnswer(clientRequestId);
-        submitPose({
-          persona_id: personaId,
-          scene_id: Number(sceneId),
-          content: spoken,
-          client_request_id: clientRequestId,
-          pose_kind: isEntrance ? 'entry' : undefined,
-          ...(composerTargets.length > 0 ? { target_names: composerTargets } : {}),
-          ...(hasDetachments
-            ? {
-                action_link_ids: (pendingActionIds ?? []).filter((id) => !detachedSet.has(id)),
-              }
-            : {}),
-          ...replyFields(replyTarget),
-          ...reflectionFields(reflection),
-          ...sineatingFields(sineating),
-          ...reachRequest,
-          ...feelingRequest,
-          ...poseTags,
-        })
-          .then((response) => {
-            refreshPendingActions();
-            settleReach(response);
-            settleFeeling(response);
-            settleSineating(response);
-            settleReflection(response);
-            settleContext(response);
-            if (attachedAction && onSubmitAction) {
-              onSubmitAction(attachedAction, clientRequestId, rollContext);
-            }
-            // A newer edit made after the request went out survives this ack:
-            // `acknowledge` only clears while the dispatched id is still the
-            // draft's, and `setContent` nulled it on that edit (#3784).
-            acknowledge(clientRequestId);
-            onPoseSubmitted?.();
-            // The reply is now recorded -- clear the composer's reply context
-            // the same way "Cancel reply" does, so a second Enter doesn't
-            // re-attach the same parent to an unrelated next pose.
-            settleAnswer(clientRequestId);
-            // #3784's draft store now owns the stale-edit guard this branch
-            // used to spell out here: `acknowledge` clears only while the
-            // dispatched id is still the draft's, so a newer edit survives the
-            // ack without a `commandRef` comparison of our own.
-            setHistory((prev) => [...prev, trimmed]);
-            setHistoryIndex(-1);
-            dispatchEntranceTechnique(response);
-            setEntranceTechnique(null);
-          })
-          .catch((error: unknown) => {
-            const message = error instanceof Error ? error.message : 'Failed to submit pose.';
-            rejectDraft(clientRequestId, message);
-            toast.error(message);
-          })
-          .finally(() => {
-            if (pendingSpeechRef.current?.clientRequestId === clientRequestId) {
-              pendingSpeechRef.current = null;
-            }
-            submittingRef.current = false;
-          });
-        return;
-      }
       if (usesRestSubmit) {
         submitScenePose(sceneId, personaId);
         return;
