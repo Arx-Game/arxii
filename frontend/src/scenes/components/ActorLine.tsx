@@ -7,6 +7,8 @@ interface ActorLineProps {
   line?: string | null;
   /** The recorded text, the fallback when no line came. */
   content: string;
+  /** The row's mode: a pose may open with the first name alone, an emit is sent as typed. */
+  mode: string;
   /** The name on the card: the companion's for a companion pose, else the persona's. */
   actorName: string;
   /**
@@ -25,19 +27,16 @@ interface ActorLineProps {
  */
 const LEAD_IN = /^(?:At [^,]+, )?(?:Quietly, )?/;
 
-const ARTICLES = ['a', 'an', 'the'];
-
 /**
- * The name `text` opens with: the actor's, or their first name alone, which a pose may open
- * with too (#5994). The server decides when that first word is a name: where it is not, the
- * line opens with the whole name.
+ * The name `text` opens with: the actor's, or in a pose their first name alone (#5994). The
+ * server puts the whole name in front of every pose whose first word is not the actor's name,
+ * so a pose needs no second check here.
  */
-function openingName(text: string, actorName: string): string | null {
+function openingName(text: string, actorName: string, mode: string): string | null {
   if (!actorName) return null;
   if (text.startsWith(actorName)) return actorName;
   const [first] = actorName.split(' ');
-  if (ARTICLES.includes(first.toLowerCase()) || !text.startsWith(first)) return null;
-  return /^[\s'’,]/.test(text.slice(first.length)) ? first : null;
+  return mode === 'pose' && text.startsWith(first) ? first : null;
 }
 
 /**
@@ -49,11 +48,11 @@ function openingName(text: string, actorName: string): string | null {
  * renders as sent). Without a line, the recorded content renders as it always
  * did.
  */
-export function ActorLine({ line, content, actorName, renderName }: ActorLineProps) {
+export function ActorLine({ line, content, mode, actorName, renderName }: ActorLineProps) {
   const find = useFeedFind();
   if (!line) return <FormattedContent content={content} />;
   const leadIn = LEAD_IN.exec(line)?.[0] ?? '';
-  const opening = openingName(line.slice(leadIn.length), actorName);
+  const opening = openingName(line.slice(leadIn.length), actorName, mode);
   if (opening === null) {
     return (
       <span data-testid="actor-line">

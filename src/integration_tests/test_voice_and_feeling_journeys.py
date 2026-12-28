@@ -1060,7 +1060,8 @@ class PlainLinesJourneys(JourneyCase):
         """Regression for #5994. The wheel read "<placeholder> coma"."""
         labels = {row.label for row in ensure_soulfray_death_failure_pool().cached_consequences}
         self.assertEqual(
-            {wheel_words(label) for label in labels}, {"They fall into a coma.", "They die."}
+            {wheel_words(label) for label in labels},
+            {"They fall into a coma.", "Their strength gives out."},
         )
 
     def test_a_pose_that_opens_with_the_first_name_names_the_actor_once(self) -> None:

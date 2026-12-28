@@ -210,6 +210,7 @@ export function ExplorationReader({
                             <ActorLine
                               line={row.item.line}
                               content={row.item.content}
+                              mode={row.item.mode}
                               actorName={
                                 row.item.attributed_companion_name ?? row.item.persona.name
                               }

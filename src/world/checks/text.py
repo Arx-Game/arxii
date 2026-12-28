@@ -31,8 +31,10 @@ _SEEDED_OUTCOME_WORDS = {
     "captured_alive": "They are taken alive.",
     "recover": "They recover.",
     "stay_incapacitated": "They stay down but live.",
-    # The death itself in some pools; in others a blow the victim may live through (#5664).
+    # The wheel is read before the death: a story can still protect the character, and in some
+    # pools the row is a blow they may live through (#5664).
     "die": "Their strength gives out.",
+    "<placeholder> death": "Their strength gives out.",
     "surrounded": "They are surrounded.",
     "wake_shaken": "They wake up shaken.",
     "nightmares": "Bad dreams follow them after they wake.",
@@ -41,7 +43,6 @@ _SEEDED_OUTCOME_WORDS = {
     "companion_stay_incapacitated": "The companion stays down.",
     "companion_die": "The companion dies.",
     "<placeholder> coma": "They fall into a coma.",
-    "<placeholder> death": "They die.",
 }
 
 

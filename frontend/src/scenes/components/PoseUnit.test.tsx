@@ -109,17 +109,23 @@ describe('the actor in the line (#3858)', () => {
   // Regression for #5994. A pose that opens with the first name keeps it, and the name there had
   // no menu.
   it.each([
-    ['Corvin Swale', 'Corvin turns a coin over.', 'Corvin'],
-    ['Corvin Swale', "Corvin's hand closes on the coin.", 'Corvin'],
-    ['Corvin Swale', 'Corvin Swale turns a coin over.', 'Corvin Swale'],
-    ['Corvin Swale', 'Corvina turns a coin over.', null],
-    ['a man wearing a Grey Wolf', 'a man wearing a Grey Wolf nods.', 'a man wearing a Grey Wolf'],
-    ['a man wearing an owl mask', 'a smile crosses the room.', null],
-  ])('finds %s at the start of "%s"', (name, line, found) => {
+    ['pose', 'Corvin Swale', 'Corvin turns a coin over.', 'Corvin'],
+    ['pose', 'Corvin Swale', "Corvin's hand closes on the coin.", 'Corvin'],
+    ['pose', 'Corvin Swale', 'Corvin Swale turns a coin over.', 'Corvin Swale'],
+    ['pose', 'a man in a Grey Wolf', 'a man in a Grey Wolf nods.', 'a man in a Grey Wolf'],
+    // An emit is sent as it was typed, so its first word can be anybody's or no name at all.
+    ['emit', 'Lord Varro', 'Lord Harth bows.', null],
+    ['emit', 'Grey Wolf', 'Grey light fills the hall.', null],
+    ['emit', 'Corvin Swale', 'Corvin Swale turns a coin over.', 'Corvin Swale'],
+  ])('in a %s, finds %s at the start of "%s"', (mode, name, line, found) => {
     render(
       <Wrapper>
         <PoseUnit
-          interaction={endorsablePose({ persona: { id: 10, name, thumbnail_url: '' }, line })}
+          interaction={endorsablePose({
+            mode,
+            persona: { id: 10, name, thumbnail_url: '' },
+            line,
+          })}
           sceneId="1"
         />
       </Wrapper>
