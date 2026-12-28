@@ -333,29 +333,35 @@ class AGuidePlaysALentNpc(JourneyCase):
         self.assertIn("Now controlling Captain Vael.", told)
         self.assertIs(session.puppet, self.vael)
 
-    def test_a_lent_npc_stays_in_the_scene_when_its_player_lets_go(self) -> None:
-        # The ruling (#4418, bug 10): an unplayed story NPC still stands in the scene.
+    def _cast(self) -> list[str]:
+        cast = self.api(self.gm).get(f"/api/scenes/{self.scene.pk}/cast-list/")
+        self.assertEqual(cast.status_code, status.HTTP_200_OK, cast.data)
+        return [row["name"] for row in cast.json()]
+
+    def test_an_npc_leaves_with_its_player_and_comes_back_where_it_stood(self) -> None:
+        """The owner's ruling on #6006: a story NPC does not linger, much like a PC."""
         loan_id = self._lend()
         session = self._signed_in(self.ilsa, sessid=4420)
         self.assertIn("Now controlling Captain Vael.", self.telnet(self.ilsa, "@ic Captain Vael"))
         self.assertIs(session.puppet, self.vael)
+        self.assertIn("Captain Vael", self._cast())
 
+        self.watch(self.ysmay)
         taken = self.web(self.ravenna, "take_back_npc", loan_id=loan_id)
         self.assertTrue(taken.detail.success, taken.detail.message)
         self.assertIsNot(session.puppet, self.vael)
-        self.assertEqual(self.vael.location, self.room)
-        cast = self.api(self.gm).get(f"/api/scenes/{self.scene.pk}/cast-list/")
-        self.assertEqual(cast.status_code, status.HTTP_200_OK, cast.data)
-        self.assertIn("Captain Vael", [row["name"] for row in cast.json()])
+        self.assertIsNone(self.vael.location)
+        self.assertTold(self.ysmay, "Captain Vael has left the game")
+        self.assertNotIn("Captain Vael", self._cast())
 
-        # Taken up again later, Vael is where he stood, not wherever he was before.
-        self.vael.db.prelogout_location = self.make_room("Somewhere Stale")
+        # Whoever takes him up next, here his owner, finds him where he stood.
         owner_session = self._signed_in(self.ravenna, sessid=4421)
         self.assertIn(
             "Now controlling Captain Vael.", self.telnet(self.ravenna, "@ic Captain Vael")
         )
         self.assertIs(owner_session.puppet, self.vael)
         self.assertEqual(self.vael.location, self.room)
+        self.assertIn("Captain Vael", self._cast())
 
     def test_a_gm_who_started_the_scene_may_offer_an_npc_for_it(self) -> None:
         # #4418 bug 9: Start Scene makes Ravenna an owner, not the scene's GM.
@@ -432,7 +438,7 @@ class AGuidePlaysALentNpc(JourneyCase):
             character.move_to(lantern, quiet=True)
 
     def test_the_scene_ends_when_only_an_unplayed_npc_is_left(self) -> None:
-        # Round 2: Vael stays in the room unplayed, and must not hold the scene open.
+        # Vael was placed in the room and nobody has played him: he must not hold it open.
         loan_id = self._lend()
         self._leave_the_gate_to(self.ilsa, self.ysmay, self.ravenna)
 
@@ -462,7 +468,7 @@ class AGuidePlaysALentNpc(JourneyCase):
         self.scene.refresh_from_db()
         self.assertFalse(self.scene.is_active)
         self.assertEqual(NPCLoan.objects.get(pk=loan_id).status, NPCLoanStatus.ENDED)
-        self.assertEqual(self.vael.location, self.room)
+        self.assertIsNone(self.vael.location)
 
     def test_a_played_npc_keeps_the_scene_open(self) -> None:
         self._lend()
