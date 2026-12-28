@@ -197,4 +197,4 @@ class CapabilityPowerConfig(SharedMemoryModel):
         verbose_name_plural = "Capability Power Configs"
 
     def __str__(self) -> str:
-        return f"CapabilityPowerConfig(doubling every {self.power_per_doubling} power)"
+        return f"CapabilityPowerConfig(one level every {self.power_per_level} power)"
