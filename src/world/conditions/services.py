@@ -1678,7 +1678,15 @@ def _handle_stacking(
         StackBehavior.BOTH,
     ) and not _keeps_sight_clock(existing, template, params):
         rounds = _rounds_for_application(template, params)
-        if _return_to_round_accounting(existing, template):
+        if (
+            params.cast_success_level is not None
+            and _is_converted(existing, template)
+            and not is_sight(template)
+            and not _in_a_fight(existing)
+        ):
+            seconds = rounds * get_settle_config().settled_seconds_per_round
+            existing.expires_at += timedelta(seconds=seconds)
+        elif _return_to_round_accounting(existing, template):
             existing.rounds_remaining = rounds
         elif existing.rounds_remaining is not None:
             existing.rounds_remaining += rounds
@@ -2885,6 +2893,16 @@ def last_for_seconds(instance: ConditionInstance, seconds: int) -> None:
     instance.save(update_fields=["rounds_remaining", "expires_at"])
 
 
+def _in_a_fight(instance: ConditionInstance) -> bool:
+    """Whether the bearer stands on either side of an open combat encounter."""
+    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
+
+    sheet = _sheet_or_none(instance.target)
+    if sheet is not None and resolve_combat_round_context(sheet) is not None:
+        return True
+    return any(row.encounter.completed_at is None for row in instance.target.cached_opponent_rows)
+
+
 def _start_cast_clock(instance: ConditionInstance) -> None:
     """Start the real-time clock on a condition cast outside a fight (#5403, ADR-4120).
 
@@ -2900,14 +2918,7 @@ def _start_cast_clock(instance: ConditionInstance) -> None:
         or instance.condition_id in acute_peril_hand_off_condition_ids()
     ):
         return
-    sheet = _sheet_or_none(instance.target)
-    if sheet is None:
-        return
-    from world.combat.round_context import resolve_combat_round_context  # noqa: PLC0415
-
-    if resolve_combat_round_context(sheet) is not None or any(
-        row.encounter.completed_at is None for row in instance.target.cached_opponent_rows
-    ):
+    if _sheet_or_none(instance.target) is None or _in_a_fight(instance):
         return
     _settle_into_wall_clock(instance, config=get_settle_config(), now=timezone.now())
 

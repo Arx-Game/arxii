@@ -34,6 +34,7 @@ from world.conditions.constants import (
     ConditionInteractionOutcome,
     ConditionInteractionTrigger,
     DurationType,
+    StackBehavior,
 )
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -421,6 +422,20 @@ class ABuffCastOutsideAFightRunsOut(_YsmayCharmsHobb):
         with self.at(start + self.two_rounds + timedelta(seconds=1)):
             settled_effects_tick()
             self.assertEqual(self.names_listed(self.hobb), [])
+
+    def test_a_second_cast_adds_its_rounds_when_stacks_add_duration(self) -> None:
+        self.warmed.max_stacks = 3
+        self.warmed.stack_behavior = StackBehavior.DURATION
+        self.warmed.save()
+        start = timezone.now()
+        with self.at(start):
+            self.cast(self.hobb)
+        with self.at(start + timedelta(seconds=1)):
+            self.cast(self.hobb)
+
+        warmed = ConditionInstance.objects.get(target=self.hobb, condition=self.warmed)
+        self.assertEqual(warmed.stacks, 2)
+        self.assertEqual(warmed.expires_at, start + 2 * self.two_rounds)
 
     def test_an_offer_accepted_an_hour_late_lasts_its_full_time(self) -> None:
         self.row(self.honeyed_words, self.charmed, ConditionTargetKind.ALLY)
