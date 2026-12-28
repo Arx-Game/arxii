@@ -25,12 +25,20 @@ reading where the maintainer's words should be. The first session run this way
 
 ## The loop
 
-1. **Open with what you checked, then open prompts.** Read the code first, so the
-   prompts rest on facts. Give the maintainer two or three lines of what the game
-   does today, then three to five prompts. A prompt invites talk ("Walk me through
-   a character whose aura is split..."), never a menu. Phrase prompts as statements
+1. **Open with what you checked, then one prompt.** Read the code first, so the
+   prompt rests on facts. Give the maintainer two or three lines of what the game
+   does today, then ONE prompt. A prompt invites talk ("Walk me through
+   a character whose aura is split..."), never a menu. Phrase it as a statement
    ("Tell me whether...") so no sentence ends in `?` outside `AskUserQuestion`.
    Say that rambling, any order and dictation are all fine.
+
+   **One design point per turn, talked through until it is settled, before the
+   next one opens** (owner ruling 2026-12-19: several prompts at once make him
+   hold unrelated things in his head while answering the first). Keep every
+   other open point in the transcript under a "parked" heading, and never list
+   them in a reply. A good prompt offers a guess to correct ("Here is a guess
+   for you to correct..."), because a blank page is harder to answer than a
+   wrong draft.
 2. **Keep the words verbatim.** Append each answer, unedited, to a transcript
    file. Keep it private: `tmp/grill-<topic>-transcript.md` in the main checkout
    (untracked, never committed) or a private Claude Doc. A transcript can name
@@ -38,13 +46,15 @@ reading where the maintainer's words should be. The first session run this way
 3. **Extract rules, each with the quote beside it.** One full sentence per rule,
    then the maintainer's words in quotes. Anything with no quote behind it is a
    question, not a rule.
-4. **Push.** Each turn ends with prompts on what is still open:
+4. **Push.** Each turn ends with the one point that matters most now, chosen
+   from what is still open:
    - two answers that pull in different directions;
    - a word that can mean two things ("actively GM'd", "some");
    - a gap the build needs that nobody said;
    - an earlier ruling, or code, the new rule runs into.
    When you got something wrong, say so plainly and correct it.
-5. **Repeat until the answers stop raising new rules.** Usually four to six turns.
+5. **Repeat until the answers stop raising new rules.** At one point per turn that is many
+   turns, and the count is no reason to hurry one.
 6. **Play it back as one walkthrough, not a list.** Never hand the maintainer a
    long list of their own rulings to check ("lists like that are the mindkiller").
    Write one short scene of a character going through the whole design in play,
@@ -56,7 +66,7 @@ reading where the maintainer's words should be. The first session run this way
    pointers. It runs on Opus; pass `model: fable` only for a design the maintainer
    calls very important. Check each finding against the code yourself. Settle what the rules
    already answer, and bring the real choices back into the loop as prompts, one
-   or two at a time. Do this once, and again only if a later ruling changes the
+   at a time. Do this once, and again only if a later ruling changes the
    design much.
 8. **End with a pitch.** Spin what was decided into why it is compelling: the play
    moment, what it lets a player or GM do, how it makes narrative play richer, how
