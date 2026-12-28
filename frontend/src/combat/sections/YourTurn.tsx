@@ -60,7 +60,7 @@ import {
   type StrikeChoice,
   type StrikeWeaponOption,
 } from '../components/StrikeControl';
-import { ownSide, targetsFor } from '../duelSides';
+import { ownSide, sideOfOpponent, targetsFor } from '../duelSides';
 import { isMoveAction, waitingStrikeTechniques } from '../roundActionHelpers';
 import {
   SET_OFF_META,
@@ -2502,6 +2502,9 @@ export function YourTurn({
       objectId: o.objectdb_id,
       personaId: o.persona_id,
       positionId: o.current_position?.id ?? null,
+      ...(sideOfOpponent(o, encounter?.opponents ?? []) === 'ally' && {
+        allied: true,
+      }),
     })),
     ...coverableAllies.map((p) => ({
       id: p.id,

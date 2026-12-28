@@ -1,7 +1,8 @@
 /**
  * VitalPools — rail section showing health, anima, and fatigue bars.
  *
- * Health: sourced from the viewer's participant row in EncounterDetail.participants.
+ * Health: sourced from the viewer's participant row in EncounterDetail.participants,
+ *     or from the viewer's body among the opponents while that has less left (`shownHealth`).
  *   - Color shifts amber when health_percentage < 0.5.
  *   - The viewer's row is identified by an exact `character_sheet_id` match against
  *     the viewer's own sheet — not a health-presence heuristic, which picked an
@@ -21,6 +22,7 @@
 import { StatBar } from '@/components/character/StatBar';
 import { cn } from '@/lib/utils';
 import { useCharacterAnima } from '@/magic/queries';
+import { shownHealth } from '../duelSides';
 import type { EncounterDetail, Participant } from '../types';
 
 // ---------------------------------------------------------------------------
@@ -73,8 +75,10 @@ export function VitalPools({
 
   // Health derived from the viewer's own participant row (exact sheet match).
   const viewerParticipant = findOwnParticipant(encounter.participants, characterSheetId);
-  const health = viewerParticipant?.health ?? null;
-  const maxHealth = viewerParticipant?.max_health ?? null;
+  const shown =
+    viewerParticipant && shownHealth(viewerParticipant, encounter.opponents, viewerParticipant.id);
+  const health = shown?.health ?? null;
+  const maxHealth = shown?.max_health ?? null;
   const healthPct =
     health !== null && maxHealth !== null && maxHealth > 0 ? health / maxHealth : null;
   const isWounded = healthPct !== null && healthPct < 0.5;

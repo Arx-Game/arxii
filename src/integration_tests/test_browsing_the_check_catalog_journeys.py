@@ -37,7 +37,12 @@ class AGMLooksUpACheckToCall(JourneyCase):
         self.vigil = CheckTypeFactory(
             name="Long Vigil", category=combat, description="Stay awake until dawn."
         )
-        CheckTypeFactory(name="Slow Waltz", category=CheckCategoryFactory(name="Court Graces"))
+        # The factory's own description is random words, and "power" is one of them.
+        CheckTypeFactory(
+            name="Slow Waltz",
+            category=CheckCategoryFactory(name="Court Graces"),
+            description="Three beats and a turn.",
+        )
         # Both of these would answer every search below if the catalog held them.
         for name, hidden in (
             ("Power Strike (retired)", {"is_active": False}),

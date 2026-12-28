@@ -11,6 +11,8 @@ import { ChallengeMeter } from '@/components/ChallengeMeter';
  *   `thumbnail_url` / `thumbnail_media_url`), falling back to a name-derived initial
  *   letter when the opponent has no persona. Source: EncounterDetail.opponents.
  *
+ * An opponent row that fights for the players, such as a companion, is listed under Allies.
+ *
  * NPCs are visually distinct from PCs via a destructive-tinted border + background.
  *
  * Condition badges: each row renders its `active_conditions` as ConditionBadge
@@ -74,6 +76,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ConditionBadge } from '../components/ConditionBadge';
+import { shownHealth, sideOfOpponent } from '../duelSides';
 import { combatKeys, useRegistryDispatch } from '../queries';
 import { isDispatchFailure, shownLabel } from '../types';
 import type { EncounterDetail, Participant, Opponent } from '../types';
@@ -732,7 +735,7 @@ export function CombatantsList({
               {participants.map((p) => (
                 <ParticipantRow
                   key={p.id}
-                  participant={p}
+                  participant={{ ...p, ...shownHealth(p, opponents, viewerParticipantId) }}
                   encounterId={encounter.id}
                   characterId={characterId}
                   isViewer={p.id === viewerParticipantId}
@@ -744,25 +747,29 @@ export function CombatantsList({
             </div>
           )}
 
-          {/* NPC section */}
-          {opponents.length > 0 && (
-            <div className="space-y-1">
-              <p className="section-label">Opponents</p>
-              {opponents.map((o) => (
-                <OpponentRow
-                  key={o.id}
-                  opponent={o}
-                  encounterId={encounter.id}
-                  characterId={characterId}
-                  canDeclareManeuvers={canDeclareManeuvers}
-                  lockedToName={lockedOpponentNames.get(o.id)}
-                  lockedToViewer={viewerLockedOpponentIds.has(o.id)}
-                  markedBy={markedByOpponent.get(o.id)}
-                  compulsion={compulsion}
-                />
-              ))}
-            </div>
-          )}
+          {/* NPC section: those who fight for the players, then those who fight them */}
+          {(['ally', 'enemy'] as const).map((side) => {
+            const rows = opponents.filter((o) => sideOfOpponent(o, opponents) === side);
+            if (rows.length === 0) return null;
+            return (
+              <div key={side} className="space-y-1">
+                <p className="section-label">{side === 'ally' ? 'Allies' : 'Opponents'}</p>
+                {rows.map((o) => (
+                  <OpponentRow
+                    key={o.id}
+                    opponent={o}
+                    encounterId={encounter.id}
+                    characterId={characterId}
+                    canDeclareManeuvers={canDeclareManeuvers}
+                    lockedToName={lockedOpponentNames.get(o.id)}
+                    lockedToViewer={viewerLockedOpponentIds.has(o.id)}
+                    markedBy={markedByOpponent.get(o.id)}
+                    compulsion={compulsion}
+                  />
+                ))}
+              </div>
+            );
+          })}
 
           {participants.length === 0 && opponents.length === 0 && (
             <p className="text-xs text-muted-foreground" data-testid="combatants-empty">

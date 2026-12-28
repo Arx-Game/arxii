@@ -1427,6 +1427,39 @@ describe('YourTurn — #1001a focused target', () => {
     ]);
   });
 
+  // Regression for #5991.
+  it('offers a player a cast struck as a target and as a friend, and marks an allied companion', () => {
+    setupMocks();
+    const encounter = makeEncounter({
+      // The cast made an opponent of Tobias, and he has since joined.
+      participants: [makeSelfParticipant(5), { ...combatant(6, 'Tobias'), persona_id: 90 }],
+      opponents: [
+        makeOpponent({ id: 12, name: 'Tobias', persona_id: 90 }),
+        makeOpponent({
+          id: 13,
+          name: 'Ash',
+          persona_id: undefined,
+          allegiance: 'ally',
+          belongs_to_viewer: true,
+        }),
+      ],
+    });
+
+    render(<YourTurn {...defaultProps({ encounter })} />, { wrapper: createWrapper() });
+
+    const focusedCall = mockActionDeclarationCard.mock.calls.find(
+      (c) => (c[0] as { actionContext: { slot: string } }).actionContext.slot === 'focused'
+    );
+    const { targets } = focusedCall![0] as {
+      targets?: { id: number; kind: string; allied?: boolean }[];
+    };
+    expect(targets?.map((t) => [t.kind, t.id, t.allied ?? false])).toEqual([
+      ['opponent', 12, false],
+      ['opponent', 13, true],
+      ['ally', 6, false],
+    ]);
+  });
+
   it('passes active opponents + allies as targets to the focused card', () => {
     setupMocks();
 

@@ -141,6 +141,7 @@ export function makeOpponent(overrides: Partial<Opponent> = {}): Opponent {
     harvest_offers: [],
     mirrors_participant_id: null,
     is_viewer: false,
+    belongs_to_viewer: false,
     ...overrides,
   };
 }

@@ -30,9 +30,9 @@ from actions.definitions import duels as duel_actions
 from integration_tests.harness import ComesAndGoes
 from server.conf.inputfuncs import execute_action
 from world.combat.beat_wiring import wire_encounter_beat_triggers
-from world.combat.constants import EncounterOutcome, OpponentStatus
+from world.combat.constants import CombatAllegiance, EncounterOutcome, OpponentStatus
 from world.combat.duels import create_lethal_duel, create_pvp_duel, resolve_duel_end
-from world.combat.factories import ThreatPoolFactory
+from world.combat.factories import CombatOpponentFactory, ThreatPoolFactory
 from world.combat.models import CombatEncounter
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionTemplateFactory
@@ -171,6 +171,19 @@ class EndingADuel(DuelInTheArena):
         for viewer, own in ((self.wynn, "Wynn"), (self.tobias, "Tobias"), (self.orla, None)):
             marked = [o["name"] for o in self.page(viewer)["opponents"] if o["is_viewer"]]
             self.assertEqual(marked, [own] if own else [])
+
+    @tag("regression")
+    def test_the_page_says_whose_companion_fights_in_the_duel(self) -> None:
+        """Regression for #5991. The panel listed the rival's companion under Allies."""
+        CombatOpponentFactory(
+            encounter=self.duel(),
+            name="Ash",
+            allegiance=CombatAllegiance.ALLY,
+            summoned_by=self.tobias.sheet_data,
+        )
+        for viewer, own in ((self.tobias, ["Ash"]), (self.wynn, []), (self.orla, [])):
+            opponents = self.page(viewer)["opponents"]
+            self.assertEqual([o["name"] for o in opponents if o["belongs_to_viewer"]], own)
 
     def test_with_the_other_player_here_yield_loses_as_before(self) -> None:
         self.assertIs(self.page(self.wynn)["other_duelist_away"], False)

@@ -413,8 +413,8 @@ function TargetPicker(props: TargetPickerProps) {
     );
   }
 
-  const opponents = targets.filter((t) => t.kind === 'opponent');
-  const allies = targets.filter((t) => t.kind === 'ally');
+  const opponents = targets.filter((t) => t.kind === 'opponent' && !t.allied);
+  const allies = targets.filter((t) => t.kind === 'ally' || t.allied);
   // Volatile objects the cast can set off (#4154). The server lists only those the technique's
   // reach covers, so no reach pre-filter applies.
   const volatiles = targets.filter((t) => t.kind === 'volatile');

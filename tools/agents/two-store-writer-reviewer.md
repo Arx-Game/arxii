@@ -62,8 +62,16 @@ Every picker read the raw opponents and offered a player their own body. The fir
 that row, which is the only place the health of a duel is shown (#5987). When a diff reads
 `encounter.opponents` or `encounter.participants`, a picker of targets goes through
 `targetsFor` and a picker of somebody to protect through `ownSide`
-(`frontend/src/combat/duelSides.ts`). A display keeps both rows. The Taunt on the rival's
-participant row stays too, because that is the rule for taunting a player.
+(`frontend/src/combat/duelSides.ts`). The list of combatants keeps both rows. The Taunt on
+the rival's participant row stays too, because that is the rule for taunting a player.
+
+The other readers of the pair went wrong in the same way. The Health bars read the participant,
+whose health the rival's blows never lower. The first repair read the body alone, which hid what
+a duelist's own blows cost the character. The map drew both rows. A diff is a finding when it shows a
+duelist's health without `shownHealth`, draws or counts people from both lists without
+`fighterOf`, or tests a row's side by `allegiance` or `mirrors_participant_id` in place of
+`sideOfOpponent` or `sideOfParticipant`. `allegiance` says `ally` for the companion of a duel
+rival too: whose it is, only the server knows (`belongs_to_viewer`).
 
 A kept answer is a second copy too, and the tab's character is a writer of every one
 of them: `apiFetch` sends it on each request, so an answer kept under a key without it

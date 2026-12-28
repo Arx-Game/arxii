@@ -125,11 +125,25 @@ Completing a fight does the same work whichever way it ends:
 the encounter. Declining or withdrawing it creates nothing.
 
 - **Between two player characters.** `create_pvp_duel` seats both and gives each a passive
-  mirror opponent that the other attacks. It can never be lethal. The blows land on
+  mirror opponent that the other attacks. It can never be lethal. The rival's blows land on
   the mirror's health and never on the player's own. The server marks the viewer's own body
   (`is_viewer`), as it does for the body a cast at a player puts in a fight. The fight panel still
   shows that row, but offers it as no target, and does not offer the rival as somebody to
-  protect (`duelSides.ts`).
+  protect. The rival's blows lower the body, and recoil or exhaustion lowers the character, so a
+  duelist's own Health bar shows the lower one. For the rival the page knows the body's health
+  alone and shows that. The map draws each player once. `duelSides.ts` answers which side every
+  row is on.
+- **A player a cast struck.** Once they join, they have a seat and a body too. The panel offers
+  the body as a target and the seat as somebody to guard and heal, because their friends may
+  join to help them. A cast's blows lower the body and an NPC's lower the character, and
+  either can beat them, so the Health bars show the lower one. Another player is not sent the
+  character's health, so for them the seat shows no bar. The map draws one token, an
+  enemy to everybody else. The panel knows the viewer's own body by
+  `is_viewer`, and that of anybody else by the `persona_id` on both rows. So the map draws
+  another player who changes face mid-fight twice again, rather than tying the faces together.
+- **A companion or a summon** is stored as an ally (`allegiance`), whoever it belongs to. The
+  panel lists it under Allies, but in a duel only the viewer's own (`belongs_to_viewer`, from
+  the server).
 - **Against a significant NPC.** A GM proposes it (`create_lethal_duel_challenge`), and only the
   targeted player's own accept opens the lethal fight. A GM can never force a lethal fight on a
   character. The opponent must be Elite, Boss or Hero Killer tier

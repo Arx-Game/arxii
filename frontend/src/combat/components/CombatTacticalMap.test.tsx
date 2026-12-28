@@ -840,4 +840,35 @@ describe('CombatTacticalMap', () => {
     expect(avatars[1].querySelector('title')).toHaveTextContent('Onlooker (bystander)');
     expect(screen.queryByTitle('Rival Knight (bystander)')).not.toBeInTheDocument();
   });
+
+  // Regression for #5991.
+  it('draws each duelist once, the rival as an enemy', () => {
+    const here = { id: 101, name: 'North Wall' };
+    vi.mocked(useCombatEncounter).mockReturnValue({
+      data: makeEncounter({
+        ...BASE_ENCOUNTER,
+        encounter_type: 'duel',
+        participants: [
+          makeParticipant({ id: 5, character_sheet_id: 10, current_position: here }),
+          makeParticipant({ id: 6, character_sheet_id: null, current_position: here }),
+        ],
+        opponents: [
+          makeOpponent({ id: 11, mirrors_participant_id: 5, current_position: here }),
+          makeOpponent({ id: 12, mirrors_participant_id: 6, current_position: here }),
+        ],
+        position_nodes: [makePositionNode({ id: 101, name: 'North Wall' })],
+      }),
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useCombatEncounter>);
+
+    render(<CombatTacticalMap sceneId={1} encounterId={7} characterId={10} />, {
+      wrapper: createWrapper(),
+    });
+
+    const tokens = within(screen.getByTestId('tactical-map-node-101')).getAllByTestId(
+      'occupant-token'
+    );
+    expect(tokens.map((token) => token.getAttribute('data-side'))).toEqual(['ally', 'enemy']);
+  });
 });

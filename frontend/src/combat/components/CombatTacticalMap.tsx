@@ -14,6 +14,8 @@
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { findOwnParticipant } from '../sections/VitalPools';
+import { fighterOf, sideOfOpponent, sideOfParticipant } from '../duelSides';
 import { combatKeys, useCombatEncounter, useDispatchPlayerAction } from '../queries';
 import { isDispatchFailure } from '../types';
 import type { EncounterDetail, RoundActionTyped } from '../types';
@@ -38,8 +40,6 @@ const STEP_TO_SQUARE_REF: ActionRef = {
   approach_id: null,
   technique_id: null,
 };
-
-const ALLY_ALLEGIANCE = 'ally';
 
 function squareKwargs(square: Square | null): Record<string, number> {
   return square ? { square_x: square.x, square_y: square.y } : {};
@@ -237,34 +237,44 @@ export function CombatTacticalMap({
       .catch(() => {});
   };
 
+  const viewerId = findOwnParticipant(encounter?.participants ?? [], characterId)?.id ?? null;
   const occupantsByPosition = useMemo(() => {
     const map = new Map<number, BattleOccupant[]>();
     if (!encounter) return map;
     const marks = buildOccupantMarks(encounter);
-    for (const participant of encounter.participants ?? []) {
+    const participants = encounter.participants ?? [];
+    const opponents = encounter.opponents ?? [];
+    for (const participant of participants) {
       if (participant.current_position) {
         const occupants = map.get(participant.current_position.id) ?? [];
         occupants.push({
           name: participant.character_name,
           thumbnailUrl: participant.thumbnail_url,
           thumbnailMediaUrl: participant.thumbnail_media_url,
-          marks: marks.get(`p-${participant.id}`),
-          side: 'ally',
+          // A player's body is not drawn, so what is marked on it shows here.
+          marks: [
+            ...(marks.get(`p-${participant.id}`) ?? []),
+            ...opponents
+              .filter((o) => fighterOf(o, [participant], viewerId))
+              .flatMap((o) => marks.get(`o-${o.id}`) ?? []),
+          ],
+          side: sideOfParticipant(participant, opponents, viewerId),
           square: participant.current_square,
           isViewer: participant.character_sheet_id === characterId,
         });
         map.set(participant.current_position.id, occupants);
       }
     }
-    for (const opponent of encounter.opponents ?? []) {
-      if (opponent.current_position) {
+    for (const opponent of opponents) {
+      // A player's body is the player: drawn once, above.
+      if (opponent.current_position && !fighterOf(opponent, participants, viewerId)) {
         const occupants = map.get(opponent.current_position.id) ?? [];
         occupants.push({
           name: opponent.name,
           thumbnailUrl: opponent.thumbnail_url,
           thumbnailMediaUrl: opponent.thumbnail_media_url,
           marks: marks.get(`o-${opponent.id}`),
-          side: opponent.allegiance === ALLY_ALLEGIANCE ? 'ally' : 'enemy',
+          side: sideOfOpponent(opponent, opponents),
           square: opponent.current_square,
         });
         map.set(opponent.current_position.id, occupants);
@@ -274,7 +284,7 @@ export function CombatTacticalMap({
       map.set(positionId, [...(map.get(positionId) ?? []), ...bystanders]);
     }
     return map;
-  }, [encounter, scene, characterId]);
+  }, [encounter, scene, characterId, viewerId]);
 
   // The viewer's own place: a click on one of its squares is a free step.
   const ownPositionId = useMemo(() => {
@@ -332,7 +342,7 @@ export function CombatTacticalMap({
       .filter((p) => p.character_sheet_id != null)
       .map((p) => ({ id: p.character_sheet_id as number, name: p.character_name })),
     ...(encounter.opponents ?? [])
-      .filter((o) => o.objectdb_id != null)
+      .filter((o) => o.objectdb_id != null && !fighterOf(o, encounter.participants ?? [], viewerId))
       .map((o) => ({ id: o.objectdb_id as number, name: o.name })),
   ];
 

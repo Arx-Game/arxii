@@ -696,6 +696,25 @@ describe('ActionDeclarationCard — #1001a combatant target picker', () => {
     expect(screen.getByRole('option', { name: /no target/i })).toBeInTheDocument();
   });
 
+  // Regression for #5991.
+  it('puts a companion who fights for the players under Allies', () => {
+    render(
+      <ActionDeclarationCard
+        characterId={1}
+        characterSheetId={1}
+        actionContext={emptyContext()}
+        onContextChange={() => {}}
+        targets={[...TARGETS, { id: 13, kind: 'opponent', name: 'Ash', allied: true }]}
+      />,
+      { wrapper: createWrapper() }
+    );
+
+    const under = (heading: string) =>
+      within(screen.getByText(heading, { selector: 'p' }).parentElement as HTMLElement);
+    expect(under('Allies').getByRole('button', { name: 'Ash' })).toBeInTheDocument();
+    expect(under('Opponents').queryByRole('button', { name: 'Ash' })).not.toBeInTheDocument();
+  });
+
   it('lists opponents and allies when targets are provided', () => {
     render(
       <ActionDeclarationCard

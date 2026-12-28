@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { makeActionRef, makePlayerAction } from '../../src/test/utils/playerActionFixtures';
+import { makePositionNode } from '../../src/test/utils/encounterFixtures';
 import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHarness';
 
 /**
@@ -13,6 +14,10 @@ import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHar
  * REST is answered here, and so is the frame that says a fight changed. That the server says
  * who is away and ends the duel with no winner is what
  * `src/integration_tests/test_ending_a_duel_journeys.py` shows.
+ *
+ * The duel here is one Wynn is losing: her body in it is at 30 of 50 while her own health is
+ * at 40. The panel shows 30. The last tests are about who stands on which side of the panel
+ * and of the map (#5991), in this duel and in a fight that a cast at a player began.
  */
 
 const ENCOUNTER_ID = 77;
@@ -87,16 +92,21 @@ function body(id: number, participantId: number | null, name: string, health: nu
     harvest_offers: [],
     mirrors_participant_id: participantId,
     is_viewer: false,
+    belongs_to_viewer: false,
   };
 }
+
+const CENTER = { id: 101, name: 'Center' };
 
 interface Here {
   other_duelist_away: boolean;
   waiting_for?: string[];
   /** The page of somebody who only looks on, in place of Wynn's. */
   watching?: boolean;
-  /** Wynn has sent her companion Ash into the duel. */
+  /** Wynn has sent her companion Ash into the duel, and Tobias his companion Fang. */
   companion?: boolean;
+  /** The room has a position, and everybody stands on it. */
+  onTheMap?: boolean;
 }
 
 function duel(here: Here) {
@@ -123,14 +133,22 @@ function duel(here: Here) {
     participants: [
       duelist(501, watching ? null : CHARACTER.character_id, 'Wynn'),
       duelist(502, null, 'Tobias'),
-    ],
+    ].map((row) => ({ ...row, current_position: here.onTheMap ? CENTER : null })),
     opponents: [
       { ...body(601, 501, 'Wynn', 30), is_viewer: !watching },
       body(602, 502, 'Tobias', 40),
       ...(here.companion
-        ? [{ ...body(603, null, 'Ash', 20), objectdb_id: ASH.objectdb_id, allegiance: 'ally' }]
+        ? [
+            {
+              ...body(603, null, 'Ash', 20),
+              objectdb_id: ASH.objectdb_id,
+              allegiance: 'ally',
+              belongs_to_viewer: true,
+            },
+            { ...body(604, null, 'Fang', 20), allegiance: 'ally' },
+          ]
         : []),
-    ],
+    ].map((row) => ({ ...row, current_position: here.onTheMap ? CENTER : null })),
     current_round_actions: [],
     surge_beats: [],
     is_participant: !watching,
@@ -147,7 +165,7 @@ function duel(here: Here) {
     escalation_tick_narration: null,
     forced_escape: false,
     position_adjacency: [],
-    position_nodes: [],
+    position_nodes: here.onTheMap ? [makePositionNode(CENTER)] : [],
     position_edges: [],
     volatile_objects: [],
     objective: null,
@@ -162,11 +180,35 @@ function duel(here: Here) {
   };
 }
 
-async function openTheDuel(page: Page, first: Here) {
+/**
+ * Not a duel: a cast at `struck` began this fight, and they joined it. A brute is in it too.
+ * After a change of face the server sends no face for the body any more.
+ */
+function fightACastBegan(struck: 'Wynn' | 'Tobias', healthOnTheBody: number, newFace = false) {
+  const face = struck === 'Wynn' ? 89 : 90;
+  const here = newFace ? { current_position: CENTER } : {};
+  return {
+    ...duel({ other_duelist_away: false, onTheMap: newFace }),
+    encounter_type: 'open_encounter',
+    participants: [
+      { ...duelist(501, CHARACTER.character_id, 'Wynn'), persona_id: 89, ...here },
+      { ...duelist(502, null, 'Tobias'), persona_id: 90, ...here },
+    ],
+    opponents: [
+      {
+        ...body(601, null, struck, healthOnTheBody),
+        persona_id: newFace ? null : face,
+        is_viewer: struck === 'Wynn',
+        ...here,
+      },
+      { ...body(605, null, 'Brute', 50), ...here },
+    ],
+  };
+}
+
+async function openTheDuel(page: Page, first: Here, fight: object = duel(first)) {
   await mockRestRoutes(page, { activeEncounterId: ENCOUNTER_ID });
-  await page.route(`**/api/combat/${ENCOUNTER_ID}/`, (route) =>
-    route.fulfill({ json: duel(first) })
-  );
+  await page.route(`**/api/combat/${ENCOUNTER_ID}/`, (route) => route.fulfill({ json: fight }));
   for (const [path, json] of [
     [`combat/${ENCOUNTER_ID}/available_combos/`, []],
     ['magic/applicable-pulls/', []],
@@ -193,6 +235,26 @@ async function openCombat(page: Page) {
     .getByRole('navigation', { name: 'Sidebar modes' })
     .getByRole('button', { name: 'Combat', exact: true })
     .click();
+}
+
+// The server ties an old face to a new one for nobody but the player who wears both.
+for (const [struck, tokens] of [
+  ['Wynn', ['Wynn', 'Tobias', 'Brute']],
+  ['Tobias', ['Wynn', 'Tobias', 'Tobias', 'Brute']],
+] as const) {
+  test(`after a change of face, ${struck} struck, the map draws ${tokens.length}`, async ({
+    page,
+  }, testInfo) => {
+    await openTheDuel(page, { other_duelist_away: false }, fightACastBegan(struck, 15, true));
+    await openCombat(page);
+
+    await expect(page.getByTestId('occupant-token')).toHaveCount(tokens.length);
+    await expect(page.getByTestId('vital-health-bar')).toContainText(
+      struck === 'Wynn' ? '15 / 50' : '40 / 50'
+    );
+    await page.getByTestId('vital-health-bar').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(`new-face-${struck}.png`) });
+  });
 }
 
 for (const [name, size] of [
@@ -269,6 +331,11 @@ test('a duelist sees her own health in the duel and cannot act on herself', asyn
   await openTheDuel(page, { other_duelist_away: false });
   await openCombat(page);
 
+  await expect(page.getByTestId('vital-health-bar')).toContainText('30 / 50');
+  await expect(page.getByTestId('participant-row-501')).toContainText('30/50');
+  await page.getByTestId('vital-health-bar').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('losing.png') });
+
   const own = page.getByTestId('opponent-row-601');
   await expect(own).toContainText('30/50');
   await expect(page.getByTestId('opponent-menu-trigger-601')).toHaveCount(0);
@@ -320,6 +387,18 @@ test('a companion in a duel attacks the rival and defends its owner', async ({
   await openCombat(page);
 
   const picture = (name: string) => testInfo.outputPath(`${name}.png`);
+  const list = page.getByTestId('combatants-list-section');
+  const under = (heading: string) => list.getByText(heading, { exact: true }).locator('..');
+  await expect(under('Allies')).toContainText('Ash');
+  await expect(under('Allies')).not.toContainText('Fang');
+  await expect(under('Opponents')).toContainText('Fang');
+  await list.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: picture('companion-under-allies') });
+  const targets = page.getByTestId('combatant-target-picker').first();
+  await expect(targets.getByText('Allies', { exact: true })).toBeVisible();
+  await targets.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: picture('companion-as-a-target') });
+
   await page.getByTestId('companion-attack_target-7').click();
   await offers(page, 'companion-attack-target-7', ['Tobias'], picture('companion-attack'));
   await page.getByTestId('companion-defend_ally-7').click();
@@ -335,3 +414,58 @@ test('somebody who watches sees both duelists as opponents', async ({ page }, te
   await page.getByTestId('opponent-row-602').scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('watching.png') });
 });
+
+for (const watching of [false, true]) {
+  test(`the map draws each duelist once, ${watching ? 'for a watcher' : 'for a duelist'}`, async ({
+    page,
+  }, testInfo) => {
+    await openTheDuel(page, { other_duelist_away: false, onTheMap: true, watching });
+
+    const tokens = page.getByTestId('occupant-token');
+    await expect(tokens).toHaveCount(2);
+    await expect(tokens.filter({ hasText: 'Wynn' })).toHaveAttribute(
+      'data-side',
+      watching ? 'enemy' : 'ally'
+    );
+    await expect(tokens.filter({ hasText: 'Tobias' })).toHaveAttribute('data-side', 'enemy');
+    await page.screenshot({
+      path: testInfo.outputPath(`map-${watching ? 'watcher' : 'duelist'}.png`),
+    });
+  });
+}
+
+test('a player whom a cast struck can be aimed at, guarded and healed', async ({
+  page,
+}, testInfo) => {
+  await openTheDuel(page, { other_duelist_away: false }, fightACastBegan('Tobias', 15));
+  await openCombat(page);
+
+  const targets = page.getByTestId('combatant-target-picker').first();
+  await expect(targets.getByRole('button', { name: 'Tobias' })).toHaveCount(2);
+  await targets.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('struck-as-a-target.png') });
+  // Nobody struck Wynn herself, so her bar reads her own health.
+  await expect(page.getByTestId('vital-health-bar')).toContainText('40 / 50');
+  await page.getByTestId('vital-health-bar').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('not-struck-herself.png') });
+  await offers(
+    page,
+    'guard-ally-select',
+    ['Anyone', 'Tobias'],
+    testInfo.outputPath('struck-to-guard.png')
+  );
+});
+
+for (const [onTheBody, shown] of [
+  [15, '15 / 50'],
+  [45, '40 / 50'],
+] as const) {
+  test(`a struck player reads the lower health, ${shown}`, async ({ page }, testInfo) => {
+    await openTheDuel(page, { other_duelist_away: false }, fightACastBegan('Wynn', onTheBody));
+    await openCombat(page);
+
+    await expect(page.getByTestId('vital-health-bar')).toContainText(shown);
+    await page.getByTestId('vital-health-bar').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(`struck-${onTheBody}.png`) });
+  });
+}
