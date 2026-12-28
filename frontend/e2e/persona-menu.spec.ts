@@ -286,4 +286,29 @@ test.describe('PersonaMenu -> Look dialog (#4030)', () => {
     await page.waitForTimeout(1000);
     await expect(dialog).toBeVisible();
   });
+
+  // Regression for #6004. The menu slid in sideways from under the pointer, so letting go of a
+  // quick right click chose whichever row lay there. Each window height puts another row there.
+  test('a quick right click near the bottom of the window opens the menu and chooses nothing', async ({
+    page,
+  }) => {
+    await mockRestRoutes(page);
+    await mockPersonaMenuRoutes(page, QUIET_ROOM_MENU_FIXTURE);
+    const chosen: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/dispatch/')) chosen.push(request.postData() ?? '');
+    });
+    await reachReadySession(page, { scene: false });
+    const name = page.locator('.play-sidebar-pane').getByRole('button', { name: NYX.name }).first();
+    const closed: number[] = [];
+    for (let height = 800; height >= 480; height -= 20) {
+      await page.setViewportSize({ width: 1280, height });
+      await name.click({ button: 'right' });
+      await page.waitForTimeout(100);
+      if ((await page.getByRole('menuitem', { name: 'Mute' }).count()) === 0) closed.push(height);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('menu')).toHaveCount(0);
+    }
+    expect({ chosen, closed }).toEqual({ chosen: [], closed: [] });
+  });
 });
