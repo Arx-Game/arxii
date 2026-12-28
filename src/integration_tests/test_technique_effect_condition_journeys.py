@@ -10,7 +10,7 @@ Expected values come from the spec, not from running the code:
 * "+2 condition severity" scoped to the technique lifts the applied condition from 3 to 5 in a
   real combat round, and a passive technique's condition from 3 to 5.
 * In a scene cast, "+2 condition severity" and "+1 condition duration" land severity 5 and
-  duration 5 (4 + 1).
+  duration 5 (4 + 1). Outside a fight those rounds are real time, at the settle rate.
 * A "-50" modifier never takes either number below 1: severity 1, duration 1. (A combat round
   ticks the new condition, and a one-round duration would already be gone, so the duration
   floor is read in the scene cast, where nothing ticks.)
@@ -22,6 +22,8 @@ Expected values come from the spec, not from running the code:
 """
 
 from __future__ import annotations
+
+from datetime import timedelta
 
 from actions.constants import ActionBackend, ActionTargetType
 from actions.factories import ActionTemplateFactory
@@ -41,6 +43,7 @@ from world.combat.services import begin_declaration_phase, resolve_round
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionTemplateFactory
 from world.conditions.models import ConditionInstance, ConditionTemplate
+from world.conditions.services import get_settle_config
 from world.distinctions.factories import DistinctionEffectFactory
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
@@ -96,6 +99,12 @@ def applied_row(technique: Technique, condition: ConditionTemplate, target_kind:
         base_severity=BASE_SEVERITY,
         base_duration_rounds=BASE_DURATION,
     )
+
+
+def rounds_on_the_clock(instance: ConditionInstance) -> float:
+    """How many rounds of real time a condition cast outside a fight was given."""
+    a_round = timedelta(seconds=get_settle_config().settled_seconds_per_round)
+    return (instance.expires_at - instance.last_settled_tick_at) / a_round
 
 
 class TechniqueConditionModifiersInCombat(JourneyCase):
@@ -307,7 +316,7 @@ class TechniqueConditionModifiersInAScene(JourneyCase):
         instance = self.cast()
 
         self.assertEqual(
-            (instance.severity, instance.rounds_remaining),
+            (instance.severity, rounds_on_the_clock(instance)),
             (BASE_SEVERITY + 2, BASE_DURATION + 1),
         )
 
@@ -321,4 +330,4 @@ class TechniqueConditionModifiersInAScene(JourneyCase):
 
         instance = self.cast()
 
-        self.assertEqual((instance.severity, instance.rounds_remaining), (1, 1))
+        self.assertEqual((instance.severity, rounds_on_the_clock(instance)), (1, 1))

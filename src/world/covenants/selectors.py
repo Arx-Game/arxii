@@ -5,7 +5,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from django.db.models import Q
+
 from world.character_sheets.models import CharacterSheet
+from world.covenants.constants import CYNOSURE_VOW_SLUG
 from world.covenants.models import CharacterCovenantRole, Covenant
 
 _CAPABILITY_FIELDS = {"can_kick", "can_manage_ranks"}
@@ -39,3 +42,14 @@ def get_active_memberships(*, character_sheet: CharacterSheet) -> list[Character
             character_sheet=character_sheet, left_at__isnull=True
         ).select_related("covenant", "rank", "covenant_role")
     )
+
+
+def any_active_cynosure(character_sheets: Iterable[CharacterSheet]) -> bool:
+    """Whether any of these characters has the Cynosure vow, or a sub-role of it, active."""
+    return CharacterCovenantRole.objects.filter(
+        Q(covenant_role__slug=CYNOSURE_VOW_SLUG)
+        | Q(covenant_role__parent_role__slug=CYNOSURE_VOW_SLUG),
+        character_sheet__in=character_sheets,
+        engaged=True,
+        left_at__isnull=True,
+    ).exists()

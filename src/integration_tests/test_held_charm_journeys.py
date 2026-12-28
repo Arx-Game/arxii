@@ -18,7 +18,11 @@ reply to an accept, the typed ``nudge`` replies, and the condition list the web 
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+from unittest.mock import patch
+
 from django.test import tag
+from django.utils import timezone
 from evennia.objects.models import ObjectDB
 
 from actions.factories import ActionTemplateFactory
@@ -27,9 +31,11 @@ from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.constants import (
+    Allegiance,
     ConditionInteractionOutcome,
     ConditionInteractionTrigger,
     DurationType,
+    StackBehavior,
 )
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -38,6 +44,7 @@ from world.conditions.factories import (
     ConditionTemplateFactory,
 )
 from world.conditions.models import ConditionInstance, ConditionTemplate
+from world.conditions.services import get_settle_config, settled_effects_tick
 from world.magic.constants import TargetKind
 from world.magic.factories import (
     BinaryEffectTypeFactory,
@@ -60,6 +67,7 @@ from world.scenes.tests.cast_test_helpers import grant_technique
 from world.traits.factories import CheckSystemSetupFactory, StatTraitFactory
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
+from world.vitals.services import get_vitals_consequence_config
 
 CONDITIONS_URL = "/api/conditions/character/"
 DISPATCH_URL = "/api/actions/characters/{}/dispatch/"
@@ -387,6 +395,87 @@ class ACharmOnAnNpcOrOnTheCasterLandsAtOnce(_YsmayCharmsHobb):
         self.assertEqual(self.row_of(self.ysmay, self.charmed), (False, False))
         self.assertNotTold(self.ysmay, "offers")
         self.assertIsNone(self.row_of(self.hobb, self.charmed))
+
+
+class ABuffCastOutsideAFightRunsOut(_YsmayCharmsHobb):
+    """Warmed and Charmed last two rounds, and nobody in the Lantern is fighting (#5999)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        for condition in (self.warmed, self.charmed):
+            condition.default_duration_type = DurationType.ROUNDS
+            condition.default_duration_value = 2
+            condition.save()
+        self.two_rounds = timedelta(seconds=2 * get_settle_config().settled_seconds_per_round)
+
+    @staticmethod
+    def at(moment: datetime):
+        return patch("django.utils.timezone.now", return_value=moment)
+
+    def test_the_buff_is_gone_once_its_rounds_have_passed(self) -> None:
+        start = timezone.now()
+        with self.at(start):
+            self.cast(self.hobb)
+
+        with self.at(start + self.two_rounds - timedelta(seconds=1)):
+            settled_effects_tick()
+            self.assertEqual(self.names_listed(self.hobb), ["Warmed"])
+        with self.at(start + self.two_rounds + timedelta(seconds=1)):
+            settled_effects_tick()
+            self.assertEqual(self.names_listed(self.hobb), [])
+
+    def test_a_second_cast_adds_its_rounds_when_stacks_add_duration(self) -> None:
+        self.warmed.max_stacks = 3
+        self.warmed.stack_behavior = StackBehavior.DURATION
+        self.warmed.save()
+        start = timezone.now()
+        with self.at(start):
+            self.cast(self.hobb)
+        with self.at(start + timedelta(seconds=1)):
+            self.cast(self.hobb)
+
+        warmed = ConditionInstance.objects.get(target=self.hobb, condition=self.warmed)
+        self.assertEqual(warmed.stacks, 2)
+        self.assertEqual(warmed.expires_at, start + 2 * self.two_rounds)
+
+    def test_an_offer_accepted_an_hour_late_lasts_its_full_time(self) -> None:
+        self.row(self.honeyed_words, self.charmed, ConditionTargetKind.ALLY)
+        self.cast(self.hobb)
+
+        later = timezone.now() + timedelta(hours=1)
+        with self.at(later):
+            self.telnet(self.hobb, "nudge accept Charmed")
+            settled_effects_tick()
+
+        charm = ConditionInstance.objects.get(target=self.hobb, condition=self.charmed)
+        self.assertEqual(charm.expires_at, later + self.two_rounds)
+
+    def assert_warmed_keeps_its_rounds(self) -> None:
+        self.cast(self.hobb)
+
+        held = ConditionInstance.objects.get(target=self.hobb, condition=self.warmed)
+        self.assertEqual(held.rounds_remaining, 2)
+        self.assertIsNone(held.expires_at)
+        with self.at(timezone.now() + 2 * self.two_rounds):
+            settled_effects_tick()
+            self.assertEqual(self.names_listed(self.hobb), ["Warmed"])
+
+    def test_bleeding_out_keeps_counting_in_rounds(self) -> None:
+        config = get_vitals_consequence_config()
+        config.bleed_out_condition = self.warmed
+        config.save()
+        self.assert_warmed_keeps_its_rounds()
+
+    def test_plummeting_keeps_counting_in_rounds(self) -> None:
+        config = get_vitals_consequence_config()
+        config.plummeting_condition = self.warmed
+        config.save()
+        self.assert_warmed_keeps_its_rounds()
+
+    def test_a_hold_on_allegiance_keeps_counting_in_rounds(self) -> None:
+        self.warmed.sets_allegiance = Allegiance.ALLY_OF_CASTER
+        self.warmed.save()
+        self.assert_warmed_keeps_its_rounds()
 
 
 @tag("regression")

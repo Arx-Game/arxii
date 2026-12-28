@@ -11,9 +11,10 @@ from unittest.mock import patch
 from django.test import tag
 
 from integration_tests.harness import JourneyCase
-from world.checks.factories import CheckTypeFactory
+from world.character_sheets.factories import CharacterSheetFactory
+from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.checks.services import _compute_check_breakdown, perform_check
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
 from world.combat.constants import CauseKind
 from world.combat.factories import (
     CombatEncounterFactory,
@@ -22,13 +23,24 @@ from world.combat.factories import (
     CreatureTemplateFactory,
     seed_scaling_defaults,
 )
+from world.combat.models import CombatOpponent
 from world.combat.round_context import CombatRoundContext
-from world.conditions.factories import ConditionTemplateFactory
+from world.combat.services import resolve_round
+from world.conditions.constants import DurationType, StackBehavior
+from world.conditions.factories import (
+    ConditionCheckModifierFactory,
+    ConditionDamageOverTimeFactory,
+    ConditionTemplateFactory,
+    DamageTypeFactory,
+)
+from world.conditions.models import ConditionInstance
 from world.conditions.services import has_condition
+from world.covenants.constants import CYNOSURE_VOW_SLUG
 from world.covenants.factories import (
     CharacterCovenantRoleFactory,
     CovenantFactory,
     CovenantRoleFactory,
+    SubroleCovenantRoleFactory,
     VowSituationalPerkFactory,
     VowSituationalPerkSituationFactory,
 )
@@ -40,13 +52,22 @@ from world.covenants.perks.constants import (
     SituationOriginSide,
 )
 from world.covenants.perks.context import NO_PARAMS, SituationContext
-from world.magic.factories import ThreadFactory
+from world.magic.factories import (
+    CharacterAnimaFactory,
+    CharacterTechniqueFactory,
+    TechniqueAppliedConditionFactory,
+    TechniqueDamageProfileFactory,
+    TechniqueFactory,
+    ThreadFactory,
+)
+from world.magic.models.techniques import ConditionTargetKind
 from world.mechanics.factories import PropertyFactory
 from world.scenes.interaction_services import get_active_scene
 from world.standoffs.constants import StandoffGroupState
 from world.standoffs.factories import CreatureDriveFactory, StandoffApproachFactory
 from world.standoffs.models import StandoffConfig
-from world.standoffs.services.state import open_standoff
+from world.standoffs.services.state import is_in_standoff, open_standoff
+from world.standoffs.services.verbs import press_grade
 from world.traits.factories import CheckOutcomeFactory, ensure_level_ladder
 
 SPY = "world.standoffs.services.verbs.perform_check"
@@ -55,6 +76,8 @@ PERK_BONUS = 8  # magnitude_tenths 10 = 1.0 x one level's width (8) at the vow t
 
 class StandoffJourneyBase(JourneyCase):
     """Ysmay faces a band of Roadside Toughs at the river gate, one tough standing."""
+
+    them = "Roadside Toughs"
 
     def setUp(self) -> None:
         super().setUp()
@@ -82,11 +105,14 @@ class StandoffJourneyBase(JourneyCase):
         self.participant = CombatParticipantFactory(
             encounter=self.encounter, character_sheet=self.sheet
         )
-        self.tough = CombatOpponentFactory(
-            encounter=self.encounter, creature_template=self.toughs, name="a tough"
-        )
+        self.tough = self.stand_tough()
         open_standoff(self.encounter)
         self.success = CheckOutcomeFactory(name="Standoff success (journey)", success_level=1)
+
+    def stand_tough(self) -> CombatOpponent:
+        return CombatOpponentFactory(
+            encounter=self.encounter, creature_template=self.toughs, name="a tough"
+        )
 
     def press(self, outcome) -> str:
         with force_check_outcome(outcome):
@@ -220,3 +246,124 @@ class NegotiationPerkReachesTheRead(StandoffJourneyBase):
         self.assertEqual(get_active_scene(self.gate), self.encounter.scene)
         total, baseline = self._read_total()
         self.assertEqual(total, baseline + PERK_BONUS)
+
+
+class CynosureTurnsTheStandoffIntoPreparation(StandoffJourneyBase):
+    """Wren holds the Cynosure vow. Ysmay, who does not, displays a frightening technique."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        ensure_level_ladder()
+        self.wren = self.make_player("Wren", room=self.gate)
+        CombatParticipantFactory(encounter=self.encounter, character_sheet=self.wren.sheet_data)
+        self.vow = CharacterCovenantRoleFactory(
+            character_sheet=self.wren.sheet_data,
+            covenant=CovenantFactory(),
+            covenant_role=CovenantRoleFactory(slug=CYNOSURE_VOW_SLUG),
+            engaged=True,
+        )
+        # The numbers staff authored for Frightened: half a level off social checks for each
+        # stack, and one Psychic damage a round for each stack.
+        self.dread = ConditionTemplateFactory(
+            name="Dread (journey)",
+            default_duration_type=DurationType.ROUNDS,
+            default_duration_value=3,
+            max_stacks=3,
+            stack_behavior=StackBehavior.INTENSITY,
+        )
+        social = CheckCategoryFactory(name="Social")
+        CheckTypeFactory(name="Composure", category=social)
+        ConditionCheckModifierFactory(
+            condition=self.dread, check_type=None, check_category=social, modifier_value=-4
+        )
+        psychic = DamageTypeFactory(name="Psychic (journey)")
+        ConditionDamageOverTimeFactory(
+            condition=self.dread, damage_type=psychic, base_damage=1, scales_with_severity=False
+        )
+        technique = TechniqueFactory(name="Chilling Look (journey)", intensity=11, control=1)
+        TechniqueDamageProfileFactory(technique=technique, damage_type=psychic)
+        TechniqueAppliedConditionFactory(
+            technique=technique, condition=self.dread, target_kind=ConditionTargetKind.ENEMY
+        )
+        CharacterTechniqueFactory(character=self.sheet, technique=technique)
+        CharacterAnimaFactory(character=self.sheet, current=50, maximum=50)
+        self.display_approach = StandoffApproachFactory(
+            name="Display (journey)", casts_technique=True, ally_condition=self.steadied
+        )
+        self.tough.level = 5
+        self.tough.save(update_fields=["level"])
+
+    def display(self) -> str:
+        with force_check_outcome(self.success):
+            return self.telnet(
+                self.ysmay, f"standoff display Chilling Look (journey) on {self.them}"
+            )
+
+    def difficulty(self) -> int:
+        group = self.encounter.standoff_groups.get()
+        return press_grade(group, self.sheet, self.menace)[0].difficulty
+
+    def dread_on_the_tough(self) -> ConditionInstance | None:
+        return ConditionInstance.objects.filter(
+            target=self.tough.objectdb, condition=self.dread
+        ).first()
+
+    def test_a_display_debuffs_buffs_the_party_and_carries_into_the_fight(self) -> None:
+        health = self.tough.health
+        before = self.difficulty()
+
+        told = self.display()
+
+        self.assertIn("Success", told)
+        self.encounter.refresh_from_db()
+        self.assertTrue(is_in_standoff(self.encounter))
+        self.tough.refresh_from_db()
+        self.assertEqual(self.tough.health, health)
+        self.assertIsNotNone(self.dread_on_the_tough())
+        self.assertTrue(has_condition(self.ysmay, self.steadied))
+        self.assertTrue(has_condition(self.wren, self.steadied))
+        self.assertLess(self.difficulty(), before)
+
+        self.telnet(self.ysmay, "standoff fight")
+        self.encounter.refresh_from_db()
+        self.assertEqual(self.dread_on_the_tough().rounds_remaining, 3)
+        with force_every_check_outcome(self.success):
+            resolve_round(self.encounter)
+        self.tough.refresh_from_db()
+        self.assertLess(self.tough.health, health)
+
+    def test_without_an_active_cynosure_a_display_stays_a_display(self) -> None:
+        self.vow.engaged = False
+        self.vow.save(update_fields=["engaged"])
+
+        self.assertIn("Success", self.display())
+
+        self.assertIsNone(self.dread_on_the_tough())
+        self.assertTrue(has_condition(self.ysmay, self.steadied))
+        self.assertFalse(has_condition(self.wren, self.steadied))
+
+    def test_a_sub_role_of_the_cynosure_counts(self) -> None:
+        self.vow.covenant_role = SubroleCovenantRoleFactory(parent_role=self.vow.covenant_role)
+        self.vow.save(update_fields=["covenant_role"])
+
+        self.assertIn("Success", self.display())
+
+        self.assertIsNotNone(self.dread_on_the_tough())
+        self.assertTrue(has_condition(self.wren, self.steadied))
+
+
+class CynosureFacesANamedNpc(CynosureTurnsTheStandoffIntoPreparation):
+    """Captain Vael stands there in person: he has a character sheet, and is no participant."""
+
+    them = "Captain Vael"
+
+    def stand_tough(self) -> CombatOpponent:
+        persona = CharacterSheetFactory().primary_persona
+        persona.name = self.them
+        persona.save(update_fields=["name"])
+        return CombatOpponentFactory(
+            encounter=self.encounter,
+            creature_template=self.toughs,
+            persona=persona,
+            name=self.them,
+        )

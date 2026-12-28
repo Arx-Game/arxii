@@ -7,6 +7,9 @@ from django.db import models
 # row on first use, so no fixture loading is required.
 COVENANT_ORG_TYPE_NAME = "covenant"
 
+# The vow that turns a standoff into the party's preparation.
+CYNOSURE_VOW_SLUG = "cynosure-vow"
+
 
 class CovenantType(models.TextChoices):
     """The type of magically-empowered oath."""
