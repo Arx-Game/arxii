@@ -12,6 +12,7 @@ from __future__ import annotations
 import random
 from unittest.mock import patch
 
+from django.test import tag
 from django.urls import reverse
 from evennia.objects.models import ObjectDB
 from evennia.utils import create as evennia_create
@@ -140,7 +141,9 @@ class FollowingSomeone(JourneyCase):
         self.assertIn("You are no longer following Hobb.", self.telnet(self.ysmay, "out"))
         self.assertAt(self.yard_pk, self.ysmay, self.hobb)
 
+    @tag("regression")
     def test_a_random_room_never_splits_the_followers(self) -> None:
+        """Regression for #6004. An exit that leads elsewhere said "You cannot go that way."."""
         self.telnet(self.hobb, "follow ysmay")
         self.telnet(self.bram, "follow hobb")
         taproom = ObjectDB.objects.get(pk=self.taproom_pk)

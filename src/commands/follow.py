@@ -6,7 +6,7 @@ from commands.syntax.forms import Form
 
 
 class CmdFollow(ArxCommand):
-    """Go along through every exit someone in the room walks through."""
+    """Follow one person in the room through every exit they take."""
 
     key = "follow"
     locks = "cmd:all()"
@@ -15,7 +15,7 @@ class CmdFollow(ArxCommand):
 
 
 class CmdUnfollow(ArxCommand):
-    """Stop following."""
+    """Stop following the person you are following."""
 
     key = "unfollow"
     locks = "cmd:all()"
