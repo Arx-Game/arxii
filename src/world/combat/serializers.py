@@ -1353,7 +1353,6 @@ class ParticipantSerializer(serializers.ModelSerializer):
         cached_conditions = _context_active_conditions(character, self.context)
         return resolve_thumbnail(character, persona=persona, cached_conditions=cached_conditions)
 
-    @extend_schema_field(AftermathDigestSerializer(allow_null=True))
     def _can_view_secret_aftermath(self, encounter: CombatEncounter) -> bool:
         request = self.context.get("request")
         is_gm = self.context.get("is_gm")
@@ -1361,6 +1360,7 @@ class ParticipantSerializer(serializers.ModelSerializer):
             is_gm = encounter.scene.is_gm(request.user) if encounter.scene else False
         return bool(is_gm or (request is not None and request.user.is_staff))
 
+    @extend_schema_field(AftermathDigestSerializer(allow_null=True))
     def get_aftermath(self, obj: CombatParticipant) -> dict[str, Any] | None:
         """What the fight changed for this participant (#3551).
 
