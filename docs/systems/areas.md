@@ -490,6 +490,23 @@ is `world/areas/grid_services.py`, shared with the owner's Room Builder
 - **Reads:** `WorldBuilderViewSet` (`/api/world-builder/areas/`, `IsStaffOrGrantHolder`, scoped
   to the caller's grants). Its `manager/` endpoint returns an area's rooms and exits, private
   rooms included.
+- **One map for a city (#6002, ADR-6002):** a room in a building is on that building's map. Any
+  other room is on the map of its city: the highest area above it that is no larger than a barony
+  (`grid_services.map_root`). `RoomProfile.grid_x`/`grid_y` number squares on that map, so one
+  square holds one room whatever its neighborhood. They place the drawing and never decide where
+  a character can walk. `GET /api/world-builder/areas/<id>/city-map/` returns the whole map in a
+  fixed number of queries (`city_map.city_map_payload`); a building or a kingdom answers 404.
+- **Building on it:** `staff_dig_room` takes `from_room_id` and `direction`, also from a room of
+  the next neighborhood. `staff_insert_room` makes a room on the street between two joined rooms:
+  the two exits lead to the new room, so their names and locks stay, and everything beyond moves
+  over by one when there is no open square between them. `staff_move_room` keeps the room's square
+  when both neighborhoods are on one map. Interiors never move the city's map.
+- **Placing rooms by their exits:** `map_layout.lay_out` is arithmetic with no database.
+  `city_map.settle_new_rooms` runs it when rooms join a map: after a Grid paste, and when an area
+  moves to another city. Rooms already on the map stay where they are.
+- **Colors on it:** `Area.map_color`, set by hand (`edit_area`, `""` clears), wins. Otherwise the
+  page shades the main color of the organization that owns the land (`LocationOwnership`, nearest
+  area up), or a default color. Nothing copies a house's color onto an area.
 - **Area art (#3477, #3535):** `Area.art` resolves most-specific-wins up the hierarchy; a
   room's own thumbnail beats it (`locations.services.resolve_area_art`). Set with the `art_id`
   kwarg of `edit_area` / `staff_edit_room`.

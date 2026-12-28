@@ -243,7 +243,10 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
   };
 
   return (
-    <div className="grid h-screen grid-cols-[270px_1fr]" data-testid="atlas-page">
+    <div
+      className="grid grid-cols-1 md:h-screen md:grid-cols-[270px_minmax(0,1fr)]"
+      data-testid="atlas-page"
+    >
       <IndexRail
         current={view}
         onSelect={handleSelect}
@@ -252,7 +255,7 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
         grants={myGrants != null && !myGrants.is_staff ? myGrants.grants : []}
       />
 
-      <main className="overflow-y-auto">
+      <main className="min-w-0 md:overflow-y-auto">
         <FolioCrumb
           entries={crumbEntries}
           onSelect={(id) => handleSelect({ kind: 'area', id })}

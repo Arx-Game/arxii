@@ -250,9 +250,6 @@ export function CityMap({
         />
       ))}
       <Borders model={model} rooms={shown} floor={floor} />
-      {picked && picked.floor === floor && !onSquare && view.scale >= PLUSES_FROM && (
-        <Pluses model={model} room={picked} press={press} onSide={onSide} />
-      )}
       <g aria-hidden="true" pointerEvents="none">
         {mapLabels(model, floor, view.scale).map((label) => (
           <text
@@ -270,6 +267,9 @@ export function CityMap({
           </text>
         ))}
       </g>
+      {picked && picked.floor === floor && !onSquare && view.scale >= PLUSES_FROM && (
+        <Pluses model={model} room={picked} press={press} onSide={onSide} />
+      )}
     </svg>
   );
 }
@@ -426,7 +426,7 @@ function Pluses({ model, room, press, onSide }: PlusesProps) {
           <circle
             cx={x}
             cy={y}
-            r={19}
+            r={15}
             className="fill-card stroke-primary"
             strokeWidth={3}
             strokeDasharray={choice.kind === 'join' ? '6 5' : undefined}
@@ -434,8 +434,8 @@ function Pluses({ model, room, press, onSide }: PlusesProps) {
         )}
         <text
           x={x}
-          y={y + (beside ? 15 : 10)}
-          fontSize={beside ? 46 : 30}
+          y={y + (beside ? 15 : 8)}
+          fontSize={beside ? 46 : 24}
           textAnchor="middle"
           className="fill-primary font-bold"
         >

@@ -114,6 +114,25 @@ export function inkOn(hex: string): string {
   return r * 0.3 + g * 0.59 + b * 0.11 > 140 ? '#1b1618' : '#ffffff';
 }
 
+/** The `#rrggbb` a fill comes out as on the page, or null where styles are not computed. */
+export function shownHex(fill: string): string | null {
+  const probe = document.createElement('span');
+  probe.style.color = fill;
+  document.body.append(probe);
+  const shown = getComputedStyle(probe).color;
+  probe.remove();
+  const parts = shown.match(/[\d.]+/g)?.slice(0, 3);
+  if (parts?.length !== 3) return null;
+  // `color-mix` comes back as `color(srgb r g b)`, from 0 to 1.
+  const scale = shown.startsWith('color(') ? 255 : 1;
+  const hex = parts.map((part) =>
+    Math.round(Number(part) * scale)
+      .toString(16)
+      .padStart(2, '0')
+  );
+  return `#${hex.join('')}`;
+}
+
 const key = (x: number, y: number, floor: number) => `${x},${y},${floor}`;
 
 function squaresBetween(a: PlacedRoom, b: PlacedRoom): StreetSquare[] {
@@ -279,7 +298,7 @@ export function mapLabels(model: CityModel, floor: number, scale: number): MapLa
 }
 
 /** A name in up to four short lines, for a square. */
-export function nameLines(name: string, width = 11): string[] {
+export function nameLines(name: string, width = 10): string[] {
   const lines = [''];
   for (const word of name.split(/\s+/)) {
     const last = lines[lines.length - 1];

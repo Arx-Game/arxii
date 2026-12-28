@@ -24,6 +24,7 @@ import {
   frameRooms,
   mapName,
   middleRoom,
+  shownHex,
   zoomView,
   type CityModel,
   type MapView,
@@ -542,15 +543,31 @@ function RoomPanel({
           </Button>
         )}
       </div>
-      {area && <AreaColor key={`${area.id}-${area.map_color}`} area={area} runAction={runAction} />}
+      {area && (
+        <AreaColor
+          key={`${area.id}-${model.fillOf(area.id)}`}
+          area={area}
+          fill={model.fillOf(area.id)}
+          runAction={runAction}
+        />
+      )}
     </aside>
   );
 }
 
 /** The picked room's neighborhood: its color set by hand, or back to its own shade. */
-function AreaColor({ area, runAction }: { area: CityMapArea; runAction: RunAction }) {
-  const [color, setColor] = useState(area.map_color || area.owner_color || '#888888');
-  const changed = color !== (area.map_color || area.owner_color || '#888888');
+function AreaColor({
+  area,
+  fill,
+  runAction,
+}: {
+  area: CityMapArea;
+  fill: string;
+  runAction: RunAction;
+}) {
+  const [own] = useState(() => area.map_color || shownHex(fill) || '#888888');
+  const [color, setColor] = useState(own);
+  const changed = color !== own;
   return (
     <div>
       <Label htmlFor="city-area-color">Color of {mapName(area.name).text}</Label>
