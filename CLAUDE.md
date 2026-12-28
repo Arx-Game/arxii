@@ -162,6 +162,9 @@ back from the creating command's own stdout.
 - **End-to-end issue → merged-PR work:** use the `issue-to-merged-pr` skill (branch
   creation, PR opening, CI watching, post-merge cleanup). Outside it, plain
   `gh pr create` is fine.
+- **A PR is open for review, not a draft.** Use a draft only while you would not
+  tell the maintainer about the PR yet (owner, 2026-12-27). A PR whose pictures CI
+  still has to take is one such case.
 
 ### Spec review happens on the issue, gated by labels
 
