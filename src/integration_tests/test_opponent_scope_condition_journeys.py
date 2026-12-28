@@ -13,6 +13,7 @@ Expected values come from the spec, not from running the code:
 * A modifier with no opponent scope ("+2 severity", this technique) lands 3 + 2 = 5 on both.
 * In a scene cast on Wren (Bleeding) and on Vex (not), "+2 severity against Bleeding" and
   "+1 duration against Bleeding" land severity 5 and duration 5 on Wren, 3 and 4 on Vex.
+  Outside a fight those rounds are real time, at the settle rate.
 * A passive technique that lands on every opponent reads each one: severity 5 on the bleeding
   archer, 3 on the bandit.
 """
@@ -29,6 +30,7 @@ from integration_tests.test_technique_effect_condition_journeys import (
     BASE_SEVERITY,
     applied_row,
     grant_condition_modifier,
+    rounds_on_the_clock,
 )
 from integration_tests.test_technique_effect_damage_journeys import _DamageField
 from integration_tests.test_vow_added_effects_in_combat_journeys import every_check_succeeds
@@ -195,7 +197,9 @@ class OpponentScopedConditionsInAScene(JourneyCase):
         on_vex = self.ward(self.vex)
 
         self.assertEqual(
-            (on_wren.severity, on_wren.rounds_remaining),
+            (on_wren.severity, rounds_on_the_clock(on_wren)),
             (BASE_SEVERITY + 2, BASE_DURATION + 1),
         )
-        self.assertEqual((on_vex.severity, on_vex.rounds_remaining), (BASE_SEVERITY, BASE_DURATION))
+        self.assertEqual(
+            (on_vex.severity, rounds_on_the_clock(on_vex)), (BASE_SEVERITY, BASE_DURATION)
+        )
