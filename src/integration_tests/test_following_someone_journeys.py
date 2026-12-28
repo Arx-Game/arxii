@@ -26,6 +26,7 @@ from flows.factories import (
     TriggerFactory,
 )
 from integration_tests.harness import JourneyCase
+from world.combat.factories import CombatParticipantFactory
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionInstanceFactory,
@@ -274,6 +275,47 @@ class FollowingSomeone(JourneyCase):
         self.telnet(self.ysmay, "out")
         self.assertAt(self.taproom_pk, self.hobb)
         self.assertNotIn("Ysmay", self.said(self.hobb)[len(before) :])
+
+    def test_a_followers_new_face_is_never_tied_to_who_followed(self) -> None:
+        """Neither the menu, ``ditch`` nor ``unfollow`` says who the Grey Fox is."""
+        self.telnet(self.hobb, "follow ysmay")
+        create_mask(self.hobb.character_sheet, name="The Grey Fox")
+        self.assertNotIn("ditch", self.menu(self.ysmay, self.hobb))
+        self.assertIn("isn't following you", self.telnet(self.ysmay, "ditch The Grey Fox"))
+        before = self.said(self.ysmay)
+        self.telnet(self.hobb, "unfollow")
+        self.assertEqual(self.said(self.ysmay), before)
+
+    def test_a_hidden_follower_is_not_given_away_by_unfollow(self) -> None:
+        self.telnet(self.hobb, "follow ysmay")
+        self.hide(self.hobb)
+        before = self.said(self.ysmay)
+        self.assertIn("You are no longer following Ysmay.", self.telnet(self.hobb, "unfollow"))
+        self.assertEqual(self.said(self.ysmay), before)
+
+    def test_followers_are_not_taken_where_an_arrival_sends_the_leader(self) -> None:
+        """Ysmay is seized on arriving in the Yard: Hobb walks into the Yard, not to her cell."""
+        self.telnet(self.hobb, "follow ysmay")
+        lane = ObjectDB.objects.get(pk=self.lane_pk)
+        arrive = type(self.ysmay).at_post_move
+
+        def seized(person: ObjectDB, *args: object, **kwargs: object) -> None:
+            arrive(person, *args, **kwargs)
+            if person == self.ysmay and person.location.pk == self.yard_pk:
+                person.move_to(lane, quiet=True)
+
+        with patch.object(type(self.ysmay), "at_post_move", seized):
+            self.telnet(self.ysmay, "out")
+        self.assertAt(self.lane_pk, self.ysmay)
+        self.assertAt(self.yard_pk, self.hobb)
+        self.assertIn(NOBODY, self.telnet(self.hobb, "unfollow"))
+
+    def test_a_follower_in_a_fight_is_not_led_out_of_it(self) -> None:
+        self.telnet(self.hobb, "follow ysmay")
+        CombatParticipantFactory(character_sheet=self.hobb.character_sheet)
+        self.telnet(self.ysmay, "out")
+        self.assertAt(self.taproom_pk, self.hobb)
+        self.assertTold(self.hobb, "You can't follow Ysmay. You are in a fight.")
 
     def test_you_cannot_follow_yourself_or_nobody(self) -> None:
         for line in ("follow", "follow me", "follow Nemo", "ditch"):

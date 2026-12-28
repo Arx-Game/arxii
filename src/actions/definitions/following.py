@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
@@ -18,7 +19,8 @@ from actions.prerequisites import Prerequisite
 from actions.target_resolution import resolve_persona_pk_to_character
 from actions.types import ActionContext, ActionResult, TargetType, character_of
 from commands.exceptions import CommandError
-from world.conditions.services import is_concealed
+from world.conditions.services import can_perceive, is_concealed
+from world.magic.services.perks import in_a_fight
 from world.scenes.action_services import NOT_RECEPTIVE_REFUSAL
 from world.scenes.follow_services import (
     followed_by,
@@ -42,20 +44,27 @@ def settle_following_after_move(
     going: list[ObjectDB],
     *,
     exit_obj: ObjectDB | None,
-    led: bool,
+    landed: ObjectDB,
 ) -> None:
     """Bring ``mover``'s followers along, and end the following that a move ends (#6004).
 
     ``followers`` were in the room ``mover`` left; ``going`` are those of them who saw the
-    departure. A move through no exit (a portal, staff) brings nobody. ``led`` is True when
-    ``mover`` was brought along by a leader: any other move ends their own following.
+    departure. A move through no exit (a portal, staff) brings nobody.
+
+    ``landed`` is the room the walk led to. Something waiting there may have sent ``mover``
+    on, to a cell for one, and the followers do not go with them.
     """
-    if not led:
-        stop_following(mover)
-    landed = mover.location
+    from world.player_submissions.services import run_safely  # noqa: PLC0415
+
     for follower in followers:
         if exit_obj is not None and follower in going:
-            _bring(follower, exit_obj, landed)
+            run_safely(
+                "bring_follower",
+                partial(_bring, follower, exit_obj, landed),
+                actor=follower,
+            )
+            if mover.location != landed:
+                stop_following(follower)
         else:
             stop_following(follower, tell=follower in going)
 
@@ -67,6 +76,9 @@ def _bring(follower: ObjectDB, exit_obj: ObjectDB, landed: ObjectDB) -> None:
     """
     if follower.location != exit_obj.location:
         return
+    if in_a_fight(follower.character_sheet):
+        _leave_behind(follower, "You are in a fight.")
+        return
     follower.ndb.led_to = landed
     try:
         refusal = TraverseExitAction().run(follower, target=exit_obj).message
@@ -74,11 +86,16 @@ def _bring(follower: ObjectDB, exit_obj: ObjectDB, landed: ObjectDB) -> None:
         refusal = str(error)
     finally:
         follower.ndb.led_to = None
-    if follower.location == landed:
-        return
+    if follower.location == exit_obj.location:
+        _leave_behind(follower, refusal or "")
+    elif follower.location != landed:
+        stop_following(follower)
+
+
+def _leave_behind(follower: ObjectDB, reason: str) -> None:
     followed = stop_following(follower, tell=False)
     if followed is not None:
-        follower.msg(f"You can't follow {followed.persona.name}. {refusal or ''}".rstrip())
+        follower.msg(f"You can't follow {followed.persona.name}. {reason}".rstrip())
 
 
 def _person(kwargs: dict[str, Any]) -> tuple[ObjectDB | None, bool]:
@@ -180,10 +197,15 @@ class UnfollowAction(Action):
         followed = followed_by(actor)
         if followed is None:
             return ActionResult(success=False, message=NOT_FOLLOWING)
-        told = is_following(actor, followed.leader) and actor.location == followed.leader.location
+        leader = followed.leader
+        told = (
+            is_following(actor, leader)
+            and actor.location == leader.location
+            and can_perceive(leader, actor)
+        )
         stop_following(actor, tell=False)
         if told:
-            followed.leader.msg(f"{shown_name(actor)} is no longer following you.")
+            leader.msg(f"{shown_name(actor)} is no longer following you.")
         return ActionResult(
             success=True, message=f"You are no longer following {followed.persona.name}."
         )

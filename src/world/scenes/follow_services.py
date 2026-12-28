@@ -21,14 +21,17 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Following:
-    """The person followed, and the face the follower saw when they began."""
+    """The person followed, the face the follower saw, and the face they followed under."""
 
     leader: ObjectDB
     persona: Persona
+    followed_as: Persona | None
 
 
 def start_following(follower: ObjectDB, leader: ObjectDB, persona: Persona) -> None:
-    follower.ndb.following = Following(leader=leader, persona=persona)
+    follower.ndb.following = Following(
+        leader=leader, persona=persona, followed_as=worn_persona(follower)
+    )
 
 
 def stop_following(follower: ObjectDB, *, tell: bool = True) -> Following | None:
@@ -48,12 +51,16 @@ def followed_by(follower: ObjectDB) -> Following | None:
 
 
 def is_following(follower: ObjectDB, leader: ObjectDB) -> bool:
-    """Whether ``follower`` follows ``leader`` under the face ``leader`` wears now."""
+    """Whether ``follower`` follows ``leader``, both under the faces they wear now.
+
+    A face put on since ends it: going along would say whose new face it is.
+    """
     followed = follower.ndb.following
     return (
         followed is not None
         and followed.leader == leader
         and followed.persona == worn_persona(leader)
+        and followed.followed_as == worn_persona(follower)
     )
 
 

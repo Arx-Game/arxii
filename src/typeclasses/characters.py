@@ -1366,7 +1366,11 @@ class Character(ObjectParent, DefaultCharacter):
         """
         from actions.definitions.following import settle_following_after_move
         from world.player_submissions.services import run_safely
-        from world.scenes.follow_services import followers_here, followers_who_go_along
+        from world.scenes.follow_services import (
+            followers_here,
+            followers_who_go_along,
+            stop_following,
+        )
 
         led_to, self.ndb.led_to = self.ndb.led_to, None
         sent_to = None
@@ -1414,10 +1418,16 @@ class Character(ObjectParent, DefaultCharacter):
             self.ndb.suppress_move_pre_depart = False
         self.ndb.sent_to = sent_to
         if moved and self.location != origin:
+            if led_to is None:
+                stop_following(self)  # a move of their own ends what they follow
             run_safely(
                 "following_on_move",
                 lambda: settle_following_after_move(
-                    self, followers, going, exit_obj=kwargs.get("exit_obj"), led=led_to is not None
+                    self,
+                    followers,
+                    going,
+                    exit_obj=kwargs.get("exit_obj"),
+                    landed=destination,
                 ),
                 actor=self,
             )
@@ -1513,9 +1523,10 @@ class Character(ObjectParent, DefaultCharacter):
         self.ndb.active_travel_task = None
         stays = self._stays_when_unplayed()
         if not stays:
+            from world.player_submissions.services import run_safely
             from world.scenes.follow_services import end_following_at_logout
 
-            end_following_at_logout(self)
+            run_safely("following_at_logout", lambda: end_following_at_logout(self))
             self._leave_the_grid(reason=kwargs.get("reason", ""))
         elif origin is not None:
             # An unplayed story NPC stays in the room but no longer holds its scene

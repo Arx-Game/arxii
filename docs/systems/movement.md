@@ -15,12 +15,14 @@ The person followed is told and is not asked.
   told to them. The automatic walk of `travel` and a line of people following one another go the
   same way.
 - **Never split up:** a follower's own flows still run, but they land where the leader landed
-  (`ndb.led_to`), also when a flow sent the leader to a random room.
+  (`ndb.led_to`), also when a flow sent the leader to a random room. What happens to the leader
+  on arrival is their own: if guards take them to a cell, the followers stay in the room they
+  walked into, and the following ends.
 - **What ends it:** `unfollow`, `ditch`, any move of the follower's own, being unable to go
-  along, and the leader leaving by no exit (a portal, staff).
+  along (being in a fight included), and the leader leaving by no exit (a portal, staff).
 - **Who is not taken along:** somebody who cannot see the leader leave, somebody who followed
-  another face of the leader's, and somebody a block or an in-character mute closes the leader
-  to. They are told nothing, since the line would give away the departure, the face or the block.
+  another face of the leader's or has put on another face since, and somebody a block or an
+  in-character mute closes the leader to. They are told nothing, since the line would give away the departure, the face or the block.
 - **Refusals:** the "is not receptive" line across a block or mute (`closed_request_targets`),
   and a hidden character, whose following would be announced.
 
