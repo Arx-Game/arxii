@@ -149,7 +149,7 @@ RUN curl -fsS https://get.polytoken.dev | bash
 # (`zellij attach`). Pinned static musl binary into ~/.local/bin; tmux (apt,
 # above) is the fallback multiplexer. See docs/devcontainer-setup.md
 # "Persistent sessions".
-ARG ZELLIJ_VERSION=0.44.3
+ARG ZELLIJ_VERSION=0.46.2
 RUN curl -fsSL "https://github.com/zellij-org/zellij/releases/download/v${ZELLIJ_VERSION}/zellij-x86_64-unknown-linux-musl.tar.gz" \
     | tar -xz -C /home/vscode/.local/bin zellij
 
