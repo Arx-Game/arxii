@@ -1304,6 +1304,12 @@ export function ThreadedNarrativeReader({
     );
   };
 
+  function conversationCount() {
+    if (!groups.length) return 'New conversation';
+    const count = realThreadGroups.length;
+    return `${count} conversation${count === 1 ? '' : 's'}`;
+  }
+
   return (
     <div
       ref={rootRef}
@@ -1333,9 +1339,7 @@ export function ThreadedNarrativeReader({
                 landed. `groups.length` still gates the true-empty fallback,
                 since a scene of legacy-only narration should read "0
                 conversations", not "New conversation" (it isn't new/empty). */}
-            {groups.length
-              ? `${realThreadGroups.length} conversation${realThreadGroups.length === 1 ? '' : 's'}`
-              : 'New conversation'}
+            {conversationCount()}
           </span>
           <div className="flex gap-2">
             {realThreadGroups.length > 0 && (

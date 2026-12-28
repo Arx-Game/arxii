@@ -421,13 +421,16 @@ class OrganizationMembershipOfferViewSet(ActingPersonaMixin, viewsets.ReadOnlyMo
 
         offer = self.get_object()
 
+        invitation_handler, application_handler = (
+            (accept_invitation, accept_application)
+            if response_str == _OFFER_RESPONSE_ACCEPT
+            else (decline_invitation, decline_application)
+        )
         if offer.kind == OrganizationMembershipOffer.Kind.INVITE:
             if offer.to_persona_id not in get_account_personas(request):
                 return Response({"detail": "That offer is not for you."}, status=403)
             actor_persona = offer.to_persona
-            handler = (
-                accept_invitation if response_str == _OFFER_RESPONSE_ACCEPT else decline_invitation
-            )
+            handler = invitation_handler
         else:
             actor_persona = self.acting_persona
             membership = (
@@ -440,11 +443,7 @@ class OrganizationMembershipOfferViewSet(ActingPersonaMixin, viewsets.ReadOnlyMo
                     {"detail": "You are not authorized to respond to this offer."},
                     status=403,
                 )
-            handler = (
-                accept_application
-                if response_str == _OFFER_RESPONSE_ACCEPT
-                else decline_application
-            )
+            handler = application_handler
 
         try:
             handler(offer, actor_persona)

@@ -1021,19 +1021,24 @@ export function CommandInput({
     // What the attached action goes out with (#5381): the context of its roll and, for an
     // action on someone, its set-up. A pull that cannot be sent yet holds the whole send,
     // so the line never goes without the action it was written with.
-    let attachedFields: AttachedActionFields | null = null;
-    if (actionAttachment) {
+    const attachmentFields = buildAttachedFields();
+    if (attachmentFields === false) return;
+    const attachedFields = attachmentFields;
+
+    function buildAttachedFields(): AttachedActionFields | null | false {
+      if (!actionAttachment) return null;
       const setUpFields = attachedSetUpRef.current?.requestFields() ?? {};
       if ('error' in setUpFields) {
         toast.error(setUpFields.error);
-        return;
+        return false;
       }
-      attachedFields = {
+      return {
         ...checkContextFields(checkContext),
         ...setUpFields,
         ...carriedDelivery(composerMode?.command, currentPlaceId != null),
       };
     }
+
     function holdAttachedAction(clientRequestId: string) {
       if (actionAttachment && attachedFields && onSubmitAction && sceneId !== undefined) {
         attachedSendRef.current = {
@@ -1089,25 +1094,32 @@ export function CommandInput({
       hasExplicitCommandOverride
     );
 
-    // I4: Whisper mode requires a target — don't send a malformed command.
-    // Checked against the RESOLVED mode, not the live composerMode prop, for
-    // the same reason as above.
-    if (missingWhisperTarget(resolvedSpeechMode)) {
-      toast.error(WHISPER_TARGET_ABSENT);
-      return;
-    }
-    // Table talk written to one table is never spoken at another (#5778).
-    const tableId = resolvedSpeechMode?.placeId;
-    if (tableId !== undefined && currentPlaceId != null && tableId !== currentPlaceId) {
-      toast.error(TABLE_TALK_OTHER_PLACE);
-      return;
-    }
-    // A companion's pose is a pose to the room: it never speaks a typed command, which goes as
-    // the character's own, and it never answers a private line (#5778).
+    // A companion never speaks a typed command or answers a private mode.
     const companion = hasExplicitCommandOverride ? null : asCompanion;
-    if (companion && dispatchMode && PRIVATE_MODES.has(dispatchMode.command)) {
-      toast.error(COMPANION_NOT_PRIVATE);
-      return;
+    if (speechRefused()) return;
+
+    function speechRefused(): boolean {
+      // I4: Whisper mode requires a target — don't send a malformed command.
+      // Checked against the RESOLVED mode, not the live composerMode prop, for
+      // the same reason as above.
+      if (missingWhisperTarget(resolvedSpeechMode)) {
+        toast.error(WHISPER_TARGET_ABSENT);
+        return true;
+      }
+      // Table talk written to one table is never spoken at another (#5778).
+      const tableId = resolvedSpeechMode?.placeId;
+      if (tableId !== undefined && currentPlaceId != null && tableId !== currentPlaceId) {
+        toast.error(TABLE_TALK_OTHER_PLACE);
+        return true;
+      }
+      // A companion's pose is a pose to the room: it never speaks a typed command, which goes as
+      // the character's own, and it never answers a private line (#5778).
+      if (companion && dispatchMode && PRIVATE_MODES.has(dispatchMode.command)) {
+        toast.error(COMPANION_NOT_PRIVATE);
+        return true;
+      }
+
+      return false;
     }
 
     function submitChannel(): boolean {
@@ -1289,279 +1301,283 @@ export function CommandInput({
     }
     if (dispatchStructuredSpeech()) return;
 
-    // Determine submission path. The REST path (submit_pose) is now the
-    // canonical route for scene poses: it carries scene_id explicitly and the
-    // server enforces the co-location check (actor must be in the scene's
-    // room) that the WebSocket command protocol can't express. WS remains
-    // for non-pose commands (say, whisper, tt, ...) and for poses outside a
-    // scene (no sceneId/personaId — e.g. room-only poses with no active scene).
-    // Gated on `dispatchMode` (not live `composerMode`) for the same reason
-    // as `fullCommand` above — a stored whisper/tt override that fell
-    // through the branches above (target/place unresolvable) must never be
-    // treated as a pose and REST-submitted to the whole room.
-    // An explicit command (`/look`, or a typed known verb) is never a pose,
-    // whatever the mode: in a scene it goes over the socket as typed, not to
-    // the pose endpoint as prose (#3857).
-    const isPose = isPoseDispatch(hasExplicitCommandOverride, dispatchMode);
-    const detachedSet = new Set(detachedActionIds ?? []);
-    const hasDetachments = detachedSet.size > 0;
-    const usesRestSubmit = isPose && sceneId !== undefined && personaId != null;
+    function submitPoseOrCommand() {
+      // Determine submission path. The REST path (submit_pose) is now the
+      // canonical route for scene poses: it carries scene_id explicitly and the
+      // server enforces the co-location check (actor must be in the scene's
+      // room) that the WebSocket command protocol can't express. WS remains
+      // for non-pose commands (say, whisper, tt, ...) and for poses outside a
+      // scene (no sceneId/personaId — e.g. room-only poses with no active scene).
+      // Gated on `dispatchMode` (not live `composerMode`) for the same reason
+      // as `fullCommand` above — a stored whisper/tt override that fell
+      // through the branches above (target/place unresolvable) must never be
+      // treated as a pose and REST-submitted to the whole room.
+      // An explicit command (`/look`, or a typed known verb) is never a pose,
+      // whatever the mode: in a scene it goes over the socket as typed, not to
+      // the pose endpoint as prose (#3857).
+      const isPose = isPoseDispatch(hasExplicitCommandOverride, dispatchMode);
+      const detachedSet = new Set(detachedActionIds ?? []);
+      const hasDetachments = detachedSet.size > 0;
+      const usesRestSubmit = isPose && sceneId !== undefined && personaId != null;
 
-    function submitScenePose(sceneId: string, personaId: number) {
-      // The action is correlated to this prose request and runs only after the
-      // prose is accepted. This prevents an action from firing when the pose
-      // is rejected, and lets retries reuse the same correlation id.
-      const attachedAction = actionAttachment;
-      // REST path: explicit action_link_ids override when the user has detached
-      // one or more pending actions. WebSocket send() is intentionally skipped
-      // to avoid creating two POSE Interactions for the same pose.
-      //
-      // #3760 Task 16 fix — this is now ack-gated exactly like the say/
-      // whisper/tt `executeAction` branches above: `beginSend` mints/reuses a
-      // `client_request_id` (the backend's `PoseSubmitSerializer` field is
-      // REQUIRED; every REST pose submission 400'd without this) and
-      // `pendingSpeechRef` tracks it so `isStrandedDraft` (above) can tell a
-      // genuinely in-flight send from a reopened stranded one. The draft is
-      // only cleared on a matching `acknowledge()` (#2156 review fix's
-      // original intent, now enforced by the same id-matching guard Task 8
-      // built rather than an unconditional clear) — a rejected request (the
-      // co-location 400, or a 409 payload conflict on client_request_id
-      // reuse) must not silently eat the player's text; the composer keeps
-      // it and the server's error surfaces via toast so a retry doesn't mean
-      // retyping the whole pose.
-      // #4346 — a typed leading `@Nyx,@Bob` addresses them here too: the names
-      // join the picked targets (the endpoint reads only `target_names`) and stay
-      // in the text, so a name the server matches to nobody does not vanish from
-      // the pose. Once each, without case.
-      const composerTargets = uniqueNames([...(composerMode?.targets ?? []), ...typedTargets]);
-      const clientRequestId = beginSend(liveSpeechMode);
-      pendingSpeechRef.current = { clientRequestId, text: trimmed };
-      const reachRequest = reachFields(reach);
-      const feelingRequest = feelingFields(feeling);
-      // The Context (#5381). With an action attached it belongs to that action's roll and
-      // goes with the action, so the roll is recorded once; with none, the goal and the like
-      // or struggle go with the pose itself.
-      const rollContext = attachedFields ?? checkContextFields(checkContext);
-      const poseTags = attachedAction ? {} : entryTagFields(checkContext);
-      function settleContext(response: SubmitPoseResult | undefined) {
-        setCheckContext(NO_CHECK_CONTEXT);
-        // The live frame carries no tag, so the writer's own row is read again.
-        if (Object.keys(poseTags).length > 0 && typeof response?.id === 'number') {
-          refreshSceneFeedRow(queryClient, {
-            interactionId: response.id,
-            sceneId: Number(sceneId),
-          }).catch(() => {});
+      function submitScenePose(sceneId: string, personaId: number) {
+        // The action is correlated to this prose request and runs only after the
+        // prose is accepted. This prevents an action from firing when the pose
+        // is rejected, and lets retries reuse the same correlation id.
+        const attachedAction = actionAttachment;
+        // REST path: explicit action_link_ids override when the user has detached
+        // one or more pending actions. WebSocket send() is intentionally skipped
+        // to avoid creating two POSE Interactions for the same pose.
+        //
+        // #3760 Task 16 fix — this is now ack-gated exactly like the say/
+        // whisper/tt `executeAction` branches above: `beginSend` mints/reuses a
+        // `client_request_id` (the backend's `PoseSubmitSerializer` field is
+        // REQUIRED; every REST pose submission 400'd without this) and
+        // `pendingSpeechRef` tracks it so `isStrandedDraft` (above) can tell a
+        // genuinely in-flight send from a reopened stranded one. The draft is
+        // only cleared on a matching `acknowledge()` (#2156 review fix's
+        // original intent, now enforced by the same id-matching guard Task 8
+        // built rather than an unconditional clear) — a rejected request (the
+        // co-location 400, or a 409 payload conflict on client_request_id
+        // reuse) must not silently eat the player's text; the composer keeps
+        // it and the server's error surfaces via toast so a retry doesn't mean
+        // retyping the whole pose.
+        // #4346 — a typed leading `@Nyx,@Bob` addresses them here too: the names
+        // join the picked targets (the endpoint reads only `target_names`) and stay
+        // in the text, so a name the server matches to nobody does not vanish from
+        // the pose. Once each, without case.
+        const composerTargets = uniqueNames([...(composerMode?.targets ?? []), ...typedTargets]);
+        const clientRequestId = beginSend(liveSpeechMode);
+        pendingSpeechRef.current = { clientRequestId, text: trimmed };
+        const reachRequest = reachFields(reach);
+        const feelingRequest = feelingFields(feeling);
+        // The Context (#5381). With an action attached it belongs to that action's roll and
+        // goes with the action, so the roll is recorded once; with none, the goal and the like
+        // or struggle go with the pose itself.
+        const rollContext = attachedFields ?? checkContextFields(checkContext);
+        const poseTags = attachedAction ? {} : entryTagFields(checkContext);
+        function settleContext(response: SubmitPoseResult | undefined) {
+          setCheckContext(NO_CHECK_CONTEXT);
+          // The live frame carries no tag, so the writer's own row is read again.
+          if (Object.keys(poseTags).length > 0 && typeof response?.id === 'number') {
+            refreshSceneFeedRow(queryClient, {
+              interactionId: response.id,
+              sceneId: Number(sceneId),
+            }).catch(() => {});
+          }
         }
-      }
-      // What each structured attachment does once the pose is accepted, each kept out of the
-      // ack callback below so the callback reads as the order of what happens.
-      function settleReach(response: SubmitPoseResult | undefined) {
-        if (reachRequest.reach_resonance_id === undefined) return;
-        setReach(NO_REACH);
-        if (response?.mark_line) {
-          showMarkLine(response.mark_line, response.mark_recorded !== false);
+        // What each structured attachment does once the pose is accepted, each kept out of the
+        // ack callback below so the callback reads as the order of what happens.
+        function settleReach(response: SubmitPoseResult | undefined) {
+          if (reachRequest.reach_resonance_id === undefined) return;
+          setReach(NO_REACH);
+          if (response?.mark_line) {
+            showMarkLine(response.mark_line, response.mark_recorded !== false);
+          }
+          refreshRecordedActs();
         }
-        refreshRecordedActs();
-      }
-      function settleFeeling(response: SubmitPoseResult | undefined) {
-        if (feelingRequest.mood_id === undefined) return;
-        setFeeling(NO_FEELING);
-        if (response?.mood_recorded === false && response.mood_line) {
-          showMarkLine(response.mood_line, false);
+        function settleFeeling(response: SubmitPoseResult | undefined) {
+          if (feelingRequest.mood_id === undefined) return;
+          setFeeling(NO_FEELING);
+          if (response?.mood_recorded === false && response.mood_line) {
+            showMarkLine(response.mood_line, false);
+          }
+          refreshFeeling();
         }
-        refreshFeeling();
-      }
-      function settleSineating(response: SubmitPoseResult | undefined) {
-        if (!isSineating(sineating)) return;
-        if (response?.sineating_line) {
-          showSineatingLine(response.sineating_line, response.sineating_recorded !== false);
+        function settleSineating(response: SubmitPoseResult | undefined) {
+          if (!isSineating(sineating)) return;
+          if (response?.sineating_line) {
+            showSineatingLine(response.sineating_line, response.sineating_recorded !== false);
+          }
+          setSineating(NO_SINEATING);
+          refreshSineating();
         }
-        setSineating(NO_SINEATING);
-        refreshSineating();
-      }
-      function settleReflection(response: SubmitPoseResult | undefined) {
-        if (!isReflecting(reflection)) return;
-        if (response?.reflection_line) {
-          showReflectionLine(response.reflection_line, response.reflection_recorded !== false);
+        function settleReflection(response: SubmitPoseResult | undefined) {
+          if (!isReflecting(reflection)) return;
+          if (response?.reflection_line) {
+            showReflectionLine(response.reflection_line, response.reflection_recorded !== false);
+          }
+          setReflection(NO_REFLECTION);
+          refreshReflectionOptions();
         }
-        setReflection(NO_REFLECTION);
-        refreshReflectionOptions();
-      }
-      function dispatchEntranceTechnique(response: SubmitPoseResult | undefined) {
-        // #2183 — an entrance technique was attached: dispatch it now that
-        // the entry pose exists, so EntranceAction can anchor to it. Plain
-        // entrances (no technique attached) send nothing further — byte
-        // identical to pre-#2183 behavior.
-        if (isEntrance && entranceTechnique && sceneId !== undefined) {
-          createActionRequest(sceneId, {
-            action_key: 'entrance',
-            initiator_persona: personaId,
-            technique_id: entranceTechnique.techniqueId,
-            target_persona_id: entranceTechnique.targetPersonaId,
-            entry_interaction_id: typeof response?.id === 'number' ? response.id : undefined,
-          }).catch((error: unknown) => {
-            const message =
-              error instanceof Error ? error.message : 'Failed to dispatch entrance technique.';
-            toast.error(message);
-          });
+        function dispatchEntranceTechnique(response: SubmitPoseResult | undefined) {
+          // #2183 — an entrance technique was attached: dispatch it now that
+          // the entry pose exists, so EntranceAction can anchor to it. Plain
+          // entrances (no technique attached) send nothing further — byte
+          // identical to pre-#2183 behavior.
+          if (isEntrance && entranceTechnique && sceneId !== undefined) {
+            createActionRequest(sceneId, {
+              action_key: 'entrance',
+              initiator_persona: personaId,
+              technique_id: entranceTechnique.techniqueId,
+              target_persona_id: entranceTechnique.targetPersonaId,
+              entry_interaction_id: typeof response?.id === 'number' ? response.id : undefined,
+            }).catch((error: unknown) => {
+              const message =
+                error instanceof Error ? error.message : 'Failed to dispatch entrance technique.';
+              toast.error(message);
+            });
+          }
         }
-      }
-      markAnswer(clientRequestId);
-      submitPose({
-        persona_id: personaId,
-        scene_id: Number(sceneId),
-        content: spoken,
-        client_request_id: clientRequestId,
-        pose_kind: isEntrance ? 'entry' : undefined,
-        ...(composerTargets.length > 0 ? { target_names: composerTargets } : {}),
-        ...(hasDetachments
-          ? {
-              action_link_ids: (pendingActionIds ?? []).filter((id) => !detachedSet.has(id)),
+        markAnswer(clientRequestId);
+        submitPose({
+          persona_id: personaId,
+          scene_id: Number(sceneId),
+          content: spoken,
+          client_request_id: clientRequestId,
+          pose_kind: isEntrance ? 'entry' : undefined,
+          ...(composerTargets.length > 0 ? { target_names: composerTargets } : {}),
+          ...(hasDetachments
+            ? {
+                action_link_ids: (pendingActionIds ?? []).filter((id) => !detachedSet.has(id)),
+              }
+            : {}),
+          ...replyFields(replyTarget),
+          ...reflectionFields(reflection),
+          ...sineatingFields(sineating),
+          ...reachRequest,
+          ...feelingRequest,
+          ...poseTags,
+        })
+          .then((response) => {
+            refreshPendingActions();
+            settleReach(response);
+            settleFeeling(response);
+            settleSineating(response);
+            settleReflection(response);
+            settleContext(response);
+            if (attachedAction && onSubmitAction) {
+              onSubmitAction(attachedAction, clientRequestId, rollContext);
             }
-          : {}),
-        ...replyFields(replyTarget),
-        ...reflectionFields(reflection),
-        ...sineatingFields(sineating),
-        ...reachRequest,
-        ...feelingRequest,
-        ...poseTags,
-      })
-        .then((response) => {
-          refreshPendingActions();
-          settleReach(response);
-          settleFeeling(response);
-          settleSineating(response);
-          settleReflection(response);
-          settleContext(response);
-          if (attachedAction && onSubmitAction) {
-            onSubmitAction(attachedAction, clientRequestId, rollContext);
-          }
-          // A newer edit made after the request went out survives this ack:
-          // `acknowledge` only clears while the dispatched id is still the
-          // draft's, and `setContent` nulled it on that edit (#3784).
-          acknowledge(clientRequestId);
-          onPoseSubmitted?.();
-          // The reply is now recorded -- clear the composer's reply context
-          // the same way "Cancel reply" does, so a second Enter doesn't
-          // re-attach the same parent to an unrelated next pose.
-          settleAnswer(clientRequestId);
-          // #3784's draft store now owns the stale-edit guard this branch
-          // used to spell out here: `acknowledge` clears only while the
-          // dispatched id is still the draft's, so a newer edit survives the
-          // ack without a `commandRef` comparison of our own.
-          setHistory((prev) => [...prev, trimmed]);
-          setHistoryIndex(-1);
-          dispatchEntranceTechnique(response);
-          setEntranceTechnique(null);
-        })
-        .catch((error: unknown) => {
-          const message = error instanceof Error ? error.message : 'Failed to submit pose.';
-          rejectDraft(clientRequestId, message);
-          toast.error(message);
-        })
-        .finally(() => {
-          if (pendingSpeechRef.current?.clientRequestId === clientRequestId) {
-            pendingSpeechRef.current = null;
-          }
-          submittingRef.current = false;
-        });
-      return;
-    }
-    if (usesRestSubmit) {
-      submitScenePose(sceneId, personaId);
-      return;
-    }
+            // A newer edit made after the request went out survives this ack:
+            // `acknowledge` only clears while the dispatched id is still the
+            // draft's, and `setContent` nulled it on that edit (#3784).
+            acknowledge(clientRequestId);
+            onPoseSubmitted?.();
+            // The reply is now recorded -- clear the composer's reply context
+            // the same way "Cancel reply" does, so a second Enter doesn't
+            // re-attach the same parent to an unrelated next pose.
+            settleAnswer(clientRequestId);
+            // #3784's draft store now owns the stale-edit guard this branch
+            // used to spell out here: `acknowledge` clears only while the
+            // dispatched id is still the draft's, so a newer edit survives the
+            // ack without a `commandRef` comparison of our own.
+            setHistory((prev) => [...prev, trimmed]);
+            setHistoryIndex(-1);
+            dispatchEntranceTechnique(response);
+            setEntranceTechnique(null);
+          })
+          .catch((error: unknown) => {
+            const message = error instanceof Error ? error.message : 'Failed to submit pose.';
+            rejectDraft(clientRequestId, message);
+            toast.error(message);
+          })
+          .finally(() => {
+            if (pendingSpeechRef.current?.clientRequestId === clientRequestId) {
+              pendingSpeechRef.current = null;
+            }
+            submittingRef.current = false;
+          });
+        return;
+      }
+      if (usesRestSubmit) {
+        submitScenePose(sceneId, personaId);
+        return;
+      }
 
-    function submitSceneLessPose(): boolean {
-      // A pose outside a scene (the quiet room) is a structured send like `tt`: the registry
-      // `pose` action takes it with a request id, and the draft clears on the matching ack
-      // (`handleActionResult`), never before the server answers (#5482). A pose that reflects
-      // on something (#5124) or reaches for a resonance rides the same send, and its picks
-      // clear with the ack.
-      const reachRequest = reachFields(reach);
-      const feelingRequest = feelingFields(feeling);
-      if (isPose) {
+      function submitSceneLessPose(): boolean {
+        // A pose outside a scene (the quiet room) is a structured send like `tt`: the registry
+        // `pose` action takes it with a request id, and the draft clears on the matching ack
+        // (`handleActionResult`), never before the server answers (#5482). A pose that reflects
+        // on something (#5124) or reaches for a resonance rides the same send, and its picks
+        // clear with the ack.
+        const reachRequest = reachFields(reach);
+        const feelingRequest = feelingFields(feeling);
+        if (isPose) {
+          const clientRequestId = beginSend(liveSpeechMode);
+          pendingSpeechRef.current = { clientRequestId, text: trimmed };
+          holdAttachedAction(clientRequestId);
+          if (isReflecting(reflection)) reflectedSendRef.current = clientRequestId;
+          if (reachRequest.reach_resonance_id !== undefined)
+            reachedSendRef.current = clientRequestId;
+          if (feelingRequest.mood_id !== undefined) feltSendRef.current = clientRequestId;
+          // The typed "@Name" targets travel by name, as on the scene pose, and stay in the text.
+          const composerTargets = uniqueNames([...(composerMode?.targets ?? []), ...typedTargets]);
+          executeAction(character, 'pose', {
+            text: spoken,
+            client_request_id: clientRequestId,
+            ...(composerTargets.length > 0 ? { target_names: composerTargets } : {}),
+            ...reflectionFields(reflection),
+            ...reachRequest,
+            ...feelingRequest,
+          });
+          submittingRef.current = false;
+          return true;
+        }
+        return false;
+      }
+      if (submitSceneLessPose()) return;
+
+      function submitEmitAnswer(): boolean {
+        // #5778 — an emit goes out as raw text, which cannot name the line it answers or say
+        // that it was refused. One that answers a line is a structured send like the others.
+        if (!replyTarget || hasExplicitCommandOverride || dispatchMode?.command !== 'emit') {
+          return false;
+        }
         const clientRequestId = beginSend(liveSpeechMode);
         pendingSpeechRef.current = { clientRequestId, text: trimmed };
         holdAttachedAction(clientRequestId);
-        if (isReflecting(reflection)) reflectedSendRef.current = clientRequestId;
-        if (reachRequest.reach_resonance_id !== undefined) reachedSendRef.current = clientRequestId;
-        if (feelingRequest.mood_id !== undefined) feltSendRef.current = clientRequestId;
-        // The typed "@Name" targets travel by name, as on the scene pose, and stay in the text.
-        const composerTargets = uniqueNames([...(composerMode?.targets ?? []), ...typedTargets]);
-        executeAction(character, 'pose', {
+        const names = uniqueNames([...(composerMode?.targets ?? []), ...typedTargets]);
+        executeAction(character, 'emit', {
           text: spoken,
           client_request_id: clientRequestId,
-          ...(composerTargets.length > 0 ? { target_names: composerTargets } : {}),
-          ...reflectionFields(reflection),
-          ...reachRequest,
-          ...feelingRequest,
+          ...(names.length > 0 ? { target_names: names } : {}),
         });
         submittingRef.current = false;
         return true;
       }
-      return false;
-    }
-    if (submitSceneLessPose()) return;
+      if (submitEmitAnswer()) return;
 
-    function submitEmitAnswer(): boolean {
-      // #5778 — an emit goes out as raw text, which cannot name the line it answers or say
-      // that it was refused. One that answers a line is a structured send like the others.
-      if (!replyTarget || hasExplicitCommandOverride || dispatchMode?.command !== 'emit') {
-        return false;
+      // WebSocket path: existing behavior. Server-side auto-link will attach
+      // any pending ACTION interactions when the POSE is created. A line that was not sent stays
+      // in the box, and so does the action attached to it.
+      if (!send(character, fullCommand)) {
+        submittingRef.current = false;
+        return;
       }
-      const clientRequestId = beginSend(liveSpeechMode);
-      pendingSpeechRef.current = { clientRequestId, text: trimmed };
-      holdAttachedAction(clientRequestId);
-      const names = uniqueNames([...(composerMode?.targets ?? []), ...typedTargets]);
-      executeAction(character, 'emit', {
-        text: spoken,
-        client_request_id: clientRequestId,
-        ...(names.length > 0 ? { target_names: names } : {}),
-      });
-      submittingRef.current = false;
-      return true;
-    }
-    if (submitEmitAnswer()) return;
-
-    // WebSocket path: existing behavior. Server-side auto-link will attach
-    // any pending ACTION interactions when the POSE is created. A line that was not sent stays
-    // in the box, and so does the action attached to it.
-    if (!send(character, fullCommand)) {
-      submittingRef.current = false;
-      return;
-    }
-    // A legacy command socket has no structured acknowledgement. Treat the
-    // command dispatch itself as prose acceptance and dispatch the attached
-    // action after it, never before it. Structured REST poses use the
-    // correlated callback above instead.
-    function dispatchAttachedActionAfterSocketSend() {
-      if (actionAttachment && onSubmitAction) {
-        onSubmitAction(actionAttachment, undefined, attachedFields ?? undefined);
-        setCheckContext(NO_CHECK_CONTEXT);
+      // A legacy command socket has no structured acknowledgement. Treat the
+      // command dispatch itself as prose acceptance and dispatch the attached
+      // action after it, never before it. Structured REST poses use the
+      // correlated callback above instead.
+      function dispatchAttachedActionAfterSocketSend() {
+        if (actionAttachment && onSubmitAction) {
+          onSubmitAction(actionAttachment, undefined, attachedFields ?? undefined);
+          setCheckContext(NO_CHECK_CONTEXT);
+        }
       }
+      dispatchAttachedActionAfterSocketSend();
+
+      // Finding 4 fix (#3760 final review) — this fallback (reached when a
+      // stored whisper/tt's target/place can't be resolved right now, an
+      // explicit command override, or a pose with no sceneId) never calls
+      // `draftStore.beginSend()`/`acknowledge()` — it dispatches raw WS text,
+      // not a structured ack. Left untouched, the v2 draft kept whatever
+      // pending/rejected status it had (e.g. a "Resume & retry" on a stored
+      // draft whose target has since left the room), so the stranded/rejected
+      // banner re-rendered on the next tick over the now-emptied textarea,
+      // dismissible only via Discard. `discard()` (not `acknowledge()`, which
+      // requires a matching `clientRequestId` this fire-and-forget path never
+      // tracks) resets the draft to clean — which, since #3784, is also what
+      // empties the textarea: one call, not a pair that can drift apart.
+      discard();
+
+      setHistory((prev) => [...prev, trimmed]);
+      setHistoryIndex(-1);
+      // I3: Clear synchronously — React batches the state updates above,
+      // so this runs on the same tick and prevents double-submission.
+      submittingRef.current = false;
     }
-    dispatchAttachedActionAfterSocketSend();
-
-    // Finding 4 fix (#3760 final review) — this fallback (reached when a
-    // stored whisper/tt's target/place can't be resolved right now, an
-    // explicit command override, or a pose with no sceneId) never calls
-    // `draftStore.beginSend()`/`acknowledge()` — it dispatches raw WS text,
-    // not a structured ack. Left untouched, the v2 draft kept whatever
-    // pending/rejected status it had (e.g. a "Resume & retry" on a stored
-    // draft whose target has since left the room), so the stranded/rejected
-    // banner re-rendered on the next tick over the now-emptied textarea,
-    // dismissible only via Discard. `discard()` (not `acknowledge()`, which
-    // requires a matching `clientRequestId` this fire-and-forget path never
-    // tracks) resets the draft to clean — which, since #3784, is also what
-    // empties the textarea: one call, not a pair that can drift apart.
-    discard();
-
-    setHistory((prev) => [...prev, trimmed]);
-    setHistoryIndex(-1);
-    // I3: Clear synchronously — React batches the state updates above,
-    // so this runs on the same tick and prevents double-submission.
-    submittingRef.current = false;
+    submitPoseOrCommand();
   }, [
     character,
     sendConsole,
@@ -1792,6 +1808,40 @@ export function CommandInput({
     );
   }
 
+  function renderComposerFooter() {
+    return (
+      !isCommandsMode &&
+      !asCompanion &&
+      (!composerMode || composerMode.command === 'pose' ? (
+        <>
+          <SineatingRow
+            characterSheetId={characterSheetId ?? null}
+            inScene={sceneId !== undefined && personaId != null}
+            value={sineating}
+            onChange={changeSineating}
+            className="m-2"
+          />
+          <ReflectingOnRow
+            characterSheetId={characterSheetId}
+            value={reflection}
+            onChange={changeReflection}
+            className="m-2"
+          />
+          {/* The Context of the pose (#5381, call 95): the resonance mark, a goal, a
+                        like or a struggle and, with an action attached, the reverie for its roll.
+                        The entries ride the scene pose endpoint, so they show only in a scene. An
+                        attached action on someone adds its set-up (effort, thread pull, what it is
+                        for) and opens the Context on it. */}
+          {attachedActionContext(true) ?? sendContext(null, reach.on, true)}
+        </>
+      ) : (
+        // A say, a whisper or table talk has no footer of its own; an action attached
+        // to one still shows its set-up.
+        attachedActionContext(false)
+      ))
+    );
+  }
+
   return (
     <div className="play-composer-safe shrink-0 border-t">
       {storageUnavailable && (
@@ -1967,37 +2017,7 @@ export function CommandInput({
             sceneRightSlot
           )
         }
-        footer={
-          !isCommandsMode &&
-          !asCompanion &&
-          (!composerMode || composerMode.command === 'pose' ? (
-            <>
-              <SineatingRow
-                characterSheetId={characterSheetId ?? null}
-                inScene={sceneId !== undefined && personaId != null}
-                value={sineating}
-                onChange={changeSineating}
-                className="m-2"
-              />
-              <ReflectingOnRow
-                characterSheetId={characterSheetId}
-                value={reflection}
-                onChange={changeReflection}
-                className="m-2"
-              />
-              {/* The Context of the pose (#5381, call 95): the resonance mark, a goal, a
-                  like or a struggle and, with an action attached, the reverie for its roll.
-                  The entries ride the scene pose endpoint, so they show only in a scene. An
-                  attached action on someone adds its set-up (effort, thread pull, what it is
-                  for) and opens the Context on it. */}
-              {attachedActionContext(true) ?? sendContext(null, reach.on, true)}
-            </>
-          ) : (
-            // A say, a whisper or table talk has no footer of its own; an action attached
-            // to one still shows its set-up.
-            attachedActionContext(false)
-          ))
-        }
+        footer={renderComposerFooter()}
         ghostText={ghostText}
         autocompleteItems={autocompleteItems}
       />

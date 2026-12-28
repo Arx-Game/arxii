@@ -325,6 +325,42 @@ def _complete_duel(
     return encounter
 
 
+def _end_npc_duel(encounter: CombatEncounter) -> CombatEncounter | None:
+    """Resolve the outcome against the real opponent, if either side has lost."""
+    # Lethal PC-vs-NPC: one real opponent, one PC participant.
+    real_opponent = CombatOpponent.objects.filter(
+        encounter=encounter, mirrors_participant__isnull=True
+    ).first()
+    pc = (
+        CombatParticipant.objects.filter(encounter=encounter)
+        .select_related("character_sheet__character")
+        .first()
+    )
+
+    if real_opponent is not None and real_opponent.status == OpponentStatus.DEFEATED:
+        winner_sheet = pc.character_sheet if pc is not None else None
+        return _complete_duel(
+            encounter, winner_sheet=winner_sheet, outcome=EncounterOutcome.VICTORY
+        )
+
+    if pc is not None and (
+        pc.status == ParticipantStatus.FLED or not hostile_opponents_remain(encounter)
+    ):
+        # A player who fled has not won, though the foe left as well.
+        outcome = (
+            EncounterOutcome.FLED
+            if pc.status == ParticipantStatus.FLED
+            else _classify_encounter_outcome(encounter)
+        )
+        winner_sheet = pc.character_sheet if outcome == EncounterOutcome.VICTORY else None
+        return _complete_duel(encounter, winner_sheet=winner_sheet, outcome=outcome)
+
+    if pc is not None and not can_act(pc.character_sheet):
+        # PC is down → NPC wins; no PC duel_winner.
+        return _complete_duel(encounter, winner_sheet=None, outcome=EncounterOutcome.DEFEAT)
+    return None
+
+
 def resolve_duel_end(
     encounter: CombatEncounter,
 ) -> CombatEncounter | None:
@@ -369,39 +405,7 @@ def resolve_duel_end(
             encounter, winner_sheet=winner_sheet, outcome=EncounterOutcome.VICTORY
         )
 
-    # Lethal PC-vs-NPC: one real opponent, one PC participant.
-    real_opponent = CombatOpponent.objects.filter(
-        encounter=encounter, mirrors_participant__isnull=True
-    ).first()
-    pc = (
-        CombatParticipant.objects.filter(encounter=encounter)
-        .select_related("character_sheet__character")
-        .first()
-    )
-
-    if real_opponent is not None and real_opponent.status == OpponentStatus.DEFEATED:
-        winner_sheet = pc.character_sheet if pc is not None else None
-        return _complete_duel(
-            encounter, winner_sheet=winner_sheet, outcome=EncounterOutcome.VICTORY
-        )
-
-    if pc is not None and (
-        pc.status == ParticipantStatus.FLED or not hostile_opponents_remain(encounter)
-    ):
-        # A player who fled has not won, though the foe left as well.
-        outcome = (
-            EncounterOutcome.FLED
-            if pc.status == ParticipantStatus.FLED
-            else _classify_encounter_outcome(encounter)
-        )
-        winner_sheet = pc.character_sheet if outcome == EncounterOutcome.VICTORY else None
-        return _complete_duel(encounter, winner_sheet=winner_sheet, outcome=outcome)
-
-    if pc is not None and not can_act(pc.character_sheet):
-        # PC is down → NPC wins; no PC duel_winner.
-        return _complete_duel(encounter, winner_sheet=None, outcome=EncounterOutcome.DEFEAT)
-
-    return None
+    return _end_npc_duel(encounter)
 
 
 def _duelists(encounter: CombatEncounter) -> list[CombatParticipant]:

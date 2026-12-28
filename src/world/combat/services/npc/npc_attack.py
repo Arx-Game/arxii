@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from functools import partial
 import random
 from typing import TYPE_CHECKING
@@ -244,7 +243,7 @@ def resolve_flat_npc_attack(
         barrier=barrier_pool_for(character),
         is_area=opponent_action.threat_entry.targeting_mode != TargetingMode.SINGLE,
     )
-    harm = replace(landed.harm, row=interaction_factory)
+    harm = landed.harm.with_recording(row=interaction_factory)
     return deal_harm(participant.character_sheet, harm)
 
 
@@ -290,7 +289,7 @@ def resolve_npc_attack(
     character = participant.character_sheet.character
 
     if _npc_attack_cancelled(opponent_action, participant):
-        harm = replace(no_landed_blow(opponent_action).harm, row=interaction_factory)
+        harm = no_landed_blow(opponent_action).harm.with_recording(row=interaction_factory)
         return DefenseResult(
             success_level=0,
             damage_multiplier=0.0,
@@ -448,7 +447,7 @@ def resolve_npc_attack(
             dodge_line=dodge_label(dodge) if dodge is not None else "",
             dodge_roll=dodge.use.roll if dodge is not None and dodge.use is not None else None,
         )
-    harm = replace(landed.harm, row=interaction_factory, record_defense=record_defense)
+    harm = landed.harm.with_recording(row=interaction_factory, record_defense=record_defense)
 
     return DefenseResult(
         success_level=defense_level,

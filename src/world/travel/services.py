@@ -18,6 +18,8 @@ from django.utils import timezone
 from world.travel.constants import VoyageStatus
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from world.character_sheets.models import CharacterSheet
     from world.ships.models import ShipDetails
     from world.travel.models import TravelHub, TravelMethod, TravelRoute, Voyage, VoyageInvite
@@ -51,23 +53,31 @@ def find_overworld_route(
     # One pass for each leg, so the limit bounds the length of the route.
     for _hop in range(max_hops):
         next_frontier: list[int] = []
-        for current in frontier:
-            for next_hub, route in adjacency.get(current, []):
-                if next_hub.pk in visited:
-                    continue
-                visited.add(next_hub.pk)
-                predecessor[next_hub.pk] = (route, current)
+        for current, next_hub, route in _frontier_roads(frontier, adjacency):
+            if next_hub.pk in visited:
+                continue
+            visited.add(next_hub.pk)
+            predecessor[next_hub.pk] = (route, current)
 
-                if next_hub.pk == destination_hub.pk:
-                    return _reconstruct_route(predecessor, origin_hub.pk, destination_hub.pk)
+            if next_hub.pk == destination_hub.pk:
+                return _reconstruct_route(predecessor, origin_hub.pk, destination_hub.pk)
 
-                if next_hub.is_transit_stop:
-                    next_frontier.append(next_hub.pk)
+            if next_hub.is_transit_stop:
+                next_frontier.append(next_hub.pk)
         if not next_frontier:
             return None
         frontier = next_frontier
 
     return None
+
+
+def _frontier_roads(
+    frontier: list[int], adjacency: dict[int, list[tuple[TravelHub, TravelRoute]]]
+) -> Iterator[tuple[int, TravelHub, TravelRoute]]:
+    """Yield each frontier hub's outgoing roads in traversal order."""
+    for current in frontier:
+        for next_hub, route in adjacency.get(current, []):
+            yield current, next_hub, route
 
 
 def _open_roads(travel_mode: str) -> dict[int, list[tuple[TravelHub, TravelRoute]]]:

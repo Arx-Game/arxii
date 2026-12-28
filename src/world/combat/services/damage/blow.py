@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import contextlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from flows.constants import EventName
@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from typeclasses.characters import Character
     from world.conditions.models import DamageType
     from world.conditions.types import DamageInteractionResult
+    from world.scenes.models import Interaction
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -42,7 +43,16 @@ class FightHarm(Harm):
     dealt: after what answers the blow and before her injuries, the order they are read in.
     """
 
-    record_defense: Callable[[int], None] | None = None
+    record_defense: Callable[[int], object] | None = None
+
+    def with_recording(
+        self,
+        *,
+        row: Callable[[], Interaction] | None,
+        record_defense: Callable[[int], object] | None = None,
+    ) -> FightHarm:
+        """Copy the harm with the encounter's shared row and optional defense roll."""
+        return replace(self, row=row, record_defense=record_defense)
 
     def landed(self, result: HarmResult) -> None:
         if self.record_defense is not None:

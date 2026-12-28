@@ -2760,9 +2760,16 @@ export function YourTurn({
     focusedTarget,
   ]);
   const { data: burnPreviewData } = usePullBurnPreview(burnPreviewRequest);
-  const burnPreview = burnPreviewRequest !== null ? (burnPreviewData?.burn ?? null) : null;
-  const safeAmount = burnPreviewRequest !== null ? (burnPreviewData?.safe ?? null) : null;
-  const castPower = burnPreviewRequest !== null ? (burnPreviewData?.power ?? null) : null;
+  const { burnPreview, safeAmount, castPower } = readBurnPreview();
+
+  function readBurnPreview() {
+    const preview = burnPreviewRequest === null ? undefined : burnPreviewData;
+    return {
+      burnPreview: preview?.burn ?? null,
+      safeAmount: preview?.safe ?? null,
+      castPower: preview?.power ?? null,
+    };
+  }
   const burnToSend = effectiveBurn(burnPreview, pullBurn);
   const setPullBurnPoint = useCallback(
     (resonanceId: number, points: number) =>
@@ -2773,6 +2780,22 @@ export function YourTurn({
   // ---------------------------------------------------------------------------
   // Submit handler
   // ---------------------------------------------------------------------------
+
+  function buildSelectedStrikeJob() {
+    // A declared Strike at a thing has no opponent to name, so it stands as it is.
+    const thingStrikeStands =
+      declaredStrike !== null &&
+      declaredStrike.focused_opponent_target == null &&
+      focusedOpponentId(focusedContext) === null;
+    const maySubmitStrike =
+      strikePicked &&
+      !thingStrikeStands &&
+      focusedContext.techniqueId === undefined &&
+      (myParticipantSelf?.strike_weapons?.length ?? 0) > 0;
+    return maySubmitStrike
+      ? buildStrikeJob(strikeDraftRef.current, focusedContext, opponentName, dispatchManeuver)
+      : null;
+  }
 
   async function handleSubmit() {
     if (submitted || serverReady || submitPending) return;
@@ -2822,18 +2845,7 @@ export function YourTurn({
       focusedTechniquePositionShape,
       isWardBearingCast
     );
-    // A declared Strike at a thing has no opponent to name, so it stands as it is.
-    const thingStrikeStands =
-      declaredStrike !== null &&
-      declaredStrike.focused_opponent_target == null &&
-      focusedOpponentId(focusedContext) === null;
-    const strikeJob =
-      strikePicked &&
-      !thingStrikeStands &&
-      focusedContext.techniqueId === undefined &&
-      (myParticipantSelf?.strike_weapons?.length ?? 0) > 0
-        ? buildStrikeJob(strikeDraftRef.current, focusedContext, opponentName, dispatchManeuver)
-        : null;
+    const strikeJob = buildSelectedStrikeJob();
     if (typeof strikeJob === 'string') {
       setSubmitError(strikeJob);
       return;

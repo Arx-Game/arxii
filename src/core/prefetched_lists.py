@@ -45,6 +45,7 @@ from weakref import WeakValueDictionary
 
 from django.apps import apps
 from django.db import models, transaction
+from django.db.models import ManyToManyField
 from django.db.models.fields.related_descriptors import ManyToManyDescriptor
 from django.db.models.query import prefetch_related_objects
 from evennia.utils.idmapper.models import SharedMemoryModel
@@ -588,31 +589,36 @@ def _owners_apart(manager_class: Any) -> type:
     return SharedRowManager
 
 
+def _install_relation_owner_managers(field: ManyToManyField) -> None:
+    """Install cache-aware managers at both ends of a many-to-many field."""
+    from core.managers import ArxSharedMemoryQuerySet  # noqa: PLC0415 - it imports this module
+
+    rel = field.remote_field
+    through = rel.through
+    if through._meta.auto_created:  # noqa: SLF001
+        through._keys_saved = None  # noqa: SLF001
+        for manager in (*through._meta.local_managers, *through._meta.managers):  # noqa: SLF001
+            manager._queryset_class = ArxSharedMemoryQuerySet  # noqa: SLF001
+    for owner, name, far, key in (
+        (field.model, field.name, rel.model, field.m2m_field_name()),
+        (rel.model, rel.accessor_name, field.model, field.m2m_reverse_field_name()),
+    ):
+        note = f"_prefetch_related_val_{through._meta.get_field(key).attname}"  # noqa: SLF001
+        if note not in vars(far):
+            setattr(far, note, _OwnerNote())
+        descriptor = vars(owner).get(name)
+        if isinstance(descriptor, ManyToManyDescriptor):
+            descriptor.related_manager_cls = _owners_apart(descriptor.related_manager_cls)
+
+
 def keep_owners_apart() -> None:
     """Give every many-to-many of our models a manager that keeps the owners apart.
 
     An automatic join table gets our queryset too, so a link that is added or removed, from
     either end, tells the lists on both (``core.row_caches``, ``core.deletion``).
     """
-    from core.managers import ArxSharedMemoryQuerySet  # noqa: PLC0415 - it imports this module
-
     for model in apps.get_models():
         if model._meta.app_label != _OUR_APP:  # noqa: SLF001
             continue
         for field in model._meta.local_many_to_many:  # noqa: SLF001
-            rel = field.remote_field
-            through = rel.through
-            if through._meta.auto_created:  # noqa: SLF001
-                through._keys_saved = None  # noqa: SLF001
-                for manager in (*through._meta.local_managers, *through._meta.managers):  # noqa: SLF001
-                    manager._queryset_class = ArxSharedMemoryQuerySet  # noqa: SLF001
-            for owner, name, far, key in (
-                (field.model, field.name, rel.model, field.m2m_field_name()),
-                (rel.model, rel.accessor_name, field.model, field.m2m_reverse_field_name()),
-            ):
-                note = f"_prefetch_related_val_{through._meta.get_field(key).attname}"  # noqa: SLF001
-                if note not in vars(far):
-                    setattr(far, note, _OwnerNote())
-                descriptor = vars(owner).get(name)
-                if isinstance(descriptor, ManyToManyDescriptor):
-                    descriptor.related_manager_cls = _owners_apart(descriptor.related_manager_cls)
+            _install_relation_owner_managers(field)

@@ -667,6 +667,43 @@ const LEGACY_TEXT_TYPES = new Set<SocketMessageType>([
   WS_MESSAGE_TYPE.MESSAGE_REACTION,
 ]);
 
+function refreshFromTextFrame(kwargs: Record<string, unknown> | undefined) {
+  // An item that arrived from somebody else: no action of this tab says so.
+  if (kwargs?.inventory_changed === true) {
+    queryClient.invalidateQueries({ queryKey: inventoryKeys.all }).catch(() => {});
+  }
+  if (kwargs?.type === 'gemit') {
+    queryClient.invalidateQueries({ queryKey: gemitKeys.all }).catch(() => {});
+  }
+  // A line reporting a change to her conditions (#3771): the panel and cards read again.
+  if (kwargs?.conditions_changed === true) {
+    refreshPlaceState(queryClient);
+  }
+}
+
+function isCompatibilityText(kwargs: Record<string, unknown> | undefined) {
+  // Three tags a text frame carries for a compatibility line that has
+  // its own render elsewhere, so no note is added for it (#3933):
+  // `interaction_echo` (the structured Interaction pushed alongside it is
+  // the render), `type: 'lifecycle'` (a login milestone, not story), and
+  // `on_entry` (the room panel already shows the entry look).
+  return (
+    kwargs?.interaction_echo === true || kwargs?.type === 'lifecycle' || kwargs?.on_entry === true
+  );
+}
+
+function refreshFromNarratedText(kwargs: Record<string, unknown> | undefined) {
+  // A kindled deed's "You earned ..." line (#5124): the row a reflection names grew.
+  if (kwargs?.earned_resonance === true) {
+    refreshReflectableDeeds(queryClient);
+    refreshKindledResonances(queryClient);
+  }
+  // A mission moved on by something other than this tab's own pick (#5746).
+  if (kwargs?.missions_changed === true) {
+    refreshMissionRuns(queryClient);
+  }
+}
+
 /**
  * Renders legacy text-like frames. A `text` frame becomes a feed note (#3856),
  * its kind read from `kwargs.type` (the dict of Evennia's tuple form, which is
@@ -693,38 +730,9 @@ function dispatchLegacyText(
       dispatch(addConsoleLine({ character, content: message.content }));
       return true;
     }
-    // An item that arrived from somebody else: no action of this tab says so.
-    if (kwargs?.inventory_changed === true) {
-      queryClient.invalidateQueries({ queryKey: inventoryKeys.all }).catch(() => {});
-    }
-    if (kwargs?.type === 'gemit') {
-      queryClient.invalidateQueries({ queryKey: gemitKeys.all }).catch(() => {});
-    }
-    // A line reporting a change to her conditions (#3771): the panel and cards read again.
-    if (kwargs?.conditions_changed === true) {
-      refreshPlaceState(queryClient);
-    }
-    // Three tags a `text` frame carries for a compatibility line that has
-    // its own render elsewhere, so no note is added for it (#3933):
-    // `interaction_echo` (the structured Interaction pushed alongside it is
-    // the render), `type: 'lifecycle'` (a login milestone, not story), and
-    // `on_entry` (the room panel already shows the entry look).
-    if (
-      kwargs?.interaction_echo === true ||
-      kwargs?.type === 'lifecycle' ||
-      kwargs?.on_entry === true
-    ) {
-      return true;
-    }
-    // A kindled deed's "You earned ..." line (#5124): the row a reflection names grew.
-    if (kwargs?.earned_resonance === true) {
-      refreshReflectableDeeds(queryClient);
-      refreshKindledResonances(queryClient);
-    }
-    // A mission moved on by something other than this tab's own pick (#5746).
-    if (kwargs?.missions_changed === true) {
-      refreshMissionRuns(queryClient);
-    }
+    refreshFromTextFrame(kwargs);
+    if (isCompatibilityText(kwargs)) return true;
+    refreshFromNarratedText(kwargs);
     dispatch(addFeedNote({ character, note: legacyFeedNote(message, kwargs) }));
   } else {
     dispatch(addSessionMessage({ character, message }));
@@ -1130,6 +1138,20 @@ export function useGameSocket() {
         connectionDiagnostics.record('socket_error', {}, undefined, generation);
       });
 
+      // An account-wide boot or ban also ends sessions currently trying to reconnect.
+      function endOtherSessions() {
+        const others = new Set([...waitingToReconnect(), ...Object.keys(sockets), ...connecting]);
+        others.forEach((other) => {
+          clearReconnect(other);
+          const open = sockets[other];
+          if (open) {
+            localCloseIntent.add(open);
+            open.close();
+          }
+          dispatch(endSession(other));
+        });
+      }
+
       socket.addEventListener('close', (event) => {
         connectionDiagnostics.socketClosed(character, generation, event.code, event.wasClean);
         // A reconnect can replace this socket before its close event arrives.
@@ -1154,25 +1176,8 @@ export function useGameSocket() {
           // The rest of "Leave the world" (#3818), which `disconnect` and its
           // menu item do themselves for a local close.
           if (wasServerQuit) dispatch(endSession(character));
-          // Some reasons are about the account, not this one socket. Another character
-          // whose socket had dropped is waiting to reconnect, or has just opened a new
-          // one the server did not know of yet, and would carry the player straight
-          // back in (#5679).
           if (wasServerQuit && !ONE_SESSION_CLOSE_REASONS.has(event.reason)) {
-            const others = new Set([
-              ...waitingToReconnect(),
-              ...Object.keys(sockets),
-              ...connecting,
-            ]);
-            others.forEach((other) => {
-              clearReconnect(other);
-              const open = sockets[other];
-              if (open) {
-                localCloseIntent.add(open);
-                open.close();
-              }
-              dispatch(endSession(other));
-            });
+            endOtherSessions();
           }
           // Only reset game state if this was the last active connection. One still on
           // its way back (waiting to retry, or saving before its socket) keeps its session.

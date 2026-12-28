@@ -1196,6 +1196,46 @@ def _consumed_because(
     return f"it cannot last beside {partner.name}"
 
 
+def _conditions_taken_on_arrival(
+    interaction: ConditionConditionInteraction, incoming_id: int, present: list[ConditionInstance]
+) -> tuple[list[ConditionInstance], bool]:
+    """Identify the existing conditions and whether the arriving one will be consumed."""
+    takes = _interaction_takes(interaction)
+    only_the_one_there = (
+        interaction.outcome
+        in (
+            ConditionInteractionOutcome.REMOVE_SELF,
+            ConditionInteractionOutcome.REMOVE_OTHER,
+        )
+        and interaction.trigger != ConditionInteractionTrigger.WHILE_BOTH_PRESENT
+    )
+    consumed = incoming_id in takes and not only_the_one_there
+    if only_the_one_there:
+        takes = takes - {incoming_id}
+    return [i for i in present if i.condition_id in takes], consumed
+
+
+def _record_arrival_interaction(
+    interaction: ConditionConditionInteraction,
+    instances: list[ConditionInstance],
+    consumed: bool,
+    params: _ApplyConditionParams,
+    result: InteractionResult,
+) -> bool:
+    """Record a row that takes a condition and queue its result when applicable."""
+    if not instances and not consumed:
+        return False
+    produces_result = interaction.outcome in _RESULT_OUTCOMES
+    if produces_result and (
+        any(map(_giver_ends_it, instances)) or (consumed and params.giver_ends_it)
+    ):
+        return False
+    params.fired_rows.add(interaction.pk)
+    if produces_result:
+        result.pending.append(_pending_result(interaction, instances, params if consumed else None))
+    return True
+
+
 def _process_interactions_from_context(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     incoming_condition: ConditionTemplate,
@@ -1222,30 +1262,11 @@ def _process_interactions_from_context(
             interaction, incoming_condition.pk, {i.condition_id for i in present}
         ):
             continue
-        takes = _interaction_takes(interaction)
-        only_the_one_there = (
-            interaction.outcome
-            in (
-                ConditionInteractionOutcome.REMOVE_SELF,
-                ConditionInteractionOutcome.REMOVE_OTHER,
-            )
-            and interaction.trigger != ConditionInteractionTrigger.WHILE_BOTH_PRESENT
+        instances, consumed = _conditions_taken_on_arrival(
+            interaction, incoming_condition.pk, present
         )
-        consumed = incoming_condition.pk in takes and not only_the_one_there
-        if only_the_one_there:
-            takes = takes - {incoming_condition.pk}
-        instances = [i for i in present if i.condition_id in takes]
-        if not instances and not consumed:
+        if not _record_arrival_interaction(interaction, instances, consumed, params, result):
             continue
-        if interaction.outcome in _RESULT_OUTCOMES and (
-            any(map(_giver_ends_it, instances)) or (consumed and params.giver_ends_it)
-        ):
-            continue
-        params.fired_rows.add(interaction.pk)
-        if interaction.outcome in _RESULT_OUTCOMES:
-            result.pending.append(
-                _pending_result(interaction, instances, params if consumed else None)
-            )
         for instance in instances:
             _remove_interaction_instance(target, instance, ctx, result)
         if consumed:
@@ -1795,6 +1816,23 @@ def apply_condition_once(target: "ObjectDB", condition: ConditionTemplate) -> No
         apply_condition(target, condition)
 
 
+def _condition_application_cancelled(
+    target: "ObjectDB",  # noqa: OBJECTDB_PARAM
+    condition: ConditionTemplate,
+    source: "ObjectDB | Technique | None",  # noqa: OBJECTDB_PARAM
+    target_location: "ObjectDB | None",  # noqa: OBJECTDB_PARAM
+) -> bool:
+    """Emit the pre-apply event when the bearer is in a room."""
+    if target_location is None:
+        return False
+    stack = emit_event(
+        EventName.CONDITION_PRE_APPLY,
+        ConditionPreApplyPayload(target=target, template=condition, source=source, stage=None),
+        location=target_location,
+    )
+    return stack.was_cancelled()
+
+
 @transaction.atomic
 def apply_condition(  # noqa: PLR0913
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
@@ -1851,26 +1889,14 @@ def apply_condition(  # noqa: PLR0913
         severity = built
     source = source_character or source_technique
     target_location = target.location
-    pre_payload = ConditionPreApplyPayload(
-        target=target,
-        template=condition,
-        source=source,
-        stage=None,
-    )
-    if target_location is not None:
-        stack = emit_event(
-            EventName.CONDITION_PRE_APPLY,
-            pre_payload,
-            location=target_location,
+    if _condition_application_cancelled(target, condition, source, target_location):
+        return ApplyConditionResult(
+            success=False,
+            instance=None,
+            message="cancelled by trigger",
+            removed_conditions=[],
+            applied_conditions=[],
         )
-        if stack.was_cancelled():
-            return ApplyConditionResult(
-                success=False,
-                instance=None,
-                message="cancelled by trigger",
-                removed_conditions=[],
-                applied_conditions=[],
-            )
 
     lands_percent = _application_lands_percent(target, condition)
     if lands_percent <= 0:
@@ -1947,6 +1973,20 @@ def apply_condition_by_name(*, payload: object, condition_name: str) -> None:
         return
     target = payload.character  # type: ignore[union-attr]
     apply_condition(target=target, condition=template)
+
+
+def _settle_bulk_cast_side_effects(
+    app: BulkConditionApplication,
+    instance: ConditionInstance,
+    cast_applied: set[tuple[int, int]],
+    ctx: _BulkConditionContext,
+) -> None:
+    if app.cast_success_level is not None:
+        _start_cast_clock(instance)
+        _end_earlier_cast_sights(app.target, app.template, cast_applied)
+        ctx.forget_spent_instances(app.target.pk)
+    if app.template.breaks_held_breath and take_breath(app.target):
+        ctx.forget_spent_instances(app.target.pk)
 
 
 def _bulk_apply_one(  # noqa: PLR0913
@@ -2036,12 +2076,7 @@ def _bulk_apply_one(  # noqa: PLR0913
         _refresh_room_if_concealing(app.target, app.template)
         _stamp_cast_positions(result.instance, app)
         _stamp_modifier_sizing(result.instance, app)
-        if app.cast_success_level is not None:
-            _start_cast_clock(result.instance)
-            _end_earlier_cast_sights(app.target, app.template, cast_applied)
-            ctx.forget_spent_instances(app.target.pk)
-        if app.template.breaks_held_breath and take_breath(app.target):
-            ctx.forget_spent_instances(app.target.pk)
+        _settle_bulk_cast_side_effects(app, result.instance, cast_applied, ctx)
 
     if result.instance is not None and target_location is not None:
         emit_event(
@@ -3041,6 +3076,14 @@ def _tally_damage_interaction(
     result.damage_modifier_percent += interaction.damage_modifier_percent
 
 
+def _collect_damage_conditions(
+    result: DamageInteractionResult, application: ApplyConditionResult
+) -> None:
+    if application.success and application.instance:
+        result.applied_conditions.append(application.instance)
+    result.applied_conditions.extend(application.applied_conditions)
+
+
 @transaction.atomic
 def process_damage_interactions(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
@@ -3084,9 +3127,7 @@ def process_damage_interactions(
     for interaction in interactions:
         instance = instance_map.get(interaction.condition_id)
         # A condition an earlier row applied may have taken this one off (#5854).
-        if instance is not None and instance.pk is None:
-            continue
-        if not instance:
+        if instance is None or instance.pk is None:
             continue
 
         _tally_damage_interaction(result, interaction)
@@ -3109,9 +3150,7 @@ def process_damage_interactions(
             source_character=source_character if harms else None,
             source_description=f"Triggered by {dtype.name} damage",
         )
-        if apply_result.success and apply_result.instance:
-            result.applied_conditions.append(apply_result.instance)
-        result.applied_conditions.extend(apply_result.applied_conditions)
+        _collect_damage_conditions(result, apply_result)
 
     # apply_condition and _after_removal each clear the bearer's cached conditions. The
     # removals wait for every row, so one that lands and also holds a death back counts.
@@ -4909,13 +4948,10 @@ def _process_duration_and_progression(
     for instance in active_instances:
         # Duration countdown. The rounds of a knockout are counted by the wake rule
         # (``world.vitals.services.attempt_wake``, #5770), which skips the round of the blow.
-        if instance.rounds_remaining is not None and not _wake_rule_counts(instance):
-            instance.rounds_remaining -= 1
-            if instance.rounds_remaining <= 0:
-                if _lock_stays_after_expiry(instance):
-                    continue
+        if _duration_ran_out(instance):
+            if not _lock_stays_after_expiry(instance):
                 result.expired_conditions.append(instance)
-                continue
+            continue
 
         if not instance.condition.is_clash_lock and _advance_stage(instance, result):
             entered.append(instance)
@@ -4929,6 +4965,13 @@ def _process_duration_and_progression(
     for instance in entered:
         _fire_stage_entry_triggers(instance)
         tell_stage_reached(instance)
+
+
+def _duration_ran_out(instance: ConditionInstance) -> bool:
+    if instance.rounds_remaining is None or _wake_rule_counts(instance):
+        return False
+    instance.rounds_remaining -= 1
+    return instance.rounds_remaining <= 0
 
 
 def _wake_rule_counts(instance: ConditionInstance) -> bool:
