@@ -495,7 +495,7 @@ class Beginnings(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         """
         return list(self.starting_languages.all())
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_beginning_traditions(self) -> list[BeginningTradition]:
         """All BeginningTradition rows for this Beginning, ordered for CG.
 
