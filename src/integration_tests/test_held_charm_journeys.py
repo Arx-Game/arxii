@@ -31,6 +31,7 @@ from integration_tests.harness import JourneyCase
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.test_helpers import force_check_outcome
 from world.conditions.constants import (
+    Allegiance,
     ConditionInteractionOutcome,
     ConditionInteractionTrigger,
     DurationType,
@@ -449,16 +450,32 @@ class ABuffCastOutsideAFightRunsOut(_YsmayCharmsHobb):
         charm = ConditionInstance.objects.get(target=self.hobb, condition=self.charmed)
         self.assertEqual(charm.expires_at, later + self.two_rounds)
 
+    def assert_warmed_keeps_its_rounds(self) -> None:
+        self.cast(self.hobb)
+
+        held = ConditionInstance.objects.get(target=self.hobb, condition=self.warmed)
+        self.assertEqual(held.rounds_remaining, 2)
+        self.assertIsNone(held.expires_at)
+        with self.at(timezone.now() + 2 * self.two_rounds):
+            settled_effects_tick()
+            self.assertEqual(self.names_listed(self.hobb), ["Warmed"])
+
     def test_bleeding_out_keeps_counting_in_rounds(self) -> None:
         config = get_vitals_consequence_config()
         config.bleed_out_condition = self.warmed
         config.save()
+        self.assert_warmed_keeps_its_rounds()
 
-        self.cast(self.hobb)
+    def test_plummeting_keeps_counting_in_rounds(self) -> None:
+        config = get_vitals_consequence_config()
+        config.plummeting_condition = self.warmed
+        config.save()
+        self.assert_warmed_keeps_its_rounds()
 
-        bleeding = ConditionInstance.objects.get(target=self.hobb, condition=self.warmed)
-        self.assertEqual(bleeding.rounds_remaining, 2)
-        self.assertIsNone(bleeding.expires_at)
+    def test_a_hold_on_allegiance_keeps_counting_in_rounds(self) -> None:
+        self.warmed.sets_allegiance = Allegiance.ALLY_OF_CASTER
+        self.warmed.save()
+        self.assert_warmed_keeps_its_rounds()
 
 
 @tag("regression")
