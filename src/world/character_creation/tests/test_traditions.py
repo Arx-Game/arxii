@@ -307,10 +307,6 @@ class TraditionTeachesWellTests(TestCase):
         BeginningTraditionFactory(beginning=self.beginning, tradition=third)
         TraditionGiftGrantFactory(tradition=third, gift=GiftFactory(name="Thirdcraft"))
         third.favored_affinities.add(AffinityFactory(name="TeachesWellCelestial"))
-        # The view reads the identity-mapped Beginning; drop its cached BT list.
-        Beginnings.objects.get(pk=self.beginning.pk).__dict__.pop(
-            "cached_beginning_traditions", None
-        )
         self.client.get(url, {"beginning_id": self.beginning.id})
         with CaptureQueriesContext(connection) as three_rows:
             response = self.client.get(url, {"beginning_id": self.beginning.id})

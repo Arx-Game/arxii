@@ -495,7 +495,7 @@ class Beginnings(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         """
         return list(self.starting_languages.all())
 
-    @cached_property
+    @PrunedCachedProperty
     def cached_beginning_traditions(self) -> list[BeginningTradition]:
         """All BeginningTradition rows for this Beginning, ordered for CG.
 
@@ -507,7 +507,8 @@ class Beginnings(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
         Use this from views/serializers instead of viewset-scoped helpers.
 
-        To invalidate: ``del instance.cached_beginning_traditions``.
+        Saving or deleting a ``BeginningTradition`` clears it (its
+        ``related_cache_fields``).
         """
         from world.codex.models import TraditionCodexGrant  # noqa: PLC0415
 
@@ -759,9 +760,15 @@ class BeginningEnemyOffer(SharedMemoryModel):
         return bool(self.figure_name)
 
 
-class BeginningTradition(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
+class BeginningTradition(
+    RelatedCacheClearingMixin, NaturalKeyMixin, CreditedContent, SharedMemoryModel
+):
     """Maps which traditions are available for each beginning during CG.
     CG-only concern -- traditions exist independently post-CG."""
+
+    #: Saving or deleting a line drops ``Beginnings.cached_beginning_traditions``, the
+    #: list creation reads, so a new line is offered without a server restart (#6012).
+    related_cache_fields: ClassVar[list[str]] = ["beginning"]
 
     beginning = models.ForeignKey(
         Beginnings,
