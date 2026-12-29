@@ -12,7 +12,7 @@
 
 import { aboutSheet } from '@/evennia_replacements/aboutSheet';
 import { apiFetch } from '@/evennia_replacements/api';
-import { readErrorDetail, throwApiError } from '@/lib/errors';
+import { ApiError, readErrorDetail, throwApiError } from '@/lib/errors';
 import type {
   PerformRitualRequest,
   PerformRitualResponse,
@@ -292,13 +292,18 @@ export async function fetchRitualSessionOutbox(): Promise<RitualSessionList[]> {
   return res.json() as Promise<RitualSessionList[]>;
 }
 
+/** The server deletes a session once it is performed or called off. */
+export function isSessionOver(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
 /**
  * GET /api/magic/rituals/sessions/{id}/
  * Returns full session detail including all participants.
  */
 export async function fetchRitualSessionDetail(id: number): Promise<RitualSessionDetail> {
   const res = await apiFetch(`${SESSIONS_URL}/${id}/`);
-  if (!res.ok) throw new Error(`Failed to load the ritual session`);
+  if (!res.ok) await throwApiError(res, 'Failed to load the ritual session');
   return res.json() as Promise<RitualSessionDetail>;
 }
 

@@ -237,6 +237,26 @@ describe('ConsentPrompt', () => {
     expect(line.textContent).toMatch(/ritual\.$/);
   });
 
+  // Regression for #6081: a patient was asked how hard they resist being treated.
+  it('offers no difficulty and no resistance to a treatment', async () => {
+    vi.mocked(fetchPendingRequests).mockResolvedValue({
+      results: [
+        { ...MOCK_REQUEST, action_key: 'treat_condition', action_name: 'Tend Lingering Ache' },
+      ],
+    });
+
+    render(<ConsentPrompt sceneId="42" />, { wrapper: createWrapper() });
+
+    expect(await screen.findByText(/Tend Lingering Ache/)).toBeInTheDocument();
+    const answers = within(screen.getByTestId('consent-actions'));
+    expect(answers.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Deny',
+      'Deny & block',
+      'Accept',
+    ]);
+    expect(answers.queryByTestId('mock-resist-select')).not.toBeInTheDocument();
+  });
+
   it('Regression for #6058: offers no difficulty and no resistance to a ritual', async () => {
     vi.mocked(fetchPendingRequests).mockResolvedValue({
       results: [{ ...MOCK_REQUEST, action_key: 'anima_ritual', ritual_partner_effect: '' }],

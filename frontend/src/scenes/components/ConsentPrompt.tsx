@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/select';
 import {
   ANIMA_RITUAL_ACTION_KEY,
+  TREAT_CONDITION_ACTION_KEY,
   fetchPendingRequests,
   fetchPendingTargets,
   respondToRequest,
@@ -97,6 +98,7 @@ function ConsentCard({
 }: ConsentCardProps) {
   // The ritual's difficulty is the performer's own, and nobody resists it (#5181).
   const isAnimaRitual = actionKey === ANIMA_RITUAL_ACTION_KEY;
+  const nothingToResist = isAnimaRitual || actionKey === TREAT_CONDITION_ACTION_KEY;
   const sumTierSuffix = boon?.sum_tier ? ` (a ${boon.sum_tier} sum)` : '';
   const vaultSuffix = boon?.kind === 'vault_item' ? ' from your vault' : '';
   const materialPrefix = boon?.sum_tier ? `a ${boon.sum_tier} amount of ` : '';
@@ -209,7 +211,7 @@ function ConsentCard({
         )}
       </div>
       <div data-testid="consent-actions" className="flex flex-wrap items-center gap-1.5">
-        {!isAnimaRitual && effortSelect}
+        {!nothingToResist && effortSelect}
         <Button size="sm" variant="outline" onClick={onDeny} disabled={isPending}>
           <X className="mr-1 h-3.5 w-3.5" />
           Deny
@@ -233,7 +235,7 @@ function ConsentCard({
           <Check className="mr-1 h-3.5 w-3.5" />
           Accept
         </Button>
-        {(isAnimaRitual ? [] : PLAUSIBILITY_BANDS).map((opt) => {
+        {(nothingToResist ? [] : PLAUSIBILITY_BANDS).map((opt) => {
           const Icon = opt.icon;
           return (
             <Button

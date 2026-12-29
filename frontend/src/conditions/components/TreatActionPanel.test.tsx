@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import type { ActionRequestResponse } from '@/scenes/actionTypes';
 
 // Top-level mocks BEFORE importing the component (mirrors ActionPanel.test.tsx).
 vi.mock('../api', () => ({
@@ -87,6 +88,9 @@ const MOCK_RESPONSE: TreatmentCandidatesResponse = {
   scene_id: 42,
 };
 
+// What the server answers: the request itself, with its own id.
+const PENDING_OFFER: ActionRequestResponse = { id: 999, status: 'pending' };
+
 describe('TreatActionPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -114,7 +118,7 @@ describe('TreatActionPanel', () => {
 
   it('clicking Offer calls createActionRequest with the right action_key and ids', async () => {
     vi.mocked(fetchTreatmentCandidates).mockResolvedValue(MOCK_RESPONSE);
-    vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending', request_id: 999 });
+    vi.mocked(createActionRequest).mockResolvedValue(PENDING_OFFER);
     const user = userEvent.setup();
 
     render(<TreatActionPanel sceneId="42" targetPersonaId={100} targetName="Guard" />, {
@@ -151,7 +155,7 @@ describe('TreatActionPanel', () => {
 
   it('Regression for #5363: re-reads everything an action outcome changes once an offer is made', async () => {
     vi.mocked(fetchTreatmentCandidates).mockResolvedValue(MOCK_RESPONSE);
-    vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending', request_id: 999 });
+    vi.mocked(createActionRequest).mockResolvedValue(PENDING_OFFER);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
     const user = userEvent.setup();
@@ -243,7 +247,7 @@ describe('TreatActionPanel', () => {
       candidates: [mendRow(7, 30), mendRow(8, 33)],
       scene_id: 42,
     });
-    vi.mocked(createActionRequest).mockResolvedValue({ status: 'pending', request_id: 5 });
+    vi.mocked(createActionRequest).mockResolvedValue(PENDING_OFFER);
     const user = userEvent.setup();
 
     render(<TreatActionPanel sceneId="42" targetPersonaId={100} targetName="Guard" />, {
@@ -267,6 +271,8 @@ describe('TreatActionPanel', () => {
         expect.objectContaining({ treatment_id: 10, target_wound_id: 7 })
       );
     });
+    // Regression for #6081: the healer was never told that the offer went out.
+    expect(await screen.findByText(/Offer sent/)).toBeInTheDocument();
   });
 
   it('groups the wound rows under a header for each mending treatment', async () => {

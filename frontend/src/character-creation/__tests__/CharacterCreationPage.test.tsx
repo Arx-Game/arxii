@@ -12,7 +12,13 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { distinctionKeys } from '@/hooks/useDistinctions';
-import { getDraftApplication, getStartingAreas, updateDraft } from '../api';
+import {
+  canCreateCharacter,
+  getDraft,
+  getDraftApplication,
+  getStartingAreas,
+  updateDraft,
+} from '../api';
 import { CharacterCreationPage } from '../CharacterCreationPage';
 import { Stage } from '../types';
 import {
@@ -468,6 +474,22 @@ describe('CharacterCreationPage', () => {
       await openAt(Stage.ORIGIN, 'revisions_requested');
       expect(screen.getByLabelText(/first name/i)).toBeEnabled();
       expect(screen.queryByRole('status', { name: 'Editing' })).not.toBeInTheDocument();
+    });
+
+    // Regression for #6081: the page went back to "Submit for Review", then to "Begin".
+    it('says it was approved, and leads to the Hall, when staff approve it', async () => {
+      await openAt(Stage.ORIGIN, 'in_review');
+      // Approval deletes the draft, and its application with it.
+      vi.mocked(getDraftApplication).mockResolvedValue(null);
+      vi.mocked(getDraft).mockResolvedValue(null);
+      vi.mocked(canCreateCharacter).mockResolvedValue(mockCanCreateNo);
+      act(() => {
+        window.dispatchEvent(new Event('visibilitychange'));
+      });
+
+      expect(await screen.findByText('Testchar approved.')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Return to the Hall' })).toHaveAttribute('href', '/');
+      expect(screen.queryByRole('button', { name: 'Begin' })).not.toBeInTheDocument();
     });
   });
 

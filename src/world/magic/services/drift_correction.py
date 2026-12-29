@@ -12,7 +12,8 @@ reflection:
 | Disown a deed                  | convert ``amount x disown_deed_percent x s`` toward the  |
 |                                | main affinity; needs no open chance to atone             |
 | Embrace the unsettling         | ``accept_aura_change(fraction=s)``                       |
-| Disown the unsettling          | convert up to the open cap x s toward the main affinity  |
+| Disown the unsettling          | convert up to the open cap x s toward the main affinity, |
+|                                | at least 1 when s is above 0                             |
 | Absolve/Condemn/Succumb the    | settle the Mire a Sineater carries for one Sinner at s;  |
 | Mire (a burden, #5177)         | see ``services/mire_settling.py``                        |
 
@@ -479,7 +480,11 @@ def _disown_unsettling(
 ) -> str:
     source = reflection.resonance
     cap = _open_cap_toward(sheet, target) if target is not None else 0
-    done = _convert(sheet, source, target, int(Decimal(cap) * share), limit_to_excess=True)
+    wanted = int(Decimal(cap) * share)
+    if cap > 0 and share > 0:
+        # A cap of 1 at three quarters rounds down to 0, and the offering would buy nothing.
+        wanted = max(wanted, 1)
+    done = _convert(sheet, source, target, wanted, limit_to_excess=True)
     if done.moved == 0 or target is None:
         return f"You disown your {source.name}, but {_nothing_turned_reason(done)}"
     _spend_cap(sheet, target, done.moved)

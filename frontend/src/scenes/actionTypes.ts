@@ -560,7 +560,7 @@ export interface ActionResultData {
 
 export interface ActionRequestResponse {
   status: 'pending' | 'resolved';
-  request_id?: number;
+  id?: number;
   result?: ActionResultData;
   /**
    * Honest-unavailability refusal (#2540 slice 3) — present (`true`) only on the

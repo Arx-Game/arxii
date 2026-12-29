@@ -52,6 +52,23 @@ function createWrapperWithClient() {
 describe('useSettlingRite', () => {
   beforeEach(() => vi.clearAllMocks());
 
+  // Regression for #6081: a reflection just written was missing for up to five minutes.
+  it('reads the rite again each time the dialog opens', async () => {
+    vi.mocked(api.getSettlingRite).mockResolvedValue(READING);
+    const { wrapper, client } = createWrapperWithClient();
+    // As the app sets it.
+    client.setDefaultOptions({ queries: { retry: false, staleTime: 5 * 60_000 } });
+
+    const { result, rerender } = renderHook(({ open }) => useSettlingRite(55, open), {
+      wrapper,
+      initialProps: { open: true },
+    });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    rerender({ open: false });
+    rerender({ open: true });
+    await waitFor(() => expect(api.getSettlingRite).toHaveBeenCalledTimes(2));
+  });
+
   it('reads the rite for the named character', async () => {
     vi.mocked(api.getSettlingRite).mockResolvedValue(READING);
     const { wrapper } = createWrapperWithClient();

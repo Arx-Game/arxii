@@ -81,7 +81,7 @@ def _what_is_asked(request: SceneActionRequest, reader: CharacterSheet) -> str:
     if request.action_key == ANIMA_RITUAL_ACTION_KEY:
         return ritual_request_sentence(request, actor)
     if request.action_key == TreatConditionAction.key:
-        return f"{actor} wants to treat you."
+        return f"{actor} wants to use {request.treatment.name} on you."
     if request.is_standalone_cast:
         return _cast_sentence(request, actor, reader)
     if request.action_template_id is not None:

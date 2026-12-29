@@ -5,6 +5,8 @@ from __future__ import annotations
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
+from django.test import tag
+
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome, make_check_result
 from world.items.factories import (
@@ -216,6 +218,17 @@ class PerformRiteTests(DriftRiteTestBase):
         self.assertEqual(_balance(self.sheet, self.dawnlight), 6)
         self.assertIsNone(self.cap_value())
         self.assertIsNotNone(Reflection.objects.get(pk=reflection.pk).rite)
+
+    @tag("regression")
+    def test_a_share_of_the_smallest_cap_still_turns_one(self) -> None:
+        """Regression for #6081. Three quarters of a cap of 1 rounded down to nothing."""
+        self.set_shares(Success="0.75")
+        self.cap.cap = 1
+        self.cap.save()
+        self.reflect_disown_dread()
+        self.perform()
+        self.assertEqual(_balance(self.sheet, self.dread), 29)
+        self.assertIsNone(self.cap_value())
 
 
 class EmbraceDirectionRateTests(DriftRiteTestBase):
