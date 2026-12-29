@@ -13,7 +13,12 @@ from world.character_creation.factories import (
 )
 from world.character_sheets.factories import CharacterSheetFactory
 from world.locations.models import LocationOwnership
-from world.roster.constants import COMMONER_KIND_NAME, NOBLE_KIND_NAME, DefinitionTier, MembershipBasis
+from world.roster.constants import (
+    COMMONER_KIND_NAME,
+    NOBLE_KIND_NAME,
+    DefinitionTier,
+    MembershipBasis,
+)
 from world.roster.factories import FamilyFactory, FamilyKindFactory, UnionKindFactory
 from world.roster.models import (
     Family,
