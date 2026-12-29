@@ -371,9 +371,9 @@ a branch heads past it, take these in order:
 
 **Being under the limit is not proof of being small.** Before a PR with code opens,
 and before a push that makes an open one bigger, run `lean-diff-reviewer` with the
-requester's own words and act on its verdict. In a cloud session, where the agents
-in `tools/agents/` are not installed, start a fresh general-purpose agent and tell
-it to read `tools/agents/lean-diff-reviewer.md` and follow it.
+requester's own words and act on its verdict. If your session does not list the
+agents in `tools/agents/`, start a fresh general-purpose agent and tell it to read
+`tools/agents/lean-diff-reviewer.md` and follow it.
 
 Below the limit an approved spec ships as one PR that closes its issue. Its
 numbered scope items are the build order, and a gate inside the work, such as a
@@ -401,7 +401,8 @@ anti-feature (ADR-0003).
 
 **When a defect reaches `main` or production, the fix PR also adds a reviewer agent
 for its class** (`tools/agents/`, symlinked into `~/.claude/agents/` at container
-create; `.claude/` is gitignored, so `tools/agents/` is the tracked home). The test
+create and linked from `.claude/agents` for cloud sessions; edit it only in
+`tools/agents/`). The test
 is recurrence shape, not severity: could an agent make this same mistake next week
 while following the rules as written. If yes, the rules are the problem and a
 reviewer that reads the actual diff is the fix. Pair it with a mechanical check

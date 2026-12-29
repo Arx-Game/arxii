@@ -35,6 +35,12 @@ into `~/.claude/skills/` on container creation, except skills marked
 manual copy needed; changes you make to a skill here are picked up immediately
 because the symlink points back at this directory.
 
+A cloud session never runs `post-create.sh`. It loads the skills that have a tracked
+link in `.claude/skills/`, so add one there for a new skill that works without the
+devcontainer: `ln -s ../../tools/skills/<name> .claude/skills/<name>`.
+`issue-to-merged-pr` and `github-operations` have no link, because they rely on
+`gh pr` and `gh issue`, which a cloud session refuses.
+
 For bare-metal usage, see the options below.
 
 ## Two harnesses: Claude Code and polytoken
