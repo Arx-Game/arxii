@@ -11,6 +11,7 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { setSessionScene, type RoomStateResyncStatus } from '@/store/gameSlice';
 import type {
   ChargeBlock,
+  DirectionsBlock,
   HubTidings,
   NpcGiver,
   PrimumBlock,
@@ -34,6 +35,7 @@ import { RoomHeader } from './room-panel/RoomHeader';
 import { RoomDescription } from './room-panel/RoomDescription';
 import { CharactersList } from './room-panel/CharactersList';
 import { ExitsList } from './room-panel/ExitsList';
+import { DirectionsLine } from '@/directions/DirectionsLine';
 import { PortalsBlock } from './room-panel/PortalsBlock';
 import { TrapsBlock } from './room-panel/TrapsBlock';
 import { HolySiteBlock } from './room-panel/HolySiteBlock';
@@ -83,6 +85,8 @@ export interface RoomData {
   primum?: PrimumBlock;
   /** The charge the viewer senses here, as band words (#3771). */
   charge?: ChargeBlock;
+  area_id?: number | null;
+  directions?: DirectionsBlock | null;
 }
 
 interface RoomPanelProps {
@@ -458,11 +462,15 @@ export function RoomPanel({
       {room.hub?.kind === 'NOTICE_BOARD' && (
         <RoomBoardPanel roomProfileId={room.id} characterId={characterId} />
       )}
+      {room.directions && (
+        <DirectionsLine directions={room.directions} characterId={characterId ?? null} />
+      )}
       <ExitsList
         exits={room.exits}
         onExit={handleExit}
         partition={accountId === null ? '' : `account-${accountId}`}
         actorId={characterId ?? null}
+        nextExitId={room.directions?.steps[0]?.exit_id}
       />
       <PortalsBlock characterId={characterId} />
       <TrapsBlock characterId={characterId} />

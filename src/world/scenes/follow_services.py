@@ -1,8 +1,8 @@
 """Who is following whom from room to room (#6004).
 
-A follower's leader is kept on ``ndb.following`` until logout, like an automatic walk's
-token. ``Character.move_to`` is the one caller of the move functions here, so walking,
-``travel`` and being sent elsewhere all keep to the same rules.
+A follower's leader is kept on ``ndb.following`` until logout.
+``Character.move_to`` is the one caller of the move functions here, so walking,
+a portal and being sent elsewhere all keep to the same rules.
 """
 
 from __future__ import annotations

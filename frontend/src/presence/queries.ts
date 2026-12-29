@@ -3,13 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import { getPresence } from './api';
 
 export const presenceKeys = {
-  all: ['presence'] as const,
+  /** Friends are marked for one character, so each character has a list of their own. */
+  forCharacter: (characterId: number | null) => ['presence', characterId] as const,
 };
 
 /** Online presence (who + where). Refetches periodically — presence changes often. */
-export function usePresence() {
+export function usePresence(characterId: number | null) {
   return useQuery({
-    queryKey: presenceKeys.all,
+    queryKey: presenceKeys.forCharacter(characterId),
     queryFn: getPresence,
     staleTime: 20 * 1000,
     refetchInterval: 30 * 1000,

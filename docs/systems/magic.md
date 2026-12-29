@@ -5847,10 +5847,8 @@ call sites, no drift.
 
 A character who **knows** a portal-travel `Technique` and stands in a room carrying a
 matching active anchor can travel instantly to any other room whose matching anchor is
-reachable — no hop pacing, no `find_route()` walk. `TravelAction.execute()`
-(`actions/definitions/movement.py`, key `travel_to`, #2163) tries the portal branch FIRST;
-when ineligible it falls through to the pre-existing walking pathfinder byte-identical to
-before this issue.
+reachable. `TravelAction` (`actions/definitions/movement.py`, key `travel_to`) is the way
+through; without a portal of theirs that leads there it refuses. It never walks (ADR-6062).
 
 **Models** (`world/magic/models/portals.py`):
 
@@ -5950,9 +5948,7 @@ switch dispatch). Resolves kind/anchor from text before calling `.run()` directl
 business logic in the command.
 
 `TravelAction`'s portal branch (`_try_portal_travel`, a `@staticmethod` on `TravelAction`)
-calls `portal_route` then `perform_portal_travel`; shared by telnet `CmdTravel` and the web
-"Go there" buttons (both dispatch `travel_to` unchanged — only the eligibility check inside
-`execute()` is new).
+calls `portal_route` then `perform_portal_travel`; the web's `PortalsBlock` dispatches it.
 
 **Staff authoring from the world-builder canvas (#2451, epic #2436 slice 4):**
 `StaffPlacePortalAnchorAction`/`StaffRemovePortalAnchorAction` (keys
@@ -5982,8 +5978,8 @@ Discovery only — travel itself still dispatches the existing `travel_to` actio
 **Frontend:** `PortalsBlock` (`frontend/src/game/components/room-panel/PortalsBlock.tsx`) —
 mounted in `RoomPanel`; queries `usePortalDestinationsQuery` (`src/locations/queries.ts`,
 disabled without an active character), renders nothing when the destination list is empty,
-otherwise a compact kind/anchor/room list with a "Travel" button that dispatches the same
-`travel_to` registry action the #2163 Go-there buttons use (`{ target: roomId }`).
+otherwise a compact kind/anchor/room list with a "Travel" button that dispatches the
+`travel_to` registry action (`{ target: roomId }`).
 
 **Seed content** (`world/seeds/game_content/magic.py`,
 `ensure_portal_travel_content()`, called from `seed_magic_dev()`): starter Mirror

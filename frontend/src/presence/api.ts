@@ -9,16 +9,26 @@ export interface WhoEntry {
   persona_id: number;
 }
 
-/** A `where` row: a present character + its Evennia-colour-coded room path. */
-export interface WhereEntry {
-  persona_name: string;
-  room_path: string;
+/** Somebody on the where list, by the face they wear (#6062). */
+export interface WherePerson {
+  persona_id: number;
+  name: string;
+  first_name: string;
+  is_friend: boolean;
+}
+
+/** A public room with people in it. Its name and its areas' names carry color codes. */
+export interface WhereRoom {
   room_id: number;
+  room_name: string;
+  /** Outermost first. */
+  areas: { id: number; name: string }[];
+  people: WherePerson[];
 }
 
 export interface PresencePayload {
   who: WhoEntry[];
-  where: WhereEntry[];
+  where: WhereRoom[];
 }
 
 /** GET the online presence (who + where) for the game-view presence panel (#1463). */

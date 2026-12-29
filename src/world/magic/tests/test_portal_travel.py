@@ -349,7 +349,7 @@ class PerformPortalTravelExpulsionBarTests(TestCase):
     """#2989 review fix: the expulsion bar must block portal travel exactly
     like ``check_exit_traversal`` blocks ordinary exit traversal — no check,
     no roll, the barred character never lands in the room. Portal travel is
-    ``TravelAction``'s DEFAULT route whenever an eligible portal exists, so
+    a way into a room of its own, so
     this was the primary bypass vector, not a corner case.
     """
 

@@ -124,7 +124,7 @@ presence and travel, area quality, room descriptions and the staff world-builder
 `src/world/areas/`.
 
 - Main entry points: `containing_areas`, `get_rooms_in_area`, `where_listing`, `find_route`,
-  `TravelAction`, `declare_elevation`, `set_footprint`, the `world_builder` actions.
+  `start_directions`, `player_map_payload`, `declare_elevation`, `set_footprint`, the `world_builder` actions.
 - See [areas.md](areas.md).
 
 ### Locations (Ambient Value Cascade)

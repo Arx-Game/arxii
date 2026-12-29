@@ -347,13 +347,20 @@ export interface ChargeBlock {
   line: string;
 }
 
+/** The way to a place, exit by exit (#6062). No steps: no public way there from here. */
+export interface DirectionsBlock {
+  destination_id: number;
+  destination: string;
+  steps: { exit_id: number; exit_name: string; room_id: number }[];
+}
+
 /** The room itself and its exits, which always carry a dbref. */
 export type PlacedRoomObject = RoomStateObject & { dbref: string };
 
 export interface RoomStatePayload {
   /** The character whose room this is; a socket ignores another character's (#5759). */
   character_name?: string;
-  room: PlacedRoomObject;
+  room: PlacedRoomObject & { ancestry?: { id: number }[] };
   /** Server revision used to reject stale same-socket snapshots. */
   state_epoch?: string;
   state_sequence?: number;
@@ -382,6 +389,8 @@ export interface RoomStatePayload {
   primum?: PrimumBlock;
   /** The charge the viewer senses here, as band words (#3771). */
   charge?: ChargeBlock;
+  /** The directions the character is following (#6062); null when none. */
+  directions?: DirectionsBlock | null;
 }
 
 export interface SceneSummary {

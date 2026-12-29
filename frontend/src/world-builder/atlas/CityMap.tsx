@@ -25,6 +25,8 @@ import {
 /** Drawing units for one square. */
 const U = 100;
 const DRAG_FROM = 6;
+const NO_ROUTE: PlacedRoom[] = [];
+const WAY_LINE = 'stroke-sky-600 dark:stroke-sky-400';
 /** Below this many pixels a square, the pluses would be too small to press. */
 const PLUSES_FROM = 30;
 
@@ -41,9 +43,15 @@ export interface CityMapProps {
   onSize: (size: MapSize) => void;
   pickedId: number | null;
   onPick: (room: PlacedRoom) => void;
-  onSide: (side: Side, choice: SideChoice) => void;
+  /** Staff only: the pluses around the picked room, and what one does. */
+  onSide?: (side: Side, choice: SideChoice) => void;
   /** Set while a room is being placed: pressing an open square reports it. */
-  onSquare: ((x: number, y: number) => void) | null;
+  onSquare?: ((x: number, y: number) => void) | null;
+  /** The room the character is in or by (#6062). */
+  hereId?: number;
+  /** The rooms of a way through the city, in order (#6062). */
+  route?: PlacedRoom[];
+  className?: string;
 }
 
 function pressKey(event: React.KeyboardEvent, act: () => void) {
@@ -62,7 +70,10 @@ export function CityMap({
   pickedId,
   onPick,
   onSide,
-  onSquare,
+  onSquare = null,
+  hereId,
+  route = NO_ROUTE,
+  className = 'h-[70vh] min-h-[420px]',
 }: CityMapProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState<MapSize>({ width: 960, height: 600 });
@@ -156,6 +167,8 @@ export function CityMap({
   const width = (size.width / view.scale) * U;
   const height = (size.height / view.scale) * U;
   const picked = pickedId == null ? undefined : model.roomById.get(pickedId);
+  const here = hereId == null ? undefined : model.roomById.get(hereId);
+  const wayIds = new Set(route.length > 1 ? route.map((room) => room.id) : []);
   const shown = model.rooms.filter((room) => room.floor === floor);
   const below = floor === 0 ? [] : model.rooms.filter((room) => room.floor === 0);
   const showNames = view.scale >= ROOM_NAMES_FROM;
@@ -189,7 +202,9 @@ export function CityMap({
   );
 
   const plusesOn =
-    picked && picked.floor === floor && !onSquare && view.scale >= PLUSES_FROM ? picked : null;
+    onSide && picked && picked.floor === floor && !onSquare && view.scale >= PLUSES_FROM
+      ? picked
+      : null;
   // A name under the pluses cannot be read; the picked room's panel says it.
   const labels = mapLabels(model, floor, view.scale).filter(
     ({ x, y }) => !plusesOn || Math.abs(x - plusesOn.x) > 1 || Math.abs(y - plusesOn.y) > 0
@@ -199,7 +214,7 @@ export function CityMap({
     <svg
       ref={svgRef}
       viewBox={`${view.x * U - width / 2} ${-view.y * U - height / 2} ${width} ${height}`}
-      className={`block h-[70vh] min-h-[420px] w-full touch-none select-none border border-border bg-card ${
+      className={`block ${className} w-full touch-none select-none border border-border bg-card ${
         onSquare ? 'cursor-crosshair' : 'cursor-grab'
       }`}
       role="application"
@@ -244,12 +259,32 @@ export function CityMap({
             />
           ))}
       </g>
+      {/* Under the squares, so the way never crosses a room's name. */}
+      <g aria-hidden="true">
+        {route.slice(1).map((room, index) => {
+          const from = route[index];
+          if (from.id === room.id || from.floor !== floor || room.floor !== floor) return null;
+          return (
+            <line
+              key={`${from.id}-${room.id}`}
+              x1={from.x * U}
+              y1={-from.y * U}
+              x2={room.x * U}
+              y2={-room.y * U}
+              strokeWidth={18}
+              className={WAY_LINE}
+              data-testid="way"
+            />
+          );
+        })}
+      </g>
       {shown.map((room) => (
         <RoomSquare
           key={room.id}
           room={room}
           model={model}
           picked={room.id === pickedId}
+          onWay={wayIds.has(room.id)}
           showName={showNames}
           tabIndex={room.id === stop ? 0 : -1}
           onPick={press(() => onPick(room))}
@@ -257,6 +292,7 @@ export function CityMap({
         />
       ))}
       <Borders model={model} rooms={shown} floor={floor} />
+      {here?.floor === floor && <Here room={here} />}
       <g aria-hidden="true" pointerEvents="none">
         {labels.map((label) => (
           <text
@@ -274,7 +310,7 @@ export function CityMap({
           </text>
         ))}
       </g>
-      {plusesOn && <Pluses model={model} room={plusesOn} press={press} onSide={onSide} />}
+      {plusesOn && onSide && <Pluses model={model} room={plusesOn} press={press} onSide={onSide} />}
     </svg>
   );
 }
@@ -283,6 +319,7 @@ interface RoomSquareProps {
   room: PlacedRoom;
   model: CityModel;
   picked: boolean;
+  onWay: boolean;
   showName: boolean;
   tabIndex: number;
   onPick: () => void;
@@ -293,6 +330,7 @@ function RoomSquare({
   room,
   model,
   picked,
+  onWay,
   showName,
   tabIndex,
   onPick,
@@ -302,7 +340,10 @@ function RoomSquare({
   const lines = showName ? nameLines(name.text) : [];
   const color = model.areaById.get(room.area_id)?.map_color;
   const closed = room.published ? 0 : 3;
-  const edge = picked ? 8 : closed;
+  let edge = closed;
+  let line = 'stroke-foreground';
+  if (onWay) [edge, line] = [7, WAY_LINE];
+  if (picked) [edge, line] = [8, 'stroke-primary'];
   return (
     <g
       role="button"
@@ -321,7 +362,7 @@ function RoomSquare({
         width={86}
         height={86}
         style={{ fill: model.fillOf(room.area_id) }}
-        className={picked ? 'stroke-primary' : 'stroke-foreground'}
+        className={line}
         strokeWidth={edge}
         strokeDasharray={picked || room.published ? undefined : '9 7'}
       />
@@ -339,6 +380,23 @@ function RoomSquare({
         </text>
       ))}
     </g>
+  );
+}
+
+/** A dot on the corner of the room the character is in. */
+function Here({ room }: { room: PlacedRoom }) {
+  return (
+    <circle
+      cx={room.x * U + 30}
+      cy={-room.y * U - 30}
+      r={13}
+      strokeWidth={4}
+      className="fill-sky-600 stroke-card dark:fill-sky-400"
+      pointerEvents="none"
+      data-testid="you-are-here"
+    >
+      <title>You are here</title>
+    </circle>
   );
 }
 
@@ -387,7 +445,7 @@ interface PlusesProps {
   model: CityModel;
   room: PlacedRoom;
   press: (act: () => void) => () => void;
-  onSide: CityMapProps['onSide'];
+  onSide: NonNullable<CityMapProps['onSide']>;
 }
 
 function Pluses({ model, room, press, onSide }: PlusesProps) {

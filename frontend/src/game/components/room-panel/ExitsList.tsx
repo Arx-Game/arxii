@@ -9,9 +9,11 @@ interface ExitsListProps {
   onExit: (exit: PlacedRoomObject) => void;
   partition: string;
   actorId: number | null;
+  /** The exit the directions being followed take next (#6062). */
+  nextExitId?: number;
 }
 
-export function ExitsList({ exits, onExit, partition, actorId }: ExitsListProps) {
+export function ExitsList({ exits, onExit, partition, actorId, nextExitId }: ExitsListProps) {
   return (
     <div className="border-b px-3 py-2">
       <div className="section-label mb-1 flex items-center gap-1">
@@ -28,7 +30,8 @@ export function ExitsList({ exits, onExit, partition, actorId }: ExitsListProps)
               target={{ kind: 'exits', target_id: dbrefToId(exit.dbref) }}
             >
               <Button
-                variant="outline"
+                variant={dbrefToId(exit.dbref) === nextExitId ? 'default' : 'outline'}
+                title={dbrefToId(exit.dbref) === nextExitId ? 'Next on your way' : undefined}
                 size="sm"
                 className="h-auto min-h-11 max-w-full whitespace-normal break-words px-3 text-left text-xs"
                 onClick={() => onExit(exit)}

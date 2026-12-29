@@ -267,7 +267,7 @@ chips, dismissed?)` counts unread per waking chip for the strip's "new" pills,
   lazily on first open. Nothing was dropped: every section keeps its panel and
   fallback text.
 - **`PresencePanel.tsx`**: The Who tab (#1463): Online (by worn face, coarse idle) and
-  Where (public rooms, "Go there"). The viewer's own rows, matched client-side against
+  Where (`WhereList.tsx`: public rooms grouped by place, #6062). The viewer's own rows, matched client-side against
   their own `mine` list's `active_persona_id`, open the account menu
   (`AccountMenuContent`) instead of the persona menu (#4321): the way out of the game
   to the sheet, the Hall, the roster or settings in the same tab, socket kept.
@@ -559,7 +559,7 @@ scene"`, no explainer. Lists the
 - **`ObjectsList.tsx`**: Objects visible in the room
 - **`PortalsBlock.tsx`**: Portal-network destinations the active character could
   travel to right now (#2222); renders nothing when empty. "Travel" dispatches the
-  same `travel_to` registry action the Go-there buttons use.
+  `travel_to` registry action.
 
 ### Persona Menu (`persona-menu/`, #4030)
 

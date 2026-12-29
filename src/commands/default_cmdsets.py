@@ -631,7 +631,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdLine,
             # #2005 — tactical position graph: list/take/move telnet namespace.
             CmdPosition,
-            # #2163 — "go there" travel: auto-walk to a character's location.
+            # #6062 - the way to a public room or somebody in one.
             CmdDirections,
             # #6004 - go along with someone from room to room.
             CmdFollow,

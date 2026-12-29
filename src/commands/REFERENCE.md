@@ -1055,26 +1055,12 @@ read it when working on a specific command. The traps that apply to every comman
   (`TakingAnotherShape`).
 - **`where.py`**: `CmdWhere` (`where`, #1463) — the public presence/navigation surface.
   Thin read over `world.areas.services.where_listing`: characters in **public** rooms,
-  each with their coloured area-hierarchy path (`colored_area_path` walks `AreaClosure`,
-  colouring each segment by `Area.color` with cascade-down inheritance). Private rooms /
-  private RP never appear (the #1287 invariant). Colours are author-set flavour (PLACEHOLDER).
-- **`travel.py`**: `CmdTravel` (`travel`, #2163) — telnet face of the "go there" auto-walk.
-  `travel <character name>` resolves the target's current room and dispatches
-  `TravelAction` (key `travel_to`, `actions/definitions/movement.py`); `travel stop`
-  dispatches `StopTravelAction` (key `stop_travel`). Mirrors `CmdWhere`'s public-only
-  scope — `find_route()` (`world.areas.positioning.travel`) routes through
-  publicly-listed rooms only, hop-capped, and freely crosses Area boundaries via
-  the room exit graph (#2223, ADR-0120). Overrides `func()` directly (like `CmdPosition`)
-  rather than the base `ArxCommand._execute()` single-action recipe, since resolving
-  the destination argument needs custom logic before dispatch. No business logic in
-  the command. `TravelAction` itself gained a portal-travel branch (#2222) tried before
-  the walking pathfinder — see `src/actions/CLAUDE.md` and `world/magic/CLAUDE.md`
-  "Portal travel"; no command-layer change was needed since `CmdTravel` already
-  dispatches the same `travel_to` action. The walk, the stop, a way that closes and
-  every refusal are typed over real public rooms and exits in
-  `integration_tests/test_working_the_town_journeys.py` (`WalkingAcrossTown`, #3657
-  tranche 14: the action's `delay` is stood in for and each hop ticked by hand; the
-  hand-built `tests/test_travel_command.py` is gone).
+  a line for each room under its areas, in their colors, with friends marked. `where friends`
+  and `where <name>` narrow it. Private rooms / private RP never appear (the #1287 invariant).
+- **`directions.py`**: `CmdDirections` (`directions`, #6062) — the way to a public room, its
+  building or somebody on the where list: `directions <place>`, `directions`, `directions stop`.
+  It dispatches `directions` and `stop_directions`; nothing moves the character. Typed in
+  `integration_tests/test_finding_your_way_journeys.py`.
 - **`portals.py`**: `CmdPortalAnchor` (`portal`, `cmd:all()`, #2222) — install/dissolve a
   portal anchor in the caller's current room. `portal/install <kind>=<name>` resolves
   the `PortalAnchorKind` by name (case-insensitive exact) and dispatches

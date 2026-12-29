@@ -81,8 +81,8 @@ def roll_sneak(character: ObjectDB) -> CheckResult:  # noqa: OBJECTDB_PARAM
 def mark_room_rolled(character: ObjectDB) -> None:  # noqa: OBJECTDB_PARAM
     """Stamp the per-room anti-spam token: one sneak roll per room per visit.
 
-    Transient by design (mirrors ``.ndb.active_travel_token``): a reload clears
-    it, which errs on allowing a fresh attempt rather than denying one.
+    Transient by design: a reload clears it, which errs on allowing a fresh
+    attempt rather than denying one.
     """
     location = character.location
     character.ndb.sneak_rolled_room_pk = location.pk if location is not None else None

@@ -65,6 +65,8 @@ export function handleRoomStatePayload(
         has_unseen_presence: payload.has_unseen_presence ?? false,
         primum: payload.primum,
         charge: payload.charge,
+        area_id: room.ancestry?.at(-1)?.id ?? null,
+        directions: payload.directions ?? null,
         viewer_place_id: payload.viewer_place_id ?? null,
       },
       ...(revision ? { revision, scene: payload.scene ?? null } : {}),
