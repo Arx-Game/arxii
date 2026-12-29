@@ -19,10 +19,15 @@ from evennia.accounts.models import AccountDB
 
 from actions.factories import ActionTemplateFactory
 from web.admin.tuning.views import _simulation_cache_key
+from world.checks.factories import CheckTypeFactory
+from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import OpponentTier, RiskLevel
 from world.combat.simulation import SimulationParams, SimulationReport
 from world.covenants.factories import CovenantRoleFactory
 from world.magic.factories import TechniqueFactory
+from world.vitals.constants import ENDURANCE_CHECK_NAME, SURVIVABILITY_CHECK_CATEGORY
+from world.vitals.seeds import ensure_knockout_pool
+from world.vitals.services import get_vitals_consequence_config
 
 _PATCH_TARGET = "world.combat.simulation.run_party_vs_boss_simulation"
 
@@ -47,6 +52,10 @@ def _canned_report(**overrides: Any) -> SimulationReport:
         "round_counts": [3, 4, 5, 6, 7, 8, 9],
         "mean_rounds": 6.0,
         "opponent_max_health": 321,
+        "median_damage_dealt": 17.0,
+        "median_damage_taken": 9.0,
+        "down_rate": 0.25,
+        "death_rate": 0.0,
     }
     defaults.update(overrides)
     return SimulationReport(**defaults)
@@ -248,3 +257,40 @@ class TestSimulationTechniqueAndVow(TestCase):
     def test_the_dashboard_drops_a_pick_that_is_not_an_id(self) -> None:
         body = self.client.get(f"{reverse('admin_tuning')}?technique=x").content.decode()
         self.assertIn(f'hx-get="{reverse("admin_tuning_simulation")}"', body)
+
+    @patch(_PATCH_TARGET)
+    def test_a_rival_needs_a_character_to_fight(self, mock_run: Any) -> None:
+        mock_run.return_value = _canned_report()
+        fighter, rival = (CharacterClassLevelFactory(level=1).character for _ in range(2))
+        data = {
+            "party_size": 1,
+            "avg_level": 1,
+            "tier": OpponentTier.MOOK,
+            "risk_level": RiskLevel.MODERATE,
+            "iterations": 5,
+            "rival": rival.character.key,
+        }
+        body = self.client.post(reverse("admin_tuning_simulation"), data).content.decode()
+        self.assertIn("Pick a character to fight as", body)
+        mock_run.assert_not_called()
+
+        data["character"] = fighter.character.key.upper()
+        body = self.client.post(reverse("admin_tuning_simulation"), data).content.decode()
+        self.assertIn("The Unarmed Attack check is not set up yet.", body)
+        mock_run.assert_not_called()
+
+        CheckTypeFactory(name="Unarmed Attack")
+        body = self.client.post(reverse("admin_tuning_simulation"), data).content.decode()
+        params = mock_run.call_args.args[0]
+        self.assertEqual((params.character_id, params.rival_id), (fighter.pk, rival.pk))
+        self.assertIn("Party knocked out: 25%", body)
+
+    def test_the_panel_warns_when_nobody_can_be_knocked_out(self) -> None:
+        warning = "be knocked out right now"
+        url = reverse("admin_tuning_simulation")
+        self.assertContains(self.client.get(url), warning)
+        CheckTypeFactory(name=ENDURANCE_CHECK_NAME, category__name=SURVIVABILITY_CHECK_CATEGORY)
+        config = get_vitals_consequence_config()
+        config.knockout_pool = ensure_knockout_pool()
+        config.save()
+        self.assertNotContains(self.client.get(url), warning)
