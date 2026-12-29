@@ -65,34 +65,28 @@ def _ap_pools_for(sheet_ids: set[int]) -> dict[int, dict[str, int]]:
 
     Keyed and batched rather than read off ``side.source`` per row: ``list`` pages over
     every side of every character the ACCOUNT plays, so the loop is over distinct owners
-    (one, in practice) and never over ties. The pool row is still what makes a purse
-    exist — a character with no pool has no AP economy to show — but its columns no
-    longer answer the budget question.
+    (one, in practice) and never over ties. The pool row is not asked for: it is created
+    at the first spend, and the week's budget is there before that.
     """
     from django.db.models import Sum  # noqa: PLC0415
 
-    from world.action_points.models import ActionPointConfig, ActionPointPool  # noqa: PLC0415
+    from world.action_points.models import ActionPointConfig  # noqa: PLC0415
     from world.relationships.models import RelationshipAllocation  # noqa: PLC0415
     from world.skills.models import TrainingAllocation  # noqa: PLC0415
 
-    owner_ids = set(
-        ActionPointPool.objects.filter(character_id__in=sheet_ids).values_list(
-            "character_id", flat=True
-        )
-    )
-    if not owner_ids:
+    if not sheet_ids:
         return {}
     budget = ActionPointConfig.get_weekly_regen()
-    committed: dict[int, int] = dict.fromkeys(owner_ids, 0)
+    committed: dict[int, int] = dict.fromkeys(sheet_ids, 0)
     tie_rows = (
-        RelationshipAllocation.objects.filter(relationship__source_id__in=owner_ids)
+        RelationshipAllocation.objects.filter(relationship__source_id__in=sheet_ids)
         .values("relationship__source_id")
         .annotate(total=Sum("ap_amount"))
     )
     for row in tie_rows:
         committed[row["relationship__source_id"]] += row["total"] or 0
     training_rows = (
-        TrainingAllocation.objects.filter(character_id__in=owner_ids)
+        TrainingAllocation.objects.filter(character_id__in=sheet_ids)
         .values("character_id")
         .annotate(total=Sum("ap_amount"))
     )

@@ -3,6 +3,7 @@ import type { RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { CommandInput } from './CommandInput';
 import { PendingActionAttachments } from '@/scenes/components/PendingActionAttachments';
@@ -1810,7 +1811,7 @@ describe('CommandInput', () => {
       expect(textarea.value).toBe('a secret for someone gone');
     });
 
-    it('editing the text after a stranded whisper draft picks up the CURRENT live mode instead (an edit is a genuinely new attempt)', () => {
+    it('an edited whisper that was refused is a new attempt, and still a whisper (#6054)', () => {
       seedDraft(
         {
           status: 'rejected',
@@ -1825,14 +1826,17 @@ describe('CommandInput', () => {
 
       render(<CommandInput character="Alice" composerMode={liveMode} draftScope="test-scope" />);
       const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
-      // A genuine edit — the whole point of `setContent` clearing `mode`.
+      // Only picking another mode for the text takes the whisper off it, never the page's mode.
       fireEvent.change(textarea, { target: { value: 'secret message, revised' } });
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-      expect(executeActionMock).toHaveBeenCalledWith('Alice', 'say', {
+      expect(executeActionMock).toHaveBeenCalledWith('Alice', 'whisper', {
         text: 'secret message, revised',
+        target_persona_id: 501,
         client_request_id: expect.any(String),
       });
+      const sent = executeActionMock.mock.calls[0][2] as { client_request_id: string };
+      expect(sent.client_request_id).not.toBe('req-whisper-rejected');
     });
 
     it('shows the storage-unavailable notice when sessionStorage writes fail', () => {
@@ -3961,4 +3965,244 @@ describe('CommandInput keeps a typed page off a channel', () => {
       expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', 'page Bob=meet me after');
     }
   );
+});
+
+// Regression for #6054: a whisper that was not sent came back as a pose after a switch to
+// another character, so one more press of Send would have shown it to the room.
+describe('CommandInput keeps a whisper private (#6054)', () => {
+  const toBob: ComposerMode = {
+    command: 'whisper',
+    targets: ['Bob'],
+    targetPersonaId: 501,
+    label: 'Whisper to Bob',
+  };
+  const poseHere: ComposerMode = { command: 'pose', targets: [], label: 'Pose in The Hall' };
+
+  beforeEach(() => {
+    executeActionMock.mockClear();
+    submitPoseMock.mockClear();
+    sessionStorage.clear();
+    mockUseMyCompanions.mockReturnValue({ data: [] });
+  });
+
+  /** The game page's part: it holds the mode and drops it on a character or scene change. */
+  function Page({ start, table }: { start?: ComposerMode; table?: number }) {
+    const [who, setWho] = useState('Alice');
+    const [mode, setMode] = useState<ComposerMode | undefined>(start);
+    const lastWho = useRef(who);
+    // As GamePage does it: the composer is a new one, and the mode goes in an effect after it.
+    useEffect(() => {
+      if (who !== lastWho.current) setMode(undefined);
+      lastWho.current = who;
+    }, [who]);
+    return (
+      <>
+        <button onClick={() => setWho(who === 'Alice' ? 'Cara' : 'Alice')}>switch character</button>
+        <button onClick={() => setMode(toBob)}>whisper from the card</button>
+        <CommandInput
+          key={who}
+          character={who}
+          composerMode={mode ?? poseHere}
+          onModeChange={setMode}
+          draftScope={`character:${who}`}
+          isAtPlace={table !== undefined}
+          currentPlaceId={table}
+        />
+      </>
+    );
+  }
+
+  const box = () => screen.getByRole<HTMLTextAreaElement>('textbox');
+  const switchCharacter = () => fireEvent.click(screen.getByText('switch character'));
+  const modeButton = (name: RegExp) => screen.getByRole('button', { name });
+  const expectWhispered = (text: string) => {
+    expect(submitPoseMock).not.toHaveBeenCalled();
+    expect(executeActionMock).toHaveBeenCalledExactlyOnceWith('Alice', 'whisper', {
+      text,
+      target_persona_id: 501,
+      client_request_id: expect.any(String),
+    });
+  };
+
+  it('is still a whisper after a switch to another character and back', () => {
+    render(<Page start={toBob} />);
+    fireEvent.change(box(), { target: { value: 'the key is under the stone' } });
+
+    switchCharacter();
+    expect(box().value).toBe('');
+    expect(modeButton(/^Pose$/)).toBeInTheDocument();
+
+    switchCharacter();
+    expect(box().value).toBe('the key is under the stone');
+    expect(modeButton(/^Whisper to Bob$/)).toBeInTheDocument();
+    fireEvent.change(box(), { target: { value: 'the key is under the red stone' } });
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expectWhispered('the key is under the red stone');
+  });
+
+  it("leaves the other character's own unsent line as it was", () => {
+    const pose = 'waits by the door';
+    const key = draftStorageKey({ accountId: 0, personaId: 0, conversationKey: 'character:Cara' });
+    sessionStorage.setItem(key, JSON.stringify({ content: pose, status: 'clean', mode: null }));
+    render(<Page start={toBob} />);
+
+    switchCharacter();
+    expect(box().value).toBe(pose);
+    expect(modeButton(/^Pose$/)).toBeInTheDocument();
+  });
+
+  it.each([
+    { command: 'say', targets: [] },
+    { command: 'whisper', targets: ['Cara'], targetPersonaId: 502 },
+    null,
+  ])('a refused line goes out as the whisper picked for it (refused as %o)', (mode) => {
+    const key = draftStorageKey({ accountId: 0, personaId: 0, conversationKey: 'character:Alice' });
+    const refused = { content: 'just for you', status: 'rejected', clientRequestId: 'req-1', mode };
+    sessionStorage.setItem(key, JSON.stringify(refused));
+    render(<Page />);
+
+    fireEvent.click(screen.getByText('whisper from the card'));
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expectWhispered('just for you');
+  });
+
+  it('keeps a whisper that has nobody to hear it yet', () => {
+    render(<Page start={{ command: 'whisper', targets: [], label: 'Whisper' }} />);
+    fireEvent.change(box(), { target: { value: 'are you still there' } });
+
+    switchCharacter();
+    switchCharacter();
+    expect(modeButton(/^Whisper$/)).toBeInTheDocument();
+  });
+
+  // Walking to another room without a scene changes the draft, and leaves the page's mode alone.
+  it('is still a whisper after talk in another room', () => {
+    const say: ComposerMode = { command: 'say', targets: [], label: 'Say' };
+    const room = (draftScope: string, mode: ComposerMode) => (
+      <CommandInput
+        character="Alice"
+        composerMode={mode}
+        onModeChange={vi.fn()}
+        draftScope={draftScope}
+      />
+    );
+    const { rerender } = render(room('room:1', toBob));
+    fireEvent.change(box(), { target: { value: 'just for you' } });
+
+    rerender(room('room:2', toBob));
+    rerender(room('room:2', say));
+    expect(modeButton(/^Say$/)).toBeInTheDocument();
+    rerender(room('room:1', say));
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expectWhispered('just for you');
+  });
+
+  describe('over a line that did not get through', () => {
+    const say: ComposerMode = { command: 'say', targets: [], label: 'Say' };
+    const seed = (status: string, mode: object) => {
+      const key = draftStorageKey({ accountId: 0, personaId: 0, conversationKey: 'room' });
+      const line = { content: 'between us', clientRequestId: 'req-1', rejectionReason: 'Refused.' };
+      sessionStorage.setItem(key, JSON.stringify({ ...line, status, mode }));
+    };
+    const composer = (mode: ComposerMode) => (
+      <CommandInput
+        character="Alice"
+        composerMode={mode}
+        onModeChange={vi.fn()}
+        draftScope="room"
+        isAtPlace
+        currentPlaceId={1}
+      />
+    );
+
+    it('a table picked in the scene page takes a refused say', () => {
+      seed('rejected', say);
+      const { rerender } = render(composer(say));
+      rerender(composer({ command: 'tt', targets: [], label: 'Tabletalk', placeId: 1 }));
+      fireEvent.keyDown(box(), { key: 'Enter' });
+      expect(executeActionMock).toHaveBeenCalledExactlyOnceWith(
+        'Alice',
+        'pose',
+        expect.objectContaining({ text: 'between us', place: 1 })
+      );
+    });
+
+    it('the button names the mode a cut-off line goes out in', () => {
+      seed('unknown', say);
+      render(composer(toBob));
+      expect(modeButton(/^Say$/)).toBeInTheDocument();
+    });
+
+    it('a new line in a whisper conversation leaves the refusal in sight', () => {
+      const conversation = { ...toBob, locked: true };
+      seed('rejected', conversation);
+      const { rerender } = render(composer(conversation));
+      expect(screen.getByText(/Refused\./)).toBeInTheDocument();
+      rerender(composer({ ...conversation }));
+      expect(screen.getByText(/Refused\./)).toBeInTheDocument();
+    });
+  });
+
+  it('table talk stays at the table it was written at', () => {
+    const { rerender } = render(
+      <Page start={{ command: 'tt', targets: [], label: 'Tabletalk' }} table={1} />
+    );
+    fireEvent.change(box(), { target: { value: 'deals the cards' } });
+
+    switchCharacter();
+    switchCharacter();
+    expect(modeButton(/^Tabletalk$/)).toBeInTheDocument();
+    rerender(<Page table={2} />);
+    fireEvent.change(box(), { target: { value: 'deals the last cards' } });
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(executeActionMock).not.toHaveBeenCalled();
+    expect(box().value).toBe('deals the last cards');
+
+    rerender(<Page table={1} />);
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(executeActionMock).toHaveBeenCalledExactlyOnceWith(
+      'Alice',
+      'pose',
+      expect.objectContaining({ text: 'deals the last cards', place: 1 })
+    );
+  });
+
+  it('keeps text that was already typed when the whisper was begun', () => {
+    render(<Page />);
+    fireEvent.change(box(), { target: { value: 'meet me later' } });
+    fireEvent.click(screen.getByText('whisper from the card'));
+
+    switchCharacter();
+    switchCharacter();
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expectWhispered('meet me later');
+    act(() =>
+      emitActionResult({
+        success: true,
+        message: null,
+        data: null,
+        client_request_id: lastDispatchedRequestId(),
+      })
+    );
+    expect(box().value).toBe('');
+    expect(modeButton(/^Whisper to Bob$/)).toBeInTheDocument();
+  });
+
+  it('picks who to whisper to from the people here, and lets go when Say is picked', async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+    await user.click(modeButton(/^Pose$/));
+    await user.click(screen.getByRole('menuitem', { name: 'Whisper' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Bob' }));
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'over here' } });
+
+    await user.click(modeButton(/^Whisper to Bob$/));
+    await user.click(screen.getByRole('menuitem', { name: 'Say' }));
+    expect(await screen.findByRole('button', { name: 'Say' })).toBeInTheDocument();
+    expect(box().value).toBe('over here');
+
+    switchCharacter();
+    switchCharacter();
+    expect(modeButton(/^Pose$/)).toBeInTheDocument();
+  });
 });

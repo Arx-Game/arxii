@@ -173,7 +173,7 @@ class TheGameNamesWhatSomebodyNamed(JourneyCase):
             severity=4,
         )
         self.telnet(self.ysmay, "sway dismiss Tam {caller} the $You()")
-        self.assertTold(self.hobb, "Tam {caller} the $You() leaves at Ysmay's word.")
+        self.assertShownRow(self.hobb, "Tam {caller} the $You() leaves at Ysmay's word.")
 
 
 @tag("regression")

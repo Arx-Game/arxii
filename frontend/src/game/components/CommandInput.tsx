@@ -15,7 +15,7 @@ import { readComposerLine, uniqueNames, withTargetAdded } from '@/game/composerL
 import type { ComposerLine } from '@/game/composerLine';
 import { RichTextInput } from '@/components/RichTextInput';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
-import { COMMANDS_MODE, ModeSelector } from '@/scenes/components/ModeSelector';
+import { COMMANDS_MODE, ModeSelector, type WhisperTarget } from '@/scenes/components/ModeSelector';
 import { StaffConsole } from './StaffConsole';
 import { LanguageSelector } from './LanguageSelector';
 import { CompanionSelector } from './CompanionSelector';
@@ -193,6 +193,38 @@ function carriedDelivery(command: string | undefined, atPlace: boolean): { deliv
 /** A whisper cannot be dispatched without an addressee. */
 function missingWhisperTarget(mode: DraftMode | null): boolean {
   return mode?.command === 'whisper' && mode.targets.length === 0;
+}
+
+/** The modes an unsent text keeps, whatever the page's own mode does. */
+const PRIVATE_DRAFT_MODES = new Set(['whisper', 'tt']);
+
+/** What the mode button and the empty box call a stored mode. */
+function draftModeLabel({ command, targets }: DraftMode): string {
+  if (command === 'tt') return 'Tabletalk';
+  const label = command.charAt(0).toUpperCase() + command.slice(1);
+  return command === 'whisper' && targets.length > 0 ? `${label} to ${targets[0]}` : label;
+}
+
+/** Whether two page modes are the same pick: the page also makes a new object for an old one. */
+function samePick(one: ComposerMode | undefined, other: ComposerMode): boolean {
+  return (
+    one?.command === other.command &&
+    one.targetPersonaId === other.targetPersonaId &&
+    one.placeId === other.placeId &&
+    one.locked === other.locked
+  );
+}
+
+/**
+ * The whisper or table talk a text is written in, or null. A locked one has its own draft. Table
+ * talk keeps the table it was begun at, which is `tableId` where the mode names none.
+ */
+function privateModeOf(mode: ComposerMode | undefined, tableId?: number | null): DraftMode | null {
+  if (!mode || mode.locked) return null;
+  const { command, targets, targetPersonaId } = mode;
+  if (command === 'whisper') return { command, targets, targetPersonaId };
+  if (command !== 'tt') return null;
+  return { command, targets, targetPersonaId, placeId: mode.placeId ?? tableId ?? undefined };
 }
 
 /** An explicit command or a non-pose mode must not use the pose endpoint. */
@@ -403,7 +435,7 @@ function moodLineOf(payload: ActionResultPayload): string {
 export function CommandInput({
   character,
   characterSheetId = null,
-  composerMode,
+  composerMode: chosenMode,
   onModeChange,
   targetToAppend,
   onTargetConsumed,
@@ -566,7 +598,7 @@ export function CommandInput({
     answeredRef.current = null;
     if (bannerRef.current.lineId === answered.lineId) bannerRef.current.drop?.();
   }, []);
-  const isCommandsMode = composerMode?.command === COMMANDS_MODE;
+  const isCommandsMode = chosenMode?.command === COMMANDS_MODE;
 
   const activeCharacter = useAppSelector((state) => state.game.active);
   const roomCharacters = useAppSelector((state) => {
@@ -637,7 +669,8 @@ export function CommandInput({
   // promise chains, where a bare `reject` reads as a promise rejector.
   const {
     draft,
-    setContent,
+    setContent: storeContent,
+    pickMode,
     beginSend,
     acknowledge,
     reject: rejectDraft,
@@ -645,6 +678,53 @@ export function CommandInput({
     discard,
     storageUnavailable,
   } = useDraftStore(draftKey, draftScopeSettling);
+  // The page's mode changes on its own, with the character, the scene and what was said in
+  // another room, but the text stays. Text written as a whisper or table talk stays one until
+  // the player picks another mode for it (#6054).
+  const { mode: draftMode, status: draftStatus } = draft;
+  const writingMode = useMemo<ComposerMode | undefined>(() => {
+    if (chosenMode?.locked || !draftMode || !PRIVATE_DRAFT_MODES.has(draftMode.command)) {
+      return chosenMode;
+    }
+    return { ...draftMode, label: draftModeLabel(draftMode) };
+  }, [chosenMode, draftMode]);
+  // A send that is still on its way, or was cut off, goes out in the mode it was sent in, so the
+  // box says that one whatever is picked meanwhile.
+  const composerMode = useMemo<ComposerMode | undefined>(() => {
+    const unanswered = draftStatus === 'pending' || draftStatus === 'unknown';
+    if (!unanswered || !draftMode || chosenMode?.locked) return writingMode;
+    if (draftMode.command === writingMode?.command) return writingMode;
+    return { ...draftMode, label: draftModeLabel(draftMode) };
+  }, [chosenMode, draftMode, draftStatus, writingMode]);
+  // Once the player goes on with such a text the page takes its mode, so that the next line has
+  // it too. The next line of table talk belongs to the table the player is at by then.
+  const keepPrivate = useCallback(() => {
+    if (!writingMode || writingMode === chosenMode) return;
+    const { command, targetPersonaId } = writingMode;
+    if (command === chosenMode?.command && targetPersonaId === chosenMode.targetPersonaId) return;
+    onModeChange?.({ ...writingMode, placeId: undefined });
+  }, [writingMode, chosenMode, onModeChange]);
+  const setContent = useCallback(
+    (content: string | ((previous: string) => string)) => {
+      keepPrivate();
+      storeContent(content, privateModeOf(writingMode, currentPlaceId));
+    },
+    [keepPrivate, storeContent, writingMode, currentPlaceId]
+  );
+  // A whisper begun from a character's card, or a table picked in the scene page's list, is
+  // picked outside the composer, over text that may already be there. Only a change of mode
+  // counts: a composer that opens on another character still has the last one's mode for a
+  // moment, which is not a pick, and neither is a move to a conversation with its own draft.
+  const lastPickRef = useRef({ mode: chosenMode, draftKey });
+  useEffect(() => {
+    const last = lastPickRef.current;
+    lastPickRef.current = { mode: chosenMode, draftKey };
+    if (!chosenMode || samePick(last.mode, chosenMode)) return;
+    if (chosenMode.locked && last.draftKey !== draftKey) return;
+    if (chosenMode.command === 'whisper' || chosenMode.placeId !== undefined) {
+      pickMode(privateModeOf(chosenMode));
+    }
+  }, [chosenMode, draftKey, pickMode]);
   // The most recently dispatched say/whisper/tt send awaiting its
   // ACTION_RESULT. `ActionResultPayload.client_request_id` (#3781) echoes
   // back the id this component minted for the dispatch, so
@@ -1017,6 +1097,7 @@ export function CommandInput({
       return true;
     }
     if (!isSendable()) return;
+    keepPrivate();
 
     // What the attached action goes out with (#5381): the context of its roll and, for an
     // action on someone, its set-up. A pull that cannot be sent yet holds the whole send,
@@ -1608,6 +1689,7 @@ export function CommandInput({
     replyRefusal,
     tagRefusal,
     composerLine,
+    keepPrivate,
     reflection,
     refreshReflectionOptions,
     showReflectionLine,
@@ -1639,20 +1721,36 @@ export function CommandInput({
     if (!isEntrance) setEntranceTechnique(null);
   }, [isEntrance]);
 
+  const whisperTargets = useMemo<WhisperTarget[]>(
+    () =>
+      roomCharacters.flatMap(({ name, persona_id: personaId }) =>
+        personaId == null ? [] : [{ name, personaId }]
+      ),
+    [roomCharacters]
+  );
   const handleModeChange = useCallback(
-    (mode: string) => {
+    (mode: string, whisperTo?: WhisperTarget) => {
       // A mode can be picked with none set yet (#3857): the selector's label is
       // the truth, so choosing an entry always takes effect.
       if (!onModeChange || composerMode?.locked) return;
       const label = mode.charAt(0).toUpperCase() + mode.slice(1);
-      onModeChange({
-        command: mode,
-        targets: composerMode?.targets ?? [],
-        targetPersonaId: composerMode?.targetPersonaId,
-        label,
-      });
+      const picked: ComposerMode = whisperTo
+        ? {
+            command: mode,
+            targets: [whisperTo.name],
+            targetPersonaId: whisperTo.personaId,
+            label: `Whisper to ${whisperTo.name}`,
+          }
+        : {
+            command: mode,
+            targets: composerMode?.targets ?? [],
+            targetPersonaId: composerMode?.targetPersonaId,
+            label,
+          };
+      pickMode(privateModeOf(picked, currentPlaceId));
+      onModeChange(picked);
     },
-    [onModeChange, composerMode]
+    [onModeChange, composerMode, pickMode, currentPlaceId]
   );
 
   const handleChange = useCallback(
@@ -2003,6 +2101,10 @@ export function CommandInput({
               isAtPlace={isAtPlace ?? false}
               locked={composerMode?.locked ?? false}
               staff={isStaff}
+              whisperTargets={whisperTargets}
+              whisperingTo={
+                composerMode?.command === 'whisper' ? composerMode.targets[0] : undefined
+              }
             />
             {composerMode && SPEECH_COMPOSER_MODES.has(composerMode.command) && (
               <LanguageSelector character={character} />

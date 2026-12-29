@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 import {
   mockRestRoutes,
+  NYX,
   reachReadySession,
   pushForeignPose,
   type Connection,
@@ -88,6 +89,33 @@ test.describe('#3761 encounter reachability', () => {
     await expect(page.getByTestId('combat-rail')).toBeVisible();
     // A player's rail is the turn panel alone: the Your Turn and GM tabs show only to a GM.
     await expect(page.getByTestId('combat-rail').getByTestId('rail-tab-turn')).toHaveCount(0);
+  });
+
+  // Regression for #6054: with Here already open, both buttons left the fight out of sight,
+  // below everything the room panel lists.
+  test('both ways to the fight bring it into view in a full room', async ({ page }) => {
+    await mockRestRoutes(page, { activeEncounterId: ENCOUNTER_ID });
+    const characters = Array.from({ length: 30 }, (_, index) => ({
+      ...NYX,
+      persona_id: 100 + index,
+      name: `Bystander ${index + 1}`,
+    }));
+    await reachReadySession(page, { characters });
+    const rail = page.getByTestId('combat-rail');
+    const here = page.getByText('Characters (31)');
+    await expect(here).toBeInViewport();
+    await expect(rail).not.toBeInViewport();
+
+    await page.getByTestId('combat-banner').getByRole('button', { name: 'In combat' }).click();
+    await expect(rail).toBeInViewport();
+
+    await here.scrollIntoViewIfNeeded();
+    await expect(rail).not.toBeInViewport();
+    await page
+      .getByRole('navigation', { name: 'Sidebar modes' })
+      .getByRole('button', { name: 'Combat', exact: true })
+      .click();
+    await expect(rail).toBeInViewport();
   });
 
   test('ordinary conversation keeps flowing while the rail is open', async ({ page }) => {

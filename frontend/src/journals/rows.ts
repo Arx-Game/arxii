@@ -23,7 +23,7 @@ export function entryRowClass({
 } = {}): string {
   return cn(
     'grid gap-[.35rem] border-t py-[1.1rem] first:border-t-0 first:pt-0',
-    isBlack && 'jr-black my-[.35rem] border-t-0 px-5',
+    isBlack && 'jr-black my-[.35rem] border-t-0 px-5 first:border-t first:pt-[1.1rem]',
     isRevealed && 'border-l-[3px] border-l-primary pl-4'
   );
 }

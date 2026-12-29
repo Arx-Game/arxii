@@ -31,7 +31,7 @@ import {
   hydrateActiveCharacter,
 } from '@/store/gameSlice';
 import type { MyRosterEntry } from '@/roster/types';
-import type { InteractionWsPayload } from '@/hooks/types';
+import type { InteractionWsPayload, RoomStateObject } from '@/hooks/types';
 import type { DreamState } from '@/dreams/types';
 import { dreamKeys } from '@/dreams/queries';
 import { emitActionResult } from '@/hooks/actionResultBus';
@@ -391,7 +391,10 @@ function seedWhisperThread() {
 // carry both together (see handleRoomStatePayload.ts), and GamePage derives the
 // Place-bar/isAtPlace room id from `session.room.id`, so the toolset needs a
 // seeded room to mount PlaceBar and derive `isAtPlace` at all.
-function seedActiveSceneWithRoom(viewerPlaceId: number | null = null) {
+function seedActiveSceneWithRoom(
+  viewerPlaceId: number | null = null,
+  characters: RoomStateObject[] = []
+) {
   dispatch(startSession(ACTIVE_NAME));
   dispatch(
     setSessionRoom({
@@ -401,7 +404,7 @@ function seedActiveSceneWithRoom(viewerPlaceId: number | null = null) {
         name: 'The Grand Ballroom',
         description: '',
         thumbnail_url: null,
-        characters: [],
+        characters,
         objects: [],
         exits: [],
         is_owner: false,
@@ -1860,6 +1863,21 @@ describe('GamePage', () => {
       expect(panel).toHaveAttribute('data-sheet-id', String(rosterEntry.character_id));
     });
 
+    // Regression for #6054: they stood under the person in focus, as if they were that person's.
+    it('steps aside, with your conditions, while another person is in focus', async () => {
+      dispatch(setAccount(mockAccount));
+      seedActiveSceneWithRoom(null, [{ name: 'Hobb', thumbnail_url: null, persona_id: 78 }]);
+      mockUseEncounterForScene.mockReturnValue({ data: null, isLoading: false, isError: false });
+
+      renderWithProviders(<GamePage />);
+      expect(await screen.findByTestId('kindled-resonances-panel')).toBeInTheDocument();
+      expect(screen.getByTestId('own-conditions-panel')).toBeInTheDocument();
+
+      fireEvent.click(await screen.findByRole('button', { name: /Hobb/ }));
+      expect(screen.queryByTestId('kindled-resonances-panel')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('own-conditions-panel')).not.toBeInTheDocument();
+    });
+
     it('is not mounted outside a scene', async () => {
       dispatch(setAccount(mockAccount));
       dispatch(startSession(ACTIVE_NAME));
@@ -2144,7 +2162,7 @@ describe('GamePage', () => {
       await user.click(within(screen.getAllByTestId('pose-avatar')[0]).getByRole('button'));
       await user.click(await screen.findByRole('menuitem', { name: 'View sheet' }));
       await user.click(await screen.findByRole('button', { name: 'Whisper' }));
-      expect(screen.getByText(`Whisper to ${ACTIVE_NAME}`)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: `Whisper to ${ACTIVE_NAME}` })).toBeInTheDocument();
 
       const rail = screen.getByLabelText('Conversations');
       await user.click(railRoomRow(rail));
@@ -2264,10 +2282,10 @@ describe('GamePage', () => {
       await reply('Which stone.');
 
       expect(screen.getByTestId('reply-context')).toHaveTextContent('Which stone.');
-      expect(screen.getByText('Whisper to Hobb')).toBeInTheDocument();
+      expect(screen.getByTitle('Locked to this tab')).toHaveTextContent('Whisper to Hobb');
       // With the answer dropped, the box still speaks to the same person.
       fireEvent.click(screen.getByRole('button', { name: 'Cancel reply' }));
-      expect(screen.getByText('Whisper to Hobb')).toBeInTheDocument();
+      expect(screen.getByTitle('Locked to this tab')).toHaveTextContent('Whisper to Hobb');
     });
 
     it('picking another conversation drops the answer', async () => {

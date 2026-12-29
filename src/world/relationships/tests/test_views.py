@@ -15,9 +15,14 @@ from world.magic.factories import ResonanceFactory
 from world.magic.models import Thread
 from world.relationships.constants import LabelAwareness, TypeFamily, TypeValence
 from world.relationships.factories import RelationshipTierFactory, RelationshipTypeFactory
-from world.relationships.models import RelationshipAllocation, RelationshipLabel
+from world.relationships.models import (
+    RelationshipAllocation,
+    RelationshipDepthTransaction,
+    RelationshipLabel,
+)
 from world.relationships.services import (
     advance_awareness,
+    credit_scene_depth,
     declare_label,
     get_or_create_side,
     shift_label,
@@ -26,6 +31,7 @@ from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import InteractionFactory, SceneFactory
+from world.scenes.narrator import get_or_create_narrator_persona
 from world.skills.factories import TrainingAllocationFactory
 
 
@@ -382,11 +388,37 @@ class TieApiTests(TestCase):
         label.save(update_fields=["awareness"])
         self.assertIsNone(self._client(self.stranger).get(url).data["ap_pool"])
 
-    def test_ap_pool_is_null_when_the_owner_has_no_pool_row(self):
-        """No pool row is a data state, not a reason to refuse the page."""
+    @tag("regression")
+    def test_ap_pool_shows_the_week_before_the_first_spend(self):
+        """Regression for #6054.
+
+        The pool row is only created at the first spend, so a new character's tie page
+        said nothing about the week's AP until something had already been saved.
+        """
         ActionPointPool.objects.filter(character=self.a).delete()
         data = self._client(self.owner).get(f"/api/relationships/relationships/{self.ab.pk}/").data
-        self.assertIsNone(data["ap_pool"])
+        budget = ActionPointConfig.get_weekly_regen()
+        self.assertEqual(data["ap_pool"], {"remaining": budget, "total": budget})
+
+    @tag("regression")
+    def test_a_scene_makes_no_tie_with_the_narrator(self):
+        """Regression for #6054.
+
+        The Narrator speaks in most scenes, and every character in one got a tie to it.
+        """
+        scene = SceneFactory()
+        for persona in (
+            self.a.primary_persona,
+            self.c.primary_persona,
+            get_or_create_narrator_persona(),
+        ):
+            InteractionFactory(scene=scene, persona=persona)
+        credit_scene_depth(scene)
+        credited = RelationshipDepthTransaction.objects.filter(scene=scene)
+        self.assertEqual(
+            {(row.relationship.source_id, row.relationship.target_id) for row in credited},
+            {(self.a.pk, self.c.pk), (self.c.pk, self.a.pk)},
+        )
 
     def test_breakdown_conflict_null_for_other_side(self):
         data = self._client(self.other).get(f"/api/relationships/relationships/{self.ab.pk}/").data

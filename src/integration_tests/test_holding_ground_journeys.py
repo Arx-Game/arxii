@@ -611,7 +611,7 @@ class AnAcrobatGetsPast(_TheCauseway):
         with self.roll(self.clean):
             self.web(kit, "pass_held_ground", position_id=self.yard.pk)
 
-        self.assertTold(wren, ROOM_GOT_PAST.format(name="Kit", holder="Bandit", place="Yard"))
+        self.assertShownRow(wren, ROOM_GOT_PAST.format(name="Kit", holder="Bandit", place="Yard"))
 
     def test_the_room_line_names_her_persona_not_her_character_key(self) -> None:
         from world.scenes.constants import PersonaType
@@ -631,8 +631,8 @@ class AnAcrobatGetsPast(_TheCauseway):
             self.web(kit, "pass_held_ground", position_id=self.yard.pk)
 
         line = ROOM_GOT_PAST.format(name="The Grey Masque", holder="Bandit", place="Yard")
-        self.assertTold(wren, line)
-        self.assertNotTold(wren, "Kit gets past")
+        self.assertShownRow(wren, line)
+        self.assertNotShownRow(wren, "Kit gets past")
 
     def test_the_room_sees_her_get_past_partly_or_stopped(self) -> None:
         self.designate()
@@ -646,10 +646,10 @@ class AnAcrobatGetsPast(_TheCauseway):
         with self.roll(self.stopped):
             self.web(pell, "pass_held_ground", position_id=self.yard.pk)
 
-        self.assertTold(
+        self.assertShownRow(
             wren, ROOM_GOT_PAST_PARTLY.format(name="Kit", holder="Bandit", place="Yard")
         )
-        self.assertTold(wren, ROOM_STOPPED.format(name="Pell", holder="Bandit", place="Yard"))
+        self.assertShownRow(wren, ROOM_STOPPED.format(name="Pell", holder="Bandit", place="Yard"))
 
     def test_acrobat_passes_held_ground_partially(self) -> None:
         self.designate()

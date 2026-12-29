@@ -7,6 +7,7 @@
  * as a 404 and renders as not found, never as a refusal.
  */
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,12 +18,13 @@ import { makeLabel, makeTie, STREAM, TYPES } from '../../components/__tests__/fi
 
 const useTie = vi.fn();
 const useTieStream = vi.fn();
+const declare = vi.fn();
 
 vi.mock('@/relationships/queries', () => ({
   useTie: (id: number | null) => useTie(id),
   useTieStream: (id: number | null) => useTieStream(id),
   useRelationshipTypes: () => ({ data: TYPES, isLoading: false }),
-  useDeclareLabel: () => ({ mutate: vi.fn(), isPending: false }),
+  useDeclareLabel: () => ({ mutate: declare, isPending: false }),
   useShiftLabel: () => ({ mutate: vi.fn(), isPending: false }),
   useEndLabel: () => ({ mutate: vi.fn(), isPending: false }),
   useAdvanceAwareness: () => ({ mutate: vi.fn(), isPending: false }),
@@ -208,6 +210,21 @@ describe('TiePage', () => {
     renderPage('new', '?persona=91&name=Corvin%20Ashe');
     expect(screen.getByRole('heading', { name: 'Corvin Ashe' })).toBeInTheDocument();
     expect(screen.getByLabelText('About a character')).toHaveValue('Corvin Ashe');
+  });
+
+  it('opens the new tie once it is declared', async () => {
+    usePersonaSearch.mockReturnValue({
+      results: [{ id: 91, name: 'Corvin Ashe', character_sheet: 12 }],
+      isFetching: false,
+    });
+    declare.mockImplementation((_body, { onSuccess }) =>
+      onSuccess({ success: true, message: '', data: { relationship_id: 88 } })
+    );
+    renderPage('new', '?persona=91&name=Corvin%20Ashe');
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(TYPES[0].name) }));
+    await userEvent.click(screen.getByRole('button', { name: 'Declare' }));
+    expect(useTie).toHaveBeenLastCalledWith(88);
+    expect(screen.queryByLabelText('About a character')).not.toBeInTheDocument();
   });
 
   it('opens no heading at all until a person is chosen', () => {

@@ -3188,6 +3188,9 @@ export function YourTurn({
     if (submitPending) {
       return 'Submitting…';
     }
+    if (submitted || serverReady) {
+      return 'Waiting for round to advance';
+    }
     if (encounter?.pace_mode === 'ready') {
       return 'Submit and mark ready';
     }

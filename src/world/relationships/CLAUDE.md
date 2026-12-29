@@ -118,7 +118,7 @@ Per-tie rows:
    declaration creates the tie. Free, and never consent-gated (ADR-0024) — it describes the
    caller's own stance and compels nothing.
 2. **Play.** `credit_scene_depth(scene)` runs at scene close (`Scene.finish_scene` in
-   `world/scenes/models.py`): for every pair of sheets whose personas both **took part**, each
+   `world/scenes/models.py`): for every pair of sheets whose personas both **took part** (never the Narrator), each
    side gets `scene_base_gain` once per game week — the read is over every `Interaction` in
    the scene, so a say or a mechanical action counts as surely as a pose does. Gauges move on
    their own through bumps,

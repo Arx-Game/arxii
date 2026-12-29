@@ -317,7 +317,7 @@ class OnePowerTwoUses(_TheCellar):
 
         self.web(self.ondrelle, "move_to_position", position_id=self.stage.pk)
 
-        self.assertTold(hobb, "Ondrelle blinks to Stage.")
+        self.assertShownRow(hobb, "Ondrelle blinks to Stage.")
 
     def test_where_she_can_walk_she_walks_for_free(self) -> None:
         moves = self.moves(self.ondrelle)

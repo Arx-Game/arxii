@@ -122,6 +122,18 @@ describe('JournalRow (#3941)', () => {
     expect(screen.queryByText('Praise')).not.toBeInTheDocument();
   });
 
+  it('a black entry keeps the space above its band when it is the first row', () => {
+    render(
+      <JournalRow
+        entry={entry({ is_public: false })}
+        open={false}
+        onToggle={vi.fn()}
+        viewer={viewer}
+      />
+    );
+    expect(screen.getByText('Black journal').closest('article')).not.toHaveClass('first:pt-0');
+  });
+
   it('an Introduction wears its own name in the band', () => {
     detail.mockReturnValue({ data: { body: 'x', responses: [] } });
     render(

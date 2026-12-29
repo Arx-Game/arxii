@@ -124,7 +124,7 @@ test.describe('the conversation rail (#4129)', () => {
     );
     await expect(page.getByText('Meet me by the east gate after.')).toBeVisible();
     await expect(page.getByText('glances toward the noise, unhurried.')).toHaveCount(0);
-    await expect(page.getByText('Whisper to Nyx', { exact: true })).toBeVisible();
+    await expect(page.getByText('Whisper to Nyx', { exact: true }).first()).toBeVisible();
     await expect(
       here.getByRole('button', { name: /^Nyx\s+whisper/ }).getByTestId('rail-count')
     ).toHaveCount(0);
@@ -227,6 +227,6 @@ test.describe('the conversation rail (#4129)', () => {
       .getByRole('button', { name: /^Nyx\s+whisper/ })
       .click();
     await nav.getByRole('button', { name: 'Story' }).click();
-    await expect(page.getByText('Whisper to Nyx', { exact: true })).toBeVisible();
+    await expect(page.getByText('Whisper to Nyx', { exact: true }).first()).toBeVisible();
   });
 });

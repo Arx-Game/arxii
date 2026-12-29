@@ -70,7 +70,28 @@ class NarratePrivatelyTests(TestCase):
         """Regression for #5859. A name in a room's line was read as a part of a template."""
         for name in ("Ysmay $You()", "Ysmay {caller}", "Ysmay $space(3)"):
             line = f"{name} leaves the house."
-            with self.subTest(name=name), mock.patch.object(self.character, "msg") as heard:
+            telnet = mock.MagicMock(protocol_key="telnet")
+            with (
+                self.subTest(name=name),
+                mock.patch.object(self.character.sessions, "all", return_value=[telnet]),
+                mock.patch.object(self.character, "msg") as heard,
+            ):
                 narrate_room_outcome(self.room, line)
-                texts = [c.kwargs["text"][0] for c in heard.call_args_list if "text" in c.kwargs]
+                texts = [c.args[0] for c in heard.call_args_list if c.args]
                 self.assertEqual(texts, [line])
+
+    @tag("regression")
+    def test_a_browser_is_told_a_line_to_the_room_once(self) -> None:
+        """Regression for #6054. A browser got the line as a scene row and again as text."""
+        browser = mock.MagicMock(protocol_key="websocket")
+        telnet = mock.MagicMock(protocol_key="telnet")
+        with (
+            mock.patch.object(self.character.sessions, "all", return_value=[browser, telnet]),
+            mock.patch.object(self.character, "msg") as heard,
+        ):
+            narrate_room_outcome(self.room, "The lamps go out.")
+
+        rows = [c for c in heard.call_args_list if "interaction" in c.kwargs]
+        texts = [c for c in heard.call_args_list if "interaction" not in c.kwargs]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual([c.kwargs.get("session") for c in texts], [[telnet]])

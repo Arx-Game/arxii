@@ -1,6 +1,6 @@
 import { poseReceiptKey } from '@/scenes/sceneFeedCache';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GameLayout } from './components/GameLayout';
 import { GameTopBar } from './components/GameTopBar';
@@ -209,11 +209,31 @@ interface GameRightSidebarProps {
   hasActiveEncounter: boolean;
   hasActiveBattle: boolean;
   showCombatRail: boolean;
+  /** The player asked for the fight, which stands below the whole room panel. */
+  combatAsked: boolean;
+  onCombatShown: () => void;
   railEncounterId: number;
   combatSceneDetail?: SceneDetail;
   onDismissOutcome: () => void;
   activeTab: string;
   onTabChange: (tab: string) => void;
+}
+
+interface InViewWhenAskedProps {
+  asked: boolean;
+  onShown: () => void;
+  children: ReactNode;
+}
+
+/** Scrolls to its contents once each time the player asks for them. */
+function InViewWhenAsked({ asked, onShown, children }: InViewWhenAskedProps) {
+  const contents = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!asked) return;
+    contents.current?.scrollIntoView({ block: 'start' });
+    onShown();
+  }, [asked, onShown]);
+  return <div ref={contents}>{children}</div>;
 }
 
 /** The right-hand tab rail: room/focus, stories, events, presence, sheet panels. */
@@ -229,12 +249,15 @@ function GameRightSidebar({
   hasActiveEncounter,
   hasActiveBattle,
   showCombatRail,
+  combatAsked,
+  onCombatShown,
   railEncounterId,
   combatSceneDetail,
   onDismissOutcome,
   activeTab,
   onTabChange,
 }: GameRightSidebarProps) {
+  const inRoomView = focus.current.kind === 'room';
   return (
     <SidebarTabPanel
       activeTab={activeTab}
@@ -254,8 +277,9 @@ function GameRightSidebar({
               hasActiveEncounter={hasActiveEncounter}
               hasActiveBattle={hasActiveBattle}
             />
-            {/* #5124 Your resonances: in a scene with no fight rail (the rail carries its own). */}
-            {sceneData && !showCombatRail && activeCharacterId && (
+            {/* #5124 Your resonances: in a scene with no fight rail (the rail carries its own),
+                and never under another person or a thing in focus (#6054). */}
+            {sceneData && inRoomView && !showCombatRail && activeCharacterId && (
               <div className="mt-2">
                 <KindledResonancesPanel
                   characterSheetId={activeCharacterId}
@@ -265,7 +289,7 @@ function GameRightSidebar({
             )}
             {/* #3771 Your conditions, with or without a scene: a place lays them on arrival.
                 The combat rail's turn lists them itself. */}
-            {!showCombatRail && activeCharacterId && (
+            {inRoomView && !showCombatRail && activeCharacterId && (
               <div className="mt-2">
                 <OwnConditionsPanel
                   characterId={activeCharacterId}
@@ -274,13 +298,15 @@ function GameRightSidebar({
               </div>
             )}
             {sceneData && showCombatRail && (
-              <CombatRail
-                sceneId={sceneData.id}
-                encounterId={railEncounterId}
-                viewerCanGm={combatSceneDetail?.viewer_can_gm ?? false}
-                scene={combatSceneDetail}
-                onDismissOutcome={onDismissOutcome}
-              />
+              <InViewWhenAsked asked={combatAsked} onShown={onCombatShown}>
+                <CombatRail
+                  sceneId={sceneData.id}
+                  encounterId={railEncounterId}
+                  viewerCanGm={combatSceneDetail?.viewer_can_gm ?? false}
+                  scene={combatSceneDetail}
+                  onDismissOutcome={onDismissOutcome}
+                />
+              </InViewWhenAsked>
             )}
           </>
         )
@@ -958,9 +984,12 @@ export function GamePage() {
     }
   }, [selectedChannelSubId, selectedChannelUnread, markChannelRead]);
   const [hereActiveTab, setHereActiveTab] = useState('room');
+  const [combatAsked, setCombatAsked] = useState(false);
+  const onCombatShown = useCallback(() => setCombatAsked(false), []);
   const jumpToCombat = useCallback(() => {
     setSidebarMode('here');
     setHereActiveTab('room');
+    setCombatAsked(true);
   }, []);
 
   const [composerMode, setComposerMode] = useState<ComposerMode | undefined>();
@@ -1384,6 +1413,8 @@ export function GamePage() {
                   hasActiveEncounter={hasActiveEncounter}
                   hasActiveBattle={hasActiveBattle}
                   showCombatRail={showCombatRail}
+                  combatAsked={combatAsked}
+                  onCombatShown={onCombatShown}
                   railEncounterId={railEncounterId}
                   combatSceneDetail={combatSceneDetail}
                   onDismissOutcome={handleDismissOutcome}

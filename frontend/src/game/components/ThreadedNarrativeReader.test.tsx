@@ -121,6 +121,13 @@ function renderInScrollAncestor(ui: ReactElement) {
   };
 }
 
+/** The reader scrolls `container` to a place above its newest line: only that is saved (#6054). */
+function scrollUpIn(container: HTMLElement) {
+  Object.defineProperty(container, 'scrollHeight', { value: 8000, configurable: true });
+  container.scrollTop = 0;
+  fireEvent.scroll(container);
+}
+
 // The reader saves its reading anchor on a ~300ms debounce and re-renders when
 // it fires; let that timer run inside act so the update is accounted for.
 async function waitOutAnchorDebounce() {
@@ -706,7 +713,7 @@ describe('ThreadedNarrativeReader', () => {
         />
       );
 
-      fireEvent.scroll(screen.getByLabelText('Story reader'));
+      scrollUpIn(screen.getByLabelText('Story reader'));
       // Immediately after the scroll event, nothing has been persisted yet —
       // a naive "save on every tick" implementation would already have
       // written here. Nothing has ever been saved for this conversation, so
@@ -756,7 +763,7 @@ describe('ThreadedNarrativeReader', () => {
         />
       );
 
-      fireEvent.scroll(ancestor);
+      scrollUpIn(ancestor);
       await waitOutAnchorDebounce();
 
       expect(loadConversationAnchor('scene:1')?.anchors.threads).toEqual({
@@ -782,7 +789,7 @@ describe('ThreadedNarrativeReader', () => {
         />
       );
 
-      fireEvent.scroll(screen.getByLabelText('Story reader'));
+      scrollUpIn(screen.getByLabelText('Story reader'));
       await waitOutAnchorDebounce();
 
       expect(loadConversationAnchor('scene:1')?.anchors.threads).toEqual({
@@ -822,7 +829,7 @@ describe('ThreadedNarrativeReader', () => {
       expect(screen.getByText('older root')).toBeInTheDocument();
       expect(screen.getByText('newer root')).toBeInTheDocument();
 
-      fireEvent.scroll(screen.getByLabelText('Story reader'));
+      scrollUpIn(screen.getByLabelText('Story reader'));
       await waitOutAnchorDebounce();
 
       const stored = loadConversationAnchor('scene:1');
@@ -851,7 +858,7 @@ describe('ThreadedNarrativeReader', () => {
         />
       );
 
-      fireEvent.scroll(screen.getByLabelText('Story reader'));
+      scrollUpIn(screen.getByLabelText('Story reader'));
       await waitOutAnchorDebounce();
 
       expect(loadConversationAnchor('scene:1')).toBeNull();
@@ -954,7 +961,7 @@ describe('ThreadedNarrativeReader', () => {
         />
       );
 
-      fireEvent.scroll(screen.getByLabelText('Story reader'));
+      scrollUpIn(screen.getByLabelText('Story reader'));
       await waitOutAnchorDebounce();
 
       // Nothing was ever saved for this conversation, so the whole stored
@@ -1344,7 +1351,7 @@ describe('ThreadedNarrativeReader', () => {
       );
       await user.click(screen.getByRole('button', { name: /chronological/i }));
 
-      fireEvent.scroll(screen.getByTestId('chrono-scroll-container'));
+      scrollUpIn(screen.getByTestId('chrono-scroll-container'));
       expect(loadConversationAnchor('scene:1')).toBeNull();
 
       await waitOutAnchorDebounce();
@@ -1379,7 +1386,7 @@ describe('ThreadedNarrativeReader', () => {
       );
 
       // Save a Threads anchor (pose 1, offset -40).
-      fireEvent.scroll(screen.getByLabelText('Story reader'));
+      scrollUpIn(screen.getByLabelText('Story reader'));
       await waitOutAnchorDebounce();
       const threadsAnchor = loadConversationAnchor('scene:1')?.anchors.threads;
       expect(threadsAnchor).toEqual({ poseId: '1', threadId: 'thread-a', offsetPx: -40 });
@@ -1389,7 +1396,7 @@ describe('ThreadedNarrativeReader', () => {
       // `findTopVisiblePoseId` picks as "topmost").
       poseOffsets = { 1: -100, 2: -5 };
       await user.click(screen.getByRole('button', { name: /chronological/i }));
-      fireEvent.scroll(screen.getByTestId('chrono-scroll-container'));
+      scrollUpIn(screen.getByTestId('chrono-scroll-container'));
       await waitOutAnchorDebounce();
       expect(loadConversationAnchor('scene:1')?.anchors.chronological).toEqual({
         poseId: '2',
@@ -1418,7 +1425,7 @@ describe('ThreadedNarrativeReader', () => {
       );
       await user.click(screen.getByRole('button', { name: /chronological/i }));
 
-      fireEvent.scroll(screen.getByTestId('chrono-scroll-container'));
+      scrollUpIn(screen.getByTestId('chrono-scroll-container'));
       await waitOutAnchorDebounce();
 
       expect(loadConversationAnchor('scene:1')).toBeNull();
@@ -1622,7 +1629,7 @@ describe('ThreadedNarrativeReader', () => {
       // that fallback's own `scrollTop` write -- simulate it (jsdom doesn't
       // fire one automatically for a plain property assignment) and let the
       // debounced save listener see it.
-      fireEvent.scroll(ancestor);
+      scrollUpIn(ancestor);
       await waitOutAnchorDebounce();
 
       // The suppression flag absorbs exactly that one scroll -- the original

@@ -34,8 +34,8 @@ export interface TypePickerProps {
   target: TieTargetRef;
   /** Type ids the tie already holds UNENDED — those are not on offer. */
   heldTypeIds?: number[];
-  /** Fired after a successful declare, so the caller can close what it opened. */
-  onDeclared?: () => void;
+  /** Fired after a successful declare with the tie it landed on, so the caller can move on. */
+  onDeclared?: (tieId: number) => void;
 }
 
 export function TypePicker({ target, heldTypeIds = [], onDeclared }: TypePickerProps) {
@@ -55,10 +55,10 @@ export function TypePicker({ target, heldTypeIds = [], onDeclared }: TypePickerP
     declare.mutate(
       { ...target, type_id: pending.id, awareness },
       {
-        onSuccess: () => {
+        onSuccess: (result) => {
           setPending(null);
           setAwareness('private');
-          onDeclared?.();
+          onDeclared?.(Number(result.data.relationship_id));
         },
         onError: (err: Error) => setError(err.message),
       }

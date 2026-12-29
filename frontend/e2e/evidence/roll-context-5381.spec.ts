@@ -892,7 +892,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
       if (at.width < 960) await panes.getByRole('button', { name: 'Rail' }).click();
       await row.click();
       if (at.width < 960) await panes.getByRole('button', { name: 'Story' }).click();
-      await expect(page.getByText('Whisper to Ser Aldric', { exact: true })).toBeVisible();
+      await expect(page.getByText('Whisper to Ser Aldric', { exact: true }).first()).toBeVisible();
 
       await page.getByRole('button', { name: 'Attach action' }).click();
       // The server's own list of what may be done to him, under his name.

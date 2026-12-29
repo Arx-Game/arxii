@@ -3,13 +3,22 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { ChevronDown, Lock } from 'lucide-react';
 
+/** Somebody in the room a whisper can go to, by the face they show. */
+export interface WhisperTarget {
+  name: string;
+  personaId: number;
+}
+
 interface ModeSelectorProps {
   currentMode: string;
-  onModeChange: (mode: string) => void;
+  onModeChange: (mode: string, whisperTo?: WhisperTarget) => void;
   isAtPlace: boolean;
   /**
    * #2165: audience is fixed by the active conversation tab — renders a
@@ -18,6 +27,10 @@ interface ModeSelectorProps {
   locked?: boolean;
   /** Staff see a Commands entry after a rule (#3857): every line in it goes to the server as typed. */
   staff?: boolean;
+  /** Who is here to whisper to (#6054): Whisper opens this list. */
+  whisperTargets?: WhisperTarget[];
+  /** Who the current whisper goes to, named on the button. */
+  whisperingTo?: string;
 }
 
 export const COMMANDS_MODE = 'commands';
@@ -37,11 +50,14 @@ export function ModeSelector({
   isAtPlace,
   locked,
   staff = false,
+  whisperTargets = [],
+  whisperingTo,
 }: ModeSelectorProps) {
-  const currentLabel =
+  const modeLabel =
     currentMode === COMMANDS_MODE
       ? 'Commands'
       : (COMMUNICATION_MODES.find((m) => m.key === currentMode)?.label ?? currentMode);
+  const currentLabel = whisperingTo ? `${modeLabel} to ${whisperingTo}` : modeLabel;
 
   const visibleModes = isAtPlace
     ? COMMUNICATION_MODES
@@ -71,11 +87,27 @@ export function ModeSelector({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-[8rem]">
-        {visibleModes.map((mode) => (
-          <DropdownMenuItem key={mode.key} onSelect={() => onModeChange(mode.key)}>
-            {mode.label}
-          </DropdownMenuItem>
-        ))}
+        {visibleModes.map((mode) =>
+          mode.key === 'whisper' && whisperTargets.length > 0 ? (
+            <DropdownMenuSub key={mode.key}>
+              <DropdownMenuSubTrigger>{mode.label}</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="max-h-64 overflow-y-auto">
+                {whisperTargets.map((person) => (
+                  <DropdownMenuItem
+                    key={person.personaId}
+                    onSelect={() => onModeChange(mode.key, person)}
+                  >
+                    {person.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : (
+            <DropdownMenuItem key={mode.key} onSelect={() => onModeChange(mode.key)}>
+              {mode.label}
+            </DropdownMenuItem>
+          )
+        )}
         {staff && (
           <>
             <DropdownMenuSeparator />
