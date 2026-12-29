@@ -42,6 +42,9 @@ export function WhereList({ rooms, characterId, roomId }: WhereListProps) {
     <li key={`room-${room.room_id}`} className="py-1" data-testid={`where-room-${room.room_id}`}>
       <div className="flex items-baseline justify-between gap-2">
         <FormattedContent content={room.room_name} className="font-medium" />
+        <span className="mr-auto text-xs tabular-nums text-muted-foreground">
+          {room.people.length}
+        </span>
         {room.room_id === roomId ? (
           <span className="shrink-0 text-xs text-muted-foreground">You are here</span>
         ) : (

@@ -79,7 +79,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const fold = page.getByTestId('actions-fold');
 
     await fold.getByRole('button', { name: 'Who' }).click();
-    await expect(page.getByTestId('where-room-21')).toContainText('BramHobbWren');
+    await expect(page.getByTestId('where-room-21')).toContainText('Taproom3DirectionsBramHobbWren');
     await shot('where-by-place');
     await page.getByRole('switch', { name: 'Friends' }).click();
     await expect(page.getByTestId('where-room-11')).toHaveCount(0);
@@ -92,6 +92,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('way')).toHaveCount(3);
     await expect(page.getByTestId('directions-line')).toContainText('east, 4 rooms away');
     await shot('map-with-the-way');
+    // The view stays where it was in a room the map does not show.
+    const view = () => page.getByTestId('city-map').getAttribute('viewBox');
+    const before = await view();
+    stand({ id: 99, name: 'Back Room' }, TO_THE_TAPROOM);
+    await expect(page.getByTestId('you-are-here')).toHaveCount(0);
+    expect(await view()).toBe(before);
+    stand({ id: 11, name: 'Gate' }, TO_THE_TAPROOM);
+    await expect(page.getByTestId('you-are-here')).toHaveCount(1);
     await page.getByRole('button', { name: 'Larger map' }).click();
     const large = page.getByRole('dialog');
     await large.getByRole('button', { name: 'Whole city' }).click();

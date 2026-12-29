@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
     from actions.types import ActionContext
+    from world.areas.services import WhereRoom
 
 NO_SUCH_PLACE = "No public place, and nobody on the where list, goes by that name."
 NO_PUBLIC_PATH = "There's no clear public path there."
@@ -21,14 +22,12 @@ NO_DIRECTIONS = "You aren't following any directions."
 NAMES_SHOWN = 10
 
 
-def _rooms_of_people_named(actor: ObjectDB, name: str) -> dict[int, str]:
-    """The rooms the where list shows ``actor`` a person of this name in, by room id."""
-    from world.areas.services import where_listing  # noqa: PLC0415
-
+def _rooms_of_people_named(listing: list[WhereRoom], name: str) -> dict[int, str]:
+    """The rooms the where list shows a person of this name in, by room id."""
     name = name.strip().lower()
     return {
         room.room_id: f"{person.name}: {room.room_name}"
-        for room in where_listing(actor.active_account)
+        for room in listing
         for person in room.people
         if name in (person.name.lower(), person.first_name.lower())
     }
@@ -79,25 +78,40 @@ class DirectionsAction(Action):
 
     @staticmethod
     def _destination(actor: ObjectDB, place: str, target: Any) -> tuple[ObjectDB | None, str]:
+        """The room meant: an open one, or any the where list shows somebody in.
+
+        The list holds rooms no search finds: the halls of generated apartments.
+        """
+        from evennia_extensions.models import RoomProfile  # noqa: PLC0415
         from world.areas.public_rooms import (  # noqa: PLC0415
             open_rooms,
             place_label,
             rooms_meant,
         )
+        from world.areas.services import where_listing  # noqa: PLC0415
 
+        listing = where_listing(actor.active_account)
         if not place:
-            found = list(open_rooms().filter(pk=target)) if str(target).isdigit() else []
-            return (found[0].objectdb, "") if found else (None, NO_PUBLIC_PATH)
-        people = _rooms_of_people_named(actor, place)
-        found = list(open_rooms().filter(pk__in=people)) if people else rooms_meant(place)
+            if not str(target).isdigit():
+                return None, NO_PUBLIC_PATH
+            listed = any(room.room_id == int(target) for room in listing)
+            rooms = RoomProfile.objects.all() if listed else open_rooms()
+            found = rooms.filter(pk=target).first()
+            return (found.objectdb, "") if found else (None, NO_PUBLIC_PATH)
+        people = _rooms_of_people_named(listing, place)
+        found = (
+            list(RoomProfile.objects.filter(pk__in=people).select_related("objectdb"))
+            if people
+            else rooms_meant(place)
+        )
         if not found:
             return None, NO_SUCH_PLACE
         if len(found) == 1:
             return found[0].objectdb, ""
         names = [people.get(profile.pk) or place_label(profile) for profile in found]
         more = f"\n  and {len(names) - NAMES_SHOWN} more" if len(names) > NAMES_SHOWN else ""
-        listed = "\n".join(f"  {name}" for name in names[:NAMES_SHOWN])
-        return None, f"Several places fit that name:\n{listed}{more}"
+        choices = "\n".join(f"  {name}" for name in names[:NAMES_SHOWN])
+        return None, f"Several places fit that name:\n{choices}{more}"
 
 
 @dataclass

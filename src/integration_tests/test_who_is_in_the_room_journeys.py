@@ -1,11 +1,11 @@
-"""Journeys for who is in the room (#5774): the page, the table, the scene and the walk.
+"""Journeys for who is in the room (#5774): the page, the table and the scene.
 
 Ysmay, Hobb and Bram are in the Taproom, which has one table and opens onto the Yard; the
 Lane lies beyond the Yard. Wren is Ysmay's player's other character and stands in the Lane.
 Each test changes one thing. The expected results come from the issue: a page shows who and
 what is there now, leaving a room by any way takes the character off their place, a page's
-scene and table belong to the character that page plays, a new scene gathers only lines written
-in its own room, and a walk ends when the character is no longer on its route.
+scene and table belong to the character that page plays, and a new scene gathers only lines
+written in its own room.
 """
 
 from __future__ import annotations

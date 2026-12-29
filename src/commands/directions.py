@@ -6,10 +6,11 @@ from commands.syntax.forms import Form
 
 
 class CmdDirections(ArxCommand):
-    """Show the way to a public place, or to somebody on the where list.
+    """Show the way to a public place, or to someone listed by 'where'.
 
-    Each room you enter then names the next exit, until you arrive or stop. A wrong turn
-    finds a new way. Alone, it says the next exit again.
+    Each room you enter then names the next exit, until you arrive or stop. If you take a
+    wrong turn, you are shown the way from there. To see the next exit again, type
+    'directions' by itself.
     """
 
     key = "directions"

@@ -19,9 +19,11 @@ from evennia.utils.ansi import strip_ansi
 from evennia_extensions.models import ExitProfile, PlayerAllowList, RoomProfile
 from evennia_extensions.services.display import set_permanent_description
 from integration_tests.test_city_map_journeys import CityScenery
+from world.apartments.models import ApartmentHall, ApartmentSite
 from world.areas.constants import AreaLevel
 from world.areas.grid_services import create_room
 from world.areas.models import Area
+from world.character_creation.factories import BeginningsFactory
 from world.character_sheets.models import CharacterSheet
 from world.magic.factories import (
     CharacterAnimaFactory,
@@ -31,7 +33,10 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.roster.models import TenureDisplaySettings
+from world.scenes.constants import PersonaType
+from world.scenes.factories import PersonaFactory
 from world.scenes.friend_services import add_friend
+from world.scenes.services import set_active_persona
 
 
 class _TownWithATavern(CityScenery):
@@ -268,6 +273,34 @@ class FollowingDirections(_TownWithATavern):
         told = self.telnet(self.ysmay, "directions taproom, the blind owl")
         self.assertIn("Directions to Taproom: north (2 rooms away).", told)
 
+    def test_somebody_on_the_list_is_found_in_an_apartment_hall(self) -> None:
+        """The halls are on no map and in no search, but ``where`` names who is in them."""
+        house = self.area("Tall House", AreaLevel.BUILDING, self.west)
+        hall = create_room(area=house, name="Second Floor")
+        site = ApartmentSite.objects.create(circle_id=self.lane.pk, beginnings=BeginningsFactory())
+        ApartmentHall.objects.create(
+            site=site, building_number=1, area=house, floor=2, wing=1, room_profile=hall
+        )
+        self.join(self.lane, "house", "out", hall)
+        self.hobb.location = hall.objectdb
+        self.assertIn("Second Floor: Hobb", strip_ansi(self.telnet(self.ysmay, "where")))
+        self.assertIn(
+            "Directions to Second Floor: east (2 rooms away).",
+            self.telnet(self.ysmay, "directions hobb"),
+        )
+        self.telnet(self.ysmay, "directions stop")
+        result = self.web(self.ysmay, "directions", target=hall.pk).detail
+        self.assertTrue(result.success, result.message)
+        self.assertIn("No public place", self.telnet(self.ysmay, "directions second floor"))
+        # Off the list again, he gives the hall no directions either.
+        self.hide(self.hobb)
+        self.assertFalse(self.web(self.ysmay, "directions", target=hall.pk).detail.success)
+
+    def test_the_walk_is_gone(self) -> None:
+        told = self.telnet(self.ysmay, "travel yard")
+        self.assertIn("Command 'travel yard' is not available", told)
+        self.at(self.gate)
+
     def test_somebody_hidden_is_on_no_list_and_has_no_directions(self) -> None:
         self.hide(self.bram)
         self.assertNotIn("Bram", self.telnet(self.ysmay, "where"))
@@ -331,6 +364,18 @@ class WhoIsOutAndWhere(_TownWithATavern):
         self.assertEqual([p["name"] for p in gate["people"]], ["Ysmay"])
         # Bram has made no friends, so nobody is marked for him.
         self.assertFalse(any(p["is_friend"] for r in self.where(self.bram) for p in r["people"]))
+
+    def test_a_mask_does_not_show_whose_friend_is_under_it(self) -> None:
+        self.befriend(self.ysmay, self.hobb)
+        mask = PersonaFactory(
+            character_sheet=self.hobb.sheet_data,
+            persona_type=PersonaType.TEMPORARY,
+            name="Fox Mask",
+        )
+        set_active_persona(self.hobb.sheet_data, mask)
+        people = {p["name"]: p["is_friend"] for r in self.where(self.ysmay) for p in r["people"]}
+        self.assertEqual(people, {"Bram Cooper": False, "Fox Mask": False, "Ysmay": False})
+        self.assertIn("None of your friends", self.telnet(self.ysmay, "where friends"))
 
     def test_private_rooms_and_hidden_people_are_left_out(self) -> None:
         self.bram.location = self.cellar.objectdb

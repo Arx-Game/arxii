@@ -12,11 +12,10 @@ from commands.syntax.forms import Form
 
 
 class CmdWhere(ArxCommand):
-    """See who is out and about in the public spaces of the world, and where.
+    """List the public rooms that have people in them, and who is there.
 
-    Each public room with people in it is listed with its place in the world. ``where friends``
-    keeps the rooms a friend is in; ``where <name>`` finds one person. Private rooms and
-    private scenes never appear here.
+    To see only the rooms with your friends in them, type 'where friends'. To find one person,
+    type 'where' and their name. Private rooms and private scenes are never listed.
     """
 
     key = "where"
