@@ -257,11 +257,11 @@ async function buildRegistrationError(res: Response, usedInvite: boolean): Promi
     return new Error('Username or email already exists');
   }
 
-  // The server never says why it refused an invite, so this names both things to check.
+  // The server never says why it refused an invite, so this names what to check.
   if (usedInvite && errorData.status === 403) {
     return new Error(
-      'This invite was not accepted. Use the email address the invite was sent to. ' +
-        'If that is the address above, ask staff for a new invite.'
+      'This invite was not accepted. An invite works once. If it came by email, use the address ' +
+        'it was sent to. Otherwise, ask staff for a new one.'
     );
   }
 
