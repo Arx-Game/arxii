@@ -1,7 +1,8 @@
 {% load i18n %}
 {% comment %}
-    Django's own admin/app_list.html with one change: each row says whether its page is
-    in use (#5600), so arx_admin.css can keep the sidebar to the short list. The front
+    Django's own admin/app_list.html with two changes: each row says whether its page is
+    in use (#5600), so arx_admin.css can keep the sidebar to the short list, and names
+    its model's code name in data-model, which the filter also matches (#6063). The front
     page draws its own list (index.html); this template draws the sidebar's.
 {% endcomment %}
 
@@ -22,7 +23,7 @@
         {% for model in app.models %}
           {% with model_name=model.object_name|lower %}
             <tr class="model-{{ model_name }} page-row{% if model.in_use %} page-in-use{% endif %}{% if model.admin_url in request.path|urlencode %} current-model{% endif %}">
-              <th scope="row" id="{{ app.app_label }}-{{ model_name }}">
+              <th scope="row" id="{{ app.app_label }}-{{ model_name }}" data-model="{{ model.object_name }}">
                 {% if model.admin_url %}
                   <a href="{{ model.admin_url }}"{% if model.admin_url in request.path|urlencode %} aria-current="page"{% endif %}>{{ model.name }}</a>
                 {% else %}

@@ -239,9 +239,23 @@ document.addEventListener('DOMContentLoaded', function() {
 document.addEventListener('DOMContentLoaded', function() {
     'use strict';
 
+    // What a search compares (#6063): letters and digits only, in lower case, so
+    // "formtrait", "form trait" and "FormTrait" are one text. A page is found by its
+    // title or by its model's code name (data-model on the row's name cell), which is
+    // what an error message or an agent calls it.
+    const squash = function(text) {
+        return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    };
+    const searchTexts = function(cell) {
+        return cell ? [squash(cell.textContent), squash(cell.dataset.model || '')] : [];
+    };
+    const holds = function(texts, wanted) {
+        return wanted !== '' && texts.some(function(text) { return text.includes(wanted); });
+    };
+
     // Front page: its own search box, over the rows of every group. While it holds
-    // text, the matches are one list right under it, above every group (#5623). The
-    // groups below stay as they are.
+    // text, the matches are one list right under it (#5623) and the groups are hidden,
+    // so the matches are all there is to read (#6063).
     const pageSearch = document.getElementById('page-search');
     const pageList = document.getElementById('page-list');
     const pageTools = document.getElementById('page-list-tools');
@@ -255,6 +269,7 @@ document.addEventListener('DOMContentLoaded', function() {
             return {
                 row: row,
                 name: name ? name.textContent.trim().toLowerCase() : '',
+                texts: searchTexts(name),
                 // A pinned page is drawn twice, in the pinned block and in its own.
                 key: link ? link.getAttribute('href') : null,
                 block: caption ? caption.textContent.trim() : '',
@@ -289,15 +304,17 @@ document.addEventListener('DOMContentLoaded', function() {
             return copy;
         };
         const search = function() {
-            const text = pageSearch.value.trim().toLowerCase();
-            matches.hidden = text === '';
+            const searching = pageSearch.value.trim() !== '';
+            matches.hidden = !searching;
+            pageTools.parentElement.classList.toggle('page-searching', searching);
             body.replaceChildren();
-            if (text === '') {
+            if (!searching) {
                 return;
             }
+            const wanted = squash(pageSearch.value);
             const seen = new Set();
             const found = pages.filter(function(page) {
-                if (!page.name.includes(text) || (page.key !== null && seen.has(page.key))) {
+                if (!holds(page.texts, wanted) || (page.key !== null && seen.has(page.key))) {
                     return false;
                 }
                 seen.add(page.key);
@@ -305,8 +322,11 @@ document.addEventListener('DOMContentLoaded', function() {
             });
             // A name that starts with the text comes before one that only holds it,
             // and a shorter name, the closer match, before a longer one.
+            const startsWith = function(page) {
+                return page.texts.some(function(text) { return text.startsWith(wanted); });
+            };
             found.sort(function(a, b) {
-                return Number(!a.name.startsWith(text)) - Number(!b.name.startsWith(text))
+                return Number(!startsWith(a)) - Number(!startsWith(b))
                     || a.name.length - b.name.length
                     || a.name.localeCompare(b.name);
             });
@@ -324,14 +344,35 @@ document.addEventListener('DOMContentLoaded', function() {
         search();
     }
 
-    // Sidebar: Django's filter box hides the rows that do not match. While it holds
-    // text, the short list steps aside so a match among the hidden pages shows.
+    // Sidebar: while Django's filter box holds text, the short list steps aside so a
+    // match among the hidden pages shows. Django's own script (nav_sidebar.js) compares
+    // the title as typed and hides each row that fails with an inline style. This runs
+    // after it on every event, being added later, and decides again by the rule above:
+    // it clears those styles and marks the matches, and arx_admin.css hides the rest,
+    // with every block left empty (#6063).
     const navFilter = document.getElementById('nav-filter');
     const navSidebar = document.getElementById('nav-sidebar');
     if (navFilter && navSidebar) {
+        const rows = Array.from(navSidebar.querySelectorAll('tr.page-row')).map(function(row) {
+            return { row: row, texts: searchTexts(row.querySelector('th')) };
+        });
         const sync = function() {
             // Not trimmed: Django's filter treats a lone space as text to match.
-            navSidebar.classList.toggle('only-in-use', navFilter.value === '');
+            const filtering = navFilter.value !== '';
+            navSidebar.classList.toggle('only-in-use', !filtering);
+            navSidebar.classList.toggle('filtering', filtering);
+            if (!filtering) {
+                return;
+            }
+            const wanted = squash(navFilter.value);
+            let any = false;
+            rows.forEach(function(page) {
+                const match = holds(page.texts, wanted);
+                page.row.style.display = '';
+                page.row.classList.toggle('page-match', match);
+                any = any || match;
+            });
+            navFilter.classList.toggle('no-results', !any);
         };
         navFilter.addEventListener('input', sync);
         navFilter.addEventListener('change', sync);

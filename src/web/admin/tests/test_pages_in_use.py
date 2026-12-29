@@ -10,7 +10,7 @@ from typing import Any
 from django.contrib import admin
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.contrib.contenttypes.models import ContentType
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.test.client import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -23,6 +23,7 @@ from web.admin.pages_in_use import RECENTLY_USED_DAYS, recently_saved_on
 from world.boards.models import Board
 from world.checks.models import Consequence
 from world.contributors.models import ContentContributor
+from world.forms.models import FormTrait
 from world.mechanics.models import Property
 from world.skills.models import Skill
 
@@ -102,6 +103,25 @@ class PagesInUseTests(TestCase):
 
         self.assertLess(page.index('id="page-search"'), page.index('class="app-group"'))
         self.assertLess(page.index('id="page-search"'), page.index('id="page-list"'))
+
+    @tag("regression")
+    def test_a_page_row_names_its_models_code_name_for_the_search(self) -> None:
+        """Regression for #6063. A page is found by its code name, not only its title.
+
+        "Form traits" is the page of the model ``FormTrait``. Typing ``formtrait`` found
+        nothing, because the search had only the title to compare. The search script
+        reads the code name off the row, on the front page and in the sidebar.
+        """
+        self.assertEqual(FormTrait._meta.verbose_name_plural, "form traits")
+        form_traits = reverse("admin:arxii_formtrait_changelist")
+
+        front = self._get(self.owner_pk, FRONT_PAGE)
+        side = self._get(self.owner_pk, LIST_PAGE)
+
+        self.assertContains(
+            front, f'<th scope="row" data-model="FormTrait"><a href="{form_traits}">Form traits</a>'
+        )
+        self.assertContains(side, '-formtrait" data-model="FormTrait">')
 
     def test_all_pages_draws_the_whole_list(self) -> None:
         resp = self._get(self.owner_pk, FRONT_PAGE, "?all=1")

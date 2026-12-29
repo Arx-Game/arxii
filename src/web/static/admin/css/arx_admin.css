@@ -225,11 +225,16 @@
     display: none;
 }
 
-/* A search (#5623): the matches are one list right under the search box, above every
-   group, so a match shows whatever group it is in and whether or not that group is
-   folded. */
+/* A search (#5623): the matches are one list right under the search box, so a match
+   shows whatever group it is in and whether or not that group is folded. While the box
+   holds text the groups and the Combat roles panel are hidden, so the matches are all
+   there is to read (#6063). */
 #page-matches {
     margin-bottom: 1rem;
+}
+
+.page-searching .app-group {
+    display: none;
 }
 
 #page-matches table {
@@ -244,6 +249,13 @@
 
 #nav-sidebar.only-in-use tr.page-row:not(.page-in-use):not(.current-model),
 #nav-sidebar.only-in-use .module:not(:has(tr.page-in-use, tr.current-model)) {
+    display: none;
+}
+
+/* The sidebar's filter (#6063): arx_admin.js marks the rows that match, by title or by
+   code name. The others are hidden, and so is a block with no match under its heading. */
+#nav-sidebar.filtering tr.page-row:not(.page-match),
+#nav-sidebar.filtering .module:not(:has(tr.page-match)) {
     display: none;
 }
 
