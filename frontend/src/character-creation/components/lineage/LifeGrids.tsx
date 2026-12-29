@@ -173,7 +173,8 @@ export function LifeGrids({ draft, copy }: Props) {
   const states = draft.draft_data.beats ?? {};
   const stateOf = (beat: BeatPoolEntry): DraftBeatState => states[String(beat.beat_id)] ?? {};
   const firstName = draft.draft_data.first_name?.trim() || (copy?.life_name_fallback ?? 'you');
-  const named = (text: string) => text.replace(/\{name\}/g, firstName);
+  const named = (text: string) =>
+    text.replace(/\{name\}/g, firstName).replace(/\byou[’']s\b/g, 'your');
   // The Amnesiac card (#5102). Its text is the staff copy row; the default is the line
   // the stage-wide Unknown mark it replaces carried.
   const amnesiacName = copy?.life_amnesiac_name ?? 'Amnesiac';

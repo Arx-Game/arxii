@@ -97,13 +97,15 @@ class RelationshipTrackOwnershipTests(TestCase):
         RelationshipLabelFactory(relationship=own_relationship, type=self.rel_type)
 
         pre_count = Thread.objects.filter(owner=self.sheet).count()
-        with self.assertRaises(RelationshipTierTooLow):
+        with self.assertRaises(RelationshipTierTooLow) as refused:
             weave_thread(
                 character_sheet=self.sheet,
                 target_kind=TargetKind.RELATIONSHIP_TRACK,
                 target=own_relationship,
                 resonance=self.resonance,
             )
+        self.assertIn("needs relationship tier 2", refused.exception.user_message)
+        self.assertIn("is at tier 1", refused.exception.user_message)
         self.assertEqual(Thread.objects.filter(owner=self.sheet).count(), pre_count)
 
 

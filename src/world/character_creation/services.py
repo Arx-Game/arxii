@@ -4114,8 +4114,9 @@ def route_for_beginning(beginning: Beginnings | None) -> OriginTemplate | None:
 def assign_route(draft: CharacterDraft) -> None:
     """Point the draft at its beginning's route, clearing what hung on the old one (#4395).
 
-    Called when the beginning changes (``CharacterDraftSerializer.update``). Does not
-    save; the caller persists. The same pk is a no-op.
+    Called when the beginning changes and when a draft with no route is saved
+    (``CharacterDraftSerializer.update``). Does not save; the caller persists. The same pk
+    is a no-op.
     """
     route = route_for_beginning(draft.selected_beginnings)
     route_id = route.pk if route is not None else None

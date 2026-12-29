@@ -1,7 +1,7 @@
 """A beginning is a frame and a strike-list (#4395): its route is assigned with it, and its
 general prompts never render."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework.test import APIClient
 
 from evennia_extensions.factories import AccountFactory
@@ -78,6 +78,20 @@ class RouteFollowsTheBeginningTests(TestCase):
             get_lineage_errors(self.draft),
             ["The family paths for this beginning are not set up yet"],
         )
+
+    @tag("regression")
+    def test_a_draft_takes_the_route_staff_set_up_after_its_beginning_was_picked(self):
+        """Regression for #6058. A draft whose beginning had no route yet was stuck on Lineage."""
+        self.bare.starting_area = self.noble.starting_area
+        self.bare.save(update_fields=["starting_area"])
+        res = self.client.patch(self.url, {"selected_beginnings_id": self.bare.pk}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertIsNone(res.json()["selected_origin_template"])
+
+        route = OriginTemplateFactory(beginning=self.bare, allows_no_family=True)
+        res = self.client.patch(self.url, {"current_stage": 3}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()["selected_origin_template"]["id"], route.pk)
 
     def test_the_beginnings_payload_carries_frame_station_and_strikes(self):
         res = self.client.get(

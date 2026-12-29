@@ -2635,7 +2635,8 @@ death check. Nobody chooses to roll, and an unconscious character rolls too.
   session service raises one of those types, or adds its own there.
 - **What a ritual asks for (`services/ritual_form.py`, #5765):** `RitualSerializer` sends
   `input_schema` as `ritual_form(ritual, acting_sheet)` and session detail sends
-  `participant_fields(ritual)`, not the authored blob. The form gives every field a label and
+  `participant_fields(ritual)`, not the authored blob, and `terms` (`session_terms`), what the
+  initiator proposed and the role each joined person took, in words. The form gives every field a label and
   every select its `choices` (older rows say `options`), reads the covenant types that older
   rows spell in capitals, leaves out `hidden` fields and the search for the invited people,
   and adds the pick a service cannot do without: the covenant or organization a session is

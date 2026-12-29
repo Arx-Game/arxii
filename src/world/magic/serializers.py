@@ -3679,6 +3679,7 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
     )
     session_references = serializers.SerializerMethodField()
     participant_fields = serializers.SerializerMethodField()
+    terms = serializers.SerializerMethodField()
     anima_requirement = serializers.IntegerField(source="ritual.anima_requirement", read_only=True)
     anima_pool_total = serializers.SerializerMethodField()
 
@@ -3697,6 +3698,7 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
             "participants",
             "session_references",
             "participant_fields",
+            "terms",
             "anima_requirement",
             "anima_pool_total",
         ]
@@ -3746,6 +3748,12 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
         from world.magic.services.ritual_form import participant_fields  # noqa: PLC0415
 
         return participant_fields(obj.ritual)
+
+    def get_terms(self, obj: object) -> list[dict[str, str]]:
+        """What the initiator proposed, each a label and its words (``session_terms``)."""
+        from world.magic.services.ritual_form import session_terms  # noqa: PLC0415
+
+        return session_terms(obj)
 
 
 # Error messages for RitualSessionDraftSerializer.

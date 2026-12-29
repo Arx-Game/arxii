@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from rest_framework.test import APIClient
 
 
@@ -193,6 +193,87 @@ class RitualSessionDetailTests(TestCase):
         # get 404 (the row is not in their queryset).
         response = self.client.get(f"/api/magic/rituals/sessions/{session.pk}/")
         self.assertEqual(response.status_code, 404)
+
+
+@tag("regression")
+class RitualSessionToldTests(TestCase):
+    """What the invited player reads before they answer, and hears."""
+
+    def setUp(self) -> None:
+        from world.magic.constants import ParticipantState
+        from world.magic.factories import RitualSessionFactory, RitualSessionParticipantFactory
+
+        _, self.leader_account, self.leader = _make_tenure_with_account()
+        _, self.invitee_account, self.invitee = _make_tenure_with_account()
+        self.ritual = _make_formation_ritual()
+        self.session = RitualSessionFactory(
+            ritual=self.ritual,
+            initiator=self.leader,
+            session_kwargs={"name": "Lorem Pact", "covenant_type": "durance", "resonance_id": 3},
+        )
+        self.leader_row = RitualSessionParticipantFactory(
+            session=self.session,
+            character_sheet=self.leader,
+            state=ParticipantState.ACCEPTED,
+            participant_kwargs={"soul_tether_role": "SINNER"},
+        )
+        self.invitee_row = RitualSessionParticipantFactory(
+            session=self.session, character_sheet=self.invitee
+        )
+        self.client = APIClient()
+
+    def _lines_to(self, sheet) -> list[str]:
+        from world.narrative.models import NarrativeMessageDelivery
+
+        rows = NarrativeMessageDelivery.objects.filter(recipient_character_sheet=sheet)
+        return [row.message.body for row in rows.select_related("message")]
+
+    def test_the_invited_player_reads_what_is_proposed(self) -> None:
+        """Regression for #6058. They were asked to pick a role unaware of the leader's."""
+        self.client.force_authenticate(user=self.invitee_account)
+        response = self.client.get(f"/api/magic/rituals/sessions/{self.session.pk}/")
+        self.assertEqual(
+            response.data["terms"],
+            [
+                {"label": "Covenant name", "value": "Lorem Pact"},
+                {"label": "Covenant type", "value": "Covenant of the Durance"},
+                {"label": self.leader_row.name_shown(), "value": "Sinner"},
+            ],
+        )
+
+    def test_an_invitation_is_said_to_the_invited_player(self) -> None:
+        """Regression for #6058. Nothing in the game said that an invitation had come."""
+        self.client.force_authenticate(user=self.leader_account)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                "/api/magic/rituals/sessions/",
+                data={"ritual_id": self.ritual.pk, "invitee_ids": [self.invitee.pk]},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 201, response.content)
+        (line,) = self._lines_to(self.invitee)
+        self.assertIn(f"{self.leader_row.name_shown()} invites you to a ritual", line)
+        self.assertIn(f"ritual join {response.data['id']}", line)
+        self.assertEqual(self._lines_to(self.leader), [])
+
+    def test_the_others_hear_that_the_ritual_is_performed(self) -> None:
+        """Regression for #6058. Whoever joined was never told that it went ahead."""
+        from unittest.mock import patch
+
+        from world.magic.constants import ParticipantState
+        from world.magic.services.sessions import fire_session
+
+        self.invitee_row.state = ParticipantState.ACCEPTED
+        self.invitee_row.save()
+        with (
+            patch("world.covenants.services.create_covenant_via_session"),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            fire_session(session=self.session)
+        self.assertEqual(
+            self._lines_to(self.invitee),
+            [f"The ritual you joined is performed: {self.ritual.player_name}."],
+        )
 
 
 class RitualSessionDraftTests(TestCase):

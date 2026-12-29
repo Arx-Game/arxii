@@ -3689,7 +3689,7 @@ def wire_covenant_lifecycle_rituals() -> object:
         Ritual,
         {
             "description": "Bind multiple souls in a sworn magical covenant.",
-            "narrative_prose": "Three or more swear an oath of magical bond...",
+            "narrative_prose": "Two or more swear an oath of magical bond...",
             "execution_kind": RitualExecutionKind.SERVICE,
             "service_function_path": "world.covenants.services.create_covenant_via_session",
             "flow": None,
@@ -4302,7 +4302,7 @@ class CovenantFormationRitualFactory(factory.django.DjangoModelFactory):
 
     name = "Covenant Formation"
     description = "Bind multiple souls in a sworn magical covenant."
-    narrative_prose = "Three or more swear an oath of magical bond..."
+    narrative_prose = "Two or more swear an oath of magical bond..."
     execution_kind = RitualExecutionKind.SERVICE
     service_function_path = "world.covenants.services.create_covenant_via_session"
     flow = None

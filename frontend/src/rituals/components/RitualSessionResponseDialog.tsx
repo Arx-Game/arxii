@@ -50,6 +50,7 @@ import { Button } from '@/components/ui/button';
 import { extractErrorMessage } from '@/lib/errors';
 import { allAnswered, splitAnswers } from '../answers';
 import { RitualForm } from './RitualForm';
+import { SessionTerms } from './SessionTerms';
 import { useAcceptRitualSession, useDeclineRitualSession } from '@/rituals/queries';
 import type { RitualSessionDetail } from '../api';
 import type { RitualInputSchema } from '../types';
@@ -240,6 +241,8 @@ export function RitualSessionResponseDialog({
             {session.proposed_terms}
           </p>
         )}
+
+        <SessionTerms terms={session.terms} />
 
         {/* Error banner */}
         {errorMessage && (
