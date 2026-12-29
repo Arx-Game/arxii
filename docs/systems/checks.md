@@ -626,7 +626,7 @@ ranks rise by the same points (#6080, ADR-6080), so level N's strength is always
 starts and a level-N enemy stands at rank N.
 
 - **`LevelTier(start_level, bonus_points)`** (`world/checks/modifier_models.py`, admin "Level
-  tiers" with the bonus shown in ranks): one row per tier, `start_level` unique. The seed
+  tiers" with the bonus shown against one level's width): one row per tier, `start_level` unique. The seed
   (`seed_level_tiers`, only into an empty table) writes level 3 at 0 points (no jump, one edit away) and levels 6, 11, 16, 21 and 26 at 24 points each
   (three times the seeded 8-point width). Staff set every row separately. Migration
   `0440_level_tier_rows` writes the same rows on a database that already has CHECK baselines and
@@ -877,8 +877,8 @@ anything below -8 resolves to chart -8 (there is no clamp).
   rank has no next rank (share 0); 5 points is rank 0 with rank 1 next. A total
   below the lowest rank reads as the lowest rank, and one past the top as the top. A rank with no
   `CheckRank` row has no name and reads by its number ("Rank 31"). `points_to_rank(points)`
-  (`world/checks/levels.py`) reads the same ladder in whole levels, 0 when nothing is authored;
-  combat damage uses it for the attacker's and the defender's rank.
+  (`world/checks/levels.py`) reads the same level strengths as a fractional rank, and raises
+  `ModifierConfigError` with no baseline rows or past the top row; combat damage uses it for the attacker's and the defender's rank.
 - **Fractional difference.** Roller position minus target position. The whole part picks
   the chart; the remainder is how far it slides toward the next.
 - **The slide** (`slide_chart`): each "at least X" chance of the chart's own outcomes moves

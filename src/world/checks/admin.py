@@ -448,17 +448,17 @@ class LevelTierAdmin(admin.ModelAdmin):
     """The jump in power at the start of each tier of levels (#5093).
 
     A level's strength is its baseline plus the bonus of every tier that starts at or below
-    it, so each row sets how far a character jumps on crossing into its tier. Divide the bonus
-    by the check lane's level width to read it in ranks.
+    it, so each row sets how far a character jumps on crossing into its tier. Every rank from
+    there up starts higher by the same points (#6080), so a bonus is never worth extra ranks.
     """
 
-    list_display = ["start_level", "bonus_points", "bonus_in_ranks"]
+    list_display = ["start_level", "bonus_points", "bonus_in_widths"]
     list_editable = ["bonus_points"]
     ordering = ["start_level"]
 
-    @admin.display(description="Ranks at the level's width")
-    def bonus_in_ranks(self, obj: LevelTier) -> str:
-        """The bonus as a number of ranks at the width of the tier's start level."""
+    @admin.display(description="Times one level's width")
+    def bonus_in_widths(self, obj: LevelTier) -> str:
+        """The bonus beside the points one ordinary level is worth at the tier's start level."""
         try:
             width = level_width(obj.start_level)
         except ModifierConfigError:

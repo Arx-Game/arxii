@@ -527,7 +527,7 @@ class CheckRank(NaturalKeyMixin, TableCachedModel, SharedMemoryModel):
     rank = models.SmallIntegerField(
         unique=True,
         help_text="Rank level (0 = weakest, higher = stronger). Rank N starts at the level-N "
-        "check baseline.",
+        "check baseline plus its tier bonus.",
     )
     name = models.CharField(
         max_length=50,
