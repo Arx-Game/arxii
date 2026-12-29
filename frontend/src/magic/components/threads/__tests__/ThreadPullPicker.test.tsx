@@ -152,6 +152,15 @@ describe('ThreadPullPicker — applicable list renders', () => {
     expect(screen.queryByText(line)).not.toBeInTheDocument();
   });
 
+  // Regression for #6072.
+  it("looks names up in this character's threads, not the whole account's", () => {
+    mockThreads([]);
+    mockApplicable([]);
+    const props = defaultProps();
+    render(<ThreadPullPicker {...props} />, { wrapper: createWrapper() });
+    expect(mockedUseThreads).toHaveBeenCalledWith({ characterSheetId: props.characterSheetId });
+  });
+
   it('renders thread names from the applicable list', async () => {
     const thread = facetThread({ id: 1, name: 'Tidal Anchor' });
     mockApplicable([makeApplicabilityRow(1, true)]);

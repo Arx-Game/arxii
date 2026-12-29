@@ -111,7 +111,10 @@ export function useCastPullSelection(params: UseCastPullSelectionParams): CastPu
 
   // Threads — fetched only while the cast dialog is open to avoid an
   // unnecessary warm-up fetch and to allow the gating test (brief item 6).
-  const { data: threadsData } = useThreads({ enabled: castOpen });
+  const { data: threadsData } = useThreads({
+    enabled: castOpen,
+    characterSheetId: characterId ?? undefined,
+  });
   const threadById = useMemo(() => {
     const map = new Map<number, Thread>();
     for (const thread of threadsData?.results ?? []) {

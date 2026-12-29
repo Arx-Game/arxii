@@ -112,6 +112,12 @@ beforeEach(() => {
 });
 
 describe('useCastPullSelection', () => {
+  // Regression for #6072.
+  it("asks for the caster's threads, not the whole account's", () => {
+    renderHook(() => useCastPullSelection(baseParams), { wrapper: createWrapper() });
+    expect(mockUseThreads).toHaveBeenCalledWith({ enabled: true, characterSheetId: 7 });
+  });
+
   // -------------------------------------------------------------------------
   // Case 1: grouping revert + notice
   // -------------------------------------------------------------------------

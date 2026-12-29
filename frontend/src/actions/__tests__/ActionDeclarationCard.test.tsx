@@ -534,6 +534,22 @@ describe('ActionDeclarationCard — Task 6.4 ThreadPullPicker section', () => {
 
   const THREAD_PULL = { selection: null, onChange: () => {} };
 
+  // Regression for #6072.
+  it("asks for this character's threads, not the whole account's", () => {
+    render(
+      <ActionDeclarationCard
+        characterId={1}
+        characterSheetId={5}
+        actionContext={emptyContext({ techniqueId: 101 })}
+        onContextChange={() => {}}
+        threadPull={THREAD_PULL}
+      />,
+      { wrapper: createWrapper() }
+    );
+
+    expect(mockedUseThreads).toHaveBeenCalledWith({ enabled: true, characterSheetId: 5 });
+  });
+
   it('renders the ThreadPullPicker stub inside the Thread Pulls section', () => {
     render(
       <ActionDeclarationCard

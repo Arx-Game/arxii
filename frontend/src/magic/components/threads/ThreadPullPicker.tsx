@@ -11,7 +11,7 @@
  *
  * Data flow:
  *   - useApplicablePulls(actionContext) → which threads are applicable
- *   - useThreads() → full thread list for names/anchors/levels
+ *   - useThreads({ characterSheetId }) → the character's threads for names/anchors/levels
  *   - For each applicable row, previewPull is called for all 3 paid tiers on
  *     mount (no debounce) so unaffordable tiers can be greyed before the user
  *     clicks them (spec §5).
@@ -444,7 +444,7 @@ export function ThreadPullPicker({
   const [detailThread, setDetailThread] = useState<Thread | null>(null);
 
   const { data: applicableData, isLoading: applicableLoading } = useApplicablePulls(actionContext);
-  const { data: threadsData, isLoading: threadsLoading } = useThreads();
+  const { data: threadsData, isLoading: threadsLoading } = useThreads({ characterSheetId });
 
   // Build lookup: thread_id → Thread
   const threadById = useMemo<Map<number, Thread>>(() => {
