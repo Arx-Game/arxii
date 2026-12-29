@@ -70,8 +70,7 @@ def gm_word_difficulty(word: str, level: int, tables: DifficultyTables | None = 
     """The points ``word`` asks of a roller measured from ``level``.
 
     This is the only resolver from a difficulty word and a level to points (#5405). The gap
-    is counted in ranks, not levels: a level that has reached a tier sits several ranks above
-    the level before it. The difficulty is where the rank ``GM_WORD_RANK_GAPS[word]`` below
+    is counted in ranks. The difficulty is where the rank ``GM_WORD_RANK_GAPS[word]`` below
     the rank of ``level``'s own strength starts, so a roller as strong as ``level`` reads the
     word that was picked at every level. The points are negative for an easy word at a low
     level. A level below 1 reads as 1. The ladder is exactly the authored levels and their

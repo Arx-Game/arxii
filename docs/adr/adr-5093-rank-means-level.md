@@ -32,4 +32,4 @@ fails because the odds come from the rank difference, and an NPC's rank equals i
 band-width modifier moves a character and an NPC of the same level together and changes nothing;
 the tier bonus has to raise the strength itself.
 
-> Status: accepted · Source: issue #5093 (maintainer rulings 2026-11-15, decisions 1 to 16); supersedes ADR-0166; amends ADR-4594-A; the vow power amendment to ADR-0149 and the rethink that ADR-5091 deferred
+> Status: accepted, amended by ADR-6080 (rank N now starts at level N's baseline plus its tier bonus) · Source: issue #5093 (maintainer rulings 2026-11-15, decisions 1 to 16); supersedes ADR-0166; amends ADR-4594-A; the vow power amendment to ADR-0149 and the rethink that ADR-5091 deferred

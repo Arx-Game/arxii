@@ -2,9 +2,9 @@
 
 The rules, from ADR-4601-A, ADR-4723-A, ADR-0165 and ``docs/systems/checks.md``:
 
-- rank N starts at level N's baseline, rank 0 at 0 and rank -N at minus that baseline, and a total
-  is some share of the way through its rank's band. The top rank has no next rank, and a total
-  under every rank has none;
+- rank N starts at level N's strength, its baseline plus its tier bonus (#6080), rank 0 at 0 and
+  rank -N at minus that strength, and a total is some share of the way through its rank's band.
+  The top rank has no next rank, and a total under every rank has none;
 - the charts are fifteen, for a gap of -8 to +6. A better total never has worse odds: every "this
   result or better" chance only rises as the roller's points rise or the target's fall;
 - between two charts the odds move in a straight line from one to the next, over the results the
@@ -48,7 +48,8 @@ from world.traits.factories import ResultChartFactory, ResultChartOutcomeFactory
 from world.traits.models import CheckOutcome, CheckRank, ResultChart
 
 TOP_RANK = 30
-TOP_START = 250  # 18 + 8 x 29
+TOP_START = 370  # 18 + 8 x 29, and 24 for each of the five tiers
+TIER_STARTS = (6, 11, 16, 21, 26)
 WORST, FAILURE, PARTIAL, SUCCESS, CRITICAL = -2, -1, 0, 1, 2
 RESULTS = (WORST, FAILURE, PARTIAL, SUCCESS, CRITICAL)
 LOWEST_CHART, HIGHEST_CHART = -8, 6
@@ -57,11 +58,14 @@ EVERY_GAP = range(LOWEST_CHART, HIGHEST_CHART + 1)
 totals = st.integers(min_value=-300, max_value=450)
 
 
-def _start(rank: int) -> int:
-    """Where a rank starts: 18 points at rank 1, 8 more each rank, mirrored below 0."""
+def _start(rank: int, *, tiered: bool = True) -> int:
+    """Where a rank starts: 18 points at rank 1, 8 more each rank and 24 more at each tier's
+    first level, mirrored below 0."""
     if rank == 0:
         return 0
     start = 18 + 8 * (abs(rank) - 1)
+    if tiered:
+        start += 24 * sum(first <= abs(rank) for first in TIER_STARTS)
     return start if rank > 0 else -start
 
 
@@ -107,11 +111,11 @@ class _SeededChecks(HypothesisTestCase):
         ResultChart.clear_cache()
 
 
-class ARankStartsAtItsLevelsBaseline(_SeededChecks):
+class ARankStartsAtItsLevelsStrength(_SeededChecks):
     """#5350: the ladder is the authored levels, their mirror and rank 0, and nothing else."""
 
     def test_every_rank_from_the_mirror_to_the_top_starts_there(self) -> None:
-        # A tier lifts a level's strength, and spaces nothing on the ladder.
+        # A tier lifts the start of every rank from its first level up (#6080).
         self.assertGreater(LevelTier.objects.filter(bonus_points__gt=0).count(), 0)
         for tiered in (True, False):
             if not tiered:
@@ -119,19 +123,21 @@ class ARankStartsAtItsLevelsBaseline(_SeededChecks):
             ladder = {step.rank: step.min_points for step in load_ranks()}
             with self.subTest(tiered=tiered):
                 self.assertEqual(
-                    ladder, {rank: _start(rank) for rank in range(-TOP_RANK, TOP_RANK + 1)}
+                    ladder,
+                    {rank: _start(rank, tiered=tiered) for rank in range(-TOP_RANK, TOP_RANK + 1)},
                 )
                 self.assertEqual(
-                    [ladder[rank] for rank in (-30, 0, 1, 11, 30)], [-250, 0, 18, 98, 250]
+                    [ladder[rank] for rank in (-30, 0, 1, 11, 30)],
+                    [-370, 0, 18, 146, 370] if tiered else [-250, 0, 18, 98, 250],
                 )
 
     def test_a_total_at_a_start_is_that_rank_and_no_further(self) -> None:
-        """82 is level 6 with its tier (58 and 24), which is where rank 9 starts."""
+        """82 is level 6 with its tier (58 and 24), which is where rank 6 starts."""
         for rank in range(-TOP_RANK, TOP_RANK + 1):
             position = band_position(_start(rank))
             with self.subTest(rank=rank):
                 self.assertEqual((position.rank.rank, position.share), (rank, 0.0))
-        self.assertEqual(band_position(82).rank.rank, 9)
+        self.assertEqual(band_position(82).rank.rank, 6)
 
 
 class ATotalStandsPartWayThroughARank(_SeededChecks):
@@ -141,8 +147,8 @@ class ATotalStandsPartWayThroughARank(_SeededChecks):
     @example(points=17)
     @example(points=18)
     @example(points=40)  # 75% through rank 3
-    @example(points=102)  # half way through rank 11
-    @example(points=249)
+    @example(points=102)  # half way through rank 8
+    @example(points=369)
     @example(points=-1)
     @example(points=-40)  # rank -4 starts at -42
     @example(points=-TOP_START)
@@ -157,7 +163,7 @@ class ATotalStandsPartWayThroughARank(_SeededChecks):
 
     @given(points=st.integers(min_value=TOP_START, max_value=5_000))
     @example(points=TOP_START)
-    @example(points=262)
+    @example(points=382)
     @example(points=410)
     @example(points=440)
     @example(points=900)
@@ -169,7 +175,7 @@ class ATotalStandsPartWayThroughARank(_SeededChecks):
 
     @given(points=st.integers(min_value=-5_000, max_value=-TOP_START - 1))
     @example(points=-TOP_START - 1)
-    @example(points=-300)
+    @example(points=-420)
     def test_a_total_under_every_rank_has_none_and_counts_as_the_lowest(self, points: int) -> None:
         position = band_position(points)
 
@@ -178,7 +184,7 @@ class ATotalStandsPartWayThroughARank(_SeededChecks):
         self.assertEqual((position.value, position.share), (-TOP_RANK, 0.0))
 
     @given(roller=totals, target=totals)
-    @example(roller=105, target=50)  # rank 11 against rank 5
+    @example(roller=105, target=50)  # rank 8 against rank 5
     @example(roller=370, target=250)
     @example(roller=250, target=249)
     # Level alone is half its baseline, so it lands lower: level 5's 25 is rank 1, level 1's 9 is 0.
@@ -196,14 +202,14 @@ class ATotalStandsPartWayThroughARank(_SeededChecks):
         for points, words in (
             (40, "Competent (rank 3), 75% toward Rank 4"),
             (34, "Competent (rank 3)"),
-            (102, "Rank 11, 50% toward Rank 12"),
+            (102, "Rank 8, 50% toward Rank 9"),
             (TOP_START, "Mythic (rank 30)"),
             (440, "Mythic (rank 30)"),
         ):
             with self.subTest(points=points):
                 self.assertEqual(band_position(points).text, words)
         CheckRank.objects.filter(rank=TOP_RANK).delete()
-        for points in (262, 410):
+        for points in (382, 410):
             with self.subTest(points=points, named=False):
                 self.assertEqual(band_position(points).text, "Rank 30")
 
@@ -235,8 +241,8 @@ class ATotalStandsPartWayThroughARank(_SeededChecks):
         shift=st.integers(min_value=-6, max_value=6),
     )
     @example(points=102, shift=1)
-    @example(points=245, shift=5)
-    @example(points=-245, shift=-3)
+    @example(points=365, shift=5)
+    @example(points=-365, shift=-3)
     @example(points=102, shift=0)
     def test_a_raised_rank_keeps_the_points_and_the_share(self, points: int, shift: int) -> None:
         """A card that raises a rank moves the rank alone and stays on the ladder (#5381)."""
@@ -282,8 +288,8 @@ class ABetterTotalNeverHasWorseOdds(_SeededChecks):
         self.assertGreater(by_target[0], by_target[-1])
 
     def test_point_by_point_from_the_worst_chart_to_the_best_no_chance_falls(self) -> None:
-        """Rank 8 starts at 74, so 0 is eight ranks behind it and rank 14's 122 is six ahead."""
-        slid = [resolve_standing(roller, 74).slid for roller in range(123)]
+        """Rank 8 starts at 98, so 0 is eight ranks behind it and rank 14's 170 is six ahead."""
+        slid = [resolve_standing(roller, 98).slid for roller in range(171)]
         for result in RESULTS[1:]:
             chances = [round(chart.at_least(result), 6) for chart in slid]
             with self.subTest(at_least=result):
@@ -313,11 +319,11 @@ class ABetterTotalNeverHasWorseOdds(_SeededChecks):
 
     @given(roller=totals, target=totals)
     @example(roller=30, target=34)  # half way from the -1 chart to the even one
-    @example(roller=20, target=74)  # Impossible: -7, a quarter of the way to -6
-    @example(roller=54, target=74)  # and 34 points of buffs later, -3, half way to -2
+    @example(roller=20, target=98)  # Impossible: -7, a quarter of the way to -6
+    @example(roller=54, target=98)  # and 34 points of buffs later, -3, part way to -2
     @example(roller=20, target=50)
-    @example(roller=9, target=74)  # -8, half way to -7
-    @example(roller=0, target=74)
+    @example(roller=9, target=98)  # -8, half way to -7
+    @example(roller=0, target=98)
     @example(roller=0, target=10_000)
     @example(roller=9, target=10_000)  # -29.5: under every chart, so nothing slides
     @example(roller=10_000, target=0)
@@ -379,7 +385,7 @@ class ABetterTotalNeverHasWorseOdds(_SeededChecks):
         ResultChart.objects.filter(rank_difference=-8).delete()
         ResultChart.clear_cache()
         self.addCleanup(ResultChart.clear_cache)
-        standing = resolve_standing(9, 74)
+        standing = resolve_standing(9, 98)
 
         self.assertEqual((standing.chart_difference, standing.share), (-7, 0.0))
         self.assertEqual(standing.slid.at_least(PARTIAL), 0.05)

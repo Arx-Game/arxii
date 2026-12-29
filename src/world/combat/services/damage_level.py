@@ -43,8 +43,8 @@ from world.checks.levels import (
     LevelTerm,
     damage_range,
     level_share,
-    points_to_level,
     points_to_level_share,
+    points_to_rank,
     value_at_level,
 )
 from world.checks.modifier_values import load_baselines
@@ -438,7 +438,7 @@ def attacker_base_level(
     rating = compute_check_rating(
         attacker.character, check_type, stat_override=stat_override, extra_traits=extra_traits
     )
-    return points_to_level(rating)
+    return points_to_rank(rating)
 
 
 def technique_level_term(
@@ -767,7 +767,7 @@ def _sheet_toughness(
     from world.checks.services import level_points  # noqa: PLC0415
 
     holder_level = holder_level_of(sheet)
-    total = points_to_level(level_points(holder_level))
+    total = points_to_rank(level_points(holder_level))
     terms = collect_level_terms(
         sheet,
         target=LevelTarget.TOUGHNESS,

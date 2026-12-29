@@ -185,9 +185,9 @@ class LevelOpposedOffenseJourneyTests(TestCase):
         """#3384: staggering the opponent measurably raises the PC's success_level
         against it, versus an otherwise-identical control with no condition applied.
 
-        The condition's penalty (-70) takes the level-15 opponent's 130-point baseline to
-        60, about where a level-15 attacker's own 65-point level term sits, a swing across
-        many ranks like the level-1-vs-level-15 comparison
+        The condition's penalty (-100) takes the level-15 opponent's strength (130 and two
+        tiers, 178, rank 15) to 78, rank 5, below a level-15 attacker's own level term (65 and
+        the tiers, 113, rank 9), a swing across many ranks like the level-1-vs-level-15 comparison
         ``test_high_level_attacker_lands_markedly_better_against_a_low_level_target``
         already pins above (neither opponent has a CharacterPathHistory row, so the aspect
         bonus is 0 either way) -- reusing the same rolls/assertions that test already proved
@@ -197,7 +197,7 @@ class LevelOpposedOffenseJourneyTests(TestCase):
         ConditionCheckModifierFactory(
             condition=staggered,
             check_type=self.check_type,
-            modifier_value=-70,
+            modifier_value=-100,
         )
         rolls = [20, 50, 85]
 

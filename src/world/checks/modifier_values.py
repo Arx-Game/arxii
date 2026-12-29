@@ -265,6 +265,27 @@ def load_tier_table() -> TierTable:
     return TierTable(starts=tuple(starts), totals=tuple(totals))
 
 
+def strength_table(
+    baselines: BaselineTable | None = None, tiers: TierTable | None = None
+) -> BaselineTable:
+    """Each CHECK level's whole strength, its baseline plus its tier bonus, as one table (#6080).
+
+    The ladder a total is measured against: whoever stands at level N's strength is rank N.
+    Never read a modifier's size from it, because a modifier is a share of a level's own width,
+    without the jump.
+    """
+    baselines = load_baselines() if baselines is None else baselines
+    tiers = load_tier_table() if tiers is None else tiers
+    return BaselineTable(
+        lane=baselines.lane,
+        levels=baselines.levels,
+        baselines=tuple(
+            baseline + tiers.bonus(level)
+            for level, baseline in zip(baselines.levels, baselines.baselines, strict=True)
+        ),
+    )
+
+
 def tier_bonus(level: int, table: TierTable | None = None) -> int:
     """The tier jump a level carries: the sum of ``bonus_points`` of the tiers it has reached.
 

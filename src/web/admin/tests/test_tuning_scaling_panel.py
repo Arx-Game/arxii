@@ -93,21 +93,20 @@ class ScalingPanelReaderTests(TestCase):
             self.assertEqual(float(line.ranks_above), round(standing.difference, 1))
         first, second, _third = self.panel.example.lines
         self.assertEqual(first.ranks_above, Decimal(1))
-        self.assertEqual(second.ranks_above, Decimal(4))
+        self.assertEqual(second.ranks_above, Decimal(1))
         self.assertIn(
             "level 5 character stands 1 rank above a level 4 NPC", self.panel.example.text
         )
         self.assertIn(
-            "level 6 character stands 4 ranks above a level 5 NPC", self.panel.example.text
+            "level 6 character stands 1 rank above a level 5 NPC", self.panel.example.text
         )
-        self.assertIn("3 ranks for the tier bonus of 24 points", self.panel.example.text)
 
-    def test_the_worked_example_follows_the_tier_rows(self) -> None:
+    def test_a_tier_row_never_moves_a_level_off_its_rank(self) -> None:
         tier = LevelTier.objects.get(start_level=6)
         tier.bonus_points = 16
         tier.save()
         line = build_scaling_settings_panel().example.lines[1]
-        self.assertEqual(line.ranks_above, Decimal(3))
+        self.assertEqual(line.ranks_above, Decimal(1))
 
     def test_every_setting_links_to_an_admin_page(self) -> None:
         names = [row.name for row in self.panel.settings]

@@ -33,7 +33,12 @@ import math
 
 from world.checks.constants import ModifierLane
 from world.checks.exceptions import ModifierConfigError
-from world.checks.modifier_values import BaselineTable, load_baselines, load_value_table
+from world.checks.modifier_values import (
+    BaselineTable,
+    load_baselines,
+    load_value_table,
+    strength_table,
+)
 from world.checks.types import round_half_up
 
 
@@ -62,6 +67,16 @@ def points_to_level(points: int) -> Decimal:
     """
     table = load_baselines(ModifierLane.CHECK)
     return _level_at_points(table, Decimal(points))
+
+
+def points_to_rank(points: int) -> Decimal:
+    """The fractional rank a character's or an enemy's whole total reaches (#6080).
+
+    ``points_to_level`` against each level's strength, its baseline plus its tier bonus, so a
+    total that already holds a tier bonus never counts it twice. Points that hold none, such as
+    a capability's, are read with ``points_to_level``. Raises ``ModifierConfigError`` as it does.
+    """
+    return _level_at_points(strength_table(), Decimal(points))
 
 
 def level_share(size: int, *, modifier_level: int, holder_level: int) -> Decimal:

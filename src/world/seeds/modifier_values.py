@@ -63,7 +63,8 @@ _LEVEL_SHARE = Decimal("0.5")
 
 # Typical check total of a character of each level on a check in their field (#5093): one
 # row per level 1-30, 18 at level 1 and 8 more each level. These rows are the rank ladder
-# (rank N starts at level N's baseline) and each level's width is the step between rows.
+# (rank N starts at level N's baseline plus its tier bonus) and each level's width is the step
+# between rows.
 _LEVEL_BASELINE_START = 18
 _LEVEL_BASELINE_STEP = 8
 _LEVEL_BASELINES: tuple[tuple[int, int], ...] = tuple(
@@ -71,8 +72,8 @@ _LEVEL_BASELINES: tuple[tuple[int, int], ...] = tuple(
 )
 
 # The tier jumps (#5093): a tier starts at each of these levels and adds this many points to
-# every level from there up, in full. 24 points is three ranks at the 8-point level width, so
-# going from level 5 to 6 is worth four ranks and going from 4 to 5 one. Level 3, the first path
+# every level from there up, in full: three times the 8-point level width. Rank N rises with
+# level N (#6080), so a tier never moves a level off its own rank. Level 3, the first path
 # change, has a row at 0 points: it changes no number, and a jump there is one edit away. Each
 # row is its own number so staff set the tiers separately.
 _LEVEL_TIERS: tuple[tuple[int, int], ...] = (

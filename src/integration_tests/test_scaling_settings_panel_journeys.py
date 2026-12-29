@@ -38,5 +38,4 @@ class StaffReadTheScalingRowsOnTheTuningDashboard(JourneyCase):
         # The tier row: the bonus on reaching level 6 is 24 points.
         self.assertIn('<td class="scaling-num scaling-jump">+24</td>', body)
         # The worked example, computed through the rank ladder from the seeded rows.
-        self.assertIn("level 6 character stands 4 ranks above a level 5 NPC", body)
-        self.assertIn("3 ranks for the tier bonus of 24 points", body)
+        self.assertIn("level 6 character stands 1 rank above a level 5 NPC", body)

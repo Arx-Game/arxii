@@ -42,6 +42,7 @@ from world.checks.modifier_values import (
     BaselineTable,
     TierTable,
     load_baselines,
+    strength_table,
 )
 from world.traits.models import CheckRank, ResultChart, ResultChartOutcome
 
@@ -120,20 +121,20 @@ def rank_label(step: RankStep) -> str:
 
 def load_ranks(
     baselines: BaselineTable | None = None,
-    tiers: TierTable | None = None,  # noqa: ARG001 - callers pass both tables; tiers add no rank
+    tiers: TierTable | None = None,
 ) -> list[RankStep]:
     """The ladder, lowest first, shared by both sides of a check (#5350).
 
-    One step per authored CHECK baseline level N, starting at ``baseline(N)``; its mirror,
-    rank ``-N``, starting at ``-baseline(N)``; and rank 0, starting at 0. Nothing is spaced
-    past the top level or below its mirror: a level the rows do not carry has no rank. A
-    ``CheckRank`` row only names a rank (an unnamed one reads "Rank N", a mirror too). Tier
-    jumps (``LevelTier``) lift a level's strength above its own rank's threshold, and the top
-    rank has no next rank. The result is empty when no ``CheckRank`` row exists or the CHECK
+    One step per authored CHECK baseline level N, starting at level N's whole strength, its
+    baseline plus its tier bonus (``strength_table``), so whoever stands at level N's strength is
+    rank N (#6080); its mirror, rank ``-N``, starting at the negative; and rank 0, starting at 0.
+    Nothing is spaced past the top level or below its mirror: a level the rows do not carry has
+    no rank. A ``CheckRank`` row only names a rank (an unnamed one reads "Rank N", a mirror too).
+    The top rank has no next rank. The result is empty when no ``CheckRank`` row exists or the CHECK
     lane has no baseline row, since nothing is authored to scale against. The rank and
     baseline rows are cached until written (``core.table_cache``). A caller that already
-    loaded the baseline rows (the tuning dashboard's Scaling settings panel) passes them;
-    ``tiers`` is accepted for the same callers and does not change the ladder.
+    loaded the baseline and tier rows (the tuning dashboard's Scaling settings panel) passes
+    them.
     """
     rows = cached_table_rows(
         CheckRank,
@@ -143,11 +144,12 @@ def load_ranks(
     baselines = load_baselines() if baselines is None else baselines
     if not rows or not baselines.levels:
         return []
+    strengths = strength_table(baselines, tiers)
     names = dict(rows)
     ranks = sorted({0, *baselines.levels, *(-level for level in baselines.levels)})
     return [
         RankStep(
-            rank=rank, name=names.get(rank, f"Rank {rank}"), min_points=baselines.baseline(rank)
+            rank=rank, name=names.get(rank, f"Rank {rank}"), min_points=strengths.baseline(rank)
         )
         for rank in ranks
     ]

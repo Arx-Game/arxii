@@ -251,7 +251,7 @@ the width. A size with no fraction has no derived value.
 _Avoid_: size share, size multiplier
 
 **Level width** (#5093):
-The gap between one level's baseline and the next: `level_width(level, lane)` in `world.checks.modifier_values`. At or above the top authored level it reuses the top row's width. It is the unit a bonus is sized in (a share of one level), and the width of a rank band on the check lane.
+The gap between one level's baseline and the next: `level_width(level, lane)` in `world.checks.modifier_values`. At or above the top authored level it reuses the top row's width. It is the unit a bonus is sized in (a share of one level), and the width of a rank band on the check lane, except the last rank before a tier starts, which is wider by the tier's points.
 _Avoid_: level step, rank size
 
 **Level tier** (#5093):
@@ -259,7 +259,7 @@ A tier of levels that starts with a jump in power: a `LevelTier` row (start leve
 _Avoid_: level band, power tier
 
 **Tier bonus** (#5093):
-The sum of the bonus points of every level tier a level has reached (`tier_bonus(level)`). Added in full, never multiplied by the level share, to a character's level term, an NPC's opposition and every staff-set difficulty level; it does not change a level's width. Level 6 against level 5 is therefore four ranks apart, and level 5 against level 4 one.
+The sum of the bonus points of every level tier a level has reached (`tier_bonus(level)`). Added in full, never multiplied by the level share, to a character's level term, an NPC's opposition and every staff-set difficulty level; it does not change a level's width. Rank N starts at level N's baseline plus its tier bonus (#6080), so level 6 against level 5 is one rank apart, as level 5 against level 4 is.
 _Avoid_: tier jump points, level bonus
 
 **Level baseline** (#4594):

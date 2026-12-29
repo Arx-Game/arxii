@@ -6,10 +6,11 @@ an input, a "per N" step and a cap; its own amount is the amount per step.
 * Check rank. Corvin haggles at the River Market and holds "+1 Haggling per 2 ranks of
   Athletics, at most +3". Athletics is one stat at weight 1, so with the seeded 1:1 stat
   conversion its rating is his stored stat plus his level term (half of the level's
-  baseline), read against the seeded rank ladder (rank N starts at 18 + 8 x (N - 1): rank 17
-  from 146, rank 26 from 218, rank 1 from 18). Stat 100 at level 11 is 100 + 49 = 149, rank
-  17: 8 steps, held at +3. Stat 100 at level 30 is 100 + 125 = 225, rank 26: 13 steps, held
-  at +3. Stat 10 at level 1 is 10 + 9 = 19, rank 1: no whole step, +0.
+  baseline, plus its tier bonus), read against the seeded rank ladder (rank N starts at level
+  N's strength, its tiers included: rank 15 from 178, rank 26 from 338, rank 1 from 18). Stat
+  100 at level 11 is 100 + 49 + 48 = 197, rank 15: 7 steps, held at +3. Stat 100 at level 30 is
+  100 + 125 + 120 = 345, rank 26: 13 steps, held at +3. Stat 10 at level 1 is
+  10 + 9 = 19, rank 1: no whole step, +0.
 * Thread level. Hobb charges a bandit (his Charge damage holds no points of its own) and
   holds "+1 Charge damage per level of his Wolf thread", which counts each whole 10 thread
   levels. At thread level 30 the charge adds 3 points, and does the damage of a charge whose
@@ -109,7 +110,7 @@ class ACheckRankDrivesAHaggle(JourneyCase):
         after = perform_check_with_modifiers(corvin, self.haggling, target_difficulty=50)
         return after.total_points - before.total_points
 
-    def test_rank_seventeen_is_held_at_the_cap(self) -> None:
+    def test_rank_fifteen_is_held_at_the_cap(self) -> None:
         self.assertEqual(self.gain(strength=100, level=11), 3)
 
     def test_rank_twenty_six_is_held_at_the_cap(self) -> None:
@@ -122,7 +123,7 @@ class ACheckRankDrivesAHaggle(JourneyCase):
         # Written past clean() (a fixture or a script): "+1 strength per 2 Athletics
         # ranks", where Athletics reads strength. The inner read of strength, inside the
         # Athletics rating, counts the row as 0, so the rating is 100 + 49 + the level-11 tier
-        # bonus of 48 = 197, rank 23 (starts at 194), and the outer read adds 11: 111, not a
+        # bonus of 48 = 197, rank 15 (starts at 178), and the outer read adds 7: 107, not a
         # RecursionError.
         strength_target = ModifierTargetFactory(
             name="strength",
@@ -143,7 +144,7 @@ class ACheckRankDrivesAHaggle(JourneyCase):
         _at_level(corvin, 11)
         grant_distinction(corvin.sheet_data, looping, origin=DistinctionOrigin.GM_AWARD)
 
-        self.assertEqual(corvin.traits.get_trait_value(self.strength.name), 111)
+        self.assertEqual(corvin.traits.get_trait_value(self.strength.name), 107)
 
 
 class AThreadAndALevelDriveTheCharge(_WolfFangField):

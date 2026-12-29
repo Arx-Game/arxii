@@ -3,9 +3,10 @@
 Ysmay, a level-1 character, checks through the real check pipeline
 (``perform_check_with_modifiers``, which gathers her conditions), with the
 seeded rank ladder and result charts. Rank N starts at 18 + 8 x (N - 1) points (a level is 8
-points wide), rank 0 is below 18. Her own total is 9 points, her level term (half of level 1's
-18-point baseline): Incompetent (rank 0), 50% toward Novice (rank 1), because 9 of the 18
-points of rank 0's band. Buffs are real conditions on
+points wide) plus 24 for each tier it has reached (levels 6, 11, 16), and rank 0 is below 18.
+Her own total is 9 points, her level term (half of level 1's 18-point baseline): Incompetent
+(rank 0), 50% toward Novice (rank 1), because 9 of the 18 points of rank 0's band. Buffs are
+real conditions on
 her with check modifiers. The returned chart exposes the exact odds, without estimating them
 from repeated rolls.
 """
@@ -29,9 +30,9 @@ from world.traits.models import ResultChart
 
 NOVICE = 18  # Novice (rank 1), 0% through its band
 COMPETENT = 34  # Competent (rank 3)
-RANK_EIGHT = 74  # 18 + 8 x 7
-RANK_THIRTEEN = 114  # 18 + 8 x 12
-RANK_TWENTY = 170  # 18 + 8 x 19
+RANK_EIGHT = 98  # 18 + 8 x 7 + 24
+RANK_TEN = 114  # 18 + 8 x 9 + 24
+RANK_TWENTY = 242  # 18 + 8 x 19 + 72
 
 
 class EveryPointCounts(JourneyCase):
@@ -117,20 +118,20 @@ class EveryPointCounts(JourneyCase):
         self.assertEqual(alone.standing.slid.at_least(1), 0)
         for index in range(10):
             self.buff(12, f"Admirer {index + 1}")
-        self.buff(30, "A sworn blessing")
+        self.buff(78, "A sworn blessing")
         # The seeded condition taper counts the k-th largest buff max(0.875^(k-1), 0.6667) times:
-        # 30 + 12 x (0.875 + 0.7656 + 0.6699 + 7 x 0.6667) = 113.7 -> 114 of the +150. 123 is
-        # rank 14 (starts at 122), 1/8 through, against rank 20: -5.875, chart -6, winnable.
+        # 78 + 12 x (0.875 + 0.7656 + 0.6699 + 7 x 0.6667) = 161.7 -> 162 of the +198. 171 is
+        # rank 14 (starts at 170), 1/8 through, against rank 20: -5.875, chart -6, winnable.
         result = perform_check_with_modifiers(
             self.ysmay, self.climbing, target_difficulty=RANK_TWENTY
         )
-        self.assertEqual(result.total_points, 123)
+        self.assertEqual(result.total_points, 171)
         self.assertEqual(result.rank_difference, -6)
         self.assertEqual(result.standing.chart.rank_difference, -6)
         self.assertGreater(result.standing.slid.at_least(1), 0)
-        # The same odds as a character whose own total is 123 with no buffs at all.
+        # The same odds as a character whose own total is 171 with no buffs at all.
         self.assertEqual(
-            result.standing.slid.at_least(1), resolve_standing(123, RANK_TWENTY).slid.at_least(1)
+            result.standing.slid.at_least(1), resolve_standing(171, RANK_TWENTY).slid.at_least(1)
         )
 
     def test_too_few_buffs_leave_her_on_the_impossible_chart(self) -> None:
@@ -162,7 +163,7 @@ class EveryPointCounts(JourneyCase):
     def test_the_card_names_the_chart_at_her_full_total(self) -> None:
         """The word on the card: Impossible at her total, and no longer Impossible once
         enough buffs lift her onto a winnable chart."""
-        for modifiers, impossible in ((0, True), (3, True), (150, False)):
+        for modifiers, impossible in ((0, True), (3, True), (200, False)):
             card = describe_check(self.ysmay, self.climbing, RANK_TWENTY, extra_modifiers=modifiers)
             with self.subTest(modifiers=modifiers):
                 self.assertEqual(card.difficulty_word == "Impossible", impossible)
@@ -172,12 +173,10 @@ class EveryPointCounts(JourneyCase):
         total the slide reads."""
         for index in range(10):
             self.buff(12, f"Admirer {index + 1}")
-        result = perform_check_with_modifiers(
-            self.ysmay, self.climbing, target_difficulty=RANK_THIRTEEN
-        )
+        result = perform_check_with_modifiers(self.ysmay, self.climbing, target_difficulty=RANK_TEN)
         # 12 x (1 + 7/8 + (7/8)^2 + (7/8)^3 + 6 x 2/3) = 87.7 -> 88, not the plain 120.
         self.assertEqual(result.total_points, 9 + 88)
-        # 97 points: Master (rank 10, starts at 90), 7/8 through, against rank 13: chart -3.
-        self.assertEqual(result.standing.roller.text, "Master (rank 10), 88% toward Rank 11")
+        # 97 points: rank 7 (starts at 90), 7/8 through, against rank 10: chart -3.
+        self.assertEqual(result.standing.roller.text, "Rank 7, 88% toward Rank 8")
         self.assertEqual(result.rank_difference, -3)
         self.assertGreater(result.standing.slid.at_least(1), 0)

@@ -44,31 +44,31 @@ context determines what happens with the result.
 
 ---
 
-## What a rank means (#5093, ADR-5093)
+## What a rank means (#5093, #6080, ADR-5093, ADR-6080)
 
-A check rank is the level someone is acting at, plus any tier bonus counted in ranks. The ladder
-is one row per level of `ModifierLevelBaseline` on the CHECK lane: rank N starts at the level-N
-baseline, and the gap between two baselines is one level's width. Every other number is sized against that width, so
+A check rank is the level someone is acting at. The ladder has one step per level of
+`ModifierLevelBaseline` on the CHECK lane: rank N starts at level N's strength, its baseline plus
+its tier bonus. The gap between two baselines is one level's width. Every other number is sized against that width, so
 the code keeps no per-level coefficient and staff retune any of it by editing rows.
 
 ```
-total   rank on the ladder (seeded baselines: 18 at level 1, 8 more each level)
+total   rank on the ladder (seeded rows: 18 at level 1, 8 more each level, 24 more per tier)
  ...
- 98 --- rank 11 starts (the level 11 baseline)
- 90 --- rank 10 starts        one level's width (8 points) is one rank
- 82 --- rank 9 starts
+146 --- rank 11 starts (baseline 98 and two tiers, 48)
+114 --- rank 10 starts        the last rank before a tier is 8 + 24 = 32 points wide
  ...
- 58 --- rank 6 starts
+ 90 --- rank 7 starts         inside a tier one rank is one level's width, 8 points
+ 82 --- rank 6 starts (baseline 58 and one tier, 24)
  50 --- rank 5 starts (a level-5 NPC opposes with 50)
 
 A level-6 character with ordinary skills: 29 from skills and stats, 29 from her level term
-and 24 from the level 6 tier = 82, rank 9, four ranks above the level-5 NPC at 50.
-A level-11 character and a level-11 NPC both stand at 98 + 48 (two tiers) = 146, rank 17.
+and 24 from the level 6 tier = 82, rank 6, one rank above the level-5 NPC at 50.
+A level-11 character and a level-11 NPC both stand at 98 + 48 (two tiers) = 146, rank 11.
 ```
 
-Without tier rows a level-N character stands at rank N. Each tier row adds its bonus in ranks, so
-at the seeded rows a level-11 character stands at rank 17, and what stays even is the match of two
-characters at the same level.
+Whatever the rows say, a level-N NPC stands at rank N, and so does a level-N character whose
+skills supply their half of the baseline. A tier row makes the first rank of its tier dearer to
+reach, and gives the points to whoever has the level.
 
 - **A character** adds `CheckScaleConfig.level_share` (seed 0.5) of her level's baseline to every
   roll, plus her level's tier bonus. Her skills and stats supply the rest of the climb.
@@ -84,9 +84,11 @@ characters at the same level.
   one level's width at the level it applies at, so one Large buff is about half a rank at any
   level. A `ModifierValue` row at that exact level and size overrides the derived number.
 - **A tier jump is a row.** `LevelTier(start_level, bonus_points)` adds points in full wherever a
-  level's strength is read, so crossing into a new tier is worth several ranks. It does not change
-  a level's width, so buff sizes stay the same inside a tier. The ladder runs past rank 30 as far
-  as the top level's baseline plus its tier bonus.
+  level's strength is read, and lifts the start of every rank from its first level up by the same
+  points. Someone who has the level gets the points whole, however poor the skill, and someone
+  below it must find them elsewhere. It does not change a level's width, so buff sizes stay the
+  same inside a tier; a buff moves someone less than usual inside the wide last rank before a tier.
+  The ladder ends at the top authored level.
 - **Diminishing returns come from the curve and the taper.** The result charts stay one per rank
   difference (-8 to +6); the light taper on a pile of ordinary modifiers is unchanged; there is no
   cap on the total of all buffs.

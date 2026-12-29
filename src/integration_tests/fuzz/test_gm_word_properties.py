@@ -2,9 +2,8 @@
 
 A word stands for one rank gap, measured from a level. The property is generated over every
 authored level and every word: a roller exactly as strong as the level lands on the word's
-result chart, with no exception at either end of the ladder. Levels that have reached a tier
-sit several ranks above the level before them, so the levels either side of each tier start
-are named as examples. The seeded tables live once in ``setUpTestData`` (a Hypothesis test's
+result chart, with no exception at either end of the ladder. The levels either side of a tier
+start are named as examples. The seeded tables live once in ``setUpTestData`` (a Hypothesis test's
 own ``setUp`` runs outside any transaction).
 """
 
@@ -15,6 +14,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.checks.exceptions import ModifierConfigError
 from world.checks.gm_words import gm_word_difficulty
+from world.checks.modifier_models import LevelTier
 from world.checks.services import level_strength, load_difficulty_tables
 from world.checks.slide import load_ranks, resolve_standing
 from world.checks.test_helpers import DOUBLING_LADDER, seed_doubling_ladder
@@ -46,8 +46,7 @@ class AWordReadsTheSameAtEveryLevel(HypothesisTestCase):
         """Rule 5 of #5405: each word leads to the same result chart at every level.
 
         The ladder is the authored levels and nothing past them (#5350), so a level whose
-        strength sits so high that the word's rank has no step raises instead (the tier jumps
-        lift the seeded levels near the top that far).
+        rank is so near the top that the word's rank has no step raises instead.
         """
         tables = load_difficulty_tables()
         strength = level_strength(level, tables)
@@ -90,6 +89,7 @@ class TheLadderIsExactlyTheAuthoredLevels(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
         seed_doubling_ladder()
+        LevelTier.objects.all().delete()
         ResultChart.clear_cache()
 
     def test_the_ladder_holds_each_level_its_mirror_and_rank_zero(self) -> None:

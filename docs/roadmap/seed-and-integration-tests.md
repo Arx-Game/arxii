@@ -265,7 +265,8 @@ a check or a level-driven rule reads rows. Built here, as one PR:
   capacity reads a `FatigueConfig` row plus a level bonus lane.
 - Tier jumps: `LevelTier` rows (levels 3 at 0 points, 6, 11, 16, 21 and 26 at 24) add points in
   full to a character's level term, an NPC's opposition and every difficulty level, and the rank
-  ladder runs past rank 30 so a level-6 character stands four ranks above a level-5 NPC.
+  ladder ran past rank 30 so a level-6 character stood four ranks above a level-5 NPC. Since
+  #6080 (ADR-6080) the ranks rise by the same points, and that gap is one rank.
 - A read-only Scaling settings panel on the Tuning dashboard lists every one of these numbers.
 Journey: `integration_tests/test_rank_means_level_journeys.py`. Authoring, not open: the rank
 names, tier rows, size fractions, cost growth and per-level pool rows are staff-tuned from the

@@ -620,13 +620,15 @@ term would double-count it. See ADR-0166.
 
 ## Tier jumps (#5093)
 
-Power jumps sharply on crossing into a new tier of levels: going from level 5 to 6 is worth far
-more than 4 to 5, and 10 to 11 more than 9 to 10 (owner ruling 2026-11-15; spec decision 16).
+Power jumps sharply on crossing into a new tier of levels: going from level 5 to 6 gives far more
+points than 4 to 5, and 10 to 11 more than 9 to 10 (owner ruling 2026-11-15; spec decision 16). The
+ranks rise by the same points (#6080, ADR-6080), so level N's strength is always where rank N
+starts and a level-N enemy stands at rank N.
 
 - **`LevelTier(start_level, bonus_points)`** (`world/checks/modifier_models.py`, admin "Level
   tiers" with the bonus shown in ranks): one row per tier, `start_level` unique. The seed
   (`seed_level_tiers`, only into an empty table) writes level 3 at 0 points (no jump, one edit away) and levels 6, 11, 16, 21 and 26 at 24 points each
-  (three ranks at the seeded 8-point width). Staff set every row separately. Migration
+  (three times the seeded 8-point width). Staff set every row separately. Migration
   `0440_level_tier_rows` writes the same rows on a database that already has CHECK baselines and
   no tier rows, so production gets them.
 - **`tier_bonus(level, table=None)`** (`modifier_values.py`): the sum of `bonus_points` over every
@@ -642,8 +644,9 @@ more than 4 to 5, and 10 to 11 more than 9 to 10 (owner ruling 2026-11-15; spec 
 - **Not changed:** `level_width`, `difficulty_step_points`, modifier sizes and the vow step, so
   buff sizes stay the same inside a tier.
 - **Result with the seeded rows:** a level-6 character with ordinary skills (skills supply the
-  half of her baseline the level term leaves) is 4 ranks above a level-5 NPC, a level-5 character
-  1 rank above a level-4 NPC. The result charts still clamp outside -8 to +6; that is intended.
+  half of her baseline the level term leaves) is 1 rank above a level-5 NPC, as a level-5 character
+  is above a level-4 NPC. A level-6 character with weak skills still has the whole 24 points. The
+  result charts still clamp outside -8 to +6; that is intended.
 
 ## Authored difficulty as a level (#5093)
 
@@ -868,20 +871,14 @@ anything below -8 resolves to chart -8 (there is no clamp).
 
 - **Band position** (`band_position(points)`): the rank a total reaches and how far it is
   through that rank's band. `load_ranks()` builds the ladder (`RankStep(rank, name, min_points)`)
-  from the `CheckRank` names joined to the CHECK lane's baselines: rank N starts at
-  `baseline(N)`, rank 0 at 0 (#5093; `CheckRank.min_points` is gone). With the seeded baselines
-  (18 + 8 x (level - 1)), 40 points is "Competent (rank 3), 75% toward Rank 4". The top
-  rank has no next rank (share 0); 5 points is rank 0 with rank 1 next. **Ranks below 0**
-  (#5405): the ladder has ranks -4 to -1 (`LOWEST_RANK`), each one first-level width (8 points on
-  the seeded rows) below the one above, so an easy word at a low level has a rank to land on. A
-  total below the lowest rank reads as the lowest rank.
-  Tier jumps (#5093, below) put a character several ranks above where her level alone would, so
-  the ladder runs past the top baseline level: rank N above that level starts one level's width
-  (the top level's) further on per rank, until the ladder holds the top level's baseline plus
-  its tier bonus, plus five more ranks (`HEADROOM_RANKS`, #5405) so that Harrowing has a rank
-  at the top level. A rank above the highest
-  `CheckRank` row has no name row and is named by its number ("Rank 31"); staff may
-  author name rows for it. With no `LevelTier` rows the ladder ends at the highest authored rank.
+  from the `CheckRank` names joined to the CHECK lane's level strengths: rank N
+  starts at level N's baseline plus its tier bonus (`strength_table()`, #6080), rank 0 at 0 and
+  rank -N at minus that strength. With the seeded baselines (18 + 8 x (level - 1)), 40 points is "Competent (rank 3), 75% toward Rank 4". The top
+  rank has no next rank (share 0); 5 points is rank 0 with rank 1 next. A total
+  below the lowest rank reads as the lowest rank, and one past the top as the top. A rank with no
+  `CheckRank` row has no name and reads by its number ("Rank 31"). `points_to_rank(points)`
+  (`world/checks/levels.py`) reads the same ladder in whole levels, 0 when nothing is authored;
+  combat damage uses it for the attacker's and the defender's rank.
 - **Fractional difference.** Roller position minus target position. The whole part picks
   the chart; the remainder is how far it slides toward the next.
 - **The slide** (`slide_chart`): each "at least X" chance of the chart's own outcomes moves
