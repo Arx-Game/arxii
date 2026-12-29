@@ -2186,6 +2186,30 @@ describe('ThreadedNarrativeReader', () => {
       expect(screen.queryByRole('button', { name: /^reply$/i })).toBeNull();
     });
 
+    // Regression for #6088.
+    it('leaves no mark on a muted pose that names the viewer, and keeps it on a muted action', () => {
+      vi.mocked(useViewerPersonaId).mockReturnValue(42);
+      const muted = (id: number, mode: 'pose' | 'action') => ({
+        ...interaction(id, '', 'unused'),
+        mode,
+        thread_id: null,
+        is_muted: true,
+        target_persona_ids: [42],
+      });
+      render(
+        <ThreadedNarrativeReader
+          sceneId="1"
+          conversationKey="scene:1"
+          conversationRef="scene:1"
+          interactions={[muted(1, 'pose'), muted(2, 'action')]}
+          fetchNextPage={vi.fn()}
+          onReply={vi.fn()}
+        />
+      );
+      expect(screen.queryByTestId('involvement-mark-1')).toBeNull();
+      expect(screen.getByTestId('involvement-mark-2')).toBeInTheDocument();
+    });
+
     it('renders the involved row ONCE, inside the marked treatment, not twice (D1)', () => {
       // The demo showed the line twice as a side-by-side device explaining what
       // two DIFFERENT viewers see. It was never one viewer reading it twice.

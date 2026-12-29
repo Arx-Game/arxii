@@ -639,11 +639,13 @@ export function PersonaMenu({
   }
 
   function handleMute() {
-    createMute.mutate({
-      muted_persona: personaId,
-      mute_ic: true,
-      mute_ooc: true,
-    });
+    createMute.mutate(
+      { muted_persona: personaId, mute_ic: true, mute_ooc: true },
+      {
+        onSuccess: () => toast.success(`You have muted ${personaName}.`),
+        onError: (error: Error) => toast.error(error.message),
+      }
+    );
   }
 
   function handlerFor(key: string): (() => void) | undefined {

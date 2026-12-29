@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { HiddenDivider } from '@/components/HiddenDivider';
 import { PoseUnit } from './PoseUnit';
 import { fetchInteraction } from '../queries';
+import { isGameWritten } from '../hooks/useThreading';
 import type { PoseUnitAvatarClickPersona } from './PoseUnit';
 import type { Interaction } from '../types';
 import type { ActionAttachmentInfo } from '../actionTypes';
@@ -84,14 +85,13 @@ function linkedActionIdsOf(interactions: Interaction[]): Set<number> {
   return linked;
 }
 
-/** A run of muted interactions as the feed draws it: a divider, then the rows. */
+/** A run of muted interactions as the feed draws it: a divider, then its actions. */
 function mutedItems(run: Interaction[]): RenderItem[] {
   if (run.length === 0) return [];
-  // The muted interactions themselves follow (with blanked content) so the action/mode
-  // still shows. The divider is visual grouping, not exclusion.
+  // An action still shows, without its words, so that the scene stays coherent.
   return [
     { type: 'divider', count: run.length, ids: run.map((m) => m.id) },
-    ...run.map((msg): RenderItem => ({ type: 'interaction', msg })),
+    ...run.filter(isGameWritten).map((msg): RenderItem => ({ type: 'interaction', msg })),
   ];
 }
 
@@ -100,7 +100,10 @@ function renderItems(
   interactions: Interaction[],
   revealed: Record<number, Revealed>
 ): RenderItem[] {
-  const linkedActionIds = linkedActionIdsOf(interactions);
+  // A hidden pose draws no actions, so each of its actions keeps a row of its own.
+  const linkedActionIds = linkedActionIdsOf(
+    interactions.filter((msg) => !msg.is_muted || msg.id in revealed)
+  );
   const items: RenderItem[] = [];
   let mutedRun: Interaction[] = [];
 
