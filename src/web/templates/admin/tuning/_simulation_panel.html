@@ -89,10 +89,15 @@
   }
 </style>
 
-<h2>{% translate "Party vs. Boss Simulation" %}</h2>
+<h2>{% translate "Fight simulator" %}</h2>
 <p>
-  {% translate "Monte Carlo batch of synthetic party-vs-opponent encounters driven through the real combat engine, previewing a win-rate distribution for a candidate tuning before it touches live content." %}
+  {% translate "Runs the same fight many times through the real combat code and saves nothing. Pick a character to send in copies of them, with their stats, skills, level, health, style and worn gear but not their threads or Gifts. Pick a rival as well for a duel. A run stops after about a minute." %}
 </p>
+{% if not knockouts_possible %}
+<p class="errornote">
+  {% translate "Characters can't be knocked out right now, so they win fights they should lose. Set the knockout pool in the vitals settings and add the Endurance check." %}
+</p>
+{% endif %}
 
 <form id="panel-simulation-form" class="tuning-form" method="post"
       hx-post="{% url 'admin_tuning_simulation' %}" hx-target="#panel-simulation">
@@ -102,14 +107,29 @@
     {{ form.party_size.errors }}
   </div>
   <div class="tuning-field">
-    <label for="{{ form.avg_level.id_for_label }}">{% translate "Average level" %}</label>
+    <label for="{{ form.avg_level.id_for_label }}">{% translate "Enemy level (and party level with no character)" %}</label>
     {{ form.avg_level }}
     {{ form.avg_level.errors }}
   </div>
   <div class="tuning-field">
-    <label for="{{ form.tier.id_for_label }}">{% translate "Opponent tier" %}</label>
+    <label for="{{ form.tier.id_for_label }}">{% translate "Enemy tier" %}</label>
     {{ form.tier }}
     {{ form.tier.errors }}
+  </div>
+  <div class="tuning-field">
+    <label for="{{ form.opponents.id_for_label }}">{% translate "Number of enemies" %}</label>
+    {{ form.opponents }}
+    {{ form.opponents.errors }}
+  </div>
+  <div class="tuning-field">
+    <label for="{{ form.character.id_for_label }}">{% translate "Fight as (blank = no stats)" %}</label>
+    {{ form.character }}
+    {{ form.character.errors }}
+  </div>
+  <div class="tuning-field">
+    <label for="{{ form.rival.id_for_label }}">{% translate "Duel rival (blank = enemies)" %}</label>
+    {{ form.rival }}
+    {{ form.rival.errors }}
   </div>
   <div class="tuning-field">
     <label for="{{ form.risk_level.id_for_label }}">{% translate "Risk level" %}</label>
@@ -144,6 +164,12 @@
   ({{ report.victories }}/{{ report.iterations_run }})
   &mdash; {% translate "Opponent HP" %}: {{ report.opponent_max_health }}
   &mdash; {% translate "Mean rounds" %}: {{ report.mean_rounds|floatformat:1 }}
+</p>
+<p>
+  {% translate "Median damage a round" %}: {% translate "dealt" %} {{ report.median_damage_dealt|floatformat }},
+  {% translate "taken" %} {{ report.median_damage_taken|floatformat }}
+  &mdash; {% translate "Party knocked out" %}: {% widthratio report.down_rate 1 100 %}%
+  &mdash; {% translate "Party killed" %}: {% widthratio report.death_rate 1 100 %}%
 </p>
 
 <div class="stacked-bar" aria-hidden="true">
