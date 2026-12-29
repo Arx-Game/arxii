@@ -115,8 +115,8 @@ from world.scenes.constants import RoundStatus
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.models import CharacterTraitValue, ResultChart
 from world.vitals.constants import ENDURANCE_CHECK_NAME, SURVIVABILITY_CHECK_CATEGORY
-from world.vitals.models import CharacterVitals
-from world.vitals.services import can_act, get_vitals_consequence_config, is_dead
+from world.vitals.models import CharacterVitals, VitalsConsequenceConfig
+from world.vitals.services import can_act, is_dead
 
 # Ample vitals so a party never starves mid-run for reasons unrelated to the
 # boss fight itself (the simulator measures encounter risk, not resource
@@ -288,8 +288,10 @@ def run_party_vs_boss_simulation(params: SimulationParams) -> SimulationReport:
 
 def knockouts_possible() -> bool:
     """Whether the rows a knockout reads are authored; without them no character goes down."""
+    config = VitalsConsequenceConfig.objects.cached_singleton()
     return (
-        get_vitals_consequence_config().knockout_pool_id is not None
+        config is not None
+        and config.knockout_pool_id is not None
         and CheckType.objects.filter(
             name=ENDURANCE_CHECK_NAME, category__name=SURVIVABILITY_CHECK_CATEGORY
         ).exists()
