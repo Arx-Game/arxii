@@ -412,7 +412,7 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
   /**
    * The player picked another mode for the text already here (#6054): `writtenAs` when that
    * is a private one, else null. A refused send becomes a new attempt, so that it does not
-   * go out in the mode it was refused in. One still on its way, or already in this whisper,
+   * go out in the mode it was refused in. One still on its way, or already in this mode,
    * is left alone.
    */
   const pickMode = useCallback(
@@ -422,7 +422,8 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
         const same =
           writtenAs !== null &&
           previous.mode?.command === writtenAs.command &&
-          previous.mode.targetPersonaId === writtenAs.targetPersonaId;
+          previous.mode.targetPersonaId === writtenAs.targetPersonaId &&
+          previous.mode.placeId === writtenAs.placeId;
         if (same) return {};
         return {
           clientRequestId: null,

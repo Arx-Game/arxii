@@ -195,12 +195,16 @@ function missingWhisperTarget(mode: DraftMode | null): boolean {
   return mode?.command === 'whisper' && mode.targets.length === 0;
 }
 
-/** The whisper or table talk a text is written in, or null. A locked one has its own draft. */
-function privateModeOf(mode: ComposerMode | undefined): DraftMode | null {
+/**
+ * The whisper or table talk a text is written in, or null. A locked one has its own draft. Table
+ * talk keeps the table it was begun at, which is `tableId` where the mode names none.
+ */
+function privateModeOf(mode: ComposerMode | undefined, tableId?: number | null): DraftMode | null {
   if (!mode || mode.locked) return null;
-  if (mode.command !== 'tt' && mode.command !== 'whisper') return null;
-  const { command, targets, targetPersonaId, placeId } = mode;
-  return { command, targets, targetPersonaId, placeId };
+  const { command, targets, targetPersonaId } = mode;
+  if (command === 'whisper') return { command, targets, targetPersonaId };
+  if (command !== 'tt') return null;
+  return { command, targets, targetPersonaId, placeId: mode.placeId ?? tableId ?? undefined };
 }
 
 /** An explicit command or a non-pose mode must not use the pose endpoint. */
@@ -654,28 +658,31 @@ export function CommandInput({
     discard,
     storageUnavailable,
   } = useDraftStore(draftKey, draftScopeSettling);
-  // The page goes back to Pose on every character, scene or rail change, but the text stays.
-  // Text written as a whisper or table talk stays one until the player picks another mode
-  // (#6054).
+  // The page's mode changes on its own, with the character, the scene and what was said in
+  // another room, but the text stays. Text written as a whisper or table talk stays one until
+  // the player picks another mode for it (#6054).
   const draftMode = draft.mode;
   const composerMode = useMemo<ComposerMode | undefined>(() => {
-    if (chosenMode && (chosenMode.locked || chosenMode.command !== 'pose')) return chosenMode;
+    if (chosenMode?.locked) return chosenMode;
     if (draftMode?.command === 'tt') return { ...draftMode, label: 'Tabletalk' };
     if (draftMode?.command !== 'whisper') return chosenMode;
     const [listener] = draftMode.targets;
     return { ...draftMode, label: listener ? `Whisper to ${listener}` : 'Whisper' };
   }, [chosenMode, draftMode]);
   // Once the player goes on with such a text the page takes its mode, so that the next line has
-  // it too.
+  // it too. The next line of table talk belongs to the table the player is at by then.
   const keepPrivate = useCallback(() => {
-    if (composerMode && composerMode !== chosenMode) onModeChange?.(composerMode);
+    if (!composerMode || composerMode === chosenMode) return;
+    const { command, targetPersonaId } = composerMode;
+    if (command === chosenMode?.command && targetPersonaId === chosenMode.targetPersonaId) return;
+    onModeChange?.({ ...composerMode, placeId: undefined });
   }, [composerMode, chosenMode, onModeChange]);
   const setContent = useCallback(
     (content: string | ((previous: string) => string)) => {
       keepPrivate();
-      storeContent(content, privateModeOf(composerMode));
+      storeContent(content, privateModeOf(composerMode, currentPlaceId));
     },
-    [keepPrivate, storeContent, composerMode]
+    [keepPrivate, storeContent, composerMode, currentPlaceId]
   );
   // A whisper begun from a character's card is picked outside the composer, over text that may
   // already be there. Only a change of mode counts: a composer that opens on another character
@@ -684,8 +691,7 @@ export function CommandInput({
   useEffect(() => {
     if (lastChosenModeRef.current === chosenMode) return;
     lastChosenModeRef.current = chosenMode;
-    const written = privateModeOf(chosenMode);
-    if (written) pickMode(written);
+    if (chosenMode?.command === 'whisper') pickMode(privateModeOf(chosenMode));
   }, [chosenMode, pickMode]);
   // The most recently dispatched say/whisper/tt send awaiting its
   // ACTION_RESULT. `ActionResultPayload.client_request_id` (#3781) echoes
@@ -1709,10 +1715,10 @@ export function CommandInput({
             targetPersonaId: composerMode?.targetPersonaId,
             label,
           };
-      pickMode(privateModeOf(picked));
+      pickMode(privateModeOf(picked, currentPlaceId));
       onModeChange(picked);
     },
-    [onModeChange, composerMode, pickMode]
+    [onModeChange, composerMode, pickMode, currentPlaceId]
   );
 
   const handleChange = useCallback(

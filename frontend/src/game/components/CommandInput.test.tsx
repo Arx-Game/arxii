@@ -1811,7 +1811,7 @@ describe('CommandInput', () => {
       expect(textarea.value).toBe('a secret for someone gone');
     });
 
-    it('editing the text after a stranded whisper draft picks up the CURRENT live mode instead (an edit is a genuinely new attempt)', () => {
+    it('an edited whisper that was refused is a new attempt, and still a whisper (#6054)', () => {
       seedDraft(
         {
           status: 'rejected',
@@ -1826,14 +1826,17 @@ describe('CommandInput', () => {
 
       render(<CommandInput character="Alice" composerMode={liveMode} draftScope="test-scope" />);
       const textarea = screen.getByRole('textbox') as HTMLTextAreaElement;
-      // A genuine edit — the whole point of `setContent` clearing `mode`.
+      // Only picking another mode for the text takes the whisper off it, never the page's mode.
       fireEvent.change(textarea, { target: { value: 'secret message, revised' } });
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-      expect(executeActionMock).toHaveBeenCalledWith('Alice', 'say', {
+      expect(executeActionMock).toHaveBeenCalledWith('Alice', 'whisper', {
         text: 'secret message, revised',
+        target_persona_id: 501,
         client_request_id: expect.any(String),
       });
+      const sent = executeActionMock.mock.calls[0][2] as { client_request_id: string };
+      expect(sent.client_request_id).not.toBe('req-whisper-rejected');
     });
 
     it('shows the storage-unavailable notice when sessionStorage writes fail', () => {
@@ -3983,7 +3986,7 @@ describe('CommandInput keeps a whisper private (#6054)', () => {
   });
 
   /** The game page's part: it holds the mode and drops it on a character or scene change. */
-  function Page({ start }: { start?: ComposerMode }) {
+  function Page({ start, table }: { start?: ComposerMode; table?: number }) {
     const [who, setWho] = useState('Alice');
     const [mode, setMode] = useState<ComposerMode | undefined>(start);
     const lastWho = useRef(who);
@@ -4002,6 +4005,8 @@ describe('CommandInput keeps a whisper private (#6054)', () => {
           composerMode={mode ?? poseHere}
           onModeChange={setMode}
           draftScope={`character:${who}`}
+          isAtPlace={table !== undefined}
+          currentPlaceId={table}
         />
       </>
     );
@@ -4070,16 +4075,50 @@ describe('CommandInput keeps a whisper private (#6054)', () => {
     expect(modeButton(/^Whisper$/)).toBeInTheDocument();
   });
 
-  it('table talk stays at the table too', async () => {
-    render(<Page start={{ command: 'tt', targets: [], label: 'Tabletalk' }} />);
+  // Walking to another room without a scene changes the draft, and leaves the page's mode alone.
+  it('is still a whisper after talk in another room', () => {
+    const say: ComposerMode = { command: 'say', targets: [], label: 'Say' };
+    const room = (draftScope: string, mode: ComposerMode) => (
+      <CommandInput
+        character="Alice"
+        composerMode={mode}
+        onModeChange={vi.fn()}
+        draftScope={draftScope}
+      />
+    );
+    const { rerender } = render(room('room:1', toBob));
+    fireEvent.change(box(), { target: { value: 'just for you' } });
+
+    rerender(room('room:2', toBob));
+    rerender(room('room:2', say));
+    expect(modeButton(/^Say$/)).toBeInTheDocument();
+    rerender(room('room:1', say));
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expectWhispered('just for you');
+  });
+
+  it('table talk stays at the table it was written at', () => {
+    const { rerender } = render(
+      <Page start={{ command: 'tt', targets: [], label: 'Tabletalk' }} table={1} />
+    );
     fireEvent.change(box(), { target: { value: 'deals the cards' } });
 
     switchCharacter();
     switchCharacter();
     expect(modeButton(/^Tabletalk$/)).toBeInTheDocument();
+    rerender(<Page table={2} />);
+    fireEvent.change(box(), { target: { value: 'deals the last cards' } });
     fireEvent.keyDown(box(), { key: 'Enter' });
     expect(executeActionMock).not.toHaveBeenCalled();
-    expect(box().value).toBe('deals the cards');
+    expect(box().value).toBe('deals the last cards');
+
+    rerender(<Page table={1} />);
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(executeActionMock).toHaveBeenCalledExactlyOnceWith(
+      'Alice',
+      'pose',
+      expect.objectContaining({ text: 'deals the last cards', place: 1 })
+    );
   });
 
   it('keeps text that was already typed when the whisper was begun', () => {

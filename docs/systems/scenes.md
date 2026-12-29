@@ -2895,8 +2895,9 @@ closed-then-reopened tab. Key points:
   `setContent`, which always clears `clientRequestId`/`status`) is a new
   attempt free to capture `liveMode` fresh. `setContent` stores `writtenAs` as the
   mode: the whisper or table talk the text is being written in, else null.
-  `CommandInput` shows and sends an unsent text in that stored mode when the page
-  itself is back on Pose, until the player picks another mode (`pickMode`). Without this, a stranded whisper draft
+  `CommandInput` shows and sends an unsent text in that stored mode whatever mode the
+  page is in, until the player picks another one (`pickMode`). Table talk is stored
+  with its table, so it is refused at another. Without this, a stranded whisper draft
   reloaded mid-send had nothing distinguishing it from a pose/say once the
   composer's live mode had moved on — Retry, "Resume & retry", or even a plain Send
   on an untouched `rejected`/`unknown` draft, would silently redispatch a private
