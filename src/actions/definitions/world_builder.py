@@ -309,7 +309,7 @@ def _apply_area_named_fks(area: Any, kwargs: dict[str, Any]) -> str | None:
 
 
 def _apply_area_plain_fields(area: Any, kwargs: dict[str, Any]) -> str | None:
-    """Apply description/color/permits/season/map color/ward-grid coords (#3269, #6002)."""
+    """Apply description/color/permits/season/map/ward-grid coords (#3269)."""
     if kwargs.get("description") is not None:
         area.description = kwargs["description"]
     if kwargs.get("color") is not None:
@@ -329,6 +329,11 @@ def _apply_area_plain_fields(area: Any, kwargs: dict[str, Any]) -> str | None:
         if season and season not in Season.values:
             return f"No season named '{season}'. Options: {', '.join(Season.labels)}."
         area.season = season
+    return _apply_area_map(area, kwargs) or _apply_area_grid(area, kwargs)
+
+
+def _apply_area_map(area: Any, kwargs: dict[str, Any]) -> str | None:
+    """Apply the area's color on its city's map, and which city's map that is (#6002, #6062)."""
     if kwargs.get("map_color") is not None:
         from world.forms.colors import is_hex  # noqa: PLC0415
 
@@ -336,7 +341,11 @@ def _apply_area_plain_fields(area: Any, kwargs: dict[str, Any]) -> str | None:
         if map_color and not is_hex(map_color):
             return "Enter a color as #rrggbb."
         area.map_color = map_color
-    return _apply_area_grid(area, kwargs)
+    if kwargs.get("drawn_with_id") is not None:
+        area.drawn_with = _resolve_area(kwargs["drawn_with_id"])
+        if kwargs["drawn_with_id"] and area.drawn_with is None:
+            return _NO_SUCH_AREA
+    return None
 
 
 def _apply_area_grid(area: Any, kwargs: dict[str, Any]) -> str | None:
@@ -647,6 +656,7 @@ class CreateAreaAction(_WorldBuilderAction):
 class EditAreaAction(_WorldBuilderAction):
     """Edit an area. Kwargs: ``area_id``, optional ``name``/``slug``/``level``/
     ``map_color`` (``#rrggbb`` on the city's map, ``""`` clears, #6002)/
+    ``drawn_with_id`` (a city whose map shows this place, 0 clears, #6062)/
     ``parent_id``, plus the Phase C metadata (#3269): ``realm``/``climate``/
     ``dominant_society`` (names; empty string clears), ``season`` (held all
     year, ``""`` gives it back to the calendar, #6056), ``description``,
@@ -674,7 +684,11 @@ class EditAreaAction(_WorldBuilderAction):
     key: str = "edit_area"
     name: str = "Edit Area"
     icon: str = "map"
-    warrant_targets: ClassVar[tuple[tuple[str, str], ...]] = (("area", "area_id"),)
+    # Drawing a place on a city's map can move that city's rooms over, as digging there does.
+    warrant_targets: ClassVar[tuple[tuple[str, str], ...]] = (
+        ("area", "area_id"),
+        ("room_container", "drawn_with_id"),
+    )
     warrant_level_param: ClassVar[str | None] = "level"
 
     def execute(
@@ -726,9 +740,9 @@ def _link_dug_room(profile: RoomProfile, anchor: RoomProfile, direction: str) ->
 
     On a city's map the new room is as open to the sky as its neighbor (#6002).
     """
-    from world.areas.city_map import copy_open_air, has_city_map  # noqa: PLC0415
+    from world.areas.city_map import copy_open_air  # noqa: PLC0415
     from world.areas.constants import DIRECTIONS  # noqa: PLC0415
-    from world.areas.grid_services import create_exit_pair  # noqa: PLC0415
+    from world.areas.grid_services import create_exit_pair, has_city_map  # noqa: PLC0415
 
     spec = DIRECTIONS[direction]
     if has_city_map(profile.area):

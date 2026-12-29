@@ -109114,6 +109114,14 @@ components:
         season:
           type: string
           readOnly: true
+        drawn_with:
+          type: integer
+          readOnly: true
+          nullable: true
+          title: Drawn on the map of
+          description: 'A city whose map this place''s outdoor rooms are drawn on,
+            though it is no part of that city (#6062). Only the drawing follows it:
+            laws, ownership, weather and the area path go by the parent.'
         dominant_society:
           type: string
           nullable: true
@@ -109156,6 +109164,7 @@ components:
       - color
       - description
       - dominant_society
+      - drawn_with
       - effective_climate
       - grid_x
       - grid_y
@@ -109259,6 +109268,10 @@ components:
           type: array
           items:
             type: string
+        cities:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorldBuilderIdName'
         societies:
           type: array
           items:
@@ -109294,6 +109307,7 @@ components:
       required:
       - beginnings
       - blueprints
+      - cities
       - climates
       - distinctions
       - fame_tiers

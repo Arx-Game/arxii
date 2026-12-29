@@ -32,10 +32,10 @@ from rest_framework.response import Response
 
 from evennia_extensions.models import ObjectDisplayData, RoomProfile
 from world.apartments.doors import without_apartments
-from world.areas.city_map import city_map_payload, has_city_map
-from world.areas.constants import UNFINISHED_ROOM_DESC
+from world.areas.city_map import city_map_payload
+from world.areas.constants import UNFINISHED_ROOM_DESC, AreaLevel, GridOrigin
 from world.areas.filters import AreaFilter
-from world.areas.grid_services import exits_from_rooms, one_way_exit_ids
+from world.areas.grid_services import exits_from_rooms, has_city_map, one_way_exit_ids
 from world.areas.models import Area, AreaClosure
 from world.areas.serializers import (
     CityMapSerializer,
@@ -276,6 +276,20 @@ def _clue_and_anchor_sidecars(
     return clues_by_room, triggers_by_room, anchors_by_room
 
 
+def _whole_places() -> list[dict]:
+    """The baronies, wards and neighborhoods that are no part of a city: each has its own map."""
+    return list(
+        Area.objects.filter(
+            Q(parent=None) | Q(parent__level__gt=AreaLevel.BARONY),
+            level__gt=AreaLevel.BUILDING,
+            level__lte=AreaLevel.BARONY,
+            origin=GridOrigin.AUTHORED,
+        )
+        .order_by("name", "pk")
+        .values("id", "name")
+    )
+
+
 def _authoring_catalogs() -> dict:
     """Pick-lists the Phase B panel sections need (#3269) — one query each."""
     from evennia_extensions.models import RoomSizeTier  # noqa: PLC0415
@@ -302,6 +316,7 @@ def _authoring_catalogs() -> dict:
         "realms": list(Realm.objects.values_list("name", flat=True)),
         "climates": list(Climate.objects.values_list("name", flat=True)),
         "seasons": list(Season.labels),
+        "cities": _whole_places(),
         "societies": list(Society.objects.values_list("name", flat=True)),
         "permit_options": list(PermitEligibility.values),
         "feature_kinds": list(RoomFeatureKind.objects.values_list("name", flat=True)),

@@ -82,6 +82,7 @@ class WorldBuilderAreaSerializer(serializers.ModelSerializer):
             "realm",
             "climate",
             "season",
+            "drawn_with",
             "dominant_society",
             "effective_climate",
             "art_url",
@@ -301,6 +302,7 @@ class WorldBuilderCatalogsSerializer(serializers.Serializer):
     realms = serializers.ListField(child=serializers.CharField())
     climates = serializers.ListField(child=serializers.CharField())
     seasons = serializers.ListField(child=serializers.CharField())
+    cities = WorldBuilderIdNameSerializer(many=True)
     societies = serializers.ListField(child=serializers.CharField())
     permit_options = serializers.ListField(child=serializers.CharField())
     feature_kinds = serializers.ListField(child=serializers.CharField())

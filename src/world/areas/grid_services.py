@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import slugify
 
@@ -189,19 +190,31 @@ def create_exit_pair(  # noqa: PLR0913 — a symmetric pair needs both direction
     return forward, backward
 
 
-def map_root(area: Area) -> Area:
-    """The area whose map ``area``'s rooms are drawn on (#6002).
+def has_city_map(area: Area) -> bool:
+    """Whether ``area`` is drawn on a city's map: a barony, a ward or a neighborhood."""
+    return AreaLevel.BUILDING < area.level <= AreaLevel.BARONY
 
-    A building's rooms are on the building's own map. Any other room is on its city's: the
-    highest area above it no larger than a barony. An area larger than a barony that holds
-    rooms of its own has a map to itself.
-    """
-    if area.level == AreaLevel.BUILDING:
-        return area
+
+def city_of(area: Area) -> Area:
+    """The highest area above ``area`` no larger than a barony, or ``area`` itself."""
     root = area
     while root.parent is not None and root.parent.level <= AreaLevel.BARONY:
         root = root.parent
     return root
+
+
+def map_root(area: Area) -> Area:
+    """The area whose map ``area``'s rooms are drawn on (#6002).
+
+    A building's rooms are on the building's own map. Any other room is on its city's, or on
+    the map of the neighboring city its own is ``drawn_with`` (#6062). An area larger than a
+    barony that holds rooms of its own has a map to itself.
+    """
+    if area.level == AreaLevel.BUILDING:
+        return area
+    city = city_of(area)
+    neighbor = city.drawn_with
+    return city if neighbor is None or not has_city_map(neighbor) else city_of(neighbor)
 
 
 def map_areas(root: Area) -> list[Area]:
@@ -213,14 +226,18 @@ def map_areas(root: Area) -> list[Area]:
     from world.areas.models import Area as AreaModel  # noqa: PLC0415
 
     areas = [root]
-    if not AreaLevel.BUILDING < root.level <= AreaLevel.BARONY:
+    if not has_city_map(root):
         return areas
+    # A place inside a city is on that city's map, whatever its own ``drawn_with`` says.
+    whole_place = Q(parent=None) | Q(parent__level__gt=AreaLevel.BARONY)
     frontier = [root.pk]
     while frontier:
         found = list(
-            AreaModel.objects.filter(parent_id__in=frontier, level__gt=AreaLevel.BUILDING).order_by(
-                "name", "pk"
-            )
+            AreaModel.objects.filter(
+                Q(parent_id__in=frontier) | (Q(drawn_with_id__in=frontier) & whole_place),
+                level__gt=AreaLevel.BUILDING,
+                level__lte=AreaLevel.BARONY,
+            ).order_by("name", "pk")
         )
         areas.extend(found)
         frontier = [area.pk for area in found]

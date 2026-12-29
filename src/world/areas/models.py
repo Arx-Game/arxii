@@ -99,6 +99,20 @@ class Area(LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
         ),
     )
 
+    drawn_with = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="drawn_here",
+        verbose_name="drawn on the map of",
+        help_text=(
+            "A city whose map this place's outdoor rooms are drawn on, though it is no part of "
+            "that city (#6062). Only the drawing follows it: laws, ownership, weather and the "
+            "area path go by the parent."
+        ),
+    )
+
     # Ward-level permit configuration. Only meaningful at level WARD;
     # other levels keep the defaults and ignore them. The buildings app
     # reads these to gate construction.
@@ -187,6 +201,30 @@ class Area(LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
         return f"{self.name} ({self.get_level_display()})"
 
     def clean(self):
+        self._clean_parent()
+        if self.drawn_with is not None:
+            self._clean_drawn_with()
+
+    def _clean_drawn_with(self) -> None:
+        """A whole place goes on a whole city's map, one step deep, so no link leads to another."""
+        from world.areas.grid_services import city_of, has_city_map, map_areas  # noqa: PLC0415
+
+        city = city_of(self.drawn_with)
+        if not has_city_map(self) or not has_city_map(self.drawn_with):
+            msg = "Only a barony, ward or neighborhood is drawn on a city's map."
+        elif city_of(self) != self:
+            msg = f"{self.name} is already on the map of {city_of(self).name}."
+        elif city == self:
+            msg = f"{self.name} is already on its own map."
+        elif city.drawn_with_id is not None:
+            msg = f"{city.name} is itself drawn on another city's map."
+        elif self.pk and Area.objects.filter(drawn_with__in=map_areas(self)).exists():
+            msg = f"Another place is drawn on the map of {self.name}."
+        else:
+            return
+        raise ValidationError(msg)
+
+    def _clean_parent(self) -> None:
         if self.parent is None:
             return
 

@@ -59844,6 +59844,11 @@ export interface components {
       readonly realm: string | null;
       readonly climate: string | null;
       readonly season: string;
+      /**
+       * Drawn on the map of
+       * @description A city whose map this place's outdoor rooms are drawn on, though it is no part of that city (#6062). Only the drawing follows it: laws, ownership, weather and the area path go by the parent.
+       */
+      readonly drawn_with: number | null;
       readonly dominant_society: string | null;
       /** @description The inherited climate + its source, e.g. "Temperate (from Arx Region)". */
       readonly effective_climate: string | null;
@@ -59883,6 +59888,7 @@ export interface components {
       realms: string[];
       climates: string[];
       seasons: string[];
+      cities: components['schemas']['WorldBuilderIdName'][];
       societies: string[];
       permit_options: string[];
       feature_kinds: string[];

@@ -12,6 +12,8 @@ from world.areas.constants import AreaLevel, GridOrigin
 from world.areas.grid_services import create_exit_pair, create_room
 from world.areas.models import Area
 from world.gm.models import AreaBuildGrant
+from world.justice.factories import AreaLawFactory, CrimeKindFactory
+from world.justice.services import law_for
 from world.locations.services import transfer_ownership
 from world.societies.factories import OrganizationFactory
 
@@ -20,7 +22,7 @@ RED = "#7a1f35"
 GREEN = "#2f6f4f"
 
 
-class BuildingACityOnOneMap(JourneyCase):
+class CityScenery(JourneyCase):
     """Two neighborhoods of one ward, side by side::
 
         old(0,1)   new(1,1)
@@ -103,6 +105,10 @@ class BuildingACityOnOneMap(JourneyCase):
 
     def squares(self) -> dict[str, tuple[int, int]]:
         return {room["name"]: (room["x"], room["y"]) for room in self.read(self.city)["rooms"]}
+
+
+class BuildingACityOnOneMap(CityScenery):
+    """What staff build on the map, and what players walk."""
 
     def test_any_part_of_a_city_opens_the_whole_city(self) -> None:
         whole = self.read(self.city)
@@ -418,3 +424,90 @@ class BuildingACityOnOneMap(JourneyCase):
             self.read(self.city)
         self.assertGreater(len(small), 0)
         self.assertLessEqual(len(large), len(small))
+
+
+class APlaceDrawnOnItsNeighborsMap(CityScenery):
+    """An island village a causeway joins to the city, and which is no part of it (#6062)::
+
+    gate(0,0)  lane(1,0)  yard(2,0)  ...east...  landing  green
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.county = self.area("Wide County", AreaLevel.COUNTY, None)
+        self.city.parent = self.county
+        self.city.save()
+        self.isle = self.area("The Isle", AreaLevel.WARD, self.county)
+        self.shore = self.area("The Shore", AreaLevel.NEIGHBORHOOD, self.isle)
+        self.landing = self.street("Landing", self.isle, 0, 0)
+        self.green = self.street("Green", self.shore, 1, 0)
+        self.join(self.yard, "east", "west", self.landing)
+        self.join(self.landing, "east", "west", self.green)
+
+    def draw(self, area: Area, on: Area | None) -> None:
+        self.build("edit_area", area_id=area.pk, drawn_with_id=on.pk if on else 0)
+
+    def test_it_stands_at_the_end_of_the_causeway(self) -> None:
+        self.assertNotIn("Landing", self.squares())
+        before = self.squares()
+        self.draw(self.isle, self.city)
+        self.assertEqual(self.squares(), before | {"Landing": (3, 0), "Green": (4, 0)})
+        # Opened from either side it is one map.
+        self.assertEqual(self.read(self.shore), self.read(self.city))
+        # Rooms are added and slipped in across the water, and both sides make space.
+        self.build(
+            "staff_insert_room", room_a_id=self.yard.pk, room_b_id=self.landing.pk, name="Bridge"
+        )
+        squares = self.squares()
+        self.assertEqual(
+            [squares[name] for name in ("Yard", "Bridge", "Landing", "Green")],
+            [(2, 0), (3, 0), (4, 0), (5, 0)],
+        )
+        # Taken off again, it keeps its own shape on a map of its own.
+        self.draw(self.isle, None)
+        self.assertNotIn("Landing", self.squares())
+        own = {room["name"]: (room["x"], room["y"]) for room in self.read(self.isle)["rooms"]}
+        self.assertEqual(own["Green"][0] - own["Landing"][0], 1)
+
+    def test_the_citys_laws_do_not_reach_it(self) -> None:
+        crime = CrimeKindFactory()
+        law = AreaLawFactory(area=self.city, crime_kind=crime)
+        self.draw(self.isle, self.city)
+        self.assertEqual(law_for(self.yard.area, crime), law)
+        self.assertIsNone(law_for(self.landing.area, crime))
+        self.isle.refresh_from_db()
+        self.assertEqual(self.isle.parent, self.county)
+
+    def test_a_city_that_moves_takes_it_along(self) -> None:
+        self.draw(self.isle, self.city)
+        before = self.squares()
+        duchy = self.area("Wide Duchy", AreaLevel.DUCHY, None)
+        self.build("edit_area", area_id=self.city.pk, parent_id=duchy.pk)
+        self.assertEqual(self.squares(), before)
+
+    def test_only_a_whole_place_goes_on_a_whole_citys_map(self) -> None:
+        port = self.area("Port City", AreaLevel.BARONY, None)
+        self.draw(self.isle, self.city)
+        for area, on in (
+            (self.west, port),  # part of a city that has a map
+            (port, self.county),  # too large to have one
+            (port, port),
+            (port, self.isle),  # itself drawn on the city's
+            (self.city, port),  # the isle is drawn on it
+        ):
+            told = self.refused("edit_area", area_id=area.pk, drawn_with_id=on.pk)
+            self.assertIn("map", told)
+        self.assertIn("Landing", self.squares())
+
+    def test_a_game_master_draws_on_no_map_but_their_own(self) -> None:
+        AreaBuildGrant.objects.create(
+            account=self.account_of(self.ysmay),
+            area=self.isle,
+            max_level=AreaLevel.WARD,
+            granted_by=self.account_of(self.staff),
+        )
+        told = self.web(
+            self.ysmay, "edit_area", area_id=self.isle.pk, drawn_with_id=self.city.pk
+        ).detail
+        self.assertFalse(told.success)
+        self.assertNotIn("Landing", self.squares())

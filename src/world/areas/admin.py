@@ -24,7 +24,7 @@ class AreaAdmin(admin.ModelAdmin):
     list_display = ["name", "level", "parent", "realm", "is_capital", "grid_x", "grid_y"]
     list_filter = ["level", "realm", "is_capital"]
     search_fields = ["name"]
-    autocomplete_fields = ["parent", "realm", "exile_destination"]
+    autocomplete_fields = ["parent", "drawn_with", "realm", "exile_destination"]
 
 
 @admin.register(AreaElevationRequirement)

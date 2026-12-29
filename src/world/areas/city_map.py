@@ -23,6 +23,7 @@ from world.areas.grid_services import (
     create_room,
     exits_for_rooms,
     exits_from_rooms,
+    has_city_map,
     map_areas,
     map_root,
     rooms_sharing_map,
@@ -39,11 +40,6 @@ _ON_THE_MAP = "map"
 
 #: The two ways a map moves over: sideways, or up and down.
 _ACROSS, _UPRIGHT = "grid_x", "grid_y"
-
-
-def has_city_map(area: Area) -> bool:
-    """Whether ``area`` is drawn on a city's map: a barony, a ward or a neighborhood."""
-    return AreaLevel.BUILDING < area.level <= AreaLevel.BARONY
 
 
 def _map_ways(exits: Iterable[ObjectDB]) -> list[MapWay]:
@@ -104,7 +100,9 @@ def settle_new_rooms(
 
 
 def settle_edited_area(area: Area, *, old_map: Area, old_level: int) -> None:
-    """Number ``area``'s rooms on the map they are on after its parent or level changed.
+    """Number ``area``'s rooms on the map they are on after a change to where it belongs.
+
+    That is a new parent, level or ``drawn_with``.
 
     A moved area's rooms already shared one map, so they move as one. An area that was
     larger than a barony had no map to share: each area right under it had its own.
@@ -117,7 +115,8 @@ def settle_edited_area(area: Area, *, old_map: Area, old_level: int) -> None:
     # Parents come before their children in ``map_areas``.
     for each in areas[1:]:
         own_map = grew_a_map and each.parent_id == area.pk
-        came_from[each.pk] = each.pk if own_map else came_from[each.parent_id]
+        above = each.parent_id if each.parent_id in came_from else each.drawn_with_id
+        came_from[each.pk] = each.pk if own_map else came_from[above]
     rooms = RoomProfile.objects.filter(area__in=areas).values_list("pk", flat=True)
     settle_new_rooms(area, set(rooms), came_from=came_from)
 
