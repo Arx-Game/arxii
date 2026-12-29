@@ -210,7 +210,8 @@ they list the pages in use, and every other page is one search or one link away.
   it runs after Django's on every event: it clears those styles, marks each match
   `page-match` by the rule above and sets Django's `no-results` mark. With `filtering`
   on the sidebar, `arx_admin.css` hides the rows not marked and every block left
-  without a match, heading included (#6063). "All pages" under the box opens the front
+  without a match, heading included (#6063). Text with no letter or digit in it, such
+  as a lone space, narrows nothing and leaves the short list showing. "All pages" under the box opens the front
   page's full list.
 - **Not changed** - the app page (`/admin/arxii/`) lists everything. No page is
   unregistered and no permission changes.

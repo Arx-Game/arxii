@@ -357,15 +357,13 @@ document.addEventListener('DOMContentLoaded', function() {
             return { row: row, texts: searchTexts(row.querySelector('th')) };
         });
         const sync = function() {
-            // Not trimmed: Django's filter treats a lone space as text to match.
-            const filtering = navFilter.value !== '';
+            // Text with no letter or digit in it, a lone space or a hyphen, narrows
+            // nothing: the short list stays as it is.
+            const wanted = squash(navFilter.value);
+            const filtering = wanted !== '';
             navSidebar.classList.toggle('only-in-use', !filtering);
             navSidebar.classList.toggle('filtering', filtering);
-            if (!filtering) {
-                return;
-            }
-            const wanted = squash(navFilter.value);
-            let any = false;
+            let any = !filtering;
             rows.forEach(function(page) {
                 const match = holds(page.texts, wanted);
                 page.row.style.display = '';
