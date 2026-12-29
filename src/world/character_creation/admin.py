@@ -143,7 +143,7 @@ class SuggestedLifeInline(admin.TabularInline):
 class BeginningsAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     """Admin for Beginnings - worldbuilding paths in character creation."""
 
-    autocomplete_fields = ["starting_room_override", "art"]
+    autocomplete_fields = ["starting_room_override", "art", "prelude_mission"]
 
     list_display = [
         "name",
@@ -179,7 +179,19 @@ class BeginningsAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     ]
 
     fieldsets = [
-        (None, {"fields": ["name", "description", "frame", "station", "starting_area"]}),
+        (
+            None,
+            {
+                "fields": [
+                    "name",
+                    "description",
+                    "frame",
+                    "station",
+                    "starting_area",
+                    "prelude_mission",
+                ]
+            },
+        ),
         (
             "Access Control",
             {"fields": ["is_active"]},
