@@ -384,14 +384,7 @@ def _run_one_iteration(params: SimulationParams, loadout: _Loadout) -> _FightRes
         target = next(enemy for enemy in enemies if enemy.status == OpponentStatus.ACTIVE)
         for participant in party:
             _declare_attack(participant, target, technique)
-        if rival is not None:
-            _declare_attack(rival, cast("CombatOpponent", bodies[0]), None)
-        # select_npc_actions is the production-grade opponent-AI selection
-        # service (weighted random pick from the threat pool) and the only
-        # creator of CombatOpponentAction rows; live-encounter wiring for it
-        # has not been demonstrated. A passive opponent would make every run
-        # an automatic victory and defeat the point of a win-rate simulator.
-        services.select_npc_actions(encounter)
+        _declare_other_side(encounter, rival, bodies)
 
         _resolve_and_measure(encounter, ((bodies, taken), (enemies, dealt)))
 
@@ -412,6 +405,22 @@ def _run_one_iteration(params: SimulationParams, loadout: _Loadout) -> _FightRes
         down=sum(lost_duel or not can_act(member.character_sheet) for member in party),
         dead=sum(is_dead(member.character_sheet) for member in party),
     )
+
+
+def _declare_other_side(
+    encounter: CombatEncounter,
+    rival: CombatParticipant | None,
+    bodies: Sequence[CombatOpponent | CharacterVitals],
+) -> None:
+    """Declare the round's attacks against the party: the rival's Strike and the NPCs' actions."""
+    if rival is not None:
+        _declare_attack(rival, cast("CombatOpponent", bodies[0]), None)
+    # select_npc_actions is the production-grade opponent-AI selection
+    # service (weighted random pick from the threat pool) and the only
+    # creator of CombatOpponentAction rows; live-encounter wiring for it
+    # has not been demonstrated. A passive opponent would make every run
+    # an automatic victory and defeat the point of a win-rate simulator.
+    services.select_npc_actions(encounter)
 
 
 def _resolve_and_measure(
