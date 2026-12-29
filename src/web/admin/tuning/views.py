@@ -63,6 +63,7 @@ from world.magic.constants import PATH_LEVEL_CAP_MULTIPLIER, GiftKind
 from world.magic.models.gifts import Gift, Tradition
 from world.magic.models.techniques import Technique
 from world.magic.services.technique_effects import technique_catalog_revision
+from world.scenes.real_person import sheets_by_real_name
 from world.species.models import Species
 
 _DEFAULT_ROLLER_POINTS = 25
@@ -280,8 +281,8 @@ class FighterField(forms.CharField):
         name = super().clean(value)
         if not name:
             return None
-        found = CharacterSheet.objects.filter(
-            pk__in=CharacterClassLevel.objects.values("character"), character__db_key__iexact=name
+        found = sheets_by_real_name(name).filter(
+            pk__in=CharacterClassLevel.objects.values("character")
         )[:2]
         if len(found) != 1:
             many = "More than one character is" if found else "No character with a class level is"
