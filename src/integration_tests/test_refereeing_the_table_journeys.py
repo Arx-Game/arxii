@@ -606,8 +606,8 @@ class MarkingAndClearingACondition(_TheLongTable):
         )
         self.assertIn("Ysmay is now Marsh Fever.", told)
         line = "Ysmay is now Marsh Fever. The wine was poisoned."
-        self.assertTold(self.ysmay, line)
-        self.assertTold(self.hobb, line)
+        self.assertShownRow(self.ysmay, line)
+        self.assertShownRow(self.hobb, line)
         self.assertEqual(outcome_lines(self.scene), [line])
         outcome = Interaction.objects.get(mode=InteractionMode.OUTCOME)
         self.assertEqual(outcome.persona.name, NARRATOR_PERSONA_NAME)
@@ -770,7 +770,7 @@ class MarkingAndClearingACondition(_TheLongTable):
         self.assertTrue(marked.detail.success, marked.detail.message)
         self.assertIn("Cracked Vase is now Marsh Fever.", marked.detail.message)
         line = "Cracked Vase is now Marsh Fever. It was cracked in the fall."
-        self.assertTold(self.hobb, line)
+        self.assertShownRow(self.hobb, line)
         self.assertEqual(outcome_lines(self.scene), [line])
 
         # A hidden condition on a prop has no bearer to tell: nothing is said or recorded.

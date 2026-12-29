@@ -32,7 +32,9 @@ from world.combat.factories import CombatEncounterFactory, CombatOpponentFactory
 from world.conditions.constants import Allegiance
 from world.conditions.factories import ConditionInstanceFactory, ConditionTemplateFactory
 from world.conditions.models import ConditionInstance
+from world.scenes.constants import InteractionMode
 from world.scenes.factories import SceneFactory
+from world.scenes.models import Interaction
 from world.traits.factories import CheckSystemSetupFactory
 
 
@@ -106,31 +108,16 @@ class CmdSettleTests(TestCase):
         cmd.func()
         return cmd
 
-    @staticmethod
-    def _msg_texts(mock_msg: MagicMock) -> list[str]:
-        """Flatten every ``.msg(...)`` call's text, whichever calling convention.
-
-        ``Object.msg_contents`` calls each recipient's ``.msg(text=(str, {}),
-        ...)`` (keyword, text wrapped in an outcmd tuple); ``ArxCommand.msg``
-        calls ``self.caller.msg(text)`` (positional, bare string).
-        """
-        texts: list[str] = []
-        for call in mock_msg.call_args_list:
-            text = call.kwargs.get("text")
-            if text is None and call.args:
-                text = call.args[0]
-            if isinstance(text, tuple):
-                text = text[0]
-            if text is not None:
-                texts.append(str(text))
-        return texts
+    def _outcome_lines(self) -> list[str]:
+        """The lines the room was told, as its feed rows hold them."""
+        rows = Interaction.objects.filter(mode=InteractionMode.OUTCOME)
+        return list(rows.values_list("content", flat=True))
 
     def test_settle_removes_the_charm_and_narrates_the_room(self) -> None:
         self._run(self.initiator_char, self.target_char.key)
 
         self.assertFalse(ConditionInstance.objects.filter(pk=self.instance.pk).exists())
-        texts = self._msg_texts(self.initiator_char.msg)
-        self.assertTrue(any(self.enthralled.name in text for text in texts))
+        self.assertTrue(any(self.enthralled.name in line for line in self._outcome_lines()))
 
     def test_no_args_reports_error_and_removes_nothing(self) -> None:
         cmd = self._run(self.initiator_char, "")
@@ -164,8 +151,7 @@ class CmdSettleTests(TestCase):
             self._run(self.initiator_char, self.target_char.key)
 
         self.assertFalse(ConditionInstance.objects.filter(pk=instance.pk).exists())
-        texts = self._msg_texts(self.initiator_char.msg)
-        self.assertTrue(any(authored_label in text for text in texts))
+        self.assertTrue(any(authored_label in line for line in self._outcome_lines()))
 
 
 class CmdSendAwayTests(TestCase):
