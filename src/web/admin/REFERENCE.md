@@ -188,18 +188,31 @@ they list the pages in use, and every other page is one search or one link away.
   script; the link then reads "Pages I use".
 - **Front page search (#5623)** - the box "Find a page" (`#page-search`) is the first
   thing on the page, above the Combat roles panel and every group. It searches every
-  page by name, in use or not. While it holds text, `arx_admin.js` lists the matches in
+  page, in use or not. While it holds text, `arx_admin.js` lists the matches in
   one block right under it (`#page-matches`, headed "Matches"): each match is a copy of
   its row with its Add and Change links and the name of its block. A name that starts
   with the text comes first, and a shorter name before a longer one. A pinned page is
-  listed once, under its own block. The groups below stay as they are, so a match shows
-  whether or not its group is folded. Nothing matching reads "No page has that in its
-  name."
+  listed once, under its own block. While the box holds text the groups and the Combat
+  roles panel are hidden (`page-searching` on `#content-main`), so the matches are all
+  there is to read (#6063); they come back when the box is cleared. Nothing matching
+  reads "No page has that in its name."
+- **What a search matches (#6063)** - the front page box and the sidebar's filter find a
+  page by its title or by its model's code name, which each row's name cell carries as
+  `data-model`. Only letters and digits count, in any case: `formtrait`, `form trait`,
+  `FormTrait` and `form_trait` all find "Form traits" (`squash` in `arx_admin.js`).
+  Before, both compared the title as typed, so `formtrait` found nothing.
 - **Sidebar** - `templates/admin/nav_sidebar.html` and `templates/admin/app_list.html`
   are Django's own with the same marks. The page a person is on always shows
   (`current-model`). While Django's filter box holds text, the script takes
-  `only-in-use` off the sidebar, so the filter searches every page. "All pages" under
-  the box opens the front page's full list.
+  `only-in-use` off the sidebar, so the filter searches every page. Django's own
+  script (`admin/js/nav_sidebar.js`, never edited) compares the title as typed and
+  hides a failing row with an inline style. `arx_admin.js` adds its listener later, so
+  it runs after Django's on every event: it clears those styles, marks each match
+  `page-match` by the rule above and sets Django's `no-results` mark. With `filtering`
+  on the sidebar, `arx_admin.css` hides the rows not marked and every block left
+  without a match, heading included (#6063). Text with no letter or digit in it, such
+  as a lone space, narrows nothing and leaves the short list showing. "All pages" under the box opens the front
+  page's full list.
 - **Not changed** - the app page (`/admin/arxii/`) lists everything. No page is
   unregistered and no permission changes.
 - The pinned block is headed "Pinned" and the list page's button reads "Pin" or "Unpin";

@@ -6,8 +6,8 @@
     {% if app_list and is_front_page %}
         {% comment %}
             First on the page (#5623): a search lists its matches right under this box,
-            above every group (arx_admin.js). "All pages" is a plain link, so it works
-            with scripting off.
+            and hides the groups while it holds text (arx_admin.js, #6063). "All pages"
+            is a plain link, so it works with scripting off.
         {% endcomment %}
         <div id="page-list-tools">
             <input type="search" id="page-search" placeholder="Find a page" aria-label="Find a page">
@@ -106,10 +106,14 @@
                                                    aria-label="Include {{ model.domain }}.{{ model.object_name|lower }} in export"
                                                    title="Include in export">
                                         </td>
+                                        {% comment %}
+                                            data-model is the model's code name: the search
+                                            finds a page by it as well as by its title (#6063).
+                                        {% endcomment %}
                                         {% if model.admin_url %}
-                                            <th scope="row"><a href="{{ model.admin_url }}">{{ model.name }}</a></th>
+                                            <th scope="row" data-model="{{ model.object_name }}"><a href="{{ model.admin_url }}">{{ model.name }}</a></th>
                                         {% else %}
-                                            <th scope="row">{{ model.name }}</th>
+                                            <th scope="row" data-model="{{ model.object_name }}">{{ model.name }}</th>
                                         {% endif %}
 
                                         {% if model.add_url %}
