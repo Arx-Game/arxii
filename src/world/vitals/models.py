@@ -3,10 +3,12 @@
 from decimal import Decimal
 from typing import ClassVar
 
+from django.core.validators import MinValueValidator
 from django.db import models
 
 from core.managers import ArxSharedMemoryManager
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from core.table_cache import TableCachedModel
 from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.vitals.constants import (
     AGING_DEATH_WINDOW_IC_DAYS,
@@ -35,6 +37,11 @@ from world.vitals.constants import (
 # (python:S1192).
 _CONSEQUENCE_POOL_FK = "arxii.ConsequencePool"
 _CHARACTER_SHEET_FK = "arxii.CharacterSheet"
+
+_ENEMY_HEALTH_HELP = (
+    "Health of an enemy of this tier at this level, before the scene's risk and a large party "
+    "change it. Blank uses the tier's base health."
+)
 
 
 class CharacterVitals(PopsParentRowsMixin, SharedMemoryModel):
@@ -144,6 +151,41 @@ class CharacterVitals(PopsParentRowsMixin, SharedMemoryModel):
             if pct >= threshold:
                 return description
         return WOUND_DESCRIPTIONS[-1][1]
+
+
+class LevelHealth(TableCachedModel, SharedMemoryModel):
+    """The health staff set by hand for one level: a character's and an enemy's by tier (#6078).
+
+    A blank cell, or a level with no row, leaves that health to the older calculation: a
+    character's ``ClassStageHealthRate`` rows, an enemy's ``OpponentTierTemplate.base_health``
+    grown by the party's average level. Read through ``health_at_level``.
+    """
+
+    level = models.PositiveSmallIntegerField(unique=True, validators=[MinValueValidator(1)])
+    character = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1)],
+        help_text="Health a character has from her level. Stamina, vows and threads add to it. "
+        "Blank uses the class health rates.",
+    )
+    mook = models.PositiveIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1)], help_text=_ENEMY_HEALTH_HELP
+    )
+    elite = models.PositiveIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1)], help_text=_ENEMY_HEALTH_HELP
+    )
+    boss = models.PositiveIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1)], help_text=_ENEMY_HEALTH_HELP
+    )
+
+    class Meta:
+        ordering = ["level"]
+        verbose_name = "Health by level"
+        verbose_name_plural = "Health by level"
+
+    def __str__(self) -> str:
+        return f"Health at level {self.level}"
 
 
 class VitalsConsequenceConfig(SharedMemoryModel):

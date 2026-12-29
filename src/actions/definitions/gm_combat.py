@@ -1078,6 +1078,7 @@ class PreviewOpponentDefaultsAction(Action):
             compute_opponent_stat_block,
             validate_stakes_requirement,
         )
+        from world.combat.services import resolve_opponent_level  # noqa: PLC0415
 
         encounter, error = _active_encounter_for_gm(actor)
         if error:
@@ -1086,7 +1087,9 @@ class PreviewOpponentDefaultsAction(Action):
             return ActionResult(success=False, message="Invalid opponent tier.")
 
         try:
-            block = compute_opponent_stat_block(tier, encounter)
+            block = compute_opponent_stat_block(
+                tier, encounter, opponent_level=resolve_opponent_level(encounter)
+            )
         except OpponentTierTemplate.DoesNotExist:
             return ActionResult(
                 success=False,

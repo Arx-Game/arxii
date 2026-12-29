@@ -1,6 +1,8 @@
 from django.contrib import admin
+from django.db.models import Q
 
-from world.vitals.models import CarriedBody, CharacterVitals, VitalsConsequenceConfig
+from world.vitals.constants import CHARACTER_HEALTH_COLUMN
+from world.vitals.models import CarriedBody, CharacterVitals, LevelHealth, VitalsConsequenceConfig
 
 
 @admin.register(CharacterVitals)
@@ -17,6 +19,35 @@ class CharacterVitalsAdmin(admin.ModelAdmin):
     ]
     list_filter = ["life_state", "death_certain_pending"]
     search_fields = ["character_sheet__character__db_key"]
+
+
+@admin.register(LevelHealth)
+class LevelHealthAdmin(admin.ModelAdmin):
+    """Every level's health on one page, typed by hand (#6078). A blank cell uses the old sum."""
+
+    list_display = ["level", "character", "mook", "elite", "boss"]
+    list_editable = ["character", "mook", "elite", "boss"]
+    list_per_page = 50
+
+    def save_model(self, request, obj, form, change) -> None:
+        """A changed character cell reaches the characters already at that level."""
+        super().save_model(request, obj, form, change)
+        if CHARACTER_HEALTH_COLUMN not in form.changed_data:
+            return
+        from world.character_sheets.models import CharacterSheet  # noqa: PLC0415
+        from world.magic.services.threads import (  # noqa: PLC0415
+            recompute_max_health_with_threads,
+        )
+
+        # A mentor bond can lift or cap the level her health is read at, so bonded sheets count.
+        at_level = Q(character_class_levels__is_primary=True) & Q(
+            character_class_levels__level=obj.level
+        )
+        mentored = Q(mentor_bonds_as_sidekick__isnull=False) | Q(
+            mentor_bonds_as_mentor__isnull=False
+        )
+        for sheet in CharacterSheet.objects.filter(at_level | mentored).distinct():
+            recompute_max_health_with_threads(sheet)
 
 
 @admin.register(VitalsConsequenceConfig)

@@ -218,3 +218,6 @@ NEVER_TO_FULL_FRACTION: Decimal = Decimal("0.75")
 # ceiling. Lower than the ceiling, so a healing technique authored at or above it
 # is never worse than a bandage. A tuning value to be set after play.
 FIRST_AID_MEND_FRACTION: Decimal = Decimal("0.50")
+
+# The LevelHealth column that holds a character's health; the others are OpponentTier values.
+CHARACTER_HEALTH_COLUMN = "character"

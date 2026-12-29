@@ -285,10 +285,26 @@ def add_opponent(  # noqa: PLR0913 - opponent creation requires all stat fields
     """
     from world.combat.scaling import compute_opponent_stat_block  # noqa: PLC0415
 
+    resolved_level: int = (
+        level
+        if level is not None
+        else resolve_opponent_level(
+            encounter,
+            persona=persona,
+            existing_objectdb=existing_objectdb,
+            creature_template=creature_template,
+            companion_archetype=companion_archetype,
+        )
+    )
+
     # The formula is triggered by an absent max_health (auto-scaling mode).
     # Callers that pass max_health explicitly are in "manual mode": omitted
     # secondary stats fall back to their legacy defaults (soak=0, etc.).
-    block = compute_opponent_stat_block(tier, encounter) if max_health is None else None
+    block = (
+        compute_opponent_stat_block(tier, encounter, opponent_level=resolved_level)
+        if max_health is None
+        else None
+    )
     resolved_max_health: int = max_health if max_health is not None else block.max_health
 
     (
@@ -316,18 +332,6 @@ def add_opponent(  # noqa: PLR0913 - opponent creation requires all stat fields
         encounter, name, persona, existing_objectdb
     )
     _enforce_opponent_custody_gate(objectdb, is_ephemeral, encounter, acting_account)
-
-    resolved_level: int = (
-        level
-        if level is not None
-        else resolve_opponent_level(
-            encounter,
-            persona=persona,
-            existing_objectdb=existing_objectdb,
-            creature_template=creature_template,
-            companion_archetype=companion_archetype,
-        )
-    )
 
     if position is not None and position.room_id != objectdb.db_location_id:
         # Validate the room match before persisting the CombatOpponent row below —

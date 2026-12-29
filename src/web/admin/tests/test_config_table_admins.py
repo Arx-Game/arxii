@@ -161,6 +161,7 @@ CONFIG_TABLE_MODELS = (
     # world/classes/models.py
     "CharacterClass",
     "ClassStageHealthRate",
+    "LevelHealth",
     # world/combat/models.py
     "EncounterOutcomeMapping",
     "FleeConfig",

@@ -14,6 +14,18 @@ design invariants. This page holds how the pieces work together and what the gui
 character's engaged primary vow only, never a secondary vow. Recomputing never injures: it only
 clamps health down to a lower maximum.
 
+**Health by level** (`LevelHealth`, admin "Health by level") is one row per level with a cell each
+for a character, a mook, an elite and a boss, typed by hand on one page (#6078). `health_at_level`
+reads it at exactly that level.
+
+- The character cell replaces the class term of `derive_base_max_health`. Stamina and the vow still
+  add to it. Saving a changed cell in admin recomputes the characters of that level.
+- An enemy cell replaces the tier's `base_health` in `compute_opponent_stat_block`, read at the
+  enemy's own level. The scene's risk and a large party still multiply it. The party's average level
+  does not.
+- A blank cell keeps the older calculation: `ClassStageHealthRate` for a character,
+  `OpponentTierTemplate.base_health` grown by the party's average level for an enemy.
+
 ## Who lowers health
 
 **`deal_harm(sheet, harm)` (`harm/services.py`) is the only function that hurts a character.** Every
