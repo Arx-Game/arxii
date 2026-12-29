@@ -264,11 +264,11 @@ class SlideAnalyticsTests(TestCase):
         assert matchup.standing.roller.text == "Rank 2, 50% toward Competent (rank 3)"
 
     def test_a_pile_of_modifiers_lifts_the_matchup_off_an_impossible_chart(self) -> None:
-        plain = compute_matchup(roller_points=20, target_difficulty=74)
+        plain = compute_matchup(roller_points=20, target_difficulty=98)
         assert plain is not None
         assert plain.rank_difference == -7
         assert plain.success_probability == 0
-        matchup = compute_matchup(roller_points=20, target_difficulty=74, modifier_points=34)
+        matchup = compute_matchup(roller_points=20, target_difficulty=98, modifier_points=34)
         assert matchup is not None
         assert matchup.rank_difference == -3
         assert matchup.success_probability > 0
@@ -350,7 +350,7 @@ class SlideAnalyticsTests(TestCase):
         self.client.force_login(self.super)
         resp = self.client.get(
             reverse("admin_tuning_checks"),
-            {"roller_points": "20", "target_difficulty": "74", "modifier_points": "34"},
+            {"roller_points": "20", "target_difficulty": "98", "modifier_points": "34"},
         )
         self.assertEqual(resp.status_code, 200)
         body = resp.content.decode()

@@ -448,7 +448,7 @@ def _highest_held_level_needing_a_row() -> int:
 
     An attack is rated in points (the character's level term plus her stat and skill points) and
     turned into a level once, walking the baselines from her own level up (``attacker_base_level``
-    through ``points_to_level``, #5350). A level-``n`` holder reading any progress past her own
+    through ``points_to_rank``, #5350). A level-``n`` holder reading any progress past her own
     baseline needs the row above it for the step's width, so the highest level held needs the
     next level's row too. Without it every attack she makes raises.
     """
@@ -6239,11 +6239,11 @@ def _declarations() -> tuple[ContentDependency, ...]:
             consumer=(
                 "world/checks/modifier_values.py load_tier_table() and tier_bonus(), added "
                 "in full to a character's level term, an NPC's opposition and every authored "
-                "difficulty level, and to the rank ladder past rank 30 (#5093)"
+                "difficulty level, and to where each rank starts (#5093, #6080)"
             ),
             consequence=(
-                "No level has a tier jump: a level-6 character is one rank above a level-5 "
-                "one, not four, and the rank ladder stops at level 30's baseline."
+                "No level has a tier jump: reaching level 6 gives a character no more points "
+                "than reaching level 5 did, and rank 6 costs no more to reach."
             ),
             probe=AnyRowProbe(label="LevelTier"),
         ),

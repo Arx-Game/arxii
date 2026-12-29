@@ -24,6 +24,7 @@ from world.checks.modifier_values import (
     load_taper_rules,
     load_tier_table,
     load_value_table,
+    strength_table,
 )
 from world.checks.outcome_models import ConsequenceOutcome, ConsequenceOutcomeModifier
 from world.checks.outcome_tiers import lifted_outcome
@@ -696,12 +697,8 @@ def difficulty_level_for_points(points: int) -> int:
     every authored level, so 10 points reads level 1 (18) and a trivial 5 reads level 0. A
     database with no baseline rows reads 0.
     """
-    table = load_baselines()
-    tiers = load_tier_table()
-    strengths = [
-        baseline + tiers.bonus(level)
-        for level, baseline in zip(table.levels, table.baselines, strict=True)
-    ]
+    table = strength_table()
+    strengths = table.baselines
     index = bisect_right(strengths, points) - 1
     lower_level, lower = (table.levels[index], strengths[index]) if index >= 0 else (0, 0)
     if index + 1 >= len(table.levels):
@@ -1870,7 +1867,7 @@ def level_opposition(
 
     The PASSIVE half of opposed checks — what a defender contributes when they
     are not actively resisting with a defence check of their own. An NPC has a level and
-    no points of its own, so its difficulty is its level's baseline, which is exactly where
+    no points of its own, so its difficulty is its level's strength, which is exactly where
     rank N starts: a level-N character with ordinary skills meets a level-N NPC on the even
     chart. Three terms:
 

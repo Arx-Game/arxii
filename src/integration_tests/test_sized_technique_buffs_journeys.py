@@ -205,8 +205,8 @@ class SizedBuffsOnChecks(JourneyCase):
         hale_gain = self.ward_check(self.hale).total_points - hale_before.total_points
         self.assertEqual(pell_gain, hale_gain)
         # The seeded ladder is 8 points a level everywhere, so a Large buff's 4 points are half
-        # a rank on Pell (21 + 9 = 30, rank 2) and on Hale (a level-16 character: 21 + half of
-        # 138 + the three tiers' 72 = 162, rank 19).
+        # a level's width on Pell (21 + 9 = 30, rank 2) and on Hale (a level-16 character: 21 +
+        # half of 138 + the three tiers' 72 = 162, rank 13).
         self.assertEqual(pell_gain, 4)
         self.assertEqual(rank_band_share(pell_gain, pell_before.total_points), Decimal("0.50"))
         self.assertEqual(rank_band_share(hale_gain, hale_before.total_points), Decimal("0.50"))
@@ -223,12 +223,12 @@ class SizedBuffsOnChecks(JourneyCase):
         """Own totals are the stat's 21 points plus the level term: half the level's baseline
         and the level's tier bonus.
 
-        Rank N starts at 18 + 8 x (N - 1): 74 is the start of rank 8, 78 is rank 8 half way
-        through (a Large buff is half a level's 8 points), and 103 is rank 11 (starts at 98)
-        five eighths through. The check is made against a difficulty of 74, rank 8.
+        Rank N starts at 18 + 8 x (N - 1), and 24 more from level 6: rank 5 runs from 50 to 82,
+        so 74 is rank 5 three quarters through and 78 (a Large buff is 4 points) seven eighths.
+        103 is rank 8 (starts at 98) five eighths through. The check is made against 74.
         """
         corin = self.ward_check(self.corin)
-        self.assertEqual((corin.total_points, corin.roller_rank.name), (74, "Rank 8"))
+        self.assertEqual((corin.total_points, corin.roller_rank.name), (74, "Rank 5"))
         self.assertEqual(corin.rank_difference, 0)
 
         self.cast(self.maren, self.corin, self.buffs[0])
@@ -236,21 +236,21 @@ class SizedBuffsOnChecks(JourneyCase):
         # Intensity 20 at Success sits in the seed's 16-29 power row: level 6, Large = 4.
         self.assertEqual(instance.modifier_level, 6)
         one = self.ward_check(self.corin)
-        self.assertEqual((one.total_points, one.roller_rank.name), (78, "Rank 8"))
-        # 8.5 against the target's 8.0: chart 0 slid half way toward +1.
+        self.assertEqual((one.total_points, one.roller_rank.name), (78, "Rank 5"))
+        # 5.875 against the target's 5.75: chart 0 slid an eighth of the way toward +1.
         self.assertEqual(one.chart.rank_difference, 0)
 
         for technique in self.buffs[1:]:
             self.cast(self.maren, self.corin, technique)
         ten = self.ward_check(self.corin)
-        self.assertEqual((ten.total_points, ten.roller_rank.name), (103, "Rank 11"))
-        # 11.625 against 8.0 is chart +3 slid five eighths toward +4.
-        self.assertEqual(ten.chart.rank_difference, 3)
+        self.assertEqual((ten.total_points, ten.roller_rank.name), (103, "Rank 8"))
+        # 8.625 against 5.75 is chart +2 slid seven eighths toward +3.
+        self.assertEqual(ten.chart.rank_difference, 2)
 
         odds = {d.rank_difference: d for d in compute_chart_distributions()}
-        # Success or better on the seeded charts: 40% at difference 0, 85% at difference +3.
+        # Success or better on the seeded charts: 40% at difference 0, 75% at difference +2.
         self.assertEqual(round(odds[one.chart.rank_difference].success_probability, 2), 0.40)
-        self.assertEqual(round(odds[ten.chart.rank_difference].success_probability, 2), 0.85)
+        self.assertEqual(round(odds[ten.chart.rank_difference].success_probability, 2), 0.75)
 
         breakdown = collect_check_modifiers(self.corin.sheet_data, self.ward_reading)
         # The recorded provenance rows, read back, add up to the tapered total.
@@ -461,10 +461,10 @@ class StaffTuneTheValueTable(JourneyCase):
             (82, 4, 40, 29),
         )
         # A level-6 character's typical total is 58 plus the tier's 24 = 82, the start of rank
-        # 9; 82 + 29 = 111 is rank 12 (starts at 106).
-        self.assertEqual(pile.rank_before, "Rank 9")
-        self.assertEqual(pile.rank_after, "Rank 12")
-        self.assertContains(response, "+29: Rank 12")
+        # 6; 82 + 29 = 111 is rank 9 (starts at 106).
+        self.assertEqual(pile.rank_before, "Expert (rank 6)")
+        self.assertEqual(pile.rank_after, "Rank 9")
+        self.assertContains(response, "+29: Rank 9")
 
 
 def _set_rows(technique: Technique, **fields: object) -> None:

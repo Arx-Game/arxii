@@ -280,9 +280,10 @@ def broke_free(result: str, line: str) -> str:
 
 #: The level of every caster whose results are forced. A difficulty level reads its CHECK row
 #: plus its tier jump, so between levels 10 and 11 the difficulty skips from 114 to 146 points,
-#: four ranks. A level 15 roll is 113 points (half of 130, plus two tier jumps of 24), in the
-#: middle of levels 6 to 10, so all five results have a level that gives them, also with the 4
-#: points the worst mental fatigue takes. A level 20 roll (157) falls into the skip with it.
+#: a rank 32 points wide. A level 15 roll is 113 points (half of 130, plus two tier jumps of
+#: 24), in the middle of levels 6 to 10, so all five results have a level that gives them,
+#: also with the 4 points the worst mental fatigue takes. A level 20 roll (157) falls into the
+#: skip with it.
 CASTER_LEVEL = 15
 
 #: The result a roll comes out at, as the roller's rank above the difficulty's rank.

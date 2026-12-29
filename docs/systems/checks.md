@@ -79,7 +79,7 @@ pages in `admin.py`. Example rows are in `world/seeds/modifier_values.py` (clust
 A modifier's value is derived (#5093): its size's `ModifierSizeFraction` times one level's width
 (`ModifierLevelBaseline` step) at the level it applies at, rounded half up, never below 1 while the
 fraction is nonzero. A `ModifierValue` row at exactly that level and size overrides the derived
-number. A Large check buff at fraction 0.5 is half a rank at any level (4 points on the seeded
+number. A Large check buff at fraction 0.5 is half a rank inside a tier (4 points on the seeded
 8-point ladder). The seed writes dense baselines (levels 1-30) and five fractions for each of the
 check, stat, to-hit, damage and partial protection lanes, and no `ModifierValue` rows. The check
 lane's fractions are Minor 0.125, Moderate 0.25, Large 0.5, Exceptional 0.75, Paramount 1.0; each
@@ -138,7 +138,7 @@ saving a row when a database has none. Resting no longer changes capacity (#5381
 | `ModifierSizeFraction` | How much of one level's width a modifier of `size` is worth in a lane (#5093). A size with no row has no derived value | `lane`, `size` (`ModifierSize`), `fraction` (decimal, 3 places); unique (`lane`, `size`) |
 | `CheckScaleConfig` | Singleton (pk 1, `world/checks/scale_config.py`, #5093): `level_share`, the share of a level's CHECK baseline that a character's level adds to every roll (seed 0.5). Read by `level_points(level)`; staff edit the row | `level_share` |
 | `ModifierValue` | An override of the derived value: what a modifier of `size` is worth at exactly `level`, in the lane's units. It covers only its own level (the step lookup is gone). A magnitude; the authored modifier keeps its sign | `lane`, `level`, `size` (`ModifierSize`), `value`; unique (`lane`, `level`, `size`) |
-| `ModifierLevelBaseline` | The typical total at each level in a lane, one row per level (the seed writes levels 1-30). On the check lane these rows ARE the rank ladder (rank N starts at the level-N baseline) and the gap between two levels is one level's width (#5093) | `lane`, `level` (0 allowed only in the thread perk points lane), `baseline`; unique (`lane`, `level`) |
+| `ModifierLevelBaseline` | The typical total at each level in a lane, one row per level (the seed writes levels 1-30). On the check lane these rows and the `LevelTier` rows ARE the rank ladder (rank N starts at the level-N baseline plus its tier bonus, #6080) and the gap between two levels is one level's width (#5093) | `lane`, `level` (0 allowed only in the thread perk points lane), `baseline`; unique (`lane`, `level`) |
 | `LevelTier` | A tier jump (#5093): `bonus_points` added in full to every level from `start_level` up (a character's level term, an NPC's opposition, every staff-set difficulty level). Seeded at level 3 (0 points, no jump) and 6, 11, 16, 21 and 26 (24 points each) | `start_level` (unique), `bonus_points` |
 | `ModifierTaper` | Which source kinds taper in a lane: each further modifier of the kind counts `ratio` of the one before, never below `floor` | `lane`, `source_kind` (`ModifierSourceKind`), `ratio`, `floor`; unique (`lane`, `source_kind`) |
 
@@ -620,13 +620,15 @@ term would double-count it. See ADR-0166.
 
 ## Tier jumps (#5093)
 
-Power jumps sharply on crossing into a new tier of levels: going from level 5 to 6 is worth far
-more than 4 to 5, and 10 to 11 more than 9 to 10 (owner ruling 2026-11-15; spec decision 16).
+Power jumps sharply on crossing into a new tier of levels: going from level 5 to 6 gives far more
+points than 4 to 5, and 10 to 11 more than 9 to 10 (owner ruling 2026-11-15; spec decision 16). The
+ranks rise by the same points (#6080, ADR-6080), so level N's strength is always where rank N
+starts and a level-N enemy stands at rank N.
 
 - **`LevelTier(start_level, bonus_points)`** (`world/checks/modifier_models.py`, admin "Level
-  tiers" with the bonus shown in ranks): one row per tier, `start_level` unique. The seed
+  tiers" with the bonus shown against one level's width): one row per tier, `start_level` unique. The seed
   (`seed_level_tiers`, only into an empty table) writes level 3 at 0 points (no jump, one edit away) and levels 6, 11, 16, 21 and 26 at 24 points each
-  (three ranks at the seeded 8-point width). Staff set every row separately. Migration
+  (three times the seeded 8-point width). Staff set every row separately. Migration
   `0440_level_tier_rows` writes the same rows on a database that already has CHECK baselines and
   no tier rows, so production gets them.
 - **`tier_bonus(level, table=None)`** (`modifier_values.py`): the sum of `bonus_points` over every
@@ -642,8 +644,9 @@ more than 4 to 5, and 10 to 11 more than 9 to 10 (owner ruling 2026-11-15; spec 
 - **Not changed:** `level_width`, `difficulty_step_points`, modifier sizes and the vow step, so
   buff sizes stay the same inside a tier.
 - **Result with the seeded rows:** a level-6 character with ordinary skills (skills supply the
-  half of her baseline the level term leaves) is 4 ranks above a level-5 NPC, a level-5 character
-  1 rank above a level-4 NPC. The result charts still clamp outside -8 to +6; that is intended.
+  half of her baseline the level term leaves) is 1 rank above a level-5 NPC, as a level-5 character
+  is above a level-4 NPC. A level-6 character with weak skills still has the whole 24 points. The
+  result charts still clamp outside -8 to +6; that is intended.
 
 ## Authored difficulty as a level (#5093)
 
@@ -868,20 +871,14 @@ anything below -8 resolves to chart -8 (there is no clamp).
 
 - **Band position** (`band_position(points)`): the rank a total reaches and how far it is
   through that rank's band. `load_ranks()` builds the ladder (`RankStep(rank, name, min_points)`)
-  from the `CheckRank` names joined to the CHECK lane's baselines: rank N starts at
-  `baseline(N)`, rank 0 at 0 (#5093; `CheckRank.min_points` is gone). With the seeded baselines
-  (18 + 8 x (level - 1)), 40 points is "Competent (rank 3), 75% toward Rank 4". The top
-  rank has no next rank (share 0); 5 points is rank 0 with rank 1 next. **Ranks below 0**
-  (#5405): the ladder has ranks -4 to -1 (`LOWEST_RANK`), each one first-level width (8 points on
-  the seeded rows) below the one above, so an easy word at a low level has a rank to land on. A
-  total below the lowest rank reads as the lowest rank.
-  Tier jumps (#5093, below) put a character several ranks above where her level alone would, so
-  the ladder runs past the top baseline level: rank N above that level starts one level's width
-  (the top level's) further on per rank, until the ladder holds the top level's baseline plus
-  its tier bonus, plus five more ranks (`HEADROOM_RANKS`, #5405) so that Harrowing has a rank
-  at the top level. A rank above the highest
-  `CheckRank` row has no name row and is named by its number ("Rank 31"); staff may
-  author name rows for it. With no `LevelTier` rows the ladder ends at the highest authored rank.
+  from the `CheckRank` names joined to the CHECK lane's level strengths: rank N
+  starts at level N's baseline plus its tier bonus (`strength_table()`, #6080), rank 0 at 0 and
+  rank -N at minus that strength. With the seeded baselines (18 + 8 x (level - 1)), 40 points is "Competent (rank 3), 75% toward Rank 4". The top
+  rank has no next rank (share 0); 5 points is rank 0 with rank 1 next. A total
+  below the lowest rank reads as the lowest rank, and one past the top as the top. A rank with no
+  `CheckRank` row has no name and reads by its number ("Rank 31"). `points_to_rank(points)`
+  (`world/checks/levels.py`) reads the same level strengths as a fractional rank, and raises
+  `ModifierConfigError` with no baseline rows or past the top row; combat damage uses it for the attacker's and the defender's rank.
 - **Fractional difference.** Roller position minus target position. The whole part picks
   the chart; the remainder is how far it slides toward the next.
 - **The slide** (`slide_chart`): each "at least X" chance of the chart's own outcomes moves

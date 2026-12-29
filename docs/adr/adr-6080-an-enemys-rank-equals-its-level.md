@@ -1,0 +1,11 @@
+# ADR-6080: An enemy's rank equals its level, because the ranks rise with the tier bonus
+
+ADR-5093 started rank N at level N's baseline and then added a tier bonus to whoever had reached the tier. So an enemy's rank ran ahead of its level: on the seeded rows a level 6 enemy stood at rank 9 and a level 11 enemy at rank 17. The tier bonus also counted as ranks of power on both sides of every fight past level 5, which no one had asked for.
+
+On 2026-12-29 the owner ruled that "enemies always being a rank equal to their level is fine", that the bonuses at levels 6, 11 and up should be about a full rank "while the entire floor increases", and that "if aggregate points make it harder and harder to hit a rank at parity with your level, then the level/tier bonuses are largely helping make up for that". So rank N now starts at level N's whole strength, its baseline plus its tier bonus (`strength_table`). An enemy of level N stands at rank N whatever numbers staff write in the rows.
+
+A tier row now does two things with the same points. It makes every rank from its first level up dearer to reach, and it gives the points to every character who has the level, in full. A character with weak skills gains the most from it, and one below the tier has to find the points in gear, vows, threads and allies. The last rank before a tier is wider by the tier's points, so a buff moves someone a smaller part of a rank there. Combat damage, healing and toughness read a total against the same strengths (`points_to_rank`), so above level 5 a character's damage, heals and toughness come out at lower levels than they did. Points that never hold a tier bonus, such as a capability's, still read against the baselines (`points_to_level`).
+
+We rejected putting the jump into the baselines and dropping the tier rows. A modifier is a share of the step between two baselines, so a buff at level 5 would borrow the whole jump to level 6. We rejected leaving the ladder alone and lowering the tier points until an enemy's rank came out near its level, because any bonus above zero would still move it.
+
+> Status: accepted · Source: issue #6080 and the owner's rulings of 2026-12-29 · Amends ADR-5093 on where a rank starts and on what a tier row does · Verify against `load_ranks` in `src/world/checks/slide.py` and `points_to_rank` in `src/world/checks/levels.py`

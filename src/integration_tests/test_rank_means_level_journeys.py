@@ -3,20 +3,21 @@
 Hobb is a level-11 character at the Steading. He Strikes a level-11 bandit with his bare
 hands through the web dispatch (``combat_strike``), and the round resolves with the real
 rolls: nothing is forced, only the hit roll's standing is read back. On the seeded ladder
-(rank N starts at 18 + 8 x (N - 1), so one level is 8 points wide) and a level share of 0.5:
+(rank N starts at level N's whole strength, #6080: 18 + 8 x (N - 1) plus 24 for each tier it has
+reached) and a level share of 0.5:
 
 * Level 11's baseline is 98 and the seeded tiers (levels 6 and 11, 24 points each) add 48, so
-  a level-11 strength is 146 and rank 17 starts there. The bandit is a level, not a pile of
+  a level-11 strength is 146 and rank 11 starts there. The bandit is a level, not a pile of
   points, so it opposes with 146. Hobb's level term is half of the baseline plus the tier
   bonus, 49 + 48 = 97, and his Unarmed Combat of 49 (one point a level on the seeded
-  conversion) is the other half of the baseline: his total is 146, the start of rank 17 against
-  rank 17. The even chart, with no slide.
+  conversion) is the other half of the baseline: his total is 146, the start of rank 11 against
+  rank 11. The even chart, with no slide.
 * An ally's Large buff is half of a level's 8 points: 4. Hobb rolls 150, half way through
-  rank 17, so the even chart slides half way toward the next.
-* A Large debuff on the bandit lowers it by the same 4, to 142, half way through rank 16:
-  the same half-rank gain from the other side.
-* The tier jump: a level-6 Hobb with ordinary skills Strikes a level-5 bandit four ranks above
-  it, while a level-5 Hobb Strikes a level-4 bandit one rank above.
+  rank 11, so the even chart slides half way toward the next.
+* A Large debuff on the bandit lowers it by the same 4, to 142. Rank 10 runs from 114 to 146,
+  the level's 8 points and the tier's 24, so 4 points are an eighth of it.
+* A tier never moves a level off its own rank: a level-6 Hobb with ordinary skills Strikes a
+  level-5 bandit one rank above it, as a level-5 Hobb does a level-4 bandit.
 
 Expected totals come from the spec's numbers (baseline 18 + 8 per level, level share 0.5, a
 Large modifier at fraction 0.5 of an 8-point level, tiers of 24 points from level 6, 11, ...),
@@ -79,8 +80,9 @@ if TYPE_CHECKING:
 LEVEL = 11
 LEVEL_ELEVEN_BASELINE = 98  # 18 + 8 x 10
 LEVEL_ELEVEN_TIERS = 48  # the tiers starting at levels 6 and 11, 24 points each
-LEVEL_ELEVEN_STRENGTH = LEVEL_ELEVEN_BASELINE + LEVEL_ELEVEN_TIERS  # rank 17 starts here
-LEVEL_ELEVEN_RANK = 17  # (146 - 18) / 8 + 1
+LEVEL_ELEVEN_STRENGTH = LEVEL_ELEVEN_BASELINE + LEVEL_ELEVEN_TIERS  # rank 11 starts here
+LEVEL_ELEVEN_RANK = 11
+RANK_TEN_WIDTH = 32  # 114 to 146: the level's 8 points and the tier's 24
 UNARMED_COMBAT = 49  # half of the baseline: the level term is the other half
 LARGE_BUFF = 4  # Large is 0.5 of an 8-point level
 
@@ -199,18 +201,18 @@ class ALevelElevenPCMeetsALevelElevenNPCEvenly(_LevelElevenField):
         self.assertGreaterEqual(hit.standing.slid.share, 0.4)
         self.assertLessEqual(hit.standing.slid.share, 0.6)
 
-    def test_a_large_debuff_on_the_bandit_moves_him_the_same_from_its_side(self) -> None:
+    def test_a_large_debuff_on_the_bandit_moves_it_into_the_wide_rank_below(self) -> None:
         self.open_the_fight()
         self.weaken_the_bandit()
 
         hit, rolled_with = self.hit_roll()
 
-        # The bandit acts as a level lower by half a level: 146 less the Large value, 4.
+        # The bandit drops by the Large value, 4, out of a tier's first rank into the last rank
+        # before it, which is as wide as the level and the tier bonus together.
         self.assertEqual(rolled_with["target_difficulty"], LEVEL_ELEVEN_STRENGTH - LARGE_BUFF)
         self.assertEqual(hit.total_points, LEVEL_ELEVEN_STRENGTH)
         self.assertEqual(hit.rank_difference, 0)
-        self.assertGreaterEqual(hit.standing.slid.share, 0.4)
-        self.assertLessEqual(hit.standing.slid.share, 0.6)
+        self.assertAlmostEqual(hit.standing.slid.share, LARGE_BUFF / RANK_TEN_WIDTH)
 
     # -- the ally's buff and the bandit's debuff ---------------------------------------
 
@@ -276,14 +278,14 @@ class _TierJumpField(_LevelElevenField):
         return (18 + 8 * (level - 1)) // 2
 
 
-class CrossingIntoTheSecondTierIsWorthFourRanks(_TierJumpField):
-    """Level 6 starts the second tier: 24 more points, three ranks, on top of the level step."""
+class CrossingIntoTheSecondTierIsWorthOneRank(_TierJumpField):
+    """Level 6 starts the second tier: its 24 points lift her and rank 6 alike (#6080)."""
 
     hobb_level = 6
     bandit_level = 5
     unarmed_value = 29  # half of level 6's baseline of 58
 
-    def test_a_level_six_pc_is_four_ranks_above_a_level_five_bandit(self) -> None:
+    def test_a_level_six_pc_is_one_rank_above_a_level_five_bandit(self) -> None:
         self.open_the_fight()
 
         hit, rolled_with = self.hit_roll()
@@ -293,8 +295,8 @@ class CrossingIntoTheSecondTierIsWorthFourRanks(_TierJumpField):
         self.assertEqual(hit.level_points, 29 + 24)
         self.assertEqual(hit.total_points, 82)
         self.assertEqual(hit.standing.target.rank.rank, 5)
-        self.assertEqual(hit.standing.roller.rank.rank, 9)
-        self.assertEqual(hit.rank_difference, 4)
+        self.assertEqual(hit.standing.roller.rank.rank, 6)
+        self.assertEqual(hit.rank_difference, 1)
 
 
 class StayingInTheFirstTierIsWorthOneRank(_TierJumpField):
@@ -320,7 +322,7 @@ class StayingInTheFirstTierIsWorthOneRank(_TierJumpField):
 LOCK_LEVEL = 8
 LOCK_BASELINE = 74  # 18 + 8 x 7
 LOCK_STRENGTH = 98  # plus the tiers starting at levels 6: 24 points
-LOCK_RANK = 11  # (98 - 18) / 8 + 1
+LOCK_RANK = 8
 
 
 class ALockAuthoredAtLevelEightIsRolledAtItsLevelsRank(JourneyCase):

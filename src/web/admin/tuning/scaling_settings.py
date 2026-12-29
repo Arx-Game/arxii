@@ -98,14 +98,12 @@ class ExampleLine:
     """One worked comparison: a character of one level against an NPC of another.
 
     ``ranks_above`` is the rank difference the roll reads (``None`` when the ladder cannot be
-    read). ``tier_jump_points`` is the extra tier bonus the character carries over the NPC,
-    and ``at_chart_edge`` is true when the difference reaches the highest authored chart.
+    read). ``at_chart_edge`` is true when the difference reaches the highest authored chart.
     """
 
     character_level: int
     npc_level: int
     ranks_above: Decimal | None
-    tier_jump_points: int
     at_chart_edge: bool
 
     @property
@@ -116,15 +114,7 @@ class ExampleLine:
             return f"{who} against {npc} cannot be worked out yet: {NOT_SET}"
         if self.at_chart_edge:
             return f"{who} is at the edge of the chart against {npc}"
-        text = f"{who} stands {_ranks(self.ranks_above)} above {npc}"
-        level_ranks = self.character_level - self.npc_level
-        tier_ranks = self.ranks_above - level_ranks
-        if self.tier_jump_points > 0 and level_ranks >= 0 and tier_ranks > 0:
-            text += (
-                f": {_ranks(Decimal(level_ranks))} for the level and {_ranks(tier_ranks)} "
-                f"for the tier bonus of {self.tier_jump_points} points"
-            )
-        return text
+        return f"{who} stands {_ranks(self.ranks_above)} above {npc}"
 
 
 @dataclass(frozen=True)
@@ -426,8 +416,6 @@ def _example(tables: DifficultyTables) -> WorkedExample:
                 character_level=character_level,
                 npc_level=npc_level,
                 ranks_above=difference,
-                tier_jump_points=tables.tiers.bonus(character_level)
-                - tables.tiers.bonus(npc_level),
                 at_chart_edge=edge,
             )
         )
@@ -596,15 +584,15 @@ def _settings_rows(  # noqa: PLR0913 - one argument per config row the table rep
             "Tier rows",
             tier_text,
             "The path changes where power jumps, and how many points each jump adds to both "
-            "sides of a check. A row at 0 changes nothing, so a jump at that level is one "
-            "edit away.",
+            "sides of a check and to where every rank from that level up starts. A row at 0 "
+            "changes nothing, so a jump at that level is one edit away.",
             _changelist(LevelTier, "Level tiers"),
         ),
         SettingRow(
             "Buff sizes on rolls",
             fraction_text,
             "How big each buff size is, as a share of one level's width. A Large buff at "
-            "0.5 is half a rank.",
+            "0.5 is half a rank, and less in the last rank before a tier, which is wider.",
             _changelist(ModifierSizeFraction, "Size fractions", "lane__exact=check"),
         ),
         SettingRow(

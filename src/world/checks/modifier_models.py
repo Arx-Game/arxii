@@ -218,7 +218,7 @@ class LevelTier(TableCachedModel, SharedMemoryModel):
     )
     bonus_points = models.PositiveIntegerField(
         help_text="Check points added to every level from the tier's start level up, in full. "
-        "At the seeded 8-point level width, 24 points is three ranks.",
+        "Every rank from that level up starts higher by the same points.",
     )
 
     class Meta:

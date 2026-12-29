@@ -532,15 +532,15 @@ class ResolveNpcAttackConditionJourneyTests(TestCase):
         it -- the defense-side mirror of the offense journey's
         ``test_a_condition_on_the_opponent_makes_it_easier_to_hit``.
 
-        The condition's penalty (-70) takes the level-15 opponent's 130-point baseline to 60,
-        close to a level-1 attacker's own level baseline swing (the ephemeral opponent has
-        no CharacterPathHistory row, so the aspect bonus is 0 either way).
+        The condition's penalty (-100) takes the level-15 opponent's strength (130 and two tiers,
+        178, rank 15) to 78, rank 5 (the ephemeral opponent has no CharacterPathHistory row, so
+        the aspect bonus is 0 either way).
         """
         staggered = ConditionTemplateFactory(name="JourneyDefenseStaggered")
         ConditionCheckModifierFactory(
             condition=staggered,
             check_type=self.check_type,
-            modifier_value=-70,
+            modifier_value=-100,
         )
         rolls = [20, 50, 85]
 

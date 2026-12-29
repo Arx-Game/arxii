@@ -243,7 +243,7 @@ Minor, Large while another stays flat. Unsized effects still follow `value_per_r
 ✅ **Check math, rank means level (#5093, ADR-5093; supersedes ADR-0166's five points a level and
 amends ADR-4594-A)**: a check rank is the level someone is acting at, and every number that feeds
 a check or a level-driven rule reads rows. Built here, as one PR:
-- The rank ladder is the CHECK lane's `ModifierLevelBaseline` (one row per level, 1 to 30, seeded
+- The rank ladder is the CHECK lane's `ModifierLevelBaseline`, plus the tier rows since #6080 (one row per level, 1 to 30, seeded
   18 + 8 per level); `CheckRank.min_points` is gone and the rows keep only the rank and its name.
   One level's width is the gap between two baselines (`level_width`).
 - A modifier's value is its size's `ModifierSizeFraction` times one level's width at the level it
@@ -265,7 +265,8 @@ a check or a level-driven rule reads rows. Built here, as one PR:
   capacity reads a `FatigueConfig` row plus a level bonus lane.
 - Tier jumps: `LevelTier` rows (levels 3 at 0 points, 6, 11, 16, 21 and 26 at 24) add points in
   full to a character's level term, an NPC's opposition and every difficulty level, and the rank
-  ladder runs past rank 30 so a level-6 character stands four ranks above a level-5 NPC.
+  ladder ran past rank 30 so a level-6 character stood four ranks above a level-5 NPC. Since
+  #6080 (ADR-6080) the ranks rise by the same points, and that gap is one rank.
 - A read-only Scaling settings panel on the Tuning dashboard lists every one of these numbers.
 Journey: `integration_tests/test_rank_means_level_journeys.py`. Authoring, not open: the rank
 names, tier rows, size fractions, cost growth and per-level pool rows are staff-tuned from the

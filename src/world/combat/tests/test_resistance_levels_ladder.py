@@ -94,12 +94,13 @@ class AttackerBaseLevelLadderTests(TestCase):
 
     @tag("regression")
     def test_an_attack_rated_past_the_ladders_top_is_an_error_not_level_0(self) -> None:
-        """Regression for #5350. The same read swallowed a rating past the top authored row."""
+        """Regression for #5350. The same read swallowed a rating past the top authored row.
+        Level 30 is 250 points and its five tiers 120 more."""
         ensure_level_ladder()
-        with patch("world.checks.services.compute_check_rating", return_value=251):
+        with patch("world.checks.services.compute_check_rating", return_value=371):
             with self.assertRaises(ModifierConfigError):
                 attacker_base_level(self.sheet, self.check_type)
-        with patch("world.checks.services.compute_check_rating", return_value=250):
+        with patch("world.checks.services.compute_check_rating", return_value=370):
             self.assertEqual(attacker_base_level(self.sheet, self.check_type), Decimal(30))
 
 
