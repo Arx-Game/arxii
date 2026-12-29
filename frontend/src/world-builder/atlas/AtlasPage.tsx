@@ -258,7 +258,7 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
 
   return (
     <div
-      className="grid grid-cols-1 md:h-screen md:grid-cols-[270px_minmax(0,1fr)]"
+      className="grid grid-cols-1 md:h-screen md:grid-cols-[270px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]"
       data-testid="atlas-page"
     >
       <IndexRail

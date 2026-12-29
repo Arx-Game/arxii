@@ -496,6 +496,9 @@ is `world/areas/grid_services.py`, shared with the owner's Room Builder
   square holds one room whatever its neighborhood. They place the drawing and never decide where
   a character can walk. `GET /api/world-builder/areas/<id>/city-map/` returns the whole map in a
   fixed number of queries (`city_map.city_map_payload`); a building or a kingdom answers 404.
+- **Finding the place in the list:** a click on the map picks a room and a double-click opens it.
+  The list on the left (`atlas/IndexRail.tsx`) unfolds to the area or room the viewer is on, a
+  picked room included, and marks it (#6085).
 - **Building on it:** `staff_dig_room` takes `from_room_id` and `direction`, also from a room of
   the next neighborhood. `staff_insert_room` makes a room on the street between two joined rooms:
   the two exits lead to the new room, so their names and locks stay, and everything beyond moves
