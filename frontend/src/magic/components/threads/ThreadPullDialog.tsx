@@ -142,7 +142,7 @@ export function ThreadPullDialog({
   combat,
   onSelect,
 }: ThreadPullDialogProps) {
-  const { data: allThreads } = useThreads();
+  const { data: allThreads } = useThreads({ characterSheetId });
   const { data: resonances } = useCharacterResonances(characterSheetId);
 
   const [selectedTier, setSelectedTier] = useState<1 | 2 | 3>(1);

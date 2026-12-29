@@ -806,7 +806,7 @@ export function ActionDeclarationCard({
   }, [resonances]);
 
   // The threads and payer names a pull is described with.
-  const { data: threadsData } = useThreads({ enabled: characterSheetId > 0 });
+  const { data: threadsData } = useThreads({ enabled: characterSheetId > 0, characterSheetId });
   const pullLookup = useMemo<PullLookup>(
     () => ({
       threadById: new Map((threadsData?.results ?? []).map((thread) => [thread.id, thread])),

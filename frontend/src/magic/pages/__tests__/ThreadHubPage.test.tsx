@@ -42,6 +42,8 @@ vi.mock('@/roster/queries', () => ({
 }));
 
 import * as magicQueries from '@/magic/queries';
+import { useMyRosterEntriesQuery } from '@/roster/queries';
+import { useAppSelector } from '@/store/hooks';
 import { ThreadHubPage } from '../ThreadHubPage';
 import {
   makeCharacterResonance,
@@ -94,6 +96,11 @@ function makeQueryResult<T>(data: T | undefined, loading = false): UseQueryRetur
 
 beforeEach(() => {
   mockNavigate.mockReset();
+
+  vi.mocked(useAppSelector).mockReturnValue(1);
+  vi.mocked(useMyRosterEntriesQuery).mockReturnValue({
+    data: [{ id: 1, name: 'Ysmay', character_id: 768 }],
+  } as unknown as ReturnType<typeof useMyRosterEntriesQuery>);
 
   vi.mocked(magicQueries.useThreads).mockReturnValue(
     makeQueryResult({ count: 0, next: null, previous: null, results: [] }) as ReturnType<
@@ -183,6 +190,37 @@ describe('ThreadHubPage', () => {
     // "Trait" appears as both the section heading and the badge in ThreadCard — use getAllByText
     expect(screen.getAllByText('Trait').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Technique').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('does not claim there are no threads while no character is known', () => {
+    vi.mocked(useAppSelector).mockReturnValue(null);
+    vi.mocked(magicQueries.useThreads).mockReturnValue(
+      makeQueryResult(undefined) as ReturnType<typeof magicQueries.useThreads>
+    );
+
+    render(<ThreadHubPage />, { wrapper: createWrapper() });
+    expect(screen.queryByText('No threads yet.')).not.toBeInTheDocument();
+  });
+
+  // Regression for #6072.
+  it("lists only the browsing character's threads", () => {
+    const all = [
+      cappedThread({ id: 1, owner: 768, name: 'Own Thread' }),
+      cappedThread({ id: 2, owner: 770, name: 'Other Thread' }),
+    ];
+    vi.mocked(magicQueries.useThreads).mockImplementation(
+      (options) =>
+        makeQueryResult({
+          count: 2,
+          next: null,
+          previous: null,
+          results: all.filter((t) => t.owner === (options?.characterSheetId ?? t.owner)),
+        }) as ReturnType<typeof magicQueries.useThreads>
+    );
+
+    render(<ThreadHubPage />, { wrapper: createWrapper() });
+    expect(screen.getByText('Own Thread')).toBeInTheDocument();
+    expect(screen.queryByText('Other Thread')).not.toBeInTheDocument();
   });
 
   it('shows ready badge for a thread in ready_thread_ids', () => {
