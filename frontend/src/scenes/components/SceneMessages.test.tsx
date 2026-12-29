@@ -73,7 +73,25 @@ describe('SceneMessages', () => {
         <SceneMessages
           sceneId="1"
           filteredInteractions={[
-            said({ id: 5, mode: 'pose', content: '', line: '', is_muted: true }),
+            said({
+              id: 5,
+              mode: 'pose',
+              content: '',
+              line: '',
+              is_muted: true,
+              action_links: [
+                {
+                  id: 100,
+                  ordering: 0,
+                  action_interaction: {
+                    id: 6,
+                    content: '',
+                    mode: 'action',
+                    timestamp: '2026-01-01T00:00:01Z',
+                  },
+                },
+              ],
+            }),
             said({ id: 6, mode: 'action', content: '', line: '', is_muted: true }),
           ]}
         />

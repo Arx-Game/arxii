@@ -85,18 +85,13 @@ function linkedActionIdsOf(interactions: Interaction[]): Set<number> {
   return linked;
 }
 
-/** A row that is only words has nothing left to show once a mute blanks it. */
-function showsMoreThanWords(msg: Interaction): boolean {
-  return isGameWritten(msg) || (msg.action_links ?? []).length > 0;
-}
-
 /** A run of muted interactions as the feed draws it: a divider, then its actions. */
 function mutedItems(run: Interaction[]): RenderItem[] {
   if (run.length === 0) return [];
   // An action still shows, without its words, so that the scene stays coherent.
   return [
     { type: 'divider', count: run.length, ids: run.map((m) => m.id) },
-    ...run.filter(showsMoreThanWords).map((msg): RenderItem => ({ type: 'interaction', msg })),
+    ...run.filter(isGameWritten).map((msg): RenderItem => ({ type: 'interaction', msg })),
   ];
 }
 
@@ -105,7 +100,10 @@ function renderItems(
   interactions: Interaction[],
   revealed: Record<number, Revealed>
 ): RenderItem[] {
-  const linkedActionIds = linkedActionIdsOf(interactions);
+  // A hidden pose draws no actions, so each of its actions keeps a row of its own.
+  const linkedActionIds = linkedActionIdsOf(
+    interactions.filter((msg) => !msg.is_muted || msg.id in revealed)
+  );
   const items: RenderItem[] = [];
   let mutedRun: Interaction[] = [];
 
