@@ -29,7 +29,7 @@ import {
 } from '@/rituals/queries';
 import { RitualSessionResponseDialog } from '../components/RitualSessionResponseDialog';
 import { SessionTerms } from '../components/SessionTerms';
-import type { RitualSessionDetail } from '../api';
+import { isSessionOver, type RitualSessionDetail } from '../api';
 import type { RitualInputSchema } from '../types';
 
 // ---------------------------------------------------------------------------
@@ -144,11 +144,19 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
   const [respondOpen, setRespondOpen] = useState(false);
   const [cancelConfirm, setCancelConfirm] = useState(false);
 
-  const { data: session, isLoading, isError } = useRitualSessionDetail(sessionId);
+  const { data: session, isLoading, isError, error } = useRitualSessionDetail(sessionId);
   const fireMutation = useFireRitualSession();
   const cancelMutation = useCancelRitualSession();
 
   if (isLoading) return <DetailSkeleton />;
+
+  if (isSessionOver(error)) {
+    return (
+      <p className="py-8 text-center text-muted-foreground">
+        This ritual has been performed or called off.
+      </p>
+    );
+  }
 
   if (isError || !session) {
     return (

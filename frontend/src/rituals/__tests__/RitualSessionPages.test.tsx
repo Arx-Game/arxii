@@ -18,6 +18,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import { RitualSessionInboxPage } from '../pages/RitualSessionInboxPage';
+import { ApiError } from '@/lib/errors';
 import { RitualSessionDetailPage } from '../pages/RitualSessionDetailPage';
 import { RitualSessionDraftDialog } from '../components/RitualSessionDraftDialog';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
@@ -325,6 +326,26 @@ describe('RitualSessionDetailPage', () => {
     );
 
     expect(screen.getByTestId('detail-error')).toBeInTheDocument();
+  });
+
+  // Regression for #6081: the partner's open page said in red that the session failed to load.
+  it('says a session that is gone was performed or called off', () => {
+    mockUseRitualSessionDetail.mockReturnValue({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: new ApiError('Not found.', { status: 404 }),
+    });
+
+    const Wrapper = createDetailWrapper(1);
+    render(
+      <Wrapper>
+        <RitualSessionDetailPage />
+      </Wrapper>
+    );
+
+    expect(screen.getByText('This ritual has been performed or called off.')).toBeInTheDocument();
+    expect(screen.queryByTestId('detail-error')).not.toBeInTheDocument();
   });
 
   it('renders session detail with participants', () => {

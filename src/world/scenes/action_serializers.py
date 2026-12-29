@@ -690,6 +690,8 @@ class SceneActionRequestSerializer(_CombatStakesCacheMixin, serializers.ModelSer
 
     def get_action_name(self, obj: SceneActionRequest) -> str:
         """Player-facing name of the action (the consent prompt's "wants to use X")."""
+        if obj.treatment_id:
+            return obj.treatment.name
         return action_display_name(obj.action_key)
 
     def get_technique_name(self, obj: SceneActionRequest) -> str | None:

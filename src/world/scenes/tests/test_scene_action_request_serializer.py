@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from world.combat.constants import EncounterType, RiskLevel
 from world.combat.models import CombatEncounter
+from world.conditions.factories import TreatmentTemplateFactory
 from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_serializers import (
     SceneActionRequestSerializer,
@@ -36,6 +37,14 @@ class ConsentPromptActionNameTests(TestCase):
         request = SceneActionRequestFactory(action_key="treat_condition")
         data = SceneActionRequestSerializer(request).data
         self.assertEqual(data["action_name"], "Treat Condition")
+
+    @tag("regression")
+    def test_a_treatment_is_named(self) -> None:
+        """Regression for #6081. The patient read "Treat Condition", not which treatment."""
+        treatment = TreatmentTemplateFactory()
+        request = SceneActionRequestFactory(action_key="treat_condition", treatment=treatment)
+        data = SceneActionRequestSerializer(request).data
+        self.assertEqual(data["action_name"], treatment.name)
 
     @tag("regression")
     def test_an_additional_target_row_carries_the_same_name(self) -> None:

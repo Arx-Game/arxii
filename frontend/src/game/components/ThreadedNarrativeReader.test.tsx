@@ -899,6 +899,35 @@ describe('ThreadedNarrativeReader', () => {
       expect(ancestor.scrollTop).toBe(260);
     });
 
+    // Regression for #6081: the place was looked up without the account it was saved under,
+    // so the log opened at its oldest line.
+    it('restores the place saved under the account', () => {
+      saveConversationAnchor(
+        'scene:1',
+        {
+          anchors: {
+            threads: { poseId: '2', threadId: 'thread-a', offsetPx: 40 },
+            chronological: null,
+          },
+          expanded: [],
+        },
+        7
+      );
+      poseOffsets = { 2: 300 };
+      const { ancestor } = renderInScrollAncestor(
+        <ThreadedNarrativeReader
+          sceneId="1"
+          conversationKey="scene:1"
+          conversationRef="scene:1"
+          accountId={7}
+          interactions={[interaction(1, 'first', 'thread-a'), interaction(2, 'second', 'thread-a')]}
+          fetchNextPage={vi.fn()}
+        />
+      );
+
+      expect(ancestor.scrollTop).toBe(260);
+    });
+
     it('falls back to the bottom when the anchored pose is not in the currently loaded set (#3759 review finding I3)', () => {
       // GameWindow.tsx no longer applies its own scroll-to-bottom fallback
       // once this scene has ANY persisted anchor (see its own bypass

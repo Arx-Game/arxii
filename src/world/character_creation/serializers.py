@@ -3723,11 +3723,13 @@ class HouseTemplateOptionSerializer(serializers.ModelSerializer):
 class FamilyTemplateSerializer(HouseTemplateOptionSerializer):
     """A Family Template the name path offers (#3648)."""
 
+    kind_name = serializers.CharField(source="kind.name", read_only=True)
     served_house_choices = serializers.SerializerMethodField()
 
     class Meta(HouseTemplateOptionSerializer.Meta):
         fields = [
             *HouseTemplateOptionSerializer.Meta.fields,
+            "kind_name",
             "org_type",
             "served_house_choices",
             "founds_a_crew",

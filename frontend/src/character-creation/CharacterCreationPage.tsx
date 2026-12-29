@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { useAccount } from '@/store/hooks';
 import { pageBackgroundStyle, usePageBackgrounds } from '@/hooks/usePageBackgrounds';
 import { AlertCircle } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -38,6 +39,7 @@ import {
 } from './folio';
 import { ReadOnlyStageContext } from './folio/readOnlyStage';
 import {
+  characterCreationKeys,
   useCanCreateCharacter,
   useCGExplanations,
   useCGPointBudget,
@@ -49,7 +51,7 @@ import {
 } from './queries';
 import type { BeforeLeave } from './types';
 import { Stage, STAGE_LABELS } from './types';
-import { getRealmTheme } from './utils';
+import { applicationStatusLine, getRealmTheme } from './utils';
 import './cg.css';
 
 /** Why a stage takes no input while the character is with staff (#5773). */
@@ -77,6 +79,25 @@ export function CharacterCreationPage() {
   const readOnly = reviewStatus !== null;
   const staffNotes = sentBackNotes(application);
   const { data: copy } = useCGExplanations();
+  // Approval deletes the draft and its application, so the page keeps the name of the
+  // character staff were reading, and takes the disappearance as the yes.
+  const queryClient = useQueryClient();
+  const [waitingName, setWaitingName] = useState<string | null>(null);
+  const firstName = draft?.draft_data.first_name;
+  useEffect(() => {
+    if (application) setWaitingName(readOnly ? (firstName ?? null) : null);
+  }, [application, readOnly, firstName]);
+  const applicationGone = waitingName !== null && application === null;
+  useEffect(() => {
+    if (!applicationGone) return;
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() }),
+      queryClient.invalidateQueries({ queryKey: characterCreationKeys.canCreate() }),
+    ]).then(() => {
+      // A draft that is still there was not approved: the player goes on with it.
+      if (queryClient.getQueryData(characterCreationKeys.draft())) setWaitingName(null);
+    });
+  }, [applicationGone, queryClient]);
   // What becomes of unspent points, said on the points row of the selections panel (#5201).
   const { data: budget } = useCGPointBudget();
   const { data: backgrounds } = usePageBackgrounds();
@@ -141,7 +162,8 @@ export function CharacterCreationPage() {
   );
 
   const isStaff = account?.is_staff ?? false;
-  const isLoading = canCreateLoading || draftLoading || applicationLoading;
+  const isLoading =
+    canCreateLoading || draftLoading || applicationLoading || (applicationGone && !!draft);
 
   // Handle stage navigation with beforeLeave check
   const handleStageSelect = useCallback(
@@ -167,6 +189,7 @@ export function CharacterCreationPage() {
   // Restart CG: delete current draft and create a fresh one
   const handleRestart = useCallback(() => {
     if (!draft) return;
+    setWaitingName(null);
     deleteDraft.mutate(draft.id, {
       onSuccess: () => {
         createDraft.mutate();
@@ -189,6 +212,18 @@ export function CharacterCreationPage() {
   // character, or refused one, to a player whose draft it could not read.
   const unread = draft ? null : (draftError ?? canCreateError);
   if (unread) throw unread;
+
+  if (!draft && waitingName) {
+    return (
+      <div className="interview">
+        <NightPlate
+          titleId="approved-title"
+          title={applicationStatusLine('approved', waitingName)}
+          quiet={{ label: 'Return to the Hall', to: '/' }}
+        />
+      </div>
+    );
+  }
 
   // Check if user can create characters
   if (!canCreate?.can_create && !draft) {

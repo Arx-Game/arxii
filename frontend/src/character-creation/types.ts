@@ -170,6 +170,7 @@ export interface Family {
  * the fields the Upbringing name path needs rather than duplicated.
  */
 export type FamilyTemplate = components['schemas']['HouseTemplateOption'] & {
+  kind_name: string;
   org_type: number;
   served_house_choices: { id: number; name: string }[];
   /** A crew template (#4061): the family the player names claims one of `crew_slots`, an

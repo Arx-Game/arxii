@@ -903,6 +903,8 @@ export function ThreadedNarrativeReader({
   expandedKeysRef.current = expandedKeys;
   const conversationKeyRef = useRef(conversationKey);
   conversationKeyRef.current = conversationKey;
+  const accountIdRef = useRef(accountId);
+  accountIdRef.current = accountId;
 
   // #3759 review finding I2: an anchor older than the default tail window is
   // the COMMON case, not an edge case -- before falling back to scrolling to
@@ -969,7 +971,7 @@ export function ThreadedNarrativeReader({
   const suppressNextAnchorSaveRef = useRef(false);
 
   const restoreThreadsAnchor = () => {
-    const stored = loadConversationAnchor(conversationKeyRef.current);
+    const stored = loadConversationAnchor(conversationKeyRef.current, accountIdRef.current);
     const anchor = stored?.anchors?.threads;
     if (!anchor) return;
     const container = findScrollContainer(rootRef.current);
@@ -997,7 +999,7 @@ export function ThreadedNarrativeReader({
   };
 
   const restoreChronoAnchor = () => {
-    const stored = loadConversationAnchor(conversationKeyRef.current);
+    const stored = loadConversationAnchor(conversationKeyRef.current, accountIdRef.current);
     const anchor = stored?.anchors?.chronological;
     if (!anchor) return;
     const idx = chronoRows.findIndex(

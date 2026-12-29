@@ -45,8 +45,9 @@ vi.mock('@/character_sheets/queries', () => ({
   useCharacterSheetQuery: (id: number) => useCharacterSheetQuery(id),
 }));
 
+const useJournalEntries = vi.fn();
 vi.mock('@/journals/queries', () => ({
-  useJournalEntries: () => ({ data: { results: [] } }),
+  useJournalEntries: () => useJournalEntries(),
 }));
 
 const usePersonaSearch = vi.fn();
@@ -72,6 +73,7 @@ beforeEach(() => {
   useTie.mockReturnValue({ data: makeTie(), isLoading: false, error: null });
   useTieStream.mockReturnValue({ data: STREAM, isLoading: false, error: null });
   useCharacterSheetQuery.mockReturnValue({ data: { plate_ink: 'verdigris' } });
+  useJournalEntries.mockReturnValue({ data: { results: [] } });
   usePersonaSearch.mockReturnValue({ results: [], isFetching: false });
   useRosterEntryQuery.mockReturnValue({
     data: { id: 9, character: { id: 5, name: 'Ilsavet du Verane' }, fullname: 'Ilsavet du Verane' },
@@ -111,6 +113,29 @@ describe('TiePage', () => {
     expect(screen.getByText('Advance Relationship Tier')).toBeInTheDocument();
     // The server's number (7 XP per tier, tier 3), not ten per tier.
     expect(screen.getByText('Cost: 21 XP')).toBeInTheDocument();
+  });
+
+  // Regression for #6081: an entry already used for a tier was offered, then refused.
+  it('offers only entries that no tier has used', () => {
+    useJournalEntries.mockReturnValue({
+      data: {
+        results: [
+          { id: 501, title: 'What I did not say to Corvin' },
+          { id: 510, title: 'A fresh page' },
+        ],
+      },
+    });
+    renderPage();
+    expect(screen.getByRole('button', { name: 'A fresh page' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'What I did not say to Corvin' })
+    ).not.toBeInTheDocument();
+  });
+
+  // Regression for #6081: with nothing to pick, the box did not say what it wanted.
+  it('says an entry is needed when there is none to use', () => {
+    renderPage();
+    expect(screen.getByText('Write a journal entry about Corvin Ashe first.')).toBeInTheDocument();
   });
 
   it('gives a third party no numbers, no AP and no doors', () => {

@@ -6797,7 +6797,7 @@ roll, applies the share, then sets `rite` on every reflection, even at a share o
 | Embrace a deed | `grant_resonance(deed resonance, embraced_amount, source=EMBRACED_DEED, settling_rite=, reflection=)`; `embraced_amount` is `amount x s`, and for a deed of a non-main affinity also x the direction rate `conversion_pair(main, deed affinity).conversion_multiplier` (rate 1 with no authored pair), read by the preview too (#4751) |
 | Disown a deed | convert `amount x disown_deed_percent x s` toward the main affinity; needs no open chance; a pair with no usable conversion converts nothing and the line names the pair (#4751) |
 | Embrace the unsettling resonance | `accept_aura_change(sheet, fraction=s)` |
-| Disown the unsettling resonance | convert up to the open cap x s, as atoning always did; the cap falls by what converted |
+| Disown the unsettling resonance | convert up to the open cap x s, as atoning always did, and at least 1 when s is above 0; the cap falls by what converted |
 
 | Absolve, Condemn or Succumb to the Mire a Sineater carries for one Sinner (#5177) | see "Soul Tether, Sineating and the Mire" |
 

@@ -137,7 +137,6 @@ function WoundTreatmentGroup({
  */
 export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props) {
   const queryClient = useQueryClient();
-  const [offeredRequestId, setOfferedRequestId] = useState<number | null>(null);
 
   // Resolve the helper's character ObjectDB pk + primary persona from this
   // tab's browsing identity (#3479), the same resolution ActionPanel and
@@ -164,7 +163,6 @@ export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props
       });
     },
     onSuccess: (response) => {
-      setOfferedRequestId(response.request_id ?? null);
       showActionResponse(response);
       refreshActionOutcome(queryClient, sceneId, characterId);
     },
@@ -230,7 +228,7 @@ export function TreatActionPanel({ sceneId, targetPersonaId, targetName }: Props
         );
       })}
 
-      {offeredRequestId !== null && offerTreatment.isSuccess && (
+      {offerTreatment.data?.status === 'pending' && (
         <p className="text-xs text-muted-foreground" data-testid="treat-offer-confirmation">
           Offer sent.
         </p>

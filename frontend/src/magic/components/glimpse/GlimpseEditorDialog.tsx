@@ -190,7 +190,7 @@ export function GlimpseEditorDialog({
             <ul>
               {changes.map(([axis, tagIds]) => (
                 <li key={axis}>
-                  {AXIS_STEPS.find((step) => step.axis === axis)?.label.split(/[:;]/)[0] ?? axis}
+                  {AXIS_STEPS.find((step) => step.axis === axis)?.label.split(/[:;]/)[0] ?? 'Story'}
                   {': '}
                   {tagIds.map(tagName).join(', ') || 'no answer'}
                 </li>

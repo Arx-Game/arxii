@@ -1,6 +1,6 @@
 """Tests for the CG house creator (#1884 Phase D): gates, review, materialization."""
 
-from django.test import TestCase, override_settings
+from django.test import TestCase, override_settings, tag
 
 from evennia_extensions.factories import AccountFactory
 from world.areas.constants import AreaLevel
@@ -13,7 +13,12 @@ from world.character_creation.factories import (
 )
 from world.character_sheets.factories import CharacterSheetFactory
 from world.locations.models import LocationOwnership
-from world.roster.constants import NOBLE_KIND_NAME, DefinitionTier, MembershipBasis
+from world.roster.constants import (
+    COMMONER_KIND_NAME,
+    NOBLE_KIND_NAME,
+    DefinitionTier,
+    MembershipBasis,
+)
 from world.roster.factories import FamilyFactory, FamilyKindFactory, UnionKindFactory
 from world.roster.models import (
     Family,
@@ -283,6 +288,18 @@ class TemplatesForTitleTests(HouseCreatorTestData):
         )
         self.assertEqual(templates_for_title(self.title), [tiered])
         tiered.delete()
+        self.assertEqual(templates_for_title(self.title), [self.template])
+
+    @tag("regression")
+    def test_a_commoner_template_does_not_build_a_seat(self):
+        """Regression for #6083. The realm's commoner row is no house to claim a title with."""
+        HouseTemplate.objects.create(
+            name="Commoners",
+            realm=self.realm,
+            kind=FamilyKindFactory(name=COMMONER_KIND_NAME),
+            org_type=self.template.org_type,
+            society=self.template.society,
+        )
         self.assertEqual(templates_for_title(self.title), [self.template])
 
 

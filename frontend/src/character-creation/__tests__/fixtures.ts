@@ -568,6 +568,7 @@ export const mockFamilyTemplate: FamilyTemplate = {
   name: 'Regency Trust',
   description: 'A staff-authored template for houses answering to the Regency.',
   kind: 2,
+  kind_name: 'Noble',
   name_pattern: '',
   org_type: 1,
   holdings: [],

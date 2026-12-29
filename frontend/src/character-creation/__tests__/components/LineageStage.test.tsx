@@ -339,7 +339,7 @@ describe('LineageStage', () => {
         ).toBeVisible();
         expect(screen.queryByText(/no specific position/i)).not.toBeInTheDocument();
         // A seat's parents are the ones staff wrote; none are asked for here.
-        expect(screen.queryByText('Parents')).not.toBeInTheDocument();
+        expect(screen.queryByText('Parents (optional)')).not.toBeInTheDocument();
       });
 
       it('says what the seat is to the head of the house', async () => {
@@ -519,6 +519,51 @@ describe('LineageStage', () => {
     });
   });
 
+  describe('A commoner family is one click and a name', () => {
+    const commoner = {
+      ...mockUpbringingNamedWithTemplate,
+      allows_no_family: true,
+      family_templates: [
+        {
+          ...mockUpbringingNamedWithTemplate.family_templates[0],
+          kind_name: 'Commoner',
+          charter_questions: [],
+          served_house_choices: [],
+        },
+      ],
+    };
+
+    const renderCommoner = (draftData: Record<string, unknown> = {}) =>
+      renderWithCharacterCreationProviders(
+        <LineageStage
+          draft={createMockDraft({
+            ...mockDraftWithHeritageNoUpbringing,
+            selected_origin_template: commoner,
+            family_path: 'named',
+            draft_data: draftData,
+          })}
+          onStageSelect={vi.fn()}
+        />,
+        { queryClient: createTestQueryClient() }
+      );
+
+    // Regression for #6083.
+    it('says what kind of family it is and folds away the optional parents', async () => {
+      renderCommoner();
+      expect(await screen.findByRole('radio', { name: 'A new commoner family' })).toBeChecked();
+      expect(screen.getByLabelText('Family name')).toBeVisible();
+      expect(screen.getByText('Parents (optional)').closest('details')).not.toHaveAttribute('open');
+    });
+
+    // Regression for #6083.
+    it('opens the parents when one is already named', async () => {
+      renderCommoner({ line_parent_name: 'Lorem' });
+      expect((await screen.findByText('Parents (optional)')).closest('details')).toHaveAttribute(
+        'open'
+      );
+    });
+  });
+
   describe('Parentage (#4024)', () => {
     const noParents = {
       ...mockUpbringingUnknown,
@@ -574,14 +619,14 @@ describe('LineageStage', () => {
       ).toBeInTheDocument();
       expect(screen.getByText('Naming Ritual')).toBeInTheDocument();
       expect(screen.queryByRole('heading', { name: /your family/i })).not.toBeInTheDocument();
-      expect(screen.queryByText('Parents')).not.toBeInTheDocument();
+      expect(screen.queryByText('Parents (optional)')).not.toBeInTheDocument();
     });
 
     it('adoptive: the note, the adoptive heading, and adoptive parents', async () => {
       renderWith(adoptive);
       expect(await screen.findByText(adoptive.parentage_note)).toBeInTheDocument();
       expect(screen.getByRole('heading', { name: 'Adoptive family' })).toBeInTheDocument();
-      expect(screen.getByText('Adoptive parents')).toBeInTheDocument();
+      expect(screen.getByText('Adoptive parents (optional)')).toBeInTheDocument();
       expect(screen.queryByText(/Tree of Souls/)).not.toBeInTheDocument();
       // Adoptive parents pass nothing by blood: no species line, no heredity picker.
       expect(screen.queryByText(/same species/i)).not.toBeInTheDocument();
@@ -594,7 +639,7 @@ describe('LineageStage', () => {
     it('known parents: no note, the ordinary heading and parents', async () => {
       renderWith({ ...adoptive, parentage: 'known' as never, parentage_note: '' } as never);
       expect(await screen.findByRole('heading', { name: /your family/i })).toBeInTheDocument();
-      expect(screen.getByText('Parents')).toBeInTheDocument();
+      expect(screen.getByText('Parents (optional)')).toBeInTheDocument();
       // #4870: each named parent carries a fate, alive until said otherwise.
       expect(screen.getByRole('combobox', { name: 'Line parent fate' })).toHaveTextContent('Alive');
       expect(screen.getByRole('combobox', { name: 'Other parent fate' })).toHaveTextContent(

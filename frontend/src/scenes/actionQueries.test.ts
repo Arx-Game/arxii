@@ -77,7 +77,7 @@ describe('actionQueries', () => {
 
   describe('createActionRequest', () => {
     it('sends POST to /api/action-requests/ with correct body shape', async () => {
-      const responseData = { status: 'pending', request_id: 5 };
+      const responseData = { status: 'pending', id: 5 };
       vi.mocked(apiFetch).mockResolvedValue(mockOkResponse(responseData));
 
       const body = { action_key: 'intimidate', target_persona_id: 3 };

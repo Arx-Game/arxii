@@ -939,6 +939,8 @@ export function useSettlingRite(characterSheetId: number, enabled: boolean = tru
     queryKey: magicKeys.settlingRite(characterSheetId),
     queryFn: () => api.getSettlingRite(characterSheetId),
     enabled,
+    // A reflection or an offering can come from any page, so each opening asks again.
+    staleTime: 0,
   });
 }
 

@@ -328,7 +328,7 @@ class TreatingAFeverAtTheClinic(JourneyCase):
 
         self.telnet(self.hobb, "treat Ysmay=1")
 
-        self.assertTold(self.ysmay, "Hobb wants to treat you. Type")
+        self.assertTold(self.ysmay, "Hobb wants to use Willow Poultice on you. Type")
 
     def test_a_number_that_is_not_on_the_list_is_refused(self) -> None:
         self.assertIn(

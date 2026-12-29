@@ -16,7 +16,7 @@ import { useState } from 'react';
 
 import { useJournalEntries } from '@/journals/queries';
 import { Eyebrow, Ledger, QuietDoor } from '@/character_sheets/components/sheet/primitives';
-import { useAdvanceTier } from '@/relationships/queries';
+import { useAdvanceTier, useTieStream } from '@/relationships/queries';
 import { tieTargetRef, type Tie } from '../api';
 
 export interface AdvanceTierProps {
@@ -36,13 +36,19 @@ export function AdvanceTier({ tie }: AdvanceTierProps) {
     about_persona: tie.target_persona ?? undefined,
     page_size: 50,
   });
+  // An entry pays for one tier only, and the record already marks the ones that did.
+  const { data: stream } = useTieStream(tie.id);
 
   if (tie.next_tier_threshold == null || tie.depth == null) return null;
   // A capstone entry is about the tie's face; a removed face takes none.
   if (tie.target_persona == null && tie.target_companion == null) return null;
 
   const target = tieTargetRef(tie);
-  const entries = (data?.results ?? []).filter((entry) =>
+  const used = new Set(
+    (stream ?? []).filter((item) => item.kind === 'entry' && item.is_capstone).map(({ id }) => id)
+  );
+  const usable = (data?.results ?? []).filter((entry) => !used.has(entry.id));
+  const entries = usable.filter((entry) =>
     term.trim() ? entry.title.toLowerCase().includes(term.trim().toLowerCase()) : true
   );
   const reached = tie.depth >= tie.next_tier_threshold;
@@ -91,6 +97,9 @@ export function AdvanceTier({ tie }: AdvanceTierProps) {
             </QuietDoor>
           ))}
         </div>
+      )}
+      {data && usable.length === 0 && (
+        <p className="refsheet-note">Write a journal entry about {tie.target_name} first.</p>
       )}
       {error && (
         <p role="alert" className="refsheet-note refsheet-error">

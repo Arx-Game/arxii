@@ -224,8 +224,9 @@ export function useRitualSessionDetail(id: number) {
     // updates" but only the inbox/outbox polled — the initiator's "waiting
     // for participants" panel and disabled Fire button never updated without
     // a manual reload, deadlocking the fire flow. Matches the inbox cadence.
-    refetchInterval: 5_000,
-    throwOnError: true,
+    refetchInterval: (query) => (api.isSessionOver(query.state.error) ? false : 5_000),
+    // A 404 is the page's own "performed or called off" line, on a first read too.
+    throwOnError: (error, query) => !api.isSessionOver(error) && query.state.data === undefined,
   });
 }
 

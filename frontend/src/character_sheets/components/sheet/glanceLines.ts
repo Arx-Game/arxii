@@ -28,7 +28,10 @@ export function glanceLines(
   const looks = [
     appearance.height_band,
     appearance.build?.name,
-    ...appearance.form_traits.map((trait) => trait.value),
+    // A trait that is only there or not there is read by its name.
+    ...appearance.form_traits
+      .filter((trait) => trait.value !== 'No')
+      .map((trait) => (trait.value === 'Yes' ? trait.trait : trait.value)),
   ]
     .filter(Boolean)
     .join('. ');

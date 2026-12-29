@@ -278,6 +278,7 @@ class SceneActionRequestViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 "scene",
                 "technique",
                 "technique__effect_type",
+                "treatment",
                 # #4418: resist_only / resist_check_name read these per row.
                 "initiator_persona__character_sheet",
                 "initiator_persona__character_sheet__character",
