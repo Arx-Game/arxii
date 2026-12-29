@@ -6,6 +6,8 @@ import { mockRestRoutes } from '../support/gameHarness';
  * Pictures for #5765: the Rituals page and the dialog that begins a group ritual, answered with
  * made-up rows. What the server does with the answers is shown in
  * `src/integration_tests/test_rituals_from_the_web_journeys.py`.
+ *
+ * Regression for #6068: the chosen covenant role's description is shown under the picker.
  */
 
 const field = (name: string, type: string, label: string, more: object = {}) => ({
@@ -87,7 +89,12 @@ test.beforeEach(async ({ page }) => {
     route.fulfill({
       json: [
         { id: 31, name: 'Shield', covenant_type: 'battle' },
-        { id: 32, name: 'Banner', covenant_type: 'battle' },
+        {
+          id: 32,
+          name: 'Banner',
+          covenant_type: 'battle',
+          description: '[PLACEHOLDER] What this role does for the covenant.',
+        },
       ],
     })
   );
@@ -109,6 +116,8 @@ for (const [name, size] of [
     await pick(page, 'Battle binding', 'Standing');
     await page.getByLabel('Sworn objective').fill('Hold the pass.');
     await pick(page, 'Chosen covenant role', 'Banner');
+    await page.getByRole('combobox', { name: 'Chosen covenant role' }).scrollIntoViewIfNeeded();
     await picture(page, info, `the-founder-chooses-a-role-${name}`);
+    await expect(page.getByText('What this role does for the covenant.')).toBeInViewport();
   });
 }

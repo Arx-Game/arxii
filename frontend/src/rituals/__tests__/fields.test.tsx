@@ -11,6 +11,7 @@ import { UnknownFieldFallback } from '../components/fields/UnknownFieldFallback'
 import { CharacterSearchField } from '../components/fields/CharacterSearchField';
 import { ScenePickerField } from '../components/fields/ScenePickerField';
 import { ResonancePickerField } from '../components/fields/ResonancePickerField';
+import { CovenantRolePickerField } from '../components/fields/CovenantRolePickerField';
 import { RelationshipCapstonePickerField } from '../components/fields/RelationshipCapstonePickerField';
 import type { RitualField } from '../types';
 
@@ -776,6 +777,39 @@ describe('Field Components', () => {
           '/api/relationships/relationship-capstones/?other_character_sheet_id=99'
         );
       });
+    });
+  });
+
+  describe('CovenantRolePickerField', () => {
+    // Regression for #6068.
+    it("shows the chosen role's description", async () => {
+      vi.mocked(apiFetch).mockResolvedValue({
+        ok: true,
+        json: async () => [
+          { id: 31, name: 'Role A', description: '[PLACEHOLDER] What role A does.' },
+          { id: 32, name: 'Role B', description: '[PLACEHOLDER] What role B does.' },
+        ],
+      } as Response);
+      const Wrapper = createWrapper();
+
+      render(
+        <Wrapper>
+          <CovenantRolePickerField
+            field={{
+              name: 'role',
+              label: 'Role',
+              type: 'covenant_role_picker',
+              depends_on: 'covenant_type',
+            }}
+            value={32}
+            onChange={vi.fn()}
+            formValues={{ covenant_type: 'battle' }}
+          />
+        </Wrapper>
+      );
+
+      expect(await screen.findByText('[PLACEHOLDER] What role B does.')).toBeInTheDocument();
+      expect(screen.queryByText('[PLACEHOLDER] What role A does.')).not.toBeInTheDocument();
     });
   });
 });
