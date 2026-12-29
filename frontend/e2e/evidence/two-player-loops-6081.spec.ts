@@ -69,6 +69,9 @@ test('02 the partner sees that the ritual is over', async ({ page }, info) => {
   await expect(page.getByText('This ritual has been performed or called off.')).toBeVisible({
     timeout: 15_000,
   });
+  // An old link or a reload finds the session already gone.
+  await page.reload();
+  await expect(page.getByText('This ritual has been performed or called off.')).toBeVisible();
   await page.screenshot({ path: info.outputPath('02-ritual-over.png') });
 });
 
@@ -114,4 +117,13 @@ test('04 only an unused entry is offered for the next tier', async ({ page }, in
   await expect(page.getByRole('button', { name: 'What I did not say to Corvin' })).toHaveCount(0);
   await page.getByText('Advance Relationship Tier').scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('04-tier.png') });
+
+  await openSheet(page, `/characters/${ENTRY_ID}/ties/77`, {
+    '/api/relationships/relationships/77/': makeTie({ source: SHEET_ID }),
+    '/api/relationships/relationships/77/stream/': STREAM,
+    '/api/journals/entries/': listOf([{ ...mine, id: 501, title: 'What I did not say to Corvin' }]),
+  });
+  await expect(page.getByText('Write a journal entry about Corvin Ashe first.')).toBeVisible();
+  await page.getByText('Advance Relationship Tier').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('05-no-entry.png') });
 });

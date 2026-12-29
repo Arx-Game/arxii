@@ -135,7 +135,7 @@ describe('TiePage', () => {
   // Regression for #6081: with nothing to pick, the box did not say what it wanted.
   it('says an entry is needed when there is none to use', () => {
     renderPage();
-    expect(screen.getByText('Needs a new journal entry about them.')).toBeInTheDocument();
+    expect(screen.getByText('Write a journal entry about Corvin Ashe first.')).toBeInTheDocument();
   });
 
   it('gives a third party no numbers, no AP and no doors', () => {

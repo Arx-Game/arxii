@@ -99,7 +99,7 @@ export function AdvanceTier({ tie }: AdvanceTierProps) {
         </div>
       )}
       {data && usable.length === 0 && (
-        <p className="refsheet-note">Needs a new journal entry about them.</p>
+        <p className="refsheet-note">Write a journal entry about {tie.target_name} first.</p>
       )}
       {error && (
         <p role="alert" className="refsheet-note refsheet-error">
