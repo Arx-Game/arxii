@@ -209,8 +209,9 @@ interface GameRightSidebarProps {
   hasActiveEncounter: boolean;
   hasActiveBattle: boolean;
   showCombatRail: boolean;
-  /** How often the player asked for the fight, which stands below the whole room panel. */
-  combatJumps: number;
+  /** The player asked for the fight, which stands below the whole room panel. */
+  combatAsked: boolean;
+  onCombatShown: () => void;
   railEncounterId: number;
   combatSceneDetail?: SceneDetail;
   onDismissOutcome: () => void;
@@ -218,12 +219,20 @@ interface GameRightSidebarProps {
   onTabChange: (tab: string) => void;
 }
 
-/** Scrolls to its contents each time the player asks for them. */
-function InViewAfterJump({ jumps, children }: { jumps: number; children: ReactNode }) {
+interface InViewWhenAskedProps {
+  asked: boolean;
+  onShown: () => void;
+  children: ReactNode;
+}
+
+/** Scrolls to its contents once each time the player asks for them. */
+function InViewWhenAsked({ asked, onShown, children }: InViewWhenAskedProps) {
   const contents = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (jumps > 0) contents.current?.scrollIntoView({ block: 'start' });
-  }, [jumps]);
+    if (!asked) return;
+    contents.current?.scrollIntoView({ block: 'start' });
+    onShown();
+  }, [asked, onShown]);
   return <div ref={contents}>{children}</div>;
 }
 
@@ -240,7 +249,8 @@ function GameRightSidebar({
   hasActiveEncounter,
   hasActiveBattle,
   showCombatRail,
-  combatJumps,
+  combatAsked,
+  onCombatShown,
   railEncounterId,
   combatSceneDetail,
   onDismissOutcome,
@@ -288,7 +298,7 @@ function GameRightSidebar({
               </div>
             )}
             {sceneData && showCombatRail && (
-              <InViewAfterJump jumps={combatJumps}>
+              <InViewWhenAsked asked={combatAsked} onShown={onCombatShown}>
                 <CombatRail
                   sceneId={sceneData.id}
                   encounterId={railEncounterId}
@@ -296,7 +306,7 @@ function GameRightSidebar({
                   scene={combatSceneDetail}
                   onDismissOutcome={onDismissOutcome}
                 />
-              </InViewAfterJump>
+              </InViewWhenAsked>
             )}
           </>
         )
@@ -974,11 +984,12 @@ export function GamePage() {
     }
   }, [selectedChannelSubId, selectedChannelUnread, markChannelRead]);
   const [hereActiveTab, setHereActiveTab] = useState('room');
-  const [combatJumps, setCombatJumps] = useState(0);
+  const [combatAsked, setCombatAsked] = useState(false);
+  const onCombatShown = useCallback(() => setCombatAsked(false), []);
   const jumpToCombat = useCallback(() => {
     setSidebarMode('here');
     setHereActiveTab('room');
-    setCombatJumps((jumps) => jumps + 1);
+    setCombatAsked(true);
   }, []);
 
   const [composerMode, setComposerMode] = useState<ComposerMode | undefined>();
@@ -1402,7 +1413,8 @@ export function GamePage() {
                   hasActiveEncounter={hasActiveEncounter}
                   hasActiveBattle={hasActiveBattle}
                   showCombatRail={showCombatRail}
-                  combatJumps={combatJumps}
+                  combatAsked={combatAsked}
+                  onCombatShown={onCombatShown}
                   railEncounterId={railEncounterId}
                   combatSceneDetail={combatSceneDetail}
                   onDismissOutcome={handleDismissOutcome}

@@ -4097,6 +4097,52 @@ describe('CommandInput keeps a whisper private (#6054)', () => {
     expectWhispered('just for you');
   });
 
+  describe('over a line that did not get through', () => {
+    const say: ComposerMode = { command: 'say', targets: [], label: 'Say' };
+    const seed = (status: string, mode: object) => {
+      const key = draftStorageKey({ accountId: 0, personaId: 0, conversationKey: 'room' });
+      const line = { content: 'between us', clientRequestId: 'req-1', rejectionReason: 'Refused.' };
+      sessionStorage.setItem(key, JSON.stringify({ ...line, status, mode }));
+    };
+    const composer = (mode: ComposerMode) => (
+      <CommandInput
+        character="Alice"
+        composerMode={mode}
+        onModeChange={vi.fn()}
+        draftScope="room"
+        isAtPlace
+        currentPlaceId={1}
+      />
+    );
+
+    it('a table picked in the scene page takes a refused say', () => {
+      seed('rejected', say);
+      const { rerender } = render(composer(say));
+      rerender(composer({ command: 'tt', targets: [], label: 'Tabletalk', placeId: 1 }));
+      fireEvent.keyDown(box(), { key: 'Enter' });
+      expect(executeActionMock).toHaveBeenCalledExactlyOnceWith(
+        'Alice',
+        'pose',
+        expect.objectContaining({ text: 'between us', place: 1 })
+      );
+    });
+
+    it('the button names the mode a cut-off line goes out in', () => {
+      seed('unknown', say);
+      render(composer(toBob));
+      expect(modeButton(/^Say$/)).toBeInTheDocument();
+    });
+
+    it('a new line in a whisper conversation leaves the refusal in sight', () => {
+      const conversation = { ...toBob, locked: true };
+      seed('rejected', conversation);
+      const { rerender } = render(composer(conversation));
+      expect(screen.getByText(/Refused\./)).toBeInTheDocument();
+      rerender(composer({ ...conversation }));
+      expect(screen.getByText(/Refused\./)).toBeInTheDocument();
+    });
+  });
+
   it('table talk stays at the table it was written at', () => {
     const { rerender } = render(
       <Page start={{ command: 'tt', targets: [], label: 'Tabletalk' }} table={1} />
