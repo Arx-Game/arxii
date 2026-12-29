@@ -43,7 +43,8 @@ walks an authored transition graph)
 A place has **one** weather: that of the nearest area, going up, that has weather of its own
 (`Area.has_own_weather`: a climate, or a held season). The regions beyond that area lend it
 nothing (#6056): `world.locations.services` leaves their `weather:` rows out of every reading,
-and a player is told one line, not one for each region.
+and a player is told one line, not one for each region. A character who is dreaming is not told
+the weather of the waking room, as with room-texture lines.
 
 **A held season** (`Area.season`, blank by default, #6056) keeps an area in one season all
 year. Areas inside inherit it, nearest first (`get_held_season`). It decides:

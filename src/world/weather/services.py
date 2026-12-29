@@ -37,6 +37,7 @@ from world.weather.models import FeastDay, RegionWeatherState, WeatherEmit, Weat
 from world.weather.types import ConditionsSummary
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from datetime import datetime
 
     from evennia.objects.objects import DefaultObject
@@ -147,17 +148,22 @@ def get_effective_weather(area: Area | None) -> RegionWeatherState | None:
     holds weather, or if the nearest area with weather of its own has not rolled any yet: the
     weather beyond it has no effect there, so it is not shown either (#6056).
     """
-    node = area
-    while node is not None:
-        # Query the table rather than the cached reverse accessor: with the SharedMemoryModel
-        # identity map, a queryset .delete() (clear_region_weather) doesn't evict an Area's
-        # instance-cached ``weather_state``, so the accessor can return a stale, deleted row.
-        state = RegionWeatherState.objects.filter(area=node).first()
-        if state is not None:
-            return state
+    # Query the table rather than the cached reverse accessor: with the SharedMemoryModel
+    # identity map, a queryset .delete() (clear_region_weather) doesn't evict an Area's
+    # instance-cached ``weather_state``, so the accessor can return a stale, deleted row.
+    states = RegionWeatherState.objects.filter(area__in=containing_areas(area))
+    return nearest_weather(area, {state.area_id: state for state in states})
+
+
+def nearest_weather(
+    area: Area | None, states: Mapping[int, RegionWeatherState]
+) -> RegionWeatherState | None:
+    """``get_effective_weather`` from states already read, keyed by area id."""
+    for node in containing_areas(area):
+        if node.pk in states:
+            return states[node.pk]
         if node.has_own_weather:
             return None
-        node = node.parent
     return None
 
 

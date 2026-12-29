@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 
 from django.test import tag
 from django.utils import timezone
+from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 from evennia.utils.idmapper.models import flush_cache
@@ -488,11 +489,29 @@ class AnAreaHeldInOneSeason(_TheStreet):
         for room, line in ((self.street, "<Buds open.>"), (self.road, "<Icicles drip.>")):
             self.assertEqual(select_ambient_emit(room).text, line)
 
-    def test_staff_set_the_season_in_the_atlas_and_give_it_back(self) -> None:
+    def staff_member(self) -> tuple[ObjectDB, AccountDB]:
         staff = self.make_player("Marrow", room=self.street)
         account = self.account_of(staff)
         account.is_staff = True
         account.save(update_fields=["is_staff"])
+        return staff, account
+
+    @tag("regression")
+    def test_a_refused_edit_leaves_the_weather_alone(self) -> None:
+        """Regression for #6056. The refused season stayed on the running server's area."""
+        self.ward.season = ""
+        self.ward.save()
+        roll_region_weather(self.region, weather_type=self.snow)
+        staff, _account = self.staff_member()
+        told = self.web(
+            staff, "edit_area", area_id=self.ward.pk, season="Spring", level=self.region.level
+        )
+        self.assertFalse(told.detail.success)
+        self.assertEqual(self.sky(), "Snow")
+        self.assertEqual(self.feels(StatKey.WIND), 40)
+
+    def test_staff_set_the_season_in_the_atlas_and_give_it_back(self) -> None:
+        staff, account = self.staff_member()
         shown = self.api(account).get(f"/api/world-builder/areas/{self.ward.pk}/manager/").json()
         self.assertEqual(shown["area"]["season"], "Spring")
         self.assertEqual(shown["catalogs"]["seasons"], ["Spring", "Summer", "Autumn", "Winter"])

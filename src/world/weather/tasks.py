@@ -21,9 +21,10 @@ from world.areas.models import Area
 from world.narrative.ambient_texture import online_occupied_rooms
 from world.narrative.constants import NarrativeCategory
 from world.narrative.services import send_narrative_message
+from world.weather.models import RegionWeatherState
 from world.weather.services import (
     clear_weather_with_no_source,
-    get_effective_weather,
+    nearest_weather,
     roll_region_weather,
     select_weather_emit,
     special_weather_for_today,
@@ -44,11 +45,15 @@ def _echo_weather() -> None:
     weather is the nearest area's, so nobody is also told of the region's further up.
     """
     rooms, sheets_by_room = online_occupied_rooms()
+    states = {
+        state.area_id: state
+        for state in RegionWeatherState.objects.select_related("area", "weather_type")
+    }
     listeners: dict[int, list[CharacterSheet]] = {}
     regions: dict[int, Area] = {}
     for room_pk, room in rooms.items():
         profile = room.room_profile_or_none
-        state = get_effective_weather(profile.area) if profile is not None else None
+        state = nearest_weather(profile.area, states) if profile is not None else None
         if state is None:
             continue
         regions[state.area_id] = state.area

@@ -8085,7 +8085,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="weather-transitions",
             label="Weather transitions",
             tier=DependencyTier.TUNING,
-            consumer="world/weather/services.py:234 _pick_next_weather()",
+            consumer="world/weather/services.py:240 _pick_next_weather()",
             consequence=(
                 "Weather rolls draw from the flat global pool for every region - an authored "
                 "transition table never narrows the roll to what makes sense for that region's "
@@ -8097,7 +8097,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
             key="weather-type-shelters",
             label="Weather type shelters",
             tier=DependencyTier.TUNING,
-            consumer="world/weather/services.py:196 apply_weather_exposure()",
+            consumer="world/weather/services.py:202 apply_weather_exposure()",
             consequence=(
                 "Weather gives no hazard shelter of any kind - a sheltered location is exposed "
                 "exactly as much as an open one."

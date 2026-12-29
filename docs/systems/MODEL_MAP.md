@@ -3858,6 +3858,7 @@
 - `resist_attempt_spent(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> bool - Whether ``instance`` has had its Break Free try for now.`
 - `resist_attempt_wait(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> float | None - Seconds left on ``instance``'s Break Free try, None when a turn holds it or it is free.`
 - `resolved_damage_type(damage_type: 'DamageType | None') -> 'DamageType | None' - The damage type a hit really is: untyped damage is Physical (#4742).`
+- `restart_cast_clock(instance: world.conditions.models.ConditionInstance) -> None - Give a condition its full real time again, for one that waited for an answer.`
 - `retaliating_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - The bearer's active strike-back instances, oldest first, in one query (#4584).`
 - `reveal_concealment_to(target: 'ObjectDB', observer_sheets: collections.abc.Iterable['CharacterSheet']) -> None - Let each of ``observer_sheets`` perceive ``target`` through its active concealment.`
 - `round_half_up(value: 'Decimal') -> 'int' - ``value`` to a whole number, halves away from zero (so -1.5 is -2, signed alike).`
@@ -6549,7 +6550,7 @@
 - `comfort_points(room: 'DefaultObject') -> 'int' - A room's raw comfort points (#1514): ``amenities − felt discomfort``.`
 - `comfort_summary(room: 'DefaultObject') -> 'ComfortSummary' - Resolve a room's comfort readout (#1514): level, points, the biting exposures, amenity.`
 - `containing_areas(area: 'Area | None') -> 'list[Area]' - The area itself, then each parent up to the root, by walking ``parent`` links.`
-- `current_temperature_shift(*, real_now: 'datetime | None' = None) -> 'int' - The current global seasonal temperature shift from the IC clock (#1522).`
+- `current_temperature_shift(area: 'Area | None' = None, *, real_now: 'datetime | None' = None) -> 'int' - The current seasonal temperature shift from the IC clock (#1522).`
 - `current_tenants(room: 'DefaultObject') -> 'list[LocationTenancy]' - Return all currently-active tenancies that apply to a room.`
 - `effective_enclosure_for_room(room_obj: 'ObjectDB') -> 'RoomEnclosure' - Return the room's effective enclosure, treating open windows as a breach.`
 - `effective_owner(room: 'DefaultObject') -> 'LocationOwnership | None' - Cascade-resolve the most-specific active owner of a room.`
@@ -13355,17 +13356,21 @@
 ### Service Functions
 - `apply_weather_exposure(state: 'RegionWeatherState') -> 'None' - Re-materialize a region's weather as decaying source-tagged cascade modifiers (#1522).`
 - `clear_region_weather(area: 'Area') -> 'None' - Remove a region's weather state and its weather-sourced exposure modifiers (#1522).`
+- `clear_weather_with_no_source() -> 'None' - Clear the weather an area keeps from before its climate or season was taken away (#6056).`
 - `climate_exposure_base(climate: 'Climate | None', stat_key: 'StatKey', *, temperature_shift: 'int' = 0) -> 'int' - A climate's contribution to one exposure axis, before local modifiers/floor (#1522).`
+- `containing_areas(area: 'Area | None') -> 'list[Area]' - The area itself, then each parent up to the root, by walking ``parent`` links.`
 - `current_conditions(room: 'DefaultObject') -> 'ConditionsSummary' - IC time + the weather holding at a room, for the ``time`` command and frontend (#1522).`
-- `current_temperature_shift(*, real_now: 'datetime | None' = None) -> 'int' - The current global seasonal temperature shift from the IC clock (#1522).`
+- `current_temperature_shift(area: 'Area | None' = None, *, real_now: 'datetime | None' = None) -> 'int' - The current seasonal temperature shift from the IC clock (#1522).`
 - `eligible_weather_types(area: 'Area | None') -> 'list[WeatherType]' - Automated, active weather types whose temperature band fits the region's climate (#1522).`
 - `get_effective_climate(area: 'Area | None') -> 'Climate | None' - Walk up the area hierarchy to the nearest climate assignment (#1522).`
 - `get_effective_weather(area: 'Area | None') -> 'RegionWeatherState | None' - Walk up the area hierarchy to the nearest current-weather state (#1522).`
+- `get_held_season(area: 'Area | None') -> 'Season | None' - The season staff hold ``area`` in, from the nearest area that sets one (#6056).`
 - `get_ic_now(*, real_now: datetime.datetime | None = None) -> datetime.datetime | None - Return the current IC datetime, or None if no clock exists.`
 - `get_ic_phase(*, real_now: datetime.datetime | None = None) -> world.game_clock.constants.TimePhase | None - Return the current time-of-day phase, or None if no clock exists.`
 - `get_ic_season(*, real_now: datetime.datetime | None = None) -> world.game_clock.constants.Season | None - Return the current IC season, or None if no clock exists.`
 - `get_moon_phase(*, real_now: datetime.datetime | None = None) -> world.game_clock.constants.MoonPhase | None - Return the current lunar phase, or None if no clock exists.`
 - `month_temperature_shift(month: 'int') -> 'int' - The global temperature shift for an IC month (1–12); 0 if out of range.`
+- `nearest_weather(area: 'Area | None', states: 'Mapping[int, RegionWeatherState]') -> 'RegionWeatherState | None' - ``get_effective_weather`` from states already read, keyed by area id.`
 - `roll_region_weather(area: 'Area', *, weather_type: 'WeatherType | None' = None) -> 'RegionWeatherState | None' - Set (or roll) a region's current weather and re-apply its exposure modifiers (#1522).`
 - `select_weather_emit(area: 'Area | None', *, season: 'Season | None' = None, phase: 'TimePhase | None' = None) -> 'WeatherEmit | None' - Pick a weighted-random atmospheric emit for a region's current weather (#1522).`
 - `special_weather_for_today(*, real_now: 'datetime | None' = None) -> 'WeatherType | None' - The special weather forced by a feast day on the current IC date, if any (#1522).`

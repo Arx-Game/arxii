@@ -685,6 +685,7 @@ class EditAreaAction(_WorldBuilderAction):
     ) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
+        from core.identity_map import CacheGuard  # noqa: PLC0415
         from world.areas.city_map import settle_edited_area  # noqa: PLC0415
         from world.areas.grid_services import (  # noqa: PLC0415
             ensure_slug_change_allowed,
@@ -700,16 +701,20 @@ class EditAreaAction(_WorldBuilderAction):
         refusal = ensure_slug_change_allowed(area, new_slug)
         if refusal is not None:
             return ActionResult(success=False, message=refusal)
-        identity_error = _apply_area_identity(area, kwargs, new_slug)
-        if identity_error is not None:
-            return ActionResult(success=False, message=identity_error)
-        meta_error = _apply_area_metadata(area, kwargs)
-        if meta_error is not None:
-            return ActionResult(success=False, message=meta_error)
-        try:
-            area.save()
-        except ValidationError as exc:
-            return ActionResult(success=False, message="; ".join(exc.messages))
+        # The area is shared by the whole server: a refused edit must leave nothing on it.
+        guard = CacheGuard()
+        guard.keep(area)
+        refusal = _apply_area_identity(area, kwargs, new_slug)
+        if refusal is None:
+            refusal = _apply_area_metadata(area, kwargs)
+        if refusal is None:
+            try:
+                area.save()
+            except ValidationError as exc:
+                refusal = "; ".join(exc.messages)
+        if refusal is not None:
+            guard.restore()
+            return ActionResult(success=False, message=refusal)
         settle_edited_area(area, old_map=old_map, old_level=old_level)
         if kwargs.get("parent_id") is not None:
             open_waiting_ways_in(area)
