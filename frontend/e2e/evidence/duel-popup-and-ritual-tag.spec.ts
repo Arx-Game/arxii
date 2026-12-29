@@ -42,6 +42,9 @@ test('a duel challenge is readable, and a performed ritual loses its tag', async
   await expect(popup).toHaveCSS('opacity', '1');
   await page.screenshot({ path: info.outputPath('01-challenge-and-tag.png') });
   await expect(popup).toHaveCSS('background-color', /^rgb\(/);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.screenshot({ path: info.outputPath('01-challenge-dark.png') });
 
   performed = true;
   await expect(page.getByTestId('ritual-proposed-chip')).toHaveCount(0, { timeout: 8_000 });

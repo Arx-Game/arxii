@@ -106,7 +106,7 @@ function DuelChallengeToastBody({
       </p>
       {challenge.is_lethal && (
         <p
-          className="mt-1 text-xs font-semibold text-destructive"
+          className="mt-1 text-xs font-semibold text-red-700 dark:text-red-400"
           data-testid="duel-toast-lethal-warning"
         >
           This duel can kill.
@@ -123,7 +123,7 @@ function DuelChallengeToastBody({
             handle('accept').catch(() => {});
           }}
           data-testid="duel-toast-accept-btn"
-          className="rounded border border-emerald-500/60 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded border border-emerald-500/60 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-300"
         >
           {isPending ? 'Dispatching…' : 'Accept'}
         </button>
@@ -134,13 +134,17 @@ function DuelChallengeToastBody({
             handle('decline').catch(() => {});
           }}
           data-testid="duel-toast-decline-btn"
-          className="rounded border border-destructive/60 bg-destructive/10 px-3 py-1 text-xs font-semibold text-destructive disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded border border-destructive/60 bg-destructive/10 px-3 py-1 text-xs font-semibold text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400"
         >
           {isPending ? 'Dispatching…' : 'Decline'}
         </button>
       </div>
       {error !== null && (
-        <p role="alert" className="mt-2 text-xs text-destructive" data-testid="duel-toast-error">
+        <p
+          role="alert"
+          className="mt-2 text-xs text-red-700 dark:text-red-400"
+          data-testid="duel-toast-error"
+        >
           {error}
         </p>
       )}
