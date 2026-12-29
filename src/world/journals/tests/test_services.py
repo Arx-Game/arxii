@@ -24,7 +24,6 @@ from world.roster.factories import (
     RosterEntryFactory,
     RosterTenureFactory,
 )
-from world.scenes.factories import PersonaFactory
 from world.scenes.models import Block, Mute
 
 
@@ -183,9 +182,7 @@ class JournalResponseBlockMuteTest(TestCase):
         """Mute is a read-side filter only -- the write always persists normally (#2996)."""
         Mute.objects.create(
             owner=self.author_player,
-            muted_persona=PersonaFactory(),
-            muted_player=self.responder_player,
-            account_level=True,
+            muted_persona=self.responder.primary_persona,
         )
         parent = self._make_public_entry()
         response = create_journal_response(

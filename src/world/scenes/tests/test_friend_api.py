@@ -61,7 +61,12 @@ class FriendApiTests(ApiClientMixin, APITestCase):
     def test_blocked_pair_rejected_with_a_neutral_failure(self) -> None:
         """#2996 Decision 2 — a block prevents the add, both single and all_characters paths."""
         target_player = self.target_tenure.player_data
-        Block.objects.create(owner=self.player, blocked_player=target_player, account_level=True)
+        Block.objects.create(
+            owner=self.player,
+            blocked_player=target_player,
+            blocked_persona=self.target_tenure.roster_entry.character_sheet.primary_persona,
+            account_level=True,
+        )
 
         res = self.client.post(
             reverse("friend-list"),
@@ -73,7 +78,12 @@ class FriendApiTests(ApiClientMixin, APITestCase):
 
     def test_blocked_pair_rejected_on_the_all_characters_path(self) -> None:
         target_player = self.target_tenure.player_data
-        Block.objects.create(owner=self.player, blocked_player=target_player, account_level=True)
+        Block.objects.create(
+            owner=self.player,
+            blocked_player=target_player,
+            blocked_persona=self.target_tenure.roster_entry.character_sheet.primary_persona,
+            account_level=True,
+        )
 
         res = self.client.post(
             reverse("friend-list"),

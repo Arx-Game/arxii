@@ -195,7 +195,6 @@
   - blocks_made <- scenes.Block
   - blocks_received <- scenes.Block
   - mutes_made <- scenes.Mute
-  - mutes_received <- scenes.Mute
   - treasured_signoffs <- stories.TreasuredSignoff
 
 ### RoomDescVariant
@@ -1509,7 +1508,6 @@
 ### Service Functions
 - `accessible_channels_for(account: 'AccountDB') -> 'QuerySet[Channel]' - Active channels this account may read right now (and post in, given an eligible`
 - `account_ids_hiding_persona(persona: 'Persona') -> 'set[int]' - The inverse of ``hidden_persona_ids_for_viewer`` for one persona (#3299): the ids of`
-- `account_muter_player_ids(*, target_player: 'PlayerData') -> 'set[int]' - Player ids holding an account-level Mute on ``target_player``: the speaker-side twin of`
 - `ban_channel_author(*, message: 'ChannelMessage', staff_account: 'AccountDB', reason: 'str' = '') -> 'ChannelBan' - Ban the message author's account from the channel and drop its subscription.`
 - `blocked_player_ids_for(player: 'PlayerData') -> 'set[int]' - Account-level Block partner ids for this player, either direction (#2996).`
 - `can_access_channel(account: 'AccountDB', channel: 'Channel') -> 'bool'`
@@ -1524,9 +1522,10 @@
 - `hidden_author_player_ids(account: 'AccountDB') -> 'set[int]' - Players whose channel rows this account sees hidden: account blocks, either way.`
 - `hidden_author_sheet_ids(account: 'AccountDB') -> 'set[int]' - Characters whose channel rows this account sees hidden by a block on their PRIMARY`
 - `hidden_persona_ids_for_viewer(*, viewer_account: 'Any') -> 'set[int]' - Persona ids whose content is hidden from this viewer by an active block (#1278).`
-- `history_for(account: 'AccountDB', channel: 'Channel') -> 'QuerySet[ChannelMessage]' - The channel's messages for this reader, OOC-muted authors dropped. Blocked authors`
+- `history_for(account: 'AccountDB', channel: 'Channel') -> 'QuerySet[ChannelMessage]' - The channel's messages for this reader, muted authors dropped. Blocked authors`
 - `mark_read(subscription: 'ChannelSubscription') -> 'None'`
-- `muted_player_ids_for(*, viewer_player: 'PlayerData') -> 'set[int]' - Account-level Mute target ids for this viewer (#2996).`
+- `muted_sheet_ids_for(viewer_player: 'PlayerData') -> 'set[int]' - The characters this viewer has muted, whatever the scope: for a row a character signs.`
+- `muter_player_ids_of(sheet_id: 'int') -> 'set[int]' - The players who have muted this character: the speaker-side twin of`
 - `post_to_channel(*, account: 'AccountDB', channel: 'Channel', body: 'str') -> 'ChannelMessage' - Post ``body`` as the subscription's chosen tenure and deliver it live.`
 - `provision_missing_org_channels() -> 'int' - Provision the ORG channel of every org that should have one and lacks it (seed and`
 - `provision_org_channel(organization: 'Organization') -> 'Channel | None' - Get or create the ORG channel for ``organization``.`
@@ -4785,7 +4784,7 @@
 - `is_event_host(account: 'AccountDB', event: world.events.models.Event) -> bool - Whether one of the faces of ``account``'s characters hosts ``event``.`
 - `is_listed_face(persona: 'Persona') -> 'bool' - Whether ``persona`` is one of ``listed_faces``, read off the row in hand.`
 - `may_hold_event_in(location: evennia_extensions.models.RoomProfile, persona: world.scenes.models.Persona | None, *, account: 'AccountDB | None' = None) -> bool - Whether ``persona``, played by ``account``, may hold an event in this room (#5034).`
-- `muted_player_ids_for(*, viewer_player: 'PlayerData') -> 'set[int]' - Account-level Mute target ids for this viewer (#2996).`
+- `muted_face_ids_for(viewer_player: 'PlayerData') -> 'set[int]' - The faces this viewer has muted, whatever the scope: for a row signed by a face.`
 - `persona_player(persona: 'Persona') -> 'PlayerData | None' - The PlayerData currently playing this persona's character, or None (#1278).`
 - `respond_to_invitation(invitation: world.events.models.EventInvitation, persona: world.scenes.models.Persona, *, response: str) -> world.events.models.EventInvitation - Record an invitee's RSVP (ACCEPTED / DECLINED) on a PERSONA invitation.`
 - `room_is_publicly_listed(room: evennia.objects.models.ObjectDB) -> bool - Whether a room appears in public listings. Missing RoomProfile -> not public.`
@@ -10705,7 +10704,6 @@
 **Foreign Keys:**
   - owner -> evennia_extensions.PlayerData [FK]
   - muted_persona -> scenes.Persona [FK]
-  - muted_player -> evennia_extensions.PlayerData [FK] (nullable)
 
 ### PendingSuddenHarm
 **Foreign Keys:**

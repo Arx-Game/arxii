@@ -105,8 +105,8 @@ When implementing commands like `@ic`, `@characters`, `@apply`:
 - **Account block/mute (#2996 final review):** the write always succeeds (write-then-filter —
   `PlayerMailViewSet.perform_create` never skips the save), but the `MAIL_ARRIVED` push is
   suppressed outright when the recipient has an active account-level `Block` against the sender
-  (`block_services.account_block_active`) or an account-level `Mute` naming them
-  (`mute_services.account_muted`) — the live ping names the sender + subject directly, a
+  (`block_services.account_block_active`) or a `Mute` on the sending character
+  (`mute_services.muted_sheet_ids_for`) — the live ping names the sender + subject directly, a
   different leak surface than the inbox-row exclusion/auto-file, so it needs its own gate rather
   than relying on the recipient never opening their mail list.
 

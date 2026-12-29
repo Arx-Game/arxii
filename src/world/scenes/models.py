@@ -913,26 +913,28 @@ class PersonaDiscovery(PopsParentRowsMixin, SharedMemoryModel):
         super().save(*args, **kwargs)
 
 
-class Block(SharedMemoryModel):
-    """One player blocking another, persona-scoped by default (#1278).
+class Block(RelatedCacheClearingMixin, SharedMemoryModel):
+    """One player blocking another (#1278).
 
-    The blocker (``owner``) blocks ``blocked_player``. By default the coded block is the exact
-    ``blocker_persona`` ↔ ``blocked_persona`` pair; ``account_level=True`` is the blocker's
-    conscious opt-in to have *all* of their characters block the target. Keyed on PlayerData
-    (account), so the block follows the *person*: a character re-rostered to a different player
-    no longer matches, and the original player returning re-activates it.
+    The blocker (``owner``) blocks ``blocked_player``. With ``account_level=True``, what every
+    player-facing control asks for, no character of either player sees the other's (ADR-6074).
+    Without it the block is the exact ``blocker_persona`` ↔ ``blocked_persona`` pair. Keyed on
+    PlayerData (account), so the block follows the *person*: a character re-rostered to a
+    different player no longer matches, and the original player returning re-activates it.
 
-    **Anti-derivation (#1278):** coded enforcement is for the exact blocked pair (or account-level
-    blocker side) only. The blocked player's *other* identities get a separate awareness + staff
-    flag layer — never coded effects the blocker could observe and use to derive their alts.
+    **No list of alts:** nothing tells the blocker which other characters an account-level block
+    covers. Only the face they named is ever shown to them.
 
-    **Cron-delayed clear:** lifting a block sets ``pending_removal_at`` to a future cron tick; the
-    block stays active until then (kills the lift → snipe → re-block pattern), and a cron finalizes
-    removal. Slice 1 is the model + resolution; the visibility/interaction wiring, the Mute sibling,
-    the awareness/flag layer, and the cron job are follow-up slices.
+    **Delayed end and cooldown:** lifting a block sets ``pending_removal_at`` a little way ahead;
+    the block stays active until then (kills the lift → snipe → re-block pattern). The row is
+    then kept for ``block_services.REBLOCK_COOLDOWN``, while the same character cannot be blocked
+    again, and a cron removes it.
 
     Supersedes the unwired account-level ``evennia_extensions.PlayerBlockList`` (removed).
     """
+
+    # Clears ``Account.cached_blocks`` on both sides.
+    related_cache_fields: ClassVar[list[str]] = ["owner.account", "blocked_player.account"]
 
     owner = models.ForeignKey(
         PLAYER_DATA_MODEL,
@@ -964,17 +966,19 @@ class Block(SharedMemoryModel):
     )
     account_level = models.BooleanField(
         default=False,
-        help_text="Opt-in: all of the blocker's characters block the target.",
+        help_text="Every character of the two players is hidden from the other player.",
     )
     pending_removal_at = models.DateTimeField(
         null=True,
         blank=True,
         help_text=(
-            "When a lifted block finalizes (cron). The block stays active until then; "
-            "null means it has not been lifted."
+            "When a lifted block ends. The block stays active until then, and its row is kept "
+            "through the cooldown after it; null means it has not been lifted."
         ),
     )
-    reason = models.CharField(max_length=200, blank=True, help_text="Optional reason.")
+    reason = models.CharField(
+        max_length=200, blank=True, help_text="Why the player blocked them. Staff read it."
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -1078,18 +1082,11 @@ class Friendship(PopsParentRowsMixin, SharedMemoryModel):
 class Mute(SharedMemoryModel):
     """One player filtering a persona out of their own view (#1278) — the lighter sibling of Block.
 
-    Unlike Block, Mute is **one-way, persona-scoped by default, and purely cosmetic**: it only
+    Unlike Block, Mute is **one-way, about one character, and purely cosmetic**: it only
     changes what the muter sees, the muted player is never aware, and there is no interaction ban
     or sheet lockout. The muter chooses whether it hides the persona's IC content, OOC content, or
-    both. Fully reversible. No anti-derivation concern — nothing about it is observable to the
-    muted party.
-
-    **Account-level (#2996):** ``muted_player`` is the blocked-player counterpart Block already
-    had — a nullable ``PlayerData`` FK, snapshotted at creation exactly like ``Block
-    .blocked_player`` (stable under re-rostering; never re-derived from ``muted_persona`` at query
-    time). ``account_level=True`` opts into filtering *every* character the snapshotted player
-    plays, not just the named persona. Nullable because there is no data migration — mutes created
-    before #2996 keep ``muted_player=None`` and stay persona-scoped, unaffected.
+    both. Fully reversible. It never covers the player's other characters, because that would show
+    the muter which characters share a player (ADR-6074).
     """
 
     owner = models.ForeignKey(
@@ -1103,22 +1100,6 @@ class Mute(SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="muted_by",
         help_text="The face the muter no longer wants to see.",
-    )
-    muted_player = models.ForeignKey(
-        PLAYER_DATA_MODEL,
-        null=True,
-        blank=True,
-        on_delete=models.CASCADE,
-        related_name="mutes_received",
-        help_text=(
-            "The player behind muted_persona, snapshotted at creation (like "
-            "Block.blocked_player) — null for mutes created before #2996. Read by "
-            "account_muted() for the account_level path; never re-derived at query time."
-        ),
-    )
-    account_level = models.BooleanField(
-        default=False,
-        help_text="Opt-in: filter every character the muted player plays, not just this face.",
     )
     mute_ic = models.BooleanField(default=True, help_text="Hide this persona's IC content.")
     mute_ooc = models.BooleanField(default=True, help_text="Hide this persona's OOC content.")

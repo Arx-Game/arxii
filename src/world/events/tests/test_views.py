@@ -233,9 +233,7 @@ class EventInviteBlockMuteVisibilityTestCase(APITestCase):
     def test_mute_excludes_the_event_from_the_muters_list_only(self) -> None:
         Mute.objects.create(
             owner=self.invitee_tenure.player_data,
-            muted_persona=PersonaFactory(),
-            muted_player=self.inviter_tenure.player_data,
-            account_level=True,
+            muted_persona=self.inviter_persona,
         )
         response = self.client.get("/api/events/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -383,9 +381,7 @@ class EventInvitationListVisibilityTestCase(APITestCase):
     def test_mute_excludes_the_invitation_from_the_muters_list(self) -> None:
         Mute.objects.create(
             owner=self.invitee_tenure.player_data,
-            muted_persona=PersonaFactory(),
-            muted_player=self.inviter_tenure.player_data,
-            account_level=True,
+            muted_persona=self.invitation.invited_by,
         )
         self.client.force_authenticate(user=self.account)
         response = self.client.get(self.list_url)

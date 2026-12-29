@@ -46,7 +46,7 @@ from world.scenes.block_services import (
 from world.scenes.constants import PersonaType
 from world.scenes.interaction_services import WEB_PROTOCOL_KEYS
 from world.scenes.models import Persona
-from world.scenes.mute_services import account_muter_player_ids, muted_player_ids_for
+from world.scenes.mute_services import muted_sheet_ids_for, muter_player_ids_of
 from world.societies.houses.models import FealtyEdge
 from world.societies.houses.services import vassals_of
 from world.societies.models import Organization, OrganizationMembership
@@ -110,9 +110,9 @@ def hidden_author_sheet_ids(account: AccountDB) -> set[int]:
     )
 
 
-def _muted_author_player_ids(account: AccountDB) -> set[int]:
+def _muted_author_sheet_ids(account: AccountDB) -> set[int]:
     player = _player_data(account)
-    return muted_player_ids_for(viewer_player=player) if player is not None else set()
+    return muted_sheet_ids_for(player) if player is not None else set()
 
 
 # ---------------------------------------------------------------- org cascade
@@ -482,13 +482,14 @@ def deliver_channel_message(message: ChannelMessage) -> None:
     reader_ids = [s.account_id for s in subscriptions if s.account_id != author_player.pk]
     allowed = _account_ids_with_access(channel, reader_ids)
     blocked = blocked_player_ids_for(author_player)
+    author_sheet_id = message.author_tenure.roster_entry.character_sheet_id
     author_primary = Persona.objects.filter(
-        character_sheet_id=message.author_tenure.roster_entry.character_sheet_id,
+        character_sheet_id=author_sheet_id,
         persona_type=PersonaType.PRIMARY,
     ).first()
     if author_primary is not None:
         blocked |= account_ids_hiding_persona(author_primary)
-    muting = account_muter_player_ids(target_player=author_player)
+    muting = muter_player_ids_of(author_sheet_id)
     for subscription in subscriptions:
         is_own = subscription.account_id == author_player.pk
         if not is_own and (
@@ -508,12 +509,12 @@ def deliver_channel_message(message: ChannelMessage) -> None:
 
 
 def history_for(account: AccountDB, channel: Channel) -> QuerySet[ChannelMessage]:
-    """The channel's messages for this reader, OOC-muted authors dropped. Blocked authors
+    """The channel's messages for this reader, muted authors dropped. Blocked authors
     stay in (the serializer hides them via ``hidden_author_player_ids`` and
     ``hidden_author_sheet_ids``)."""
     return (
         channel.messages.exclude(
-            author_tenure__player_data_id__in=_muted_author_player_ids(account)
+            author_tenure__roster_entry__character_sheet_id__in=_muted_author_sheet_ids(account)
         )
         .select_related("author_tenure__roster_entry__character_sheet__character")
         .order_by("created_at", "pk")
@@ -522,7 +523,7 @@ def history_for(account: AccountDB, channel: Channel) -> QuerySet[ChannelMessage
 
 def unread_counts(account: AccountDB, subscriptions: list[ChannelSubscription]) -> dict[int, int]:
     """Unread messages per subscription pk (one query for the lot): messages after
-    ``last_read_at``, own, OOC-muted and blocked authors excluded; 0 for a muted channel
+    ``last_read_at``, own, muted and blocked authors excluded; 0 for a muted channel
     or level NONE."""
     counts = {subscription.pk: 0 for subscription in subscriptions}
     live = [
@@ -533,8 +534,8 @@ def unread_counts(account: AccountDB, subscriptions: list[ChannelSubscription]) 
     ]
     if not live:
         return counts
-    excluded = {account.pk} | _muted_author_player_ids(account) | hidden_author_player_ids(account)
-    hidden_sheets = hidden_author_sheet_ids(account)
+    excluded = {account.pk} | hidden_author_player_ids(account)
+    hidden_sheets = hidden_author_sheet_ids(account) | _muted_author_sheet_ids(account)
     unread = Q()
     for subscription in live:
         since = Q(channel_id=subscription.channel_id)

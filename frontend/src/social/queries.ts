@@ -1,7 +1,7 @@
 /** React Query hooks for the Block/Mute controls (#1278). */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { createBlock, createMute, listBlocks, listMutes, shareBlock, unblock, unmute } from './api';
+import { createBlock, createMute, listBlocks, listMutes, unblock, unmute } from './api';
 import type { BlockCreateRequest, MuteCreateRequest } from './types';
 
 export const socialKeys = {
@@ -22,7 +22,8 @@ export function useCreateBlock() {
   return useMutation({
     mutationFn: (data: BlockCreateRequest) => createBlock(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: socialKeys.blocks() }).catch(() => {});
+      // Every list may hold somebody who is now out of sight.
+      queryClient.invalidateQueries().catch(() => {});
     },
   });
 }
@@ -31,16 +32,6 @@ export function useUnblock() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => unblock(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: socialKeys.blocks() }).catch(() => {});
-    },
-  });
-}
-
-export function useShareBlock() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => shareBlock(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: socialKeys.blocks() }).catch(() => {});
     },

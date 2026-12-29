@@ -27,6 +27,7 @@ from actions.target_resolution import named_by_face
 from actions.types import PlayerAction
 from web.api.permissions import IsCharacterOwner
 from world.checks.display import attach_template_cards
+from world.scenes.block_services import characters_hidden_from
 
 
 def _character_or_404(character_id: int) -> ObjectDB:
@@ -69,7 +70,8 @@ class PeopleHereView(APIView):
 
     The scene picker's list for a target. It is the list ``PersonSeen`` offers, the one rule a
     typed name and a sent id are read by, so a concealed character is absent and a face is
-    never the real name of a character the viewer may not know. Bounded by the room.
+    never the real name of a character the viewer may not know. Neither player in a block is
+    offered the other (ADR-6074). Bounded by the room.
     """
 
     permission_classes = [IsAuthenticated, IsCharacterOwner]
@@ -78,9 +80,12 @@ class PeopleHereView(APIView):
     def get(self, request: Request, character_id: int) -> Response:
         character = _character_or_404(character_id)
         shape = PersonSeen()
+        people = shape.offered(character, {}) or []
+        blocked = characters_hidden_from(character.account, [person.character for person in people])
         rows = [
             {"persona_id": person.persona.pk, "name": shape.label(person)}
-            for person in shape.offered(character, {}) or []
+            for person in people
+            if person.character.pk not in blocked
         ]
         return Response(PersonHereSerializer(rows, many=True).data)
 

@@ -724,7 +724,7 @@ describe('PersonaMenu', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Sent.'));
   });
 
-  it('mutes via createMute with the account-first default payload', async () => {
+  it('mutes the one character at once, with no window in between', async () => {
     const user = userEvent.setup();
     const mutate = vi.fn();
     vi.mocked(useCreateMute).mockReturnValue({ mutate, isPending: false } as unknown as ReturnType<
@@ -740,13 +740,12 @@ describe('PersonaMenu', () => {
       muted_persona: 10,
       mute_ic: true,
       mute_ooc: true,
-      account_level: true,
     });
   });
 
-  it('block submits with blocker_persona from the server viewer_persona_id', async () => {
+  it('blocks only after the warning, a reason and a tick', async () => {
     const user = userEvent.setup();
-    const mutate = vi.fn((_data, opts?: { onSettled?: () => void }) => opts?.onSettled?.());
+    const mutate = vi.fn((_data, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.());
     vi.mocked(useCreateBlock).mockReturnValue({ mutate, isPending: false } as unknown as ReturnType<
       typeof useCreateBlock
     >);
@@ -756,8 +755,14 @@ describe('PersonaMenu', () => {
     const menu = await screen.findByRole('menu');
     await user.click(within(menu).getByRole('menuitem', { name: 'Block' }));
 
-    await user.type(screen.getByTestId('block-reason-input'), 'Harassment');
-    await user.click(screen.getByTestId('confirm-block-button'));
+    expect(screen.getByText(/A block is for harassment and abuse/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Continue to block' }));
+    const confirm = screen.getByRole('button', { name: 'Block' });
+    await user.type(screen.getByLabelText('Reason'), 'Harassment');
+    expect(confirm).toBeDisabled();
+    await user.click(screen.getByRole('checkbox'));
+    expect(mutate).not.toHaveBeenCalled();
+    await user.click(confirm);
 
     expect(mutate).toHaveBeenCalledWith(
       {
@@ -768,6 +773,7 @@ describe('PersonaMenu', () => {
       },
       expect.anything()
     );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('treat opens the Treat panel for the target', async () => {

@@ -139,9 +139,11 @@ def who_listing(viewer_account: object | None = None) -> list[WhoEntry]:
 
     from evennia import SESSION_HANDLER  # noqa: PLC0415
 
+    from world.scenes.block_services import characters_hidden_from  # noqa: PLC0415
+
     now = time()
     idle_by_puppet: dict[int, float] = {}
-    puppets_by_id: dict[int, object] = {}
+    puppets_by_id: dict[int, ObjectDB] = {}
     for session in SESSION_HANDLER.get_sessions():
         puppet = session.puppet
         if puppet is None:
@@ -151,8 +153,12 @@ def who_listing(viewer_account: object | None = None) -> list[WhoEntry]:
             idle_by_puppet[puppet.id] = idle
             puppets_by_id[puppet.id] = puppet
 
+    # Neither player in a block sees the other listed (ADR-6074).
+    blocked = characters_hidden_from(viewer_account, puppets_by_id.values())
     entries: list[WhoEntry] = []
     for puppet_id, puppet in puppets_by_id.items():
+        if puppet_id in blocked:
+            continue
         entry = _who_entry_for_puppet(puppet, puppet_id, idle_by_puppet[puppet_id], viewer_account)
         if entry is not None:
             entries.append(entry)

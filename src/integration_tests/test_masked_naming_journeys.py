@@ -197,7 +197,7 @@ class MaskedTargetNamingJourneyTests(_StagCase):
         self.assertNamesOnlyTheMask(self.told("duel"), "duel")
 
     def test_a_block_and_a_mute_keep_the_face_that_was_seen(self) -> None:
-        self.assertNamesOnlyTheMask(self.told("block Stag=too loud"), "block")
+        self.assertNamesOnlyTheMask(self.told("block/confirm Stag=too loud"), "block")
         self.assertNamesOnlyTheMask(self.told("block list"), "block list")
         # The mask comes off: the row made against it is still lifted by its name.
         own = self.rook_sheet.primary_persona

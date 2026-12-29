@@ -46,12 +46,12 @@ IC writing by players — journals, praises, retorts, and weekly XP awards. Jour
   tab) plus a `JournalTab` quick-compose panel in the in-scene sidebar. The `/journal` route
   (previously a decoy pointing at the unrelated missions ledger) now belongs to this app; the
   missions ledger moved to `/missions/journal`.
-- **Account-level block/mute feed visibility + response gating (#2996)** — the public feed
+- **Block/mute feed visibility + response gating (#2996)** — the public feed
   (`GET /api/journals/entries/`) excludes an account-level-blocked account's entries **both
   directions** (`journals.services.exclude_blocked_and_muted_authors`, called from
-  `JournalEntryViewSet.list`) and an account-level-muted account's entries from the **muter's
+  `JournalEntryViewSet.list`) and a muted character's entries from the **muter's
   own feed only**; both reuse the batched `block_services.blocked_player_ids_for`/
-  `mute_services.muted_player_ids_for` helpers, one `.exclude()` per call. Praise/retort
+  `mute_services.muted_sheet_ids_for` helpers, one `.exclude()` per call. Praise/retort
   responses: a block between responder and parent author rejects with the neutral shared
   `JournalError.UNAVAILABLE` (write never happens — the only #2996 seam that rejects instead of
   write-then-filter, since a rejection here can't leak); a mute persists the response normally

@@ -20,7 +20,7 @@ from world.roster.models import PlayerMail
 from world.roster.serializers import PlayerMailSerializer, UnreadMailCountSerializer
 from world.roster.services.mail_notifications import notify_mail_arrived
 from world.scenes.block_services import account_block_active, blocked_player_ids_for
-from world.scenes.mute_services import account_muted
+from world.scenes.mute_services import muted_sheet_ids_for
 
 
 class PlayerMailPagination(PageNumberPagination):
@@ -81,7 +81,7 @@ class PlayerMailViewSet(
         sender + subject directly to the recipient's client regardless of whether they ever open
         the mail list, so it must be suppressed outright (not just filtered on read) when the
         recipient has blocked or muted the sender — otherwise a blocked/muted sender's identity
-        reaches the recipient anyway, on account-level Block/Mute alike.
+        reaches the recipient anyway.
         """
         sender_tenure = serializer.validated_data["sender_tenure"]
         if (
@@ -95,8 +95,10 @@ class PlayerMailViewSet(
         _ = serializer.data
         sender_player = mail.sender_tenure.player_data if mail.sender_tenure_id else None
         recipient_player = mail.recipient_tenure.player_data
-        muted = sender_player is not None and account_muted(
-            viewer_player=recipient_player, target_player=sender_player
+        muted = (
+            sender_player is not None
+            and mail.sender_tenure.roster_entry.character_sheet_id
+            in muted_sheet_ids_for(recipient_player)
         )
         if muted:
             mail.read_date = timezone.now()

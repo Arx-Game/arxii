@@ -357,10 +357,17 @@ class RoomStatePayloadSerializer(serializers.Serializer):
 
         # An absent resident's apartment door is not listed to a stranger (#5819).
         doors = hidden_door_ids(room.obj, caller.obj)
+        from world.scenes.block_services import characters_hidden_from  # noqa: PLC0415
+
+        blocked = characters_hidden_from(
+            caller.obj.account, [state.obj for state in room.contents if self._is_character(state)]
+        )
         content_states = [
             state
             for state in room.contents
-            if state.obj is not leaving and state.obj.pk not in doors
+            if state.obj is not leaving
+            and state.obj.pk not in doors
+            and state.obj.pk not in blocked
         ]
         board_target_ids = frozenset(
             state.obj.pk

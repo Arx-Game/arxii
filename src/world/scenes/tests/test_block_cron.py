@@ -1,4 +1,4 @@
-"""The block-finalize cron task (#1278): removes blocks whose lift grace period has elapsed."""
+"""The block-finalize cron task (#1278): removes lifted blocks whose cooldown is over."""
 
 from datetime import timedelta
 
@@ -24,13 +24,17 @@ class BlockFinalizeTaskTests(TestCase):
             **kwargs,
         )
 
-    def test_finalizes_only_blocks_past_their_grace_window(self) -> None:
+    def test_removes_only_blocks_past_their_cooldown(self) -> None:
         active = self._block()  # never lifted
         lifting = self._block(pending_removal_at=timezone.now() + timedelta(hours=1))  # in grace
-        expired = self._block(pending_removal_at=timezone.now() - timedelta(minutes=1))  # elapsed
+        cooling = self._block(pending_removal_at=timezone.now() - timedelta(days=6))
+        expired = self._block(
+            pending_removal_at=timezone.now() - timedelta(days=7)
+        )  # cooldown over
 
         block_finalize_task()
 
         assert Block.objects.filter(pk=active.pk).exists()
         assert Block.objects.filter(pk=lifting.pk).exists()
+        assert Block.objects.filter(pk=cooling.pk).exists()
         assert not Block.objects.filter(pk=expired.pk).exists()

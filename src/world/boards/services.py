@@ -235,13 +235,12 @@ def exclude_blocked_and_muted_board_authors(
         return queryset
 
     from world.scenes.block_services import blocked_player_ids_for  # noqa: PLC0415
-    from world.scenes.mute_services import muted_player_ids_for  # noqa: PLC0415
+    from world.scenes.mute_services import muted_face_ids_for  # noqa: PLC0415
 
-    excluded_ids = blocked_player_ids_for(viewer_player) | muted_player_ids_for(
-        viewer_player=viewer_player
-    )
-    if not excluded_ids:
-        return queryset
-    return queryset.exclude(
-        author_persona__character_sheet__in=sheets_played_by_players(excluded_ids)
-    )
+    if muted_ids := muted_face_ids_for(viewer_player):
+        queryset = queryset.exclude(author_persona_id__in=muted_ids)
+    if blocked_ids := blocked_player_ids_for(viewer_player):
+        queryset = queryset.exclude(
+            author_persona__character_sheet__in=sheets_played_by_players(blocked_ids)
+        )
+    return queryset

@@ -126,7 +126,7 @@ channel and one ORG channel per existing non-covert, non-covenant org.
 ## Reading and delivery
 
 - **History** (`history_for`): newest first, paged (`page_size` 50, max 100).
-  Account-muted authors (`world.scenes.mute_services`) are dropped silently.
+  Muted characters (`world.scenes.mute_services`) are dropped silently.
   Blocked authors (either direction, `world.scenes.block_services`) stay in
   the page as rows with `is_hidden: true`, empty `speaker` and `body`; the
   client folds each run into one "N hidden" divider (`HiddenDivider`, the
@@ -139,7 +139,7 @@ channel and one ORG channel per existing non-covert, non-covenant org.
   subscriber with access who has not muted the channel, is not banned, has no
   block with the author (account-level, or on the author's character's primary
   persona via `block_services.account_ids_hiding_persona`) and has not
-  account-muted the author. Web sessions
+  muted the author's character (`muter_player_ids_of`). Web sessions
   (`WEB_PROTOCOL_KEYS`) get one `channel_message` frame
   (`ChannelMessagePayload`: `message_id`, `channel_id`, `channel_name`,
   `speaker`, `body`, `created_at`, `is_own`, and the recipient's

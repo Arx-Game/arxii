@@ -27,14 +27,12 @@ from commands.default_cmdsets import (
     UnloggedinCmdSet,
 )
 from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
-from evennia_extensions.models import PlayerData
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.locations.constants import HolderType, LocationParentType
 from world.locations.models import LocationOwnership
 from world.locations.services import assign_room_tenant
-from world.scenes.models import Mute
 
 
 class _SwitchProbe(ArxCommand):
@@ -120,17 +118,6 @@ class TypedSwitchTests(TestCase):
 
         assert self.speaker.location == self.room
         assert self.speaker.home == self.room
-
-    def test_mute_persona_mutes_only_that_face(self) -> None:
-        """``/persona`` reached the search as part of the name, so nobody was found."""
-        _played("Linden", self.room)
-
-        replies = _typed(self.speaker, "mute/persona Linden")
-
-        owner = PlayerData.objects.get(account=self.speaker.account)
-        mute = Mute.objects.get(owner=owner)
-        assert mute.account_level is False
-        assert replies == ["Muted Linden (IC/OOC, this character only)."]
 
     def test_a_command_without_switches_keeps_the_slash(self) -> None:
         """Dropping an unread switch would run the rest: ``mute lift/x Linden`` would unmute."""

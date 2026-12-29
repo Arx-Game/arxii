@@ -931,13 +931,16 @@ class InteractionListSerializer(serializers.ModelSerializer):
             return rows
 
         from world.scenes.block_services import account_block_active  # noqa: PLC0415
-        from world.scenes.mute_services import account_muted  # noqa: PLC0415
+        from world.scenes.mute_services import muted_face_ids_for  # noqa: PLC0415
 
         target_player = self._account_player_for_persona(target_persona)
         viewer_is_target = target_player is not None and viewer_player.pk == target_player.pk
+        muted_faces = muted_face_ids_for(viewer_player)
 
         visible = []
         for row in rows:
+            if row.reactor_persona_id in muted_faces:
+                continue
             reactor_player = self._account_player_for_persona(row.reactor_persona)
             if reactor_player is None:
                 visible.append(row)
@@ -945,8 +948,6 @@ class InteractionListSerializer(serializers.ModelSerializer):
             if viewer_is_target and account_block_active(
                 player_a=viewer_player, player_b=reactor_player
             ):
-                continue
-            if account_muted(viewer_player=viewer_player, target_player=reactor_player):
                 continue
             visible.append(row)
         return visible

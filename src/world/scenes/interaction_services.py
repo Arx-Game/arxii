@@ -14,7 +14,10 @@ from django.utils import timezone
 
 from web.webclient.message_types import WebsocketMessageType
 from world.conditions.thumbnail_services import persona_face_url
-from world.scenes.block_services import social_control_excluded_target_ids
+from world.scenes.block_services import (
+    listeners_kept_from,
+    social_control_excluded_target_ids,
+)
 from world.scenes.constants import (
     FOLLOWED_BY_EAR_MODES,
     InteractionMode,
@@ -780,9 +783,16 @@ def _send_to_objects(
     this function or ``_broadcast_to_location``), so one rule here covers
     every row kind with no per-mode copy (decision 8) and no duplicated
     targeting logic in a command class.
+
+    A block leaves its other side out here, as the feed does on a reload (ADR-6074).
     """
+    objects = list(objects)
     target_character_ids = _target_character_ids(payload.get("target_persona_ids"))
+    # ``get`` by pk answers from the identity map.
+    kept_out = listeners_kept_from(Persona.objects.get(pk=payload["persona"]["id"]), objects)
     for obj in objects:
+        if obj.pk in kept_out:
+            continue
         try:
             obj_payload = payload
             if render_for is not None:
@@ -1554,8 +1564,9 @@ def send_outcome_text_to_non_web(
     sessions are skipped (``non_web_sessions``), so nothing reaches a web session
     twice.
     """
-    excluded = {obj.pk for obj in exclude}
-    for obj in outcome_recipients(interaction, location=location):
+    recipients = outcome_recipients(interaction, location=location)
+    excluded = {obj.pk for obj in exclude} | listeners_kept_from(interaction.persona, recipients)
+    for obj in recipients:
         if obj.pk in excluded:
             continue
         non_web = non_web_sessions(obj)

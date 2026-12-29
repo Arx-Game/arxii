@@ -17,11 +17,10 @@ _POSE_SUBMISSION_RETENTION = timedelta(hours=24)
 
 
 def block_finalize_task() -> None:
-    """Finalize blocks whose lift grace period has elapsed (#1278).
+    """Remove lifted blocks whose cooldown has passed (#1278, ADR-6074).
 
-    A lifted block stays active until ``pending_removal_at`` (set to a future cron tick), so a
-    player can't lift → snipe → re-block. This sweep removes the ones whose grace window has now
-    passed.
+    A lifted block ends at ``pending_removal_at`` by itself, and its row is kept through the
+    cooldown after that. This sweep removes the rows that are no longer needed.
     """
     removed = finalize_expired_blocks(now=timezone.now())
     logger.info("Block finalize: %d lifted blocks removed", removed)

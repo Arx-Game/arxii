@@ -1,5 +1,9 @@
 """Block resolution + lifecycle (#1278, slice 1).
 
+An account-level block, the player-facing default, keeps two *players* apart: every character
+either of them plays now is hidden from the other (ADR-6074). A block on one face stays between
+those two faces.
+
 The coded enforcement primitive the rest of the system will call: "is there an active block
 between these two (player, persona) sides?" Block is mutual — it hides each side from the other —
 and keyed on PlayerData (account), so it follows the *person* across re-rosters.
@@ -27,12 +31,21 @@ from world.scenes.models import Block, Mute
 if TYPE_CHECKING:
     from datetime import datetime
 
+    from evennia.objects.models import ObjectDB
+
     from evennia_extensions.models import PlayerData
     from world.character_sheets.models import CharacterSheet
     from world.scenes.models import BlockContactFlag, Persona
 
 
-def _active_blocks() -> QuerySet[Block]:
+# How long a lifted block stays active (#1278).
+_UNBLOCK_GRACE = timedelta(hours=1)
+
+# How long after a block ends the same character cannot be blocked again (ADR-6074).
+REBLOCK_COOLDOWN = timedelta(days=7)
+
+
+def active_blocks() -> QuerySet[Block]:
     """Blocks not past their lift grace window (#1278)."""
     return Block.objects.filter(
         Q(pending_removal_at__isnull=True) | Q(pending_removal_at__gt=timezone.now())
@@ -49,20 +62,18 @@ def coded_block_active(
     """True if an active coded block sits between these two (player, persona) sides (#1278).
 
     Symmetric: a block hides each side from the other, so the order of the arguments does not
-    matter. A block matches when the **exact blocked persona** is involved (the default
-    persona→persona case) or, for an ``account_level`` block, when any of the blocker's faces
-    meets the blocked persona. Keyed on PlayerData, so a character now played by a *different*
-    person does not match (the block follows the original player).
-
-    This is the coded-enforcement check only. The blocked player's *other* identities are handled
-    by the separate awareness/flag layer (a later slice) — never here, to preserve the
-    anti-derivation invariant.
+    matter. An ``account_level`` block matches every face of the two players (ADR-6074). A
+    block on one face matches the **exact blocked persona** met by the exact blocker persona.
+    Keyed on PlayerData, so a character now played by a *different* person does not match (the
+    block follows the original player).
     """
-    candidates = _active_blocks().filter(
+    candidates = active_blocks().filter(
         Q(owner=player_a, blocked_player=player_b) | Q(owner=player_b, blocked_player=player_a)
     )
 
     for block in candidates:
+        if block.account_level:
+            return True
         # Orient the provided sides against this row: which one is the blocked player?
         if block.blocked_player_id == player_b.pk:
             blocked_face, blocker_face = persona_b, persona_a
@@ -74,11 +85,9 @@ def coded_block_active(
             blocked_face is None or blocked_face.pk != block.blocked_persona_id
         ):
             continue
-        # The blocker's face must match too — unless the block covers all their characters.
-        if (
-            not block.account_level
-            and block.blocker_persona_id is not None
-            and (blocker_face is None or blocker_face.pk != block.blocker_persona_id)
+        # The blocker's face must match too.
+        if block.blocker_persona_id is not None and (
+            blocker_face is None or blocker_face.pk != block.blocker_persona_id
         ):
             continue
         return True
@@ -91,11 +100,11 @@ def account_block_active(*, player_a: PlayerData, player_b: PlayerData) -> bool:
     The account-first query seam: unlike ``coded_block_active`` this ignores persona entirely —
     it's the "does either account block the other, account-wide" check every OOC seam (mail,
     journal reactions, event invites, kudos, friend adds, ...) calls. Extends
-    ``coded_block_active``'s idmapper-friendly ``_active_blocks().filter(...).exists()`` idiom;
+    ``coded_block_active``'s idmapper-friendly ``active_blocks().filter(...).exists()`` idiom;
     one indexed query.
     """
     return (
-        _active_blocks()
+        active_blocks()
         .filter(
             Q(owner=player_a, blocked_player=player_b, account_level=True)
             | Q(owner=player_b, blocked_player=player_a, account_level=True)
@@ -114,7 +123,7 @@ def blocked_player_ids_for(player: PlayerData) -> set[int]:
     ``account_block_active`` — no new semantics, just batched.
     """
     pairs = (
-        _active_blocks()
+        active_blocks()
         .filter(Q(owner=player, account_level=True) | Q(blocked_player=player, account_level=True))
         .values_list("owner_id", "blocked_player_id")
     )
@@ -138,12 +147,14 @@ def lift_block(block: Block, *, finalize_at: datetime) -> Block:
 
 
 def finalize_expired_blocks(*, now: datetime) -> int:
-    """Delete blocks whose lift grace period has elapsed (cron entry point) (#1278).
+    """Delete ended blocks once their cooldown has passed too (cron entry point) (#1278).
 
-    Returns the number removed. ``now`` is passed in so the caller (the cron job) controls the
-    clock.
+    A block stops working at ``pending_removal_at`` with no help from this sweep. Its row is
+    kept for ``REBLOCK_COOLDOWN`` after that, because it is what ``create_block`` reads to
+    refuse blocking the same character again. Returns the number removed. ``now`` is passed in
+    so the caller (the cron job) controls the clock.
     """
-    expired = Block.objects.filter(pending_removal_at__isnull=False, pending_removal_at__lte=now)
+    expired = Block.objects.filter(pending_removal_at__lte=now - REBLOCK_COOLDOWN)
     count = expired.count()
     expired.delete()
     return count
@@ -161,8 +172,9 @@ def sheet_blocked_for_viewer(*, viewer_account: Any, sheet: CharacterSheet) -> b
       *this* sheet is hidden — never the player's other characters — so the block cannot be used
       to derive their alts (the anti-derivation invariant).
     - **Account-level:** this sheet's current player has an ``account_level`` block against the
-      viewer, so *all* of their characters are hidden — the blocker's conscious choice to expose
-      that those characters share a player.
+      viewer, so *all* of their characters are hidden. The other direction is left out on
+      purpose: a blocker who could not open the sheets of the blocked player's *other*
+      characters could list them by trying each one (ADR-6074).
 
     One indexed ``exists()`` query (the sheet's current player is read from the prefetched tenure).
     Staff bypass blocks (handled by the caller). Returns False for an anonymous viewer.
@@ -185,7 +197,7 @@ def sheet_blocked_for_viewer(*, viewer_account: Any, sheet: CharacterSheet) -> b
             account_level=True,
         )
 
-    return _active_blocks().filter(conditions).exists()
+    return active_blocks().filter(conditions).exists()
 
 
 def member_blocked_viewer(*, viewer_account: Any, member_sheet: CharacterSheet) -> bool:
@@ -213,7 +225,7 @@ def member_blocked_viewer(*, viewer_account: Any, member_sheet: CharacterSheet) 
     # The member's player blocked the viewer's account — persona-scoped (the
     # member's face is the blocker) or account-level (all their faces block).
     return (
-        _active_blocks()
+        active_blocks()
         .filter(Q(owner=member_player, blocked_player__account=viewer_account))
         .exists()
     )
@@ -222,46 +234,42 @@ def member_blocked_viewer(*, viewer_account: Any, member_sheet: CharacterSheet) 
 def hidden_persona_ids_for_viewer(*, viewer_account: Any) -> set[int]:
     """Persona ids whose content is hidden from this viewer by an active block (#1278).
 
-    For the scene feed / presence (no persona pair): a blocked viewer sees nothing the blocked
-    party says or does. Persona-scoped blocks hide the exact blocked/blocker face; an
-    ``account_level`` block hides *all* of the blocker's currently-played faces. Mutual.
+    For the scene feed / presence (no persona pair): neither side sees anything the other says
+    or does. Persona-scoped blocks hide the exact blocked/blocker face; an ``account_level``
+    block hides *all* the faces the other player plays now. Mutual.
 
-    At most two queries — the viewer's active blocks, plus (only when an account-level block is
-    present) the owners' current personas. Empty for an anonymous viewer; staff bypass is the
-    caller's concern.
+    The blocks are ``Account.cached_blocks``; the other players' current personas are one query,
+    made only when an account-level block is present. Empty for an anonymous viewer;
+    staff bypass is the caller's concern.
     """
     if viewer_account is None or not viewer_account.is_authenticated:
         return set()
 
-    blocks = list(
-        _active_blocks().filter(
-            Q(owner__account=viewer_account) | Q(blocked_player__account=viewer_account)
-        )
-    )
+    blocks = [block for block in viewer_account.cached_blocks if block.is_active]
     if not blocks:
         return set()
 
     hidden: set[int] = set()
-    account_level_owner_ids: set[int] = set()
+    hidden_player_ids: set[int] = set()
     # PlayerData's pk is its account_id, so owner_id/blocked_player_id == the account pk.
     viewer_pk = viewer_account.pk
     for block in blocks:
-        if block.owner_id == viewer_pk:
-            # Viewer is the blocker → hide the exact face they blocked.
+        viewer_is_blocker = block.owner_id == viewer_pk
+        if block.account_level:
+            hidden_player_ids.add(block.blocked_player_id if viewer_is_blocker else block.owner_id)
+        elif viewer_is_blocker:
             if block.blocked_persona_id is not None:
                 hidden.add(block.blocked_persona_id)
-        elif block.account_level:
-            account_level_owner_ids.add(block.owner_id)
         elif block.blocker_persona_id is not None:
             hidden.add(block.blocker_persona_id)
 
-    if account_level_owner_ids:
+    if hidden_player_ids:
         from world.roster.selectors import current_tenure  # noqa: PLC0415
         from world.scenes.models import Persona  # noqa: PLC0415
 
         hidden.update(
             Persona.objects.filter(
-                current_tenure(player_data_id__in=account_level_owner_ids)
+                current_tenure(player_data_id__in=hidden_player_ids)
             ).values_list("pk", flat=True)
         )
     return hidden
@@ -270,28 +278,56 @@ def hidden_persona_ids_for_viewer(*, viewer_account: Any) -> set[int]:
 def account_ids_hiding_persona(persona: Persona) -> set[int]:
     """The inverse of ``hidden_persona_ids_for_viewer`` for one persona (#3299): the ids of
     every account whose hidden set holds ``persona``. For a write-then-push seam that must
-    skip every reader a block hides the author's face from, in one query instead of one per
-    reader. PlayerData's pk is its account_id, so the ids are account pks."""
-    from world.roster.models import RosterTenure  # noqa: PLC0415
-
-    current_players = RosterTenure.objects.filter(
-        roster_entry__character_sheet_id=persona.character_sheet_id, end_date__isnull=True
-    ).values("player_data_id")
-    rows = (
-        _active_blocks()
-        .filter(
-            Q(blocked_persona=persona)
-            | Q(blocker_persona=persona, account_level=False)
-            | Q(account_level=True, owner_id__in=current_players)
-        )
-        .values_list("owner_id", "blocked_player_id", "blocked_persona_id")
-    )
+    skip every reader a block hides the author's face from. It reads the author's side of
+    each block (``Account.cached_blocks``), so a repeated line makes no query.
+    PlayerData's pk is its account_id, so the ids are account pks."""
+    player = _sheet_player(persona.character_sheet)
+    if player is None:
+        return set()
     ids: set[int] = set()
-    for owner_id, blocked_player_id, blocked_persona_id in rows:
-        # The owner blocked this exact face; otherwise this face (or every face its player
-        # plays, for an account-level block) blocked the other side.
-        ids.add(owner_id if blocked_persona_id == persona.pk else blocked_player_id)
+    for block in player.account.cached_blocks:
+        is_blocker = block.owner_id == player.pk
+        own_face_id = block.blocker_persona_id if is_blocker else block.blocked_persona_id
+        if block.is_active and (block.account_level or own_face_id == persona.pk):
+            ids.add(block.blocked_player_id if is_blocker else block.owner_id)
     return ids
+
+
+def listeners_kept_from(persona: Persona, listeners: Iterable[ObjectDB]) -> set[int]:
+    """The pks of ``listeners`` a block keeps from what ``persona`` says or does live (ADR-6074).
+
+    The live twin of the feed's ``hidden_persona_ids_for_viewer`` exclusion. Staff bypass
+    blocks, as everywhere. No query is made when nobody else here has a player.
+    """
+    accounts = {
+        obj.pk: obj.account
+        for obj in listeners
+        if obj.pk != persona.character_sheet_id and obj.db_account_id is not None
+    }
+    if not accounts:
+        return set()
+    hiding = account_ids_hiding_persona(persona)
+    return {pk for pk, account in accounts.items() if account.pk in hiding and not account.is_staff}
+
+
+def characters_hidden_from(viewer_account: Any, characters: Iterable[ObjectDB]) -> set[int]:
+    """The pks of ``characters`` a block keeps off this viewer's lists of who is about (ADR-6074).
+
+    The room, ``who``, ``where`` and the people a picker offers. Read from the face each one
+    wears, like every other block. Staff bypass blocks.
+    """
+    if viewer_account is None or viewer_account.is_staff:
+        return set()
+    hidden = hidden_persona_ids_for_viewer(viewer_account=viewer_account)
+    if not hidden:
+        return set()
+    from world.scenes.name_search import worn_persona  # noqa: PLC0415
+
+    return {
+        character.pk
+        for character in characters
+        if (face := worn_persona(character)) is not None and face.pk in hidden
+    }
 
 
 def _sheet_player(sheet: CharacterSheet) -> PlayerData | None:
@@ -328,13 +364,11 @@ def _block_matches_target(
         blocked_face_id, blocker_face_id = initiator.pk, target.pk
     else:
         return False
+    if block.account_level:
+        return True
     if block.blocked_persona_id is not None and block.blocked_persona_id != blocked_face_id:
         return False
-    return not (
-        not block.account_level
-        and block.blocker_persona_id is not None
-        and block.blocker_persona_id != blocker_face_id
-    )
+    return block.blocker_persona_id is None or block.blocker_persona_id == blocker_face_id
 
 
 def _block_excluded_target_ids(
@@ -347,7 +381,7 @@ def _block_excluded_target_ids(
 ) -> set[int]:
     """Match existing symmetric Block scope against a target batch."""
     candidates = list(
-        _active_blocks().filter(
+        active_blocks().filter(
             Q(owner_id=initiator_player_id, blocked_player_id__in=target_player_ids)
             | Q(blocked_player_id=initiator_player_id, owner_id__in=target_player_ids)
         )
@@ -374,19 +408,15 @@ def _block_excluded_target_ids(
 def _mute_excluded_target_ids(
     *,
     initiator_persona: Persona,
-    initiator_player_id: int,
     targets: list[Persona],
     player_ids_by_sheet: dict[int, int],
     target_player_ids: set[int],
 ) -> set[int]:
     """Match existing one-way IC Mute scope against a target batch."""
     muted_owner_ids = set(
-        Mute.objects.filter(owner_id__in=target_player_ids, mute_ic=True)
-        .filter(
-            Q(muted_persona_id=initiator_persona.pk)
-            | Q(account_level=True, muted_player_id=initiator_player_id)
-        )
-        .values_list("owner_id", flat=True)
+        Mute.objects.filter(
+            owner_id__in=target_player_ids, mute_ic=True, muted_persona_id=initiator_persona.pk
+        ).values_list("owner_id", flat=True)
     )
     return {
         target.pk
@@ -401,7 +431,7 @@ def social_control_excluded_target_ids(
     """Return targets excluded by an active Block or IC Mute.
 
     Block remains symmetric and exact-face/account scoped. Mute remains one-way: the target's
-    player must own an IC Mute naming the initiator face or its snapshotted player. The query work
+    player must own an IC Mute naming the initiator face. The query work
     is batched for the full target list so callers do not issue one social-control query per name.
     Missing current players fail open, matching the existing Block and Mute service seams.
 
@@ -449,7 +479,6 @@ def social_control_excluded_target_ids(
     excluded.update(
         _mute_excluded_target_ids(
             initiator_persona=initiator_persona,
-            initiator_player_id=initiator_player_id,
             targets=targets,
             player_ids_by_sheet=player_ids_by_sheet,
             target_player_ids=target_player_ids,
@@ -535,7 +564,7 @@ def _sheets_that_blocked(sender_sheet: CharacterSheet, faces: list[Persona]) -> 
         return set()
     from world.roster.selectors import sheets_played_by_players  # noqa: PLC0415
 
-    blockers = _active_blocks().filter(blocked_player=sender_player)
+    blockers = active_blocks().filter(blocked_player=sender_player)
     return set(
         sheets_played_by_players(blockers.values_list("owner_id", flat=True))
         .filter(character_sheet_id__in={face.character_sheet_id for face in faces})
@@ -567,7 +596,7 @@ def closed_waiting_ids(rows: Iterable[tuple[int, Persona | None, Persona]]) -> s
         ).values_list("roster_entry__character_sheet_id", "player_data_id")
     )
     players = set(player_ids_by_sheet.values())
-    blocks = list(_active_blocks().filter(owner_id__in=players, blocked_player_id__in=players))
+    blocks = list(active_blocks().filter(owner_id__in=players, blocked_player_id__in=players))
     mutes = list(Mute.objects.filter(owner_id__in=players, mute_ic=True))
 
     closed: set[int] = set()
@@ -587,12 +616,7 @@ def closed_waiting_ids(rows: Iterable[tuple[int, Persona | None, Persona]]) -> s
             )
             for block in blocks
         ) or any(
-            mute.owner_id == target_player
-            and (
-                mute.muted_persona_id == sender.pk
-                or (mute.account_level and mute.muted_player_id == sender_player)
-            )
-            for mute in mutes
+            mute.owner_id == target_player and mute.muted_persona_id == sender.pk for mute in mutes
         ):
             closed.add(pk)
     return closed
@@ -616,7 +640,7 @@ def org_join_blocked(*, joining_sheet: CharacterSheet, member_sheets: Any) -> bo
     if not member_player_ids:
         return False
     return (
-        _active_blocks()
+        active_blocks()
         .filter(
             (Q(owner=joining_player) & Q(blocked_player_id__in=member_player_ids))
             | (Q(blocked_player=joining_player) & Q(owner_id__in=member_player_ids))
@@ -637,7 +661,11 @@ def create_block(
 
     ``reason`` is required (it's forwarded to staff). Idempotent per
     (owner, blocked_player, blocker_persona, blocked_persona) — re-blocking the same pair returns
-    the existing row. Raises ValidationError if the target persona has no current player.
+    the existing row. Raises ValidationError if the target persona has no current player, or if
+    the player's block on this character ended less than ``REBLOCK_COOLDOWN`` ago.
+
+    The cooldown is about the character named, never the player behind it: refusing one of that
+    player's other characters would say that the two are one person (ADR-6074).
 
     ``account_level`` defaults to False (the persona-narrow shape) so internal/test callers that
     don't pass it explicitly are unaffected. Player-facing entry points (``CmdBlock``,
@@ -657,6 +685,24 @@ def create_block(
         msg = "You cannot block your own character."
         raise ValidationError(msg)
 
+    now = timezone.now()
+    ended = Block.objects.filter(
+        owner=blocker_player,
+        blocked_player=blocked_player,
+        blocked_persona=blocked_persona,
+        pending_removal_at__lte=now,
+    )
+    latest = ended.order_by("-pending_removal_at").first()
+    if latest is not None and latest.pending_removal_at + REBLOCK_COOLDOWN > now:
+        opens = latest.pending_removal_at + REBLOCK_COOLDOWN
+        msg = (
+            f"You lifted a block on {blocked_persona.name} recently, so you cannot block them "
+            f"again until {opens:%B} {opens.day}. Until then you can mute them, or report them "
+            "to staff if they are harassing you."
+        )
+        raise ValidationError(msg)
+    ended.delete()
+
     block, created = Block.objects.get_or_create(
         owner=blocker_player,
         blocked_player=blocked_player,
@@ -667,8 +713,11 @@ def create_block(
     # ``defaults`` only apply on INSERT (the django_get_or_create gotcha). On a re-block (the row
     # already exists — the real path being a re-block within the unblock grace window) refresh the
     # staff-facing ``reason`` to the latest one rather than silently keeping the stale one (#1326).
-    # (``account_level`` staleness on re-block is a deliberate player-intent question — left as-is.)
     update_fields: list[str] = []
+    # Blocking the player widens a block on the one face; a block is never narrowed this way.
+    if account_level and not block.account_level:
+        block.account_level = True
+        update_fields.append("account_level")
     if not created and block.reason != reason:
         block.reason = reason
         update_fields.append("reason")
@@ -678,31 +727,33 @@ def create_block(
         update_fields.append("pending_removal_at")
     if update_fields:
         block.save(update_fields=update_fields)
+    _refresh_room_of(blocker_persona)
     return block
 
 
-# How long a lifted block stays active before the cron clears it — matches the hourly
-# scenes.block_finalize task, so an unblock takes effect within one cron cycle (#1278).
-_UNBLOCK_GRACE = timedelta(hours=1)
+def _refresh_room_of(persona: Persona) -> None:
+    """Send the room's list again, so that the two sides of a new block drop off it at once."""
+    room = persona.character_sheet.character.location
+    if hasattr(room, "_broadcast_room_state"):
+        room._broadcast_room_state()  # noqa: SLF001
 
 
 def request_unblock(block: Block) -> Block:
-    """Begin unblocking — the block stays active until the next cron clears it (#1278).
+    """Begin unblocking — the block stays active for ``_UNBLOCK_GRACE`` more (#1278).
 
-    Deliberately delayed (lift → snipe → re-block guard); ``scenes.block_finalize`` removes it.
+    Deliberately delayed (lift → snipe → re-block guard). When it ends, ``REBLOCK_COOLDOWN``
+    starts.
     """
     return lift_block(block, finalize_at=timezone.now() + _UNBLOCK_GRACE)
 
 
 def share_block_account_wide(block: Block) -> Block:
-    """Escalate a block so ALL the blocker's characters block the target (#1278).
-
-    The conscious opt-in: the target may now infer those characters share a player. Persona-scoped
-    on the target side is preserved (only the exact blocked face), per the anti-derivation rule.
-    """
+    """Escalate a block on one face to a block between the two players (#1278, ADR-6074)."""
     if not block.account_level:
         block.account_level = True
         block.save(update_fields=["account_level"])
+        if block.blocker_persona is not None:
+            _refresh_room_of(block.blocker_persona)
     return block
 
 
@@ -725,7 +776,7 @@ def flag_blocked_contact_attempt(
     target_player = persona_player(target_persona)
     if initiator_player is None or target_player is None:
         return None
-    if not _active_blocks().filter(owner=target_player, blocked_player=initiator_player).exists():
+    if not active_blocks().filter(owner=target_player, blocked_player=initiator_player).exists():
         return None
 
     from world.scenes.models import BlockContactFlag  # noqa: PLC0415

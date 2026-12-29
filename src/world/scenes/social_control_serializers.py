@@ -13,9 +13,8 @@ _NOT_YOUR_PERSONA = "You can only block as one of your own personas."
 class BlockCreateSerializer(serializers.Serializer):
     """Create a block: the player's own face, the target face, and a required reason.
 
-    ``account_level`` defaults to ``True`` (#2996 Decision 1) — the web control is account-first
-    by default, same as ``block``; the persona-narrow shape stays reachable as an explicit
-    advanced opt-out (``account_level: false``).
+    ``account_level`` defaults to ``True`` (#2996 Decision 1): the block is between the two
+    players. ``account_level: false`` blocks the one face.
     """
 
     blocker_persona = serializers.PrimaryKeyRelatedField(queryset=Persona.objects.all())
@@ -50,17 +49,11 @@ class BlockSerializer(serializers.ModelSerializer):
 
 
 class MuteCreateSerializer(serializers.Serializer):
-    """Create/update a mute with IC/OOC scope.
-
-    ``account_level`` defaults to ``True`` (#2996) — account-first for symmetry with Block and
-    with ``mute``'s new default; the persona-narrow shape stays reachable as an explicit
-    advanced opt-out (``account_level: false``).
-    """
+    """Create/update a mute of one character, with IC/OOC scope (ADR-6074)."""
 
     muted_persona = serializers.PrimaryKeyRelatedField(queryset=Persona.objects.all())
     mute_ic = serializers.BooleanField(default=True)
     mute_ooc = serializers.BooleanField(default=True)
-    account_level = serializers.BooleanField(default=True)
 
 
 class MuteSerializer(serializers.ModelSerializer):
@@ -76,7 +69,6 @@ class MuteSerializer(serializers.ModelSerializer):
             "muted_persona_name",
             "mute_ic",
             "mute_ooc",
-            "account_level",
             "created_at",
         ]
         read_only_fields = fields

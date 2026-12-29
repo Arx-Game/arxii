@@ -84,8 +84,8 @@ def exclude_blocked_and_muted_authors(
     An account-level Block hides journals **both directions** — mirrors
     ``block_services.blocked_player_ids_for``'s symmetric contract (partner ids regardless of
     who blocked whom), so calling this for either side of a block excludes the other's entries.
-    An account-level Mute is **one-way**: ``mute_services.muted_player_ids_for`` only returns
-    targets *this* viewer muted, so it only ever narrows the muter's own feed.
+    A Mute is **one-way** and about one character: it drops the entries of the characters *this*
+    viewer muted, and never those of the same player's others (ADR-6074).
 
     Batched (the Task 1/2 idiom), not per-row: one ``.exclude()`` against the author's *current*
     player, found by ``roster.selectors.sheets_played_by_players`` (mirrors
@@ -101,14 +101,13 @@ def exclude_blocked_and_muted_authors(
         return queryset
 
     from world.scenes.block_services import blocked_player_ids_for
-    from world.scenes.mute_services import muted_player_ids_for
+    from world.scenes.mute_services import muted_sheet_ids_for
 
-    excluded_ids = blocked_player_ids_for(viewer_player) | muted_player_ids_for(
-        viewer_player=viewer_player
-    )
-    if not excluded_ids:
-        return queryset
-    return queryset.exclude(author__in=sheets_played_by_players(excluded_ids))
+    if muted_ids := muted_sheet_ids_for(viewer_player):
+        queryset = queryset.exclude(author_id__in=muted_ids)
+    if blocked_ids := blocked_player_ids_for(viewer_player):
+        queryset = queryset.exclude(author__in=sheets_played_by_players(blocked_ids))
+    return queryset
 
 
 def visible_entries_q(*, viewer_sheet: CharacterSheet | None, is_staff: bool) -> Q:

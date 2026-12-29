@@ -10,7 +10,6 @@ from world.roster.factories import PlayerDataFactory, RosterEntryFactory, Roster
 from world.scenes.constants import ReactionWindowKind, ScenePrivacyMode
 from world.scenes.factories import (
     InteractionFactory,
-    PersonaFactory,
     SceneFactory,
     SceneParticipationFactory,
 )
@@ -191,9 +190,7 @@ class ReactionWindowBlockMuteTests(APITestCase):
     def test_mute_hides_reactor_from_the_muters_own_read_only(self) -> None:
         Mute.objects.create(
             owner=self.viewer_player,
-            muted_persona=PersonaFactory(),
-            muted_player=self.reactor_player,
-            account_level=True,
+            muted_persona=self.reactor,
         )
         self._react_as_reactor()
 
@@ -207,9 +204,7 @@ class ReactionWindowBlockMuteTests(APITestCase):
     def test_mute_does_not_affect_the_reactors_own_write(self) -> None:
         Mute.objects.create(
             owner=self.viewer_player,
-            muted_persona=PersonaFactory(),
-            muted_player=self.reactor_player,
-            account_level=True,
+            muted_persona=self.reactor,
         )
         response = self._react_as_reactor()
         assert response.data["choice"] == "acclaim"

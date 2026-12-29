@@ -10,6 +10,7 @@ from world.scenes.friend_services import (
     add_friend,
     add_friend_all_characters,
     is_friend,
+    public_face,
     remove_friend,
 )
 from world.scenes.models import Block, Friendship
@@ -76,7 +77,10 @@ class FriendBlockGateTests(TestCase):
         cls.target_tenure = RosterTenureFactory(player_data=cls.target_player)
 
         Block.objects.create(
-            owner=cls.friender_player, blocked_player=cls.target_player, account_level=True
+            owner=cls.friender_player,
+            blocked_player=cls.target_player,
+            blocked_persona=public_face(cls.target_tenure),
+            account_level=True,
         )
 
     def test_add_friend_rejects_a_blocked_pair(self) -> None:

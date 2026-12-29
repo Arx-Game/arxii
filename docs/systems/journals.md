@@ -23,10 +23,10 @@ A journal is written under the character's own name (`author` is a `CharacterShe
 The detail endpoint applies the same rule and one more: a bequest grant (below). Anything else
 answers 404.
 
-**Block and mute** (account level). The stream leaves out the entries of a blocked account in
-both directions, and of a muted account from the muter's own stream only
+**Block and mute.** The stream leaves out the entries of every character of a blocked player in
+both directions, and of a muted character from the muter's own stream only
 (`exclude_blocked_and_muted_authors`). The detail endpoint and `mine/` do not filter authors. On
-the entry author's own detail read, responses from an account they muted are left out; everyone
+the entry author's own detail read, responses from a character they muted are left out; everyone
 else sees them.
 
 **About.** An entry may name one face it is about (`about_persona`, with `about_face_name` kept

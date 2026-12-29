@@ -475,11 +475,10 @@ class BlocksMutesAndControls(ChannelJourneyCase):
         own = [r for r in self.history(self.ysmay_account, self.public) if r["is_own"]]
         self.assertEqual([(r["body"], r["is_hidden"]) for r in own], [("Hi Hobb", False)])
 
-    def test_an_account_muted_author_is_dropped(self) -> None:
+    def test_a_muted_author_is_dropped(self) -> None:
         set_mute(
             owner=self.hobb_account.player_data,
             muted_persona=self.ysmay.sheet_data.primary_persona,
-            account_level=True,
         )
         self.assertEqual(self.post_web(self.ysmay_account, self.public, "Hi Hobb").status_code, 201)
 

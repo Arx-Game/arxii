@@ -27,7 +27,8 @@ import { QueryClientContext } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { NominateButton } from '@/components/NominateButton';
-import { useCreateBlock, useCreateMute } from '@/social/queries';
+import { BlockDialog } from '@/social/BlockDialog';
+import { useCreateMute } from '@/social/queries';
 import { cn } from '@/lib/utils';
 
 import type {
@@ -352,8 +353,8 @@ function InlineEditor({
 }
 
 /**
- * Mute and Block, last and faint. Mute hides this writer from the reader
- * everywhere IC; Block hides the two of them from each other and wants a reason.
+ * Mute and Block, last and faint. Mute hides this one writer from the reader; Block
+ * separates the two players, after its warning and a reason.
  * Both narrow the feed server-side, so both refresh it.
  */
 function Moderation({
@@ -363,9 +364,8 @@ function Moderation({
   entry: JournalEntrySummary;
   viewerPersonaId: number;
 }) {
-  const [reason, setReason] = useState<string | null>(null);
+  const [blocking, setBlocking] = useState(false);
   const createMute = useCreateMute();
-  const createBlock = useCreateBlock();
   const invalidateFeed = useInvalidateFeed();
 
   function mute() {
@@ -375,29 +375,9 @@ function Moderation({
         muted_persona: entry.author_persona_id,
         mute_ic: true,
         mute_ooc: true,
-        account_level: true,
       },
       {
         onSuccess: invalidateFeed,
-        onError: (err: Error) => toast.error(err.message),
-      }
-    );
-  }
-
-  function block() {
-    if (entry.author_persona_id === null || !reason || reason.trim() === '') return;
-    createBlock.mutate(
-      {
-        blocker_persona: viewerPersonaId,
-        blocked_persona: entry.author_persona_id,
-        reason: reason.trim(),
-        account_level: true,
-      },
-      {
-        onSuccess: () => {
-          setReason(null);
-          invalidateFeed();
-        },
         onError: (err: Error) => toast.error(err.message),
       }
     );
@@ -419,37 +399,19 @@ function Moderation({
           className={ACTION_CLASS}
           onClick={(event) => {
             event.stopPropagation();
-            setReason('');
+            setBlocking(true);
           }}
         >
           Block writer
         </button>
       </div>
-      {reason !== null ? (
-        <div className="grid gap-[.3rem]" onClick={stopRowToggle} role="presentation">
-          <label className={FIELD_LABEL_CLASS} htmlFor={`block-reason-${entry.id}`}>
-            Reason
-          </label>
-          <input
-            id={`block-reason-${entry.id}`}
-            className={FIELD_INPUT_CLASS}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-          <div className="flex flex-wrap gap-2 pt-1">
-            <button
-              type="button"
-              className={ACTION_CLASS}
-              onClick={block}
-              disabled={reason.trim() === '' || createBlock.isPending}
-            >
-              Block
-            </button>
-            <button type="button" className={ACTION_CLASS} onClick={() => setReason(null)}>
-              Cancel
-            </button>
-          </div>
-        </div>
+      {blocking && entry.author_persona_id !== null ? (
+        <BlockDialog
+          personaId={entry.author_persona_id}
+          personaName={entry.author_name}
+          blockerPersonaId={viewerPersonaId}
+          onClose={() => setBlocking(false)}
+        />
       ) : null}
     </div>
   );
