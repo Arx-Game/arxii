@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { CHARACTER, mockRestRoutes, NYX, reachReadySession } from '../support/gameHarness';
 
-/** Pictures against made-up rows: a duel challenge over the game, and a performed ritual's tag. */
+/** Regression for #6065. Pictures against made-up rows: a duel challenge over the game, and a performed ritual's tag. */
 test('a duel challenge is readable, and a performed ritual loses its tag', async ({
   page,
 }, info) => {
@@ -46,4 +46,28 @@ test('a duel challenge is readable, and a performed ritual loses its tag', async
   performed = true;
   await expect(page.getByTestId('ritual-proposed-chip')).toHaveCount(0, { timeout: 8_000 });
   await page.screenshot({ path: info.outputPath('02-ritual-performed.png') });
+});
+
+test('a summons is readable too', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockRestRoutes(page);
+  await page.route('**/api/gm/summon-offers/', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: 6,
+          target_character_id: CHARACTER.character_id,
+          gm_display_name: 'Nyx',
+          scene_title: '[PLACEHOLDER] The Weir',
+        },
+      ],
+    })
+  );
+  await reachReadySession(page);
+  const popup = page.locator('[data-sonner-toast]', {
+    has: page.getByTestId('summon-prompt-toast'),
+  });
+  await expect(popup).toHaveCSS('opacity', '1');
+  await page.screenshot({ path: info.outputPath('03-summons.png') });
+  await expect(popup).toHaveCSS('background-color', /^rgb\(/);
 });

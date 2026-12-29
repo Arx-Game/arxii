@@ -65,6 +65,7 @@ describe('Rituals Query Hooks', () => {
     vi.clearAllMocks();
   });
 
+  // Regression for #6065. A performed ritual stayed listed, and its tag linked to an error page.
   it('drops a proposed ritual from the scene once it is performed', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
