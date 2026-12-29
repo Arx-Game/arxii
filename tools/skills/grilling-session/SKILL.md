@@ -31,14 +31,6 @@ reading where the maintainer's words should be. The first session run this way
    a character whose aura is split..."), never a menu. Phrase it as a statement
    ("Tell me whether...") so no sentence ends in `?` outside `AskUserQuestion`.
    Say that rambling, any order and dictation are all fine.
-
-   **One design point per turn, talked through until it is settled, before the
-   next one opens** (owner ruling 2026-12-19: several prompts at once make him
-   hold unrelated things in his head while answering the first). Keep every
-   other open point in the transcript under a "parked" heading, and never list
-   them in a reply. A good prompt offers a guess to correct ("Here is a guess
-   for you to correct..."), because a blank page is harder to answer than a
-   wrong draft.
 2. **Keep the words verbatim.** Append each answer, unedited, to a transcript
    file. Keep it private: `tmp/grill-<topic>-transcript.md` in the main checkout
    (untracked, never committed) or a private Claude Doc. A transcript can name
@@ -53,8 +45,7 @@ reading where the maintainer's words should be. The first session run this way
    - a gap the build needs that nobody said;
    - an earlier ruling, or code, the new rule runs into.
    When you got something wrong, say so plainly and correct it.
-5. **Repeat until the answers stop raising new rules.** At one point per turn that is many
-   turns, and the count is no reason to hurry one.
+5. **Repeat until the answers stop raising new rules.**
 6. **Play it back as one walkthrough, not a list.** Never hand the maintainer a
    long list of their own rulings to check ("lists like that are the mindkiller").
    Write one short scene of a character going through the whole design in play,
