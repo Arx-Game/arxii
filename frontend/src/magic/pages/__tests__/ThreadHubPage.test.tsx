@@ -97,6 +97,11 @@ function makeQueryResult<T>(data: T | undefined, loading = false): UseQueryRetur
 beforeEach(() => {
   mockNavigate.mockReset();
 
+  vi.mocked(useAppSelector).mockReturnValue(1);
+  vi.mocked(useMyRosterEntriesQuery).mockReturnValue({
+    data: [{ id: 1, name: 'Ysmay', character_id: 768 }],
+  } as unknown as ReturnType<typeof useMyRosterEntriesQuery>);
+
   vi.mocked(magicQueries.useThreads).mockReturnValue(
     makeQueryResult({ count: 0, next: null, previous: null, results: [] }) as ReturnType<
       typeof magicQueries.useThreads
@@ -187,12 +192,18 @@ describe('ThreadHubPage', () => {
     expect(screen.getAllByText('Technique').length).toBeGreaterThanOrEqual(1);
   });
 
+  it('does not claim there are no threads while no character is known', () => {
+    vi.mocked(useAppSelector).mockReturnValue(null);
+    vi.mocked(magicQueries.useThreads).mockReturnValue(
+      makeQueryResult(undefined) as ReturnType<typeof magicQueries.useThreads>
+    );
+
+    render(<ThreadHubPage />, { wrapper: createWrapper() });
+    expect(screen.queryByText('No threads yet.')).not.toBeInTheDocument();
+  });
+
   // Regression for #6072.
   it("lists only the browsing character's threads", () => {
-    vi.mocked(useAppSelector).mockReturnValue(1);
-    vi.mocked(useMyRosterEntriesQuery).mockReturnValue({
-      data: [{ id: 1, name: 'Ysmay', character_id: 768 }],
-    } as unknown as ReturnType<typeof useMyRosterEntriesQuery>);
     const all = [
       cappedThread({ id: 1, owner: 768, name: 'Own Thread' }),
       cappedThread({ id: 2, owner: 770, name: 'Other Thread' }),
@@ -210,7 +221,6 @@ describe('ThreadHubPage', () => {
     render(<ThreadHubPage />, { wrapper: createWrapper() });
     expect(screen.getByText('Own Thread')).toBeInTheDocument();
     expect(screen.queryByText('Other Thread')).not.toBeInTheDocument();
-    vi.mocked(useAppSelector).mockReturnValue(null);
   });
 
   it('shows ready badge for a thread in ready_thread_ids', () => {

@@ -68,6 +68,9 @@ export function ThreadHubPage() {
         </div>
       );
     }
+    if (characterSheetId === undefined) {
+      return null;
+    }
     if (threads.length === 0) {
       return (
         <div className="rounded-lg border border-dashed px-6 py-12 text-center">
