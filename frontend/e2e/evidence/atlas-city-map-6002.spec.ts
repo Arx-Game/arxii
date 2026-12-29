@@ -71,7 +71,8 @@ const COURT = {
 };
 const CITY_MAP = {
   areas: AREAS,
-  rooms: [...ROOMS, COURT],
+  // The other has no square yet either, and nothing leads to it.
+  rooms: [...ROOMS, COURT, { ...COURT, id: 91, name: 'Lost Court', inside_id: null }],
   exits: EXITS,
   doors: [{ room_id: 110, area_id: 50, name: 'Rope Hall' }],
   loose_buildings: [],
@@ -167,7 +168,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.keyboard.press('Escape');
 
     await expect(page.getByTestId('city-room-panel')).toContainText('Fountain Court');
-    await expect(page.getByTestId('off-the-map')).toHaveCount(0);
+    const loose = page.getByTestId('off-the-map');
+    await expect(loose).toContainText('Lost Court');
+    await expect(loose).not.toContainText('Fountain Court');
+    await page.screenshot({
+      path: info.outputPath(`rooms-inside-${colorScheme}.png`),
+      fullPage: true,
+    });
     await page.getByRole('button', { name: 'Add a room inside Rope Street' }).click();
     await expect(page.getByRole('dialog')).toContainText('A room inside Rope Street');
     await page.screenshot({ path: info.outputPath(`room-inside-${colorScheme}.png`) });
