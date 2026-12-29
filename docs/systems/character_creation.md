@@ -1280,8 +1280,8 @@ of family paths (claim a staff-authored family, name a new one, or none), typed 
 (`OriginTemplateSlot`) and costed pick-list choices (`OriginTemplateSlotChoice`)
 authored underneath it. **The route comes with the beginning (#4395, ADR-4395-A):** the
 Upbringing pick retired; `services.route_for_beginning` is the beginning's one active
-route and `assign_route` points the draft at it when the beginning changes (the
-serializer's `update`), clearing what hung on the old one. Production had one route per
+route and `assign_route` points the draft at it when the beginning changes, or on
+any save of a draft that has no route yet (the serializer's `update`), clearing what hung on the old one. Production had one route per
 beginning, so no choice was lost; a beginning with none authored makes the Lineage step
 report "The family paths for this beginning are not set up yet". A **general write-in**
 (`applies_to` ANY, a free-text question with nothing to pick: `questionnaire

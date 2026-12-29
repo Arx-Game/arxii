@@ -28,7 +28,7 @@ export function PendingInvitesSection({ invites }: PendingInvitesSectionProps) {
       {invites.map((invite) => (
         <div
           key={invite.invite_id}
-          className="flex items-center justify-between gap-2 rounded border p-2"
+          className="flex flex-wrap items-center justify-between gap-2 rounded border p-2"
           data-testid={`invite-${invite.invite_id}`}
         >
           <div className="space-y-0.5">

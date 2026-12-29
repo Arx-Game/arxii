@@ -172,7 +172,7 @@ export function ActionAttachment({
         <PopoverContent
           side="top"
           align="start"
-          className="w-56 p-2"
+          className="max-h-[var(--radix-popover-content-available-height)] w-56 overflow-y-auto p-2"
           // The target picker opens as this list closes. Handing the focus back to the button
           // would read as a press outside the picker and close it at once.
           onCloseAutoFocus={(event) => {

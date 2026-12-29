@@ -1,6 +1,6 @@
 """Tests for the mission invite + respond services (#887)."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.missions.models import MissionInvite, MissionParticipant
 from world.missions.services.run import (
@@ -30,6 +30,24 @@ class InviteToMissionTest(TestCase):
         self.assertEqual(invite.response, MissionInvite.Response.PENDING)
         self.assertEqual(invite.target_persona, invitee_persona)
         self.assertEqual(invite.invited_by, holder_persona)
+
+    @tag("regression")
+    def test_the_invited_player_is_told(self) -> None:
+        """Regression for #6058. An invitation waited on a page that nothing pointed to."""
+        from world.narrative.models import NarrativeMessageDelivery
+
+        instance, holder = _holder_instance("told")
+        invitee = _pc()
+        face = holder.sheet_data.primary_persona
+        invite = invite_to_mission(instance, face, invitee.sheet_data.primary_persona)
+        delivery = NarrativeMessageDelivery.objects.get(
+            recipient_character_sheet=invitee.sheet_data
+        )
+        self.assertEqual(
+            delivery.message.body,
+            f"{face.name} invites you to a mission: {instance.template.name}. "
+            f"Answer it in Stories or type mission accept {invite.pk}.",
+        )
 
     def test_non_holder_cannot_invite(self) -> None:
         instance, _holder = _holder_instance("noholder")

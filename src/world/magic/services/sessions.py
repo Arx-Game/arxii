@@ -172,7 +172,21 @@ def draft_session(  # noqa: PLR0913
             # Suppression justified: dynamic importlib resolution from DB config; no default, loud.
             validator = getattr(importlib.import_module(module_path), attr)  # noqa: GETATTR_LITERAL
             validator(session=session)
-        return session
+    # A training site's trainer contacted nobody, and the trainee is the one who began (#5846).
+    _tell(
+        [face.character_sheet for face in faces.values() if initiator_asked],
+        f"{initiator_p.name_shown()} invites you to a ritual: {ritual.player_name}. Answer "
+        f"it in your Inbox, or type ritual join {session.pk}.",
+    )
+    return session
+
+
+def _tell(sheets: Collection[CharacterSheet], line: str) -> None:
+    """One private line to each of these characters, once, when the transaction commits."""
+    from world.magic.services.soul_tether import send_stored_notice  # noqa: PLC0415
+
+    for sheet in {sheet.pk: sheet for sheet in sheets}.values():
+        send_stored_notice(sheet, line, ooc_note="")
 
 
 def sessions_closed_to(sheet_ids: Collection[int]) -> set[int]:
@@ -400,6 +414,13 @@ def fire_session(*, session: RitualSession) -> object:
             # Call the dispatched service. If it raises, transaction rolls back
             # and the session stays alive for the initiator to retry or cancel.
             result = fn(session=locked)
+            others = locked.participants.filter(state=ParticipantState.ACCEPTED).exclude(
+                character_sheet=locked.initiator
+            )
+            _tell(
+                [row.character_sheet for row in others.select_related("character_sheet")],
+                f"The ritual you joined is performed: {locked.ritual.player_name}.",
+            )
             # Delete the session in the same transaction (CASCADE wipes participants
             # and references):
             locked.delete()

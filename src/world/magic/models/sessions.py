@@ -47,11 +47,6 @@ class RitualSession(SharedMemoryModel):
         """Prefetch target for participants via Prefetch(to_attr='participants_cached')."""
         return list(self.participants.all())
 
-    @cached_property
-    def references_cached(self) -> list:
-        """Prefetch target for references via Prefetch(to_attr='references_cached')."""
-        return list(self.references.all())
-
 
 class RitualSessionParticipant(SharedMemoryModel):
     session = models.ForeignKey(

@@ -960,8 +960,9 @@ def weave_thread(  # noqa: PLR0913
     if target_kind == TargetKind.RELATIONSHIP_TRACK:
         from world.relationships.services import get_growth_config  # noqa: PLC0415
 
-        if target.tier < get_growth_config().thread_min_tier:  # type: ignore[union-attr]
-            raise RelationshipTierTooLow
+        needed = get_growth_config().thread_min_tier
+        if target.tier < needed:  # type: ignore[union-attr]
+            raise RelationshipTierTooLow(needed, target.tier)  # type: ignore[union-attr]
 
     # A signature (TECHNIQUE) thread requires that the character actually knows
     # the technique being signed (#1582).

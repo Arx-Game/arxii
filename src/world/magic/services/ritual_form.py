@@ -22,15 +22,20 @@ from django.db.models import TextChoices
 
 from actions.kwarg_parsing import id_kwarg
 from world.covenants.constants import BattleBinding, CovenantType
-from world.magic.constants import GHOST_TUTOR_SERVICE_PATH, ParticipationRule, ReferenceKind
+from world.magic.constants import (
+    GHOST_TUTOR_SERVICE_PATH,
+    ParticipantState,
+    ParticipationRule,
+    ReferenceKind,
+    SoulTetherRole,
+)
 from world.magic.services.soul_tether import SINNER_RESONANCE_KEY, rescuable_sinners
-from world.magic.types.soul_tether import SoulTetherRole
 
 if TYPE_CHECKING:
     from django.db.models import Model
 
     from world.character_sheets.models import CharacterSheet
-    from world.magic.models import Ritual
+    from world.magic.models import Ritual, RitualSession
 
 _COVENANTS = "world.covenants.services"
 _FOUND_COVENANT = f"{_COVENANTS}.create_covenant_via_session"
@@ -85,6 +90,8 @@ _HIDDEN = "hidden"
 _PERSON_SEARCH = "character_search"
 _COVENANT_PICKER = "covenant_picker"
 _SELECT = "select"
+#: Fields whose answer reads as words; the rest hold a row's number.
+_SHOWN_AS_WORDS = frozenset({"text", "textarea", _SELECT})
 _SHOW_IF = "show_if"
 _CHOICES_KEY = "choices"
 
@@ -251,6 +258,38 @@ def participant_fields(ritual: Ritual) -> list[dict[str, Any]]:
         *_ASKED_OF_THE_INVITED.get(ritual.service_function_path, ()),
     ]
     return [_drawable(field) for field in asked if field["type"] != _HIDDEN]
+
+
+def session_terms(session: RitualSession) -> list[dict[str, str]]:
+    """What the initiator proposed and the role each person who joined took, in words.
+
+    An invited player reads it before they answer."""
+    ritual = session.ritual
+    terms = []
+    for ref in session.references.all():
+        about = ref.ref_covenant or ref.ref_organization
+        if ref.participant_id is None and about is not None:
+            terms.append({"label": ref.get_kind_display(), "value": about.name})
+    for authored in _authored(ritual, "fields"):
+        answer = session.session_kwargs.get(authored["name"])
+        if authored["type"] not in _SHOWN_AS_WORDS or answer in (None, ""):
+            continue
+        field = _drawable(authored, path=ritual.service_function_path)
+        words = {choice["value"]: choice["label"] for choice in field.get(_CHOICES_KEY, ())}
+        terms.append({"label": field["label"], "value": words.get(str(answer), str(answer))})
+    for joined in session.participants_cached:
+        if joined.state != ParticipantState.ACCEPTED:
+            continue
+        roles = [
+            ref.ref_covenant_role.name
+            for ref in session.references.all()
+            if ref.participant_id == joined.pk and ref.ref_covenant_role is not None
+        ]
+        tether_role = joined.participant_kwargs.get("soul_tether_role")
+        if tether_role in SoulTetherRole.values:
+            roles.append(SoulTetherRole(tether_role).label)
+        terms.extend({"label": joined.name_shown(), "value": role} for role in roles)
+    return terms
 
 
 def ritual_form(ritual: Ritual, sheet: CharacterSheet | None) -> dict[str, Any] | None:

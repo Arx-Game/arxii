@@ -96123,6 +96123,14 @@ components:
         participant_fields:
           type: string
           readOnly: true
+        terms:
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              type: string
+          description: What the initiator proposed, each a label and its words (``session_terms``).
+          readOnly: true
         anima_requirement:
           type: integer
           readOnly: true
@@ -96144,6 +96152,7 @@ components:
       - ritual_name
       - session_kwargs
       - session_references
+      - terms
     RitualSessionDraftRequest:
       type: object
       description: |-

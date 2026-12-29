@@ -95,6 +95,8 @@ function ConsentCard({
   onAccept,
   isPending,
 }: ConsentCardProps) {
+  // The ritual's difficulty is the performer's own, and nobody resists it (#5181).
+  const isAnimaRitual = actionKey === ANIMA_RITUAL_ACTION_KEY;
   const sumTierSuffix = boon?.sum_tier ? ` (a ${boon.sum_tier} sum)` : '';
   const vaultSuffix = boon?.kind === 'vault_item' ? ' from your vault' : '';
   const materialPrefix = boon?.sum_tier ? `a ${boon.sum_tier} amount of ` : '';
@@ -147,7 +149,7 @@ function ConsentCard({
     <div className="flex flex-wrap items-center gap-3 rounded-md border border-amber-500/50 bg-amber-50 px-4 py-3 dark:bg-amber-950/30">
       <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" />
       <div className="min-w-0 flex-1 basis-56">
-        {actionKey === ANIMA_RITUAL_ACTION_KEY ? (
+        {isAnimaRitual ? (
           <p className="text-sm font-medium">
             <span className="font-semibold">{initiatorName}</span> asks you to take part in their
             ritual.
@@ -207,7 +209,7 @@ function ConsentCard({
         )}
       </div>
       <div data-testid="consent-actions" className="flex flex-wrap items-center gap-1.5">
-        {effortSelect}
+        {!isAnimaRitual && effortSelect}
         <Button size="sm" variant="outline" onClick={onDeny} disabled={isPending}>
           <X className="mr-1 h-3.5 w-3.5" />
           Deny
@@ -231,7 +233,7 @@ function ConsentCard({
           <Check className="mr-1 h-3.5 w-3.5" />
           Accept
         </Button>
-        {PLAUSIBILITY_BANDS.map((opt) => {
+        {(isAnimaRitual ? [] : PLAUSIBILITY_BANDS).map((opt) => {
           const Icon = opt.icon;
           return (
             <Button

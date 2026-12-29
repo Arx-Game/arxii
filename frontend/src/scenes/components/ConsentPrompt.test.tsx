@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -235,6 +235,22 @@ describe('ConsentPrompt', () => {
 
     const line = await screen.findByText(/asks you to take part in their ritual\./);
     expect(line.textContent).toMatch(/ritual\.$/);
+  });
+
+  it('Regression for #6058: offers no difficulty and no resistance to a ritual', async () => {
+    vi.mocked(fetchPendingRequests).mockResolvedValue({
+      results: [{ ...MOCK_REQUEST, action_key: 'anima_ritual', ritual_partner_effect: '' }],
+    });
+
+    render(<ConsentPrompt sceneId="42" />, { wrapper: createWrapper() });
+
+    const answers = within(await screen.findByTestId('consent-actions'));
+    expect(answers.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Deny',
+      'Deny & block',
+      'Accept',
+    ]);
+    expect(answers.queryByRole('combobox')).not.toBeInTheDocument();
   });
 
   it('clicking Deny calls respondToRequest with accept: false', async () => {

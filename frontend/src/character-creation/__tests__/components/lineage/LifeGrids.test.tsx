@@ -170,6 +170,13 @@ describe('LifeGrids', () => {
     };
   });
 
+  it("says 'your life' before the character has a name", () => {
+    renderWithCharacterCreationProviders(
+      <LifeGrids draft={createMockDraft({ draft_data: {} })} copy={{}} />
+    );
+    expect(screen.getByText(/that best describe your life up to now\./)).toBeInTheDocument();
+  });
+
   it('opens with every stage and every section expanded (#5160)', () => {
     renderWithCharacterCreationProviders(
       <LifeGrids draft={createMockDraft({ draft_data: { first_name: 'Marisol' } })} copy={{}} />

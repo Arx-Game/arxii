@@ -152,6 +152,7 @@ const sampleSessionDetail: RitualSessionDetail = {
   ],
   session_references: '',
   participant_fields: '',
+  terms: [{ label: 'Aldric', value: 'Sinner' }],
 };
 
 const sampleRitual: RitualWithSchema = makeRitual({
@@ -363,6 +364,22 @@ describe('RitualSessionDetailPage', () => {
     );
 
     expect(screen.getByTestId('respond-button')).toBeInTheDocument();
+  });
+
+  it('Regression for #6058: says what is proposed, and no raw rule name', () => {
+    mockUseRitualSessionDetail.mockReturnValue({
+      data: sampleSessionDetail,
+      isLoading: false,
+      isError: false,
+    });
+    const Wrapper = createDetailWrapper(1);
+    render(
+      <Wrapper>
+        <RitualSessionDetailPage />
+      </Wrapper>
+    );
+    expect(screen.getByTestId('session-terms')).toHaveTextContent('AldricSinner');
+    expect(screen.queryByText(/FORMATION/)).not.toBeInTheDocument();
   });
 
   it('shows Fire/Cancel buttons for initiator', () => {

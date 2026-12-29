@@ -109,6 +109,19 @@ describe('ActionAttachment', () => {
     personaMenuActions = [];
   });
 
+  it('Regression for #6058: the list stays on the screen and scrolls', async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
+    render(
+      <ActionAttachment sceneId="1" attachment={null} onAttach={vi.fn()} onDetach={vi.fn()} />,
+      { wrapper: createWrapper() }
+    );
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Attach action' }));
+
+    const list = document.querySelector('[data-radix-popper-content-wrapper] > *');
+    expect(list?.className).toContain('max-h-[var(--radix-popover-content-available-height)]');
+    expect(list?.className).toContain('overflow-y-auto');
+  });
+
   it("offers what may be done to the composer's target, and attaches it on them (#5381)", async () => {
     vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
     personaMenuActions = [

@@ -555,6 +555,8 @@ export function useJournal(): UseQueryResult<PaginatedResponse<JournalEntry>> {
     queryFn: () => listJournal(),
     // Acts anywhere in the game move missions on, so opening the journal or tray reads again.
     refetchOnMount: 'always',
+    // A companion who joins turns the holder's card into the group's.
+    refetchInterval: 15_000,
   });
 }
 

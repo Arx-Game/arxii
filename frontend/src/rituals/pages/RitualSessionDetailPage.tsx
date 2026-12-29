@@ -15,9 +15,9 @@
  *   BILATERAL  — exactly 2 ACCEPTED
  */
 
-import { LabelParts } from '@/components/LabelParts';
 import { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { useActiveCharacterId } from '@/gm-adjudication/useActiveCharacterId';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -28,6 +28,7 @@ import {
   useCancelRitualSession,
 } from '@/rituals/queries';
 import { RitualSessionResponseDialog } from '../components/RitualSessionResponseDialog';
+import { SessionTerms } from '../components/SessionTerms';
 import type { RitualSessionDetail } from '../api';
 import type { RitualInputSchema } from '../types';
 
@@ -172,6 +173,7 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
   function handleFire() {
     fireMutation.mutate(sessionId, {
       onSuccess: () => {
+        toast.success(`${session?.ritual_name} is performed.`);
         // Navigate to rituals list after fire (result_kind/result_id not exposed in
         // the list serializer response from useFireRitualSession — see queries.ts comment).
         navigate('/rituals');
@@ -198,12 +200,7 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
           {session.ritual_name}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          <LabelParts>
-            <>
-              Initiated by <span className="font-medium">{session.initiator_name}</span>
-            </>
-            {session.participation_rule}
-          </LabelParts>
+          Initiated by <span className="font-medium">{session.initiator_name}</span>
         </p>
       </div>
 
@@ -213,6 +210,8 @@ function RitualSessionDetailInner({ sessionId }: DetailInnerProps) {
           {session.proposed_terms}
         </div>
       )}
+
+      <SessionTerms terms={session.terms} />
 
       {/* Error banners */}
       {fireError && (

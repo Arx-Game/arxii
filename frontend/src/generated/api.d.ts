@@ -53679,6 +53679,10 @@ export interface components {
       readonly participants: components['schemas']['RitualSessionParticipantSummary'][];
       readonly session_references: string;
       readonly participant_fields: string;
+      /** @description What the initiator proposed, each a label and its words (``session_terms``). */
+      readonly terms: {
+        [key: string]: string;
+      }[];
       readonly anima_requirement: number;
       readonly anima_pool_total: number;
     };

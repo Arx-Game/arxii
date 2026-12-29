@@ -785,7 +785,12 @@ class RelationshipTierTooLow(MagicError):
     """Raised when weaving a RELATIONSHIP_TRACK thread on a side that has not
     claimed the tier ``RelationshipGrowthConfig.thread_min_tier`` requires (#3957)."""
 
-    user_message = "The relationship has not reached the tier a thread needs."
+    def __init__(self, needed: int, held: int) -> None:
+        self.user_message = (
+            f"A thread needs relationship tier {needed}. This relationship is at tier {held}. "
+            "Advance it on the relationship's page."
+        )
+        super().__init__(self.user_message)
 
 
 # =============================================================================

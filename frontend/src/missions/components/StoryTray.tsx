@@ -6,7 +6,8 @@
  * room, and the compass line (where this beat can happen). Expanding a
  * row opens its BeatCard. The tray never hosts non-live options — the
  * journal page carries the full ledger/history. A mission that just ended
- * keeps its last result here until the player dismisses it (#5746).
+ * keeps its last result here until the player dismisses it (#5746). Invitations waiting for an
+ * answer come first, and whoever holds a mission can invite from its row.
  */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -17,7 +18,15 @@ import { useResultHeld } from '@/checks/wheelHold';
 
 import { BeatCard, BeatResult } from './BeatCard';
 import { GroupBeatCard } from './GroupBeatCard';
-import { useBeat, useEndedMissions, useJournal, type EndedMission } from '../queries';
+import { InvitePicker } from './InvitePicker';
+import { PendingInvitesSection } from './PendingInvitesSection';
+import {
+  useBeat,
+  useEndedMissions,
+  useJournal,
+  usePendingInvites,
+  type EndedMission,
+} from '../queries';
 import type { JournalEntry } from '../types';
 
 interface StoryTrayProps {
@@ -27,6 +36,7 @@ interface StoryTrayProps {
 
 export function StoryTray({ roomKey }: StoryTrayProps) {
   const { data, isLoading } = useJournal();
+  const { data: invites = [] } = usePendingInvites();
   const [openId, setOpenId] = useState<number | null>(null);
   const { ended, dismiss } = useEndedMissions();
   const active = (data?.results ?? []).filter((entry) => entry.status === 'active');
@@ -38,7 +48,7 @@ export function StoryTray({ roomKey }: StoryTrayProps) {
   if (isLoading) {
     return <div className="p-3 text-sm text-muted-foreground">…</div>;
   }
-  if (active.length === 0 && over.length === 0) {
+  if (active.length === 0 && over.length === 0 && invites.length === 0) {
     return (
       <div className="space-y-2 p-3 text-sm text-muted-foreground" data-testid="story-tray-empty">
         <p>No active stories.</p>
@@ -51,6 +61,7 @@ export function StoryTray({ roomKey }: StoryTrayProps) {
 
   return (
     <div className="space-y-2 p-2" data-testid="story-tray">
+      <PendingInvitesSection invites={invites} />
       {over.map((ending) => (
         <EndedRow
           key={ending.instanceId}
@@ -109,7 +120,14 @@ function StoryRow({
           isContractHolder={entry.is_contract_holder}
         />
       ) : (
-        <BeatCard instanceId={entry.instance_id} roomKey={roomKey} />
+        <>
+          <BeatCard instanceId={entry.instance_id} roomKey={roomKey} />
+          {entry.is_contract_holder ? (
+            <div className="px-2 pb-2">
+              <InvitePicker instanceId={entry.instance_id} />
+            </div>
+          ) : null}
+        </>
       );
     }
     return null;

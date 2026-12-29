@@ -28,6 +28,8 @@ from world.missions.models import (
     MissionParticipant,
 )
 from world.missions.services.resolution import enter_node, lock_run, tell_party_the_ending
+from world.narrative.constants import NarrativeCategory
+from world.narrative.services import send_narrative_message
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -377,11 +379,20 @@ def invite_to_mission(
         sender_sheet=holder_persona.character_sheet, faces=[invitee_persona], flag=True
     ):
         raise InviteError(NOT_RECEPTIVE_REFUSAL.format(target=invitee_persona.name))
-    return MissionInvite.objects.create(
+    invite = MissionInvite.objects.create(
         instance=instance,
         target_persona=invitee_persona,
         invited_by=holder_persona,
     )
+    send_narrative_message(
+        recipients=[invitee],
+        body=(
+            f"{holder_persona.name} invites you to a mission: {instance.template.name}. "
+            f"Answer it in Stories or type mission accept {invite.pk}."
+        ),
+        category=NarrativeCategory.SYSTEM,
+    )
+    return invite
 
 
 @transaction.atomic

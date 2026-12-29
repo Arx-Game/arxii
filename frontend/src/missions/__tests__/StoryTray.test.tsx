@@ -14,7 +14,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 
 import { store } from '@/store/store';
-import type { BeatView, JournalEntry, ResolvedBeat } from '../types';
+import type { BeatView, JournalEntry, PendingMissionInvite, ResolvedBeat } from '../types';
 
 const ACTIVE_ENTRY: JournalEntry = {
   instance_id: 7,
@@ -84,6 +84,7 @@ const resolveMutate = vi.fn();
 const useJournalMock = vi.fn();
 const useBeatMock = vi.fn();
 const useGroupBeatMock = vi.fn();
+const usePendingInvitesMock = vi.fn(() => ({ data: [] as PendingMissionInvite[] }));
 
 vi.mock('../queries', async () => {
   const actual = await vi.importActual<typeof import('../queries')>('../queries');
@@ -92,6 +93,7 @@ vi.mock('../queries', async () => {
     useJournal: () => useJournalMock(),
     useBeat: (...args: unknown[]) => useBeatMock(...args),
     useGroupBeat: () => useGroupBeatMock(),
+    usePendingInvites: () => usePendingInvitesMock(),
     useResolveBeat: () => ({ mutate: resolveMutate, isPending: false, error: null }),
   };
 });
@@ -141,6 +143,25 @@ describe('StoryTray', () => {
     });
     render(withProviders(<StoryTray roomKey="Warehouse" />));
     expect(screen.getByTestId('story-tray-empty')).toBeInTheDocument();
+  });
+
+  it('Regression for #6058: the holder can invite the first companion', async () => {
+    render(withProviders(<StoryTray roomKey="Warehouse" />));
+    await userEvent.setup().click(screen.getByRole('button', { name: /The Merchant Debt/ }));
+    expect(screen.getByTestId('invite-picker')).toBeInTheDocument();
+  });
+
+  it('Regression for #6058: shows a waiting invitation when there are no stories', () => {
+    useJournalMock.mockReturnValue({
+      data: { count: 0, next: null, previous: null, results: [] },
+      isLoading: false,
+    });
+    usePendingInvitesMock.mockReturnValueOnce({
+      data: [{ invite_id: 3, template_name: 'The Lost Ledger', invited_as: 'Corvin' }],
+    } as ReturnType<typeof usePendingInvitesMock>);
+    render(withProviders(<StoryTray roomKey="Warehouse" />));
+    expect(screen.getByTestId('invite-accept-3')).toBeInTheDocument();
+    expect(screen.queryByTestId('story-tray-empty')).not.toBeInTheDocument();
   });
 
   it('hides the live dot when no options are live here', () => {

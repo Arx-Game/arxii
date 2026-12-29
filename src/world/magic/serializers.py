@@ -3679,6 +3679,7 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
     )
     session_references = serializers.SerializerMethodField()
     participant_fields = serializers.SerializerMethodField()
+    terms = serializers.SerializerMethodField()
     anima_requirement = serializers.IntegerField(source="ritual.anima_requirement", read_only=True)
     anima_pool_total = serializers.SerializerMethodField()
 
@@ -3697,6 +3698,7 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
             "participants",
             "session_references",
             "participant_fields",
+            "terms",
             "anima_requirement",
             "anima_pool_total",
         ]
@@ -3720,13 +3722,9 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
         return pool_total(obj)
 
     def get_session_references(self, obj: object) -> list[dict[str, object]]:
-        """Summarise session-level references (participant=None).
-
-        references_cached is a cached_property (never None) — the shared
-        Prefetch/query interface, #2386 — so we always filter in Python.
-        """
+        """Summarise session-level references (participant=None), from the prefetched rows."""
         result = []
-        refs_iter = [r for r in obj.references_cached if r.participant_id is None]
+        refs_iter = [r for r in obj.references.all() if r.participant_id is None]
         for ref in refs_iter:
             entry: dict[str, object] = {"kind": ref.kind}
             if ref.ref_covenant_id is not None:
@@ -3746,6 +3744,12 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
         from world.magic.services.ritual_form import participant_fields  # noqa: PLC0415
 
         return participant_fields(obj.ritual)
+
+    def get_terms(self, obj: object) -> list[dict[str, str]]:
+        """What the initiator proposed, each a label and its words (``session_terms``)."""
+        from world.magic.services.ritual_form import session_terms  # noqa: PLC0415
+
+        return session_terms(obj)
 
 
 # Error messages for RitualSessionDraftSerializer.

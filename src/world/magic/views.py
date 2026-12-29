@@ -3328,8 +3328,6 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         """Scope to sessions where user is initiator or invited participant."""
         from django.db.models import Q  # noqa: PLC0415
 
-        from world.magic.models.sessions import RitualSessionReference  # noqa: PLC0415
-
         qs = RitualSession.objects.select_related("ritual", "initiator").prefetch_related(
             Prefetch(
                 "participants",
@@ -3338,11 +3336,9 @@ class RitualSessionViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
                 ),
                 to_attr="participants_cached",
             ),
-            Prefetch(
-                "references",
-                queryset=RitualSessionReference.objects.select_related("ref_covenant"),
-                to_attr="references_cached",
-            ),
+            "references__ref_covenant",  # noqa: PREFETCH_STRING
+            "references__ref_covenant_role",  # noqa: PREFETCH_STRING
+            "references__ref_organization",  # noqa: PREFETCH_STRING
         )
         if self.action == "list":
             # One that ran out is left out of the list; asked for by id it still answers,

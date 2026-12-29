@@ -2587,8 +2587,11 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         # The beginning carries its family route (#4395): a changed beginning takes the
         # new one's route (or none) and drops what hung on the old; an explicit
         # ``selected_origin_template_id`` in the same PATCH still wins below.
-        beginning = validated_data.get("selected_beginnings", _UNSET)
-        if beginning is not _UNSET and beginning != instance.selected_beginnings:
+        # A draft with no route takes it on any save: staff may have set the beginning's
+        # route up after it was picked. A submitted draft keeps what was submitted.
+        beginning = validated_data.get("selected_beginnings", instance.selected_beginnings)
+        lacks_route = instance.selected_origin_template is None and not instance.is_under_review
+        if beginning != instance.selected_beginnings or lacks_route:
             instance.selected_beginnings = beginning
             assign_route(instance)
 
