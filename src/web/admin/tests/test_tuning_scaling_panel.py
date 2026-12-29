@@ -312,7 +312,7 @@ class ScalingPanelStylingTest(TestCase):
             href = match.group(1)
             if not href.startswith(settings.STATIC_URL):
                 continue
-            found = finders.find(href[len(settings.STATIC_URL) :])
+            found = finders.find(href[len(settings.STATIC_URL) :].partition("?")[0])
             assert found is not None, f"the page links a stylesheet that does not resolve: {href}"
             css += "\n" + Path(found).read_text()
         return css

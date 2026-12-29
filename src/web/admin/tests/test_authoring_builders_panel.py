@@ -211,7 +211,7 @@ class BuildersPanelStylingTest(BuildersPanelTestCase):
         for href in self._stylesheet_hrefs(body):
             if not href.startswith(settings.STATIC_URL):
                 continue
-            found = finders.find(href[len(settings.STATIC_URL) :])
+            found = finders.find(href[len(settings.STATIC_URL) :].partition("?")[0])
             if found is None:
                 missing.append(href)
                 continue

@@ -379,7 +379,7 @@ class PowerBuilder(SeededLevelLadderMixin, JourneyCase):
         css = "\n".join(re.findall(r"<style[^>]*>(.*?)</style>", body, flags=re.DOTALL))
         for href in re.findall(r'<link rel="stylesheet"[^>]*href="([^"]+)"', body):
             if href.startswith(settings.STATIC_URL):
-                found = finders.find(href[len(settings.STATIC_URL) :])
+                found = finders.find(href[len(settings.STATIC_URL) :].partition("?")[0])
                 self.assertIsNotNone(found, f"the page links a missing stylesheet: {href}")
                 css += "\n" + Path(found).read_text()
         self.assertIn("admin/css/forms.css", body)
