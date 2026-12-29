@@ -29,7 +29,7 @@
  * the origin when the new level is a building, `edit_area` with the new parent for an area). Each step's
  * result gates the next, so a refused create leaves nothing half-moved.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -123,6 +123,8 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
 
   // A pick on the city map belongs to the view it was made in: opening anything forgets it.
   const [pick, setPick] = useState<{ room: PickedRoom; view: AtlasView | null } | null>(null);
+  // Kept from one drawing to the next: the map reports a search hit from an effect.
+  const pickOnMap = useCallback((room: PickedRoom) => setPick({ room, view }), [view]);
   const picked = pick?.view === view ? pick?.room : undefined;
   const { data: pickedManager } = useAreaManagerQuery(picked?.areaId ?? null);
   const openRoomId = isRoomDoc ? view.id : null;
@@ -212,7 +214,7 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
           areaId={view.id}
           onDescend={handleSelect}
           onOpenAreaDoc={(id) => handleSelect({ kind: 'areadoc', id })}
-          onPickRoom={(room) => setPick({ room, view })}
+          onPickRoom={pickOnMap}
           onOpenMap={(regionId, areaId) => {
             setMapFocusAreaId(areaId);
             handleSelect({ kind: 'regionmap', id: regionId });

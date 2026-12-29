@@ -101,11 +101,23 @@ export function CityPage({
     setView(frameRooms(rooms, size.current.width, size.current.height, margin));
   }, []);
 
-  const goTo = useCallback((room: PlacedRoom) => {
-    setFloor(room.floor);
-    setPickedId(room.id);
-    setView((now) => ({ scale: Math.max(now.scale, 80), x: room.x, y: room.y }));
-  }, []);
+  /** Every pick a person makes; the one that frames an area just opened is the map's own. */
+  const pickRoom = useCallback(
+    (id: number, roomAreaId: number) => {
+      setPickedId(id);
+      onPickRoom?.({ id, areaId: roomAreaId });
+    },
+    [onPickRoom]
+  );
+
+  const goTo = useCallback(
+    (room: PlacedRoom) => {
+      setFloor(room.floor);
+      pickRoom(room.id, room.area_id);
+      setView((now) => ({ scale: Math.max(now.scale, 80), x: room.x, y: room.y }));
+    },
+    [pickRoom]
+  );
 
   const frameArea = useCallback(
     (id: number) => {
@@ -196,7 +208,7 @@ export function CityPage({
               direction: side.name,
             });
         const roomId = returnedId(result, 'room_id');
-        if (roomId != null) setPickedId(roomId);
+        if (roomId != null) pickRoom(roomId, roomAreaId);
         return roomId != null;
       },
     });
@@ -275,21 +287,21 @@ export function CityPage({
           grid_y: 0,
         });
         const roomId = returnedId(made, 'room_id');
-        if (roomId != null) setPickedId(roomId);
+        if (roomId != null) pickRoom(roomId, roomAreaId);
         return roomId != null;
       },
     });
 
   const place = async (x: number, y: number) => {
-    if (placingId == null) return;
+    if (!placing) return;
     const result = await runAction('staff_place_room', {
-      room_id: placingId,
+      room_id: placing.id,
       grid_x: x,
       grid_y: y,
       floor,
     });
     if (!result || result.success === false) return;
-    setPickedId(placingId);
+    pickRoom(placing.id, placing.area_id);
     setPlacingId(null);
   };
 
@@ -298,7 +310,8 @@ export function CityPage({
     if (next === 0) return;
     const rooms = model.rooms.filter((room) => room.floor === next);
     if (rooms.length > 0) {
-      setPickedId(middleRoom(rooms).id);
+      const middle = middleRoom(rooms);
+      pickRoom(middle.id, middle.area_id);
       frame(rooms, 4);
     }
   };
@@ -365,8 +378,7 @@ export function CityPage({
             pickedId={pickedId}
             onPick={(room) => {
               if (placingId != null) return;
-              setPickedId(room.id);
-              onPickRoom?.({ id: room.id, areaId: room.area_id });
+              pickRoom(room.id, room.area_id);
             }}
             onOpen={(room) => {
               if (placingId == null) onDescend({ kind: 'roomdoc', id: room.id });

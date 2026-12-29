@@ -169,6 +169,18 @@ describe('CityPage', () => {
     expect(onDescend).toHaveBeenCalledExactlyOnceWith({ kind: 'roomdoc', id: 12 });
   });
 
+  it('reports a room it just added, a floor and a search hit as picked too', async () => {
+    const { onPickRoom } = show({ onPickRoom: vi.fn(), highlightRoomId: 13 });
+    expect(onPickRoom).toHaveBeenLastCalledWith({ id: 13, areaId: 4 });
+    pick('Gate');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a room to the west' }));
+    await userEvent.type(screen.getByLabelText('Name'), 'Wharf{Enter}');
+    await waitFor(() => expect(onPickRoom).toHaveBeenLastCalledWith({ id: 99, areaId: 3 }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: 'Upper level' }));
+    expect(onPickRoom).toHaveBeenLastCalledWith({ id: 15, areaId: 4 });
+  });
+
   it('adds a room beside the picked one, in the neighborhood chosen', async () => {
     const { runAction } = show();
     fireEvent.click(screen.getByRole('button', { name: 'Add a room to the west' }));
