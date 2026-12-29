@@ -32,7 +32,7 @@ import {
 } from './cityMapModel';
 import { MapNameDialog, type MapNameDialogProps } from './MapNameDialog';
 import { BUILDING_LEVEL, slugify } from './constants';
-import type { AtlasView } from './useAtlasState';
+import type { AtlasView, PickedRoom } from './useAtlasState';
 
 const NEIGHBORHOOD_LEVEL = 20;
 
@@ -49,6 +49,8 @@ export interface CityPageProps {
   maxBuildLevel: number | null;
   /** A search hit: the map picks this room and moves to it. */
   highlightRoomId?: number | null;
+  /** Told when a room is picked on the map. */
+  onPickRoom?: (room: PickedRoom) => void;
 }
 
 function returnedId(result: DispatchResult | undefined, field: string): number | null {
@@ -82,6 +84,7 @@ export function CityPage({
   runAction,
   maxBuildLevel,
   highlightRoomId = null,
+  onPickRoom,
 }: CityPageProps) {
   const { data: map, isPlaceholderData, isError } = useCityMapQuery(areaId);
   const model = useMemo(() => (map ? buildCityModel(map) : null), [map]);
@@ -98,11 +101,23 @@ export function CityPage({
     setView(frameRooms(rooms, size.current.width, size.current.height, margin));
   }, []);
 
-  const goTo = useCallback((room: PlacedRoom) => {
-    setFloor(room.floor);
-    setPickedId(room.id);
-    setView((now) => ({ scale: Math.max(now.scale, 80), x: room.x, y: room.y }));
-  }, []);
+  /** Every pick a person makes; the one that frames an area just opened is the map's own. */
+  const pickRoom = useCallback(
+    (id: number, roomAreaId: number) => {
+      setPickedId(id);
+      onPickRoom?.({ id, areaId: roomAreaId });
+    },
+    [onPickRoom]
+  );
+
+  const goTo = useCallback(
+    (room: PlacedRoom) => {
+      setFloor(room.floor);
+      pickRoom(room.id, room.area_id);
+      setView((now) => ({ scale: Math.max(now.scale, 80), x: room.x, y: room.y }));
+    },
+    [pickRoom]
+  );
 
   const frameArea = useCallback(
     (id: number) => {
@@ -193,7 +208,7 @@ export function CityPage({
               direction: side.name,
             });
         const roomId = returnedId(result, 'room_id');
-        if (roomId != null) setPickedId(roomId);
+        if (roomId != null) pickRoom(roomId, roomAreaId);
         return roomId != null;
       },
     });
@@ -272,22 +287,27 @@ export function CityPage({
           grid_y: 0,
         });
         const roomId = returnedId(made, 'room_id');
-        if (roomId != null) setPickedId(roomId);
+        if (roomId != null) pickRoom(roomId, roomAreaId);
         return roomId != null;
       },
     });
 
   const place = async (x: number, y: number) => {
-    if (placingId == null) return;
+    if (!placing) return;
     const result = await runAction('staff_place_room', {
-      room_id: placingId,
+      room_id: placing.id,
       grid_x: x,
       grid_y: y,
       floor,
     });
     if (!result || result.success === false) return;
-    setPickedId(placingId);
+    pickRoom(placing.id, placing.area_id);
     setPlacingId(null);
+  };
+
+  const moveToArea = async (roomId: number, toAreaId: number) => {
+    const result = await runAction('staff_move_room', { room_id: roomId, area_id: toAreaId });
+    if (result && result.success !== false) pickRoom(roomId, toAreaId);
   };
 
   const showFloor = (next: number) => {
@@ -295,7 +315,8 @@ export function CityPage({
     if (next === 0) return;
     const rooms = model.rooms.filter((room) => room.floor === next);
     if (rooms.length > 0) {
-      setPickedId(middleRoom(rooms).id);
+      const middle = middleRoom(rooms);
+      pickRoom(middle.id, middle.area_id);
       frame(rooms, 4);
     }
   };
@@ -361,7 +382,11 @@ export function CityPage({
             onSize={onSize}
             pickedId={pickedId}
             onPick={(room) => {
-              if (placingId == null) setPickedId(room.id);
+              if (placingId != null) return;
+              pickRoom(room.id, room.area_id);
+            }}
+            onOpen={(room) => {
+              if (placingId == null) onDescend({ kind: 'roomdoc', id: room.id });
             }}
             onSide={askForRoom}
             onSquare={placingId == null ? null : (x, y) => void place(x, y)}
@@ -378,6 +403,7 @@ export function CityPage({
             model={model}
             areas={roomAreas}
             onDescend={onDescend}
+            onArea={(id) => void moveToArea(picked.id, id)}
             onMove={() => setPlacingId(picked.id)}
             onAddBuilding={
               mayBuild(BUILDING_LEVEL) && picked.floor === floor
@@ -409,6 +435,7 @@ interface RoomPanelProps {
   model: CityModel;
   areas: { value: number; label: string }[];
   onDescend: (next: AtlasView) => void;
+  onArea: (areaId: number) => void;
   onMove: () => void;
   onAddBuilding: (() => void) | null;
   runAction: RunAction;
@@ -420,6 +447,7 @@ function RoomPanel({
   model,
   areas,
   onDescend,
+  onArea,
   onMove,
   onAddBuilding,
   runAction,
@@ -452,12 +480,7 @@ function RoomPanel({
           id="city-room-area"
           className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2"
           value={room.area_id}
-          onChange={(event) =>
-            void runAction('staff_move_room', {
-              room_id: room.id,
-              area_id: Number(event.target.value),
-            })
-          }
+          onChange={(event) => onArea(Number(event.target.value))}
         >
           {areas.map((each) => (
             <option key={each.value} value={each.value}>

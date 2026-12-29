@@ -23,6 +23,18 @@ export interface AtlasView {
   id: number;
 }
 
+/** A room picked on the map without being opened. */
+export interface PickedRoom {
+  id: number;
+  areaId: number;
+}
+
+/** Where the viewer is: the areas from the top down to it, and the room when there is one. */
+export interface AtlasPlace {
+  areaIds: number[];
+  roomId: number | null;
+}
+
 export interface AtlasHistoryEntry extends AtlasView {
   name: string;
   visitedAt: string;

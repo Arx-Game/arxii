@@ -31,3 +31,17 @@ test('atlas_move_seat invalidates the region map pips so the seat dot moves', as
   const keys = invalidate.mock.calls.map((call) => JSON.stringify(call[0]?.queryKey));
   expect(keys).toContain(JSON.stringify(['world-builder', 'region-map-pips']));
 });
+
+test('a room added elsewhere refreshes the room list of every area on show (#6085)', async () => {
+  const client = new QueryClient();
+  const elsewhere = ['world-builder', 'manager', 4];
+  client.setQueryData(elsewhere, {});
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result } = renderHook(() => useWorldBuilderAction(7, 1), { wrapper });
+  await act(async () => {
+    await result.current.mutateAsync({ key: 'staff_dig_room', kwargs: { area_id: 4 } });
+  });
+  expect(client.getQueryState(elsewhere)?.isInvalidated).toBe(true);
+});

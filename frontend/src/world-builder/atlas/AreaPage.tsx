@@ -38,7 +38,7 @@ import { useWorldBuilderActor } from '../useWorldBuilderActor';
 import { CityPage } from './CityPage';
 import { areaViewKind, BARONY_LEVEL, BUILDING_LEVEL, childLevelOf, hasCityMap } from './constants';
 import { Lattice, type LatticeTile } from './Lattice';
-import type { AtlasView } from './useAtlasState';
+import type { AtlasView, PickedRoom } from './useAtlasState';
 
 export interface AreaPageProps {
   /** Open the region map on this area's footprint (#4242); absent where no map is wired. */
@@ -46,6 +46,8 @@ export interface AreaPageProps {
   areaId: number;
   onDescend: (next: AtlasView) => void;
   onOpenAreaDoc: (areaId: number) => void;
+  /** A room picked on the city map, which stays open. */
+  onPickRoom?: (room: PickedRoom) => void;
   /** A search hit landing here (#3477 Task 6) — passed straight through to the Lattice. */
   highlightRoomId?: number | null;
 }
@@ -99,6 +101,7 @@ export function AreaPage({
   areaId,
   onDescend,
   onOpenAreaDoc,
+  onPickRoom,
   onOpenMap,
   highlightRoomId = null,
 }: AreaPageProps) {
@@ -215,6 +218,7 @@ export function AreaPage({
             runAction={runAction}
             maxBuildLevel={maxBuildLevel}
             highlightRoomId={highlightRoomId}
+            onPickRoom={onPickRoom}
           />
         </div>
       )}

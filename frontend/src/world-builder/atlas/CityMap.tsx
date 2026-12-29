@@ -47,6 +47,8 @@ export interface CityMapProps {
   onSize: (size: MapSize) => void;
   pickedId: number | null;
   onPick: (room: PlacedRoom) => void;
+  /** Staff only: a double-click on a room. */
+  onOpen?: (room: PlacedRoom) => void;
   /** Staff only: the pluses around the picked room, and what one does. */
   onSide?: (side: Side, choice: SideChoice) => void;
   /** Set while a room is being placed: pressing an open square reports it. */
@@ -73,6 +75,7 @@ export function CityMap({
   onSize,
   pickedId,
   onPick,
+  onOpen,
   onSide,
   onSquare = null,
   hereId,
@@ -292,6 +295,7 @@ export function CityMap({
           showName={showNames}
           tabIndex={room.id === stop ? 0 : -1}
           onPick={press(() => onPick(room))}
+          onOpen={onOpen && press(() => onOpen(room))}
           onKeyDown={(event) => walk(room, event)}
         />
       ))}
@@ -367,6 +371,7 @@ interface RoomSquareProps {
   showName: boolean;
   tabIndex: number;
   onPick: () => void;
+  onOpen?: () => void;
   onKeyDown: (event: React.KeyboardEvent) => void;
 }
 
@@ -378,6 +383,7 @@ function RoomSquare({
   showName,
   tabIndex,
   onPick,
+  onOpen,
   onKeyDown,
 }: RoomSquareProps) {
   const name = mapName(room.name);
@@ -396,6 +402,7 @@ function RoomSquare({
       aria-pressed={picked}
       className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-ring"
       onClick={onPick}
+      onDoubleClick={onOpen}
       onKeyDown={onKeyDown}
       data-room={room.id}
       data-testid={`city-room-${room.id}`}

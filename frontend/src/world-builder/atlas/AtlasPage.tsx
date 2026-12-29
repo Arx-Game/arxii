@@ -29,7 +29,7 @@
  * the origin when the new level is a building, `edit_area` with the new parent for an area). Each step's
  * result gates the next, so a refused create leaves nothing half-moved.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 
 import {
@@ -59,7 +59,7 @@ import { FolioCrumb, type FolioCrumbEntry } from './FolioCrumb';
 import { IndexRail } from './IndexRail';
 import { InsertLevelDialog } from './InsertLevelDialog';
 import { RegionMapPage } from './RegionMapPage';
-import { useAtlasState, type AtlasView } from './useAtlasState';
+import { useAtlasState, type AtlasPlace, type AtlasView, type PickedRoom } from './useAtlasState';
 
 /** A crumb entry plus where it sits on its parent's map, for the insert chain. */
 interface PlacedCrumbEntry extends FolioCrumbEntry {
@@ -120,6 +120,22 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
   const { data: manager } = useAreaManagerQuery(areaId);
   const { data: roomDetail } = useRoomDetailQuery(isRoomDoc ? view.id : null);
   const { data: searchResults } = useRoomSearchQuery(searchTerm);
+
+  // A pick on the city map belongs to the view it was made in: opening anything forgets it.
+  const [pick, setPick] = useState<{ room: PickedRoom; view: AtlasView | null } | null>(null);
+  // Kept from one drawing to the next: the map reports a search hit from an effect.
+  const pickOnMap = useCallback((room: PickedRoom) => setPick({ room, view }), [view]);
+  const picked = pick?.view === view ? pick?.room : undefined;
+  const { data: pickedManager } = useAreaManagerQuery(picked?.areaId ?? null);
+  const openRoomId = isRoomDoc ? view.id : null;
+  const placeRoomId = picked?.id ?? openRoomId;
+  const openWay = isRoomDoc ? roomDetail?.breadcrumb : manager?.breadcrumb;
+  // Never the open area's way while the picked room's loads: it would unfold the wrong branch.
+  const way = picked ? pickedManager?.breadcrumb : openWay;
+  const place = useMemo<AtlasPlace>(
+    () => ({ areaIds: (way ?? []).map((entry) => entry.id), roomId: placeRoomId }),
+    [way, placeRoomId]
+  );
 
   const crumbEntries: PlacedCrumbEntry[] =
     isRoomDoc && roomDetail
@@ -199,6 +215,7 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
           areaId={view.id}
           onDescend={handleSelect}
           onOpenAreaDoc={(id) => handleSelect({ kind: 'areadoc', id })}
+          onPickRoom={pickOnMap}
           onOpenMap={(regionId, areaId) => {
             setMapFocusAreaId(areaId);
             handleSelect({ kind: 'regionmap', id: regionId });
@@ -244,11 +261,12 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
 
   return (
     <div
-      className="grid grid-cols-1 md:h-screen md:grid-cols-[270px_minmax(0,1fr)]"
+      className="grid grid-cols-1 md:h-screen md:grid-cols-[270px_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]"
       data-testid="atlas-page"
     >
       <IndexRail
         current={view}
+        place={place}
         onSelect={handleSelect}
         pinned={pinned}
         recents={recents}
