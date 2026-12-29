@@ -2,8 +2,9 @@
 scheduler.
 
 The weather tick is checked every scheduler tick but FIRES only when the IC time-of-day phase
-transitions (dawn/day/dusk/night, #2845): it rerolls each climate-bearing region's weather and
-echoes one season/phase-appropriate line to the online characters in that region's rooms, as a
+transitions (dawn/day/dusk/night, #2845): it rerolls the weather of each area with a climate or
+a held season, and echoes one season/phase-appropriate line to each online character, from the
+weather of the nearest such area, as a
 ``WEATHER`` narrative message (so the frontend can route it to a tab and players can squelch
 it). Rolling AT the boundary means the echo always describes the phase that just began —
 morning lines at dawn, night lines at nightfall — instead of landing mid-phase off a
@@ -17,18 +18,18 @@ import logging
 from typing import TYPE_CHECKING
 
 from world.areas.models import Area
-from world.areas.services import get_rooms_in_area
+from world.narrative.ambient_texture import online_occupied_rooms
 from world.narrative.constants import NarrativeCategory
 from world.narrative.services import send_narrative_message
 from world.weather.services import (
+    clear_weather_with_no_source,
+    get_effective_weather,
     roll_region_weather,
     select_weather_emit,
     special_weather_for_today,
 )
 
 if TYPE_CHECKING:
-    from evennia.objects.objects import DefaultObject
-
     from world.character_sheets.models import CharacterSheet
 
 logger = logging.getLogger("world.weather")
@@ -36,34 +37,32 @@ logger = logging.getLogger("world.weather")
 WEATHER_TASK_KEY = "weather.roll"
 
 
-def _online_recipients(room: DefaultObject) -> list[CharacterSheet]:
-    """CharacterSheets of *online* characters in a room (offline players skip the echo)."""
-    recipients: list[CharacterSheet] = []
-    for obj in room.contents:
-        if not obj.sessions.count():
+def _echo_weather() -> None:
+    """Tell each online character one line about the weather where it stands (#1522, #6056).
+
+    The rooms come from the online players, never from a scan of the grid, and each room's
+    weather is the nearest area's, so nobody is also told of the region's further up.
+    """
+    rooms, sheets_by_room = online_occupied_rooms()
+    listeners: dict[int, list[CharacterSheet]] = {}
+    regions: dict[int, Area] = {}
+    for room_pk, room in rooms.items():
+        profile = room.room_profile_or_none
+        state = get_effective_weather(profile.area) if profile is not None else None
+        if state is None:
             continue
-        sheet = obj.character_sheet
-        if sheet is not None:
-            recipients.append(sheet)
-    return recipients
-
-
-def _echo_region_weather(region: Area) -> None:
-    """Push one weather emit to the online occupants of a region's rooms (#1522)."""
-    emit = select_weather_emit(region)
-    if emit is None:
-        return
-    recipients: list[CharacterSheet] = []
-    for profile in get_rooms_in_area(region):
-        recipients.extend(_online_recipients(profile.objectdb))
-    if not recipients:
-        return
-    send_narrative_message(
-        recipients=recipients,
-        body=emit.text,
-        category=NarrativeCategory.WEATHER,
-        ooc_note="Weather echo (#1522).",
-    )
+        regions[state.area_id] = state.area
+        listeners.setdefault(state.area_id, []).extend(sheets_by_room.get(room_pk, []))
+    for area_pk, recipients in listeners.items():
+        emit = select_weather_emit(regions[area_pk])
+        if emit is None or not recipients:
+            continue
+        send_narrative_message(
+            recipients=recipients,
+            body=emit.text,
+            category=NarrativeCategory.WEATHER,
+            ooc_note="Weather echo (#1522).",
+        )
 
 
 def _phase_transitioned_since_last_run() -> bool:
@@ -79,19 +78,20 @@ def _phase_transitioned_since_last_run() -> bool:
 
 
 def roll_and_echo_weather() -> None:
-    """Reroll each climate-bearing region's weather and echo it, at IC phase boundaries.
+    """Reroll the weather of each area that has its own, and echo it, at IC phase boundaries.
 
     Checked every scheduler tick; no-ops unless the time-of-day phase transitioned since
     the last run (#2845), so the roll + phase-gated echo land right as dawn/day/dusk/night
     begins. On a **feast day** (Eclipse / Moon Madness), the special weather is forced
     world-wide, overriding the normal climate-gated roll — the automation that replaces a
     GM pulling the lever. Best-effort: a region with no eligible weather or no online
-    occupants simply emits nothing. Weather attaches to climate-bearing regions;
-    sub-regions inherit via the most-specific-wins resolver.
+    occupants simply emits nothing. Weather attaches to areas with a climate or a held season
+    (``Area.has_own_weather``); the areas inside inherit via the most-specific-wins resolver.
     """
     if not _phase_transitioned_since_last_run():
         return
     special = special_weather_for_today()
-    for region in Area.objects.filter(climate__isnull=False):
+    clear_weather_with_no_source()
+    for region in Area.objects.exclude(climate=None, season=""):
         roll_region_weather(region, weather_type=special)
-        _echo_region_weather(region)
+    _echo_weather()

@@ -61,6 +61,7 @@ class WorldBuilderAreaSerializer(serializers.ModelSerializer):
     # Phase C metadata (#3269) — name-resolved reads for the edit-area dialog.
     realm = serializers.SerializerMethodField()
     climate = serializers.SerializerMethodField()
+    season = serializers.CharField(source="get_season_display", read_only=True)
     dominant_society = serializers.SerializerMethodField()
     effective_climate = serializers.SerializerMethodField()
     art_url = serializers.SerializerMethodField()
@@ -80,6 +81,7 @@ class WorldBuilderAreaSerializer(serializers.ModelSerializer):
             "grid_y",
             "realm",
             "climate",
+            "season",
             "dominant_society",
             "effective_climate",
             "art_url",
@@ -298,6 +300,7 @@ class WorldBuilderCatalogsSerializer(serializers.Serializer):
     fame_tiers = WorldBuilderChoiceSerializer(many=True)
     realms = serializers.ListField(child=serializers.CharField())
     climates = serializers.ListField(child=serializers.CharField())
+    seasons = serializers.ListField(child=serializers.CharField())
     societies = serializers.ListField(child=serializers.CharField())
     permit_options = serializers.ListField(child=serializers.CharField())
     feature_kinds = serializers.ListField(child=serializers.CharField())

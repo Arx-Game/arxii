@@ -1,5 +1,7 @@
 """Constants for the weather system (#1522)."""
 
+from world.game_clock.constants import Season
+
 # Prefix for the ``source`` tag on weather-written ``LocationValueModifier`` rows, so a region's
 # transient weather exposure can be cleared/rewritten on each roll. Full tag: ``weather:<area_pk>``.
 WEATHER_SOURCE_PREFIX = "weather:"
@@ -34,4 +36,12 @@ MONTH_TEMPERATURE_SHIFT: dict[int, int] = {
     10: 0,  # October — neutral
     11: -15,  # November — cooler
     12: -35,  # December — very cold
+}
+
+# The month whose shift an area held in a season has all year (#6056): the season's middle one.
+HELD_SEASON_MONTH: dict[Season, int] = {
+    Season.SPRING: 4,
+    Season.SUMMER: 7,
+    Season.AUTUMN: 10,
+    Season.WINTER: 1,
 }

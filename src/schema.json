@@ -109102,6 +109102,9 @@ components:
           type: string
           nullable: true
           readOnly: true
+        season:
+          type: string
+          readOnly: true
         dominant_society:
           type: string
           nullable: true
@@ -109156,6 +109159,7 @@ components:
       - parent
       - permit_eligibility
       - realm
+      - season
       - slug
     WorldBuilderAreaManager:
       type: object
@@ -109242,6 +109246,10 @@ components:
           type: array
           items:
             type: string
+        seasons:
+          type: array
+          items:
+            type: string
         societies:
           type: array
           items:
@@ -109285,6 +109293,7 @@ components:
       - permit_options
       - realms
       - resonances
+      - seasons
       - size_tiers
       - societies
       - species

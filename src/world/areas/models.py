@@ -8,6 +8,7 @@ from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
 from world.areas.constants import AreaLevel, GridOrigin
 from world.buildings.constants import PermitEligibility
 from world.forms.constants import HEX_COLOR_PATTERN
+from world.game_clock.constants import Season
 from world.locations.row_lists import LocationRowListsMixin
 
 
@@ -41,6 +42,16 @@ class Area(LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
         help_text=(
             "Regional climate baseline (#1522). Resolves most-specific-wins down the "
             "hierarchy (see weather.services.get_effective_climate), like realm."
+        ),
+    )
+    season = models.CharField(
+        max_length=10,
+        choices=Season.choices,
+        blank=True,
+        default="",
+        help_text=(
+            "Hold this area in one season all year (#6056): its temperature, the weather that "
+            "may come and the lines shown. Areas inside inherit it. Blank: the calendar's season."
         ),
     )
     art = models.ForeignKey(
@@ -166,6 +177,11 @@ class Area(LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
                 name="areas_one_capital_per_realm",
             )
         ]
+
+    @property
+    def has_own_weather(self) -> bool:
+        """Whether weather is rolled for this area, so that no region above it lends its own."""
+        return self.climate_id is not None or bool(self.season)
 
     def __str__(self):
         return f"{self.name} ({self.get_level_display()})"

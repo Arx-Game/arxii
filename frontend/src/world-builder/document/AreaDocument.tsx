@@ -273,6 +273,7 @@ function AreaMarginalia({
         </PlateHead>
         <Kv term="Realm">{area.realm ?? 'unset'}</Kv>
         <Kv term="Climate">{climate}</Kv>
+        <Kv term="Season">{area.season || 'unset'}</Kv>
       </div>
 
       <div className="border-b pb-2 pt-2">

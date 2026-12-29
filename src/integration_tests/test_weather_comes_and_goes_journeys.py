@@ -3,13 +3,16 @@
 The scheduler's weather tick rolls each region that has a climate when the in-game time of
 day changes. Ysmay types ``time`` in the street and reads what the sky holds; the web page's
 panel reads the same conditions. A warm region never rolls snow, the authored graph decides
-what follows what, and a feast day overrides everything.
+what follows what, and a feast day overrides everything. A place has one weather, its own or
+the one it inherits, and staff can hold an area in one season all year (#6056).
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import MagicMock, patch
 
+from django.test import tag
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
@@ -22,11 +25,14 @@ from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.areas.models import Area
 from world.conditions.factories import ensure_radiant_damage_type
+from world.game_clock.constants import Season
 from world.game_clock.factories import GameClockFactory
 from world.game_clock.models import GameClock, ScheduledTaskRecord
 from world.locations.constants import StatKey
 from world.locations.models import LocationValueModifier
-from world.locations.services import felt_exposure
+from world.locations.services import effective_stats_for_rooms, felt_exposure
+from world.narrative.ambient_texture import select_ambient_emit
+from world.narrative.factories import AmbientEmitFactory
 from world.species.sun_exposure import felt_sun_exposure
 from world.weather.factories import (
     ClimateFactory,
@@ -43,7 +49,7 @@ from world.weather.tasks import WEATHER_TASK_KEY, roll_and_echo_weather
 NO_WEATHER = "The weather here is unremarkable."
 
 
-class TheWeatherWhereSheStands(JourneyCase):
+class _TheStreet(JourneyCase):
     """A warm region at noon in midsummer, an open street in it, and Ysmay in the street."""
 
     @classmethod
@@ -101,6 +107,10 @@ class TheWeatherWhereSheStands(JourneyCase):
 
     def feels(self, stat_key: StatKey) -> int:
         return felt_exposure(self.street, stat_key=stat_key)
+
+
+class TheWeatherWhereSheStands(_TheStreet):
+    """What the sky brings her, when it turns, and what it does to the street."""
 
     # -- what she reads -------------------------------------------------------
 
@@ -346,3 +356,148 @@ class TheWeatherWhereSheStands(JourneyCase):
         WeatherTypeFactory(name="Clear")
         roll_and_echo_weather()
         self.assertEqual(felt_sun_exposure(self.ysmay, self.street).shade, 0)
+
+
+class OnePlaceOneWeather(_TheStreet):
+    """Fog in Ysmay's ward, which has a climate of its own; snow in the cold region around it,
+    where Hobb stands on a road."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.set_clock(month=1)
+        self.region.climate = ClimateFactory(temperature=-10)
+        self.region.save()
+        self.ward.climate = ClimateFactory(temperature=100)
+        self.ward.save()
+        self.snow = WeatherTypeFactory(name="Snow", max_temperature=0)
+        self.fog = WeatherTypeFactory(name="Fog", min_temperature=30)
+        WeatherTypeExposureFactory(weather_type=self.snow, stat_key=StatKey.WIND, value=40)
+        self.road = self.make_room("The Road")
+        RoomProfileFactory(
+            objectdb=self.road, area=self.region, enclosure=RoomEnclosure.OPEN_AIR, is_outdoor=True
+        )
+        self.hobb = self.make_player("Hobb", room=self.road)
+
+    def tick(self) -> None:
+        """One tick of the scheduler, with both of them in the game."""
+        with patch("evennia.SESSION_HANDLER") as handler:
+            handler.get_sessions.return_value = [
+                MagicMock(puppet=self.ysmay),
+                MagicMock(puppet=self.hobb),
+            ]
+            roll_and_echo_weather()
+
+    @tag("regression")
+    def test_the_regions_weather_stays_out_of_a_ward_with_its_own(self) -> None:
+        """Regression for #6056. The ward felt its own weather and the region's on top."""
+        self.tick()
+        self.assertEqual(self.sky(), "Fog")
+        self.assertEqual(self.feels(StatKey.WIND), 0)
+        self.assertEqual(
+            effective_stats_for_rooms([self.street, self.road], [StatKey.WIND]),
+            {self.street.pk: {StatKey.WIND: 0}, self.road.pk: {StatKey.WIND: 40}},
+        )
+        self.assertEqual(felt_exposure(self.road, stat_key=StatKey.WIND), 40)
+
+    @tag("regression")
+    def test_each_of_them_is_told_of_one_weather(self) -> None:
+        """Regression for #6056. A player in the ward was told of the region's weather too."""
+        for weather, text in ((self.snow, "<Snow falls.>"), (self.fog, "<Fog rolls in.>")):
+            WeatherEmitFactory(weather_type=weather, text=text, in_winter=True, at_day=True)
+        for player in (self.ysmay, self.hobb):
+            self.connect_telnet(player)
+            self.watch(player)
+        self.tick()
+        told = [
+            [self.said(player).count(text) for text in ("<Snow falls.>", "<Fog rolls in.>")]
+            for player in (self.ysmay, self.hobb)
+        ]
+        self.assertEqual(told, [[0, 1], [1, 0]])
+
+    @tag("regression")
+    def test_a_ward_that_loses_its_climate_gets_the_regions_weather(self) -> None:
+        """Regression for #6056. The last weather it rolled stayed over the ward for good."""
+        self.tick()
+        self.assertEqual(self.sky(), "Fog")
+        self.ward.climate = None
+        self.ward.save()
+        self.tick()
+        self.assertEqual(self.sky(), "Snow")
+        self.assertEqual(self.feels(StatKey.WIND), 40)
+
+
+class AnAreaHeldInOneSeason(_TheStreet):
+    """January, snow on the region, and Ysmay's ward held in spring (#6056)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.set_clock(month=1)
+        self.region.climate = ClimateFactory(temperature=0)
+        self.region.save()
+        self.ward.season = Season.SPRING
+        self.ward.save()
+        # Spring is cool enough for snow by its number; no line is written for snow in spring.
+        self.snow = WeatherTypeFactory(name="Snow", max_temperature=20, selection_weight=1_000_000)
+        WeatherTypeExposureFactory(weather_type=self.snow, stat_key=StatKey.WIND, value=40)
+        WeatherEmitFactory(weather_type=self.snow, text="Snow falls.", in_winter=True, at_day=True)
+        self.breeze = WeatherTypeFactory(name="Breeze")
+        for text, flag in (("Petals drift by.", "in_spring"), ("The wind bites.", "in_winter")):
+            WeatherEmitFactory(weather_type=self.breeze, text=text, at_day=True, **{flag: True})
+        self.road = self.make_room("The Road")
+        RoomProfileFactory(
+            objectdb=self.road, area=self.region, enclosure=RoomEnclosure.OPEN_AIR, is_outdoor=True
+        )
+
+    def test_it_is_spring_there_while_snow_lies_on_the_road_outside(self) -> None:
+        roll_and_echo_weather()
+        told = strip_ansi(self.telnet(self.ysmay, "time"))
+        self.assertIn("Weather here: Breeze", told)
+        self.assertIn("Petals drift by.", told)
+        self.assertNotIn("The wind bites.", told)
+        # The date is the calendar's everywhere.
+        self.assertIn("It is Day in Winter", told)
+        self.assertEqual((self.feels(StatKey.COLD), self.feels(StatKey.WIND)), (0, 0))
+
+        self.ysmay.location = self.road
+        self.ysmay.save()
+        self.assertEqual(self.sky(), "Snow")
+        self.assertIn("Snow falls.", self.telnet(self.ysmay, "time"))
+        self.assertEqual(felt_exposure(self.road, stat_key=StatKey.COLD), 50)
+        self.assertEqual(felt_exposure(self.road, stat_key=StatKey.WIND), 40)
+
+    def test_a_house_inside_it_is_in_its_season_too(self) -> None:
+        house = AreaFactory(level=AreaLevel.BUILDING, parent=self.ward)
+        hall = self.make_room("The Hall")
+        RoomProfileFactory(objectdb=hall, area=house, enclosure=RoomEnclosure.OPEN_AIR)
+        roll_and_echo_weather()
+        self.ysmay.location = hall
+        self.ysmay.save()
+        self.assertEqual(self.sky(), "Breeze")
+        self.assertEqual(felt_exposure(hall, stat_key=StatKey.COLD), 0)
+
+    def test_the_room_itself_speaks_of_that_season(self) -> None:
+        for text, season in (("<Buds open.>", "in_spring"), ("<Icicles drip.>", "in_winter")):
+            flags = dict.fromkeys(("in_spring", "in_summer", "in_autumn", "in_winter"), False)
+            AmbientEmitFactory(text=text, **{**flags, season: True})
+        for room, line in ((self.street, "<Buds open.>"), (self.road, "<Icicles drip.>")):
+            self.assertEqual(select_ambient_emit(room).text, line)
+
+    def test_staff_set_the_season_in_the_atlas_and_give_it_back(self) -> None:
+        staff = self.make_player("Marrow", room=self.street)
+        account = self.account_of(staff)
+        account.is_staff = True
+        account.save(update_fields=["is_staff"])
+        shown = self.api(account).get(f"/api/world-builder/areas/{self.ward.pk}/manager/").json()
+        self.assertEqual(shown["area"]["season"], "Spring")
+        self.assertEqual(shown["catalogs"]["seasons"], ["Spring", "Summer", "Autumn", "Winter"])
+
+        told = self.web(staff, "edit_area", area_id=self.ward.pk, season="Monsoon")
+        self.assertFalse(told.detail.success)
+        self.assertIn("Options: Spring, Summer, Autumn, Winter.", told.detail.message)
+        for typed, kept in (("Winter", Season.WINTER), ("", "")):
+            self.web(staff, "edit_area", area_id=self.ward.pk, season=typed)
+            self.ward.refresh_from_db()
+            self.assertEqual(self.ward.season, kept)
+        # Back with the calendar and the region: the weather it held is gone at the next tick.
+        roll_and_echo_weather()
+        self.assertEqual(self.sky(), "Snow")

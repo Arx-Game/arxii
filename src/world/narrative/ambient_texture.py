@@ -30,6 +30,7 @@ from world.locations.services import effective_values_for_rooms
 from world.narrative.constants import NarrativeCategory
 from world.narrative.models import AmbientEmit
 from world.narrative.services import send_narrative_message
+from world.weather.services import get_held_season
 
 if TYPE_CHECKING:
     from evennia.objects.objects import DefaultObject
@@ -131,13 +132,14 @@ def select_ambient_emit(
 
     Resolves the room's most-specific non-empty scope pool (room > area > generic, Decision
     2), filters to rows flagged for the current IC season *and* phase (like
-    ``select_weather_emit``), excludes rows still in cooldown, excludes rows whose
+    ``select_weather_emit``; a season the room's area is held in beats the calendar's and
+    ``season``, #6056), excludes rows still in cooldown, excludes rows whose
     ``gate_stat_key`` doesn't clear against the room's cascade-resolved value (Decision 3 —
     this is the whole "risk telegraph" mechanism, no second model), then weighted-random picks
     among what's left. Returns None on no IC clock or no eligible row — best-effort, quiet.
     """
-    if season is None:
-        season = get_ic_season()
+    area = room.room_profile_or_none.area if room.room_profile_or_none is not None else None
+    season = get_held_season(area) or season or get_ic_season()
     if phase is None:
         phase = get_ic_phase()
     if season is None or phase is None:
@@ -163,7 +165,7 @@ def select_ambient_emit(
     return select_weighted(eligible)
 
 
-def _online_occupied_rooms() -> tuple[dict[int, DefaultObject], dict[int, list[CharacterSheet]]]:
+def online_occupied_rooms() -> tuple[dict[int, DefaultObject], dict[int, list[CharacterSheet]]]:
     """Distinct rooms holding an online occupant, plus each room's online CharacterSheets.
 
     Derived from live sessions (``evennia.SESSION_HANDLER``), never a grid-wide room scan
@@ -216,7 +218,7 @@ def roll_and_echo_ambient_texture() -> None:
     now = timezone.now()
     season = get_ic_season()
     phase = get_ic_phase()
-    rooms, sheets_by_room = _online_occupied_rooms()
+    rooms, sheets_by_room = online_occupied_rooms()
     for room_pk, room in rooms.items():
         emit = select_ambient_emit(room, season=season, phase=phase, now=now)
         if emit is None:
