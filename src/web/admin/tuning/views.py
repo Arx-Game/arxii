@@ -51,8 +51,9 @@ from world.character_creation.constants import (
     STAT_MIN_VALUE,
 )
 from world.character_creation.models import Beginnings
+from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierSize
-from world.classes.models import Path, PathStage
+from world.classes.models import CharacterClassLevel, Path, PathStage
 from world.combat import simulation
 from world.combat.constants import OpponentTier, RiskLevel
 from world.combat.simulation import SimulationParams, SimulationReport
@@ -268,6 +269,14 @@ def _clamp(value: int, minimum: int, maximum: int) -> int:
     return max(minimum, min(maximum, value))
 
 
+#: The characters the simulator can copy: any with a class level to fight at.
+_FIGHTERS = (
+    CharacterSheet.objects.filter(pk__in=CharacterClassLevel.objects.values("character"))
+    .select_related("character")
+    .order_by("character__db_key")
+)
+
+
 class SimulationRunForm(forms.Form):
     """Validates enum membership; clamps numeric ranges (#1221 Task 6).
 
@@ -296,6 +305,10 @@ class SimulationRunForm(forms.Form):
         required=False,
         label="Vow (blank = no vow)",
     )
+    opponents = forms.IntegerField(required=False)
+    #: Copies of these fight; the characters themselves are only read.
+    character = forms.ModelChoiceField(queryset=_FIGHTERS, required=False)
+    rival = forms.ModelChoiceField(queryset=_FIGHTERS, required=False)
 
     def clean_party_size(self) -> int:
         return _clamp(self.cleaned_data["party_size"], 1, 8)
@@ -305,6 +318,19 @@ class SimulationRunForm(forms.Form):
 
     def clean_iterations(self) -> int:
         return _clamp(self.cleaned_data["iterations"], 1, 500)
+
+    def clean_opponents(self) -> int:
+        return _clamp(self.cleaned_data["opponents"] or 1, 1, 8)
+
+    def clean_rival(self) -> CharacterSheet | None:
+        rival = self.cleaned_data["rival"]
+        if rival is not None and self.cleaned_data.get("character") is None:
+            msg = "Pick a character to fight as before a duel rival."
+            raise forms.ValidationError(msg)
+        if rival is not None and self.cleaned_data.get("risk_level") == RiskLevel.LETHAL:
+            msg = "A duel between player characters cannot be lethal."
+            raise forms.ValidationError(msg)
+        return rival
 
 
 #: The query params that pick the simulation's technique and vow (#4930).
@@ -330,6 +356,7 @@ def _simulation_form_defaults(picks: dict[str, str] | None = None) -> dict[str, 
         "tier": defaults.tier,
         "risk_level": defaults.risk_level,
         "iterations": defaults.iterations,
+        "opponents": defaults.opponents,
         **(picks or {}),
     }
 
@@ -339,7 +366,8 @@ def _simulation_cache_key(params: SimulationParams) -> str:
     return (
         f"tuning-sim:{params.party_size}:{params.avg_level}:{params.tier}:"
         f"{params.risk_level}:{params.iterations}:{params.round_cap}:"
-        f"{params.technique_id}:{params.covenant_role_id}"
+        f"{params.technique_id}:{params.covenant_role_id}:"
+        f"{params.opponents}:{params.character_id}:{params.rival_id}"
     )
 
 
@@ -357,7 +385,7 @@ def _round_count_histogram(round_counts: list[int]) -> list[dict[str, int]]:
     ]
 
 
-def _pk_or_none(row: Technique | CovenantRole | None) -> int | None:
+def _pk_or_none(row: Technique | CovenantRole | CharacterSheet | None) -> int | None:
     return row.pk if row is not None else None
 
 
@@ -392,6 +420,9 @@ def tuning_simulation_fragment(request: HttpRequest) -> HttpResponse:
                 iterations=form.cleaned_data["iterations"],
                 technique_id=_pk_or_none(form.cleaned_data["technique"]),
                 covenant_role_id=_pk_or_none(form.cleaned_data["covenant_role"]),
+                opponents=form.cleaned_data["opponents"],
+                character_id=_pk_or_none(form.cleaned_data["character"]),
+                rival_id=_pk_or_none(form.cleaned_data["rival"]),
             )
             report = simulation.run_party_vs_boss_simulation(params)
             cache_key = _simulation_cache_key(params)
@@ -407,6 +438,7 @@ def tuning_simulation_fragment(request: HttpRequest) -> HttpResponse:
         "form": form,
         "report": report,
         "histogram": _round_count_histogram(report.round_counts) if report else [],
+        "knockouts_possible": simulation.knockouts_possible(),
     }
     return render(request, "admin/tuning/_simulation_panel.html", context)
 
