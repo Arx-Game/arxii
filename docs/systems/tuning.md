@@ -150,7 +150,7 @@ which need technique-wrapper context a bare `ConditionTemplate` doesn't carry �
 named `UNPRICEABLE` valuation and a `team_lane_excluded`/`stage_dot_excluded` flag
 rather than a silent zero (Decision 6).
 
-### Simulation panel — Monte Carlo party-vs-boss batches
+### Simulation panel: the same fight run many times
 
 `tuning_simulation_fragment` (in `views.py`) renders `SimulationRunForm`, runs a batch on
 POST, and caches the resulting `SimulationReport` for 24h (`_SIMULATION_CACHE_TIMEOUT`)
@@ -163,7 +163,10 @@ recently cached result instead of losing it.
 - `party_size`, `avg_level`, `iterations` — `IntegerField`s, each clamped in
   a `clean_*` method (`party_size` to 1..8, `avg_level` to 1..30, `iterations` to
   1..500) rather than rejected, so a fat-fingered value gets a capped run instead of a
-  form error.
+  form error. `opponents` (optional, 1..8, default 1) is clamped the same way.
+- `character` ("Fight as") and `rival` ("Duel rival"): optional characters who have a class
+  level, typed by name (#6060). A rival needs a character and a risk level below Lethal. A fighter
+  whose Strike has no check set up is a form error.
 - `tier` (`OpponentTier.choices`), `risk_level` (`RiskLevel.choices`) — `ChoiceField`s;
   an unrecognized value IS a real form error (there's no sane way to clamp a string into
   an enum member).
@@ -183,8 +186,8 @@ intercept the call from `ops_views`/`views`.
 
 `run_party_vs_boss_simulation(params: SimulationParams) -> SimulationReport` drives
 `world.combat.services.resolve_round` — the exact same production combat pipeline a
-live encounter uses — through `params.iterations` independent, fully-synthetic
-party-vs-opponent encounters, each running until one side is wiped or
+live encounter uses — through `params.iterations` independent synthetic encounters, each
+running until the fight ends or
 `params.round_cap` rounds elapse (a stalemate). This module never reimplements combat
 math and never calls `world.checks.test_helpers.force_check_outcome` — every round
 resolves through real dice via the normal pipeline. Choosing to drive the real engine
@@ -196,20 +199,37 @@ reinventing the wheel" / no-parallel-implementations rule (see
 `tier: str = OpponentTier.BOSS`, `risk_level: str = RiskLevel.MODERATE`,
 `iterations: int = 50`, `round_cap: int = 20`, `combo_rate: float = 0.0`,
 `technique_id: int | None = None`, `covenant_role_id: int | None = None` (#4930; ids keep
-the dataclass hashable). With `technique_id` the party casts that catalog technique
+the dataclass hashable), `opponents: int = 1`, `character_id: int | None = None`,
+`rival_id: int | None = None` (#6060). `avg_level` is every enemy's level, and the party's
+when no character is picked. With `technique_id` the party casts that catalog technique
 (fetched once per batch) instead of the synthetic basic attack; combat reads no
 `CharacterTechnique` for a declared technique, so none is made. With `covenant_role_id`
 every party member holds that vow engaged, as a primary membership of one shared
-synthetic covenant, with its COVENANT_ROLE thread at `avg_level` x 10, the level cap
+synthetic covenant, with its COVENANT_ROLE thread at the member's level x 10, the level cap
 (`engage_vow_with_thread`; the thread cap is character level x 10), so the cast path
 fires the vow's added effects and power terms as for a real holder. Both roll back with
 the batch.
+
+**Who fights (#6060).** With no `character_id` the party is stand-ins with no stats, skills or
+gear, so their results say little about players. With one, every party member is a copy of
+that character: stats, skills, specializations, class levels, current Path, full health, combat style and worn items. Threads,
+Gifts, conditions and what is attached to an item are not copied. A copy Strikes with the first
+weapon it wields, or bare hands, unless `technique_id` is set. With `rival_id` too, the fight is
+one copy of each in a `DUEL`, seated in random order because equal speeds act in seat order, and the technique and vow go to the character alone. Enemies come
+from `add_opponent`, so level, health, actions a round and boss phases are a live fight's. They
+all use one plain attack.
+
+A character goes down only where the knockout pool and the Endurance check are authored.
+`knockouts_possible()` says whether they are, and the panel warns when they are not.
 
 `SimulationReport` (frozen dataclass): `params`, `iterations_run`, `victories`,
 `defeats`, `stalemates`, `win_rate`, `round_counts: list[int]`, `mean_rounds`,
 `opponent_max_health` — the scaled `max_health` used for the opponent in the batch's
 last-run iteration (deterministic across the batch since every iteration shares the
-same params); it reflects whatever tier scaling was live in the DB at run time.
+same params); it reflects whatever tier scaling was live in the DB at run time. It also has
+`median_damage_dealt` and `median_damage_taken` (over the rounds in which that side lost
+health), and `down_rate` and `death_rate` (the share of party members). A batch starts no new
+fight after about a minute, so `iterations_run` can be lower than asked.
 
 **Isolation contract** (the entire point of the module — nothing it does is ever
 persisted):

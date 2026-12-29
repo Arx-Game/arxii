@@ -10,28 +10,48 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia.utils.idmapper.models import flush_cache
 
 from actions.factories import ActionTemplateFactory
+from world.character_sheets.factories import CharacterSheetFactory
+from world.character_sheets.models import CharacterSheet
+from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.outcome_models import ConsequenceOutcome
+from world.checks.test_helpers import force_check_outcome
+from world.classes.factories import CharacterClassLevelFactory, PathFactory
 from world.combat import services
 from world.combat.constants import OpponentTier, RiskLevel
 from world.combat.factories import CombatEncounterFactory, seed_scaling_defaults
 from world.combat.models import (
     CombatEncounter,
+    CombatOpponent,
     CombatParticipant,
     CombatRoundAction,
     OpponentTierTemplate,
 )
 from world.combat.scaling import compute_opponent_stat_block
 from world.combat.simulation import SimulationParams, run_party_vs_boss_simulation
+from world.combat.tests.test_mounted_combat import _equip_weapon
 from world.covenants.factories import CovenantRoleFactory
 from world.covenants.models import CharacterCovenantRole
+from world.fatigue.services import get_or_create_fatigue_pool
+from world.items.constants import GearArchetype
+from world.items.models import ItemInstance
 from world.magic.constants import TargetKind
 from world.magic.factories import TechniqueFactory
 from world.magic.models import Thread
+from world.progression.factories import CharacterPathHistoryFactory
+from world.progression.selectors import current_path_for_character
 from world.scenes.models import Interaction
+from world.skills.factories import CharacterSpecializationValueFactory
+from world.traits.factories import (
+    CharacterTraitValueFactory,
+    CheckOutcomeFactory,
+    SkillTraitFactory,
+    StatTraitFactory,
+)
+from world.traits.models import CharacterTraitValue
 from world.vitals.models import CharacterVitals
 
 
@@ -258,3 +278,153 @@ class SimulationTechniqueAndVowTests(TestCase):
         flush_cache()
         self.assertEqual(CharacterCovenantRole.objects.count(), before)
         self.assertEqual(CombatEncounter.objects.count(), 0)
+
+
+class SimulationFightersTests(TestCase):
+    """Who fights: the enemies asked for, and copies of real characters (#6060).
+
+    Hilde is far stronger than Wen, by a margin no run of dice closes. Her blade is
+    two-handed, so she strikes with her strength.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.strength = StatTraitFactory(name="strength")
+        skill = SkillTraitFactory(name="Melee Combat")
+        for name in ("Melee Attack", "Unarmed Attack"):
+            check_type = CheckTypeFactory(name=name)
+            CheckTypeTraitFactory(check_type=check_type, trait=cls.strength, weight=1)
+            CheckTypeTraitFactory(check_type=check_type, trait=skill, weight=1)
+        cls.hit = CheckOutcomeFactory(name="Sure hit", success_level=1)
+        cls.hilde_pk = cls._fighter(strength=90, health=900)
+        cls.wen_pk = cls._fighter(strength=10, health=10)
+        cls.blade_pk = _equip_weapon(
+            CharacterSheet.objects.get(pk=cls.hilde_pk).character,
+            archetype=GearArchetype.MELEE_TWO_HAND,
+            damage=6,
+        ).pk
+        cls.path = PathFactory()
+        hilde = CharacterSheet.objects.get(pk=cls.hilde_pk)
+        for path in (PathFactory(), cls.path):
+            CharacterPathHistoryFactory(character=hilde, path=path)
+        CharacterSpecializationValueFactory(character=hilde, value=20)
+        flush_cache()
+
+    @classmethod
+    def _fighter(cls, *, strength: int, health: int) -> int:
+        sheet = CharacterSheetFactory()
+        CharacterClassLevelFactory(character=sheet, level=2, is_primary=True)
+        CharacterTraitValueFactory(character=sheet, trait=cls.strength, value=strength)
+        CharacterVitals.objects.create(
+            character_sheet=sheet, health=5, max_health=health, base_max_health=health
+        )
+        return sheet.pk
+
+    def _enemy_levels(self, **params: object) -> list[int]:
+        """The level of each enemy when a one-round fight reaches its first round."""
+        levels: list[int] = []
+        real = services.resolve_round
+
+        def watch(encounter: CombatEncounter) -> None:
+            levels.extend(
+                CombatOpponent.objects.filter(encounter=encounter).values_list("level", flat=True)
+            )
+            real(encounter)
+
+        with patch.object(services, "resolve_round", side_effect=watch):
+            run_party_vs_boss_simulation(
+                SimulationParams(tier=OpponentTier.MOOK, iterations=1, round_cap=1, **params)
+            )
+        return levels
+
+    @tag("regression")
+    def test_an_enemy_has_the_level_asked_for(self) -> None:
+        """Regression for #6060. Every enemy fought at level 1."""
+        self.assertEqual(self._enemy_levels(avg_level=7), [7])
+
+    def test_every_enemy_asked_for_joins_the_fight(self) -> None:
+        self.assertEqual(self._enemy_levels(avg_level=2, opponents=3), [2, 2, 2])
+
+    def test_a_copy_fights_with_the_characters_stats_health_and_weapon(self) -> None:
+        fighters: list[tuple[object, ...]] = []
+        real = services.resolve_round
+
+        def watch(encounter: CombatEncounter) -> None:
+            for action in CombatRoundAction.objects.filter(participant__encounter=encounter):
+                sheet = action.participant.character_sheet
+                fighters.append(
+                    (
+                        sheet.pk == self.hilde_pk,
+                        sheet.character.traits.get_trait_value("strength"),
+                        sheet.vitals.health,
+                        current_path_for_character(sheet.character) == self.path,
+                        [v.value for v in sheet.specialization_values.all()],
+                        action.item_instance_id not in (None, self.blade_pk),
+                    )
+                )
+            real(encounter)
+
+        with patch.object(services, "resolve_round", side_effect=watch):
+            run_party_vs_boss_simulation(
+                SimulationParams(
+                    party_size=2, iterations=1, round_cap=1, character_id=self.hilde_pk
+                )
+            )
+        self.assertEqual(fighters, [(False, 90, 900, True, [20], True)] * 2)
+
+    def test_the_stronger_duelist_wins_from_either_side(self) -> None:
+        for fighter, rival, win_rate, down_rate in (
+            (self.hilde_pk, self.wen_pk, 1.0, 0.0),
+            (self.wen_pk, self.hilde_pk, 0.0, 1.0),
+        ):
+            with self.subTest(fighter=fighter):
+                report = run_party_vs_boss_simulation(
+                    SimulationParams(iterations=3, character_id=fighter, rival_id=rival)
+                )
+                self.assertEqual((report.win_rate, report.down_rate), (win_rate, down_rate))
+                self.assertGreater(report.median_damage_dealt + report.median_damage_taken, 0)
+
+    def test_a_coin_decides_which_duelist_swings_first(self) -> None:
+        """Equal speeds act in the order seated, so a fixed seat would favor one side."""
+        for coin, win_rate in ((0.1, 0.0), (0.9, 1.0)):
+            with (
+                self.subTest(coin=coin),
+                patch("world.combat.simulation.random.random", return_value=coin),
+                force_check_outcome(self.hit),
+            ):
+                report = run_party_vs_boss_simulation(
+                    SimulationParams(iterations=1, character_id=self.wen_pk, rival_id=self.wen_pk)
+                )
+                self.assertEqual(report.win_rate, win_rate)
+
+    def test_every_fight_starts_rested(self) -> None:
+        """One fight's fatigue carried into the next, so later fights were lost sooner."""
+        tired: list[int] = []
+        real = services.resolve_round
+
+        def watch(encounter: CombatEncounter) -> None:
+            if encounter.round_number == 1:
+                sheet = encounter.participants.get().character_sheet
+                tired.append(get_or_create_fatigue_pool(sheet).physical_current)
+            real(encounter)
+
+        with patch.object(services, "resolve_round", side_effect=watch):
+            run_party_vs_boss_simulation(
+                SimulationParams(party_size=1, iterations=3, round_cap=2, character_id=self.wen_pk)
+            )
+        self.assertEqual(tired, [0, 0, 0])
+
+    def test_the_real_characters_are_unchanged(self) -> None:
+        def state() -> tuple[object, ...]:
+            return (
+                CharacterSheet.objects.count(),
+                list(ItemInstance.objects.values_list("pk", "durability", "updated_at")),
+                list(CharacterTraitValue.objects.order_by("pk").values_list("pk", "value")),
+                CharacterVitals.objects.get(character_sheet_id=self.hilde_pk).health,
+            )
+
+        before = state()
+        run_party_vs_boss_simulation(
+            SimulationParams(iterations=2, character_id=self.hilde_pk, rival_id=self.wen_pk)
+        )
+        self.assertEqual(state(), before)

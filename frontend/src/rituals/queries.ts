@@ -241,6 +241,8 @@ export function useRitualSessionsForScene(sceneId: number | null) {
     queryKey: ritualSessionKeys.forScene(sceneId ?? 0),
     queryFn: () => api.fetchRitualSessionsForScene(sceneId as number),
     enabled: sceneId != null && sceneId > 0,
+    // The row is deleted once the ritual is performed, so a read that is not repeated links nowhere.
+    refetchInterval: 5_000,
   });
 }
 

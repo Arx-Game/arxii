@@ -8,13 +8,20 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { useRituals, useRitual, usePerformRitual, ritualKeys } from '../queries';
+import {
+  useRituals,
+  useRitual,
+  usePerformRitual,
+  useRitualSessionsForScene,
+  ritualKeys,
+} from '../queries';
 
 // Mock the API module
 vi.mock('../api', () => ({
   getRituals: vi.fn(),
   getRitual: vi.fn(),
   performRitual: vi.fn(),
+  fetchRitualSessionsForScene: vi.fn(),
 }));
 
 import * as api from '../api';
@@ -56,6 +63,24 @@ const mockRitual = makeRitual({
 describe('Rituals Query Hooks', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  // Regression for #6065. A performed ritual stayed listed, and its tag linked to an error page.
+  it('drops a proposed ritual from the scene once it is performed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.mocked(api.fetchRitualSessionsForScene)
+        .mockResolvedValueOnce([{ id: 2 }] as never)
+        .mockResolvedValue([]);
+      const { result } = renderHook(() => useRitualSessionsForScene(5), {
+        wrapper: createWrapper(),
+      });
+      await waitFor(() => expect(result.current.data).toHaveLength(1));
+      await act(() => vi.advanceTimersByTimeAsync(6_000));
+      await waitFor(() => expect(result.current.data).toEqual([]));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   describe('useRituals', () => {

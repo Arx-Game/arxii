@@ -49,26 +49,45 @@ at ``avg_level`` x 10 (the thread cap is character level x 10, so the
 party's level is the honest level), so the cast path fires the vow's added effects
 and power terms as it would for a real holder. Both are ids so the params stay
 hashable for the dashboard's cache key, and both roll back with everything else.
+
+Real characters (#6060): ``character_id`` makes every party member a copy of that character
+(``_copy_fighter``), and ``rival_id`` makes the fight a player duel against a copy of the
+rival. The live character is only read: a fight writes health, item wear and skill
+development, and the live rows are shared with the running game. A copy attacks with the
+first weapon it wields, or bare hands, unless a technique is named.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 import random
+import statistics
+import time
 from typing import cast
 
-from django.db import transaction
+from django.db import models, transaction
+from evennia.utils.create import create_object
 
 from actions.factories import ActionTemplateFactory
 from core.row_caches import forget_rows_after_rollback
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
+from world.checks.models import CheckType
 from world.classes.factories import CharacterClassLevelFactory
+from world.classes.models import CharacterClassLevel
 from world.combat import services
-from world.combat.constants import EncounterOutcome, OpponentTier, ParticipantStatus, RiskLevel
+from world.combat.constants import (
+    EncounterOutcome,
+    EncounterType,
+    OpponentStatus,
+    OpponentTier,
+    ParticipantStatus,
+    RiskLevel,
+)
+from world.combat.duels import _make_mirror
 from world.combat.factories import (
     CombatEncounterFactory,
-    CombatOpponentFactory,
     CombatParticipantFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
@@ -80,18 +99,25 @@ from world.combat.models import (
     CombatParticipant,
     CombatRoundAction,
     EncounterScalingConfig,
+    ThreatPool,
 )
-from world.combat.scaling import compute_opponent_stat_block
+from world.combat.services.declarations.strike import declare_strike, strike_weapon_options
+from world.combat.typeclasses.combat_npc import CombatNPC
 from world.covenants.factories import CovenantFactory, engage_vow_with_thread
 from world.covenants.models import Covenant, CovenantRole
+from world.items.models import EquippedItem, ItemInstance
 from world.magic.factories import CharacterAnimaFactory, TechniqueFactory
 from world.magic.models import Technique
 from world.mechanics.factories import CharacterEngagementFactory
 from world.mechanics.meters import advance, keys as meter_keys
+from world.progression.services.skill_development import get_character_path_level
 from world.scenes.constants import RoundStatus
 from world.seeds.checks import seed_check_resolution_tables
-from world.traits.models import ResultChart
-from world.vitals.models import CharacterVitals
+from world.skills.models import CharacterSpecializationValue
+from world.traits.models import CharacterTraitValue, ResultChart
+from world.vitals.constants import ENDURANCE_CHECK_NAME, SURVIVABILITY_CHECK_CATEGORY
+from world.vitals.models import CharacterVitals, VitalsConsequenceConfig
+from world.vitals.services import can_act, is_dead
 
 # Ample vitals so a party never starves mid-run for reasons unrelated to the
 # boss fight itself (the simulator measures encounter risk, not resource
@@ -104,6 +130,10 @@ from world.vitals.models import CharacterVitals
 _PC_HEALTH = 100
 _PC_ANIMA = 30
 _BASIC_ATTACK_ANIMA_COST = 3
+
+#: A batch starts no new fight after this long, because the admin page waits for it. The
+#: report's ``iterations_run`` says how many fights finished.
+_BATCH_SECONDS = 60
 
 
 class _IterationRollback(Exception):
@@ -126,6 +156,7 @@ class SimulationParams:
     """Inputs for one Monte Carlo party-vs-boss simulation batch."""
 
     party_size: int = 4
+    #: The enemy's level, and the level of a party of stand-ins.
     avg_level: int = 5
     tier: str = OpponentTier.BOSS
     risk_level: str = RiskLevel.MODERATE
@@ -136,6 +167,12 @@ class SimulationParams:
     technique_id: int | None = None
     #: A vow every party member holds; ``None`` is no vow.
     covenant_role_id: int | None = None
+    #: How many enemies of ``tier`` the party faces.
+    opponents: int = 1
+    #: The character every party member is a copy of; ``None`` is a stand-in with no stats.
+    character_id: int | None = None
+    #: The character a single copy duels; ``None`` is a fight against ``opponents``.
+    rival_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -158,6 +195,25 @@ class SimulationReport:
     round_counts: list[int]
     mean_rounds: float
     opponent_max_health: int
+    #: Median health the enemies, and the party, lost in a round that cost them any.
+    median_damage_dealt: float
+    median_damage_taken: float
+    #: The share of party members who ended the fight unable to act, and who died.
+    down_rate: float
+    death_rate: float
+
+
+@dataclass(frozen=True)
+class _FightResult:
+    """What one simulated fight came to. ``outcome`` is ``None`` for a stalemate."""
+
+    outcome: str | None
+    rounds: int
+    opponent_max_health: int
+    dealt: list[int]
+    taken: list[int]
+    down: int
+    dead: int
 
 
 def run_party_vs_boss_simulation(params: SimulationParams) -> SimulationReport:
@@ -173,12 +229,8 @@ def run_party_vs_boss_simulation(params: SimulationParams) -> SimulationReport:
     only when ``EncounterScalingConfig`` is entirely absent (see the module
     docstring's isolation contract point 5).
     """
-    victories = 0
-    defeats = 0
-    stalemates = 0
-    round_counts: list[int] = []
-
-    opponent_max_health = 0
+    fights: list[_FightResult] = []
+    stop_at = time.monotonic() + _BATCH_SECONDS
 
     try:
         with transaction.atomic():
@@ -197,22 +249,16 @@ def run_party_vs_boss_simulation(params: SimulationParams) -> SimulationReport:
             loadout = _loadout(params)
 
             for _ in range(params.iterations):
+                if fights and time.monotonic() > stop_at:
+                    break
                 try:
                     with transaction.atomic():
-                        outcome, rounds_used, iteration_opponent_max_health = _run_one_iteration(
-                            params, loadout
-                        )
-                        round_counts.append(rounds_used)
-                        opponent_max_health = iteration_opponent_max_health
-                        if outcome is None:
-                            stalemates += 1
-                        elif outcome == EncounterOutcome.VICTORY:
-                            victories += 1
-                        else:
-                            defeats += 1
+                        fights.append(_run_one_iteration(params, loadout))
                         raise _IterationRollback
                 except _IterationRollback:
-                    pass
+                    # SQLite hands the next fight the same ids, and with them this fight's
+                    # fatigue, unless its rows are forgotten.
+                    forget_rows_after_rollback()
 
             raise _BatchRollback
     except _BatchRollback:
@@ -221,33 +267,61 @@ def run_party_vs_boss_simulation(params: SimulationParams) -> SimulationReport:
         forget_rows_after_rollback()
         ResultChart.clear_cache()
 
-    iterations_run = victories + defeats + stalemates
-    win_rate = victories / iterations_run if iterations_run else 0.0
-    mean_rounds = sum(round_counts) / len(round_counts) if round_counts else 0.0
+    victories = sum(fight.outcome == EncounterOutcome.VICTORY for fight in fights)
+    stalemates = sum(fight.outcome is None for fight in fights)
+    round_counts = [fight.rounds for fight in fights]
+    members = len(fights) * _party_size(params)
 
     return SimulationReport(
         params=params,
-        iterations_run=iterations_run,
+        iterations_run=len(fights),
         victories=victories,
-        defeats=defeats,
+        defeats=len(fights) - victories - stalemates,
         stalemates=stalemates,
-        win_rate=win_rate,
+        win_rate=victories / len(fights) if fights else 0.0,
         round_counts=round_counts,
-        mean_rounds=mean_rounds,
-        opponent_max_health=opponent_max_health,
+        mean_rounds=statistics.fmean(round_counts) if round_counts else 0.0,
+        opponent_max_health=fights[-1].opponent_max_health if fights else 0,
+        median_damage_dealt=_median([lost for fight in fights for lost in fight.dealt]),
+        median_damage_taken=_median([lost for fight in fights for lost in fight.taken]),
+        down_rate=sum(fight.down for fight in fights) / members if members else 0.0,
+        death_rate=sum(fight.dead for fight in fights) / members if members else 0.0,
     )
+
+
+def knockouts_possible() -> bool:
+    """Whether the rows a knockout reads are authored; without them no character goes down."""
+    config = VitalsConsequenceConfig.objects.cached_singleton()
+    return (
+        config is not None
+        and config.knockout_pool_id is not None
+        and CheckType.objects.filter(
+            name=ENDURANCE_CHECK_NAME, category__name=SURVIVABILITY_CHECK_CATEGORY
+        ).exists()
+    )
+
+
+def _median(values: list[int]) -> float:
+    return statistics.median(values) if values else 0.0
+
+
+def _party_size(params: SimulationParams) -> int:
+    """How many fight on the party's side: one in a duel."""
+    return 1 if params.rival_id is not None else params.party_size
 
 
 @dataclass(frozen=True)
 class _Loadout:
-    """The batch's catalog technique and vow, read once; ``None`` for the defaults."""
+    """The batch's catalog technique, vow and characters, read once; ``None`` for the defaults."""
 
     technique: Technique | None
     role: CovenantRole | None
+    character: CharacterSheet | None
+    rival: CharacterSheet | None
 
 
 def _loadout(params: SimulationParams) -> _Loadout:
-    """Fetch the params' technique and vow once per batch (#4930)."""
+    """Fetch the params' technique, vow and characters once per batch (#4930)."""
     technique = (
         Technique.objects.get(pk=params.technique_id) if params.technique_id is not None else None
     )
@@ -256,19 +330,17 @@ def _loadout(params: SimulationParams) -> _Loadout:
         if params.covenant_role_id is not None
         else None
     )
-    return _Loadout(technique=technique, role=role)
+    character, rival = (
+        CharacterSheet.objects.get(pk=pk) if pk is not None else None
+        for pk in (params.character_id, params.rival_id)
+    )
+    return _Loadout(technique=technique, role=role, character=character, rival=rival)
 
 
-def _run_one_iteration(
-    params: SimulationParams, loadout: _Loadout | None = None
-) -> tuple[str | None, int, int]:
-    """Run a single simulated party-vs-opponent combat to completion or the round cap.
+def _run_one_iteration(params: SimulationParams, loadout: _Loadout) -> _FightResult:
+    """Run a single simulated combat to completion or the round cap.
 
-    Returns ``(outcome, rounds_used, opponent_max_health)``. ``outcome`` is an
-    ``EncounterOutcome`` value, or ``None`` on a stalemate (the round cap was
-    reached with the encounter still unresolved). ``opponent_max_health`` is
-    the scaled stat block's ``max_health`` actually used for this iteration's
-    opponent — read before the iteration's savepoint rolls back.
+    Its health readings are taken before the iteration's savepoint rolls back.
     """
     # FactoryBoy calls return model instances at runtime; ty sees the factory
     # class (factories.py is ty-excluded), hence the casts here and below.
@@ -276,16 +348,28 @@ def _run_one_iteration(
         "CombatEncounter",
         CombatEncounterFactory(
             room=None,
+            encounter_type=(
+                EncounterType.DUEL if loadout.rival is not None else EncounterType.PARTY_COMBAT
+            ),
             risk_level=params.risk_level,
             status=RoundStatus.DECLARING,
             round_number=1,
         ),
     )
-    loadout = loadout or _Loadout(technique=None, role=None)
-    participants = _build_party(encounter, params, role=loadout.role)
-    opponent = _build_opponent(encounter, params)
-    technique = loadout.technique or _build_basic_attack_technique()
+    party, rival = _seat_fighters(encounter, params, loadout)
+    if rival is not None:
+        # A duelist is struck, and loses health, through the mirror that stands for her body.
+        enemies = [_make_mirror(encounter, rival)]
+        bodies: list[CombatOpponent] | list[CharacterVitals] = [_make_mirror(encounter, party[0])]
+    else:
+        enemies = _build_opponents(encounter, params)
+        bodies = [member.character_sheet.vitals for member in party]
+    technique = loadout.technique
+    if technique is None and loadout.character is None:
+        technique = _build_basic_attack_technique()
 
+    dealt: list[int] = []
+    taken: list[int] = []
     outcome: str | None = None
     rounds_used = 0
     for round_index in range(params.round_cap):
@@ -297,128 +381,241 @@ def _run_one_iteration(
             encounter.refresh_from_db()
         rounds_used = encounter.round_number
 
-        for participant in participants:
-            CombatRoundAction.objects.create(
-                participant=participant,
-                round_number=rounds_used,
-                focused_action=technique,
-                focused_opponent_target=opponent,
-            )
-        # select_npc_actions is the production-grade opponent-AI selection
-        # service (weighted random pick from the threat pool) and the only
-        # creator of CombatOpponentAction rows; live-encounter wiring for it
-        # has not been demonstrated. A passive opponent would make every run
-        # an automatic victory and defeat the point of a win-rate simulator.
-        services.select_npc_actions(encounter)
+        target = next(enemy for enemy in enemies if enemy.status == OpponentStatus.ACTIVE)
+        for participant in party:
+            _declare_attack(participant, target, technique)
+        _declare_other_side(encounter, rival, bodies)
 
-        services.resolve_round(encounter)
+        _resolve_and_measure(encounter, ((bodies, taken), (enemies, dealt)))
 
-        # Break-bar simulation: if combo_rate > 0, model a landed combo
-        # by directly damaging the bar (the synthetic party can't actually
-        # combo — it uses a single basic attack technique).
-        if (
-            hasattr(opponent, "break_bar_threshold")
-            and opponent.break_bar_threshold > 0
-            and opponent.vulnerability_rounds_remaining == 0
-            and random.random() < params.combo_rate  # noqa: S311
-        ):
-            change = advance(
-                opponent,
-                "boss_break",
-                "simulate",
-                opponent.break_bar_current,
-                facts={"maximum": opponent.break_bar_threshold},
-            )
-            opponent.break_bar_current = change.value
-            if meter_keys.VULNERABILITY in change.effects:
-                opponent.vulnerability_rounds_remaining = opponent.vulnerability_rounds
-            opponent.save(
-                update_fields=[
-                    "break_bar_current",
-                    "vulnerability_rounds_remaining",
-                ]
-            )
+        _land_combo(target, params.combo_rate)
 
-        if services._check_encounter_completion(encounter):  # noqa: SLF001
-            outcome = services._classify_encounter_outcome(encounter)  # noqa: SLF001
+        encounter.refresh_from_db()
+        if encounter.status == RoundStatus.COMPLETED:
+            outcome = _party_outcome(encounter, party)
             break
 
-    return outcome, rounds_used, opponent.max_health
+    lost_duel = rival is not None and outcome == EncounterOutcome.DEFEAT
+    return _FightResult(
+        outcome=outcome,
+        rounds=rounds_used,
+        opponent_max_health=enemies[0].max_health,
+        dealt=dealt,
+        taken=taken,
+        down=sum(lost_duel or not can_act(member.character_sheet) for member in party),
+        dead=sum(is_dead(member.character_sheet) for member in party),
+    )
+
+
+def _declare_other_side(
+    encounter: CombatEncounter,
+    rival: CombatParticipant | None,
+    bodies: Sequence[CombatOpponent | CharacterVitals],
+) -> None:
+    """Declare the round's attacks against the party: the rival's Strike and the NPCs' actions."""
+    if rival is not None:
+        _declare_attack(rival, cast("CombatOpponent", bodies[0]), None)
+    # select_npc_actions is the production-grade opponent-AI selection
+    # service (weighted random pick from the threat pool) and the only
+    # creator of CombatOpponentAction rows; live-encounter wiring for it
+    # has not been demonstrated. A passive opponent would make every run
+    # an automatic victory and defeat the point of a win-rate simulator.
+    services.select_npc_actions(encounter)
+
+
+def _resolve_and_measure(
+    encounter: CombatEncounter,
+    sides: Sequence[tuple[Sequence[CombatOpponent | CharacterVitals], list[int]]],
+) -> None:
+    """Resolve the round, adding what each side lost to its list when it lost anything."""
+    before = [_health(bodies) for bodies, _losses in sides]
+    services.resolve_round(encounter)
+    for health, (bodies, losses) in zip(before, sides, strict=True):
+        if (lost := health - _health(bodies)) > 0:
+            losses.append(lost)
+
+
+def _party_outcome(encounter: CombatEncounter, party: list[CombatParticipant]) -> str:
+    """How the finished fight went for the party: a duel is a victory for either winner."""
+    lost_duel = (
+        encounter.encounter_type == EncounterType.DUEL
+        and encounter.duel_winner_id != party[0].character_sheet_id
+    )
+    return EncounterOutcome.DEFEAT if lost_duel else encounter.outcome
+
+
+def _land_combo(target: CombatOpponent, combo_rate: float) -> None:
+    """Move a boss's break bar as a landed combo would, ``combo_rate`` of the time.
+
+    The party can't combo: it uses one attack.
+    """
+    if (
+        target.break_bar_threshold <= 0
+        or target.vulnerability_rounds_remaining
+        or random.random() >= combo_rate  # noqa: S311
+    ):
+        return
+    change = advance(
+        target,
+        "boss_break",
+        "simulate",
+        target.break_bar_current,
+        facts={"maximum": target.break_bar_threshold},
+    )
+    target.break_bar_current = change.value
+    if meter_keys.VULNERABILITY in change.effects:
+        target.vulnerability_rounds_remaining = target.vulnerability_rounds
+    target.save(update_fields=["break_bar_current", "vulnerability_rounds_remaining"])
+
+
+def _health(bodies: Sequence[CombatOpponent | CharacterVitals]) -> int:
+    """The health a side has left, read fresh."""
+    for body in bodies:
+        body.refresh_from_db()
+    return sum(body.health for body in bodies)
+
+
+def _declare_attack(
+    participant: CombatParticipant, target: CombatOpponent, technique: Technique | None
+) -> None:
+    """Cast ``technique`` at ``target``, or Strike with the first weapon wielded."""
+    if technique is not None:
+        CombatRoundAction.objects.create(
+            participant=participant,
+            round_number=participant.encounter.round_number,
+            focused_action=technique,
+            focused_opponent_target=target,
+        )
+        return
+    sheet = participant.character_sheet
+    if can_act(sheet):
+        declare_strike(participant, target, strike_weapon_options(sheet.character)[0].item_instance)
 
 
 def _build_party(
-    encounter: CombatEncounter, params: SimulationParams, *, role: CovenantRole | None = None
+    encounter: CombatEncounter, params: SimulationParams, loadout: _Loadout
 ) -> list[CombatParticipant]:
-    """Create ``params.party_size`` locationless PC participants for *encounter*.
+    """Create the party's locationless PC participants for *encounter*.
 
-    With ``role``, each member holds it as an engaged primary vow of one shared
-    covenant, its thread at ``params.avg_level`` x 10, the level cap (#4930).
+    With a vow, each member holds it as an engaged primary vow of one shared
+    covenant, its thread at the member's level x 10, the level cap (#4930).
     """
+    role = loadout.role
     covenant = (
         cast("Covenant", CovenantFactory(covenant_type=role.covenant_type))
         if role is not None
         else None
     )
-    participants: list[CombatParticipant] = []
-    for _ in range(params.party_size):
-        sheet = cast("CharacterSheet", CharacterSheetFactory())
-        CharacterClassLevelFactory(
-            character=sheet,
-            level=params.avg_level,
-            is_primary=True,
+    party: list[CombatParticipant] = []
+    for _ in range(_party_size(params)):
+        sheet = (
+            _copy_fighter(loadout.character)
+            if loadout.character is not None
+            else _stand_in(params.avg_level)
         )
-        CharacterVitals.objects.create(
-            character_sheet=sheet,
-            health=_PC_HEALTH,
-            max_health=_PC_HEALTH,
-            base_max_health=_PC_HEALTH,
-        )
-        CharacterAnimaFactory(character=sheet, current=_PC_ANIMA, maximum=_PC_ANIMA)
-        CharacterEngagementFactory(character=sheet)
         if role is not None and covenant is not None:
-            engage_vow_with_thread(
-                sheet, role, covenant=covenant, thread_level=params.avg_level * 10
-            )
-        participants.append(
-            cast(
-                "CombatParticipant",
-                CombatParticipantFactory(
-                    encounter=encounter,
-                    character_sheet=sheet,
-                    status=ParticipantStatus.ACTIVE,
-                ),
-            )
-        )
-    return participants
+            level = get_character_path_level(sheet.character)
+            engage_vow_with_thread(sheet, role, covenant=covenant, thread_level=level * 10)
+        party.append(_seat(encounter, sheet))
+    return party
 
 
-def _build_opponent(encounter: CombatEncounter, params: SimulationParams) -> CombatOpponent:
-    """Create the tier-scaled opponent for *encounter* from the real scaling formula."""
-    block = compute_opponent_stat_block(
-        params.tier,
-        encounter,
-        party_size=params.party_size,
-        avg_level=float(params.avg_level),
-    )
-    pool = ThreatPoolFactory()
-    ThreatPoolEntryFactory(pool=pool)
+def _seat_fighters(
+    encounter: CombatEncounter, params: SimulationParams, loadout: _Loadout
+) -> tuple[list[CombatParticipant], CombatParticipant | None]:
+    """The party, and the rival in a duel.
+
+    Equal speeds act in the order seated, so a coin decides which duelist is seated first.
+    """
+    if loadout.rival is None:
+        return _build_party(encounter, params, loadout), None
+    if random.random() < 0.5:  # noqa: PLR2004, S311
+        rival = _seat(encounter, _copy_fighter(loadout.rival))
+        return _build_party(encounter, params, loadout), rival
+    party = _build_party(encounter, params, loadout)
+    return party, _seat(encounter, _copy_fighter(loadout.rival))
+
+
+def _seat(encounter: CombatEncounter, sheet: CharacterSheet) -> CombatParticipant:
+    """``sheet`` as an active participant, with the engagement and anima a fighter needs."""
+    CharacterAnimaFactory(character=sheet, current=_PC_ANIMA, maximum=_PC_ANIMA)
+    CharacterEngagementFactory(character=sheet)
     return cast(
-        "CombatOpponent",
-        CombatOpponentFactory(
-            encounter=encounter,
-            tier=params.tier,
-            health=block.max_health,
-            max_health=block.max_health,
-            soak_value=block.soak_value,
-            probing_threshold=block.probing_threshold,
-            swarm_count=block.swarm_count,
-            max_swarm_count=block.swarm_count,
-            body_toughness=block.body_toughness,
-            bodies_per_attack=block.bodies_per_attack,
-            barrier_strength=block.barrier_strength,
-            threat_pool=pool,
+        "CombatParticipant",
+        CombatParticipantFactory(
+            encounter=encounter, character_sheet=sheet, status=ParticipantStatus.ACTIVE
         ),
     )
+
+
+def _make_vitals(sheet: CharacterSheet, health: int) -> None:
+    CharacterVitals.objects.create(
+        character_sheet=sheet, health=health, max_health=health, base_max_health=health
+    )
+
+
+def _stand_in(level: int) -> CharacterSheet:
+    """A character of ``level`` with no stats, skills or gear."""
+    sheet = cast("CharacterSheet", CharacterSheetFactory())
+    CharacterClassLevelFactory(character=sheet, level=level, is_primary=True)
+    _make_vitals(sheet, _PC_HEALTH)
+    return sheet
+
+
+def _copy_fighter(source: CharacterSheet) -> CharacterSheet:
+    """A fresh character with ``source``'s stats, skills, level, Path, health, style and worn gear.
+
+    Threads, Gifts, conditions and what is attached to an item are not copied.
+    """
+    sheet = cast("CharacterSheet", CharacterSheetFactory(combat_style=source.combat_style))
+    vitals = source.vitals_or_none
+    _make_vitals(sheet, vitals.max_health if vitals is not None else _PC_HEALTH)
+    for model in (CharacterTraitValue, CharacterSpecializationValue, CharacterClassLevel):
+        for row in model.objects.filter(character=source):
+            _copy_row(row, character=sheet)
+    # Only the current Path: a copied row is dated now, so a past one could become the latest.
+    current = source.path_history.order_by("-selected_at").first()
+    if current is not None:
+        _copy_row(current, character=sheet)
+    # An item worn on two body regions has two rows, and stays one item.
+    items: dict[int, ItemInstance] = {}
+    for worn in EquippedItem.objects.filter(character=source).select_related("item_instance"):
+        if worn.item_instance_id not in items:
+            items[worn.item_instance_id] = _copy_row(
+                worn.item_instance, holder_character_sheet=sheet, game_object=None
+            )
+        _copy_row(worn, character=sheet, item_instance=items[worn.item_instance_id])
+    return sheet
+
+
+def _copy_row[RowT: models.Model](row: RowT, **changes: object) -> RowT:
+    """A new saved row with ``row``'s values, except its key and ``changes``."""
+    values = {
+        field.name: getattr(row, field.name)
+        for field in row._meta.concrete_fields  # noqa: SLF001 - Django's documented field API
+        if not field.primary_key
+    }
+    copy = type(row)(**(values | changes))
+    copy.save()
+    return copy
+
+
+def _build_opponents(encounter: CombatEncounter, params: SimulationParams) -> list[CombatOpponent]:
+    """Add ``params.opponents`` enemies as a live fight does, scaled to the seated party."""
+    pool = cast("ThreatPool", ThreatPoolFactory())
+    ThreatPoolEntryFactory(pool=pool)
+    return [
+        services.add_opponent(
+            encounter,
+            name=f"Enemy {number}",
+            tier=params.tier,
+            threat_pool=pool,
+            level=params.avg_level,
+            # With no room the service has nowhere to make a body, so it is handed one.
+            existing_objectdb=create_object(CombatNPC, key=f"Enemy {number}", nohome=True),
+        )
+        for number in range(1, params.opponents + 1)
+    ]
 
 
 def _build_basic_attack_technique() -> Technique:

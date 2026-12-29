@@ -71,7 +71,7 @@ function HazardPromptToastBody({ toastId, payload }: ToastBodyProps) {
             handle(payload.retreat_action).catch(() => {});
           }}
           data-testid="hazard-toast-retreat-btn"
-          className="rounded border border-emerald-500/60 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded border border-emerald-500/60 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-300"
         >
           {isPending ? 'Sending…' : 'Retreat To Safety'}
         </button>
@@ -82,13 +82,17 @@ function HazardPromptToastBody({ toastId, payload }: ToastBodyProps) {
             handle(payload.endure_action).catch(() => {});
           }}
           data-testid="hazard-toast-endure-btn"
-          className="rounded border border-orange-500/60 bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-300 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded border border-orange-500/60 bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-orange-300"
         >
           {isPending ? 'Sending…' : 'Tough It Out'}
         </button>
       </div>
       {error !== null && (
-        <p role="alert" className="mt-2 text-xs text-destructive" data-testid="hazard-toast-error">
+        <p
+          role="alert"
+          className="mt-2 text-xs text-red-700 dark:text-red-400"
+          data-testid="hazard-toast-error"
+        >
           {error}
         </p>
       )}
