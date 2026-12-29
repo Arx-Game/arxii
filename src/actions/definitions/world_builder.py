@@ -2161,14 +2161,37 @@ class StaffSetStartingRoomAction(_WorldBuilderAction):
         return ActionResult(success=True, message=f"Starting room {verb} {label}. {room_name}")
 
 
+def _open_or_close_way_back(exit_obj: ObjectDB, was: str, kind: str) -> str | None:
+    """Keep the way back in step when an exit becomes an open way or stops being one.
+
+    Returns the refusal while the exit is locked or barred, else None.
+    """
+    from evennia_extensions.constants import ExitKind  # noqa: PLC0415
+    from evennia_extensions.models import ExitProfile  # noqa: PLC0415
+    from world.apartments.doors import holding_halves  # noqa: PLC0415
+    from world.buildings.room_services import exit_pair  # noqa: PLC0415
+
+    if kind == was or ExitKind.OPEN_WAY not in (kind, was):
+        return None
+    if holding_halves(exit_obj):
+        return "That exit is locked or barred. Clear that first."
+    for back in exit_pair(exit_obj)[1:]:
+        profile = ExitProfile.get_or_create_for_exit(back)
+        is_way = kind == ExitKind.OPEN_WAY
+        profile.exit_kind = ExitKind.OPEN_WAY if is_way else ExitKind.DOOR
+        profile.save(update_fields=["exit_kind"])
+    return None
+
+
 @dataclass
 class StaffSetExitDetailAction(_WorldBuilderAction):
     """Edit an exit's kind/openness/aliases (#3269 Phase B).
 
-    Kwargs: ``exit_id``, optional ``kind`` (door/window), ``is_open`` (bool),
+    Kwargs: ``exit_id``, optional ``kind`` (open_way/door/window), ``is_open`` (bool),
     ``aliases`` (comma list — replaces the alias set). Switching to WINDOW
     auto-opens unless ``is_open`` is passed explicitly — a closed window
-    blocks traversal, so a bare kind-flip must never sever a live link.
+    blocks traversal, so a bare kind-flip must never sever a live link. Making an
+    exit an open way, or making one something else, changes the way back too (#6091).
     """
 
     key: str = "staff_set_exit_detail"
@@ -2188,7 +2211,7 @@ class StaffSetExitDetailAction(_WorldBuilderAction):
         exit_obj = _resolve_exit(kwargs.get("exit_id"))
         if exit_obj is None:
             return ActionResult(success=False, message=_NO_SUCH_EXIT_MSG)
-        exit_profile, _ = ExitProfile.objects.get_or_create(objectdb=exit_obj)
+        exit_profile = ExitProfile.get_or_create_for_exit(exit_obj)
         notes = []
         kind = (kwargs.get("kind") or "").strip().lower()
         if kind:
@@ -2196,6 +2219,9 @@ class StaffSetExitDetailAction(_WorldBuilderAction):
                 options = ", ".join(ExitKind.values)
                 return ActionResult(success=False, message=f"No '{kind}' kind. Kinds: {options}.")
             switching_to_window = kind == ExitKind.WINDOW and exit_profile.exit_kind != kind
+            refusal = _open_or_close_way_back(exit_obj, exit_profile.exit_kind, kind)
+            if refusal is not None:
+                return ActionResult(success=False, message=refusal)
             exit_profile.exit_kind = kind
             if switching_to_window and kwargs.get("is_open") is None:
                 exit_profile.is_open = True

@@ -9,16 +9,21 @@ command handler and asserts what they were told and what the rows now hold."""
 from __future__ import annotations
 
 from django.test import override_settings
+from evennia.objects.models import ObjectDB
 
 from actions.constants import ActionBackend
+from actions.definitions.world_builder import StaffSetExitDetailAction
 from actions.player_interface import dispatch_player_action
-from actions.types import ActionRef
+from actions.types import ActionRef, ActionResult
 from commands import pending_actions
 from evennia_extensions.constants import ExitKind
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
 from evennia_extensions.models import ExitProfile
+from evennia_extensions.services.exits import exit_kind_of, is_locked
 from integration_tests.harness import JourneyCase
 from world.action_points.models import ActionPointPool
+from world.areas.constants import AreaLevel
+from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.test_helpers import force_check_outcome
 from world.clues.constants import ClueResolution
@@ -856,3 +861,69 @@ class GatheringTheLeavings(JourneyCase):
         self.assertEqual(result.detail.message, "You destroy the evidence.")
         self.assertEqual(CrimeEvidence.objects.get(pk=evidence.pk).state, EvidenceState.DISPOSED)
         self.assertEqual(self.held_objects(), [])
+
+
+class AStreetIsNotADoor(JourneyCase):
+    """Two squares joined by a street, and a house whose door is on the first (#6091)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        ward = AreaFactory(level=AreaLevel.WARD)
+        self.square = self.make_room("The Square")
+        self.lane = self.make_room("The Lane")
+        self.house = self.make_room("The House")
+        for room, outdoors in ((self.square, True), (self.lane, True), (self.house, False)):
+            RoomProfileFactory(objectdb=room, area=ward, is_outdoor=outdoors)
+        self.ysmay = self.make_player("Ysmay", room=self.square)
+        for room in (self.square, self.house):
+            LocationTenancyFactory(
+                room_profile=room.room_profile,
+                tenant_persona=persona_of(self.ysmay),
+                kind=LocationRole.TENANT,
+            )
+        self.staff = self.make_player("Warden", room=self.square)
+        self.staff.db_account.is_staff = True
+        self.staff.db_account.save(update_fields=["is_staff"])
+        self.east = self._exit("east", self.square, self.lane)
+        self.west = self._exit("west", self.lane, self.square)
+        self.door = self._exit("house", self.square, self.house)
+        self.out = self._exit("out", self.house, self.square)
+
+    def _exit(self, name: str, here: ObjectDB, there: ObjectDB) -> ObjectDB:
+        exit_obj = ObjectDBFactory(db_key=name, db_typeclass_path="typeclasses.exits.Exit")
+        exit_obj.location, exit_obj.destination = here, there
+        exit_obj.save()
+        return exit_obj
+
+    def _set_kind(self, exit_obj: ObjectDB, kind: str) -> ActionResult:
+        return StaffSetExitDetailAction().run(self.staff, exit_id=exit_obj.pk, kind=kind)
+
+    def test_nobody_knocks_on_or_locks_a_street(self) -> None:
+        for typed in ("knock east", "lock east"):
+            self.assertIn("There is no door there.", self.telnet(self.ysmay, typed))
+        self.assertFalse(is_locked(self.east))
+        menu = {"menu_target": {"kind": "exits", "target_id": self.east.pk}}
+        self.assertFalse(self.web(self.ysmay, "knock", **menu).detail.success)
+
+        # The house beside it has a door still.
+        self.assertIn("You knock at the door (house).", self.telnet(self.ysmay, "knock house"))
+        self.assertIn("You lock house.", self.telnet(self.ysmay, "lock house"))
+
+    def test_staff_put_a_gate_across_the_street_and_take_it_away(self) -> None:
+        self.assertTrue(self._set_kind(self.east, "door").success)
+        self.assertEqual([exit_kind_of(e) for e in (self.east, self.west)], ["door", "door"])
+        self.assertIn("You lock east.", self.telnet(self.ysmay, "lock east"))
+
+        self.assertIn("locked or barred", self._set_kind(self.west, "open_way").message)
+        self.assertIn("You unlock east.", self.telnet(self.ysmay, "unlock east"))
+        self.assertTrue(self._set_kind(self.west, "open_way").success)
+        self.assertEqual(
+            [exit_kind_of(e) for e in (self.east, self.west)], ["open_way", "open_way"]
+        )
+        self.assertIn("There is no door there.", self.telnet(self.ysmay, "lock east"))
+
+    def test_a_garden_gate_in_a_building_is_a_door(self) -> None:
+        profile = self.lane.room_profile
+        profile.area = AreaFactory(level=AreaLevel.BUILDING)
+        profile.save(update_fields=["area"])
+        self.assertEqual(exit_kind_of(self.east), "door")

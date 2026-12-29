@@ -627,6 +627,7 @@ class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
             # Outside every grant subtree reads as absent, not forbidden — the
             # same shape the scoped queryset gives the area endpoints.
             return Response({"detail": "No such room."}, status=404)
+        from evennia_extensions.services.exits import exit_kind_of  # noqa: PLC0415
         from world.locations.services import (  # noqa: PLC0415
             comfort_summary,
             room_exposure_breakdown,
@@ -650,7 +651,7 @@ class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
                     "id": exit_obj.pk,
                     "name": exit_obj.db_key,
                     "to_room_id": exit_obj.db_destination_id,
-                    "kind": exit_profile.exit_kind if exit_profile else "door",
+                    "kind": exit_kind_of(exit_obj),
                     "is_open": exit_profile.is_open if exit_profile else False,
                     "aliases": sorted(exit_obj.aliases.all()),
                     "one_way": exit_obj.pk in one_way,

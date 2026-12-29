@@ -10,9 +10,12 @@ class ExitKind(models.TextChoices):
 
     Mirrors ``RoomProfile``'s typed-state pattern for exits. ``DOOR`` is the
     default for all existing exits; ``WINDOW`` is the first stateful kind that
-    can be opened/closed and affects traversal + room enclosure.
+    can be opened/closed and affects traversal + room enclosure. ``OPEN_WAY`` is a street or
+    an archway: there is nothing in it to knock on, lock or bar (#6091).
+    ``services.exits.exit_kind_of`` answers for an exit that has no row yet.
     """
 
+    OPEN_WAY = "open_way", "Open way"
     DOOR = "door", "Door"
     WINDOW = "window", "Window"
 

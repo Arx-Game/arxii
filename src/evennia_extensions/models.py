@@ -932,5 +932,9 @@ class ExitProfile(SharedMemoryModel):
 
     @classmethod
     def get_or_create_for_exit(cls, exit_obj):
-        """Return the ExitProfile for an exit, creating a default DOOR row if absent."""
-        return cls.objects.get_or_create(objectdb=exit_obj)[0]
+        """Return the ExitProfile for an exit, creating one of the kind it already reads as."""
+        from evennia_extensions.services.exits import default_exit_kind  # noqa: PLC0415
+
+        return cls.objects.get_or_create(
+            objectdb=exit_obj, defaults={"exit_kind": lambda: default_exit_kind(exit_obj)}
+        )[0]

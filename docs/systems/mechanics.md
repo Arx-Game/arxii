@@ -919,6 +919,14 @@ Funding is the ordinary `project/donate`. Destroyed bars are rebuilt through the
 installation project, never this kind. `PropertyDurability.default_level` is the toughness of a
 thing that holds no durable property of its own (set on the one default property, "Unreinforced Thing", `DEFAULT_DURABILITY_PROPERTY_NAME`). `default_durability()` in `thing_damage.py` reads it and raises when the row or its level is missing, and the Required content page lists it. Staff author every durability row, this one included, on the admin's Property durabilities page (`PropertyDurabilityAdmin`, #5570). `thing_durability`, `_durable_property` and `thing_toughness_level` fall back to it, so `things_to_strike` offers every object that is not a person and has not broken.
 
+### An exit is an open way, a door or a window (#6091)
+
+`ExitProfile.exit_kind`. Ask `evennia_extensions.services.exits.exit_kind_of(exit)`, which also
+answers for an exit with no row (`default_exit_kind`): an open way when both rooms are outdoors
+and neither is in a building, else a door. `is_open_way` refuses knocking, locking and new bars.
+`StaffSetExitDetailAction` changes the way back too when an exit becomes an open way or stops
+being one, and refuses to open one that is locked or barred.
+
 ### Locks carry a level (#5350)
 
 An exit's lock is two columns on `ExitProfile`: `is_locked` and `lock_level` (default 1). Read and

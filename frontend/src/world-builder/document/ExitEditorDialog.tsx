@@ -61,6 +61,12 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
 
   if (!exit) return null;
 
+  // A closed window stops everyone, so a window starts open.
+  const chooseKind = (next: string) => {
+    setKind(next);
+    if (next === 'window' && kind !== 'window') setIsOpen(true);
+  };
+
   const save = () => {
     const trimmedName = name.trim();
     if (trimmedName && trimmedName !== exit.name) {
@@ -101,7 +107,7 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
           </div>
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor="exit-editor-kind">Kind</Label>
-            <Select value={kind} onValueChange={setKind}>
+            <Select value={kind} onValueChange={chooseKind}>
               <SelectTrigger id="exit-editor-kind" className="w-40" data-testid="exit-editor-kind">
                 <SelectValue />
               </SelectTrigger>
@@ -114,15 +120,17 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center justify-between gap-2">
-            <Label htmlFor="exit-editor-open">Open</Label>
-            <Switch
-              id="exit-editor-open"
-              checked={isOpen}
-              onCheckedChange={setIsOpen}
-              data-testid="exit-editor-open"
-            />
-          </div>
+          {kind === 'window' && (
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="exit-editor-open">Open</Label>
+              <Switch
+                id="exit-editor-open"
+                checked={isOpen}
+                onCheckedChange={setIsOpen}
+                data-testid="exit-editor-open"
+              />
+            </div>
+          )}
 
           <p className="mt-1 font-serif text-xs italic text-muted-foreground">
             The rest is sketched — the backing systems don't have a builder action yet.

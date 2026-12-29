@@ -48,6 +48,34 @@ def profile_of(exit_obj: ObjectDB) -> ExitProfile | None:
         return None
 
 
+def _on_the_street(room: ObjectDB | None) -> bool:  # noqa: OBJECTDB_PARAM - any room
+    """Whether the room is outdoors and not part of a building, whose garden has gates."""
+    from world.areas.constants import AreaLevel  # noqa: PLC0415
+
+    profile = None if room is None else room.room_profile_or_none
+    if profile is None or not profile.is_outdoor:
+        return False
+    return profile.area is None or profile.area.level > AreaLevel.BUILDING
+
+
+def default_exit_kind(exit_obj: ObjectDB) -> ExitKind:
+    """What an exit nobody has set is: an open way between two streets, else a door (#6091)."""
+    if _on_the_street(exit_obj.location) and _on_the_street(exit_obj.destination):
+        return ExitKind.OPEN_WAY
+    return ExitKind.DOOR
+
+
+def exit_kind_of(exit_obj: ObjectDB) -> str:
+    """The exit's kind, as staff set it or as it is by default."""
+    profile = profile_of(exit_obj)
+    return default_exit_kind(exit_obj) if profile is None else profile.exit_kind
+
+
+def is_open_way(exit_obj: ObjectDB) -> bool:
+    """Whether the exit has nothing in it to knock on, lock or bar."""
+    return exit_kind_of(exit_obj) == ExitKind.OPEN_WAY
+
+
 def is_locked(exit_obj: ObjectDB) -> bool:
     """Whether the exit is locked (#5350): the lock is a column on its profile."""
     profile = profile_of(exit_obj)
