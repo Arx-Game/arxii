@@ -1,6 +1,6 @@
 /**
  * IndexRail (#3477 Task 4) — the Atlas's persistent scoped index: a
- * lazy-expand area tree (mirrors `AreaTreePanel`'s expand-on-demand pattern —
+ * lazy-expand area tree that unfolds to where the viewer is, #6085 (mirrors `AreaTreePanel`'s expand-on-demand pattern —
  * roots up front, a node's children only once expanded), an "Unpublished
  * rooms" jump list, Pinned bookmarks, and Recent visits.
  *
@@ -23,7 +23,7 @@
  * down — for per-row tags) instead of four independently hand-rolled
  * uppercase/tracked/muted label recipes.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 
 import { Plate, PlateHead } from '@/components/folio';
@@ -40,13 +40,34 @@ import {
   useWorldBuilderAreasQuery,
 } from '../queries';
 import { useWorldBuilderActor } from '../useWorldBuilderActor';
-import type { WorldBuilderArea, WorldBuilderGrant } from '../types';
+import type { WorldBuilderArea, WorldBuilderGrant, WorldBuilderRoom } from '../types';
 import { AREA_LEVELS } from '../types';
 import { areaViewKind, BUILDING_LEVEL, childLevelOf, CONTINENT_LEVEL } from './constants';
-import type { AtlasHistoryEntry, AtlasView } from './useAtlasState';
+import type { AtlasHistoryEntry, AtlasPlace, AtlasView } from './useAtlasState';
+
+const NOWHERE: AtlasPlace = { areaIds: [], roomId: null };
+
+/**
+ * Brings a row into sight when the viewer gets there. It scrolls the rail and nothing else:
+ * on a phone the rail sits above the map, and the page must not jump back up to it.
+ */
+function useShowInRail<T extends HTMLElement>(here: boolean) {
+  const row = useRef<T>(null);
+  useEffect(() => {
+    const rail = row.current?.closest('[data-rail]');
+    if (!here || !row.current || !rail) return;
+    const box = row.current.getBoundingClientRect();
+    const within = rail.getBoundingClientRect();
+    if (box.top >= within.top && box.bottom <= within.bottom) return;
+    rail.scrollTop += box.top - within.top - within.height / 2;
+  }, [here]);
+  return row;
+}
 
 export interface IndexRailProps {
   current: AtlasView | null;
+  /** Where the viewer is: the tree unfolds down to it, and its row is marked. */
+  place?: AtlasPlace;
   onSelect: (view: AtlasView, name: string) => void;
   pinned: AtlasHistoryEntry[];
   recents: AtlasHistoryEntry[];
@@ -54,7 +75,14 @@ export interface IndexRailProps {
   grants?: WorldBuilderGrant[];
 }
 
-export function IndexRail({ current, onSelect, pinned, recents, grants = [] }: IndexRailProps) {
+export function IndexRail({
+  current,
+  place = NOWHERE,
+  onSelect,
+  pinned,
+  recents,
+  grants = [],
+}: IndexRailProps) {
   const account = useAccount();
   const { data: rootsPage, isLoading } = useWorldBuilderAreasQuery({ hasParent: false });
   const roots = rootsPage?.results ?? [];
@@ -71,7 +99,7 @@ export function IndexRail({ current, onSelect, pinned, recents, grants = [] }: I
 
   return (
     <aside className="h-full" aria-label="Territory" data-testid="index-rail">
-      <Plate className="flex h-full flex-col overflow-y-auto rounded-none">
+      <Plate className="flex h-full flex-col overflow-y-auto rounded-none" data-rail>
         <div className="border-b p-4">
           <h1 className="theme-heading text-base font-semibold">The Atlas</h1>
           <p
@@ -110,7 +138,7 @@ export function IndexRail({ current, onSelect, pinned, recents, grants = [] }: I
         <div className="flex-1 py-2" data-testid="index-tree">
           {isLoading && <p className="px-4 text-xs text-muted-foreground">Loading…</p>}
           {roots.map((area) => (
-            <TreeNode key={area.id} area={area} depth={0} current={current} onSelect={onSelect} />
+            <TreeNode key={area.id} area={area} depth={0} place={place} onSelect={onSelect} />
           ))}
         </div>
 
@@ -139,12 +167,17 @@ export function IndexRail({ current, onSelect, pinned, recents, grants = [] }: I
 interface TreeNodeProps {
   area: WorldBuilderArea;
   depth: number;
-  current: AtlasView | null;
+  place: AtlasPlace;
   onSelect: (view: AtlasView, name: string) => void;
 }
 
-function TreeNode({ area, depth, current, onSelect }: TreeNodeProps) {
+function TreeNode({ area, depth, place, onSelect }: TreeNodeProps) {
   const [expanded, setExpanded] = useState(false);
+  // Unfolds again only when the viewer goes somewhere, so a branch folded by hand stays folded.
+  useEffect(() => {
+    const at = place.areaIds.indexOf(area.id);
+    if (at >= 0 && (at < place.areaIds.length - 1 || place.roomId != null)) setExpanded(true);
+  }, [area.id, place]);
   const isLeaf = area.level === BUILDING_LEVEL;
   const { data: childAreasPage, isLoading: childrenLoading } = useWorldBuilderAreasQuery(
     { parent: area.id },
@@ -168,14 +201,13 @@ function TreeNode({ area, depth, current, onSelect }: TreeNodeProps) {
     : (
         AREA_LEVELS.find((choice) => choice.value === childLevelOf(area.level))?.label ?? 'area'
       ).toLowerCase();
-  const isCurrent =
-    current != null &&
-    current.id === area.id &&
-    (current.kind === 'area' || current.kind === 'roomgrid');
+  const isCurrent = place.roomId == null && place.areaIds.at(-1) === area.id;
+  const row = useShowInRail<HTMLDivElement>(isCurrent);
 
   return (
     <div>
       <div
+        ref={row}
         className={cn(
           'flex items-center gap-1 border-l-2 border-transparent py-1 pr-2',
           isCurrent && 'border-l-primary bg-background'
@@ -195,6 +227,7 @@ function TreeNode({ area, depth, current, onSelect }: TreeNodeProps) {
           type="button"
           className="flex-1 truncate text-left text-sm"
           onClick={() => onSelect({ kind: areaViewKind(area.level), id: area.id }, area.name)}
+          aria-current={isCurrent ? 'location' : undefined}
           data-testid="index-area-node"
           data-area-id={area.id}
         >
@@ -221,34 +254,58 @@ function TreeNode({ area, depth, current, onSelect }: TreeNodeProps) {
               key={child.id}
               area={child}
               depth={depth + 1}
-              current={current}
+              place={place}
               onSelect={onSelect}
             />
           ))}
           {rooms.map((room) => (
-            <button
+            <TreeRoom
               key={room.id}
-              type="button"
-              className="flex w-full items-center gap-1.5 py-0.5 pr-2 text-left text-sm text-muted-foreground hover:text-foreground"
-              style={{ paddingLeft: 8 + (depth + 1) * 14 }}
-              onClick={() => onSelect({ kind: 'roomdoc', id: room.id }, room.name)}
-              data-testid="index-room-node"
-            >
-              <span className="truncate">{room.name}</span>
-              {!room.published_at && (
-                <PlateHead
-                  as="span"
-                  className="text-[0.6rem] tracking-wide"
-                  data-testid="index-room-unpublished"
-                >
-                  unpublished
-                </PlateHead>
-              )}
-            </button>
+              room={room}
+              depth={depth + 1}
+              here={room.id === place.roomId}
+              onSelect={onSelect}
+            />
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+interface TreeRoomProps {
+  room: WorldBuilderRoom;
+  depth: number;
+  here: boolean;
+  onSelect: (view: AtlasView, name: string) => void;
+}
+
+function TreeRoom({ room, depth, here, onSelect }: TreeRoomProps) {
+  const row = useShowInRail<HTMLButtonElement>(here);
+  return (
+    <button
+      ref={row}
+      type="button"
+      className={cn(
+        'flex w-full items-center gap-1.5 border-l-2 border-transparent py-0.5 pr-2 text-left text-sm text-muted-foreground hover:text-foreground',
+        here && 'border-l-primary bg-background text-foreground'
+      )}
+      style={{ paddingLeft: 8 + depth * 14 }}
+      onClick={() => onSelect({ kind: 'roomdoc', id: room.id }, room.name)}
+      aria-current={here ? 'location' : undefined}
+      data-testid="index-room-node"
+    >
+      <span className="truncate">{room.name}</span>
+      {!room.published_at && (
+        <PlateHead
+          as="span"
+          className="text-[0.6rem] tracking-wide"
+          data-testid="index-room-unpublished"
+        >
+          unpublished
+        </PlateHead>
+      )}
+    </button>
   );
 }
 

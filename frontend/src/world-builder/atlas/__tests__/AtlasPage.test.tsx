@@ -63,11 +63,13 @@ vi.mock('../AreaPage', () => ({
     areaId,
     onDescend,
     onOpenAreaDoc,
+    onPickRoom,
     highlightRoomId,
   }: {
     areaId: number;
     onDescend: (next: { kind: string; id: number }) => void;
     onOpenAreaDoc: (id: number) => void;
+    onPickRoom: (room: { id: number; areaId: number }) => void;
     highlightRoomId?: number | null;
   }) => (
     <div
@@ -77,6 +79,7 @@ vi.mock('../AreaPage', () => ({
     >
       <button onClick={() => onDescend({ kind: 'roomdoc', id: 999 })}>descend</button>
       <button onClick={() => onOpenAreaDoc(areaId)}>edit</button>
+      <button onClick={() => onPickRoom({ id: 42, areaId: 5 })}>pick</button>
     </div>
   ),
 }));
@@ -103,8 +106,16 @@ vi.mock('../../document/AreaDocument', () => ({
 }));
 
 vi.mock('../IndexRail', () => ({
-  IndexRail: ({ current }: { current: { kind: string; id: number } | null }) => (
-    <div data-testid="mock-index-rail">{current ? `${current.kind}:${current.id}` : 'none'}</div>
+  IndexRail: ({
+    current,
+    place,
+  }: {
+    current: { kind: string; id: number } | null;
+    place: { areaIds: number[]; roomId: number | null };
+  }) => (
+    <div data-testid="mock-index-rail" data-place={`${place.areaIds.join('>')} ${place.roomId}`}>
+      {current ? `${current.kind}:${current.id}` : 'none'}
+    </div>
   ),
 }));
 
@@ -221,6 +232,21 @@ describe('AtlasPage', () => {
     renderWithProviders(<AtlasPage />);
 
     expect(await screen.findByTestId('mock-area-page')).toHaveAttribute('data-area-id', '5');
+  });
+
+  it('tells the list where the map is: the open area, then a room picked on it', async () => {
+    // Regression for #6085.
+    mockQueries({ 5: atlasManager(centralWard), 1: atlasManager(nitera) });
+
+    renderWithProviders(<AtlasPage />);
+
+    const rail = screen.getByTestId('mock-index-rail');
+    expect(rail).toHaveAttribute('data-place', '1 null');
+    await userEvent.click(screen.getByText('pick'));
+    expect(rail).toHaveAttribute('data-place', '1>5 42');
+    // Going somewhere else forgets the pick.
+    await userEvent.click(screen.getByText('edit'));
+    expect(rail).toHaveAttribute('data-place', '1 null');
   });
 
   it('defaults to the first root area when nothing is stored', async () => {

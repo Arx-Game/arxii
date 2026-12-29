@@ -1,10 +1,12 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import type { WorldBuilderRoom } from '../../types';
 import { IndexRail } from '../IndexRail';
+import type { AtlasPlace } from '../useAtlasState';
 import {
   makeWorldBuilderArea,
   makeWorldBuilderAreaManager,
@@ -188,6 +190,41 @@ describe('IndexRail', () => {
     expect(fountainCourt.closest('[data-testid="index-room-node"]')).not.toHaveTextContent(
       'unpublished'
     );
+  });
+
+  it('unfolds down to where the map is, and leaves a branch staff fold alone', async () => {
+    // Regression for #6085.
+    function Rail() {
+      const [place, setPlace] = useState<AtlasPlace>({ areaIds: [1], roomId: null });
+      return (
+        <>
+          <button onClick={() => setPlace({ areaIds: [1, 2], roomId: 201 })}>pick</button>
+          <IndexRail
+            current={{ kind: 'area', id: 1 }}
+            place={place}
+            onSelect={vi.fn()}
+            pinned={[]}
+            recents={[]}
+          />
+        </>
+      );
+    }
+    renderWithProviders(<Rail />);
+    const ward = screen.getByRole('button', { name: /^Central Ward/ });
+    // The open area is marked, not unfolded.
+    expect(ward).toHaveAttribute('aria-current', 'location');
+    expect(screen.queryByText('The Grand Foyer')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('pick'));
+    const court = { name: 'Fountain Court' };
+    expect(screen.getByRole('button', court)).toHaveAttribute('aria-current', 'location');
+    expect(ward).not.toHaveAttribute('aria-current');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse The Grand Foyer' }));
+    expect(screen.queryByRole('button', court)).not.toBeInTheDocument();
+    // Going to a place unfolds it again, the same place included.
+    await userEvent.click(screen.getByText('pick'));
+    expect(screen.getByRole('button', court)).toBeInTheDocument();
   });
 
   it('shows GM-scoped copy for a non-staff GM account', () => {

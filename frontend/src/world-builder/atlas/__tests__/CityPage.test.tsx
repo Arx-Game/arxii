@@ -159,6 +159,16 @@ describe('CityPage', () => {
     expect(screen.queryByRole('button', { name: 'Loft' })).not.toBeInTheDocument();
   });
 
+  it('opens a room on a double-click, and only picks it on a single click', async () => {
+    // Regression for #6085.
+    const { onDescend, onPickRoom } = show({ onPickRoom: vi.fn() });
+    await userEvent.click(screen.getByRole('button', { name: 'Yard' }));
+    expect(onPickRoom).toHaveBeenCalledWith({ id: 13, areaId: 4 });
+    expect(onDescend).not.toHaveBeenCalled();
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Lane' }));
+    expect(onDescend).toHaveBeenCalledExactlyOnceWith({ kind: 'roomdoc', id: 12 });
+  });
+
   it('adds a room beside the picked one, in the neighborhood chosen', async () => {
     const { runAction } = show();
     fireEvent.click(screen.getByRole('button', { name: 'Add a room to the west' }));

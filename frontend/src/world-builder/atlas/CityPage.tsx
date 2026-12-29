@@ -32,7 +32,7 @@ import {
 } from './cityMapModel';
 import { MapNameDialog, type MapNameDialogProps } from './MapNameDialog';
 import { BUILDING_LEVEL, slugify } from './constants';
-import type { AtlasView } from './useAtlasState';
+import type { AtlasView, PickedRoom } from './useAtlasState';
 
 const NEIGHBORHOOD_LEVEL = 20;
 
@@ -49,6 +49,8 @@ export interface CityPageProps {
   maxBuildLevel: number | null;
   /** A search hit: the map picks this room and moves to it. */
   highlightRoomId?: number | null;
+  /** Told when a room is picked on the map. */
+  onPickRoom?: (room: PickedRoom) => void;
 }
 
 function returnedId(result: DispatchResult | undefined, field: string): number | null {
@@ -82,6 +84,7 @@ export function CityPage({
   runAction,
   maxBuildLevel,
   highlightRoomId = null,
+  onPickRoom,
 }: CityPageProps) {
   const { data: map, isPlaceholderData, isError } = useCityMapQuery(areaId);
   const model = useMemo(() => (map ? buildCityModel(map) : null), [map]);
@@ -361,7 +364,12 @@ export function CityPage({
             onSize={onSize}
             pickedId={pickedId}
             onPick={(room) => {
-              if (placingId == null) setPickedId(room.id);
+              if (placingId != null) return;
+              setPickedId(room.id);
+              onPickRoom?.({ id: room.id, areaId: room.area_id });
+            }}
+            onOpen={(room) => {
+              if (placingId == null) onDescend({ kind: 'roomdoc', id: room.id });
             }}
             onSide={askForRoom}
             onSquare={placingId == null ? null : (x, y) => void place(x, y)}
