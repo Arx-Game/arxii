@@ -99,6 +99,14 @@ broadcasts a line:
 No lint: nearly every `message_location` call correctly omits `echo_of`, so a
 missing keyword is not a signal without knowing whether a structured twin exists.
 
+### A permission used up at one door only
+
+An invite, ticket or token is checked at every door and spent at one. Signing up through
+Google asked the same gate as the password form (`is_open_for_signup`), but only
+`ArxAccountAdapter.save_user` marked the invite used, so one invite admitted any number of
+people (#6087). When a diff checks something that can be used once, list the doors that
+accept it, a library's own included, and confirm that each one spends it or refuses it.
+
 
 ## The reverse: an authored field with no reader
 

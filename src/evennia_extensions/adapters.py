@@ -6,8 +6,10 @@ import logging
 from allauth.account.adapter import DefaultAccountAdapter
 from allauth.account.models import EmailAddress
 from allauth.core.exceptions import ImmediateHttpResponse
+from allauth.headless.base.response import ForbiddenResponse
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import JsonResponse
 from evennia.utils.utils import class_from_module
 
@@ -81,7 +83,7 @@ class ArxAccountAdapter(DefaultAccountAdapter):
             registration_services.record_mail_failure(email, template_prefix, exc)
 
     def is_open_for_signup(self, request):
-        """Registration is closed by default; a valid per-email invite opens it (#3054).
+        """Registration is closed by default; a valid invite opens it (#3054).
 
         Seam decision: the headless signup endpoint
         (``allauth.headless.account.views.SignupView.post``) calls this hook
@@ -156,16 +158,20 @@ class ArxAccountAdapter(DefaultAccountAdapter):
         return class_from_module(settings.BASE_ACCOUNT_TYPECLASS)()
 
     def save_user(self, request, user, form, commit=True):
-        """Save user, create associated PlayerData, and stamp invite redemption."""
-        # Call parent method to save the user
-        user = super().save_user(request, user, form, commit)
+        """Use the invite up, then save the user and create their PlayerData.
 
-        if commit:
-            # Create PlayerData for the new user
+        ``is_open_for_signup`` has passed by now, but somebody else may have used the same
+        link since. The later signup gets the refusal it would have had there (#6087).
+        """
+        if not commit:
+            return super().save_user(request, user, form, commit)
+        _username, email, token = self._signup_fields_from_request(request)
+        with transaction.atomic():
+            invite = registration_services.redeem_invite(token, email) if token else None
+            if token and invite is None and not get_registration_config().registration_open:
+                raise ImmediateHttpResponse(ForbiddenResponse(request))
+            user = super().save_user(request, user, form, commit)
             PlayerData.objects.get_or_create(account=user)
-
-            _username, email, token = self._signup_fields_from_request(request)
-            if token:
-                registration_services.redeem_invite(token, email, user)
-
+            if invite is not None:
+                registration_services.record_invited_account(invite, user)
         return user

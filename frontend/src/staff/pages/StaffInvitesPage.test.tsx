@@ -75,12 +75,44 @@ describe('StaffInvitesPage', () => {
     renderWithProviders(<StaffInvitesPage />);
 
     await screen.findByText(/no invites found/i);
-    await userEvent.type(screen.getByLabelText('Email'), 'invitee@example.com');
-    await userEvent.click(screen.getByRole('button', { name: /issue invite/i }));
+    await userEvent.type(screen.getByLabelText(/email it to/i), 'invitee@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'Send Invite' }));
 
     await waitFor(() => {
       expect(api.issueAccountInvite).toHaveBeenCalledWith('invitee@example.com', '');
     });
+  });
+
+  it('makes a link with no email, copies it and offers no mail', async () => {
+    const made = makeInvite({ email: '', note: 'Kit from Discord' });
+    const used = makeInvite({
+      id: 2,
+      email: '',
+      status: 'redeemed',
+      note: 'Robin',
+      redeemed_by: 5,
+      redeemed_by_username: 'robin_plays',
+    });
+    vi.mocked(api.getAccountInviteList).mockResolvedValue({
+      count: 2,
+      next: null,
+      previous: null,
+      results: [made, used],
+    });
+    vi.mocked(api.issueAccountInvite).mockResolvedValue(made);
+    const user = userEvent.setup();
+
+    renderWithProviders(<StaffInvitesPage />);
+
+    await user.type(screen.getByLabelText(/who it's for/i), 'Kit from Discord');
+    await user.click(screen.getByRole('button', { name: 'Create Invite Link' }));
+
+    const link = `${window.location.origin}/register?invite=abc123`;
+    expect(await screen.findByText(link)).toBeInTheDocument();
+    expect(api.issueAccountInvite).toHaveBeenCalledWith('', 'Kit from Discord');
+    expect(await navigator.clipboard.readText()).toBe(link);
+    expect(screen.queryByRole('button', { name: 'Resend Email' })).not.toBeInTheDocument();
+    expect(screen.getByText(/joined as robin_plays/i)).toBeInTheDocument();
   });
 
   it('revokes a pending invite', async () => {

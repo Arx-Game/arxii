@@ -211,8 +211,8 @@ describe('postRegister', () => {
         inviteToken: 'abc',
       })
     ).rejects.toThrow(
-      'This invite was not accepted. Use the email address the invite was sent to. ' +
-        'If that is the address above, ask staff for a new invite.'
+      'This invite was not accepted. An invite works once. If it came by email, use the address ' +
+        'it was sent to. Otherwise, ask staff for a new one.'
     );
   });
 });

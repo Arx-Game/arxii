@@ -60,5 +60,5 @@ class IssueInviteSerializer(serializers.Serializer):
     # create()/update() already raise NotImplementedError. A comment, not the
     # docstring: the docstring is published as the schema description.
 
-    email = serializers.EmailField()
+    email = serializers.EmailField(required=False, allow_blank=True, default="")
     note = serializers.CharField(required=False, allow_blank=True, default="")

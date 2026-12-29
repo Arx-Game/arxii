@@ -158,6 +158,7 @@ export type AccountInviteStatus = 'pending' | 'redeemed' | 'revoked' | 'expired'
 
 export interface AccountInvite {
   id: number;
+  /** Blank on a link that the first person to use it may sign up with (#6087). */
   email: string;
   token: string;
   status: AccountInviteStatus;

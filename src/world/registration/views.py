@@ -45,7 +45,7 @@ class AccountInviteViewSet(
     mixins.RetrieveModelMixin,
     viewsets.GenericViewSet,
 ):
-    """Staff-only issue / list / revoke of per-email account invites."""
+    """Staff-only issue / list / revoke of single-use account invites."""
 
     permission_classes = [permissions.IsAuthenticated, permissions.IsAdminUser]
     pagination_class = StandardResultsSetPagination
@@ -66,8 +66,8 @@ class AccountInviteViewSet(
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         invite = services.issue_invite(
-            email=serializer.validated_data["email"],
             invited_by=request.user,
+            email=serializer.validated_data["email"],
             note=serializer.validated_data.get("note", ""),
         )
         return Response(
@@ -93,6 +93,11 @@ class AccountInviteViewSet(
         if not invite.is_redeemable:
             return Response(
                 {"detail": "Only a pending invite can be resent.", "status": invite.status},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not invite.email:
+            return Response(
+                {"detail": "This invite has no email address. Use Copy Link instead."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         sent = services.send_invite_email(invite)

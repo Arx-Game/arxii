@@ -29,13 +29,14 @@ class AccountInviteAdmin(admin.ModelAdmin):
     autocomplete_fields: ClassVar[list[str]] = ["invited_by", "redeemed_by"]
     list_display: ClassVar[list[str]] = [
         "email",
+        "note",
         "status",
         "created_at",
         "expires_at",
         "invited_by",
     ]
     list_filter: ClassVar[list[str]] = ["created_at"]
-    search_fields: ClassVar[list[str]] = ["email", "invited_by__username"]
+    search_fields: ClassVar[list[str]] = ["email", "note", "invited_by__username"]
     readonly_fields: ClassVar[list[str]] = [
         "token",
         "created_at",

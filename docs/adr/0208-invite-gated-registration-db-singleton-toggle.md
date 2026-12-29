@@ -11,4 +11,4 @@ alpha. The open/closed switch is a DB-singleton config row
 admin, not an env var — cutover to early-access open registration is meant to be an
 operational act, not a deploy.
 
-> Status: accepted · Source: issue #3054
+> Status: accepted; the email binding is optional since ADR-6087 · Source: issue #3054
