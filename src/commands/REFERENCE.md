@@ -1742,7 +1742,7 @@ generated usage lines.
   `mute_services`. `mute` covers the one character. `block` covers the target's player, and
   blocks nobody until the `/confirm` switch is typed: without it the player reads what a block is
   for. `/persona` narrows a block to the exact face named (ADR-6074).
-  Also typed: `block lift`, `block list`, `block share`, `mute lift`.
+  Also typed: `block lift`, `block list`, `block share` (which wants `/confirm` too), `mute lift`.
 - **`tidings.py`**: `CmdTidings` (`tidings`, #1450) — the pull/browse face of the public-reaction
   tidings feed; thin over `world.tidings.services.public_feed_for` (the same service the web
   `/api/tidings/feed/` endpoint calls). Lists recent deeds + scandals the active character's

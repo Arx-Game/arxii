@@ -238,18 +238,14 @@ def hidden_persona_ids_for_viewer(*, viewer_account: Any) -> set[int]:
     or does. Persona-scoped blocks hide the exact blocked/blocker face; an ``account_level``
     block hides *all* the faces the other player plays now. Mutual.
 
-    At most two queries — the viewer's active blocks, plus (only when an account-level block is
-    present) the other players' current personas. Empty for an anonymous viewer; staff bypass is the
-    caller's concern.
+    The blocks are ``Account.cached_blocks``; the other players' current personas are one query,
+    made only when an account-level block is present. Empty for an anonymous viewer;
+    staff bypass is the caller's concern.
     """
     if viewer_account is None or not viewer_account.is_authenticated:
         return set()
 
-    blocks = list(
-        active_blocks().filter(
-            Q(owner__account=viewer_account) | Q(blocked_player__account=viewer_account)
-        )
-    )
+    blocks = [block for block in viewer_account.cached_blocks if block.is_active]
     if not blocks:
         return set()
 
@@ -282,29 +278,18 @@ def hidden_persona_ids_for_viewer(*, viewer_account: Any) -> set[int]:
 def account_ids_hiding_persona(persona: Persona) -> set[int]:
     """The inverse of ``hidden_persona_ids_for_viewer`` for one persona (#3299): the ids of
     every account whose hidden set holds ``persona``. For a write-then-push seam that must
-    skip every reader a block hides the author's face from, in two queries instead of one per
-    reader. PlayerData's pk is its account_id, so the ids are account pks."""
-    from world.roster.models import RosterTenure  # noqa: PLC0415
-
-    players = set(
-        RosterTenure.objects.filter(
-            roster_entry__character_sheet_id=persona.character_sheet_id, end_date__isnull=True
-        ).values_list("player_data_id", flat=True)
-    )
-    blocks = active_blocks().filter(
-        Q(account_level=False, blocked_persona=persona)
-        | Q(account_level=False, blocker_persona=persona)
-        | Q(account_level=True, blocked_player_id__in=players)
-        | Q(account_level=True, owner_id__in=players)
-    )
+    skip every reader a block hides the author's face from. It reads the author's side of
+    each block (``Account.cached_blocks``), so a repeated line makes no query.
+    PlayerData's pk is its account_id, so the ids are account pks."""
+    player = _sheet_player(persona.character_sheet)
+    if player is None:
+        return set()
     ids: set[int] = set()
-    for block in blocks:
-        is_blocked_side = (
-            block.blocked_player_id in players
-            if block.account_level
-            else block.blocked_persona_id == persona.pk
-        )
-        ids.add(block.owner_id if is_blocked_side else block.blocked_player_id)
+    for block in player.account.cached_blocks:
+        is_blocker = block.owner_id == player.pk
+        own_face_id = block.blocker_persona_id if is_blocker else block.blocked_persona_id
+        if block.is_active and (block.account_level or own_face_id == persona.pk):
+            ids.add(block.blocked_player_id if is_blocker else block.owner_id)
     return ids
 
 

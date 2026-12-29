@@ -683,8 +683,16 @@ def _deliver_mutter(
 ) -> None:
     """Deliver full mutter text to receivers, a fragment to bystanders, and the
     mutterer their own echo (#3657: telnet showed them nothing; the web drops it)."""
+    from world.scenes.block_services import listeners_kept_from  # noqa: PLC0415
+
+    location = actor.location
+    present = list(location.contents) if location is not None else []
     receiver_ids = {receiver.pk for receiver in receivers}
+    face = worn_persona(actor)
+    kept_out = listeners_kept_from(face, [*receivers, *present]) if face is not None else set()
     for receiver in receivers:
+        if receiver.pk in kept_out:
+            continue
         receiver_state = sdm.initialize_state_for_object(receiver)
         send_message(
             receiver_state,
@@ -703,11 +711,8 @@ def _deliver_mutter(
         f'You mutter to {as_written(listeners)}, "{as_written(text)}"',
         echo_of=InteractionMode.MUTTER,
     )
-    location = actor.location
-    if location is None:
-        return
-    for obj in location.contents:
-        if obj.pk in receiver_ids or obj.pk == actor.pk:
+    for obj in present:
+        if obj.pk in receiver_ids or obj.pk in kept_out or obj.pk == actor.pk:
             continue
         if not hasattr(obj, "msg"):
             continue

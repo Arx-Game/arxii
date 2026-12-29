@@ -261,6 +261,20 @@ class Account(DefaultAccount):
         return player_data.selected_entry if player_data is not None else None
 
     @cached_property
+    def cached_blocks(self) -> list:
+        """Every ``Block`` this account made or is named in, ended ones included.
+
+        Read on every live line and room list, so it is one query per account per process.
+        A new or deleted row clears it (``Block.related_cache_fields``); a lift or a widening
+        changes the shared row in place, so check ``is_active`` when reading.
+        """
+        from django.db.models import Q
+
+        from world.scenes.models import Block
+
+        return list(Block.objects.filter(Q(owner_id=self.pk) | Q(blocked_player_id=self.pk)))
+
+    @cached_property
     def cached_persona_ids(self) -> list[int]:
         """Every persona id, of any ``PersonaType``, on a sheet this account plays.
 

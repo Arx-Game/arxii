@@ -42,14 +42,6 @@ export async function unblock(id: number): Promise<void> {
   }
 }
 
-export async function shareBlock(id: number): Promise<Block> {
-  const res = await apiFetch(`/api/blocks/${id}/share/`, { method: 'POST' });
-  if (!res.ok) {
-    throw new Error('Failed to share block');
-  }
-  return res.json() as Promise<Block>;
-}
-
 export async function listMutes(): Promise<PaginatedMuteList> {
   const res = await apiFetch('/api/mutes/');
   if (!res.ok) {

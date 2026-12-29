@@ -56,6 +56,9 @@ class BlockAdmin(admin.ModelAdmin):
     def has_change_permission(self, request, obj=None):  # noqa: ARG002
         return False
 
+    def has_delete_permission(self, request, obj=None):  # noqa: ARG002
+        return False
+
 
 @admin.register(BlockContactFlag)
 class BlockContactFlagAdmin(admin.ModelAdmin):

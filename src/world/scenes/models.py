@@ -913,7 +913,7 @@ class PersonaDiscovery(PopsParentRowsMixin, SharedMemoryModel):
         super().save(*args, **kwargs)
 
 
-class Block(SharedMemoryModel):
+class Block(RelatedCacheClearingMixin, SharedMemoryModel):
     """One player blocking another (#1278).
 
     The blocker (``owner``) blocks ``blocked_player``. With ``account_level=True``, what every
@@ -932,6 +932,9 @@ class Block(SharedMemoryModel):
 
     Supersedes the unwired account-level ``evennia_extensions.PlayerBlockList`` (removed).
     """
+
+    # Clears ``Account.cached_blocks`` on both sides.
+    related_cache_fields: ClassVar[list[str]] = ["owner.account", "blocked_player.account"]
 
     owner = models.ForeignKey(
         PLAYER_DATA_MODEL,

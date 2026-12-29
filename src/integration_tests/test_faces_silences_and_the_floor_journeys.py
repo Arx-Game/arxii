@@ -427,10 +427,13 @@ class KeepingSomeoneOut(JourneyCase):
         self.assertIn("You have blocked Hobb (this character only).", told)
         self.assertIn("Use block share Hobb to block their player.", told)
         narrow = "Hobb (this character only)"
+        told = self.telnet(self.ysmay, "block share Hobb")
+        self.assertIn("You have not blocked Hobb's player yet. A block is for harassment", told)
+        self.assertIn("type block share/confirm Hobb", told)
         self.assertIn(narrow, strip_ansi(self.telnet(self.ysmay, "block list")))
         self.assertIn(
             "You and the player of Hobb no longer see each other.",
-            self.telnet(self.ysmay, "block share Hobb"),
+            self.telnet(self.ysmay, "block share/confirm Hobb"),
         )
         self.assertNotIn(narrow, strip_ansi(self.telnet(self.ysmay, "block list")))
         self.assertIn("'Bram' not found.", self.telnet(self.ysmay, "block share Bram"))

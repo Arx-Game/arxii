@@ -788,8 +788,8 @@ def _send_to_objects(
     """
     objects = list(objects)
     target_character_ids = _target_character_ids(payload.get("target_persona_ids"))
-    face = Persona.objects.filter(pk=payload["persona"]["id"]).first()
-    kept_out = listeners_kept_from(face, objects) if face is not None else set()
+    # ``get`` by pk answers from the identity map.
+    kept_out = listeners_kept_from(Persona.objects.get(pk=payload["persona"]["id"]), objects)
     for obj in objects:
         if obj.pk in kept_out:
             continue
@@ -1564,8 +1564,9 @@ def send_outcome_text_to_non_web(
     sessions are skipped (``non_web_sessions``), so nothing reaches a web session
     twice.
     """
-    excluded = {obj.pk for obj in exclude}
-    for obj in outcome_recipients(interaction, location=location):
+    recipients = outcome_recipients(interaction, location=location)
+    excluded = {obj.pk for obj in exclude} | listeners_kept_from(interaction.persona, recipients)
+    for obj in recipients:
         if obj.pk in excluded:
             continue
         non_web = non_web_sessions(obj)

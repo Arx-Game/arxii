@@ -91,12 +91,6 @@ class SocialControlAPITests(APITestCase):
         block = Block.objects.get(pk=block_id)
         assert block.pending_removal_at is not None  # still present, pending the cron
 
-    def test_share_block_account_wide(self) -> None:
-        block_id = self._create_block().data["id"]
-        resp = self.client.post(f"/api/blocks/{block_id}/share/", format="json")
-        assert resp.status_code == 200
-        assert Block.objects.get(pk=block_id).account_level is True
-
     def test_mute_create_list_and_unmute(self) -> None:
         resp = self.client.post(
             "/api/mutes/",

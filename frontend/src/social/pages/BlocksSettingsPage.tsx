@@ -2,18 +2,21 @@
  * BlocksSettingsPage (#1278) — the characters you've blocked, with Unblock / Share.
  *
  * A lifted block stays active for another hour. Share extends a block on one character to their
- * player. Only the character that was blocked is ever named here, never the player's others.
+ * player, after the same warning as a new block. Only the character that was blocked is ever named here, never the player's others.
  */
+import { useState } from 'react';
+
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 
-import { useBlocks, useShareBlock, useUnblock } from '../queries';
+import { BlockDialog } from '../BlockDialog';
+import { useBlocks, useUnblock } from '../queries';
 import type { Block } from '../types';
 
 function BlockRow({ block }: { block: Block }) {
   const unblock = useUnblock();
-  const share = useShareBlock();
+  const [sharing, setSharing] = useState(false);
   return (
     <div
       className="flex items-center justify-between rounded-lg border bg-card p-4"
@@ -35,12 +38,7 @@ function BlockRow({ block }: { block: Block }) {
       </div>
       <div className="flex gap-2">
         {!block.account_level && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => share.mutate(block.id)}
-            disabled={share.isPending}
-          >
+          <Button variant="outline" size="sm" onClick={() => setSharing(true)}>
             Share
           </Button>
         )}
@@ -53,6 +51,14 @@ function BlockRow({ block }: { block: Block }) {
           Unblock
         </Button>
       </div>
+      {sharing && block.blocked_persona !== null && block.blocker_persona !== null && (
+        <BlockDialog
+          personaId={block.blocked_persona}
+          personaName={block.blocked_persona_name}
+          blockerPersonaId={block.blocker_persona}
+          onClose={() => setSharing(false)}
+        />
+      )}
     </div>
   );
 }

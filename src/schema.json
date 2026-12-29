@@ -3036,8 +3036,7 @@ paths:
   /api/blocks/:
     get:
       operationId: blocks_list
-      description: 'The requesting player''s blocks: list, create (with reason), unblock,
-        share account-wide.'
+      description: 'The requesting player''s blocks: list, create (with reason), unblock.'
       parameters:
       - name: page
         required: false
@@ -3058,8 +3057,7 @@ paths:
           description: ''
     post:
       operationId: blocks_create
-      description: 'The requesting player''s blocks: list, create (with reason), unblock,
-        share account-wide.'
+      description: 'The requesting player''s blocks: list, create (with reason), unblock.'
       tags:
       - blocks
       requestBody:
@@ -3095,28 +3093,6 @@ paths:
       responses:
         '204':
           description: No response body
-  /api/blocks/{id}/share/:
-    post:
-      operationId: blocks_share_create
-      description: Extend this block on one face to a block between the two players
-        (#1278).
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: string
-        required: true
-      tags:
-      - blocks
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Block'
-          description: ''
   /api/boards/boards/:
     get:
       operationId: boards_boards_list

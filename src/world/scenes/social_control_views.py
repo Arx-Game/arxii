@@ -7,12 +7,9 @@ via the admin / the contact-flag surface).
 
 from __future__ import annotations
 
-from http import HTTPMethod
-
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import QuerySet
 from rest_framework import mixins, serializers, status
-from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
@@ -24,7 +21,6 @@ from world.scenes.block_services import (
     active_blocks,
     create_block,
     request_unblock,
-    share_block_account_wide,
 )
 from world.scenes.models import Block, Mute
 from world.scenes.mute_services import set_mute, unmute
@@ -48,7 +44,7 @@ class BlockViewSet(
     mixins.DestroyModelMixin,
     GenericViewSet,
 ):
-    """The requesting player's blocks: list, create (with reason), unblock, share account-wide."""
+    """The requesting player's blocks: list, create (with reason), unblock."""
 
     permission_classes = [IsAuthenticated]
     pagination_class = SocialControlPagination
@@ -84,13 +80,6 @@ class BlockViewSet(
         block = self.get_object()
         request_unblock(block)
         return Response(BlockSerializer(block).data, status=status.HTTP_200_OK)
-
-    @action(detail=True, methods=[HTTPMethod.POST])
-    def share(self, request: Request, pk: int | None = None) -> Response:
-        """Extend this block on one face to a block between the two players (#1278)."""
-        block = self.get_object()
-        share_block_account_wide(block)
-        return Response(BlockSerializer(block).data)
 
 
 class MuteViewSet(

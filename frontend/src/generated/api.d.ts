@@ -2061,10 +2061,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description The requesting player's blocks: list, create (with reason), unblock, share account-wide. */
+    /** @description The requesting player's blocks: list, create (with reason), unblock. */
     get: operations['blocks_list'];
     put?: never;
-    /** @description The requesting player's blocks: list, create (with reason), unblock, share account-wide. */
+    /** @description The requesting player's blocks: list, create (with reason), unblock. */
     post: operations['blocks_create'];
     delete?: never;
     options?: never;
@@ -2084,23 +2084,6 @@ export interface paths {
     post?: never;
     /** @description Unblock. The block stays active a while longer, so don't delete the row. */
     delete: operations['blocks_destroy'];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/blocks/{id}/share/': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /** @description Extend this block on one face to a block between the two players (#1278). */
-    post: operations['blocks_share_create'];
-    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -62913,27 +62896,6 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
-      };
-    };
-  };
-  blocks_share_create: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        id: string;
-      };
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['Block'];
-        };
       };
     };
   };

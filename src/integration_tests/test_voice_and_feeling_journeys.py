@@ -712,7 +712,7 @@ class SpeakingATongue(JourneyCase):
         self.assertIn("...", heard)
         self.assertEqual(self.spoken().language_id, self.khatic.pk)
 
-    def test_a_blocked_listener_hears_no_tagged_say(self) -> None:
+    def test_a_blocked_listener_hears_no_tagged_say_or_mutter(self) -> None:
         create_block(
             blocker_account=self.account_of(self.hobb),
             blocker_persona=self.hobb.sheet_data.primary_persona,
@@ -722,7 +722,9 @@ class SpeakingATongue(JourneyCase):
         )
         self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
         self.assertTold(self.bram, "Ysmay says in Khatic,")
-        self.assertNotTold(self.hobb, "in Khatic")
+        self.telnet(self.ysmay, "mutter Hobb=the plan is set")
+        self.telnet(self.ysmay, "mutter Bram=the plan is set")
+        self.assertNotTold(self.hobb, "Ysmay")
 
     def test_a_tongue_the_speaker_lacks_or_that_is_not_one_is_refused(self) -> None:
         told = self.telnet(self.ysmay, "say (Nonexistentia) hello there")

@@ -60,12 +60,12 @@ BLOCKED = OwnFaceRow(_blocks_of, _blocked_face)
 MUTED = OwnFaceRow(_mutes_of, _muted_face)
 
 _BLOCK_WARNING = (
-    "You have not blocked {name} yet. A block is for harassment and abuse. Blocking somebody "
-    "because you are annoyed with them, or to find out who else they play, is itself abuse of "
-    "this command. Staff can read every block and its reason. After you lift a block, you "
+    "You have not blocked {name}{whose} yet. A block is for harassment and abuse. Blocking "
+    "somebody because you are annoyed with them, or to find out who else they play, is itself "
+    "abuse of this command. Staff can read every block and its reason. After you lift a block, you "
     "cannot block the same character again for a week.\n"
     "To stop seeing what {name} writes, use mute {name} instead.\n"
-    "To block them, type block{switches} {name}=<reason>"
+    "To block them, type {command}"
 )
 
 
@@ -100,10 +100,13 @@ class BlockAction(Action):
         person: PersonInput = kwargs["target"]
         if not kwargs.get("confirm"):
             shown = person.persona.name
+            switches = "/persona/confirm" if kwargs.get("persona") else "/confirm"
             return ActionResult(
                 success=False,
                 message=_BLOCK_WARNING.format(
-                    name=shown, switches="/persona/confirm" if kwargs.get("persona") else "/confirm"
+                    name=shown,
+                    whose="",
+                    command=f"block{switches} {shown}=<reason>",
                 ),
             )
         account_level = not kwargs.get("persona")
@@ -162,7 +165,10 @@ class LiftBlockAction(Action):
 
 @dataclass
 class ShareBlockAction(Action):
-    """Extend a block on one face to a block between the two players."""
+    """Extend a block on one face to a block between the two players.
+
+    Without ``confirm`` it changes nothing and answers with what a block is for.
+    """
 
     key: str = "share_block"
     name: str = "Share Block"
@@ -170,7 +176,7 @@ class ShareBlockAction(Action):
     category: str = "social"
     target_type: TargetType = TargetType.SELF
 
-    inputs: ClassVar[dict[str, InputKind]] = {"blocked": Record(BLOCKED)}
+    inputs: ClassVar[dict[str, InputKind]] = {"blocked": Record(BLOCKED), "confirm": Flag()}
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [HasCharacterSheetPrerequisite()]
@@ -181,6 +187,14 @@ class ShareBlockAction(Action):
         from world.scenes.block_services import share_block_account_wide  # noqa: PLC0415
 
         found: FaceRow = kwargs["blocked"]
+        if not kwargs.get("confirm"):
+            shown = found.persona.name
+            return ActionResult(
+                success=False,
+                message=_BLOCK_WARNING.format(
+                    name=shown, whose="'s player", command=f"block share/confirm {shown}"
+                ),
+            )
         share_block_account_wide(found.row)
         return ActionResult(
             success=True,

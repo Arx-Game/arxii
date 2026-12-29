@@ -44,6 +44,7 @@ const HOBBS = {
 
 const block = (id: number, name: string, over: object) => ({
   id,
+  blocker_persona: 7,
   blocked_persona: id,
   blocked_persona_name: name,
   account_level: true,
@@ -103,6 +104,9 @@ test('the lists of blocks and mutes name only what was named', async ({ page }, 
   });
   await expect(page.getByText('Hobb')).toBeVisible();
   await picture(page, info, 'the-blocks');
+  await page.getByRole('button', { name: 'Share' }).click();
+  await expect(page.getByRole('heading', { name: 'Block The Stag?' })).toBeVisible();
+  await picture(page, info, 'sharing-warns-too');
 
   await page.goto('/profile/mutes');
   await expect(page.getByText('Bram')).toBeVisible();
