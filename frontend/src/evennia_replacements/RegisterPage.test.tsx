@@ -47,6 +47,21 @@ describe('RegisterPage', () => {
     );
   });
 
+  it('offers a sign-up through another site only while registration is open', async () => {
+    // Regression for #6087. The buttons carry no invite, so a closed game refused them.
+    vi.mocked(api.fetchSocialProviders).mockResolvedValue([{ id: 'discord', name: 'Discord' }]);
+    const { unmount } = renderWithProviders(<RegisterPage />);
+    expect(await screen.findByRole('button', { name: 'Sign up with Discord' })).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(api.fetchRegistrationStatus).mockResolvedValue({ open: false });
+    renderWithProviders(<RegisterPage />, { initialEntries: ['/register?invite=abc123'] });
+    expect(screen.getByLabelText('Invite Code')).toHaveValue('abc123');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /sign up with/i })).not.toBeInTheDocument()
+    );
+  });
+
   it('signs up on Enter while the username is still being looked up', async () => {
     vi.mocked(api.checkUsername).mockReturnValue(new Promise(() => {}));
     vi.mocked(api.postRegister).mockResolvedValue({

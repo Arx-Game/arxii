@@ -41766,7 +41766,7 @@ paths:
   /api/staff/invites/:
     get:
       operationId: staff_invites_list
-      description: Staff-only issue / list / revoke of per-email account invites.
+      description: Staff-only issue / list / revoke of single-use account invites.
       parameters:
       - in: query
         name: email
@@ -41811,7 +41811,7 @@ paths:
           description: ''
     post:
       operationId: staff_invites_create
-      description: Staff-only issue / list / revoke of per-email account invites.
+      description: Staff-only issue / list / revoke of single-use account invites.
       tags:
       - staff
       requestBody:
@@ -41819,7 +41819,6 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/IssueInviteRequest'
-        required: true
       security:
       - cookieAuth: []
       responses:
@@ -41832,7 +41831,7 @@ paths:
   /api/staff/invites/{id}/:
     get:
       operationId: staff_invites_retrieve
-      description: Staff-only issue / list / revoke of per-email account invites.
+      description: Staff-only issue / list / revoke of single-use account invites.
       parameters:
       - in: path
         name: id
@@ -41887,7 +41886,7 @@ paths:
   /api/staff/invites/{id}/revoke/:
     post:
       operationId: staff_invites_revoke_create
-      description: Staff-only issue / list / revoke of per-email account invites.
+      description: Staff-only issue / list / revoke of single-use account invites.
       parameters:
       - in: path
         name: id
@@ -48110,9 +48109,14 @@ components:
           type: integer
           readOnly: true
         email:
-          type: string
-          format: email
-          maxLength: 254
+          description: 'The only address that may use it. Blank: the first person
+            to use the link.'
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
         token:
           type: string
           readOnly: true
@@ -48157,7 +48161,6 @@ components:
           readOnly: true
       required:
       - created_at
-      - email
       - expires_at
       - id
       - invited_by
@@ -48174,10 +48177,14 @@ components:
         failure paths.
       properties:
         email:
-          type: string
-          format: email
-          minLength: 1
-          maxLength: 254
+          description: 'The only address that may use it. Blank: the first person
+            to use the link.'
+          oneOf:
+          - type: string
+            format: email
+            maxLength: 254
+          - type: string
+            maxLength: 0
         note:
           type: string
           description: Why this person was invited (staff-only, never shown to the
@@ -48188,7 +48195,6 @@ components:
           format: date-time
           description: Invite cannot be redeemed after this time.
       required:
-      - email
       - expires_at
     AccountSecuritySettings:
       type: object
@@ -71043,26 +71049,29 @@ components:
       description: Input for issuing a new invite — write-only, not model-backed.
       properties:
         email:
-          type: string
-          format: email
+          oneOf:
+          - type: string
+            format: email
+            default: ''
+          - type: string
+            maxLength: 0
         note:
           type: string
           default: ''
-      required:
-      - email
     IssueInviteRequest:
       type: object
       description: Input for issuing a new invite — write-only, not model-backed.
       properties:
         email:
-          type: string
-          format: email
-          minLength: 1
+          oneOf:
+          - type: string
+            format: email
+            default: ''
+          - type: string
+            maxLength: 0
         note:
           type: string
           default: ''
-      required:
-      - email
     ItemAccentRead:
       type: object
       description: One worked-in Accent on a piece (#2886) — the removal UI's row

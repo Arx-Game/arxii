@@ -1,10 +1,11 @@
 """Journeys for bringing a new player in: staff account invites and a player's own invites.
 
 While registration is closed staff decide who gets in, with an invite bound to one email
-address (#3054). While it is open any player may invite a friend with a note (#2483,
-#3182). Both are walked from the invite being made to the friend's account being tied to
-it, through the endpoints the pages use. Every refusal of a staff invite reads the same,
-so nobody can probe which addresses hold one.
+address (#3054) or a link for the first person who uses it (#6087). While it is open any
+player may invite a friend with a note (#2483, #3182). Both are walked from the invite
+being made to the friend's account being tied to it, through the endpoints the pages use.
+Every refusal of a staff invite reads the same, so nobody can probe which addresses hold
+one.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from django.core import mail
 from django.template import TemplateDoesNotExist
 from django.test import override_settings
 from django.utils import timezone
+from evennia.accounts.models import AccountDB
 from rest_framework.response import Response
 
 from evennia_extensions.factories import AccountFactory
@@ -143,6 +145,56 @@ class StaffInviteANewPlayer(JourneyCase):
         sent = len(mail.outbox)
         self.assertEqual(self._resend(invite["id"]).status_code, 400)
         self.assertEqual(len(mail.outbox), sent)
+
+    def _link(self, note: str = "Kit from Discord") -> dict:
+        """An invite made with no address, for staff to send themselves (#6087)."""
+        response = self.api(self.staff).post(
+            STAFF_INVITES, {"email": "", "note": note}, format="json"
+        )
+        self.assertEqual(response.status_code, 201, response.content)
+        return response.json()
+
+    def test_a_link_with_no_address_lets_the_first_person_in_and_nobody_after(self) -> None:
+        uninvited = self._sign_up("walk_in", "walk-in@example.com", None).content
+        link, other = self._link(), self._link("Robin")
+        self.assertNotEqual(link["token"], other["token"])
+        self.assertEqual((link["email"], link["status"]), ("", "pending"))
+        self.assertEqual(mail.outbox, [])
+        self.assertEqual(self._resend(link["id"]).status_code, 400)
+
+        # A signup that fails does not use the link up.
+        self.assertEqual(
+            self._sign_up("bad name!", "kit@example.com", link["token"]).status_code, 400
+        )
+        accepted = self._sign_up("kit", "kit@example.com", link["token"])
+        self.assertEqual(accepted.status_code, 401, accepted.content)
+        passed_on = self._sign_up("friend", "friend@example.com", link["token"])
+        self.assertEqual((passed_on.status_code, passed_on.content), (403, uninvited))
+        self.assertFalse(AccountDB.objects.filter(username="friend").exists())
+
+        rows = self.api(self.staff).get(STAFF_INVITES).json()["results"]
+        made = {row["note"]: (row["status"], row["redeemed_by_username"]) for row in rows}
+        self.assertEqual(
+            made, {"Kit from Discord": ("redeemed", "kit"), "Robin": ("pending", None)}
+        )
+
+    def test_two_people_on_one_link_at_once_make_one_account(self) -> None:
+        """The second passes the gate while the first is still signing up."""
+        uninvited = self._sign_up("walk_in", "walk-in@example.com", None).content
+        link = self._link()
+        self.assertEqual(
+            self._sign_up("first", "first@example.com", link["token"]).status_code, 401
+        )
+        with patch("world.registration.services.signup_allowed", return_value=True):
+            late = self._sign_up("late", "late@example.com", link["token"])
+        self.assertEqual((late.status_code, late.content), (403, uninvited))
+        self.assertFalse(AccountDB.objects.filter(username="late").exists())
+
+    def test_a_revoked_link_lets_nobody_in(self) -> None:
+        link = self._link()
+        self.api(self.staff).post(f"{STAFF_INVITES}{link['id']}/revoke/")
+        refused = self._sign_up("kit", "kit@example.com", link["token"])
+        self.assertEqual(refused.status_code, 403)
 
     def test_a_dead_invite_is_replaced_by_a_fresh_one(self) -> None:
         revoked = self._issue("revoked@example.com")

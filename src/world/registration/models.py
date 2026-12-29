@@ -2,7 +2,7 @@
 
 ``RegistrationConfig`` is the DB-singleton open/closed toggle (mirrors
 ``world.scenes.models.SceneRoundDefaultsConfig`` — staff flip it via admin,
-no deploy). ``AccountInvite`` is a staff-issued, per-email single-use
+no deploy). ``AccountInvite`` is a staff-issued, single-use
 invitation; see ``world.registration.services`` for the mutation surface
 (issue/revoke/redeem) and ``evennia_extensions.adapters.ArxAccountAdapter``
 for where the gate is enforced.
@@ -55,15 +55,21 @@ def get_registration_config() -> RegistrationConfig:
 
 
 class AccountInvite(SharedMemoryModel):
-    """A staff-issued, per-email single-use invitation to register an account.
+    """A staff-issued, single-use invitation to register an account.
 
-    Email-bound (not a bare redeemable code) so an issued invite is
-    auditable — "who let this person in" — and can't be shared beyond the
-    invited address. Expiry is a plain column checked at signup time, not a
-    scheduled sweep — an expired row simply stops being redeemable.
+    With an ``email`` it admits that address only. Without one it is a link that
+    admits the first person to sign up with it, whoever that is (#6087). Either way
+    it makes one account, and the row says which one and who issued it. Expiry is a
+    plain column checked at signup time, not a scheduled sweep — an expired row
+    simply stops being redeemable.
     """
 
-    email = models.EmailField(db_index=True)
+    email = models.EmailField(
+        db_index=True,
+        blank=True,
+        default="",
+        help_text="The only address that may use it. Blank: the first person to use the link.",
+    )
     token = models.CharField(max_length=64, unique=True, db_index=True)
     invited_by = models.ForeignKey(
         ACCOUNT_DB_MODEL,
@@ -94,7 +100,7 @@ class AccountInvite(SharedMemoryModel):
         ordering = ["-created_at"]
 
     def __str__(self) -> str:
-        return f"AccountInvite({self.email}, {self.status})"
+        return f"AccountInvite({self.email or 'link'}, {self.status})"
 
     @property
     def is_redeemed(self) -> bool:

@@ -2,7 +2,7 @@
 
 Invitation-gated account registration (#3054). Registration is closed by default: a
 visitor can read the public site but cannot self-register unless staff open
-registration globally or issue them a per-email single-use invite. This is a real
+registration globally or issue them a single-use invite. This is a real
 feature, not a throwaway alpha gate — alpha doubles as its live test, and the same
 gate stays useful for early access (staff flip one DB-backed toggle to open it, no
 deploy required).
@@ -32,12 +32,13 @@ for the invite gate, `get_client_ip` for rate-limit key hardening, #3591)
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `RegistrationConfig` | Singleton (pk=1) staff-tunable open/closed toggle — mirrors `world.scenes.models.SceneRoundDefaultsConfig` | `registration_open` (bool, default False), `updated_at`, `updated_by` |
-| `AccountInvite` | Staff-issued, per-email single-use invitation | `email`, `token` (unique, `secrets.token_urlsafe(32)`), `invited_by` (AccountDB, PROTECT), `created_at`, `expires_at` (default 30 days), `redeemed_at`/`redeemed_by`, `revoked_at`, `note` |
+| `AccountInvite` | Staff-issued, single-use invitation | `email` (blank on a link for the first person who uses it), `token` (unique, `secrets.token_urlsafe(32)`), `invited_by` (AccountDB, PROTECT), `created_at`, `expires_at` (default 30 days), `redeemed_at`/`redeemed_by`, `revoked_at`, `note` |
 | `AccountMailFailure` | Ledger of failed account-mail sends (#3193) — written by `ArxAccountAdapter.send_mail`'s catch, read-only in admin | `email`, `template_prefix`, `error`, `created_at` |
 
-`AccountInvite` is email-bound rather than a bare redeemable code: an issued invite
-is auditable ("who let this person in") and can't be shared beyond the invited
-address. Its `status` property derives `InviteStatus` from the three timestamp
+An `AccountInvite` with an `email` admits that address only. One without is a link staff
+send themselves: it admits the first person to sign up with it, who gives their own
+address and verifies it like anybody else (#6087, ADR-6087). Either kind makes one account,
+and `invited_by`, `note` and `redeemed_by` say who let whom in. Its `status` property derives `InviteStatus` from the three timestamp
 columns — never stored redundantly. `is_redeemable` is `True` only when none of
 `is_redeemed`/`is_revoked`/`is_expired` hold.
 
@@ -57,6 +58,7 @@ message, application annotation) on top of open signup.
 ## Service functions (`world.registration.services`)
 
 - `issue_invite(email, invited_by, note="") -> AccountInvite` — active-invite dedup:
+  with a blank email every call makes a new link and mails nothing. Otherwise
   an email with an existing redeemable invite gets that same row back, not a
   duplicate; an email with only dead (redeemed/revoked/expired) invites gets a
   fresh row. **Emails the redemption link on both branches**, because "invite this
@@ -71,11 +73,12 @@ message, application annotation) on top of open signup.
   never distinguishes *why* a token fails (leak-analysis: no oracle for probing
   which emails hold invites — no invite, wrong email, expired, and revoked all
   collapse to `False`, and so does a token with characters no issued token holds, #5751).
-- `redeem_invite(token, email, account) -> AccountInvite | None` — validates
-  binding + state, stamps `redeemed_at`/`redeemed_by`; called from the adapter's
-  `save_user` immediately after account creation. `None` on any mismatch (a
-  concurrent redeem, since expired/revoked, etc.) — the signup itself has already
-  happened by then, gated separately by `is_open_for_signup`.
+- `redeem_invite(token, email) -> AccountInvite | None` — uses the invite up. The
+  adapter's `save_user` calls it before it makes the account and in the same transaction, so
+  a signup that fails gives the invite back. The database decides who was first: of two
+  people on one link at the same moment, the second gets `None`, and `save_user` answers
+  the same 403 as the gate.
+- `record_invited_account(invite, account)` — stamps the account the invite made.
 - `record_mail_failure(email, template_prefix, error) -> AccountMailFailure` —
   persists a failed account-mail send (#3193); called from the adapter's
   `send_mail` catch so a silent mail outage shows up in the admin.
@@ -140,8 +143,8 @@ adapter re-parses the JSON body itself (`_signup_fields_from_request`) to read
 isolation) by `world/registration/tests/test_signup_journey.py`, which posts to
 `/api/auth/browser/v1/auth/signup` exactly as the React signup form does.
 
-`save_user` additionally calls `redeem_invite` when a token was posted, stamping
-redemption in the same request that created the account.
+`save_user` additionally calls `redeem_invite` when a token was posted and makes no account
+when the invite was used in the meantime.
 
 **Mail is best-effort at this seam (#3193).** `ArxAccountAdapter.send_mail`
 wraps allauth's send in a broad catch: the account row and invite redemption
@@ -161,7 +164,7 @@ retries the send, and staff can hand over a verification link directly (below).
 | `/api/staff/invites/` | GET, POST | Staff (`IsAuthenticated` + `IsAdminUser`) | List (filterable by `email`, `status`) / issue |
 | `/api/staff/invites/{id}/` | GET | Staff | Retrieve one invite |
 | `/api/staff/invites/{id}/revoke/` | POST | Staff | Revoke an un-redeemed invite |
-| `/api/staff/invites/{id}/resend/` | POST | Staff | Email the redemption link again. 400 if the invite is not redeemable (a redeemed, revoked or expired invite has no working link to send); 502 if the send itself fails, so staff know to fall back to Copy Link |
+| `/api/staff/invites/{id}/resend/` | POST | Staff | Email the redemption link again. 400 if the invite is not redeemable (a redeemed, revoked or expired invite has no working link to send) or has no address; 502 if the send itself fails, so staff know to fall back to Copy Link |
 | `/api/staff/verification-link/` | POST | Staff | `{email}` → `{email, link}` — the email-verification URL for an unverified account (#3193). 404 unknown address, 400 already verified. Generation is audit-logged |
 | `/api/register/availability/` | GET | Public, `AccountLookupThrottle` | `?username=` says whether the name is free. It takes no email address (#5692). 400 for text no name can hold. Spaces around the name are cut, as sign-up cuts them |
 | `/api/auth/browser/v1/auth/email/request` | POST | Public, `AccountLookupThrottle` | Sends the verification mail again. Signed out, every address gets the same answer (#5692); signed in, it is the account's own address. 400 for text no address can hold. Spaces around the address are cut, as sign-up cuts them |
@@ -176,14 +179,16 @@ retries the send, and staff can hand over a verification link directly (below).
   fetches `useRegistrationStatus()` and renders an invite-only notice instead of
   the form only on an explicit `open: false` with no invite param present (never
   while the status fetch is still loading — a slow/failed check doesn't block
-  signup).
+  signup). While registration is closed it offers no sign-up through Discord, Google or
+  Facebook: those carry no invite and are refused.
   The form asks whether a username is taken once typing pauses (`useUsernameAvailable`),
   and a lookup that fails or is refused never stops a sign-up: the signup endpoint makes
   the same check. An address already in use reaches the "Check Your Email" page like any
   other, and allauth mails its owner that the account exists (at most one mail to an address
   every three minutes).
 - `frontend/src/staff/pages/StaffInvitesPage.tsx` (routed at `/staff/invites`,
-  linked from the Staff Hub) — issue form (email + optional note), status-filter
+  linked from the Staff Hub) — issue form (who it is for and an email, both optional: without an email it shows and
+  copies the link), status-filter
   tabs, per-invite resend-email/copy-link/revoke actions. Mirrors
   `StaffApplicationsPage`'s list/filter shape. Copy Link is kept alongside Resend
   Email deliberately: it is the fallback when a send bounces or the address is

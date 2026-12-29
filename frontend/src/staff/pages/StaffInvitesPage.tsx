@@ -47,15 +47,24 @@ function inviteLink(token: string): string {
 function IssueInviteForm() {
   const [email, setEmail] = useState('');
   const [note, setNote] = useState('');
+  const [link, setLink] = useState<string | null>(null);
   const mutation = useIssueAccountInvite();
 
   const onSubmit = (event: React.FormEvent) => {
     event.preventDefault();
+    setLink(null);
     mutation.mutate(
       { email, note },
       {
         onSuccess: (invite) => {
-          toast.success(`Invite issued for ${invite.email}.`);
+          if (invite.email) {
+            toast.success(`Invite sent to ${invite.email}.`);
+          } else {
+            const url = inviteLink(invite.token);
+            setLink(url);
+            navigator.clipboard?.writeText(url);
+            toast.success('Invite link copied.');
+          }
           setEmail('');
           setNote('');
         },
@@ -71,29 +80,23 @@ function IssueInviteForm() {
       <CardContent className="py-4">
         <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">
-            <Label htmlFor="invite-email">Email</Label>
+            <Label htmlFor="invite-note">Who it's for (optional)</Label>
+            <Input id="invite-note" value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="invite-email">Email it to (optional)</Label>
             <Input
               id="invite-email"
               type="email"
-              placeholder="invitee@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              required
             />
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="invite-note">Note (optional)</Label>
-            <Input
-              id="invite-note"
-              placeholder="Why they're invited"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </div>
-          <SubmitButton isLoading={mutation.isPending} disabled={!email}>
-            Issue Invite
+          <SubmitButton isLoading={mutation.isPending}>
+            {email ? 'Send Invite' : 'Create Invite Link'}
           </SubmitButton>
         </form>
+        {link && <p className="mt-3 break-all text-sm text-muted-foreground">{link}</p>}
       </CardContent>
     </Card>
   );
@@ -148,6 +151,7 @@ function VerificationLinkForm() {
 }
 
 function InviteRow({ invite }: { invite: AccountInvite }) {
+  const name = invite.email || invite.note || 'Invite link';
   const revoke = useRevokeAccountInvite();
   const resend = useResendAccountInvite();
 
@@ -166,7 +170,7 @@ function InviteRow({ invite }: { invite: AccountInvite }) {
 
   const handleRevoke = () => {
     revoke.mutate(invite.id, {
-      onSuccess: () => toast.success(`Invite for ${invite.email} revoked.`),
+      onSuccess: () => toast.success(`Invite revoked: ${name}.`),
       onError: () => toast.error('Failed to revoke invite.'),
     });
   };
@@ -175,25 +179,28 @@ function InviteRow({ invite }: { invite: AccountInvite }) {
     <Card>
       <CardContent className="flex items-center justify-between gap-4 py-4">
         <div>
-          <p className="font-medium">{invite.email}</p>
+          <p className="font-medium">{name}</p>
           <p className="text-sm text-muted-foreground">
             Invited by {invite.invited_by_username} &middot;{' '}
             {new Date(invite.created_at).toLocaleDateString()}
-            {invite.note && <> &middot; {invite.note}</>}
+            {invite.email && invite.note && <> &middot; {invite.note}</>}
+            {invite.redeemed_by_username && <> &middot; Joined as {invite.redeemed_by_username}</>}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant={statusVariant(invite.status)}>{invite.status}</Badge>
           {invite.status === 'pending' && (
             <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleResend}
-                disabled={resend.isPending}
-              >
-                Resend Email
-              </Button>
+              {invite.email && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleResend}
+                  disabled={resend.isPending}
+                >
+                  Resend Email
+                </Button>
+              )}
               <Button variant="outline" size="sm" onClick={handleCopyLink}>
                 Copy Link
               </Button>

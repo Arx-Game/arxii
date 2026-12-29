@@ -29,6 +29,8 @@ class AlreadyVerifiedError(Exception):
 def issue_invite(email: str, invited_by: AccountDB, note: str = "") -> AccountInvite:
     """Issue an invite for ``email`` and email the redemption link to it.
 
+    With a blank ``email`` every call makes a new link, and staff send it themselves (#6087).
+
     An already-active (redeemable) invite for the same email is returned
     unchanged rather than duplicated (active-invite dedup); an email with
     only dead invites (redeemed/revoked/expired) gets a fresh row. Either way
@@ -45,6 +47,8 @@ def issue_invite(email: str, invited_by: AccountDB, note: str = "") -> AccountIn
         )
         .order_by("-created_at")
         .first()
+        if normalized_email
+        else None
     )
     if existing is not None and not existing.is_expired:
         send_invite_email(existing)
@@ -57,7 +61,8 @@ def issue_invite(email: str, invited_by: AccountDB, note: str = "") -> AccountIn
         expires_at=timezone.now() + timedelta(days=DEFAULT_INVITE_DURATION_DAYS),
         note=note,
     )
-    send_invite_email(invite)
+    if normalized_email:
+        send_invite_email(invite)
     return invite
 
 
@@ -69,7 +74,7 @@ def send_invite_email(invite: AccountInvite) -> bool:
     valid, and the staff page keeps a Copy Link button precisely so a bounced
     send stays recoverable by hand. The service swallows both of the failure
     modes that matter (template render and SMTP), so nothing propagates here.
-    Never call this for an invite that is not redeemable.
+    Never call this for an invite that is not redeemable or has no address.
     """
     from world.registration.email_service import RegistrationEmailService  # noqa: PLC0415
 
@@ -94,47 +99,57 @@ def _is_possible_token(token: str) -> bool:
 
 
 def signup_allowed(email: str, token: str) -> bool:
-    """True when ``token`` is a currently-redeemable invite bound to ``email``.
+    """True when ``token`` is a currently-redeemable invite that admits ``email``.
 
     Never distinguishes *why* a token fails (no invite / wrong email /
     expired / revoked / already redeemed) — the adapter surfaces one neutral
     rejection for all of them (leak-analysis: no oracle for probing which
     emails hold invites).
     """
+    return _redeemable_invite(token, email) is not None
+
+
+def _redeemable_invite(token: str, email: str) -> AccountInvite | None:
+    """The invite ``token`` names, when it can still be used and admits ``email``."""
     if not email or not _is_possible_token(token):
-        return False
-    normalized_email = email.strip().lower()
+        return None
     try:
         invite = AccountInvite.objects.get(token=token)
     except AccountInvite.DoesNotExist:
-        return False
-    return invite.email.lower() == normalized_email and invite.is_redeemable
+        return None
+    if invite.email and invite.email.lower() != email.strip().lower():
+        return None
+    return invite if invite.is_redeemable else None
 
 
-@transaction.atomic
-def redeem_invite(token: str, email: str, account: AccountDB) -> AccountInvite | None:
-    """Validate + stamp redemption for the invite backing this signup.
+def redeem_invite(token: str, email: str) -> AccountInvite | None:
+    """Use the invite up, or return ``None`` when it no longer admits ``email``.
 
-    Returns the redeemed invite, or ``None`` if ``token``/``email`` no
-    longer describe a redeemable invite (already redeemed by a concurrent
-    request, expired, revoked, or mismatched) — called from
-    ``ArxAccountAdapter.save_user`` immediately after account creation, so a
-    ``None`` here just means no invite gets stamped (the signup itself
-    already happened, gated separately by ``is_open_for_signup``).
+    Called from ``ArxAccountAdapter.save_user`` before the account is made and in the
+    same transaction, so a signup that fails gives the invite back. The database
+    decides who was first: of two people who use one link at the same moment, the
+    second waits for the first and then finds it used (#6087). The shared row in
+    memory is left alone until ``record_invited_account``, because a rollback would
+    not undo a change there.
     """
-    if not _is_possible_token(token):
+    invite = _redeemable_invite(token, email)
+    if invite is None:
         return None
-    normalized_email = (email or "").strip().lower()
-    try:
-        invite = AccountInvite.objects.select_for_update().get(token=token)
-    except AccountInvite.DoesNotExist:
-        return None
-    if invite.email.lower() != normalized_email or not invite.is_redeemable:
-        return None
+    now = timezone.now()
+    used = AccountInvite.objects.filter(
+        pk=invite.pk, redeemed_at__isnull=True, revoked_at__isnull=True, expires_at__gt=now
+    ).update_with_reason(
+        reason="the database settles which of two signups used the invite first",
+        redeemed_at=now,
+    )
+    return invite if used else None
+
+
+def record_invited_account(invite: AccountInvite, account: AccountDB) -> None:
+    """Record the account that a redeemed invite made."""
     invite.redeemed_at = timezone.now()
     invite.redeemed_by = account
     invite.save(update_fields=["redeemed_at", "redeemed_by"])
-    return invite
 
 
 def record_mail_failure(email: str, template_prefix: str, error: Exception) -> AccountMailFailure:

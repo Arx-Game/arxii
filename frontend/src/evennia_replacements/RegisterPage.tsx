@@ -174,7 +174,8 @@ export function RegisterPage() {
             : 'Registration failed. Please try again.'}
         </p>
       )}
-      {providers.length > 0 && (
+      {/* A sign-up through another site carries no invite, so it is refused while closed (#6087). */}
+      {registrationStatus?.open !== false && providers.length > 0 && (
         <div className="mt-6 space-y-2">
           <div className="relative">
             <div className="absolute inset-0 flex items-center">

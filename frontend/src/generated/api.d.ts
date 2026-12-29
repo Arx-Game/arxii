@@ -26274,10 +26274,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Staff-only issue / list / revoke of per-email account invites. */
+    /** @description Staff-only issue / list / revoke of single-use account invites. */
     get: operations['staff_invites_list'];
     put?: never;
-    /** @description Staff-only issue / list / revoke of per-email account invites. */
+    /** @description Staff-only issue / list / revoke of single-use account invites. */
     post: operations['staff_invites_create'];
     delete?: never;
     options?: never;
@@ -26292,7 +26292,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Staff-only issue / list / revoke of per-email account invites. */
+    /** @description Staff-only issue / list / revoke of single-use account invites. */
     get: operations['staff_invites_retrieve'];
     put?: never;
     post?: never;
@@ -26334,7 +26334,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** @description Staff-only issue / list / revoke of per-email account invites. */
+    /** @description Staff-only issue / list / revoke of single-use account invites. */
     post: operations['staff_invites_revoke_create'];
     delete?: never;
     options?: never;
@@ -29772,8 +29772,8 @@ export interface components {
     /** @description Read shape for the staff invite list/detail — never returned on failure paths. */
     AccountInvite: {
       readonly id: number;
-      /** Format: email */
-      email: string;
+      /** @description The only address that may use it. Blank: the first person to use the link. */
+      email?: string;
       readonly token: string;
       readonly status: string;
       /** @description Why this person was invited (staff-only, never shown to the invitee). */
@@ -29796,8 +29796,8 @@ export interface components {
     };
     /** @description Read shape for the staff invite list/detail — never returned on failure paths. */
     AccountInviteRequest: {
-      /** Format: email */
-      email: string;
+      /** @description The only address that may use it. Blank: the first person to use the link. */
+      email?: string;
       /** @description Why this person was invited (staff-only, never shown to the invitee). */
       note?: string;
       /**
@@ -40266,15 +40266,13 @@ export interface components {
     };
     /** @description Input for issuing a new invite — write-only, not model-backed. */
     IssueInvite: {
-      /** Format: email */
-      email: string;
+      email?: string;
       /** @default  */
       note: string;
     };
     /** @description Input for issuing a new invite — write-only, not model-backed. */
     IssueInviteRequest: {
-      /** Format: email */
-      email: string;
+      email?: string;
       /** @default  */
       note: string;
     };
@@ -95528,7 +95526,7 @@ export interface operations {
       path?: never;
       cookie?: never;
     };
-    requestBody: {
+    requestBody?: {
       content: {
         'application/json': components['schemas']['IssueInviteRequest'];
       };
