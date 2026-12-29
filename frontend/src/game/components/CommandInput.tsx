@@ -198,7 +198,7 @@ function missingWhisperTarget(mode: DraftMode | null): boolean {
 /** The whisper or table talk a text is written in, or null. A locked one has its own draft. */
 function privateModeOf(mode: ComposerMode | undefined): DraftMode | null {
   if (!mode || mode.locked) return null;
-  if (mode.command !== 'tt' && (mode.command !== 'whisper' || !mode.targets.length)) return null;
+  if (mode.command !== 'tt' && mode.command !== 'whisper') return null;
   const { command, targets, targetPersonaId, placeId } = mode;
   return { command, targets, targetPersonaId, placeId };
 }
@@ -661,8 +661,9 @@ export function CommandInput({
   const composerMode = useMemo<ComposerMode | undefined>(() => {
     if (chosenMode && (chosenMode.locked || chosenMode.command !== 'pose')) return chosenMode;
     if (draftMode?.command === 'tt') return { ...draftMode, label: 'Tabletalk' };
-    if (draftMode?.command !== 'whisper' || draftMode.targets.length === 0) return chosenMode;
-    return { ...draftMode, label: `Whisper to ${draftMode.targets[0]}` };
+    if (draftMode?.command !== 'whisper') return chosenMode;
+    const [listener] = draftMode.targets;
+    return { ...draftMode, label: listener ? `Whisper to ${listener}` : 'Whisper' };
   }, [chosenMode, draftMode]);
   // Once the player goes on with such a text the page takes its mode, so that the next line has
   // it too.

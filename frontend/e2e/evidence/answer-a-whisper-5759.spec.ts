@@ -95,7 +95,8 @@ test("the scene page's list names the person an unanswered whisper was sent to",
   await expect(row).toHaveText(`Whisper: ${NYX.name}`);
   await page.locator('.play-composer-safe').scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('unanswered-whisper-scene-page.png') });
-  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true })).toBeVisible();
+  // Both the mode button and the empty box say who hears it.
+  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true })).toHaveCount(2);
 });
 
 /**
@@ -167,4 +168,36 @@ test('a pose from behind a mask is answered to the one who wrote it', async ({
   await expect
     .poll(() => executeActionFrames(connection, 'pose'))
     .toEqual([expect.objectContaining({ text: 'bows back.', target_names: ['Stag Mask'] })]);
+});
+
+/** Review evidence for #6054: the mode menu asks who hears the whisper, and it goes to her only. */
+test('a whisper begun from the mode menu names who hears it', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockRestRoutes(page);
+  const [connection] = await reachReadySession(page);
+  const box = page.locator('.play-composer-safe textarea');
+
+  await page.getByRole('button', { name: 'Pose', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Whisper' }).press('ArrowRight');
+  const nyx = page.getByRole('menuitem', { name: NYX.name, exact: true });
+  await expect(nyx).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('whisper-menu-lists-people.png'),
+    animations: 'disabled',
+  });
+  await nyx.click();
+  await box.fill('Meet me by the east gate.');
+  await expect(page.getByRole('button', { name: `Whisper to ${NYX.name}` })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('whisper-names-its-reader.png') });
+  await box.press('Enter');
+
+  await expect
+    .poll(() => executeActionFrames(connection, 'whisper'))
+    .toEqual([
+      expect.objectContaining({
+        text: 'Meet me by the east gate.',
+        target_persona_id: NYX.persona_id,
+      }),
+    ]);
+  expect(executeActionFrames(connection, 'pose')).toEqual([]);
 });

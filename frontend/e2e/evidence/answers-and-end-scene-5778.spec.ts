@@ -351,7 +351,7 @@ test('picking another conversation drops the answer that was begun', async ({ pa
   pushWhisper(connection);
   await page.getByRole('button', { name: 'Answer this' }).click();
   await expect(page.getByTestId('reply-context')).toBeVisible();
-  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true }).first()).toBeVisible();
 
   await wholeScene(page).click();
   await expect(page.getByTestId('reply-context')).toHaveCount(0);
@@ -375,7 +375,7 @@ test('an answer to a whisper is whispered back, and the banner goes with it', as
   pushWhisper(connection);
 
   await page.getByRole('button', { name: 'Answer this' }).click();
-  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true }).first()).toBeVisible();
   await composer(page).locator('textarea').fill('Which stone.');
   await shot(page, testInfo, 'answer-a-whisper.png');
   await composer(page).locator('textarea').press('Enter');
@@ -399,7 +399,7 @@ test('an answer to a whisper is whispered back, and the banner goes with it', as
     ])
   );
   await expect(page.getByTestId('reply-context')).toHaveCount(0);
-  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true }).first()).toBeVisible();
   await shot(page, testInfo, 'after-the-answer.png');
 });
 
@@ -770,7 +770,7 @@ test('a sentence that opens with "say" or "pose" stays in the whisper or at the 
   }
 
   const toNyx = { target_persona_id: NYX.persona_id };
-  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`Whisper to ${NYX.name}`, { exact: true }).first()).toBeVisible();
   await sendsWhole('whisper', 'say nothing to her.', toNyx, 'say-stays-in-the-whisper.png');
   await sendsWhole('whisper', 'pose as her brother.', toNyx);
 

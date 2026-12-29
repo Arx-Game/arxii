@@ -4061,6 +4061,15 @@ describe('CommandInput keeps a whisper private (#6054)', () => {
     expectWhispered('just for you');
   });
 
+  it('keeps a whisper that has nobody to hear it yet', () => {
+    render(<Page start={{ command: 'whisper', targets: [], label: 'Whisper' }} />);
+    fireEvent.change(box(), { target: { value: 'are you still there' } });
+
+    switchCharacter();
+    switchCharacter();
+    expect(modeButton(/^Whisper$/)).toBeInTheDocument();
+  });
+
   it('table talk stays at the table too', async () => {
     render(<Page start={{ command: 'tt', targets: [], label: 'Tabletalk' }} />);
     fireEvent.change(box(), { target: { value: 'deals the cards' } });

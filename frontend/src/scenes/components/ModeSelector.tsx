@@ -27,7 +27,7 @@ interface ModeSelectorProps {
   locked?: boolean;
   /** Staff see a Commands entry after a rule (#3857): every line in it goes to the server as typed. */
   staff?: boolean;
-  /** Who is here to whisper to (#6054): Whisper opens this list, and is off with nobody in it. */
+  /** Who is here to whisper to (#6054): Whisper opens this list. */
   whisperTargets?: WhisperTarget[];
   /** Who the current whisper goes to, named on the button. */
   whisperingTo?: string;
@@ -103,11 +103,7 @@ export function ModeSelector({
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           ) : (
-            <DropdownMenuItem
-              key={mode.key}
-              disabled={mode.key === 'whisper'}
-              onSelect={() => onModeChange(mode.key)}
-            >
+            <DropdownMenuItem key={mode.key} onSelect={() => onModeChange(mode.key)}>
               {mode.label}
             </DropdownMenuItem>
           )
