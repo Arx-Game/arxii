@@ -822,6 +822,23 @@ describe('CombatTurnPanel, aftermath digest (#3551)', () => {
     expect(screen.getByText('Settle')).toBeInTheDocument();
   });
 
+  // Regression for #6054: the beaten duelist read "Victory".
+  it.each([
+    [100, 'Victory'],
+    [null, 'Defeat'],
+  ])('reads a duel won by sheet %s as a %s', (winnerId, label) => {
+    mockEncounter({
+      status: 'completed',
+      outcome: 'victory',
+      duel_winner: { id: winnerId, name: 'A duelist' },
+      participants: [viewerParticipant({ id: 1, character_sheet_id: 100 })],
+    });
+    render(<CombatTurnPanel encounterId={1} characterId={10} characterSheetId={100} />, {
+      wrapper: createWrapper(),
+    });
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
   it('renders no digest for a participant with a null aftermath', () => {
     mockEncounter({
       status: 'completed',

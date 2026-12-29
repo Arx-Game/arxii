@@ -563,7 +563,12 @@ function CompletedEncounter({
   // The panel states that the fight ended and how, so it waits for the wheel that decides it.
   const held = useResultHeld();
   // Pre-#876 rows completed without a recorded outcome send a blank string.
-  const outcome = encounter.outcome || 'abandoned';
+  // A duel is recorded as its winner's victory, so its other fighter reads a defeat.
+  const lostDuel =
+    encounter.duel_winner != null &&
+    encounter.duel_winner.id !== characterSheetId &&
+    findOwnParticipant(encounter.participants, characterSheetId) !== undefined;
+  const outcome = lostDuel ? 'defeat' : encounter.outcome || 'abandoned';
   // The server only sends aftermath data to its owner or a GM.
   const digests = encounter.participants
     .filter((participant) => participant.aftermath != null)
