@@ -1,5 +1,7 @@
 from django.db.models import Count, QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema
+from rest_framework.decorators import action
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from rest_framework.request import Request
@@ -8,16 +10,19 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from evennia_extensions.models import RoomProfile
-from world.apartments.doors import without_apartments
+from web.api.mixins import ActingPersonaMixin
+from world.areas.city_map import player_map_payload
 from world.areas.constants import GridOrigin
 from world.areas.filters import AreaFilter, FeatureTypeFilter, RoomProfileFilter
 from world.areas.models import Area
 from world.areas.positioning.models import FeatureType
 from world.areas.positioning.serializers import FeatureTypeSerializer
+from world.areas.public_rooms import open_rooms
 from world.areas.serializers import (
     AreaListSerializer,
     AreaRoomSerializer,
-    WhereEntrySerializer,
+    PlayerMapSerializer,
+    WhereRoomSerializer,
     WhoEntrySerializer,
 )
 from world.gm.permissions import IsGMOrStaff
@@ -85,6 +90,15 @@ class AreaViewSet(ReadOnlyModelViewSet):
             .order_by("name")
         )
 
+    @extend_schema(responses={200: PlayerMapSerializer})
+    @action(detail=True, methods=["get"], url_path="city-map", permission_classes=[IsAuthenticated])
+    def city_map(self, request: Request, pk: str | None = None) -> Response:
+        """GET /api/areas/<id>/city-map/ — the map of the city this area is in (#6062)."""
+        payload = player_map_payload(self.get_object())
+        if payload is None:
+            return Response({"detail": "This area is not part of a city's map."}, status=404)
+        return Response(PlayerMapSerializer(payload).data)
+
 
 class RoomProfileViewSet(ReadOnlyModelViewSet):
     """Browse public rooms, filterable by area (includes descendant areas).
@@ -101,23 +115,16 @@ class RoomProfileViewSet(ReadOnlyModelViewSet):
     pagination_class = RoomPagination
 
     def get_queryset(self) -> QuerySet[RoomProfile]:
-        # A room staff have not published yet is a draft: not even its name is shown (#5866).
-        return (
-            without_apartments(
-                RoomProfile.objects.filter(is_public=True, published_at__isnull=False)
-            )
-            .exclude(area__origin=GridOrigin.STORY)
-            .select_related("objectdb", "area")
-            .order_by("objectdb__db_key")
-        )
+        return open_rooms()
 
 
-class PresenceView(APIView):
+class PresenceView(ActingPersonaMixin, APIView):
     """Online presence for the web `who`/`where` surfaces (#1463).
 
     GET → ``{"who": [...], "where": [...]}``. ``who`` lists online characters by active
-    persona + a coarse idle state; ``where`` lists characters in public rooms with their
-    Evennia-colour-coded area path (the frontend renders the colours). Both are read-only.
+    persona + a coarse idle state; ``where`` lists the public rooms with people in them, each
+    with the areas it is in, names in Evennia color codes (the frontend renders the colors).
+    The friends marked are those of the character this tab plays (#6062). Both are read-only.
     """
 
     permission_classes = [IsAuthenticated]
@@ -129,9 +136,11 @@ class PresenceView(APIView):
         # The requesting account drives quiet-mode exemptions (#1463): people who've gone
         # hidden still show to themselves and to viewers on their allowlist.
         viewer = request.user
+        persona = self.acting_persona
+        tenure = persona.character_sheet.roster_entry.current_tenure if persona else None
         return Response(
             {
                 "who": WhoEntrySerializer(who_listing(viewer), many=True).data,
-                "where": WhereEntrySerializer(where_listing(viewer), many=True).data,
+                "where": WhereRoomSerializer(where_listing(viewer, tenure), many=True).data,
             }
         )

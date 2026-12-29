@@ -1807,6 +1807,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/AreaList'
           description: ''
+  /api/areas/{id}/city-map/:
+    get:
+      operationId: areas_city_map_retrieve
+      description: GET /api/areas/<id>/city-map/ — the map of the city this area is
+        in (#6062).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this Area.
+        required: true
+      tags:
+      - areas
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerMap'
+          description: ''
   /api/areas/feature-types/:
     get:
       operationId: areas_feature_types_list
@@ -1892,8 +1915,9 @@ paths:
         Online presence for the web `who`/`where` surfaces (#1463).
 
         GET → ``{"who": [...], "where": [...]}``. ``who`` lists online characters by active
-        persona + a coarse idle state; ``where`` lists characters in public rooms with their
-        Evennia-colour-coded area path (the frontend renders the colours). Both are read-only.
+        persona + a coarse idle state; ``where`` lists the public rooms with people in them, each
+        with the areas it is in, names in Evennia color codes (the frontend renders the colors).
+        The friends marked are those of the character this tab plays (#6062). Both are read-only.
       tags:
       - areas
       security:
@@ -1927,6 +1951,10 @@ paths:
         description: Number of results to return per page.
         schema:
           type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
       tags:
       - areas
       security:
@@ -91916,6 +91944,75 @@ components:
       - recipient_tenure
       - sender_tenure
       - subject
+    PlayerMap:
+      type: object
+      description: 'A city''s map for players (#6062): ``world.areas.city_map.player_map_payload``.'
+      properties:
+        areas:
+          type: array
+          items:
+            $ref: '#/components/schemas/CityMapArea'
+        rooms:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayerMapRoom'
+        exits:
+          type: array
+          items:
+            $ref: '#/components/schemas/CityMapExit'
+        buildings:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlayerMapBuilding'
+      required:
+      - areas
+      - buildings
+      - exits
+      - rooms
+    PlayerMapBuilding:
+      type: object
+      description: A public building off a street room, and the rooms in it that are
+        open to all.
+      properties:
+        room_id:
+          type: integer
+        area_id:
+          type: integer
+        name:
+          type: string
+        rooms:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorldBuilderIdName'
+      required:
+      - area_id
+      - name
+      - room_id
+      - rooms
+    PlayerMapRoom:
+      type: object
+      description: 'A street room as players see it on the map: its name and its square,
+        no description.'
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        area_id:
+          type: integer
+        x:
+          type: integer
+        y:
+          type: integer
+        floor:
+          type: integer
+      required:
+      - area_id
+      - floor
+      - id
+      - name
+      - x
+      - y
     PlayerReportCreate:
       type: object
       description: |-

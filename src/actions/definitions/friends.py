@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from world.scenes.models import Friendship, Persona
 
 
-def _tenure_of(
+def tenure_of(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - a character, or the one a friend names
 ) -> RosterTenure | None:
     """The run of the character the player now holds, or None for none."""
@@ -47,7 +47,7 @@ def _tenure_of(
 def _friendships_of(
     actor: ObjectDB,  # noqa: OBJECTDB_PARAM - the acting character
 ) -> list[Friendship]:
-    tenure = _tenure_of(actor)
+    tenure = tenure_of(actor)
     return [] if tenure is None else list(tenure.cached_friendships_made)
 
 
@@ -87,7 +87,7 @@ class AddFriendAction(Action):
         )
 
         person: PersonInput = kwargs["target"]
-        friend_tenure = _tenure_of(person.character)
+        friend_tenure = tenure_of(person.character)
         if friend_tenure is None:
             return ActionResult(success=False, message=TARGET_INVALID_MESSAGE)
         name = person.persona.name
@@ -100,7 +100,7 @@ class AddFriendAction(Action):
                 return ActionResult(
                     success=True, message=f"All your characters now count {name} as a friend."
                 )
-            friender_tenure = _tenure_of(actor)
+            friender_tenure = tenure_of(actor)
             if friender_tenure is None:
                 return ActionResult(success=False, message=NO_ACTIVE_CHARACTER_MESSAGE)
             add_friend(
@@ -134,7 +134,7 @@ class RemoveFriendAction(Action):
         from world.scenes.friend_services import remove_friend  # noqa: PLC0415
 
         found: FaceRow = kwargs["friend"]
-        friender_tenure = _tenure_of(actor)
+        friender_tenure = tenure_of(actor)
         if friender_tenure is None:
             return ActionResult(success=False, message=NO_ACTIVE_CHARACTER_MESSAGE)
         remove_friend(
@@ -164,7 +164,7 @@ class ListFriendsAction(Action):
     def execute(
         self, actor: ObjectDB, context: ActionContext | None = None, **kwargs: Any
     ) -> ActionResult:
-        if _tenure_of(actor) is None:
+        if tenure_of(actor) is None:
             return ActionResult(success=False, message=NO_ACTIVE_CHARACTER_MESSAGE)
         names = [row.shown_name for row in _friendships_of(actor)]
         if not names:

@@ -8,9 +8,11 @@ people on her allowlist the same way for a typed line and for the web.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
+from actions.definitions.friends import tenure_of
+from actions.inputs.kinds import Flag, InputKind, Text
 from actions.types import ActionResult, TargetType
 
 if TYPE_CHECKING:
@@ -55,13 +57,19 @@ class WhoAction(Action):
 
 @dataclass
 class WhereAction(Action):
-    """List who is out in the public rooms, each with the path to their room."""
+    """List the public rooms with people in them (#6062).
+
+    Kwargs: ``friends`` keeps the rooms that hold a friend, ``name`` the rooms that hold
+    somebody whose name has these words in it.
+    """
 
     key: str = "where"
     name: str = "Where"
     icon: str = "map-pin"
     category: str = "social"
     target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {"name": Text(optional=True), "friends": Flag()}
 
     def execute(
         self,
@@ -72,13 +80,20 @@ class WhereAction(Action):
         from world.areas.services import where_listing  # noqa: PLC0415
 
         # Viewer's account drives quiet-mode exemptions: people on your allowlist still show.
-        entries = where_listing(actor.active_account)
-        if not entries:
-            return ActionResult(
-                success=True, message="No one is out and about in public spaces right now."
-            )
-        lines = [
-            "|wWho's about:|n",
-            *(f"  |w{entry.persona_name}|n: {entry.room_path}" for entry in entries),
-        ]
+        rooms = where_listing(actor.active_account, tenure_of(actor))
+        name = str(kwargs.get("name") or "").strip().lower()
+        if kwargs.get("friends"):
+            rooms = [room for room in rooms if any(p.is_friend for p in room.people)]
+            nobody = "None of your friends are out in public spaces right now."
+        elif name:
+            rooms = [room for room in rooms if any(name in p.name.lower() for p in room.people)]
+            nobody = "Nobody of that name is out in public spaces right now."
+        else:
+            nobody = "No one is out and about in public spaces right now."
+        if not rooms:
+            return ActionResult(success=True, message=nobody)
+        lines = ["|wWho's about:|n"]
+        for room in rooms:
+            names = (f"|g{p.first_name}|n" if p.is_friend else p.first_name for p in room.people)
+            lines.append(f"  {room.path}: {', '.join(names)}")
         return ActionResult(success=True, message="\n".join(lines))

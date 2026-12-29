@@ -71,6 +71,7 @@ from commands.crown import CmdCrown  # #4061
 from commands.currency import CmdDeposit, CmdSecure, CmdSteal
 from commands.deeds import CmdDeed
 from commands.defenses import CmdDefense
+from commands.directions import CmdDirections  # #6062
 from commands.domains import CmdDomain
 from commands.door import (
     CmdAllowForcing,
@@ -224,7 +225,6 @@ from commands.technique import CmdTechnique
 from commands.threads import CmdThreads
 from commands.training import CmdTrain  # #2739
 from commands.traps import CmdDisarm  # #3011
-from commands.travel import CmdTravel  # #2163
 from commands.turf import CmdTurf  # #2862 gap close
 from commands.vault import CmdVault
 from commands.voyages import CmdVoyage  # #1855
@@ -632,7 +632,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             # #2005 — tactical position graph: list/take/move telnet namespace.
             CmdPosition,
             # #2163 — "go there" travel: auto-walk to a character's location.
-            CmdTravel,
+            CmdDirections,
             # #6004 - go along with someone from room to room.
             CmdFollow,
             CmdUnfollow,

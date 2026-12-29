@@ -1318,7 +1318,7 @@ class EveryPageKeepsTheMaskOn(JourneyCase):
             ask(f"{key} {sorted(kwargs)}", lambda k=key, kw=kwargs: act(k, **kw))
         for line in (
             "@sheet {}",
-            "travel {}",
+            "directions {}",
             "network plant 1 about {} = a lie",
             "kudos death {}",
             "sheet/secrets {}",

@@ -71,7 +71,7 @@ class OneEveningThreeScreens(JourneyCase):
         sessions = patch.object(self.tamsin.sessions, "get", return_value=[screen])
         sessions.start()
         self.addCleanup(sessions.stop)
-        for topic, usage in (("combat", "combat flee"), ("travel", "travel stop")):
+        for topic, usage in (("combat", "combat flee"), ("directions", "directions stop")):
             with self.subTest(topic=topic):
                 told = self.telnet(self.tamsin, f"help {topic}")
                 self.assertIn(usage, told)

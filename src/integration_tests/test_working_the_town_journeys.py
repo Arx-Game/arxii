@@ -1,5 +1,5 @@
 """Journeys through the town (#3657, tranche 14): ``hire``, ``wager``, ``craft``,
-``network``, ``identify`` and ``travel``.
+``network`` and ``identify``.
 
 Ysmay works the town; Hobb and Maud are the people she meets there. Each journey
 types what a person types through the command handler and asserts what they were
@@ -1054,91 +1054,3 @@ class SeeingWhoIsUnderTheMask(JourneyCase):
             self.telnet(self.hobb, "identify Stag Mask")
         self.assertEqual(Interaction.objects.count(), before)
         self.assertNotIn("Hobb", self.said(self.maud))
-
-
-class FakeClock:
-    """Stands in for ``evennia.utils.delay``: hops run when the test ticks."""
-
-    def __init__(self) -> None:
-        self.pending: list[tuple] = []
-        self.cancelled = 0
-
-    def delay(self, _seconds, func, *args, **_kwargs):
-        self.pending.append((func, args))
-        return self
-
-    def cancel(self) -> None:
-        self.cancelled += 1
-        self.pending.clear()
-
-    def tick(self) -> None:
-        func, args = self.pending.pop(0)
-        func(*args)
-
-
-class WalkingAcrossTown(JourneyCase):
-    """Ysmay walks from the square to wherever Hobb is, one hop a tick."""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.square = self.make_room("The Square")
-        self.lane = self.make_room("Tanner's Lane")
-        self.market = self.make_room("The Market")
-        self.cellar = self.make_room("A Cellar")
-        for room in (self.square, self.lane, self.market):
-            RoomProfileFactory(objectdb=room, is_public=True)
-        self.cellar_profile = RoomProfileFactory(objectdb=self.cellar, is_public=False)
-        exit_between("east", self.square, self.lane)
-        exit_between("west", self.lane, self.square)
-        exit_between("east", self.lane, self.market)
-        exit_between("west", self.market, self.lane)
-        exit_between("down", self.market, self.cellar)
-        exit_between("up", self.cellar, self.market)
-        self.ysmay = self.make_player("Ysmay", room=self.square)
-        self.hobb = self.make_player("Hobb", room=self.market)
-        self.clock = FakeClock()
-        patcher = patch("actions.definitions.movement.delay", self.clock.delay)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.watch(self.ysmay, self.hobb)
-
-    def test_she_walks_to_hobb(self) -> None:
-        for line, reply in (
-            ("travel", "travel stop\ntravel <person>"),
-            ("travel Nobody", "'Nobody' not found."),
-            ("travel stop", "You aren't traveling anywhere."),
-        ):
-            self.assertIn(reply, self.telnet(self.ysmay, line))
-        self.assertIn("You set off.", self.telnet(self.ysmay, "travel Hobb"))
-        self.assertEqual(self.ysmay.location, self.square)
-        self.clock.tick()
-        self.assertEqual(self.ysmay.location, self.lane)
-        self.assertNotIn("You arrive.", self.said(self.ysmay))
-        self.clock.tick()
-        self.assertEqual(self.ysmay.location, self.market)
-        self.assertTold(self.ysmay, "You arrive.")
-        self.assertEqual(self.clock.pending, [])
-        self.assertIn("You're already there.", self.telnet(self.ysmay, "travel Hobb"))
-
-        self.hobb.location = self.cellar
-        self.assertIn("There's no clear public path there.", self.telnet(self.ysmay, "travel Hobb"))
-        self.assertEqual(self.ysmay.location, self.market)
-
-    def test_she_stops_and_the_way_can_close(self) -> None:
-        self.telnet(self.ysmay, "travel Hobb")
-        self.assertIn("You stop where you are.", self.telnet(self.ysmay, "travel stop"))
-        self.assertEqual(self.clock.cancelled, 1)
-        self.assertEqual(self.ysmay.location, self.square)
-        self.assertIn("You aren't traveling anywhere.", self.telnet(self.ysmay, "travel stop"))
-
-        self.telnet(self.ysmay, "travel Hobb")
-        self.clock.tick()
-        self.assertEqual(self.ysmay.location, self.lane)
-        market_profile = self.market.room_profile
-        market_profile.is_public = False
-        market_profile.save(update_fields=["is_public"])
-        self.clock.tick()
-        self.assertEqual(self.ysmay.location, self.lane)
-        self.assertTold(self.ysmay, "Your route stops here: That path is no longer open.")
-        self.assertEqual(self.clock.pending, [])
-        self.assertIn("You aren't traveling anywhere.", self.telnet(self.ysmay, "travel stop"))

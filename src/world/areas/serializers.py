@@ -3,12 +3,29 @@ from rest_framework import serializers
 from world.areas.models import Area
 
 
-class WhereEntrySerializer(serializers.Serializer):
-    """A `where` row: a present character + its Evennia-colour-coded room path (#1463)."""
+class WherePersonSerializer(serializers.Serializer):
+    """Somebody on the `where` list, by the face they wear (#6062)."""
 
-    persona_name = serializers.CharField(read_only=True)
-    room_path = serializers.CharField(read_only=True)
-    room_id = serializers.IntegerField(read_only=True)
+    persona_id = serializers.IntegerField()
+    name = serializers.CharField()
+    first_name = serializers.CharField()
+    is_friend = serializers.BooleanField()
+
+
+class WhereAreaSerializer(serializers.Serializer):
+    """An area a `where` room is in. The name carries its Evennia color codes."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
+class WhereRoomSerializer(serializers.Serializer):
+    """A public room with people in it (#1463, #6062). The name carries its color codes."""
+
+    room_id = serializers.IntegerField()
+    room_name = serializers.CharField()
+    areas = WhereAreaSerializer(many=True)
+    people = WherePersonSerializer(many=True)
 
 
 class WhoEntrySerializer(serializers.Serializer):
@@ -479,6 +496,35 @@ class CityMapSerializer(serializers.Serializer):
     exits = CityMapExitSerializer(many=True)
     doors = CityMapDoorSerializer(many=True)
     loose_buildings = CityMapBuildingSerializer(many=True)
+
+
+class PlayerMapRoomSerializer(serializers.Serializer):
+    """A street room as players see it on the map: its name and its square, no description."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    area_id = serializers.IntegerField()
+    x = serializers.IntegerField()
+    y = serializers.IntegerField()
+    floor = serializers.IntegerField()
+
+
+class PlayerMapBuildingSerializer(serializers.Serializer):
+    """A public building off a street room, and the rooms in it that are open to all."""
+
+    room_id = serializers.IntegerField()
+    area_id = serializers.IntegerField()
+    name = serializers.CharField()
+    rooms = WorldBuilderIdNameSerializer(many=True)
+
+
+class PlayerMapSerializer(serializers.Serializer):
+    """A city's map for players (#6062): ``world.areas.city_map.player_map_payload``."""
+
+    areas = CityMapAreaSerializer(many=True)
+    rooms = PlayerMapRoomSerializer(many=True)
+    exits = CityMapExitSerializer(many=True)
+    buildings = PlayerMapBuildingSerializer(many=True)
 
 
 class WorldBuilderAreaManagerSerializer(serializers.Serializer):

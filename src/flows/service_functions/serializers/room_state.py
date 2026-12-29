@@ -496,6 +496,8 @@ class RoomStatePayloadSerializer(serializers.Serializer):
         # Serialize characters, objects, and exits
         characters, objects, exits, viewer_place_id = self._serialize_contents(room, caller)
 
+        from world.areas.directions import directions_payload  # noqa: PLC0415
+
         # Serialize scene data
         active_scene = self._get_active_scene(room)
         scene_serializer = SceneDataSerializer(
@@ -518,6 +520,7 @@ class RoomStatePayloadSerializer(serializers.Serializer):
             "has_unseen_presence": self._has_unseen_presence(caller, room),
             "primum": self._get_primum(caller, room),
             "charge": self._get_charge(caller, room),
+            "directions": directions_payload(caller.obj),
         }
 
     def _get_primum(self, caller: BaseState, room: BaseState) -> dict[str, object]:

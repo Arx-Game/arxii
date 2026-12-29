@@ -31,6 +31,7 @@ from world.areas.grid_services import (
 )
 from world.areas.map_layout import MapRoom, MapWay, lay_out, points_right
 from world.areas.models import Area
+from world.areas.public_rooms import open_rooms
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -341,6 +342,87 @@ def _building_doors(outgoing: Iterable[ObjectDB], buildings: dict[int, Area]) ->
     ]
 
 
+def player_map_payload(area: Area) -> dict | None:
+    """The city map players see from ``area`` (#6062); None where there is no city.
+
+    Only rooms open to every player, the streets between them and the public buildings off
+    them. A way that leads anywhere else is not hinted at. The number of queries does not
+    grow with the number of rooms.
+    """
+    while area.level == AreaLevel.BUILDING and area.parent is not None:
+        area = area.parent
+    if not has_city_map(area):
+        return None
+    areas = map_areas(map_root(area))
+    streets = {
+        p.pk: p
+        for p in open_rooms().filter(area__in=areas, grid_x__isnull=False, grid_y__isnull=False)
+    }
+    indoors: dict[int, RoomProfile] = {
+        p.pk: p for p in open_rooms().filter(area__parent__in=areas, area__level=AreaLevel.BUILDING)
+    }
+    exits = list(exits_from_rooms(set(streets)).exclude(db_destination=None).order_by("pk"))
+    ways_in = {
+        (e.db_location_id, indoors[e.db_destination_id].area)
+        for e in exits
+        if e.db_destination_id in indoors
+    }
+    shown = {p.area_id for p in streets.values()}
+    for each in reversed(areas):  # children come after their parents
+        if each.pk in shown:
+            shown.add(each.parent_id)
+    areas = [each for each in areas if each.pk in shown]
+    owners = _owner_colors(areas)
+    return {
+        "areas": [_area_row(each, owners) for each in areas],
+        "rooms": [
+            {
+                "id": p.pk,
+                "name": p.objectdb.db_key,
+                "area_id": p.area_id,
+                "x": p.grid_x,
+                "y": p.grid_y,
+                "floor": p.floor,
+            }
+            for p in streets.values()
+        ],
+        "exits": [_exit_row(e) for e in exits if e.db_destination_id in streets],
+        "buildings": [
+            {
+                "room_id": room_id,
+                "area_id": building.pk,
+                "name": building.name,
+                "rooms": [
+                    {"id": p.pk, "name": p.objectdb.db_key}
+                    for p in indoors.values()
+                    if p.area_id == building.pk
+                ],
+            }
+            for room_id, building in sorted(ways_in, key=lambda way: (way[1].name, way[0]))
+        ],
+    }
+
+
+def _area_row(area: Area, owners: dict[int, str]) -> dict:
+    return {
+        "id": area.pk,
+        "name": area.name,
+        "level": area.level,
+        "parent_id": area.parent_id,
+        "map_color": area.map_color,
+        "owner_color": owners.get(area.pk, ""),
+    }
+
+
+def _exit_row(exit_obj: ObjectDB) -> dict:
+    return {
+        "id": exit_obj.pk,
+        "name": exit_obj.db_key,
+        "from_room_id": exit_obj.db_location_id,
+        "to_room_id": exit_obj.db_destination_id,
+    }
+
+
 def city_map_payload(area: Area, *, covered: Collection[int] | None = None) -> dict:
     """The whole map ``area`` is on: areas, rooms, streets and the buildings behind doors.
 
@@ -372,17 +454,7 @@ def city_map_payload(area: Area, *, covered: Collection[int] | None = None) -> d
         if exit_obj.db_destination_id not in room_ids and side in DIRECTIONS:
             leads_off[exit_obj.db_location_id].add(side)
     return {
-        "areas": [
-            {
-                "id": a.pk,
-                "name": a.name,
-                "level": a.level,
-                "parent_id": a.parent_id,
-                "map_color": a.map_color,
-                "owner_color": owners.get(a.pk, ""),
-            }
-            for a in areas
-        ],
+        "areas": [_area_row(a, owners) for a in areas],
         "rooms": [
             {
                 "id": p.pk,
@@ -396,16 +468,7 @@ def city_map_payload(area: Area, *, covered: Collection[int] | None = None) -> d
             }
             for p in profiles
         ],
-        "exits": [
-            {
-                "id": e.pk,
-                "name": e.db_key,
-                "from_room_id": e.db_location_id,
-                "to_room_id": e.db_destination_id,
-            }
-            for e in outgoing
-            if e.db_destination_id in room_ids
-        ],
+        "exits": [_exit_row(e) for e in outgoing if e.db_destination_id in room_ids],
         "doors": doors,
         "loose_buildings": [
             {"id": b.pk, "name": b.name} for b in buildings.values() if b.pk not in behind_doors

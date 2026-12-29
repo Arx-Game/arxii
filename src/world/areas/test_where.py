@@ -8,7 +8,7 @@ from django.test import TestCase, tag
 from evennia_extensions.factories import RoomProfileFactory
 from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
-from world.areas.services import colored_area_path, where_listing
+from world.areas.services import where_listing
 from world.conditions.factories import (
     ConditionCategoryFactory,
     ConditionInstanceFactory,
@@ -17,55 +17,37 @@ from world.conditions.factories import (
 from world.roster.factories import RosterEntryFactory
 
 
-class ColoredAreaPathTests(TestCase):
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.region = AreaFactory(name="Umbros", level=AreaLevel.COUNTY, color="|y")
-        # Ward leaves colour blank → inherits the region's |y.
-        cls.ward = AreaFactory(name="Blackgate Ward", level=AreaLevel.WARD, parent=cls.region)
-        # Building overrides to |r.
-        cls.building = AreaFactory(
-            name="Sable Hold", level=AreaLevel.BUILDING, parent=cls.ward, color="|r"
+class WherePathColorTests(TestCase):
+    """A room's path in the world, in the colors its areas are given."""
+
+    def path(self, room) -> str:
+        character = RosterEntryFactory().character_sheet.character
+        character.location = room
+        with patch("evennia.SESSION_HANDLER") as handler:
+            handler.get_sessions.return_value = [SimpleNamespace(puppet=character)]
+            (listed,) = where_listing()
+        return listed.path
+
+    def test_a_color_is_inherited_until_an_area_sets_its_own(self) -> None:
+        region = AreaFactory(name="Umbros", level=AreaLevel.COUNTY, color="|y")
+        ward = AreaFactory(name="Blackgate Ward", level=AreaLevel.WARD, parent=region)
+        hold = AreaFactory(name="Sable Hold", level=AreaLevel.BUILDING, parent=ward, color="|r")
+        room = RoomProfileFactory(area=hold).objectdb
+        assert self.path(room) == (
+            f"|yUmbros|n - |yBlackgate Ward|n - |rSable Hold|n - |r{room.key}|n"
         )
-        cls.profile = RoomProfileFactory(area=cls.building)
-        cls.room = cls.profile.objectdb
 
-    @tag("postgres")  # colored_area_path queries areas_areaclosure materialized view (PG-only)
-    def test_colours_inherit_down_and_can_be_overridden(self) -> None:
-        path = colored_area_path(self.room)
-        assert "|yUmbros|n" in path
-        assert "|yBlackgate Ward|n" in path  # inherited
-        assert "|rSable Hold|n" in path  # override
-
-    @tag("postgres")  # colored_area_path queries areas_areaclosure materialized view (PG-only)
-    def test_segments_are_outermost_first(self) -> None:
-        path = colored_area_path(self.room)
-        assert path.index("Umbros") < path.index("Blackgate Ward") < path.index("Sable Hold")
-
-    @tag("regression", "postgres")  # colored_area_path queries areas_areaclosure (PG-only)
-    def test_an_uncoloured_area_leaves_no_colour_reset_in_the_path(self) -> None:
+    @tag("regression")
+    def test_an_uncolored_area_leaves_no_color_reset_in_the_path(self) -> None:
         """Regression for #5363. An area with no colour still ended its name with a reset
         code, which the Who panel drew as a raw "|n"."""
         area = AreaFactory(name="Cloister Estate", level=AreaLevel.WARD, color="")
         room = RoomProfileFactory(area=area).objectdb
-        path = colored_area_path(room)
-        assert "|" not in path
-        assert path == f"Cloister Estate - {room.key}"
+        assert self.path(room) == f"Cloister Estate - {room.key}"
 
-    @tag("regression", "postgres")  # colored_area_path queries areas_areaclosure (PG-only)
-    def test_a_coloured_area_still_resets_after_its_name(self) -> None:
-        """Regression for #5363. A coloured area keeps its reset, so only an uncoloured one
-        lost it."""
-        area = AreaFactory(name="Umbros", level=AreaLevel.COUNTY, color="|y")
-        room = RoomProfileFactory(area=area).objectdb
-        path = colored_area_path(room)
-        assert path == f"|yUmbros|n - |y{room.key}|n"
-
-    def test_room_without_area_returns_plain_name(self) -> None:
-        profile = RoomProfileFactory(area=None)
-        path = colored_area_path(profile.objectdb)
-        assert "|" not in path
-        assert path == profile.objectdb.key
+    def test_a_room_in_no_area_is_just_its_name(self) -> None:
+        room = RoomProfileFactory(area=None).objectdb
+        assert self.path(room) == room.key
 
 
 class WhereListingConcealmentTests(TestCase):
@@ -104,7 +86,7 @@ class WhereListingConcealmentTests(TestCase):
                 self._session(self.concealed),
             ]
             entries = where_listing()
-        names = [entry.persona_name for entry in entries]
+        names = [person.name for room in entries for person in room.people]
         assert self.concealed_sheet.primary_persona.name not in names
 
     def test_unconcealed_character_still_appears_in_where(self) -> None:
@@ -114,7 +96,7 @@ class WhereListingConcealmentTests(TestCase):
                 self._session(self.concealed),
             ]
             entries = where_listing()
-        names = [entry.persona_name for entry in entries]
+        names = [person.name for room in entries for person in room.people]
         assert self.visible_sheet.primary_persona.name in names
 
     def test_where_entry_includes_room_id(self) -> None:
