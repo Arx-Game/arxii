@@ -724,9 +724,10 @@ describe('PersonaMenu', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Sent.'));
   });
 
-  it('mutes the one character at once, with no window in between', async () => {
+  // Regression for #6088: the menu closed and nothing said that the mute had been made.
+  it('mutes the one character at once, with no window in between, and says so', async () => {
     const user = userEvent.setup();
-    const mutate = vi.fn();
+    const mutate = vi.fn((_data, opts?: { onSuccess?: () => void }) => opts?.onSuccess?.());
     vi.mocked(useCreateMute).mockReturnValue({ mutate, isPending: false } as unknown as ReturnType<
       typeof useCreateMute
     >);
@@ -736,11 +737,11 @@ describe('PersonaMenu', () => {
     const menu = await screen.findByRole('menu');
     await user.click(within(menu).getByRole('menuitem', { name: 'Mute' }));
 
-    expect(mutate).toHaveBeenCalledWith({
-      muted_persona: 10,
-      mute_ic: true,
-      mute_ooc: true,
-    });
+    expect(mutate).toHaveBeenCalledWith(
+      { muted_persona: 10, mute_ic: true, mute_ooc: true },
+      expect.anything()
+    );
+    expect(toast.success).toHaveBeenCalledWith('You have muted Cassia Vell.');
   });
 
   it('blocks only after the warning, a reason and a tick', async () => {

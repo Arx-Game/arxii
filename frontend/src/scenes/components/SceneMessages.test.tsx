@@ -66,6 +66,25 @@ describe('SceneMessages', () => {
     spy.mockRestore();
   });
 
+  // Regression for #6088. A muted pose left a nameless avatar and its Endorse buttons behind.
+  it('leaves only the divider for muted words, and keeps a muted action', () => {
+    render(
+      <Wrapper>
+        <SceneMessages
+          sceneId="1"
+          filteredInteractions={[
+            said({ id: 5, mode: 'pose', content: '', line: '', is_muted: true }),
+            said({ id: 6, mode: 'action', content: '', line: '', is_muted: true }),
+          ]}
+        />
+      </Wrapper>
+    );
+
+    expect(screen.getByText('Show 2 hidden')).toBeInTheDocument();
+    expect(screen.queryByTestId('pose-unit')).not.toBeInTheDocument();
+    expect(screen.getByTestId('pose-unit-action-standalone')).toBeInTheDocument();
+  });
+
   it('renders filtered interactions when provided', () => {
     const interactions = [
       said({ content: 'First message' }),
