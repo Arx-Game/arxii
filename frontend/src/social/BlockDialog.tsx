@@ -79,8 +79,7 @@ export function BlockDialog({
               <li>After you lift a block, you cannot block the same character again for a week.</li>
             </ul>
             <p className="text-sm text-muted-foreground">
-              To stop seeing what {personaName} writes, mute them instead. You can undo a mute at
-              any time.
+              Mute {personaName} to stop seeing what they write. You can undo a mute at any time.
             </p>
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>
@@ -96,7 +95,7 @@ export function BlockDialog({
             <DialogHeader>
               <DialogTitle>Why are you blocking {personaName}?</DialogTitle>
               <DialogDescription>
-                Say what they did. Staff can read this, and the other player cannot.
+                Say what they did. Staff can read this. The other player cannot.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-2">
@@ -115,8 +114,8 @@ export function BlockDialog({
                 checked={understood}
                 onChange={(event) => setUnderstood(event.target.checked)}
               />
-              I am blocking them because of harassment or abuse, and I understand that misusing a
-              block is abuse too.
+              I am blocking them for harassment or abuse. I understand that misusing a block is
+              abuse too.
             </Label>
             {createBlock.error && (
               <p role="alert" className="text-sm text-destructive">

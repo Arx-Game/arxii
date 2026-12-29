@@ -32,7 +32,7 @@ from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.block_services import create_block, lift_block
 from world.scenes.factories import PersonaDiscoveryFactory
-from world.scenes.friend_services import add_friend, friender_accounts, is_friend
+from world.scenes.friend_services import friender_accounts, is_friend
 from world.scenes.models import Block, BlockContactFlag, Friendship, Mute, Persona, Scene
 from world.scenes.mute_services import set_mute
 from world.scenes.tasks import block_finalize_task
@@ -521,8 +521,10 @@ class HisOtherCharacter(JourneyCase):
         corins = self.corin.sheet_data.roster_entry.current_tenure
 
         # Corin is taken like any stranger, and the row does nothing while the block stands.
-        friendship = add_friend(friender_tenure=tenure, friend_tenure=corins)
-        self.assertEqual(friendship.friend_tenure_id, corins.pk)
+        for name in ("Bram", "Corin"):
+            told = strip_ansi(self.telnet(self.ysmay, f"friend {name}"))
+            self.assertIn(f"You added {name} as a friend", told)
+        self.assertTrue(Friendship.objects.filter(friend_tenure=corins).exists())
         self.assertFalse(is_friend(owner_tenure=tenure, friend_tenure=corins))
         self.assertEqual(friender_accounts(corins, self.corin.sheet_data.primary_persona), [])
 

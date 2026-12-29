@@ -65,7 +65,7 @@ _BLOCK_WARNING = (
     "this command. Staff can read every block and its reason. After you lift a block, you "
     "cannot block the same character again for a week.\n"
     "To stop seeing what {name} writes, use mute {name} instead.\n"
-    "To go ahead: block{switches} {name}=<reason>"
+    "To block them, type block{switches} {name}=<reason>"
 )
 
 

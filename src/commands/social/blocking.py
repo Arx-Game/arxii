@@ -21,12 +21,11 @@ _LOCK_ALL = "cmd:all()"
 
 
 class CmdBlock(ArxCommand):
-    """Stop you and a character's player from seeing each other in the game.
+    """Block a character's player so that you do not see each other in the game.
 
     A block is for harassment and abuse. To stop seeing what somebody writes, use mute instead.
-    You must give a reason, which staff can read, and add the /confirm switch. After you lift a
-    block, you cannot block the same character again for a week. Use the /persona switch to
-    block only this one character.
+    Staff can read the reason you give. After you lift a block, you cannot block the same
+    character again for a week. The persona switch blocks only this one character.
     """
 
     key = "block"
@@ -35,7 +34,7 @@ class CmdBlock(ArxCommand):
 
 
 class CmdUnblock(ArxCommand):
-    """Lift a block. It ends in an hour. You cannot block them again for a week after that."""
+    """Lift a block. The block ends in an hour. You cannot block them again for a week after."""
 
     key = "block lift"
     locks = _LOCK_ALL
@@ -53,7 +52,8 @@ class CmdShareBlock(ArxCommand):
 class CmdMute(ArxCommand):
     """Stop seeing what a character says. They are never told.
 
-    It mutes this one character only. The scope is ic, ooc or both, and is both when left out.
+    Only this one character is muted. You can mute what they say in character (ic), out of
+    character (ooc) or both. Both is the default.
     """
 
     key = "mute"
