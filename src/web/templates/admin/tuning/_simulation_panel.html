@@ -91,7 +91,7 @@
 
 <h2>{% translate "Fight simulator" %}</h2>
 <p>
-  {% translate "Runs the same fight many times through the real combat code and saves nothing. Pick a character to send in copies of them, with their stats, skills, level, health, style and worn gear but not their threads or Gifts. Pick a rival as well for a duel. A run stops after about a minute." %}
+  {% translate "Runs the same fight many times through the real combat code and saves nothing. Name a character to send in copies of them, with their stats, skills, level, Path, health, style and worn gear but not their threads or Gifts. Name a rival as well for a duel. A run stops after about a minute." %}
 </p>
 {% if not knockouts_possible %}
 <p class="errornote">
@@ -122,12 +122,12 @@
     {{ form.opponents.errors }}
   </div>
   <div class="tuning-field">
-    <label for="{{ form.character.id_for_label }}">{% translate "Fight as (blank = no stats)" %}</label>
+    <label for="{{ form.character.id_for_label }}">{% translate "Fight as, by name (blank = no stats)" %}</label>
     {{ form.character }}
     {{ form.character.errors }}
   </div>
   <div class="tuning-field">
-    <label for="{{ form.rival.id_for_label }}">{% translate "Duel rival (blank = enemies)" %}</label>
+    <label for="{{ form.rival.id_for_label }}">{% translate "Duel rival, by name (blank = enemies)" %}</label>
     {{ form.rival }}
     {{ form.rival.errors }}
   </div>

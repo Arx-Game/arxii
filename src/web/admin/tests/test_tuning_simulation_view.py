@@ -268,13 +268,18 @@ class TestSimulationTechniqueAndVow(TestCase):
             "tier": OpponentTier.MOOK,
             "risk_level": RiskLevel.MODERATE,
             "iterations": 5,
-            "rival": rival.pk,
+            "rival": rival.character.key,
         }
         body = self.client.post(reverse("admin_tuning_simulation"), data).content.decode()
         self.assertIn("Pick a character to fight as", body)
         mock_run.assert_not_called()
 
-        data["character"] = fighter.pk
+        data["character"] = fighter.character.key.upper()
+        body = self.client.post(reverse("admin_tuning_simulation"), data).content.decode()
+        self.assertIn("The Unarmed Attack check is not set up yet.", body)
+        mock_run.assert_not_called()
+
+        CheckTypeFactory(name="Unarmed Attack")
         body = self.client.post(reverse("admin_tuning_simulation"), data).content.decode()
         params = mock_run.call_args.args[0]
         self.assertEqual((params.character_id, params.rival_id), (fighter.pk, rival.pk))

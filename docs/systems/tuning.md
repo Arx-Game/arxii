@@ -165,7 +165,8 @@ recently cached result instead of losing it.
   1..500) rather than rejected, so a fat-fingered value gets a capped run instead of a
   form error. `opponents` (optional, 1..8, default 1) is clamped the same way.
 - `character` ("Fight as") and `rival` ("Duel rival"): optional characters who have a class
-  level (#6060). A rival needs a character and a risk level below Lethal.
+  level, typed by name (#6060). A rival needs a character and a risk level below Lethal. A fighter
+  whose Strike has no check set up is a form error.
 - `tier` (`OpponentTier.choices`), `risk_level` (`RiskLevel.choices`) — `ChoiceField`s;
   an unrecognized value IS a real form error (there's no sane way to clamp a string into
   an enum member).
@@ -211,7 +212,7 @@ the batch.
 
 **Who fights (#6060).** With no `character_id` the party is stand-ins with no stats, skills or
 gear, so their results say little about players. With one, every party member is a copy of
-that character: stats, skills, class levels, full health, combat style and worn items. Threads,
+that character: stats, skills, specializations, class levels, current Path, full health, combat style and worn items. Threads,
 Gifts, conditions and what is attached to an item are not copied. A copy Strikes with the first
 weapon it wields, or bare hands, unless `technique_id` is set. With `rival_id` too, the fight is
 one copy of each in a `DUEL`, seated in random order because equal speeds act in seat order, and the technique and vow go to the character alone. Enemies come

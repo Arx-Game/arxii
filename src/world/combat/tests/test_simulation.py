@@ -19,7 +19,7 @@ from world.character_sheets.models import CharacterSheet
 from world.checks.factories import CheckTypeFactory, CheckTypeTraitFactory
 from world.checks.outcome_models import ConsequenceOutcome
 from world.checks.test_helpers import force_check_outcome
-from world.classes.factories import CharacterClassLevelFactory
+from world.classes.factories import CharacterClassLevelFactory, PathFactory
 from world.combat import services
 from world.combat.constants import OpponentTier, RiskLevel
 from world.combat.factories import CombatEncounterFactory, seed_scaling_defaults
@@ -41,7 +41,10 @@ from world.items.models import ItemInstance
 from world.magic.constants import TargetKind
 from world.magic.factories import TechniqueFactory
 from world.magic.models import Thread
+from world.progression.factories import CharacterPathHistoryFactory
+from world.progression.selectors import current_path_for_character
 from world.scenes.models import Interaction
+from world.skills.factories import CharacterSpecializationValueFactory
 from world.traits.factories import (
     CharacterTraitValueFactory,
     CheckOutcomeFactory,
@@ -300,6 +303,11 @@ class SimulationFightersTests(TestCase):
             archetype=GearArchetype.MELEE_TWO_HAND,
             damage=6,
         ).pk
+        cls.path = PathFactory()
+        hilde = CharacterSheet.objects.get(pk=cls.hilde_pk)
+        for path in (PathFactory(), cls.path):
+            CharacterPathHistoryFactory(character=hilde, path=path)
+        CharacterSpecializationValueFactory(character=hilde, value=20)
         flush_cache()
 
     @classmethod
@@ -338,7 +346,7 @@ class SimulationFightersTests(TestCase):
         self.assertEqual(self._enemy_levels(avg_level=2, opponents=3), [2, 2, 2])
 
     def test_a_copy_fights_with_the_characters_stats_health_and_weapon(self) -> None:
-        fighters: list[tuple[bool, int, int, bool]] = []
+        fighters: list[tuple[object, ...]] = []
         real = services.resolve_round
 
         def watch(encounter: CombatEncounter) -> None:
@@ -349,6 +357,8 @@ class SimulationFightersTests(TestCase):
                         sheet.pk == self.hilde_pk,
                         sheet.character.traits.get_trait_value("strength"),
                         sheet.vitals.health,
+                        current_path_for_character(sheet.character) == self.path,
+                        [v.value for v in sheet.specialization_values.all()],
                         action.item_instance_id not in (None, self.blade_pk),
                     )
                 )
@@ -360,7 +370,7 @@ class SimulationFightersTests(TestCase):
                     party_size=2, iterations=1, round_cap=1, character_id=self.hilde_pk
                 )
             )
-        self.assertEqual(fighters, [(False, 90, 900, True)] * 2)
+        self.assertEqual(fighters, [(False, 90, 900, True, [20], True)] * 2)
 
     def test_the_stronger_duelist_wins_from_either_side(self) -> None:
         for fighter, rival, win_rate, down_rate in (

@@ -113,6 +113,7 @@ from world.mechanics.meters import advance, keys as meter_keys
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.constants import RoundStatus
 from world.seeds.checks import seed_check_resolution_tables
+from world.skills.models import CharacterSpecializationValue
 from world.traits.models import CharacterTraitValue, ResultChart
 from world.vitals.constants import ENDURANCE_CHECK_NAME, SURVIVABILITY_CHECK_CATEGORY
 from world.vitals.models import CharacterVitals, VitalsConsequenceConfig
@@ -392,11 +393,7 @@ def _run_one_iteration(params: SimulationParams, loadout: _Loadout) -> _FightRes
         # an automatic victory and defeat the point of a win-rate simulator.
         services.select_npc_actions(encounter)
 
-        health = [_health(bodies), _health(enemies)]
-        services.resolve_round(encounter)
-        for losses, before, side in zip((taken, dealt), health, (bodies, enemies), strict=True):
-            if (lost := before - _health(side)) > 0:
-                losses.append(lost)
+        _resolve_and_measure(encounter, ((bodies, taken), (enemies, dealt)))
 
         _land_combo(target, params.combo_rate)
 
@@ -415,6 +412,18 @@ def _run_one_iteration(params: SimulationParams, loadout: _Loadout) -> _FightRes
         down=sum(lost_duel or not can_act(member.character_sheet) for member in party),
         dead=sum(is_dead(member.character_sheet) for member in party),
     )
+
+
+def _resolve_and_measure(
+    encounter: CombatEncounter,
+    sides: Sequence[tuple[Sequence[CombatOpponent | CharacterVitals], list[int]]],
+) -> None:
+    """Resolve the round, adding what each side lost to its list when it lost anything."""
+    before = [_health(bodies) for bodies, _losses in sides]
+    services.resolve_round(encounter)
+    for health, (bodies, losses) in zip(before, sides, strict=True):
+        if (lost := health - _health(bodies)) > 0:
+            losses.append(lost)
 
 
 def _party_outcome(encounter: CombatEncounter, party: list[CombatParticipant]) -> str:
@@ -545,16 +554,20 @@ def _stand_in(level: int) -> CharacterSheet:
 
 
 def _copy_fighter(source: CharacterSheet) -> CharacterSheet:
-    """A fresh character with ``source``'s stats, skills, level, full health, style and worn gear.
+    """A fresh character with ``source``'s stats, skills, level, Path, health, style and worn gear.
 
     Threads, Gifts, conditions and what is attached to an item are not copied.
     """
     sheet = cast("CharacterSheet", CharacterSheetFactory(combat_style=source.combat_style))
     vitals = source.vitals_or_none
     _make_vitals(sheet, vitals.max_health if vitals is not None else _PC_HEALTH)
-    for model in (CharacterTraitValue, CharacterClassLevel):
+    for model in (CharacterTraitValue, CharacterSpecializationValue, CharacterClassLevel):
         for row in model.objects.filter(character=source):
             _copy_row(row, character=sheet)
+    # Only the current Path: a copied row is dated now, so a past one could become the latest.
+    current = source.path_history.order_by("-selected_at").first()
+    if current is not None:
+        _copy_row(current, character=sheet)
     # An item worn on two body regions has two rows, and stays one item.
     items: dict[int, ItemInstance] = {}
     for worn in EquippedItem.objects.filter(character=source).select_related("item_instance"):

@@ -56,6 +56,7 @@ from world.checks.constants import ModifierSize
 from world.classes.models import CharacterClassLevel, Path, PathStage
 from world.combat import simulation
 from world.combat.constants import OpponentTier, RiskLevel
+from world.combat.services.declarations.strike import strike_check_type, strike_weapon_options
 from world.combat.simulation import SimulationParams, SimulationReport
 from world.covenants.models import CovenantRole
 from world.magic.constants import PATH_LEVEL_CAP_MULTIPLIER, GiftKind
@@ -269,12 +270,24 @@ def _clamp(value: int, minimum: int, maximum: int) -> int:
     return max(minimum, min(maximum, value))
 
 
-#: The characters the simulator can copy: any with a class level to fight at.
-_FIGHTERS = (
-    CharacterSheet.objects.filter(pk__in=CharacterClassLevel.objects.values("character"))
-    .select_related("character")
-    .order_by("character__db_key")
-)
+class FighterField(forms.CharField):
+    """A character with a class level, typed by name: a list would grow with the game."""
+
+    def __init__(self) -> None:
+        super().__init__(required=False)
+
+    def clean(self, value: str) -> CharacterSheet | None:
+        name = super().clean(value)
+        if not name:
+            return None
+        found = CharacterSheet.objects.filter(
+            pk__in=CharacterClassLevel.objects.values("character"), character__db_key__iexact=name
+        )[:2]
+        if len(found) != 1:
+            many = "More than one character is" if found else "No character with a class level is"
+            msg = f"{many} named {name}."
+            raise forms.ValidationError(msg)
+        return found[0]
 
 
 class SimulationRunForm(forms.Form):
@@ -307,8 +320,8 @@ class SimulationRunForm(forms.Form):
     )
     opponents = forms.IntegerField(required=False)
     #: Copies of these fight; the characters themselves are only read.
-    character = forms.ModelChoiceField(queryset=_FIGHTERS, required=False)
-    rival = forms.ModelChoiceField(queryset=_FIGHTERS, required=False)
+    character = FighterField()
+    rival = FighterField()
 
     def clean_party_size(self) -> int:
         return _clamp(self.cleaned_data["party_size"], 1, 8)
@@ -331,6 +344,20 @@ class SimulationRunForm(forms.Form):
             msg = "A duel between player characters cannot be lethal."
             raise forms.ValidationError(msg)
         return rival
+
+    def clean(self) -> dict[str, Any]:
+        """Refuse a fighter whose Strike has no check yet: the fight would stop on it."""
+        cleaned = super().clean() or self.cleaned_data
+        # The technique is the character's alone, so a rival always Strikes.
+        strikers = ["rival"] if cleaned.get("technique") else ["character", "rival"]
+        for name in strikers:
+            sheet = cleaned.get(name)
+            if sheet is None:
+                continue
+            weapon = strike_weapon_options(sheet.character)[0]
+            if strike_check_type(weapon) is None:
+                self.add_error(name, f"The {weapon.check_type_name} check is not set up yet.")
+        return cleaned
 
 
 #: The query params that pick the simulation's technique and vow (#4930).
