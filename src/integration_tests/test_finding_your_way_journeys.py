@@ -296,16 +296,17 @@ class ThroughAPortal(_TownWithATavern):
         )
 
     def test_she_names_where_it_leads(self) -> None:
-        self.assertIn("Taproom (a smoky glass)", self.telnet(self.ysmay, "portal"))
-        self.assertIn("No portal of yours leads there", self.telnet(self.ysmay, "portal yard"))
+        told = self.telnet(self.ysmay, "portal to yard")
+        self.assertIn("No portal of yours leads there.", told)
+        self.assertIn("Taproom (a smoky glass)", told)
         self.assertEqual(self.ysmay.location, self.gate.objectdb)
-        self.telnet(self.ysmay, "portal taproom")
+        self.telnet(self.ysmay, "portal to taproom")
         self.assertEqual(self.ysmay.location, self.taproom.objectdb)
-        self.telnet(self.ysmay, "portal silvered mirror")
+        self.telnet(self.ysmay, "portal to silvered mirror")
         self.assertEqual(self.ysmay.location, self.gate.objectdb)
 
     def test_without_one_she_is_refused(self) -> None:
-        self.assertIn("No portal of yours", self.telnet(self.hobb, "portal gate"))
+        self.assertIn("No portal of yours", self.telnet(self.hobb, "portal to gate"))
         result = self.web(self.hobb, "travel_to", target=self.gate.pk).detail
         self.assertEqual(result.message, "No portal of yours leads there.")
         self.assertEqual(self.hobb.location, self.taproom.objectdb)

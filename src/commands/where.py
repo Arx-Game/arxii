@@ -25,6 +25,6 @@ class CmdWhere(ArxCommand):
     action = WhereAction()
     forms = (
         Form("", WhereAction),
-        Form("", WhereAction, sub_verb="friends", sets=(("friends", "yes"),)),
+        Form("friends", WhereAction, sets=(("friends", "yes"),)),
         Form("<name>", WhereAction),
     )

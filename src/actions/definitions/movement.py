@@ -694,12 +694,13 @@ class TravelAction(Action):
         found = exact or [
             way for way in ways if name in way.room.key.lower() or name in way.anchor.name.lower()
         ]
-        if not found:
-            return None, NO_PORTAL
         if name and len({way.room.pk for way in found}) == 1:
             return found[0].room, ""
-        listed = "\n".join(f"  {way.room.key} ({way.anchor.name})" for way in found)
-        return None, f"Your portals lead to:\n{listed}"
+        refusal = "Which one?" if found else NO_PORTAL
+        if not ways:
+            return None, refusal
+        listed = "\n".join(f"  {way.room.key} ({way.anchor.name})" for way in found or ways)
+        return None, f"{refusal} Your portals lead to:\n{listed}"
 
 
 @dataclass

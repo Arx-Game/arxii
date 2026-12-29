@@ -22,6 +22,5 @@ class CmdPortalAnchor(ArxCommand):
         Form("<kind>=<name>", InstallPortalAnchorAction, sub_verb="install"),
         Form("", DissolvePortalAnchorAction, sub_verb="dissolve"),
         Form("<anchor>", DissolvePortalAnchorAction, sub_verb="dissolve"),
-        Form("", TravelAction),
-        Form("<destination>", TravelAction),
+        Form("<destination>", TravelAction, sub_verb="to"),
     )

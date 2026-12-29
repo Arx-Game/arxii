@@ -568,6 +568,7 @@ class OpeningAPortal(JourneyCase):
         usage = self.telnet(self.ysmay, "portal")
         self.assertIn("portal install <kind>=<name>", usage)
         self.assertIn("portal dissolve <anchor>", usage)
+        self.assertIn("portal to <destination>", usage)
         self.assertIn(
             "portal install <kind>=<name>", self.telnet(self.ysmay, "portal/install Mirror")
         )

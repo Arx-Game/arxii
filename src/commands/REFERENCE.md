@@ -1061,8 +1061,8 @@ read it when working on a specific command. The traps that apply to every comman
   building or somebody on the where list: `directions <place>`, `directions`, `directions stop`.
   It dispatches `directions` and `stop_directions`; nothing moves the character. Typed in
   `integration_tests/test_finding_your_way_journeys.py`.
-- **`portals.py`**: `CmdPortalAnchor` (`portal`, `cmd:all()`, #2222) — `portal` lists where the
-  character's portals lead and `portal <room or portal>` steps through one (`travel_to`);
+- **`portals.py`**: `CmdPortalAnchor` (`portal`, `cmd:all()`, #2222) — `portal to <room or portal>` steps
+  through one of the character's portals (`travel_to`), or lists where they lead;
   the switches install/dissolve a portal anchor in the caller's current room. `portal/install <kind>=<name>` resolves
   the `PortalAnchorKind` by name (case-insensitive exact) and dispatches
   `InstallPortalAnchorAction` (key `portal_anchor_install`,
