@@ -518,10 +518,10 @@ class CheckRank(NaturalKeyMixin, TableCachedModel, SharedMemoryModel):
     """
     A named rank of the check ladder (#5093: a rank means the level someone acts at).
 
-    The row holds only the rank number and its name. Rank N starts at the CHECK lane's
-    level-N baseline total (``ModifierLevelBaseline``) and rank 0 at 0, so the thresholds
-    are rows staff tune in one place, not a second copy here. A total's place inside its
-    rank's band is its band position (``world.checks.slide.band_position``, #4601).
+    The row holds only the rank number and its name. Rank N starts at level N's CHECK
+    baseline (``ModifierLevelBaseline``) plus its tier bonus (``LevelTier``) and rank 0 at 0,
+    so the thresholds are rows staff tune in one place, not a second copy here. A total's place
+    inside its rank's band is its band position (``world.checks.slide.band_position``, #4601).
     """
 
     rank = models.SmallIntegerField(

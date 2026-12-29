@@ -12,8 +12,9 @@ modifier, which is half a level on every lane (0.5). Every size's fraction is it
 percent of a level divided by 100 (Moderate 0.25, Major 0.75, Full 1.0, up to Massive 3.0;
 #5424), except Minor, which keeps its 0.125.
 
-The check lane's rows are the rank ladder (rank N starts at level N's baseline, 18 + 8 per
-level), so a Large check buff is half a rank at any level and ten tapered Large buffs move
+The check lane's rows and the level tiers are the rank ladder (rank N starts at level N's
+baseline, 18 + 8 per level, plus its tier bonus), so a Large check buff is half a rank inside a
+tier, less in the wider last rank before one, and ten tapered Large buffs move
 a character about five ranks less the taper. The stat lane (#4726) values a buff to a stat
 in internal stat units (stats are stored x10). The maneuver effect lanes (#4876) value a
 sized modifier on a to-hit, damage or partial protection target. Each of those four lanes

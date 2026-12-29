@@ -9,8 +9,8 @@ baseline table from the level it was applied at (a penalty walks down). A ``Modi
 row at exactly that level and size overrides the derived number.
 
 The baselines are the check ladder and the unit of every bonus (#5093): rank N starts at
-the level-N baseline total, and ``level_width`` is one level's worth of points. The
-baseline rows are dense (one per level) and read exactly: a level with no row raises, and
+level N's baseline plus its tier bonus (#6080), and ``level_width`` is one level's worth of points.
+The baseline rows are dense (one per level) and read exactly: a level with no row raises, and
 nothing fills it in. Level 0 is 0 points, and a level below 0 mirrors its positive twin.
 
 A ``LevelTier`` row adds a jump of ``bonus_points`` to every level from its start level up
@@ -306,18 +306,18 @@ def level_width(level: int, lane: str = ModifierLane.CHECK) -> int:
 
 
 def rank_band_share(points: int, at_total: int) -> Decimal | None:
-    """How much of one level's width ``points`` spans, for a character at ``at_total``.
+    """How much of a rank's band ``points`` spans, for a character at ``at_total``.
 
-    The check lane's step is one level's width at the character's rank (#5093), so staff
-    read a check modifier as a share of that width: 0.5 is half a rank for a character at
-    ``at_total``. None when ``at_total`` has no rank on the ladder, sits below rank 0, or
-    the lane has no width to measure against.
+    Staff read a check modifier as a share of the band the total stands in, which is one
+    level's width, and wider by the tier's points in the last rank before a tier (#6080): 0.5
+    is half a rank for a character at ``at_total``. None when ``at_total`` has no rank
+    on the ladder, sits below rank 0, or the lane has no width to measure against.
     """
     current = CheckRank.get_rank_for_points(at_total)
     if current is None or current.rank < 0:
         return None
     try:
-        width = level_width(current.rank)
+        width = strength_table().width(current.rank)
     except ModifierConfigError:
         return None
     if width <= 0:

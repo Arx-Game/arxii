@@ -18,13 +18,13 @@ lifts a check off an impossible chart (one with no Success outcome) like any oth
 
 A difference below the lowest authored chart sits at 0% of that chart's band; one at or
 above the highest authored chart uses that chart as it is. Nothing here is a tuning
-number: every value comes from the ``CheckRank`` names, the CHECK lane's level baselines
-(rank N starts at ``baseline(N)``, #5093) and the ``ResultChart`` rows.
+number: every value comes from the ``CheckRank`` names, the CHECK lane's level strengths
+(rank N starts at level N's baseline plus its tier bonus, #6080) and the ``ResultChart`` rows.
 
 The ladder is exactly the authored levels (#5350): one step per CHECK baseline level, its
-mirror below rank 0 (rank ``-n`` starts at ``-baseline(n)``), and rank 0 between them. Nothing
-is spaced past either end, so a GM's difficulty word (``GM_WORD_RANK_GAPS``) whose rank has no
-step is an error that the tuning dashboard shows staff before a roll reaches it.
+mirror below rank 0 (rank ``-n`` starts at minus rank ``n``'s start), and rank 0 between
+them. Nothing is spaced past either end, so a GM's difficulty word (``GM_WORD_RANK_GAPS``)
+whose rank has no step is an error that the tuning dashboard shows staff before a roll reaches it.
 
 The roll itself is one d100 plus a fraction inside the face (``CheckRoll``), so the
 continuous chance of each outcome equals exactly its share of the slid chart, and the
@@ -57,11 +57,11 @@ _PERCENT = 100
 
 @dataclass(frozen=True)
 class RankStep:
-    """One rung of the ladder: a ``CheckRank``'s name at its baseline threshold (#5093).
+    """One rung of the ladder: a ``CheckRank``'s name at the points it starts at (#5093).
 
-    ``min_points`` is derived, not stored: rank N starts at the CHECK lane's level-N
-    baseline, rank 0 starts at 0, and rank -N starts at the negative of level N's baseline
-    (see ``load_ranks``).
+    ``min_points`` is derived, not stored: rank N starts at level N's strength, its CHECK
+    baseline plus its tier bonus, rank 0 starts at 0, and rank -N starts at the negative of
+    rank N's start (see ``load_ranks``).
     """
 
     rank: int

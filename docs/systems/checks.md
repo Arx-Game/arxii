@@ -79,7 +79,7 @@ pages in `admin.py`. Example rows are in `world/seeds/modifier_values.py` (clust
 A modifier's value is derived (#5093): its size's `ModifierSizeFraction` times one level's width
 (`ModifierLevelBaseline` step) at the level it applies at, rounded half up, never below 1 while the
 fraction is nonzero. A `ModifierValue` row at exactly that level and size overrides the derived
-number. A Large check buff at fraction 0.5 is half a rank at any level (4 points on the seeded
+number. A Large check buff at fraction 0.5 is half a rank inside a tier (4 points on the seeded
 8-point ladder). The seed writes dense baselines (levels 1-30) and five fractions for each of the
 check, stat, to-hit, damage and partial protection lanes, and no `ModifierValue` rows. The check
 lane's fractions are Minor 0.125, Moderate 0.25, Large 0.5, Exceptional 0.75, Paramount 1.0; each
@@ -138,7 +138,7 @@ saving a row when a database has none. Resting no longer changes capacity (#5381
 | `ModifierSizeFraction` | How much of one level's width a modifier of `size` is worth in a lane (#5093). A size with no row has no derived value | `lane`, `size` (`ModifierSize`), `fraction` (decimal, 3 places); unique (`lane`, `size`) |
 | `CheckScaleConfig` | Singleton (pk 1, `world/checks/scale_config.py`, #5093): `level_share`, the share of a level's CHECK baseline that a character's level adds to every roll (seed 0.5). Read by `level_points(level)`; staff edit the row | `level_share` |
 | `ModifierValue` | An override of the derived value: what a modifier of `size` is worth at exactly `level`, in the lane's units. It covers only its own level (the step lookup is gone). A magnitude; the authored modifier keeps its sign | `lane`, `level`, `size` (`ModifierSize`), `value`; unique (`lane`, `level`, `size`) |
-| `ModifierLevelBaseline` | The typical total at each level in a lane, one row per level (the seed writes levels 1-30). On the check lane these rows ARE the rank ladder (rank N starts at the level-N baseline) and the gap between two levels is one level's width (#5093) | `lane`, `level` (0 allowed only in the thread perk points lane), `baseline`; unique (`lane`, `level`) |
+| `ModifierLevelBaseline` | The typical total at each level in a lane, one row per level (the seed writes levels 1-30). On the check lane these rows and the `LevelTier` rows ARE the rank ladder (rank N starts at the level-N baseline plus its tier bonus, #6080) and the gap between two levels is one level's width (#5093) | `lane`, `level` (0 allowed only in the thread perk points lane), `baseline`; unique (`lane`, `level`) |
 | `LevelTier` | A tier jump (#5093): `bonus_points` added in full to every level from `start_level` up (a character's level term, an NPC's opposition, every staff-set difficulty level). Seeded at level 3 (0 points, no jump) and 6, 11, 16, 21 and 26 (24 points each) | `start_level` (unique), `bonus_points` |
 | `ModifierTaper` | Which source kinds taper in a lane: each further modifier of the kind counts `ratio` of the one before, never below `floor` | `lane`, `source_kind` (`ModifierSourceKind`), `ratio`, `floor`; unique (`lane`, `source_kind`) |
 

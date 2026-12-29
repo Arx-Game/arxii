@@ -2388,6 +2388,7 @@
 - `round_half_up(value: 'Decimal') -> 'int' - ``value`` to a whole number, halves away from zero (so -1.5 is -2, signed alike).`
 - `settle_silent_find(character: 'ObjectDB', result: 'CheckResult') -> None - Record what a silent roll earned, once it found what was hidden (#5618).`
 - `social_rank_shift(character: 'ObjectDB', check_type: 'CheckType') -> int - Whole ranks a card adds to the ROLLER's rank on a social check (#5381 call 102).`
+- `strength_table(baselines: 'BaselineTable | None' = None, tiers: 'TierTable | None' = None) -> 'BaselineTable' - Each CHECK level's whole strength, its baseline plus its tier bonus, as one table (#6080).`
 
 
 ## world.classes

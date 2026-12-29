@@ -5,9 +5,8 @@ A named, database-defined check (Stealth, Diplomacy, Composure, Penetration) com
 _Avoid_: skill check, roll type, test
 
 **CheckRank**:
-The level someone is acting at (#5093). A `CheckRank` row holds only the rank number and its name; rank N starts at the CHECK lane's level-N baseline total (`ModifierLevelBaseline`), and rank 0 starts at 0. Ranks -4 to -1 sit below
-rank 0, each one first-level width apart, so that an easy difficulty word at a low level has a
-rank to land on (#5405). Both the roller's points and the target difficulty are converted to ranks with band positions, and the fractional rank difference selects the chart and how far it slides. Shown with its number: Expert (rank 6). The ladder runs past the top baseline level, evenly spaced at one level's width, far enough to hold the top level's tier bonus; a rank with no `CheckRank` row is named "Rank N".
+The level someone is acting at (#5093). A `CheckRank` row holds only the rank number and its name; rank N starts at level N's CHECK baseline (`ModifierLevelBaseline`) plus its tier bonus (#6080), rank 0 starts at 0, and rank -N starts at minus rank N's start, so that an easy difficulty word at a low level has a
+rank to land on (#5405). Both the roller's points and the target difficulty are converted to ranks with band positions, and the fractional rank difference selects the chart and how far it slides. Shown with its number: Expert (rank 6). The ladder ends at the top baseline level; a rank with no `CheckRank` row is named "Rank N".
 _Avoid_: tier, grade, rank band
 
 **Band position** (#4601):

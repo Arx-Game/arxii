@@ -584,15 +584,15 @@ def _settings_rows(  # noqa: PLR0913 - one argument per config row the table rep
             "Tier rows",
             tier_text,
             "The path changes where power jumps, and how many points each jump adds to both "
-            "sides of a check. A row at 0 changes nothing, so a jump at that level is one "
-            "edit away.",
+            "sides of a check and to where every rank from that level up starts. A row at 0 "
+            "changes nothing, so a jump at that level is one edit away.",
             _changelist(LevelTier, "Level tiers"),
         ),
         SettingRow(
             "Buff sizes on rolls",
             fraction_text,
             "How big each buff size is, as a share of one level's width. A Large buff at "
-            "0.5 is half a rank.",
+            "0.5 is half a rank, and less in the last rank before a tier, which is wider.",
             _changelist(ModifierSizeFraction, "Size fractions", "lane__exact=check"),
         ),
         SettingRow(

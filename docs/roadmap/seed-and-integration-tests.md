@@ -243,7 +243,7 @@ Minor, Large while another stays flat. Unsized effects still follow `value_per_r
 ✅ **Check math, rank means level (#5093, ADR-5093; supersedes ADR-0166's five points a level and
 amends ADR-4594-A)**: a check rank is the level someone is acting at, and every number that feeds
 a check or a level-driven rule reads rows. Built here, as one PR:
-- The rank ladder is the CHECK lane's `ModifierLevelBaseline` (one row per level, 1 to 30, seeded
+- The rank ladder is the CHECK lane's `ModifierLevelBaseline`, plus the tier rows since #6080 (one row per level, 1 to 30, seeded
   18 + 8 per level); `CheckRank.min_points` is gone and the rows keep only the rank and its name.
   One level's width is the gap between two baselines (`level_width`).
 - A modifier's value is its size's `ModifierSizeFraction` times one level's width at the level it
