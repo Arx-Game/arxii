@@ -2185,6 +2185,15 @@ def _open_or_close_way_back(exit_obj: ObjectDB, was: str, kind: str) -> str | No
     return None
 
 
+def _replace_aliases(exit_obj: ObjectDB, listed: str) -> str:
+    """Give the exit exactly the aliases in a comma list; the note that says so."""
+    wanted = [a.strip() for a in listed.split(",") if a.strip()]
+    exit_obj.aliases.clear()
+    for alias in wanted:
+        exit_obj.aliases.add(alias)
+    return f"aliases: {', '.join(wanted) or 'none'}"
+
+
 @dataclass
 class StaffSetExitDetailAction(_WorldBuilderAction):
     """Edit an exit's kind/openness/aliases (#3269 Phase B).
@@ -2232,11 +2241,7 @@ class StaffSetExitDetailAction(_WorldBuilderAction):
             exit_profile.is_open = bool(kwargs.get("is_open"))
         exit_profile.save()
         if kwargs.get("aliases") is not None:
-            wanted = [a.strip() for a in str(kwargs.get("aliases")).split(",") if a.strip()]
-            exit_obj.aliases.clear()
-            for alias in wanted:
-                exit_obj.aliases.add(alias)
-            notes.append(f"aliases: {', '.join(wanted) or 'none'}")
+            notes.append(_replace_aliases(exit_obj, str(kwargs.get("aliases"))))
         suffix = f" ({'; '.join(notes)})" if notes else ""
         return ActionResult(success=True, message=f"Exit updated.{suffix}")
 
