@@ -1,11 +1,10 @@
 """Portal anchor lifecycle actions — install/dissolve (#2222).
 
 Two thin REGISTRY actions wrapping ``world.magic.services.portal_travel``'s
-``install_portal_anchor``/``dissolve_portal_anchor``. Kept out of
-``movement.py`` (already crowded with the auto-walk pair) per the task-3
-brief. Both act on the actor's CURRENT room (mirrors the Sanctum family's
-"installation in room" shape, `actions/definitions/sanctum.py`). Each declares its inputs, so
-telnet (`commands/portals.py`) and the web are read by the same rules.
+``install_portal_anchor``/``dissolve_portal_anchor``. Kept out of ``movement.py``, which holds
+the way through (``TravelAction``). Both act on the actor's CURRENT room (mirrors the Sanctum
+family's "installation in room" shape, `actions/definitions/sanctum.py`). Each declares its
+inputs, so telnet (`commands/portals.py`) and the web are read by the same rules.
 """
 
 from __future__ import annotations

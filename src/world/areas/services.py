@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from django.db import connection
 from evennia.objects.models import ObjectDB
+from evennia.utils.ansi import strip_ansi
 
 from evennia_extensions.models import RoomProfile
 from world.areas.models import Area, AreaClosure
@@ -13,6 +14,7 @@ from world.societies.models import Society
 if TYPE_CHECKING:
     from world.areas.constants import AreaLevel
     from world.realms.models import Realm
+    from world.roster.models import RosterTenure
     from world.scenes.models import Scene
 
 
@@ -61,12 +63,35 @@ def get_ancestor_at_level(area: Area, target_level: AreaLevel) -> Area | None:
 
 
 @dataclass(frozen=True)
-class WhereEntry:
-    """One ``where`` row: a present character's display name + its coloured room path."""
+class WherePerson:
+    """Somebody the ``where`` list shows, by the face they wear."""
 
-    persona_name: str
-    room_path: str
+    persona_id: int
+    name: str
+    first_name: str
+    is_friend: bool
+
+
+@dataclass(frozen=True)
+class WhereArea:
+    """One step of a room's place in the world, its name in the area's color."""
+
+    id: int
+    name: str
+
+
+@dataclass(frozen=True)
+class WhereRoom:
+    """One public room with people in it, and the areas it is in, outermost first (#6062)."""
+
     room_id: int
+    room_name: str
+    areas: list[WhereArea]
+    people: list[WherePerson]
+
+    @property
+    def path(self) -> str:
+        return " - ".join([*(area.name for area in self.areas), self.room_name])
 
 
 def _room_display_name(room: ObjectDB) -> str:
@@ -79,25 +104,22 @@ def _room_display_name(room: ObjectDB) -> str:
         return room.key
 
 
-def colored_area_path(room: ObjectDB) -> str:
-    """Render a room's full area-hierarchy path with per-area colours (#1463).
+def _colored_place(room: ObjectDB) -> tuple[list[WhereArea], str]:
+    """The areas a room is in, outermost first, and its own name, each in its color (#1463).
 
-    Walks the area ancestry outermost→innermost; each area uses its own ``color`` or
-    inherits the nearest coloured ancestor's, so a colour set on a region/house cascades
-    down. Ends with the room's display name. Returns the plain room name when it has no
-    area. Segments are joined by " - " (the Arx-1 shape).
+    Each area uses its own ``color`` or inherits the nearest colored ancestor's, so a color
+    set on a region or house cascades down to the room.
     """
     room_name = _room_display_name(room)
     profile = room.room_profile_or_none
     if profile is None or profile.area is None:
-        return room_name
-    segments: list[str] = []
+        return [], room_name
+    areas: list[WhereArea] = []
     current_color = ""
     for area in get_ancestry(profile.area):
         current_color = area.color or current_color
-        segments.append(_colored(current_color, area.name))
-    segments.append(_colored(current_color, room_name))
-    return " - ".join(segments)
+        areas.append(WhereArea(area.pk, _colored(current_color, area.name)))
+    return areas, _colored(current_color, room_name)
 
 
 def _colored(color: str, text: str) -> str:
@@ -105,57 +127,77 @@ def _colored(color: str, text: str) -> str:
     return f"{color}{text}|n" if color else text
 
 
-def where_listing(viewer_account: object | None = None) -> list[WhereEntry]:
-    """Characters currently in PUBLIC rooms, with their coloured location paths (#1463).
-
-    The pull/navigation surface of the public world — who's out and about to be RP'd with.
-    Characters in non-public rooms (``RoomProfile.is_public=False``) or in no room are
-    omitted, so private RP stays off ``where`` (the #1287 privacy invariant). One entry per
-    character, keyed on its **active** persona (a TEMPORARY mask shows that face, by design),
-    sorted by name. Quiet-mode characters (#1463) are omitted unless ``viewer_account`` is the
-    player themselves or on their allowlist — though they still appear to others in the room
-    itself; ``where`` is the at-a-distance surface quiet mode opts out of. A concealed character
-    (#1225 — any active ``conceals_from_perception`` condition) is omitted unconditionally: unlike
-    the room-occupant list, there is no per-observer "detection" concept for an anonymous global
-    directory, and ``where`` additionally reveals the character's exact room path, so leaving
-    concealment to per-viewer gating here would defeat the concealment system entirely.
-    """
+def _where_person(
+    puppet: ObjectDB, viewer_account: object | None, viewer_tenure: RosterTenure | None
+) -> WherePerson | None:
+    """How the list shows somebody to this viewer, or None to leave them off it."""
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
-    from evennia import SESSION_HANDLER  # noqa: PLC0415
 
-    from evennia_extensions.models import room_is_publicly_listed  # noqa: PLC0415
+    from actions.definitions.friends import tenure_of  # noqa: PLC0415
     from world.conditions.services import is_concealed  # noqa: PLC0415
+    from world.scenes.friend_services import is_friend  # noqa: PLC0415
     from world.scenes.presence import hidden_from_viewer  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 
-    seen: set[int] = set()
-    entries: list[WhereEntry] = []
-    for session in SESSION_HANDLER.get_sessions():
-        puppet = session.puppet
-        if puppet is None or puppet.id in seen:
-            continue
-        seen.add(puppet.id)
-        if hidden_from_viewer(puppet, viewer_account):
-            continue
-        if is_concealed(puppet):
-            continue
+    if hidden_from_viewer(puppet, viewer_account) or is_concealed(puppet):
+        return None
+    try:
+        sheet = puppet.sheet_data
+    except (AttributeError, ObjectDoesNotExist):
+        return None
+    persona = active_persona_for_sheet(sheet)
+    tenure = tenure_of(puppet)
+    return WherePerson(
+        persona_id=persona.pk,
+        name=persona.name,
+        first_name=persona.first_name or persona.name,
+        is_friend=(
+            viewer_tenure is not None
+            and tenure is not None
+            and is_friend(owner_tenure=viewer_tenure, friend_tenure=tenure, face=persona)
+        ),
+    )
+
+
+def where_listing(
+    viewer_account: object | None = None, viewer_tenure: RosterTenure | None = None
+) -> list[WhereRoom]:
+    """The public rooms with people in them, in the order of their areas (#1463, #6062).
+
+    The pull/navigation surface of the public world — who's out and about to be RP'd with.
+    Characters in non-public rooms (``RoomProfile.is_public=False``) or in no room are
+    omitted, so private RP stays off ``where`` (the #1287 privacy invariant). A character is
+    listed once, by the **active** persona (a TEMPORARY mask shows that face, by design).
+    Quiet-mode characters (#1463) are omitted unless ``viewer_account`` is the player
+    themselves or on their allowlist — though they still appear to others in the room itself;
+    ``where`` is the at-a-distance surface quiet mode opts out of. A concealed character
+    (#1225 — any active ``conceals_from_perception`` condition) is omitted unconditionally:
+    unlike the room-occupant list, there is no per-observer "detection" concept for an
+    anonymous global directory, and ``where`` additionally reveals the character's exact room
+    path, so leaving concealment to per-viewer gating here would defeat the concealment system
+    entirely. ``viewer_tenure`` is the run of the character whose friends are marked.
+    """
+    from evennia import SESSION_HANDLER  # noqa: PLC0415
+
+    from evennia_extensions.models import room_is_publicly_listed  # noqa: PLC0415
+
+    puppets = {s.puppet.id: s.puppet for s in SESSION_HANDLER.get_sessions() if s.puppet}
+    rooms: dict[ObjectDB, list[WherePerson]] = {}
+    for puppet in puppets.values():
         room = puppet.location
         if room is None or not room_is_publicly_listed(room):
             continue
-        try:
-            sheet = puppet.sheet_data
-        except (AttributeError, ObjectDoesNotExist):
+        if room.room_profile.published_at is None:
             continue
-        persona = active_persona_for_sheet(sheet)
-        entries.append(
-            WhereEntry(
-                persona_name=persona.name,
-                room_path=colored_area_path(room),
-                room_id=room.id,
-            )
-        )
-    entries.sort(key=lambda entry: entry.persona_name.lower())
-    return entries
+        person = _where_person(puppet, viewer_account, viewer_tenure)
+        if person is not None:
+            rooms.setdefault(room, []).append(person)
+    listing = []
+    for room, people in rooms.items():
+        areas, name = _colored_place(room)
+        people.sort(key=lambda person: person.name.lower())
+        listing.append(WhereRoom(room.id, name, areas, people))
+    return sorted(listing, key=lambda room: strip_ansi(room.path).lower())
 
 
 def area_grid_path(area: Area) -> list[tuple[int | None, int | None]]:

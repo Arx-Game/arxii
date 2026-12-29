@@ -1,16 +1,15 @@
-"""Journeys for who is in the room (#5774): the page, the table, the scene and the walk.
+"""Journeys for who is in the room (#5774): the page, the table and the scene.
 
 Ysmay, Hobb and Bram are in the Taproom, which has one table and opens onto the Yard; the
 Lane lies beyond the Yard. Wren is Ysmay's player's other character and stands in the Lane.
 Each test changes one thing. The expected results come from the issue: a page shows who and
 what is there now, leaving a room by any way takes the character off their place, a page's
-scene and table belong to the character that page plays, a new scene gathers only lines written
-in its own room, and a walk ends when the character is no longer on its route.
+scene and table belong to the character that page plays, and a new scene gathers only lines
+written in its own room.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from contextlib import AbstractContextManager
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
@@ -127,7 +126,6 @@ class _TheTaproom(JourneyCase):
     def setUp(self) -> None:
         super().setUp()
         self._pages: dict[int, MagicMock] = {}
-        self._waiting: list[tuple[Callable[..., object], tuple[Any, ...]]] = []
 
     @staticmethod
     def _object(pk: int) -> ObjectDB:
@@ -210,23 +208,6 @@ class _TheTaproom(JourneyCase):
             row.persona.character_sheet.character.key
             for row in PlacePresence.objects.filter(place=self.table)
         )
-
-    # -- the automatic walk ---------------------------------------------------
-
-    def set_off_for(self, character: ObjectDB, destination: ObjectDB) -> None:
-        """Start a walk; its timers wait here until ``next_hop`` runs them."""
-        hold = patch(
-            "actions.definitions.movement.delay",
-            side_effect=lambda _seconds, step, *args: self._waiting.append((step, args)),
-        )
-        hold.start()
-        self.addCleanup(hold.stop)
-        result = self.web(character, "travel_to", target=destination.pk)
-        self.assertEqual(result.detail.message, "You set off.")
-
-    def next_hop(self) -> None:
-        step, args = self._waiting.pop(0)
-        step(*args)
 
 
 class WhoAndWhatIsGone(_TheTaproom):
@@ -321,15 +302,6 @@ class TheTable(_TheTaproom):
         result = self.web(self.ysmay, "traverse_exit", target=way_out)
 
         self.assertTrue(result.detail.success, result.detail.message)
-        self.assertEqual(self.ysmay.location, self.yard)
-        self.assertOffTheTable()
-
-    @tag("regression")
-    def test_an_automatic_walk_leaves_the_table(self) -> None:
-        """Regression for #5774."""
-        self.both_sit_down()
-        self.set_off_for(self.ysmay, self.lane)
-        self.next_hop()
         self.assertEqual(self.ysmay.location, self.yard)
         self.assertOffTheTable()
 
@@ -884,60 +856,3 @@ class LinesFromElsewhere(_TheTaproom):
         scene = Scene.objects.get(name="The Wake")
         gathered = scene.interactions.values_list("content", flat=True)
         self.assertEqual(list(gathered), ["Here, in the Taproom."])
-
-
-class TheAutomaticWalk(_TheTaproom):
-    """Item 8: Ysmay sets off from the Taproom for the Lane, by way of the Yard."""
-
-    ROUTE_STOPS = "Your route stops here."
-
-    def test_a_walk_nobody_disturbs_arrives(self) -> None:
-        self.watch(self.ysmay)
-        self.set_off_for(self.ysmay, self.lane)
-        self.next_hop()
-        self.next_hop()
-        self.assertEqual(self.ysmay.location, self.lane)
-        self.assertTold(self.ysmay, "You arrive.")
-        self.assertEqual(self._waiting, [])
-
-    @tag("regression")
-    def test_turning_off_ends_the_walk(self) -> None:
-        """Regression for #5774. She was pulled back onto the route."""
-        self.set_off_for(self.ysmay, self.lane)
-        self.next_hop()
-        self.telnet(self.ysmay, "in")
-
-        self.next_hop()
-
-        self.assertEqual(self.ysmay.location, self.taproom)
-        self.assertTold(self.ysmay, self.ROUTE_STOPS)
-        self.assertEqual(self._waiting, [])
-        self.assertIn("You aren't traveling anywhere.", self.telnet(self.ysmay, "travel stop"))
-
-    @tag("regression")
-    def test_logging_out_ends_the_walk(self) -> None:
-        """Regression for #5774. The walk put a character back with nobody playing it."""
-        page = self.open_page(self.ysmay)
-        self.set_off_for(self.ysmay, self.lane)
-        page.close_tab()
-        self.ysmay.at_post_unpuppet(account=self.account_of(self.ysmay))
-        self.assertIsNone(self.ysmay.location)
-
-        self.next_hop()
-
-        self.assertIsNone(self.ysmay.location)
-        self.assertEqual(self._waiting, [])
-
-    @tag("regression")
-    def test_a_walk_does_not_outlive_a_quick_return(self) -> None:
-        """Regression for #5774. Logging out and back in at once left the walk running."""
-        page = self.open_page(self.ysmay)
-        self.set_off_for(self.ysmay, self.lane)
-        page.close_tab()
-        self.ysmay.at_post_unpuppet(account=self.account_of(self.ysmay))
-        self.ysmay.location = self.taproom
-
-        self.next_hop()
-
-        self.assertEqual(self.ysmay.location, self.taproom)
-        self.assertEqual(self._waiting, [])

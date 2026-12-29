@@ -12,10 +12,8 @@
  * renders nothing when the query is disabled or the list is empty, so
  * players without the gift/without reachable anchors never see this block.
  *
- * "Travel" dispatches the same `travel_to` registry action the #2163
- * Go-there buttons use (`PresencePanel.tsx`) — the portal branch lives
- * server-side inside `TravelAction`, so the web dispatch is unchanged; only
- * the destination room id differs (the anchor's `room_id`).
+ * "Travel" dispatches the `travel_to` registry action with the anchor's
+ * `room_id`; the way through is chosen server-side, inside `TravelAction`.
  */
 
 import { Sparkles } from 'lucide-react';

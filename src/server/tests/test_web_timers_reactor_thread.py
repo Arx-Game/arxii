@@ -6,12 +6,10 @@ from unittest.mock import patch
 from django.test import TestCase, tag
 from django.utils import timezone
 from evennia.scripts.taskhandler import TASK_HANDLER
-from rest_framework.test import APIClient
 from twisted.internet import reactor
 from twisted.internet.task import Clock
 from twisted.python import threadable
 
-from actions.definitions.movement import StopTravelAction, TravelAction
 from evennia_extensions.factories import AccountFactory, ObjectDBFactory
 from evennia_extensions.models import RoomProfile
 from world.areas.factories import AreaFactory
@@ -88,25 +86,6 @@ class WebTimerThreadTests(TestCase):
         self.assertEqual(self._armed(), 1)
 
     @tag("regression")
-    def test_travel_from_the_web_arms_its_hop_on_the_reactor(self) -> None:
-        """Regression for #3771. The web's travel button armed the hop on a pool thread."""
-        client = APIClient()
-        client.force_authenticate(user=self.account)
-
-        with self._on_a_web_thread():
-            response = client.post(
-                f"/api/actions/characters/{self.character.pk}/dispatch/",
-                {
-                    "ref": {"backend": "registry", "registry_key": "travel_to"},
-                    "kwargs": {"target": self.rooms[1].pk},
-                },
-                format="json",
-            )
-
-        self.assertEqual(response.data.get("success"), True, response.data)
-        self._assert_armed_by_the_reactor()
-
-    @tag("regression")
     def test_a_fetch_from_the_web_arms_its_delivery_on_the_reactor(self) -> None:
         """Regression for #3771. A fetch asked for on the web armed on a pool thread."""
         item = ItemInstanceFactory()
@@ -123,18 +102,6 @@ class WebTimerThreadTests(TestCase):
             prepare_meal(self.character)
 
         self._assert_armed_by_the_reactor()
-
-    @tag("regression")
-    def test_stopping_travel_from_the_web_cancels_on_the_reactor(self) -> None:
-        """Regression for #3771. Stopping a walk on the web cancelled from a pool thread."""
-        TravelAction().run(self.character, target=self.rooms[1])
-
-        with self._on_a_web_thread():
-            StopTravelAction().run(self.character)
-
-        self.assertEqual(self._armed(), 1, "the web thread cancelled the timer")
-        self._run_the_reactor_queue()
-        self.assertEqual(self._armed(), 0)
 
     @tag("regression")
     def test_a_move_on_the_web_cancels_a_fetch_on_the_reactor(self) -> None:

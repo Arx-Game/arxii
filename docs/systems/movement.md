@@ -12,8 +12,7 @@ The person followed is told and is not asked.
 - **Going along:** `Character.move_to` is the one place that brings followers. After a move
   through an exit, `settle_following_after_move` runs `TraverseExitAction` for each follower who
   was in the room, so whatever stops them alone (a lock, a bar, weight) stops them here and is
-  told to them. The automatic walk of `travel` and a line of people following one another go the
-  same way.
+  told to them. A line of people following one another goes the same way.
 - **Never split up:** a follower's own flows still run, but they land where the leader landed
   (`ndb.led_to`), also when a flow sent the leader to a random room. What happens to the leader
   on arrival is their own: if guards take them to a cell, the followers stay in the room they

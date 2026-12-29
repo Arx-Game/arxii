@@ -1,6 +1,7 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import type {
   ChargeBlock,
+  DirectionsBlock,
   ConsoleLine,
   FeedNote,
   GameMessage,
@@ -54,6 +55,10 @@ interface RoomData {
   primum?: PrimumBlock;
   /** The charge she senses here, as band words (#3771). */
   charge?: ChargeBlock;
+  /** The innermost area the room is in (#6062); null for a room in none. */
+  area_id?: number | null;
+  /** The directions the character is following (#6062). */
+  directions?: DirectionsBlock | null;
   /** The viewer's own current Place, if any (#3810); sourced from the room_state push. */
   viewer_place_id: number | null;
 }

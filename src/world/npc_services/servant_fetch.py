@@ -11,7 +11,7 @@ service functions (``pick_up``, ``take_out``, ``apply_outfit``) raise
 ``NotReachable`` unchanged. Only the action's ``execute()`` catches it
 and delegates here.
 
-Cancellation mirrors ``TravelAction``: a ``.ndb.active_fetch_token``
+Cancellation: a ``.ndb.active_fetch_token``
 makes stale callbacks no-op when the actor moves before the delay fires.
 ``cancel_servant_fetch`` is called from ``Character.at_post_move``.
 """

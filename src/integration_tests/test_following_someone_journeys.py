@@ -18,7 +18,6 @@ from evennia.objects.models import ObjectDB
 from evennia.utils import create as evennia_create
 from evennia.utils.idmapper.models import flush_cache
 
-from actions.definitions.movement import ROUTE_LEFT
 from flows.constants import EventName
 from flows.consts import FlowActionChoices
 from flows.factories import (
@@ -162,24 +161,6 @@ class FollowingSomeone(JourneyCase):
         self.assertLessEqual(landings, self.hedge_pks)
         self.assertGreater(len(landings), 1, "the hedge should be random in this test")
 
-    def travel(self, walker: ObjectDB, line: str) -> None:
-        """Type a ``travel`` line and run each step of the walk as its time comes."""
-        waiting = []
-        with patch(
-            "actions.definitions.movement.delay",
-            side_effect=lambda _seconds, step, *args: waiting.append((step, args)),
-        ):
-            self.telnet(walker, line)
-            while waiting:
-                step, args = waiting.pop(0)
-                step(*args)
-
-    def test_an_automatic_walk_brings_the_followers(self) -> None:
-        self.bram.move_to(ObjectDB.objects.get(pk=self.lane_pk), quiet=True)
-        self.telnet(self.hobb, "follow ysmay")
-        self.travel(self.ysmay, "travel bram")
-        self.assertAt(self.lane_pk, self.ysmay, self.hobb, self.bram)
-
     # -- ending it ------------------------------------------------------------
 
     def test_unfollow_and_ditch_end_it(self) -> None:
@@ -281,17 +262,6 @@ class FollowingSomeone(JourneyCase):
         self.assertAt(other, self.ysmay)
         self.assertAt(self.taproom_pk, self.hobb)
         self.assertTold(self.hobb, "You can't follow Ysmay. You are barred from entering there.")
-
-    def test_travel_sent_elsewhere_on_its_last_exit_does_not_say_it_arrived(self) -> None:
-        first, other = min(self.hedge_pks), max(self.hedge_pks)
-        with patch("random.choice", return_value=first):
-            self.telnet(self.bram, "hedge")
-        self.assertAt(first, self.bram)
-        with patch("random.choice", return_value=other):
-            self.travel(self.ysmay, "travel bram")
-        self.assertAt(other, self.ysmay)
-        self.assertTold(self.ysmay, ROUTE_LEFT)
-        self.assertNotTold(self.ysmay, "You arrive.")
 
     def test_a_follower_who_hides_is_not_taken_along(self) -> None:
         """The leader could not ditch them, since she no longer finds them."""

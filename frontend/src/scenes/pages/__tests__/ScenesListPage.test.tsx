@@ -29,7 +29,7 @@ vi.mock('@/store/hooks', () => ({
   ),
 }));
 
-// Mock the combat dispatch hook (Go there travel affordance, #2163)
+// Mock the combat dispatch hook which asks for directions (#6062)
 vi.mock('@/combat/queries', () => ({
   useDispatchPlayerAction: vi.fn(() => ({
     mutate: vi.fn(),
@@ -82,7 +82,7 @@ function createWrapper() {
   };
 }
 
-describe('ScenesListPage — Go there button (#2163)', () => {
+describe('ScenesListPage — directions (#6062)', () => {
   beforeEach(() => {
     vi.mocked(useDispatchPlayerAction).mockReturnValue({
       mutate: vi.fn(),
@@ -90,15 +90,17 @@ describe('ScenesListPage — Go there button (#2163)', () => {
     } as unknown as ReturnType<typeof useDispatchPlayerAction>);
   });
 
-  it('renders a Go there button for a scene row with a non-null location', async () => {
+  it('renders a Directions button for a scene row with a non-null location', async () => {
     vi.mocked(fetchScenes).mockResolvedValue({ results: [makeScene()] });
 
     render(<ScenesListPage />, { wrapper: createWrapper() });
 
-    expect(await screen.findByTestId('go-there-1')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Directions to The Bar' })
+    ).toBeInTheDocument();
   });
 
-  it('does not render a Go there button when location is null', async () => {
+  it('does not render a Directions button when location is null', async () => {
     vi.mocked(fetchScenes).mockResolvedValue({
       results: [makeScene({ location: null })],
     });
@@ -106,10 +108,10 @@ describe('ScenesListPage — Go there button (#2163)', () => {
     render(<ScenesListPage />, { wrapper: createWrapper() });
 
     await screen.findByText('Test Scene');
-    expect(screen.queryByTestId('go-there-1')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Directions/ })).not.toBeInTheDocument();
   });
 
-  it('dispatches the travel_to registry action with the target room id on click', async () => {
+  it('asks for directions with the target room id on click', async () => {
     const user = userEvent.setup();
     const mockMutate = vi.fn();
     vi.mocked(useDispatchPlayerAction).mockReturnValue({
@@ -120,13 +122,13 @@ describe('ScenesListPage — Go there button (#2163)', () => {
 
     render(<ScenesListPage />, { wrapper: createWrapper() });
 
-    const button = await screen.findByTestId('go-there-1');
+    const button = await screen.findByRole('button', { name: 'Directions to The Bar' });
     await user.click(button);
 
     await waitFor(() => {
       expect(mockMutate).toHaveBeenCalledWith(
         {
-          ref: { backend: 'registry', registry_key: 'travel_to' },
+          ref: { backend: 'registry', registry_key: 'directions' },
           kwargs: { target: 501 },
         },
         expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) })
@@ -137,7 +139,7 @@ describe('ScenesListPage — Go there button (#2163)', () => {
   /**
    * #3155: `DispatchActionView` resolves HTTP 200 even for a business-rule
    * rejection (e.g. no path there). Before the fix this `mutate()` call had
-   * no result handling at all, so a rejected travel silently did nothing.
+   * no result handling at all, so a refusal silently did nothing.
    */
   it('toasts the rejection reason when the dispatch resolves success: false', async () => {
     const user = userEvent.setup();
@@ -150,7 +152,7 @@ describe('ScenesListPage — Go there button (#2163)', () => {
 
     render(<ScenesListPage />, { wrapper: createWrapper() });
 
-    const button = await screen.findByTestId('go-there-1');
+    const button = await screen.findByRole('button', { name: 'Directions to The Bar' });
     await user.click(button);
 
     await waitFor(() => expect(mockMutate).toHaveBeenCalled());

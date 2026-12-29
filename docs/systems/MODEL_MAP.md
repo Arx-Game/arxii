@@ -536,11 +536,13 @@
   - climate -> weather.Climate [FK] (nullable)
   - art -> evennia_extensions.Media [FK] (nullable)
   - dominant_society -> societies.Society [FK] (nullable)
+  - drawn_with -> areas.Area [FK] (nullable)
   - exile_destination -> evennia_extensions.RoomProfile [FK] (nullable)
   - allowed_building_kinds -> buildings.BuildingKind [M2M]
 **Pointed to by:**
   - apartment_halls <- apartments.ApartmentHall
   - children <- areas.Area
+  - drawn_here <- areas.Area
   - quality <- areas.AreaQuality
   - cleanup_projects <- areas.CleanupProjectDetails
   - region_maps <- areas.RegionMap
@@ -746,7 +748,6 @@
 - `area_for_scene(scene: 'Scene | None') -> 'Area | None' - Resolve the Area for a scene's location, or None.`
 - `area_grid_path(area: 'Area') -> 'list[tuple[int | None, int | None]]' - Return the chain of parent-local (grid_x, grid_y) pairs from root to ``area``.`
 - `area_subtree_pks(area: 'Area') -> 'list[int]' - Return pks of ``area`` and all its descendants.`
-- `colored_area_path(room: 'ObjectDB') -> 'str' - Render a room's full area-hierarchy path with per-area colours (#1463).`
 - `containing_areas(area: 'Area | None') -> 'list[Area]' - The area itself, then each parent up to the root, by walking ``parent`` links.`
 - `get_ancestor_at_level(area: 'Area', target_level: 'AreaLevel') -> 'Area | None' - Walk the ancestry to find the ancestor at the given AreaLevel.`
 - `get_ancestry(area: 'Area') -> 'list[Area]' - Return the full ancestor chain from root down to this area.`
@@ -757,7 +758,7 @@
 - `reparent_area(area: 'Area', new_parent: 'Area | None') -> 'None' - Move an area under a new parent.`
 - `societies_for_area(area: 'Area | None') -> 'list[Society]' - Nearest-first ancestor walk: dominant society wins, else realm societies.`
 - `societies_for_scene(scene: 'Scene') -> 'list[Society]' - Resolve which societies are relevant at a scene's location (#1464 walk fix).`
-- `where_listing(viewer_account: 'object | None' = None) -> 'list[WhereEntry]' - Characters currently in PUBLIC rooms, with their coloured location paths (#1463).`
+- `where_listing(viewer_account: 'object | None' = None, viewer_tenure: 'RosterTenure | None' = None) -> 'list[WhereRoom]' - The public rooms with people in them, in the order of their areas (#1463, #6062).`
 
 
 ## world.assets

@@ -302,7 +302,7 @@ def leave_places_elsewhere(character: ObjectDB) -> None:
     """Take a character off every place that is not in the room they stand in now (#5774).
 
     ``Character.at_post_move`` calls it, so every way of moving from one room to another
-    passes here: an exit, an automatic walk, a portal, a voyage, being moved. The seats are
+    passes here: an exit, a portal, a voyage, being moved. The seats are
     those of every face the character has. They are kept on the sheet once read, so a step
     by somebody who sits nowhere costs no query.
     """

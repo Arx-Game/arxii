@@ -5,7 +5,6 @@
 
 import re
 from unittest.mock import DEFAULT, patch
-import uuid
 
 from django.db import connection
 from django.test import TestCase, tag
@@ -14,7 +13,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from actions.constants import EnhancementSourceType
-from actions.definitions.movement import TravelAction, TraverseExitAction
+from actions.definitions.movement import TraverseExitAction
 from actions.definitions.perception import LookAction
 from actions.definitions.places import JoinPlaceAction, LeavePlaceAction
 from actions.definitions.room_target_helpers import (
@@ -1174,52 +1173,3 @@ class PlaceExitMenuActionTests(TestCase):
             and payload.message == result["message"]
             and location == self.room
         )
-
-    def test_scheduled_hop_stops_when_traversal_hook_does_not_arrive(self):
-        token = uuid.uuid4()
-        self.actor.ndb.active_travel_token = token
-        self.actor.ndb.active_travel_task = object()
-        with (
-            patch.object(self.exit, "at_traverse", return_value=None),
-            patch.object(self.exit, "at_failed_traverse") as failed,
-            patch.object(self.actor, "msg", wraps=self.actor.msg) as messages,
-            patch("actions.definitions.movement.delay") as delay_next,
-            patch("actions.definitions.movement.send_room_state") as broadcast,
-        ):
-            TravelAction._do_hop(self.actor, [self.exit, self.exit], 0, token)
-
-        failed.assert_not_called()
-        assert self.actor.location == self.room
-        assert self.actor.ndb.active_travel_token is None
-        assert self.actor.ndb.active_travel_task is None
-        delay_next.assert_not_called()
-        broadcast.assert_not_called()
-        text = [call.args[0] for call in messages.call_args_list if call.args]
-        assert "Your route stops here: You cannot go that way." in text
-        assert "You arrive." not in text
-
-    def test_failed_scheduled_hop_stops_without_next_hop_or_arrival(self):
-        token = uuid.uuid4()
-        self.actor.ndb.active_travel_token = token
-        self.actor.ndb.active_travel_task = object()
-        with (
-            patch.object(self.actor, "move_to", return_value=False),
-            patch.object(
-                self.exit, "at_failed_traverse", wraps=self.exit.at_failed_traverse
-            ) as failed,
-            patch.object(self.actor, "msg", wraps=self.actor.msg) as messages,
-            patch("actions.definitions.movement.delay") as delay_next,
-            patch("actions.definitions.movement.send_room_state") as broadcast,
-        ):
-            TravelAction._do_hop(self.actor, [self.exit, self.exit], 0, token)
-        failed.assert_called_once_with(self.actor)
-        assert self.actor.location == self.room
-        assert (
-            self.actor.ndb.active_travel_token is None and self.actor.ndb.active_travel_task is None
-        )
-        delay_next.assert_not_called()
-        broadcast.assert_not_called()
-        text = [call.args[0] for call in messages.call_args_list if call.args]
-        assert "You cannot go there." in text
-        assert "Your route stops here: You cannot go that way." in text
-        assert "You arrive." not in text

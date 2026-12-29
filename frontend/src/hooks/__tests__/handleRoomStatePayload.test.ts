@@ -66,6 +66,8 @@ describe('handleRoomStatePayload', () => {
           comfort_level: undefined,
           decorations: [],
           viewer_place_id: null,
+          area_id: null,
+          directions: null,
         },
       });
       expect(mockDispatch).toHaveBeenCalledTimes(2);
@@ -493,6 +495,8 @@ describe('handleRoomStatePayload', () => {
           comfort_level: undefined,
           decorations: [],
           viewer_place_id: null,
+          area_id: null,
+          directions: null,
         },
       });
     });
@@ -592,6 +596,8 @@ describe('handleRoomStatePayload', () => {
           comfort_level: undefined,
           decorations: [],
           viewer_place_id: null,
+          area_id: null,
+          directions: null,
         },
       });
     });
@@ -679,6 +685,8 @@ describe('handleRoomStatePayload', () => {
           comfort_level: undefined,
           decorations: [],
           viewer_place_id: null,
+          area_id: null,
+          directions: null,
         },
       });
 

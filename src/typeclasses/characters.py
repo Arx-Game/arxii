@@ -1006,6 +1006,15 @@ class Character(ObjectParent, DefaultCharacter):
 
         run_safely("arrival_look", look, actor=self)
 
+    def _follow_directions(self) -> None:
+        """Bring any directions up to this room; the page draws them, other clients are told."""
+        from world.areas.directions import follow_directions
+        from world.scenes.interaction_services import non_web_sessions
+
+        line = follow_directions(self)
+        for session in non_web_sessions(self) if line else ():
+            self.msg(line, session=session)
+
     def at_post_move(self, source_location, move_type="move", **kwargs):
         """Handle actions after moving to a new location.
 
@@ -1031,6 +1040,7 @@ class Character(ObjectParent, DefaultCharacter):
         del self.ndb.unseen_leaving
         carried = None
         self._send_arrival_look()
+        self._follow_directions()
 
         # Send room state to frontend
         self.send_room_state()
@@ -1505,10 +1515,8 @@ class Character(ObjectParent, DefaultCharacter):
             # Another window still has this character (#3812): closing one of
             # two tabs is not going offline, and the character stays on the grid.
             return
-        # Nobody is walking any more: a scheduled hop checks this token (#5774), and a quick
-        # return finds the walk over too.
-        self.ndb.active_travel_token = None
-        self.ndb.active_travel_task = None
+        # Nobody is following directions any more (#6062).
+        del self.ndb.directions
         from world.player_submissions.services import run_safely
         from world.scenes.follow_services import end_following_at_logout
 

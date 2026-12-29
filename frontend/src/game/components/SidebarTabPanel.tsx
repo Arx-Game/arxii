@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Map as MapIcon,
   PenLine,
   Scroll,
   Ship,
@@ -22,6 +23,8 @@ interface SidebarTabPanelProps {
   codexPanel?: ReactNode;
   /** #1463 presence tab — who's online + where (coloured area paths). */
   presencePanel?: ReactNode;
+  /** #6062 the city around the character, and the way to a place in it. */
+  mapPanel?: ReactNode;
   /** #1446 qualitative status tab — health/fatigue/anima as words, coin + AP as numbers. */
   statusPanel?: ReactNode;
   /** #1446 read-only carried-items tab — the sheet describes; the scene does. */
@@ -42,9 +45,10 @@ interface SidebarTabPanelProps {
   onTabChange: (tab: string) => void;
 }
 
-/** The eight reference sections under the Actions fold, in the demo's order. */
+/** The nine reference sections under the Actions fold, in the demo's order. */
 const SECTIONS: Array<{ key: string; label: string; Icon: typeof Users }> = [
   { key: 'who', label: 'Who', Icon: Users },
+  { key: 'map', label: 'Map', Icon: MapIcon },
   { key: 'stories', label: 'Stories', Icon: Scroll },
   { key: 'events', label: 'Events', Icon: Calendar },
   { key: 'codex', label: 'Codex', Icon: BookOpen },
@@ -56,7 +60,7 @@ const SECTIONS: Array<{ key: string; label: string; Icon: typeof Users }> = [
 
 /**
  * The Here panel's body (#3856 PR 3, the approved demo's side panel): the room
- * view with an "Actions" fold at its foot holding the eight reference sections
+ * view with an "Actions" fold at its foot holding the nine reference sections
  * as a grid, open by default and folding on its arrow; pressing a section
  * shows it in place of the room with a "<room>" way back at its top. It
  * replaces the nine-trigger tab row that used to sit above the room. Every
@@ -68,6 +72,7 @@ export function SidebarTabPanel({
   storiesPanel,
   codexPanel,
   presencePanel,
+  mapPanel,
   statusPanel,
   inventoryPanel,
   journalPanel,
@@ -157,6 +162,7 @@ export function SidebarTabPanel({
             storiesPanel,
             codexPanel,
             presencePanel,
+            mapPanel,
             statusPanel,
             inventoryPanel,
             journalPanel,
@@ -182,6 +188,7 @@ type SectionPanels = Pick<
   | 'storiesPanel'
   | 'codexPanel'
   | 'presencePanel'
+  | 'mapPanel'
   | 'statusPanel'
   | 'inventoryPanel'
   | 'journalPanel'
@@ -198,6 +205,8 @@ function sectionContent(tab: string, activated: Set<string>, panels: SectionPane
   switch (tab) {
     case 'who':
       return panels.presencePanel ?? quiet('No one is online.');
+    case 'map':
+      return panels.mapPanel ?? quiet('No map.');
     case 'stories':
       return panels.storiesPanel ?? quiet('No stories.');
     case 'events':

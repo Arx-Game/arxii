@@ -170,7 +170,7 @@ function liesAlong(from: PlacedRoom, to: PlacedRoom, side: Side): boolean {
   );
 }
 
-export function buildCityModel(map: CityMap): CityModel {
+export function buildCityModel(map: Pick<CityMap, 'areas' | 'rooms' | 'exits'>): CityModel {
   const rooms = map.rooms.filter(isPlaced);
   const roomById = new Map(rooms.map((room) => [room.id, room]));
   const areaById = new Map(map.areas.map((area) => [area.id, area]));

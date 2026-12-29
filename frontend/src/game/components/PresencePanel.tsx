@@ -1,14 +1,12 @@
 import { useMemo } from 'react';
-import { toast } from 'sonner';
-import { FormattedContent } from '@/components/FormattedContent';
 import { AccountMenuContent } from '@/components/ProfileDropdown';
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { PersonaMenu } from '@/scenes/components/PersonaMenu';
 import { usePresence } from '@/presence/queries';
 import { useAppSelector } from '@/store/hooks';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
-import { useDispatchPlayerAction } from '@/combat/queries';
-import { isDispatchFailure } from '@/combat/types';
+
+import { WhereList } from './WhereList';
 
 /**
  * Right-sidebar "Who" tab (#1463): online presence for the web game view.
@@ -20,13 +18,9 @@ import { isDispatchFailure } from '@/combat/types';
  *   the game to the sheet, the Hall, the roster or settings in the same tab, with the
  *   socket kept (ADR-0295). The match is made against the viewer's own `mine` list,
  *   client-side; nothing new is sent to anyone.
- * - **Where** — characters in public rooms with their coloured area path (rendered through
- *   `FormattedContent`, which parses the Evennia colour codes the backend emits), plus a
- *   "Go there" affordance (#2163) that dispatches the `travel_to` registry action.
+ * - **Where** — people in public rooms, grouped by place (`WhereList`, #6062).
  */
-export function PresencePanel() {
-  const { data, isLoading, isError } = usePresence();
-
+export function PresencePanel({ roomId = null }: { roomId?: number | null }) {
   const activeCharacterName = useAppSelector((state) => state.game.active);
   const account = useAppSelector((state) => state.auth.account);
   const { data: myRosterEntries = [] } = useMyRosterEntriesQuery();
@@ -38,27 +32,7 @@ export function PresencePanel() {
     () => myRosterEntries.find((e) => e.name === activeCharacterName)?.character_id ?? null,
     [myRosterEntries, activeCharacterName]
   );
-  const { mutate, isPending } = useDispatchPlayerAction(characterId ?? 0);
-
-  const dispatchTravel = (roomId: number) => {
-    mutate(
-      {
-        ref: { backend: 'registry', registry_key: 'travel_to' },
-        kwargs: { target: roomId },
-      },
-      {
-        // `DispatchActionView` resolves HTTP 200 even for a business-rule
-        // rejection (e.g. no path there) — without this check the rejection
-        // silently did nothing (#3155).
-        onSuccess: (result) => {
-          if (isDispatchFailure(result)) {
-            toast.error(result.message ?? "Couldn't travel there.");
-          }
-        },
-        onError: (error: Error) => toast.error(error.message),
-      }
-    );
-  };
+  const { data, isLoading, isError } = usePresence(characterId);
 
   if (isLoading) {
     return <div className="p-3 text-sm text-muted-foreground">Loading…</div>;
@@ -98,28 +72,7 @@ export function PresencePanel() {
 
       <section>
         <h3 className="section-label mb-1">Where</h3>
-        {data.where.length === 0 ? (
-          <p className="text-muted-foreground">No one is in public.</p>
-        ) : (
-          <ul className="space-y-1">
-            {data.where.map((entry, i) => (
-              <li key={`${entry.persona_name}-${i}`}>
-                <span className="font-medium">{entry.persona_name}</span>{' '}
-                <span className="text-muted-foreground">-</span>
-                <FormattedContent content={entry.room_path} />
-                <button
-                  type="button"
-                  className="ml-2 text-xs text-blue-600 hover:underline"
-                  onClick={() => dispatchTravel(entry.room_id)}
-                  disabled={isPending}
-                  data-testid={`go-there-where-${i}`}
-                >
-                  Go there
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <WhereList rooms={data.where} characterId={characterId} roomId={roomId} />
       </section>
     </div>
   );

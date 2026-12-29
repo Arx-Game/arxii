@@ -45,6 +45,24 @@ class GridImportTests(TestCase):
     def _write_bundle(self, slug: str, data: dict) -> None:
         self._bundle_path(slug).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
+    def test_a_place_comes_back_on_its_neighbors_map(self) -> None:
+        # "A Village" is read before the city it is drawn with (#6062).
+        village = Area.objects.create(
+            name="A Village",
+            level=AreaLevel.WARD,
+            parent=self.grid.region,
+            slug="a-village",
+            origin=GridOrigin.AUTHORED,
+            drawn_with=self.grid.city,
+        )
+        export_grid_bundles(self.root)
+        village.drawn_with = None
+        village.save()
+        result = load_grid_bundles(self.root)
+        self.assertEqual(result.errors, [])
+        village.refresh_from_db()
+        self.assertEqual(village.drawn_with, self.grid.city)
+
     def test_fresh_load_creates_graph(self) -> None:
         export_grid_bundles(self.root)
 

@@ -264,6 +264,7 @@ from actions.definitions.crown import CallCrownVoteAction, CastCrownVoteAction, 
 from actions.definitions.currency import DepositCoinsAction, GiveCoinsAction, WithdrawCoinsAction
 from actions.definitions.deeds import SaveDeedStoryAction, SpreadTaleAction
 from actions.definitions.details_box import EditDetailsBoxAction
+from actions.definitions.directions import DirectionsAction, StopDirectionsAction
 from actions.definitions.distinctions import (
     GMAwardDistinctionAction,
     ReviewSheetUpdateRequestAction,
@@ -624,9 +625,7 @@ from actions.definitions.movement import (
     GetAction,
     GiveAction,
     HomeAction,
-    StopTravelAction,
     TravelAction,
-    TravelToPersonAction,
     TraverseExitAction,
 )
 from actions.definitions.npc_ambience import (
@@ -1328,8 +1327,8 @@ _ALL_ACTIONS: list[Action] = [
     StylePresentationEndorseAction(),
     TraverseExitAction(),
     TravelAction(),
-    TravelToPersonAction(),
-    StopTravelAction(),
+    DirectionsAction(),
+    StopDirectionsAction(),
     FollowAction(),
     UnfollowAction(),
     DitchAction(),

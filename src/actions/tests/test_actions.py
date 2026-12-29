@@ -10,7 +10,6 @@ from actions.definitions.movement import (
     DropAction,
     GetAction,
     GiveAction,
-    StopTravelAction,
     TravelAction,
     TraverseExitAction,
 )
@@ -25,8 +24,6 @@ from evennia_extensions.factories import (
     ObjectDBFactory,
     RoomProfileFactory,
 )
-from evennia_extensions.models import RoomProfile
-from world.areas.factories import AreaFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.conditions.factories import (
     ConditionCategoryFactory,
@@ -1095,305 +1092,8 @@ class TraverseExitActionTests(TestCase):
         assert actor.location == room2
 
 
-class TravelActionTests(TestCase):
-    def _make_route(self, hop_count):
-        """origin -> room_1 -> ... -> room_N, each room public, same Area."""
-        area = AreaFactory()
-        rooms = []
-        for i in range(hop_count + 1):
-            room = ObjectDBFactory(
-                db_key=f"TravelRoom{i}",
-                db_typeclass_path="typeclasses.rooms.Room",
-            )
-            # typeclasses.rooms.Room.at_object_creation() already auto-creates a
-            # bare RoomProfile via get_or_create — update_or_create (not create)
-            # applies our area/is_public onto that existing row instead of
-            # colliding with it (same gotcha documented in Task 1's
-            # world/areas/positioning/tests/test_travel.py:make_room).
-            RoomProfile.objects.update_or_create(
-                objectdb=room, defaults={"area": area, "is_public": True}
-            )
-            rooms.append(room)
-        exits = [
-            ObjectDBFactory(
-                db_key=f"exit{i}",
-                db_typeclass_path="typeclasses.exits.Exit",
-                location=rooms[i],
-                destination=rooms[i + 1],
-            )
-            for i in range(hop_count)
-        ]
-        return rooms, exits
-
-    @tag("postgres")  # a successful hop calls send_room_state -> get_ancestry,
-    # which walks the areas_areaclosure materialized view (PG-only).
-    def test_travel_walks_full_route_and_arrives(self):
-        rooms, _exits = self._make_route(3)
-        actor = ObjectDBFactory(
-            db_key="Traveler",
-            db_typeclass_path="typeclasses.characters.Character",
-            location=rooms[0],
-        )
-        action = TravelAction()
-
-        with patch.object(actor, "msg"), patch("actions.definitions.movement.delay") as mock_delay:
-            # Capture-and-run: TravelAction schedules its next hop via
-            # evennia.utils.delay(seconds, callback, ...) — since this test
-            # runs synchronously (no real reactor), replace delay with an
-            # immediate call to the callback so the whole route walks in
-            # one test tick. This exercises the exact same callback logic
-            # the real delayed path uses, just without the real pause.
-            def run_immediately(_seconds, callback, *args, **kwargs):
-                callback(*args, **kwargs)
-
-            mock_delay.side_effect = run_immediately
-            result = action.run(actor, target=rooms[-1])
-
-        assert result.success is True
-        actor.refresh_from_db()
-        assert actor.location == rooms[-1]
-        assert actor.ndb.active_travel_token is None
-
-    @tag("postgres")  # a successful hop calls send_room_state -> get_ancestry,
-    # which walks the areas_areaclosure materialized view (PG-only).
-    def test_travel_crosses_area_boundary_and_arrives(self):
-        """#2223 action-seam test: origin and destination live in different
-        Areas joined by a boundary exit — TravelAction.run() must walk the
-        route across the boundary exactly like a same-Area walk (mirrors
-        world/areas/positioning/tests/test_travel.py's
-        test_multi_hop_route_crosses_boundary_partway, but dispatched through
-        the action.run() seam instead of calling find_route() directly).
-        """
-        area = AreaFactory()
-        other_area = AreaFactory()
-        room_a = ObjectDBFactory(db_key="CrossAreaA", db_typeclass_path="typeclasses.rooms.Room")
-        room_boundary = ObjectDBFactory(
-            db_key="CrossAreaBoundary", db_typeclass_path="typeclasses.rooms.Room"
-        )
-        room_c = ObjectDBFactory(db_key="CrossAreaC", db_typeclass_path="typeclasses.rooms.Room")
-        RoomProfile.objects.update_or_create(
-            objectdb=room_a, defaults={"area": area, "is_public": True}
-        )
-        RoomProfile.objects.update_or_create(
-            objectdb=room_boundary, defaults={"area": area, "is_public": True}
-        )
-        RoomProfile.objects.update_or_create(
-            objectdb=room_c, defaults={"area": other_area, "is_public": True}
-        )
-        ObjectDBFactory(
-            db_key="exit_a_boundary",
-            db_typeclass_path="typeclasses.exits.Exit",
-            location=room_a,
-            destination=room_boundary,
-        )
-        ObjectDBFactory(
-            db_key="exit_boundary_c",
-            db_typeclass_path="typeclasses.exits.Exit",
-            location=room_boundary,
-            destination=room_c,
-        )
-        actor = ObjectDBFactory(
-            db_key="CrossAreaTraveler",
-            db_typeclass_path="typeclasses.characters.Character",
-            location=room_a,
-        )
-        action = TravelAction()
-
-        with patch.object(actor, "msg"), patch("actions.definitions.movement.delay") as mock_delay:
-
-            def run_immediately(_seconds, callback, *args, **kwargs):
-                callback(*args, **kwargs)
-
-            mock_delay.side_effect = run_immediately
-            result = action.run(actor, target=room_c)
-
-        assert result.success is True
-        actor.refresh_from_db()
-        assert actor.location == room_c
-        assert actor.ndb.active_travel_token is None
-
-    def test_travel_no_route_fails_immediately(self):
-        area = AreaFactory()
-        room_a = ObjectDBFactory(db_key="A", db_typeclass_path="typeclasses.rooms.Room")
-        room_b = ObjectDBFactory(db_key="B", db_typeclass_path="typeclasses.rooms.Room")
-        RoomProfile.objects.update_or_create(
-            objectdb=room_a, defaults={"area": area, "is_public": True}
-        )
-        RoomProfile.objects.update_or_create(
-            objectdb=room_b, defaults={"area": area, "is_public": True}
-        )
-        # No exit connects them.
-        actor = ObjectDBFactory(
-            db_key="Stuck",
-            db_typeclass_path="typeclasses.characters.Character",
-            location=room_a,
-        )
-        action = TravelAction()
-
-        result = action.run(actor, target=room_b)
-
-        assert result.success is False
-        assert actor.location == room_a
-
-    @tag("postgres")  # hop 1 succeeds and calls send_room_state -> get_ancestry,
-    # which walks the areas_areaclosure materialized view (PG-only).
-    def test_travel_stops_early_when_a_waypoint_goes_private_mid_walk(self):
-        rooms, _exits = self._make_route(2)
-        actor = ObjectDBFactory(
-            db_key="Traveler2",
-            db_typeclass_path="typeclasses.characters.Character",
-            location=rooms[0],
-        )
-        action = TravelAction()
-
-        hop_count = {"n": 0}
-
-        def run_and_flip_privacy(_seconds, callback, *args, **kwargs):
-            hop_count["n"] += 1
-            if hop_count["n"] == 2:
-                # Simulate a GM flipping the final waypoint private between
-                # dispatch and this hop's execution.
-                rooms[2].room_profile.is_public = False
-                rooms[2].room_profile.save()
-            callback(*args, **kwargs)
-
-        with (
-            patch.object(actor, "msg"),
-            patch("actions.definitions.movement.delay", side_effect=run_and_flip_privacy),
-        ):
-            action.run(actor, target=rooms[-1])
-
-        actor.refresh_from_db()
-        # Stopped at the last successfully-reached room, never entered the
-        # now-private room 2.
-        assert actor.location == rooms[1]
-        assert actor.ndb.active_travel_token is None
-
-    def test_stop_travel_clears_active_token(self):
-        rooms, _exits = self._make_route(3)
-        actor = ObjectDBFactory(
-            db_key="Traveler3",
-            db_typeclass_path="typeclasses.characters.Character",
-            location=rooms[0],
-        )
-        with patch.object(actor, "msg"), patch("actions.definitions.movement.delay") as mock_delay:
-            # Don't run the callback — leave the walk "in flight".
-            mock_delay.return_value = None
-            TravelAction().run(actor, target=rooms[-1])
-
-        assert actor.ndb.active_travel_token is not None
-
-        with patch.object(actor, "msg"):
-            result = StopTravelAction().run(actor)
-
-        assert result.success is True
-        assert actor.ndb.active_travel_token is None
-        # Actor never actually moved past the origin (walk was stopped
-        # before any hop callback fired).
-        actor.refresh_from_db()
-        assert actor.location == rooms[0]
-
-    def test_redispatch_supersedes_prior_walk_no_orphaned_movement(self):
-        rooms, _exits = self._make_route(3)
-        actor = ObjectDBFactory(
-            db_key="Traveler4",
-            db_typeclass_path="typeclasses.characters.Character",
-            location=rooms[0],
-        )
-        stale_callbacks = []
-
-        def capture_but_dont_run(_seconds, callback, *args, **kwargs):
-            stale_callbacks.append((callback, args, kwargs))
-
-        with (
-            patch.object(actor, "msg"),
-            patch("actions.definitions.movement.delay", side_effect=capture_but_dont_run),
-        ):
-            TravelAction().run(actor, target=rooms[-1])
-            first_token = actor.ndb.active_travel_token
-
-            # Re-dispatch mid-walk — supersedes the first walk.
-            TravelAction().run(actor, target=rooms[1])
-            second_token = actor.ndb.active_travel_token
-
-        assert first_token != second_token
-
-        # Now fire the STALE callback from the first walk (as if its delay
-        # had actually elapsed after being superseded) — it must no-op.
-        stale_callback, stale_args, stale_kwargs = stale_callbacks[0]
-        with patch.object(actor, "msg"):
-            stale_callback(*stale_args, **stale_kwargs)
-
-        actor.refresh_from_db()
-        # The stale callback did NOT move the actor — token mismatch caught it.
-        assert actor.location == rooms[0]
-
-    @tag("postgres")  # a successful hop calls send_room_state -> get_ancestry,
-    # which walks the areas_areaclosure materialized view (PG-only).
-    def test_travel_resolves_int_target_like_a_rest_dispatch_would(self):
-        """Regression test for the web dispatch path (#2163 final-review Critical
-        finding): REST dispatch (`_dispatch_registry`) does NOT resolve an
-        undeclared ``target`` — it passes kwargs straight to execute(). This test
-        calls TravelAction exactly as the REST path does: target as a raw int, not
-        a pre-resolved ObjectDB, mirroring what `dispatch_player_action` /
-        `_dispatch_registry` actually does (see `src/actions/player_interface.py`).
-        """
-        rooms, _exits = self._make_route(2)
-        actor = ObjectDBFactory(
-            db_key="RestTraveler",
-            db_typeclass_path="typeclasses.characters.Character",
-            location=rooms[0],
-        )
-        action = TravelAction()
-
-        with patch.object(actor, "msg"), patch("actions.definitions.movement.delay") as mock_delay:
-
-            def run_immediately(_seconds, callback, *args, **kwargs):
-                callback(*args, **kwargs)
-
-            mock_delay.side_effect = run_immediately
-            # target is a plain int, exactly as it arrives from a REST dispatch's
-            # raw JSON kwargs — NOT rooms[-1] (the ObjectDB), which is what a
-            # telnet .run() call would pass.
-            result = action.run(actor, target=rooms[-1].id)
-
-        assert result.success is True
-        actor.refresh_from_db()
-        assert actor.location == rooms[-1]
-
-    def test_travel_int_target_that_does_not_exist_fails_gracefully(self):
-        area = AreaFactory()
-        room_a = ObjectDBFactory(db_key="OnlyRoom", db_typeclass_path="typeclasses.rooms.Room")
-        # typeclasses.rooms.Room.at_object_creation() already auto-creates a bare
-        # RoomProfile via get_or_create — update_or_create (not create) applies
-        # our area/is_public onto that existing row instead of colliding with it
-        # (same gotcha documented in _make_route above).
-        RoomProfile.objects.update_or_create(
-            objectdb=room_a, defaults={"area": area, "is_public": True}
-        )
-        actor = ObjectDBFactory(
-            db_key="LostTraveler",
-            db_typeclass_path="typeclasses.characters.Character",
-            location=room_a,
-        )
-        action = TravelAction()
-
-        result = action.run(actor, target=999999999)
-
-        assert result.success is False
-        actor.refresh_from_db()
-        assert actor.location == room_a
-
-
 class PortalTravelTests(TestCase):
-    """#2222 — TravelAction's portal branch, tried before the walking pathfinder.
-
-    The branch is tried FIRST inside execute() (after the raw-int destination
-    resolution); on a portal_route() hit it relocates instantly via
-    perform_portal_travel and returns without ever touching find_route or
-    scheduling a hop via evennia.utils.delay(). On a miss it falls through to
-    the pre-existing walking path, byte-identical to before this issue.
-    """
+    """#2222 — TravelAction steps through a portal, and moves nobody any other way (#6062)."""
 
     @staticmethod
     def _make_room(key):
@@ -1411,7 +1111,7 @@ class PortalTravelTests(TestCase):
 
     @tag("postgres")  # perform_portal_travel calls send_room_state -> get_ancestry,
     # which walks the areas_areaclosure materialized view (PG-only).
-    def test_portal_eligible_travel_relocates_instantly_no_hop_pacing(self):
+    def test_portal_eligible_travel_relocates_instantly(self):
         kind = PortalAnchorKindFactory()
         technique = TechniqueFactory(travel_anchor_kind=kind, anima_cost=0)
         origin, origin_rp = self._make_room("Origin Mirror Room")
@@ -1421,58 +1121,10 @@ class PortalTravelTests(TestCase):
         actor = self._make_traveler(origin, technique=technique)
         action = TravelAction()
 
-        with (
-            patch.object(actor, "msg"),
-            patch("actions.definitions.movement.delay") as mock_delay,
-        ):
+        with patch.object(actor, "msg"):
             result = action.run(actor, target=dest)
 
         assert result.success is True
-        actor.refresh_from_db()
-        assert actor.location == dest
-        # No hop pacing at all — the portal branch never calls find_route or
-        # schedules a delayed hop, unlike the walking path.
-        mock_delay.assert_not_called()
-        assert actor.ndb.active_travel_token is None
-
-    @tag("postgres")  # a successful hop calls send_room_state -> get_ancestry (PG-only).
-    def test_no_known_technique_falls_back_to_walking(self):
-        """Anchors exist at both ends, but the traveler knows no portal-travel
-        technique — portal_route() returns None and the walking path
-        (paced hop via evennia.utils.delay) runs exactly as it did pre-#2222.
-        """
-        area = AreaFactory()
-        kind = PortalAnchorKindFactory()
-        origin, origin_rp = self._make_room("Walk Origin")
-        dest, dest_rp = self._make_room("Walk Dest")
-        # Instance-attribute save, NOT queryset.update() — a raw UPDATE bypasses
-        # the SharedMemoryModel identity map, leaving the cached RoomProfile
-        # stale (area=None) so find_route would see a non-public, area-less room
-        # and the walk would fail (caught on the PG parity run of this test).
-        for room_profile in (origin_rp, dest_rp):
-            room_profile.area = area
-            room_profile.is_public = True
-            room_profile.save()
-        PortalAnchorFactory(room_profile=origin_rp, kind=kind)
-        PortalAnchorFactory(room_profile=dest_rp, kind=kind)
-        ObjectDBFactory(
-            db_key="walk-exit",
-            db_typeclass_path="typeclasses.exits.Exit",
-            location=origin,
-            destination=dest,
-        )
-        actor = self._make_traveler(origin)  # no known technique
-
-        with patch.object(actor, "msg"), patch("actions.definitions.movement.delay") as mock_delay:
-
-            def run_immediately(_seconds, callback, *args, **kwargs):
-                callback(*args, **kwargs)
-
-            mock_delay.side_effect = run_immediately
-            result = TravelAction().run(actor, target=dest)
-
-        assert result.success is True
-        mock_delay.assert_called()  # the walking path paced at least one hop
         actor.refresh_from_db()
         assert actor.location == dest
 
@@ -1492,7 +1144,7 @@ class PortalTravelTests(TestCase):
         actor = self._make_traveler(origin, technique=technique)
         action = TravelAction()
 
-        with patch.object(actor, "msg"), patch("actions.definitions.movement.delay") as mock_delay:
+        with patch.object(actor, "msg"):
             # target is a plain int, exactly as it arrives from a REST dispatch's
             # raw JSON kwargs — NOT dest (the ObjectDB).
             result = action.run(actor, target=dest.id)
@@ -1500,7 +1152,6 @@ class PortalTravelTests(TestCase):
         assert result.success is True
         actor.refresh_from_db()
         assert actor.location == dest
-        mock_delay.assert_not_called()
 
 
 class TraverseExitWithChallengesTest(TestCase):

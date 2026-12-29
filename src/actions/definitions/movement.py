@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
-import uuid
 
 from evennia.objects.models import ObjectDB
 
@@ -29,25 +28,21 @@ from actions.definitions.room_target_helpers import (
 from actions.errors import (
     TARGET_INVALID_MESSAGE,
     TARGET_MISSING_MESSAGE,
-    TARGET_UNAVAILABLE_MESSAGE,
 )
 from actions.inputs.binding import offered_rows
-from actions.inputs.kinds import InputKind, Target
+from actions.inputs.kinds import InputKind, Target, Text
 from actions.inputs.requirements import HasCapability, IsItem, Open, Requirement
 from actions.inputs.shapes import (
     Carried,
     ContainerInReach,
-    FaceScope,
     ItemOrRoomObject,
-    KnownFace,
     PersonSeen,
 )
 from actions.prerequisites import Prerequisite
 from actions.target_menu_types import MenuTargetKind
 from actions.target_resolution import resolve_persona_pk_to_character
-from actions.types import ActionContext, ActionResult, PersonInput, TargetType, character_of
+from actions.types import ActionContext, ActionResult, TargetType, character_of
 from commands.exceptions import CommandError
-from evennia_extensions.models import room_is_publicly_listed
 from flows.events.payloads import ActionIntentPayload
 from flows.object_states.base_state import BaseState
 from flows.object_states.character_state import CharacterState
@@ -63,14 +58,11 @@ from flows.service_functions.inventory import (
     validate_pick_up,
 )
 from flows.service_functions.movement import check_exit_traversal, move_object, traverse_exit
-from server.reactor_timers import cancel, delay
-from world.areas.positioning.travel import find_route
 from world.conditions.constants import FoundationalCapability
 from world.conditions.services import can_perceive
 from world.items.exceptions import InventoryError, NotReachable
 from world.items.models import ItemInstance
 from world.scenes.known_faces import known_persona
-from world.scenes.name_search import worn_persona
 from world.scenes.persona_display import build_persona_display_map
 from world.scenes.services import active_persona_for_sheet
 
@@ -82,8 +74,7 @@ _GET_DROP_KINDS = frozenset({MenuTargetKind.ITEMS, MenuTargetKind.OBJECTS})
 _GET_DROP_UNAVAILABLE = "That isn't available."
 _KWARGS_KEY = "kwargs"
 _MOVEMENT_TARGET_KEY = "target"
-ROUTE_LEFT = "Your route stops here."
-NO_PUBLIC_PATH = "There's no clear public path there."
+NO_PORTAL = "No portal of yours leads there."
 
 
 def _movement_item(actor, kwargs):
@@ -645,18 +636,10 @@ class TraverseExitAction(Action):
 
 @dataclass
 class TravelAction(Action):
-    """Walk a computed route to a destination room, one hop per tick.
+    """Step through a portal to another room, when the character's magic reaches it (#2222).
 
-    Server-paced via server.reactor_timers.delay() — each scheduled hop reuses the
-    same check_exit_traversal/traverse_exit primitives TraverseExitAction
-    uses, so room-state broadcasts happen exactly as they do for a manual
-    walk. A per-caller `.ndb.active_travel_token` makes cancellation and
-    re-dispatch safe: every scheduled callback checks its token against the
-    caller's *current* active token before acting, so a stale callback from
-    a superseded or stopped walk silently no-ops instead of moving the
-    player unexpectedly (#2163). A hop also needs the walker in the room its
-    exit leaves from: turning off, logging out and being moved each end the
-    walk (#5774).
+    Anywhere else is walked, one exit at a time, by the player; ``DirectionsAction`` shows
+    the way (#6062).
     """
 
     key: str = "travel_to"
@@ -666,11 +649,9 @@ class TravelAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    # ``execute`` resolves ``kwargs["target"]``, the room a web dispatch sends as a bare id.
+    # A name typed on telnet. The web sends ``target`` instead, a room's bare id.
+    inputs: ClassVar[dict[str, InputKind]] = {"destination": Text(optional=True)}
     needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.MOVEMENT),)
-
-    # Seconds paused between each hop of the auto-walk.
-    hop_delay_seconds: ClassVar[float] = 1.5
 
     def execute(
         self,
@@ -678,195 +659,48 @@ class TravelAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        destination = kwargs.get("target")
-        if isinstance(destination, int):
-            destination = ObjectDB.objects.filter(pk=destination).first()
-        if destination is None:
-            return ActionResult(success=False, message="Travel where?")
-
-        origin = actor.location
-        if origin is None:
-            return ActionResult(success=False, message="You have no location to travel from.")
-
-        portal_result = self._try_portal_travel(actor, destination)
-        if portal_result is not None:
-            return portal_result
-
-        route = find_route(origin, destination)
-        if route is None:
-            return ActionResult(success=False, message=NO_PUBLIC_PATH)
-        if not route:
-            return ActionResult(success=False, message="You're already there.")
-
-        token = uuid.uuid4()
-        actor.ndb.active_travel_token = token
-        task = delay(
-            self.hop_delay_seconds,
-            self._do_hop,
-            actor,
-            route,
-            0,
-            token,
-        )
-        actor.ndb.active_travel_task = task
-
-        return ActionResult(success=True, message="You set off.")
-
-    @staticmethod
-    def _try_portal_travel(actor: ObjectDB, destination: ObjectDB) -> ActionResult | None:
-        """Portal branch (#2222): instant relocation when an eligible route exists.
-
-        Tried FIRST, before the walking pathfinder — a character with a known
-        portal-travel technique and anchors at both ends skips hop pacing and
-        `find_route` entirely. Returns ``None`` (not a failure result) when
-        ineligible, so `execute()` falls through to the walking path
-        byte-identical to before this issue.
-        """
         from world.magic.services.portal_travel import (  # noqa: PLC0415
             perform_portal_travel,
             portal_route,
         )
 
+        destination = kwargs.get("target")
+        if isinstance(destination, int):
+            destination = ObjectDB.objects.filter(pk=destination).first()
+        if destination is None:
+            destination, refusal = self._portal_named(actor, str(kwargs.get("destination") or ""))
+            if destination is None:
+                return ActionResult(success=False, message=refusal)
+        if actor.location is None:
+            return ActionResult(success=False, message="You have no location to travel from.")
         route = portal_route(actor, destination)
         if route is None:
-            return None
+            return ActionResult(success=False, message=NO_PORTAL)
         try:
             perform_portal_travel(actor, route)
         except CommandError as exc:
-            # #2989 expulsion bar — perform_portal_travel raises pre-move when
-            # the destination bars the actor. Surface as a clean failure
-            # rather than letting the exception propagate; the walking path
-            # is not tried as a fallback (the bar applies to every route).
+            # #2989 expulsion bar: raised before the move when the destination bars the actor.
             return ActionResult(success=False, message=exc.msg)
         return ActionResult(success=True, message="You travel instantly through the network.")
 
     @staticmethod
-    def _do_hop(actor: ObjectDB, route: list[ObjectDB], hop_index: int, token: uuid.UUID) -> None:
-        """Execute one hop of a scheduled walk, or no-op if superseded/stopped."""
-        if actor.ndb.active_travel_token != token:
-            return  # Superseded by a re-dispatch, or stopped — stale callback.
+    def _portal_named(actor: ObjectDB, name: str) -> tuple[ObjectDB | None, str]:
+        """The room a typed name means, by the room or its portal; else what to tell them."""
+        from world.magic.services.portal_travel import portal_destinations  # noqa: PLC0415
 
-        exit_obj = route[hop_index]
-        if actor.location != exit_obj.location:
-            actor.ndb.active_travel_token = None
-            actor.ndb.active_travel_task = None
-            if actor.location is not None:  # a character who logged out is in no room
-                actor.msg(ROUTE_LEFT)
-            return
-        sdm = SceneDataManager()
-        try:
-            caller_state = sdm.initialize_state_for_object(actor)
-            exit_state = sdm.initialize_state_for_object(exit_obj)
-            check_exit_traversal(caller_state, exit_state)
-
-            destination_room = exit_obj.destination
-            if destination_room is None or not room_is_publicly_listed(destination_room):
-                closed_msg = "That path is no longer open."
-                raise CommandError(closed_msg)
-
-            dest_state = sdm.initialize_state_for_object(destination_room)
-            traverse_exit(caller_state, exit_state, dest_state)
-
-            caller_state = sdm.initialize_state_for_object(actor)
-            send_room_state(caller_state)
-            if actor.location != destination_room:  # a flow sent the walker elsewhere
-                actor.ndb.active_travel_token = None
-                actor.ndb.active_travel_task = None
-                actor.msg(ROUTE_LEFT)
-                return
-        except CommandError as err:
-            actor.ndb.active_travel_token = None
-            actor.ndb.active_travel_task = None
-            actor.msg(f"Your route stops here: {err}")
-            return
-        except Exception:
-            actor.ndb.active_travel_token = None
-            actor.ndb.active_travel_task = None
-            raise
-
-        next_index = hop_index + 1
-        if next_index >= len(route):
-            actor.ndb.active_travel_token = None
-            actor.ndb.active_travel_task = None
-            actor.msg("You arrive.")
-            return
-
-        task = delay(
-            TravelAction.hop_delay_seconds,
-            TravelAction._do_hop,
-            actor,
-            route,
-            next_index,
-            token,
-        )
-        actor.ndb.active_travel_task = task
-
-
-@dataclass
-class StopTravelAction(Action):
-    """Stop an in-progress travel_to walk, if one is active."""
-
-    key: str = "stop_travel"
-    name: str = "Stop Traveling"
-    icon: str = "stop"
-    category: str = "movement"
-    action_category: ActionCategory = ActionCategory.PHYSICAL
-    target_type: TargetType = TargetType.SELF
-
-    def execute(
-        self,
-        actor: ObjectDB,
-        context: ActionContext | None = None,
-        **kwargs: Any,
-    ) -> ActionResult:
-        if actor.ndb.active_travel_token is None:
-            return ActionResult(success=False, message="You aren't traveling anywhere.")
-
-        task = actor.ndb.active_travel_task
-        if task is not None:
-            cancel(task)
-
-        actor.ndb.active_travel_token = None
-        actor.ndb.active_travel_task = None
-        return ActionResult(success=True, message="You stop where you are.")
-
-
-@dataclass
-class TravelToPersonAction(Action):
-    """Auto-walk to wherever a named character is (#2163, #5403).
-
-    The person is a face the actor knows (``KnownFace``). Somebody who shows another face is not
-    walked to under this name, and a face with no character in a room has nowhere to walk to.
-    The walk itself is ``TravelAction``'s.
-    """
-
-    key: str = "travel_to_person"
-    name: str = "Travel to Someone"
-    icon: str = "route"
-    category: str = "movement"
-    action_category: ActionCategory = ActionCategory.PHYSICAL
-    target_type: TargetType = TargetType.SINGLE
-
-    inputs: ClassVar[dict[str, InputKind]] = {
-        "person": Target(KnownFace(FaceScope.ANYWHERE)),
-    }
-
-    def execute(
-        self,
-        actor: ObjectDB,
-        context: ActionContext | None = None,
-        **kwargs: Any,
-    ) -> ActionResult:
-        person = kwargs.get("person")
-        if not isinstance(person, PersonInput):
-            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
-        if person.persona != worn_persona(person.character):
-            # Somebody who shows another face is not walked to under this name (#5403).
-            return ActionResult(success=False, message=NO_PUBLIC_PATH)
-        destination = person.character.location
-        if destination is None:
-            return ActionResult(success=False, message=TARGET_UNAVAILABLE_MESSAGE)
-        return TravelAction().execute(actor, context, target=destination)
+        name = name.strip().lower()
+        ways = portal_destinations(actor)
+        exact = [way for way in ways if name in (way.room.key.lower(), way.anchor.name.lower())]
+        found = exact or [
+            way for way in ways if name in way.room.key.lower() or name in way.anchor.name.lower()
+        ]
+        if name and len({way.room.pk for way in found}) == 1:
+            return found[0].room, ""
+        refusal = "Which one?" if found else NO_PORTAL
+        if not ways:
+            return None, refusal
+        listed = "\n".join(f"  {way.room.key} ({way.anchor.name})" for way in found or ways)
+        return None, f"{refusal} Your portals lead to:\n{listed}"
 
 
 @dataclass

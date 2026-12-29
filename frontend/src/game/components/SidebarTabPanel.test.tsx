@@ -26,7 +26,7 @@ function ControlledSidebarTabPanel(
 }
 
 describe('SidebarTabPanel', () => {
-  it('shows the room with the Actions fold open below it, eight sections in a grid', () => {
+  it('shows the room with the Actions fold open below it, nine sections in a grid', () => {
     render(
       <SidebarTabPanel
         roomPanel={<div>Room contents</div>}
@@ -44,6 +44,7 @@ describe('SidebarTabPanel', () => {
       .map((button) => button.textContent?.trim());
     expect(names).toEqual([
       'Who',
+      'Map',
       'Stories',
       'Events',
       'Codex',

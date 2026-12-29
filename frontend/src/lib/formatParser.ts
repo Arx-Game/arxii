@@ -535,3 +535,10 @@ export function excerptOf(content: string, maxLength = 84): string {
   if (trimmed.length <= maxLength) return trimmed;
   return `${trimmed.slice(0, maxLength).trimEnd()}…`;
 }
+
+/** The words alone, with every color code left out. */
+export function plainText(content: string): string {
+  return parseFormattedContent(content)
+    .map((segment) => segment.content)
+    .join('');
+}

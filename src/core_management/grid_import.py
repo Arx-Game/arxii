@@ -219,6 +219,23 @@ def _upsert_single_area(area_data: dict, parent: Area | None, bundle_name: str) 
     return area, created
 
 
+def _import_shared_maps(bundles: list[tuple[Path, dict]], area_by_slug: dict[str, Area]) -> None:
+    """Set each area's ``drawn_with`` (#6062), once every area it could name is in."""
+    from core_management.content_fixtures import ContentError  # noqa: PLC0415
+
+    for path, bundle in bundles:
+        # Absent from a bundle written before #6062.
+        slug = bundle["area"].get("drawn_with")
+        city, ready = _resolve_area_parent(slug, area_by_slug)
+        if not ready:
+            msg = f"{path.name}: unknown area slug '{slug}' in drawn_with"
+            raise ContentError(msg)
+        area = area_by_slug[bundle["area"]["slug"]]
+        if area.drawn_with != city:
+            area.drawn_with = city
+            area.save()
+
+
 def _import_areas(
     bundles: list[tuple[Path, dict]], result: GridImportResult
 ) -> tuple[dict[str, Area], dict[Path, Area]]:
@@ -257,6 +274,7 @@ def _import_areas(
             raise ContentError(msg)
         pending = still_pending
 
+    _import_shared_maps(bundles, area_by_slug)
     return area_by_slug, area_by_path
 
 

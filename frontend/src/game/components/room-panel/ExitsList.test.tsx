@@ -16,6 +16,24 @@ describe('ExitsList', () => {
     expect(onExit).toHaveBeenCalledWith(exit);
   });
 
+  it('marks the exit the directions take next (#6062)', () => {
+    const lane = { dbref: '#315', name: 'Lane', thumbnail_url: null };
+    renderWithProviders(
+      <ExitsList
+        exits={[exit, lane]}
+        onExit={vi.fn()}
+        partition="account-6"
+        actorId={42}
+        nextExitId={315}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Lane' })).toHaveAttribute(
+      'title',
+      'Next on your way'
+    );
+    expect(screen.getByRole('button', { name: 'North gate' })).not.toHaveAttribute('title');
+  });
+
   it('keeps the existing empty-exits message', () => {
     renderWithProviders(
       <ExitsList exits={[]} onExit={vi.fn()} partition="account-6" actorId={42} />

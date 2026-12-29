@@ -1167,6 +1167,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/areas/{id}/city-map/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description GET /api/areas/<id>/city-map/ — the map of the city this area is in (#6062). */
+    get: operations['areas_city_map_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/areas/feature-types/': {
     parameters: {
       query?: never;
@@ -1222,8 +1239,9 @@ export interface paths {
      * @description Online presence for the web `who`/`where` surfaces (#1463).
      *
      *     GET → ``{"who": [...], "where": [...]}``. ``who`` lists online characters by active
-     *     persona + a coarse idle state; ``where`` lists characters in public rooms with their
-     *     Evennia-colour-coded area path (the frontend renders the colours). Both are read-only.
+     *     persona + a coarse idle state; ``where`` lists the public rooms with people in them, each
+     *     with the areas it is in, names in Evennia color codes (the frontend renders the colors).
+     *     The friends marked are those of the character this tab plays (#6062). Both are read-only.
      */
     get: operations['areas_presence_retrieve'];
     put?: never;
@@ -51646,6 +51664,29 @@ export interface components {
       in_reply_to?: number | null;
       sender_tenure: number;
     };
+    /** @description A city's map for players (#6062): ``world.areas.city_map.player_map_payload``. */
+    PlayerMap: {
+      areas: components['schemas']['CityMapArea'][];
+      rooms: components['schemas']['PlayerMapRoom'][];
+      exits: components['schemas']['CityMapExit'][];
+      buildings: components['schemas']['PlayerMapBuilding'][];
+    };
+    /** @description A public building off a street room, and the rooms in it that are open to all. */
+    PlayerMapBuilding: {
+      room_id: number;
+      area_id: number;
+      name: string;
+      rooms: components['schemas']['WorldBuilderIdName'][];
+    };
+    /** @description A street room as players see it on the map: its name and its square, no description. */
+    PlayerMapRoom: {
+      id: number;
+      name: string;
+      area_id: number;
+      x: number;
+      y: number;
+      floor: number;
+    };
     /**
      * @description Frontend supplies reporter persona + who is reported (#1279).
      *
@@ -59844,6 +59885,11 @@ export interface components {
       readonly realm: string | null;
       readonly climate: string | null;
       readonly season: string;
+      /**
+       * Drawn on the map of
+       * @description A city whose map this place's outdoor rooms are drawn on, though it is no part of that city (#6062). Only the drawing follows it: laws, ownership, weather and the area path go by the parent.
+       */
+      readonly drawn_with: number | null;
       readonly dominant_society: string | null;
       /** @description The inherited climate + its source, e.g. "Temperate (from Arx Region)". */
       readonly effective_climate: string | null;
@@ -59883,6 +59929,7 @@ export interface components {
       realms: string[];
       climates: string[];
       seasons: string[];
+      cities: components['schemas']['WorldBuilderIdName'][];
       societies: string[];
       permit_options: string[];
       feature_kinds: string[];
@@ -61852,6 +61899,28 @@ export interface operations {
       };
     };
   };
+  areas_city_map_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this Area. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlayerMap'];
+        };
+      };
+    };
+  };
   areas_feature_types_list: {
     parameters: {
       query?: {
@@ -61934,6 +62003,7 @@ export interface operations {
         page?: number;
         /** @description Number of results to return per page. */
         page_size?: number;
+        search?: string;
       };
       header?: never;
       path?: never;

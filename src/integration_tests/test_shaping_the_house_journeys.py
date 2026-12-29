@@ -1169,7 +1169,7 @@ class TheWayIntoANewHouse(JourneyCase):
         with patch("evennia.SESSION_HANDLER.get_sessions", return_value=online):
             told = strip_ansi(self.telnet(self.hobb, "where"))
 
-        self.assertIn("Hobb: ", told)
+        self.assertIn("Entry Hall: Hobb", told)
         self.assertIn("Cottage at Lantern Ward", told)
         self.assertNotIn("grant for", told)
 

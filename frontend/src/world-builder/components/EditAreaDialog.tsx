@@ -83,6 +83,7 @@ export function EditAreaDialog({
   const [realm, setRealm] = useState(area.realm ?? '');
   const [climate, setClimate] = useState(area.climate ?? '');
   const [season, setSeason] = useState(area.season);
+  const [drawnWith, setDrawnWith] = useState(String(area.drawn_with ?? CLEAR));
   const [society, setSociety] = useState(area.dominant_society ?? '');
   const [description, setDescription] = useState(area.description ?? '');
   const [color, setColor] = useState(area.color ?? '');
@@ -95,6 +96,7 @@ export function EditAreaDialog({
       setRealm(area.realm ?? '');
       setClimate(area.climate ?? '');
       setSeason(area.season);
+      setDrawnWith(String(area.drawn_with ?? CLEAR));
       setSociety(area.dominant_society ?? '');
       setDescription(area.description ?? '');
       setColor(area.color ?? '');
@@ -104,6 +106,7 @@ export function EditAreaDialog({
 
   const submit = () => {
     const named = (value: string) => (value === CLEAR ? '' : value || undefined);
+    const map = drawnWith === CLEAR ? 0 : Number(drawnWith);
     runAction('edit_area', {
       area_id: area.id,
       name: name.trim() || undefined,
@@ -111,6 +114,8 @@ export function EditAreaDialog({
       realm: named(realm),
       climate: named(climate),
       season: named(season),
+      // Sent only when it changes: it needs a warrant for the other city too.
+      drawn_with_id: map === (area.drawn_with ?? 0) ? undefined : map,
       dominant_society: named(society),
       description,
       color,
@@ -163,6 +168,27 @@ export function EditAreaDialog({
             options={catalogs.seasons}
             onChange={setSeason}
           />
+          {/* A part of a city is always on that city's map, so only a whole place may choose. */}
+          {catalogs.cities.some((city) => city.id === area.id) && (
+            <div className="flex items-center gap-2">
+              <Label className="w-28 text-xs">Drawn on map of</Label>
+              <Select value={drawnWith} onValueChange={setDrawnWith}>
+                <SelectTrigger className="h-8 flex-1" aria-label="Drawn on map of">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={CLEAR}>{area.name}</SelectItem>
+                  {catalogs.cities
+                    .filter((city) => city.id !== area.id)
+                    .map((city) => (
+                      <SelectItem key={city.id} value={String(city.id)}>
+                        {city.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           <NamedSelect
             label="Society"
             value={society}

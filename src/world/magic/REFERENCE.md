@@ -2146,8 +2146,7 @@ dissolution is a deferred follow-up.
 A character who knows a travel-mode `Technique` (`travel_anchor_kind` FK set) and stands in a
 room carrying a matching active `PortalAnchor` can travel instantly to any other room whose
 matching anchor is open-or-standing — `TravelAction.execute()`
-(`actions/definitions/movement.py`) tries this branch FIRST, falling through to #2163's
-walking pathfinder unchanged when ineligible. `PortalAnchorKind` (staff-authored medium
+(`actions/definitions/movement.py`) is the way through, and refuses when ineligible. `PortalAnchorKind` (staff-authored medium
 catalog — arrival/departure verbs) and `PortalAnchor` (stackable per-room install,
 soft-deleted via `dissolved_at`, one active per `(room_profile, kind)`) live in
 `models/portals.py`; deliberately NOT a `RoomFeatureInstance` (one-feature-per-room

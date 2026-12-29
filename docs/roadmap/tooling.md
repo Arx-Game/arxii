@@ -517,6 +517,14 @@ payload (`WorldBuilderRoomSerializer`) gains a `published_at` field so the
 canvas can show unpublished rooms distinctly. Not built this task: a canvas
 UI affordance for the Publish action itself (a later task in the #3477 arc).
 
+## Built (2026-12-29, #6062: players read the city map)
+
+Players see the map of the city they are in, with room names and the public buildings off each
+square. They ask for directions to a room or a person, and `where` is grouped by place. A small
+place outside a city can be drawn on that city's map ("Drawn on map of"). Still to be designed:
+the map of the whole landmass for players (#3537), and keeping a secret way or building off the
+map until a character knows of it. See [areas.md](../systems/areas.md) and ADR-6062.
+
 ## Built (2026-12-28, #6002: a city is one map)
 
 The Atlas opens a barony, a ward or a neighborhood on one map of the whole city

@@ -15,12 +15,11 @@ surface.
 
 Entry enforcement (the re-entry bar) is pre-traversal, so a barred character
 never lands in the room at all — checked at every commit-a-move seam:
-``flows.service_functions.movement.check_exit_traversal`` (ordinary exits +
-``TravelAction``'s walking hop pacing), ``world.magic.services.portal_travel
-.perform_portal_travel`` (the portal fast-path ``TravelAction`` tries
-first), and ``actions.definitions.movement.HomeAction`` (the ``home``
-command, in case a barred character's declared home is the room they were
-shown out of).
+``flows.service_functions.movement.check_exit_traversal`` (ordinary exits),
+``world.magic.services.portal_travel.perform_portal_travel``
+(``TravelAction``), and ``actions.definitions.movement.HomeAction`` (the
+``home`` command, in case a barred character's declared home is the room they
+were shown out of).
 """
 
 from __future__ import annotations

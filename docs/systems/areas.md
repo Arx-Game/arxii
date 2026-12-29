@@ -611,27 +611,51 @@ where held buildings become meaningful) are unseeded pending a staff authoring p
 
 ---
 
-## Presence & Travel (`where` / `travel`, #1463 + #2163)
+## Finding people and places (`where`, the city map, directions; #1463, #6062)
 
-Room-to-room navigation layered on the Area hierarchy: a public presence directory
-(`where`) listing every character currently in a publicly-listed room, and a
-pathfinder + auto-walk pair (`travel`) that lets a player "go there" to any of them.
+A player sees who is out in public and where, looks at the map of a city, and asks for the way
+to a room. Nothing here moves a character: directions name the next exit and the player takes
+it (ADR-6062). All of it reads one rule for a room open to everybody,
+`world.areas.public_rooms.open_rooms()`: published, publicly listed, and nobody's home.
 
-### `where_listing` (`src/world/areas/services.py`, #1463)
+### `where_listing` (`src/world/areas/services.py`)
 
-```python
-from world.areas.services import WhereEntry, where_listing
+`where_listing(viewer_account, viewer_tenure)` returns one `WhereRoom` for each public room with
+somebody in it, sorted by its place: `room_id`, `room_name`, its `areas` from the outermost in,
+and its `people`. A `WherePerson` has the worn face's `persona_id` and `name`, a `first_name`, and
+`is_friend` for the character looking. Names of rooms and areas carry the color codes set on the
+areas. Somebody hidden from lists or concealed is left out here and is still seen in the room.
+The number of queries does not grow with the crowd.
 
-# One entry per online, non-concealed, non-hidden character in a publicly-listed
-# room, sorted by persona name.
-entries = where_listing(viewer_account=account)
-# WhereEntry(persona_name: str, room_path: str, room_id: int)
-```
+- Web: `GET /api/areas/presence/` gives it to the Who section, where `WhereList` folds it by
+  place and narrows it by a name or to friends.
+- Typed: `where`, `where friends`, `where <name>`.
 
-`room_path` is the coloured `Area` ancestry path (`colored_area_path()`, see
-above). `room_id` (#2163 addition) is the destination room's pk — added so a
-`where` row can dispatch a `travel_to` Action directly without re-resolving the
-room by name.
+### The city map for players (`player_map_payload`, `src/world/areas/city_map.py`)
+
+`GET /api/areas/<id>/city-map/` answers from any area in a city, a building included, with the
+areas, the open street rooms on their squares, the streets between them, and the buildings off
+each square with their open rooms. It carries no description, and gives no sign of a draft, a
+private room or an exit to one. An area in no city answers 404. The Atlas has its own payload
+with the staff's facts (`city_map_payload`); both are drawn by `CityMap.tsx`.
+
+`GET /api/areas/rooms/?search=` finds an open room by its name, its building's or its
+neighborhood's.
+
+### Directions (`src/world/areas/directions.py`)
+
+`start_directions(character, destination)` keeps the way on `ndb.directions` until the character
+logs out. `follow_directions` runs in `Character.at_post_move`: the exit it named takes a step
+off, any other way finds a new path, and the destination ends it. The page reads them from the
+`directions` key of `room_state`; telnet reads one line after each room.
+
+The `directions` action takes a room id (`target`) from the web, or a typed `place`: somebody on
+the where list first, then a room, a building or a neighborhood. A name that fits several is
+answered with the list. `stop_directions` puts them away. Typed: `directions <place or person>`,
+`directions`, `directions stop`.
+
+`travel_to` (`TravelAction`) only steps through a portal ([magic.md](magic.md)). Typed:
+`portal to <room or portal>`. A name that fits none is answered with where their portals lead.
 
 ### `find_route()` (`src/world/areas/positioning/travel.py`, #2163)
 
@@ -648,42 +672,19 @@ current frontier in one query (mirroring `area_subtree_pks`'s
 at a time — the fix for the per-room-query blowup that breaks naive BFS at
 scale. Crosses Area boundaries freely (#2223, ADR-0120): the exit graph IS the
 connectivity — any room-level `Exit` is a valid hop whatever Area it lands in,
-with no separate Area-to-Area adjacency model to consult. Still scoped to
-publicly-listed rooms only (`room_is_publicly_listed`), matching the `where`
-privacy invariant (#1287): a route never passes through, or reveals, a private
-room. Capped at `settings.TRAVEL_MAX_HOPS` (default 50), hop-counted across
+with no separate Area-to-Area adjacency model to consult. It goes
+through published, publicly listed rooms only (#1287) and takes no locked exit, so a route never
+reveals a private room or a draft. Capped at `settings.TRAVEL_MAX_HOPS` (default 50), hop-counted across
 Area boundaries the same as within one. Returns `None` when unreachable, the
 destination isn't public, or the route would exceed the hop cap; returns `[]`
 when already at the destination.
 
-### `TravelAction` / `StopTravelAction` (`src/actions/definitions/movement.py`, #2163)
+### Frontend (`frontend/src/directions/`)
 
-REGISTRY actions (keys `"travel_to"` / `"stop_travel"`) — a server-paced,
-cancellable auto-walk. `TravelAction` first tries portal travel (#2222, instant relocation
-through anchors at both ends, see [magic.md](magic.md)); otherwise it computes a route via `find_route()` and
-schedules one hop per `hop_delay_seconds` (1.5s) via `server.reactor_timers.delay()`,
-reusing the same `check_exit_traversal`/`traverse_exit` primitives a manual
-`TraverseExitAction` hop uses, so room-state broadcasts happen exactly as they
-do for a manual walk. A per-caller `.ndb.active_travel_token` makes
-cancellation/re-dispatch safe: every scheduled hop callback checks its token
-against the caller's *current* active token before acting, so a stale callback
-from a superseded or stopped walk silently no-ops instead of moving the player
-unexpectedly. `StopTravelAction` cancels the pending `.ndb.active_travel_task`
-and clears the token. A hop also needs the walker in the room its exit leaves
-from (#5774): turning off, logging out and being moved each end the walk, and a
-walker who is still in a room reads "Your route stops here."
-
-### Telnet (`src/commands/travel.py`, #2163)
-
-`CmdTravel` (`travel <character name>` / `travel stop`) resolves the named
-character's current room and dispatches `TravelAction`/`StopTravelAction`.
-
-### Frontend (#2163)
-
-"Go there" buttons on the scene browser (`ScenesListPage`,
-`frontend/src/scenes/pages/`) and the presence panel (`PresencePanel`,
-`frontend/src/game/components/`) dispatch the `travel_to` REGISTRY action with
-the row's room id (the scene's room, or `WhereEntry.room_id`).
+`CityMapPanel` is the Map section beside the room: the map, a search for a place, and the public
+buildings of the square pressed. `DirectionsLine` says the next exit and holds Stop;
+`DirectionsButton` asks for the way from the map, the where list and the scene browser.
+`ExitsList` marks the exit to take.
 
 ---
 

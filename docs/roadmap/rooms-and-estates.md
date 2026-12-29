@@ -106,7 +106,7 @@
   room echoes (departure + arrival).
 - **Estate-scoped:** servant lookup walks the `AreaClosure` chain (same as
   `is_owner`/`is_tenant`).
-- **Cancellation:** `.ndb.active_fetch_token` (mirrors `TravelAction`); if
+- **Cancellation:** `.ndb.active_fetch_token` ; if
   the actor moves before the fetch completes, the stale callback no-ops.
   `cancel_servant_fetch` is called from `Character.at_post_move`.
 - **Outfit retrieval:** servant brings individual pieces to the actor and
@@ -274,10 +274,8 @@ defenses:
   `lift_expulsion_bar` clears it. Entry enforcement is pre-traversal at
   every commit-a-move seam, so the bar is checked before the barred
   character ever lands in the room:
-  `flows.service_functions.movement.check_exit_traversal` (ordinary exits +
-  `TravelAction`'s walking hop pacing), `world.magic.services.portal_travel
-  .perform_portal_travel` (`TravelAction`'s portal fast-path — the DEFAULT
-  route when a portal exists, so this closes the same bypass class the
+  `flows.service_functions.movement.check_exit_traversal` (ordinary exits), `world.magic.services.portal_travel
+  .perform_portal_travel` (`TravelAction`; this closes the same bypass class the
   pre-#2177 ward/alarm bug hit in this same function), and
   `actions.definitions.movement.HomeAction` (the `home` command). Telnet:
   `expel <character>` / `expel/lift <character>`.

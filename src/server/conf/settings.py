@@ -394,7 +394,7 @@ FALL_IMPACT_PER_LEVEL = env.int("FALL_IMPACT_PER_LEVEL", default=5)
 # TEMPORARY masks are not capped here (throwaway). PLACEHOLDER magnitude.
 MAX_ESTABLISHED_PERSONAS_PER_SHEET = env.int("MAX_ESTABLISHED_PERSONAS_PER_SHEET", default=5)
 
-# Max number of exits a single travel_to dispatch will traverse in one go (#2163).
+# Max number of exits directions to a room will go through (#2163, #6062).
 # Cross-Area BFS routing (#2223) has no separate Area-to-Area adjacency scoping —
 # the exit graph alone is the connectivity, so this hop cap is the sole cost/reach
 # bound against a pathological/disconnected-but-still-searched graph.

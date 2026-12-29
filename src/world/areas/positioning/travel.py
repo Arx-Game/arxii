@@ -14,13 +14,14 @@ visited. Batching collapses that to one query per BFS *level*.
 from __future__ import annotations
 
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 from evennia.objects.models import ObjectDB
 
 from evennia_extensions.models import room_is_publicly_listed
 
 
 def _is_usable_waypoint(dest: ObjectDB, visited: set[int]) -> bool:
-    """Whether `dest` is a not-yet-visited, publicly-listed room.
+    """Whether `dest` is a not-yet-visited, publicly-listed room that staff have opened.
 
     Shared gate for both intermediate waypoints and the destination room itself —
     keeping this a single predicate is what pulls find_route's per-exit branching
@@ -34,7 +35,15 @@ def _is_usable_waypoint(dest: ObjectDB, visited: set[int]) -> bool:
     """
     if dest is None or dest.id in visited:
         return False
-    return room_is_publicly_listed(dest)
+    return room_is_publicly_listed(dest) and dest.room_profile.published_at is not None
+
+
+def _is_locked(exit_obj: ObjectDB) -> bool:
+    """Whether only the owner and tenants pass this exit (#6062)."""
+    try:
+        return exit_obj.exit_profile.is_locked
+    except ObjectDoesNotExist:
+        return False
 
 
 def find_route(origin_room: ObjectDB, destination_room: ObjectDB) -> list[ObjectDB] | None:
@@ -56,7 +65,7 @@ def find_route(origin_room: ObjectDB, destination_room: ObjectDB) -> list[Object
     if origin_room.id == destination_room.id:
         return []
 
-    if not room_is_publicly_listed(destination_room):
+    if not _is_usable_waypoint(destination_room, set()):
         return None
 
     max_hops = settings.TRAVEL_MAX_HOPS
@@ -81,13 +90,13 @@ def find_route(origin_room: ObjectDB, destination_room: ObjectDB) -> list[Object
             ObjectDB.objects.filter(
                 db_location_id__in=frontier,
                 db_destination__isnull=False,
-            ).select_related("db_destination__room_profile__area")
+            ).select_related("exit_profile", "db_destination__room_profile__area")
         )
 
         next_frontier: set[int] = set()
         for exit_obj in exits:
             dest = exit_obj.db_destination
-            if not _is_usable_waypoint(dest, visited):
+            if not _is_usable_waypoint(dest, visited) or _is_locked(exit_obj):
                 continue
 
             predecessor[dest.id] = (exit_obj, exit_obj.db_location_id)

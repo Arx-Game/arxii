@@ -24,6 +24,7 @@ import { DreamspacePanel } from '@/dreams/components/DreamspacePanel';
 import { dreamKeys, useDreamState } from '@/dreams/queries';
 import { useActionResult } from '@/hooks/actionResultBus';
 import type { ActionResultPayload } from '@/hooks/types';
+import { CityMapPanel } from '@/directions/CityMapPanel';
 import { PresencePanel } from './components/PresencePanel';
 import { CeremonyRoomCard } from '@/ceremonies/CeremonyRoomCard';
 import { EventsSidebarPanel } from '@/events/components/EventsSidebarPanel';
@@ -318,7 +319,15 @@ function GameRightSidebar({
           <EventsSidebarPanel />
         </>
       }
-      presencePanel={<PresencePanel />}
+      presencePanel={<PresencePanel roomId={roomData?.id ?? null} />}
+      mapPanel={
+        <CityMapPanel
+          characterId={activeCharacterId}
+          roomId={roomData?.id ?? null}
+          areaId={roomData?.area_id ?? null}
+          directions={roomData?.directions ?? null}
+        />
+      }
       statusPanel={
         activeCharacterId ? (
           <StatusPanel characterId={activeCharacterId} characterName={active ?? undefined} />

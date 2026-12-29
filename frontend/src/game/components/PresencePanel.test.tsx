@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
@@ -63,7 +63,7 @@ vi.mock('@/evennia_replacements/queries', () => ({
   useLogout: () => ({ mutate: vi.fn() }),
 }));
 
-// Mock the combat dispatch hook (Go there travel affordance, #2163)
+// Mock the combat dispatch hook, which asks for directions (#6062)
 vi.mock('@/combat/queries', () => ({
   useDispatchPlayerAction: vi.fn(() => ({
     mutate: vi.fn(),
@@ -112,92 +112,96 @@ describe('PresencePanel', () => {
     expect(screen.queryByRole('menuitem', { name: 'Profile' })).not.toBeInTheDocument();
   });
 
-  it('renders where entries with their location', async () => {
-    vi.mocked(getPresence).mockResolvedValue({
-      who: [],
-      where: [{ persona_name: 'Captain Vale', room_path: 'Umbros - Sable Hold', room_id: 501 }],
-    });
+  it('says when no one is in public', async () => {
+    vi.mocked(getPresence).mockResolvedValue({ who: [], where: [] });
     renderWithProviders(<PresencePanel />);
-    expect(await screen.findByText('Captain Vale')).toBeInTheDocument();
+    expect(await screen.findByText('No one is in public.')).toBeInTheDocument();
   });
 });
 
-describe('PresencePanel — Go there button (#2163)', () => {
+const person = (persona_id: number, name: string, is_friend = false) => ({
+  persona_id,
+  name,
+  first_name: name.split(' ')[0],
+  is_friend,
+});
+const CITY = { id: 1, name: '|yHarbor City|n' };
+const WEST = { id: 2, name: 'West Side' };
+const TAVERN = { id: 4, name: 'The Gilded Hare' };
+const WHERE = [
+  {
+    room_id: 501,
+    room_name: '|rTaproom|n',
+    areas: [CITY, { id: 3, name: 'East Side' }, TAVERN],
+    people: [person(11, 'Bram Cooper'), person(12, 'Hobb Tanner', true)],
+  },
+  { room_id: 502, room_name: 'Gate', areas: [CITY, WEST], people: [person(13, 'Ysmay')] },
+];
+
+describe('PresencePanel: where (#6062)', () => {
+  const mutate = vi.fn();
   beforeEach(() => {
+    mutate.mockReset();
     vi.mocked(useDispatchPlayerAction).mockReturnValue({
-      mutate: vi.fn(),
+      mutate,
       isPending: false,
     } as unknown as ReturnType<typeof useDispatchPlayerAction>);
+    vi.mocked(getPresence).mockResolvedValue({ who: [], where: WHERE });
   });
 
-  it('renders a Go there control for each where row', async () => {
-    vi.mocked(getPresence).mockResolvedValue({
-      who: [],
-      where: [{ persona_name: 'Captain Vale', room_path: 'Umbros - Sable Hold', room_id: 501 }],
-    });
-
-    renderWithProviders(<PresencePanel />);
-
-    expect(await screen.findByTestId('go-there-where-0')).toBeInTheDocument();
+  it('groups people by place, by first name, with friends marked', async () => {
+    renderWithProviders(<PresencePanel roomId={502} />);
+    const city = await screen.findByRole('button', { name: 'Harbor City, 3 here' });
+    expect(city).toHaveAttribute('aria-expanded', 'true');
+    // Areas with a single place in them share its line.
+    expect(
+      screen.getByRole('button', { name: 'East Side - The Gilded Hare, 2 here' })
+    ).toBeVisible();
+    const taproom = screen.getByTestId('where-room-501');
+    expect(within(taproom).getByText('Bram')).toHaveAttribute('title', 'Bram Cooper');
+    expect(within(taproom).getByText('Hobb')).toHaveAttribute('title', 'Hobb Tanner, friend');
+    expect(within(screen.getByTestId('where-room-502')).getByText('You are here')).toBeVisible();
   });
 
-  it('dispatches the travel_to registry action with the target room id on click', async () => {
+  it('folds a place, and a search looks inside what is folded', async () => {
     const user = userEvent.setup();
-    const mockMutate = vi.fn();
-    vi.mocked(useDispatchPlayerAction).mockReturnValue({
-      mutate: mockMutate,
-      isPending: false,
-    } as unknown as ReturnType<typeof useDispatchPlayerAction>);
-    vi.mocked(getPresence).mockResolvedValue({
-      who: [],
-      where: [{ persona_name: 'Captain Vale', room_path: 'Umbros - Sable Hold', room_id: 501 }],
-    });
-
     renderWithProviders(<PresencePanel />);
+    await user.click(await screen.findByRole('button', { name: /East Side/ }));
+    expect(screen.queryByText('Bram')).not.toBeInTheDocument();
+    expect(screen.getByText('Ysmay')).toBeInTheDocument();
 
-    const button = await screen.findByTestId('go-there-where-0');
-    await user.click(button);
-
-    await waitFor(() => {
-      expect(mockMutate).toHaveBeenCalledWith(
-        {
-          ref: { backend: 'registry', registry_key: 'travel_to' },
-          kwargs: { target: 501 },
-        },
-        expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) })
-      );
-    });
+    await user.type(screen.getByRole('searchbox', { name: 'Find someone' }), 'coop');
+    expect(screen.getByText('Bram')).toBeInTheDocument();
+    expect(screen.queryByText('Ysmay')).not.toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Find someone' }), 'zzz');
+    expect(screen.getByText('No matches.')).toBeInTheDocument();
   });
 
-  /**
-   * #3155: `DispatchActionView` resolves HTTP 200 even for a business-rule
-   * rejection (e.g. no path there). Before the fix this `mutate()` call had
-   * no result handling at all, so a rejected travel silently did nothing.
-   */
-  it('toasts the rejection reason when the dispatch resolves success: false', async () => {
+  it('shows only the rooms friends are in', async () => {
     const user = userEvent.setup();
-    const mockMutate = vi.fn();
-    vi.mocked(useDispatchPlayerAction).mockReturnValue({
-      mutate: mockMutate,
-      isPending: false,
-    } as unknown as ReturnType<typeof useDispatchPlayerAction>);
-    vi.mocked(getPresence).mockResolvedValue({
-      who: [],
-      where: [{ persona_name: 'Captain Vale', room_path: 'Umbros - Sable Hold', room_id: 501 }],
-    });
-
     renderWithProviders(<PresencePanel />);
+    await user.click(await screen.findByRole('switch', { name: 'Friends' }));
+    expect(screen.getByText('Hobb')).toBeInTheDocument();
+    expect(screen.queryByText('Ysmay')).not.toBeInTheDocument();
+  });
 
-    const button = await screen.findByTestId('go-there-where-0');
-    await user.click(button);
-
-    await waitFor(() => expect(mockMutate).toHaveBeenCalled());
-    const options = mockMutate.mock.calls[0][1] as {
-      onSuccess: (result: { success: boolean; message: string }) => void;
-    };
-    options.onSuccess({ success: false, message: 'No path there.' });
-
-    expect(toast.error).toHaveBeenCalledWith('No path there.');
+  it('asks for directions, and shows the answer or the refusal', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<PresencePanel />);
+    await user.click(await screen.findByRole('button', { name: 'Directions to Taproom' }));
+    const [sent, options] = mutate.mock.calls[0];
+    expect(sent).toEqual({
+      ref: { backend: 'registry', registry_key: 'directions' },
+      kwargs: { target: 501 },
+    });
+    options.onSuccess({
+      success: true,
+      message: 'Directions to Taproom: |weast|n (3 rooms away).',
+    });
+    expect(toast.success).toHaveBeenCalledWith('Directions to Taproom: east (3 rooms away).');
+    // The endpoint answers 200 for a refusal too (#3155).
+    options.onSuccess({ success: false, message: "There's no clear public path there." });
+    expect(toast.error).toHaveBeenCalledWith("There's no clear public path there.");
   });
 });
 

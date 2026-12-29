@@ -17,15 +17,13 @@ import { PlateHead } from '@/components/folio';
 import { useCityMapQuery } from '../queries';
 import type { DispatchResult } from '../api';
 import type { CityMap as CityMapData, CityMapArea } from '../types';
-import { CityMap, type MapSize } from './CityMap';
+import { CityMap, MapControls, type MapSize } from './CityMap';
 import {
   buildCityModel,
-  floorName,
   frameRooms,
   mapName,
   middleRoom,
   shownHex,
-  zoomView,
   type CityModel,
   type MapView,
   type PlacedRoom,
@@ -37,7 +35,6 @@ import { BUILDING_LEVEL, slugify } from './constants';
 import type { AtlasView } from './useAtlasState';
 
 const NEIGHBORHOOD_LEVEL = 20;
-const ZOOM_STEP = 1.35;
 
 type RunAction = (
   key: string,
@@ -323,51 +320,16 @@ export function CityPage({
             </option>
           ))}
         </select>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label="Zoom out"
-          onClick={() => setView((now) => zoomView(now, 1 / ZOOM_STEP))}
-        >
-          −
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label="Zoom in"
-          onClick={() => setView((now) => zoomView(now, ZOOM_STEP))}
-        >
-          +
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => {
+        <MapControls
+          model={model}
+          floor={floor}
+          onFloor={showFloor}
+          onView={setView}
+          onWhole={() => {
             setFloor(0);
             frame(model.rooms.filter((room) => room.floor === 0));
           }}
-        >
-          Whole city
-        </Button>
-        {model.floors.length > 1 && (
-          <fieldset className="flex gap-1" aria-label="Level">
-            {model.floors.map((each) => (
-              <Button
-                key={each}
-                type="button"
-                variant={each === floor ? 'default' : 'outline'}
-                size="sm"
-                aria-pressed={each === floor}
-                onClick={() => showFloor(each)}
-              >
-                {floorName(each)}
-              </Button>
-            ))}
-          </fieldset>
-        )}
+        />
         {mayBuild(NEIGHBORHOOD_LEVEL) &&
           map.areas.some((area) => area.level > NEIGHBORHOOD_LEVEL) && (
             <Button type="button" variant="outline" size="sm" onClick={askForNeighborhood}>

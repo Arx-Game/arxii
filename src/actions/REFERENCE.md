@@ -594,25 +594,12 @@ indexed in `docs/systems/INDEX.md`; scenes are in `docs/systems/scenes.md`.
   `search start [<lead>]`; `ListResearchLeadsAction` (`list_research_leads`) lists the
   held leads (#5350).
   `movement.py` (#2163) — alongside the existing `GetAction`/`DropAction`/`GiveAction`/
-  `TraverseExitAction`/`HomeAction`, the "go there" auto-walk pair: `TravelAction`
-  (key `"travel_to"`, `target_type=SINGLE`) computes a route via
-  `world.areas.positioning.travel.find_route()` (cross-Area, public-rooms-only,
-  hop-capped frontier-batched BFS over the room exit graph — #2223, ADR-0120)
-  and paces one hop per `hop_delay_seconds` via
-  `server.reactor_timers.delay()`, reusing `check_exit_traversal`/`traverse_exit` per hop
-  so room-state broadcasts match a manual walk; a per-caller
-  `.ndb.active_travel_token` makes re-dispatch/cancellation safe — a stale
-  scheduled callback no-ops instead of moving the player unexpectedly.
-  `StopTravelAction` (`"stop_travel"`, `target_type=SELF`) cancels the pending
-  `.ndb.active_travel_task` and clears the token. Shared by telnet `CmdTravel`
-  (`travel <name>` / `travel stop`, `src/commands/travel.py`) and the web "Go
-  there" buttons on the scene browser + presence panel. **Portal branch (#2222,
-  ADR-0121):** `TravelAction.execute()` calls `_try_portal_travel` FIRST — when
-  `world.magic.services.portal_travel.portal_route()` finds an eligible
-  (known travel-mode Technique, origin anchor, destination anchor) triple, it
-  commits instantly via `perform_portal_travel()` (anima debit, broadcasts,
-  `move_object`) and returns, skipping `find_route()`/hop-pacing entirely;
-  `None` falls through to the walking path unchanged.
+  `TraverseExitAction`/`HomeAction`, `TravelAction` (key `"travel_to"`,
+  `target_type=SINGLE`) steps through a portal: `portal_route()` finds a known travel-mode
+  Technique with an anchor here and one there, and `perform_portal_travel()` commits the move
+  (#2222, ADR-0121). Without one it refuses, and it never walks anybody (ADR-6062).
+  `directions.py` (#6062): `DirectionsAction` (`"directions"`, a room id or a typed place or
+  person) and `StopDirectionsAction` (`"stop_directions"`); see `docs/systems/areas.md`.
   `situations.py` (#1895/#2865, `category="gm"`, both `target_type=SELF`, both gated
   `MinimumGMLevelPrerequisite(GMLevel.JUNIOR)` since both mint live `ChallengeInstance`
   rows per ADR-0091): `SetSituationAction` (key `set_situation`) instantiates a whole

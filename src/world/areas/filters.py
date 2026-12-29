@@ -4,6 +4,7 @@ import django_filters
 from evennia_extensions.models import RoomProfile
 from world.areas.models import Area, AreaClosure
 from world.areas.positioning.models import FeatureType
+from world.areas.public_rooms import rooms_named
 
 
 class AreaFilter(django_filters.FilterSet):
@@ -34,10 +35,17 @@ class RoomProfileFilter(django_filters.FilterSet):
     """Filter public rooms by area, using the closure table as a subquery."""
 
     area = django_filters.NumberFilter(method="filter_area")
+    # A place by its own name, or its building's or neighborhood's (#6062).
+    search = django_filters.CharFilter(method="filter_search")
 
     class Meta:
         model = RoomProfile
-        fields = ["area"]
+        fields = ["area", "search"]
+
+    def filter_search(
+        self, queryset: QuerySet[RoomProfile], name: str, value: str
+    ) -> QuerySet[RoomProfile]:
+        return rooms_named(queryset, value)
 
     def filter_area(
         self, queryset: QuerySet[RoomProfile], name: str, value: int
