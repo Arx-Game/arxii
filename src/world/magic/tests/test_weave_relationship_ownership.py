@@ -11,7 +11,7 @@ weave a thread anchored on ANY character's side.
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.constants import TargetKind
@@ -87,8 +87,9 @@ class RelationshipTrackOwnershipTests(TestCase):
         self.assertEqual(thread.owner, self.sheet)
         self.assertEqual(thread.target_relationship, own_relationship)
 
+    @tag("regression")
     def test_weaving_track_below_min_tier_raises(self) -> None:
-        """A side at tier=1 with the default thread_min_tier=2 raises RelationshipTierTooLow."""
+        """Regression for #6058. A side at tier 1 is refused, and the words name both tiers."""
         own_relationship = CharacterRelationshipFactory(
             source=self.sheet, target=self.partner_sheet
         )

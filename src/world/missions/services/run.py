@@ -388,7 +388,7 @@ def invite_to_mission(
         recipients=[invitee],
         body=(
             f"{holder_persona.name} invites you to a mission: {instance.template.name}. "
-            f"Open Stories to answer, or type mission accept {invite.pk}."
+            f"Answer it in Stories or type mission accept {invite.pk}."
         ),
         category=NarrativeCategory.SYSTEM,
     )

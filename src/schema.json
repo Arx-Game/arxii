@@ -96129,6 +96129,7 @@ components:
             type: object
             additionalProperties:
               type: string
+          description: What the initiator proposed, each a label and its words (``session_terms``).
           readOnly: true
         anima_requirement:
           type: integer

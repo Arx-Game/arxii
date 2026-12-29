@@ -46,7 +46,7 @@ class InviteToMissionTest(TestCase):
         self.assertEqual(
             delivery.message.body,
             f"{face.name} invites you to a mission: {instance.template.name}. "
-            f"Open Stories to answer, or type mission accept {invite.pk}.",
+            f"Answer it in Stories or type mission accept {invite.pk}.",
         )
 
     def test_non_holder_cannot_invite(self) -> None:

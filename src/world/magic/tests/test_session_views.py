@@ -241,6 +241,29 @@ class RitualSessionToldTests(TestCase):
             ],
         )
 
+    def test_the_role_of_a_person_who_joins_is_shown_to_who_read_before(self) -> None:
+        """Regression for #6058. The first read kept the list from before anyone had joined."""
+        from world.covenants.factories import CovenantRoleFactory
+        from world.magic.constants import ReferenceKind
+        from world.magic.services.sessions import accept_session
+        from world.magic.types.sessions import RitualSessionReferenceSpec
+
+        self.client.force_authenticate(user=self.leader_account)
+        url = f"/api/magic/rituals/sessions/{self.session.pk}/"
+        self.client.get(url)
+        role = CovenantRoleFactory()
+        accept_session(
+            participant=self.invitee_row,
+            participant_kwargs={},
+            references=[
+                RitualSessionReferenceSpec(kind=ReferenceKind.COVENANT_ROLE, ref_covenant_role=role)
+            ],
+        )
+        self.assertIn(
+            {"label": self.invitee_row.name_shown(), "value": role.name},
+            self.client.get(url).data["terms"],
+        )
+
     def test_an_invitation_is_said_to_the_invited_player(self) -> None:
         """Regression for #6058. Nothing in the game said that an invitation had come."""
         self.client.force_authenticate(user=self.leader_account)

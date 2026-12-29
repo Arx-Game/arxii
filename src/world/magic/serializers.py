@@ -3722,13 +3722,9 @@ class RitualSessionDetailSerializer(serializers.ModelSerializer):
         return pool_total(obj)
 
     def get_session_references(self, obj: object) -> list[dict[str, object]]:
-        """Summarise session-level references (participant=None).
-
-        references_cached is a cached_property (never None) — the shared
-        Prefetch/query interface, #2386 — so we always filter in Python.
-        """
+        """Summarise session-level references (participant=None), from the prefetched rows."""
         result = []
-        refs_iter = [r for r in obj.references_cached if r.participant_id is None]
+        refs_iter = [r for r in obj.references.all() if r.participant_id is None]
         for ref in refs_iter:
             entry: dict[str, object] = {"kind": ref.kind}
             if ref.ref_covenant_id is not None:

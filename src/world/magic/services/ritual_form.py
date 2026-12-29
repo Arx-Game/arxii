@@ -266,7 +266,7 @@ def session_terms(session: RitualSession) -> list[dict[str, str]]:
     An invited player reads it before they answer."""
     ritual = session.ritual
     terms = []
-    for ref in session.references_cached:
+    for ref in session.references.all():
         about = ref.ref_covenant or ref.ref_organization
         if ref.participant_id is None and about is not None:
             terms.append({"label": ref.get_kind_display(), "value": about.name})
@@ -282,7 +282,7 @@ def session_terms(session: RitualSession) -> list[dict[str, str]]:
             continue
         roles = [
             ref.ref_covenant_role.name
-            for ref in session.references_cached
+            for ref in session.references.all()
             if ref.participant_id == joined.pk and ref.ref_covenant_role is not None
         ]
         tether_role = joined.participant_kwargs.get("soul_tether_role")
