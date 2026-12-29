@@ -14,7 +14,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from actions.base import Action
-from actions.definitions.doors import ExitHere
+from actions.definitions.doors import OPEN_WAY_MESSAGE, ExitHere
 from actions.definitions.state_refusals import cannot_now
 from actions.errors import (
     NOT_ABLE_MESSAGE,
@@ -28,6 +28,7 @@ from actions.inputs.shapes import Here, NamedRow, Shape, best_named, perceives
 from actions.kwarg_parsing import id_kwarg
 from actions.types import ActionResult, TargetType
 from evennia_extensions.models import ExitProfile, RoomProfile
+from evennia_extensions.services.exits import is_open_way
 from world.conditions.models import ConditionTemplate
 from world.magic.models.affinity import Resonance
 from world.room_features.constants import DefenseKind, RoomFeatureInstallMechanism
@@ -471,6 +472,8 @@ class StartDefenseInstallationAction(Action):
             return None, TARGET_MISSING_MESSAGE
         if not can_modify_room_features(persona, exit_obj.location):
             return None, _MSG_NOT_STANDING
+        if is_open_way(exit_obj):
+            return None, OPEN_WAY_MESSAGE
 
         target_exit_profile = ExitProfile.get_or_create_for_exit(exit_obj)
         halves = exits_bars_go_on(exit_obj, persona)

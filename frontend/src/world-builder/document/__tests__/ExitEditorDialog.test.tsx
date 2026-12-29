@@ -84,8 +84,6 @@ describe('ExitEditorDialog', () => {
     expect(runAction).not.toHaveBeenCalledWith('staff_rename_exit', expect.anything());
     expect(runAction).toHaveBeenCalledWith('staff_set_exit_detail', {
       exit_id: 10,
-      kind: 'door',
-      is_open: true,
       aliases: 'n',
     });
   });
@@ -120,6 +118,22 @@ describe('ExitEditorDialog', () => {
       is_open: false,
       aliases: 'n, northward',
     });
+  });
+
+  it('offers an open way, and asks whether it stands open only of a window', async () => {
+    const { runAction } = renderDialog({ exit: { ...EXIT, is_open: false } });
+    const kindSelect = screen.getByTestId('exit-editor-kind').closest('select')!;
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    await userEvent.selectOptions(kindSelect, 'window');
+    expect(screen.getByRole('switch')).toBeChecked();
+    await userEvent.selectOptions(kindSelect, 'Open way');
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('exit-editor-save'));
+
+    expect(runAction).toHaveBeenCalledWith(
+      'staff_set_exit_detail',
+      expect.objectContaining({ kind: 'open_way' })
+    );
   });
 
   it('closes on save', async () => {

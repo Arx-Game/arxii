@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from evennia_extensions.constants import ExitKind, RoomEnclosure
@@ -46,6 +47,48 @@ def profile_of(exit_obj: ObjectDB) -> ExitProfile | None:
         return exit_obj.exit_profile
     except ExitProfile.DoesNotExist:
         return None
+
+
+def _on_the_street(room: ObjectDB | None) -> bool:  # noqa: OBJECTDB_PARAM - any room
+    """Whether the room is outdoors and not part of a building, whose garden has gates."""
+    from world.areas.constants import AreaLevel  # noqa: PLC0415
+
+    profile = None if room is None else room.room_profile_or_none
+    if profile is None or not profile.is_outdoor:
+        return False
+    return profile.area is None or profile.area.level > AreaLevel.BUILDING
+
+
+def _set_on_the_way_back(exit_obj: ObjectDB) -> list[str]:
+    """The kinds stored on the exits that lead back from where ``exit_obj`` goes."""
+    here = exit_obj.location
+    back = [each for each in exit_obj.destination.contents if each.destination == here]
+    return [profile.exit_kind for each in back if (profile := profile_of(each)) is not None]
+
+
+def default_exit_kind(exit_obj: ObjectDB, set_back: Iterable[str] | None = None) -> ExitKind:
+    """What an exit nobody has set is: an open way between two streets, else a door (#6091).
+
+    A street whose way back was set to a door or a window has a door on this side too.
+    ``set_back`` is the kinds stored on the way back, for a caller that has read many at once.
+    """
+    if not (_on_the_street(exit_obj.location) and _on_the_street(exit_obj.destination)):
+        return ExitKind.DOOR
+    if set_back is None:
+        set_back = _set_on_the_way_back(exit_obj)
+    shut = any(kind != ExitKind.OPEN_WAY for kind in set_back)
+    return ExitKind.DOOR if shut else ExitKind.OPEN_WAY
+
+
+def exit_kind_of(exit_obj: ObjectDB, set_back: Iterable[str] | None = None) -> str:
+    """The exit's kind, as staff set it or as it is by default (``default_exit_kind``)."""
+    profile = profile_of(exit_obj)
+    return default_exit_kind(exit_obj, set_back) if profile is None else profile.exit_kind
+
+
+def is_open_way(exit_obj: ObjectDB) -> bool:
+    """Whether the exit has nothing in it to knock on, lock or bar."""
+    return exit_kind_of(exit_obj) == ExitKind.OPEN_WAY
 
 
 def is_locked(exit_obj: ObjectDB) -> bool:

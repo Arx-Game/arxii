@@ -4,8 +4,9 @@
  * the action's actual signature has no aliases kwarg, unlike the brief's
  * loose phrasing; verified against `actions/definitions/world_builder.py`)
  * fires only when the name actually changed, and `staff_set_exit_detail`
- * (kind/openness/aliases together) always fires, since it's a plain
- * upsert-style set rather than a diffed rename.
+ * always fires. It carries the aliases, the kind only when it was changed (an
+ * exit nobody has set keeps reading as its rooms say, #6091), and openness only
+ * for a window.
  *
  * Lock/secrecy/watcher render as selects but stay permanently disabled with
  * `title="wired when the backing systems land"` — the backing models exist
@@ -61,6 +62,12 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
 
   if (!exit) return null;
 
+  // A closed window stops everyone, so a window starts open.
+  const chooseKind = (next: string) => {
+    setKind(next);
+    if (next === 'window' && kind !== 'window') setIsOpen(true);
+  };
+
   const save = () => {
     const trimmedName = name.trim();
     if (trimmedName && trimmedName !== exit.name) {
@@ -68,8 +75,8 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
     }
     runAction('staff_set_exit_detail', {
       exit_id: exit.id,
-      kind,
-      is_open: isOpen,
+      ...(kind !== exit.kind && { kind }),
+      ...(kind === 'window' && { is_open: isOpen }),
       aliases,
     });
     onOpenChange(false);
@@ -101,7 +108,7 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
           </div>
           <div className="flex items-center justify-between gap-2">
             <Label htmlFor="exit-editor-kind">Kind</Label>
-            <Select value={kind} onValueChange={setKind}>
+            <Select value={kind} onValueChange={chooseKind}>
               <SelectTrigger id="exit-editor-kind" className="w-40" data-testid="exit-editor-kind">
                 <SelectValue />
               </SelectTrigger>
@@ -114,15 +121,17 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
               </SelectContent>
             </Select>
           </div>
-          <div className="flex items-center justify-between gap-2">
-            <Label htmlFor="exit-editor-open">Open</Label>
-            <Switch
-              id="exit-editor-open"
-              checked={isOpen}
-              onCheckedChange={setIsOpen}
-              data-testid="exit-editor-open"
-            />
-          </div>
+          {kind === 'window' && (
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="exit-editor-open">Open</Label>
+              <Switch
+                id="exit-editor-open"
+                checked={isOpen}
+                onCheckedChange={setIsOpen}
+                data-testid="exit-editor-open"
+              />
+            </div>
+          )}
 
           <p className="mt-1 font-serif text-xs italic text-muted-foreground">
             The rest is sketched — the backing systems don't have a builder action yet.

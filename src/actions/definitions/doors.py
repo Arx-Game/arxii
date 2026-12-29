@@ -39,7 +39,7 @@ from actions.target_menu_types import MenuTargetKind
 from actions.types import ActionContext, ActionResult, TargetType
 from core.message_text import as_written
 from evennia_extensions.models import ExitProfile
-from evennia_extensions.services.exits import is_locked, set_locked
+from evennia_extensions.services.exits import is_locked, is_open_way, set_locked
 from flows.scene_data_manager import SceneDataManager
 from flows.service_functions.communication import message_location
 from flows.service_functions.perception_registry import resolve_broadcast_exclusions
@@ -100,6 +100,7 @@ _EXIT_INPUT: dict[str, InputKind] = {"exit": Target(ExitHere())}
 
 
 _UNNAMED_DOOR = "a door"
+OPEN_WAY_MESSAGE = "There is no door there."
 KNOCK_WHERE_MESSAGE = "Knock at one of the exits in this room."
 
 
@@ -151,7 +152,8 @@ class KnockAction(Action):
     def is_applicable(self, actor: ObjectDB | None, *, kwargs: dict[str, Any]) -> bool:
         if MENU_TARGET_KEY not in kwargs:
             return True
-        return self._exit_named(actor, kwargs) is not None
+        exit_obj = self._exit_named(actor, kwargs)
+        return exit_obj is not None and not is_open_way(exit_obj)
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [*super().get_prerequisites(), HasCharacterSheetPrerequisite()]
@@ -174,6 +176,8 @@ class KnockAction(Action):
         exit_obj = self._exit_named(actor, kwargs)
         if exit_obj is None:
             return ActionResult(success=False, message=KNOCK_WHERE_MESSAGE)
+        if is_open_way(exit_obj):
+            return ActionResult(success=False, message=OPEN_WAY_MESSAGE)
         sdm = context.scene_data if context else SceneDataManager()
         actor_state = sdm.initialize_state_for_object(actor)
         words = as_written(_door_words(exit_obj))
@@ -214,6 +218,8 @@ class LockAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         exit_obj = kwargs["exit"]
+        if is_open_way(exit_obj):
+            return ActionResult(success=False, message=OPEN_WAY_MESSAGE)
         from world.apartments.doors import exits_a_lock_moves  # noqa: PLC0415
         from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
 

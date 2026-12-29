@@ -18,6 +18,7 @@ manager doesn't: occupant counts and cross-area exit destination areas.
 
 from __future__ import annotations
 
+from collections import defaultdict
 import contextlib
 
 from django.db.models import Count, Q, QuerySet
@@ -627,6 +628,7 @@ class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
             # Outside every grant subtree reads as absent, not forbidden — the
             # same shape the scoped queryset gives the area endpoints.
             return Response({"detail": "No such room."}, status=404)
+        from evennia_extensions.services.exits import exit_kind_of  # noqa: PLC0415
         from world.locations.services import (  # noqa: PLC0415
             comfort_summary,
             room_exposure_breakdown,
@@ -635,8 +637,18 @@ class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
         room_obj = profile.objectdb
         exits = []
         outgoing = list(
-            exits_from_rooms({profile.objectdb_id}).select_related("db_destination", "exit_profile")
+            exits_from_rooms({profile.objectdb_id}).select_related(
+                "db_location", "db_destination__room_profile__area", "exit_profile"
+            )
         )
+        # The kinds stored on the ways back, by the room each comes from: one query for all.
+        set_back = defaultdict(list)
+        for room_id, kind in (
+            exits_from_rooms({each.db_destination_id for each in outgoing})
+            .filter(db_destination_id=profile.objectdb_id, exit_profile__isnull=False)
+            .values_list("db_location_id", "exit_profile__exit_kind")
+        ):
+            set_back[room_id].append(kind)
         one_way = one_way_exit_ids(outgoing)
         for exit_obj in outgoing:
             from evennia_extensions.models import ExitProfile  # noqa: PLC0415
@@ -650,7 +662,7 @@ class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
                     "id": exit_obj.pk,
                     "name": exit_obj.db_key,
                     "to_room_id": exit_obj.db_destination_id,
-                    "kind": exit_profile.exit_kind if exit_profile else "door",
+                    "kind": exit_kind_of(exit_obj, set_back[exit_obj.db_destination_id]),
                     "is_open": exit_profile.is_open if exit_profile else False,
                     "aliases": sorted(exit_obj.aliases.all()),
                     "one_way": exit_obj.pk in one_way,

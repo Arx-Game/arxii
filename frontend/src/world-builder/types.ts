@@ -129,6 +129,7 @@ export const ROOM_ENCLOSURES: { value: string; label: string }[] = [
 
 /** Mirrors `evennia_extensions.constants.ExitKind` — select options for ExitEditorDialog. */
 export const EXIT_KINDS: { value: string; label: string }[] = [
+  { value: 'open_way', label: 'Open way' },
   { value: 'door', label: 'Door' },
   { value: 'window', label: 'Window' },
 ];

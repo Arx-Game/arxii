@@ -13,6 +13,7 @@ from core_management.content_export import ContentExportError
 from core_management.grid_export import export_grid_bundles
 from core_management.tests._grid_fixtures import build_sample_grid
 from evennia_extensions.constants import ExitKind, RoomEnclosure
+from evennia_extensions.models import ExitProfile, RoomProfile
 from world.areas.constants import AreaLevel, GridOrigin
 from world.areas.models import Area
 from world.buildings.constants import PermitEligibility
@@ -125,6 +126,22 @@ class GridExportTests(TestCase):
         self.assertFalse(south["is_open"])
         self.assertFalse(south["is_locked"])
         self.assertEqual(south["lock_level"], 1)
+
+    def test_a_street_nobody_set_is_exported_as_an_open_way(self) -> None:
+        """#6091: a bundle read back must not turn a street into a door."""
+        for pk in (self.taproom.pk, self.market.pk):
+            profile = RoomProfile.objects.get(pk=pk)
+            profile.is_outdoor = True
+            profile.save(update_fields=["is_outdoor"])
+        # The way back south is a window, so this side is no open way.
+        self.assertEqual(self._exported_kinds(), {"north": "window", "south": "door"})
+        ExitProfile.objects.get(objectdb=self.north_exit).delete()
+        self.assertEqual(self._exported_kinds(), {"north": "open_way", "south": "open_way"})
+
+    def _exported_kinds(self) -> dict[str, str]:
+        export_grid_bundles(self.root)
+        exits = self._load_bundle("arx-city")["exits"]
+        return {row["key"]: row["exit_kind"] for row in exits}
 
     def test_exit_to_unkeyed_destination_skipped_with_report(self) -> None:
         result = export_grid_bundles(self.root)
