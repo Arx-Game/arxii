@@ -79,6 +79,13 @@ encounter's.
 _Avoid_: pending death (ambiguous with the pre-existing `death_deferred_pending`
 CHARACTER_KILLED-suppression flag, a different mechanism), scheduled death.
 
+**Health by level** (`LevelHealth`, #6078):
+Staff's hand-typed health for each level, one row per level with a cell each for a character, a
+mook, an elite and a boss. A filled character cell replaces what her class gives, and stamina
+still adds to it. A filled enemy cell replaces the tier's `base_health` for an enemy of exactly
+that level. A blank cell keeps the older calculation.
+_Avoid_: health curve, health multiplier.
+
 **Dying window** (`CharacterVitals.aging_death_ic_deadline`, #2756): the in-game days a
 character has left once Frailty has driven their health through the aging floor. It opens
 with a deadline; the death sweep resolves it when the game clock passes that deadline. A

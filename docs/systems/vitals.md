@@ -19,10 +19,11 @@ for a character, a mook, an elite and a boss, typed by hand on one page (#6078).
 reads it at exactly that level.
 
 - The character cell replaces the class term of `derive_base_max_health`. Stamina and the vow still
-  add to it. Saving a changed cell in admin recomputes the characters of that level.
+  add to it. Saving a changed cell in admin recomputes the characters of that
+  level: one who was unhurt stays unhurt, and one who was hurt keeps the health she has.
 - An enemy cell replaces the tier's `base_health` in `compute_opponent_stat_block`, read at the
   enemy's own level. The scene's risk and a large party still multiply it. The party's average level
-  does not.
+  does not. A boss's break bar follows the same multiplier (`health_party_multiplier`).
 - A blank cell keeps the older calculation: `ClassStageHealthRate` for a character,
   `OpponentTierTemplate.base_health` grown by the party's average level for an enemy.
 

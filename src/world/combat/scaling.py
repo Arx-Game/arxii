@@ -322,6 +322,17 @@ def compute_party_multiplier(party_size: int, avg_level: float) -> Decimal:
     )
 
 
+def health_party_multiplier(tier: str, level: int, party_size: int, avg_level: float) -> Decimal:
+    """How much the party multiplies the health of a ``tier`` opponent of ``level``.
+
+    The party multiplier, without its average-level part where staff typed that health by hand
+    (``LevelHealth``, #6078), since the typed cell already covers level. A boss's break bar uses
+    it too, so the bar keeps its share of the boss's health for any party.
+    """
+    typed = health_at_level(level, tier) is not None
+    return compute_party_multiplier(party_size, 0 if typed else avg_level)
+
+
 def compute_opponent_stat_block(
     tier: str,
     encounter: CombatEncounter,
@@ -415,15 +426,13 @@ def compute_opponent_stat_block(
 
     party_mult = compute_party_multiplier(resolved_party_size, resolved_avg_level)
 
-    set_by_hand = health_at_level(
-        resolved_level if opponent_level is None else opponent_level, tier
+    health_level = resolved_level if opponent_level is None else opponent_level
+    set_by_hand = health_at_level(health_level, tier)
+    health_mult = health_party_multiplier(
+        tier, health_level, resolved_party_size, resolved_avg_level
     )
-    if set_by_hand is None:
-        max_health = round(Decimal(tpl.base_health) * risk_mult * party_mult)
-    else:
-        # The row already covers level, so only the party's size scales it.
-        size_mult = compute_party_multiplier(resolved_party_size, 0)
-        max_health = round(Decimal(set_by_hand) * risk_mult * size_mult)
+    base_health = tpl.base_health if set_by_hand is None else set_by_hand
+    max_health = round(Decimal(base_health) * risk_mult * health_mult)
     # A tier's toughness is its level offset (toughness_levels), so the tier's
     # base_soak is not stamped onto the opponent: it would count a second time (#5424). Only
     # a creature template's soak_override and an authored boss phase's soak_value do.

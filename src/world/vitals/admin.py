@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.db.models import Q
 
 from world.vitals.constants import CHARACTER_HEALTH_COLUMN
+from world.vitals.health import move_health
 from world.vitals.models import CarriedBody, CharacterVitals, LevelHealth, VitalsConsequenceConfig
 
 
@@ -29,8 +30,20 @@ class LevelHealthAdmin(admin.ModelAdmin):
     list_editable = ["character", "mook", "elite", "boss"]
     list_per_page = 50
 
+    def get_readonly_fields(self, request, obj=None) -> tuple[str, ...]:  # noqa: ARG002
+        """A row keeps its level: moving it would change two levels' health at once."""
+        return () if obj is None else ("level",)
+
+    def has_delete_permission(self, request, obj=None) -> bool:  # noqa: ARG002
+        """Blanking a cell already brings the older sum back."""
+        return False
+
     def save_model(self, request, obj, form, change) -> None:
-        """A changed character cell reaches the characters already at that level."""
+        """A changed character cell reaches the characters already at that level.
+
+        One who was unhurt stays unhurt at the new maximum. One who was hurt keeps the health
+        she has, as in every other recompute.
+        """
         super().save_model(request, obj, form, change)
         if CHARACTER_HEALTH_COLUMN not in form.changed_data:
             return
@@ -47,7 +60,11 @@ class LevelHealthAdmin(admin.ModelAdmin):
             mentor_bonds_as_mentor__isnull=False
         )
         for sheet in CharacterSheet.objects.filter(at_level | mentored).distinct():
+            vitals = CharacterVitals.objects.filter(character_sheet=sheet).first()
+            unhurt = vitals is not None and vitals.health >= vitals.max_health
             recompute_max_health_with_threads(sheet)
+            if unhurt:
+                move_health(vitals, "initialize")
 
 
 @admin.register(VitalsConsequenceConfig)
