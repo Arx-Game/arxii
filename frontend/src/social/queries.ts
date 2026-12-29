@@ -22,7 +22,8 @@ export function useCreateBlock() {
   return useMutation({
     mutationFn: (data: BlockCreateRequest) => createBlock(data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: socialKeys.blocks() }).catch(() => {});
+      // Every list may hold somebody who is now out of sight.
+      queryClient.invalidateQueries().catch(() => {});
     },
   });
 }

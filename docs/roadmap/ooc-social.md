@@ -137,30 +137,20 @@ gate. Three small, additive polish items (part of the #2112 launch-content-boots
 Details: `docs/systems/roster.md`'s "Telnet Surface (#2122)" section, `docs/systems
 /progression.md`'s Telnet Commands section, `commands/CLAUDE.md`.
 
-## Built — Account-First Block/Mute (#1278, #2996)
+## Built — Block and Mute (#1278, #2996, #6074)
 
-The OOC safety floor: `world.scenes.Block`/`Mute`, extended from persona-scoped to
-**account-first by default** (#2996) — `block`/`mute` and the web control now block/mute
-every character the target's player currently plays unless the caller opts into the narrower
-advanced persona-only shape (`block/persona`, `mute/persona`, or `account_level: false` on
-the create serializers). One query seam per primitive — `block_services.account_block_active`
-/ `blocked_player_ids_for` and `mute_services.account_muted` / `muted_player_ids_for` — is the
-only thing every OOC delivery surface calls; no per-surface reimplementation. A push fan-out
-that must honour persona-scoped blocks too (player channels, #3299) uses
-`block_services.account_ids_hiding_persona`, the one-query inverse of
-`hidden_persona_ids_for_viewer`.
+The OOC safety floor. A **mute** covers one character and asks for nothing. A **block** separates
+two players: no character of either sees the other's. It is for harassment, so it wants a written
+reason and a confirmation, and the same character cannot be blocked again for a week after a
+lifted block ends (ADR-6074). `block/persona` still blocks one face alone.
 
-**Per-surface policy** (write-then-filter by default — the actor's own write path is
-byte-identical, suppression is query-time exclusion on the other party's read; IC channels stay
-flag-only by design, to avoid an RP leak. Two seams reject before the write instead, each for a
-different reason a write-then-hide shape couldn't safely cover: journal reactions, since a
-rejection there can't leak but a created-then-hidden response row could still be inferred from
-render-vs-list discrepancies; friend adds, since creating the `Friendship` row would itself be
-the harm — see ADR-0204):
+**Per-surface policy.** Outside a room the writer's own answer never changes, and the line is left
+out of the other party's read. Journal responses and friend adds are refused before the write,
+with a neutral sentence (ADR-0204):
 
 | Surface | Block | Mute |
 |---|---|---|
-| IC channels (say/pose/whisper) | flag-only (staff signal, unchanged) | cosmetic hide (unchanged) |
+| The room (say/pose/ooc, arrivals, who is here, `who`, `where`) | hidden **both directions**, live and in the feed | IC text blanked, OOC lines dropped |
 | Pages/tells | delivered-suppressed (upgraded from flag-only, #2996) | silent drop (#2087) |
 | Player mail | excluded from recipient's inbox | auto-filed (read + archived) at create |
 | Journal reactions | rejected, neutral shared failure | excluded from author's own read |
@@ -170,7 +160,7 @@ the harm — see ADR-0204):
 | Friend adds | both `add_friend`/`add_friend_all_characters` reject, neutral failure | no change |
 | Social action requests (#5412) | refused with the one consent line (`<target> is not receptive.`), the staff flag still written; the action is absent from the persona menu | an IC mute refuses the same way |
 
-See `world/scenes/CLAUDE.md`'s Block/Mute entries, and ADR-0204.
+See `world/scenes/CLAUDE.md`'s Block/Mute entries, and ADR-6074.
 
 ## Built — Web Registration → Application Funnel (#2162)
 
@@ -310,7 +300,7 @@ channel, and the #1884 `house_<pk>` channels):
   shown, so alts are never outed.
 - **Per-channel controls:** join/leave, speak as, mute (no push, no badge),
   collapse, notification level (every message / unread count / nothing),
-  order. Blocked authors show as an "N hidden" divider; account-muted authors
+  order. Blocked authors show as an "N hidden" divider; muted characters
   are dropped.
 - **Staff moderation:** delete a message (gone from every open screen) and
   ban an author from a channel; staff can read every non-covert channel.
@@ -350,7 +340,7 @@ ADR-3299.
   `JournalPage`/`BeatCard`. The web registration→application funnel polish — ✅ **shipped
   (#2162)**, see "Built — Web Registration → Application Funnel" above.
 - Anti-harassment tools — blocking, muting — SHIPPED (#1278, #2996; see "Built —
-  Account-First Block/Mute" below); reporting remains open (Phase 5b, `staff-inbox.md`)
+  Block and Mute" below); reporting remains open (Phase 5b, `staff-inbox.md`)
 - Scene discovery — finding active public scenes to join. ~~The discovery→presence
   bridge~~ — SHIPPED (#2163): `where` rows and the scene browser (`ScenesListPage`)
   give directions to the room (#6062, ADR-6062): the next exit is marked and the player takes

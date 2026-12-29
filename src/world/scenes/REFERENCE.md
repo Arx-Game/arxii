@@ -32,8 +32,9 @@ read it when working on a specific file. The rules and traps stay in `CLAUDE.md`
   `faces/` folder, through the one upload limit) and `sync_persona_portrait` sets a persona's
   `thumbnail` and `thumbnail_url` together.
 - **`PersonaDiscovery`**: Records that a character discovered two personas are the same person
-- **`Block`** (#1278): one player blocking another, persona-scoped by default (`blocker_persona` ↔
-  `blocked_persona`) with an `account_level` opt-in; keyed on `PlayerData` so it follows the person
+- **`Block`** (#1278, ADR-6074): one player blocking another. `account_level=True` hides every
+  character of either player from the other; without it only the pair `blocker_persona` ↔
+  `blocked_persona` is kept apart. Keyed on `PlayerData` so it follows the person
   across re-rosters. Resolution + lifecycle in `block_services.py` (`coded_block_active`,
   `sheet_blocked_for_viewer`, `hidden_persona_ids_for_viewer`, `lift_block`, `finalize_expired_blocks`).
   Wired into the profile gate (404), social-action refusal, and feed visibility. A block or an IC
@@ -49,22 +50,13 @@ read it when working on a specific file. The rules and traps stay in `CLAUDE.md`
   `mute_services.py` (`muted_persona_ids_for_viewer`, `set_mute`, `unmute`); the IC side is wired into
   the scene feed (muted personas skipped). The OOC side reaches pages and the room `ooc` line
   (#4337): `ooc_muter_account_ids(persona=...)` answers, in one query, which accounts OOC-muted
-  the face being worn, so a room broadcast leaves them out. An account-level mute does not
-  follow the player to another face there: the room would see the muter left out and the
-  silence would link the faces (ADR-0204). The OOC
+  the face being worn, so a room broadcast leaves them out. The OOC
   channel, the "actions still show without text"
   refinement, the opt-in reveal, and the "N hidden" feed divider are follow-ups (#2087).
-  **Account-level (#2996):** `muted_player` — a nullable `PlayerData` FK, snapshotted at creation
-  exactly like `Block.blocked_player` (never re-derived from `muted_persona` at query time; null for
-  mutes created before #2996, no data migration) — plus `account_level` (bool). `set_mute` gained the
-  `account_level` opt-in (escalate-only on update, mirroring `share_block_account_wide`'s one-way
-  semantics — a plain IC/OOC scope toggle never downgrades an existing account-level mute). Now
-  defaults `True` from `mute`/`MuteViewSet.create` too, for symmetry with Block's Decision 1 default
-  — persona-narrow stays reachable via `mute/persona` or `account_level: false`.
-  `mute_services.account_muted`/`muted_player_ids_for` are the account-first query seams (single-pair
-  + batched), mirroring `account_block_active`/`blocked_player_ids_for` — one-way throughout: an
-  account-level mute only ever narrows the *muter's* own reads (journal feed, mail, event invites,
-  kudos, ...), never the muted party's.
+  A mute covers the one character it names and never the player's others (ADR-6074). A row signed by
+  a face (a board post, an invitation, a reaction) is dropped by `muted_face_ids_for`; a row signed
+  by the character (a journal, a channel post, mail) by `muted_sheet_ids_for`, which reads only a
+  mute on the PRIMARY persona, so a muted mask never says who wears it.
 - **`BlockContactFlag`** (#1278): the anti-derivation awareness layer. When a *blocked* player reaches the
   blocker via another identity (circumvention the coded block can't prevent without leaking the alt),
   `block_services.flag_blocked_contact_attempt` records it for staff (anchored on accounts + personas;

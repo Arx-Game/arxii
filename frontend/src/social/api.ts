@@ -3,6 +3,7 @@
  * wrappers over /api/blocks/ and /api/mutes/.
  */
 import { apiFetch } from '@/evennia_replacements/api';
+import { throwApiError } from '@/lib/errors';
 
 import type {
   Block,
@@ -28,14 +29,12 @@ export async function createBlock(data: BlockCreateRequest): Promise<Block> {
     body: JSON.stringify(data),
   });
   if (!res.ok) {
-    const err = new Error('Failed to block') as Error & { status?: number };
-    err.status = res.status;
-    throw err;
+    await throwApiError(res, 'Failed to block');
   }
   return res.json() as Promise<Block>;
 }
 
-/** DELETE = cron-delayed unblock (the block stays active until the next sweep); returns 200. */
+/** DELETE starts lifting the block, which stays active for another hour; returns 200. */
 export async function unblock(id: number): Promise<void> {
   const res = await apiFetch(`/api/blocks/${id}/`, { method: 'DELETE' });
   if (!res.ok) {

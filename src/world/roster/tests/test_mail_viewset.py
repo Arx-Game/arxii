@@ -17,7 +17,6 @@ from world.roster.factories import (
 )
 from world.roster.models import PlayerMail
 from world.roster.models.choices import RosterType
-from world.scenes.factories import PersonaFactory
 from world.scenes.models import Block, Mute
 
 
@@ -353,12 +352,9 @@ class PlayerMailBlockMuteTestCase(TestCase):
         assert PlayerMail.objects.filter(subject="Blocked Sender Writes").exists()
 
     def test_mute_auto_files_but_does_not_exclude_from_inbox(self):
-        muted_persona = PersonaFactory()
         Mute.objects.create(
             owner=self.recipient,
-            muted_persona=muted_persona,
-            muted_player=self.blocked_sender,
-            account_level=True,
+            muted_persona=self.blocked_tenure.roster_entry.character_sheet.primary_persona,
         )
 
         response = self._send(self.blocked_sender.account, self.blocked_tenure, "From Muted Sender")
@@ -375,12 +371,9 @@ class PlayerMailBlockMuteTestCase(TestCase):
 
     def test_mute_leaves_the_muted_senders_own_write_untouched(self):
         """Leak check: the muted sender's create response must not show the auto-filed state."""
-        muted_persona = PersonaFactory()
         Mute.objects.create(
             owner=self.recipient,
-            muted_persona=muted_persona,
-            muted_player=self.blocked_sender,
-            account_level=True,
+            muted_persona=self.blocked_tenure.roster_entry.character_sheet.primary_persona,
         )
 
         muted_response = self._send(
@@ -418,12 +411,9 @@ class PlayerMailBlockMuteTestCase(TestCase):
 
     def test_mute_suppresses_arrival_notification(self):
         """Final review: a muted sender's mail is auto-filed AND must never ping either."""
-        muted_persona = PersonaFactory()
         Mute.objects.create(
             owner=self.recipient,
-            muted_persona=muted_persona,
-            muted_player=self.blocked_sender,
-            account_level=True,
+            muted_persona=self.blocked_tenure.roster_entry.character_sheet.primary_persona,
         )
         with mock.patch("world.roster.views.mail_views.notify_mail_arrived") as mock_notify:
             with self.captureOnCommitCallbacks(execute=True):

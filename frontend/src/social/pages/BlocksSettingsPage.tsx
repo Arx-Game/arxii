@@ -1,8 +1,8 @@
 /**
  * BlocksSettingsPage (#1278) — the characters you've blocked, with Unblock / Share.
  *
- * Unblock is cron-delayed (the block stays active until the next sweep). Share extends a block to
- * all your characters (they may then realize those characters share a player).
+ * A lifted block stays active for another hour. Share extends a block on one character to their
+ * player. Only the character that was blocked is ever named here, never the player's others.
  */
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Button } from '@/components/ui/button';
@@ -22,13 +22,15 @@ function BlockRow({ block }: { block: Block }) {
       <div className="space-y-0.5">
         <p className="font-medium">
           {block.blocked_persona_name}
-          {block.account_level && (
-            <span className="ml-2 text-xs text-muted-foreground">(all my characters)</span>
+          {!block.account_level && (
+            <span className="ml-2 text-xs text-muted-foreground">(this character only)</span>
           )}
         </p>
         {block.reason && <p className="text-xs text-muted-foreground">Reason: {block.reason}</p>}
         {block.pending_removal_at && (
-          <p className="text-xs text-amber-600">The block clears within two hours.</p>
+          <p className="text-xs text-amber-600">
+            The block ends within the hour. You cannot block them again for a week after that.
+          </p>
         )}
       </div>
       <div className="flex gap-2">
@@ -79,6 +81,10 @@ export function BlocksSettingsPage() {
       <div className="space-y-4">
         <div>
           <h2 className="text-lg font-semibold">Blocked</h2>
+          <p className="text-sm text-muted-foreground">
+            You and these players do not see each other in the game. After you lift a block, you
+            cannot block the same character again for a week.
+          </p>
         </div>
         {renderBlocks()}
       </div>

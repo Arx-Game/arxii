@@ -21,11 +21,12 @@ _LOCK_ALL = "cmd:all()"
 
 
 class CmdBlock(ArxCommand):
-    """Block a character's entire account so you can't see or be targeted by any of their faces.
+    """Stop you and a character's player from seeing each other in the game.
 
-    A reason is required and goes to staff, and a block stays in force for one to two hours
-    after you lift it. It blocks the whole account by default. Use the /persona switch to block
-    only this one face.
+    A block is for harassment and abuse. To stop seeing what somebody writes, use mute instead.
+    You must give a reason, which staff can read, and add the /confirm switch. After you lift a
+    block, you cannot block the same character again for a week. Use the /persona switch to
+    block only this one character.
     """
 
     key = "block"
@@ -34,7 +35,7 @@ class CmdBlock(ArxCommand):
 
 
 class CmdUnblock(ArxCommand):
-    """Lift a block. It stays in force for one to two hours."""
+    """Lift a block. It ends in an hour. You cannot block them again for a week after that."""
 
     key = "block lift"
     locks = _LOCK_ALL
@@ -42,10 +43,7 @@ class CmdUnblock(ArxCommand):
 
 
 class CmdShareBlock(ArxCommand):
-    """Extend an existing block so ALL your characters block them.
-
-    They may then realize those characters share a player.
-    """
+    """Extend a block on one character to their player."""
 
     key = "block share"
     locks = _LOCK_ALL
@@ -53,11 +51,9 @@ class CmdShareBlock(ArxCommand):
 
 
 class CmdMute(ArxCommand):
-    """Stop seeing what a character's whole account says. They are never told.
+    """Stop seeing what a character says. They are never told.
 
-    It mutes the whole account by default, so it covers every face that player has now. Use the
-    /persona switch to mute only this one face. The scope is ic, ooc or both, and is both when
-    left out.
+    It mutes this one character only. The scope is ic, ooc or both, and is both when left out.
     """
 
     key = "mute"

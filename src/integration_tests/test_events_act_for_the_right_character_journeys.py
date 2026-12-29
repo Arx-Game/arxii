@@ -260,17 +260,12 @@ class TheHallsInvitations(EventsOfTwoCharacters):
 
     @tag("regression")
     def test_a_muted_players_invitation_and_notice_do_not_arrive(self) -> None:
-        """Regression for #5795. The invitation recorded no sender, so a mute missed it too.
-
-        The mute is of the whole player. A mute of one face hides what that face says in a scene.
-        """
+        """Regression for #5795. The invitation recorded no sender, so a mute missed it too."""
         event = self.event(self.first_face("hana"), name="Hana's Night")
         gil = self.who("gil")
         Mute.objects.create(
             owner=self.account_of(gil).player_data,
             muted_persona=self.first_face("hana"),
-            muted_player=self.account_of(self.who("hana")).player_data,
-            account_level=True,
         )
         self.watch(gil)
 

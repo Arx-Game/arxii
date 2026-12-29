@@ -67,7 +67,7 @@ class BlockServiceTests(TestCase):
         self._pair_block()
         assert self._active(self.blocker_face, self.target_alt) is False
 
-    def test_account_level_covers_any_blocker_face_against_the_blocked_persona(self) -> None:
+    def test_account_level_covers_every_face_of_both_players(self) -> None:
         Block.objects.create(
             owner=self.blocker,
             blocked_player=self.target,
@@ -77,8 +77,8 @@ class BlockServiceTests(TestCase):
         )
         other_blocker_face = PersonaFactory(name="Blocker Alt")
         assert self._active(other_blocker_face, self.target_face) is True
-        # Still scoped to the exact blocked face, not the target's alt.
-        assert self._active(other_blocker_face, self.target_alt) is False
+        # And it covers the blocked player's other face too (ADR-6074).
+        assert self._active(other_blocker_face, self.target_alt) is True
 
     def test_different_player_does_not_match(self) -> None:
         # The block follows the person: a stranger playing the same face isn't blocked.
@@ -105,9 +105,10 @@ class BlockServiceTests(TestCase):
         block = self._pair_block()
         past = timezone.now() - timedelta(minutes=1)
         lift_block(block, finalize_at=past)
-        # Past its grace window → inactive, and the cron removes it.
+        # Past its grace window → inactive, and the row is kept while the cooldown runs.
         assert self._active(self.blocker_face, self.target_face) is False
-        assert finalize_expired_blocks(now=timezone.now()) == 1
+        assert finalize_expired_blocks(now=timezone.now()) == 0
+        assert finalize_expired_blocks(now=timezone.now() + timedelta(days=7)) == 1
         assert not Block.objects.filter(pk=block.pk).exists()
 
 

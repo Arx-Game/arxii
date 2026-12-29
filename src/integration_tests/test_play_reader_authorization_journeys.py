@@ -154,7 +154,7 @@ class ABlockedFaceIsHiddenEverywhere(PlayReaderJourney):
     """Hobb blocks Ysmay's face: neither sees the other, through any door."""
 
     def block(self) -> None:
-        told = self.telnet(self.hobb, "block Ysmay=Journey block.")
+        told = self.telnet(self.hobb, "block/confirm Ysmay=Journey block.")
         self.assertIn("You have blocked Ysmay", told)
 
     def test_the_blocked_face_is_absent_from_every_door_both_ways(self) -> None:

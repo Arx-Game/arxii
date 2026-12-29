@@ -21,6 +21,7 @@ from rest_framework.viewsets import GenericViewSet
 
 from evennia_extensions.models import PlayerData
 from world.scenes.block_services import (
+    active_blocks,
     create_block,
     request_unblock,
     share_block_account_wide,
@@ -54,8 +55,10 @@ class BlockViewSet(
     filter_backends: list = []
 
     def get_queryset(self) -> QuerySet[Block]:
-        return Block.objects.filter(owner__account=self.request.user).select_related(
-            "blocked_persona", "blocker_persona"
+        return (
+            active_blocks()
+            .filter(owner__account=self.request.user)
+            .select_related("blocked_persona", "blocker_persona")
         )
 
     def get_serializer_class(self) -> type[serializers.BaseSerializer]:
@@ -70,9 +73,6 @@ class BlockViewSet(
                 blocker_persona=serializer.validated_data["blocker_persona"],
                 blocked_persona=serializer.validated_data["blocked_persona"],
                 reason=serializer.validated_data["reason"],
-                # #2996 Decision 1: the web control is account-first by default, same as
-                # block — BlockCreateSerializer.account_level defaults True; the advanced
-                # persona-narrow shape is reachable via an explicit account_level: false.
                 account_level=serializer.validated_data["account_level"],
             )
         except DjangoValidationError as exc:
@@ -80,14 +80,14 @@ class BlockViewSet(
         return Response(BlockSerializer(block).data, status=status.HTTP_201_CREATED)
 
     def destroy(self, request: Request, *args: object, **kwargs: object) -> Response:
-        """Unblock — cron-delayed (the block stays active until the next sweep), so don't delete."""
+        """Unblock. The block stays active a while longer, so don't delete the row."""
         block = self.get_object()
         request_unblock(block)
         return Response(BlockSerializer(block).data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=[HTTPMethod.POST])
     def share(self, request: Request, pk: int | None = None) -> Response:
-        """Escalate this block to all of the requesting player's characters (#1278)."""
+        """Extend this block on one face to a block between the two players (#1278)."""
         block = self.get_object()
         share_block_account_wide(block)
         return Response(BlockSerializer(block).data)
@@ -120,10 +120,6 @@ class MuteViewSet(
             muted_persona=serializer.validated_data["muted_persona"],
             ic=serializer.validated_data["mute_ic"],
             ooc=serializer.validated_data["mute_ooc"],
-            # #2996: account-first by default (MuteCreateSerializer.account_level defaults
-            # True), mirroring Block's Decision 1 — the advanced persona-narrow shape is
-            # reachable via an explicit account_level: false.
-            account_level=serializer.validated_data["account_level"],
         )
         return Response(MuteSerializer(mute).data, status=status.HTTP_201_CREATED)
 

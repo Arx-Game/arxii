@@ -163,7 +163,7 @@ class TestSocialControlTargeting(TestCase):
 
         self._assert_refused(writer, target)
 
-    def test_account_level_mute_excludes_muted_player_alt(self) -> None:
+    def test_a_mute_leaves_the_muted_players_other_face_alone(self) -> None:
         writer, _writer_player = _played_persona("Muted Player")
         target, target_player = _played_persona("Muter")
         writer_alt = PersonaFactory(name="Muted Player Alt", character_sheet=writer.character_sheet)
@@ -172,12 +172,14 @@ class TestSocialControlTargeting(TestCase):
             muted_persona=writer,
             ic=True,
             ooc=False,
-            account_level=True,
         )
 
-        assert social_control_excluded_target_ids(
-            initiator_persona=writer_alt, target_personas=[target]
-        ) == {target.pk}
+        assert (
+            social_control_excluded_target_ids(
+                initiator_persona=writer_alt, target_personas=[target]
+            )
+            == set()
+        )
 
     def test_ooc_only_mute_does_not_exclude_ic_target(self) -> None:
         writer, _writer_player = _played_persona("Muted Player")

@@ -601,27 +601,23 @@ class SpeakingOutOfCharacter(JourneyCase):
         self.assertIn("<OOC> You say: second", told)
         self.assertNotTold(self.hobb, "second")
 
-    def test_an_account_level_mute_hides_the_face_it_names_and_no_other(self) -> None:
+    def test_a_mute_hides_the_face_it_names_and_no_other(self) -> None:
         persona = self.ysmay.sheet_data.primary_persona
         set_mute(
             owner=self.hobbs_player(),
             muted_persona=persona,
             ic=False,
             ooc=True,
-            account_level=True,
         )
         self.telnet(self.ysmay, "ooc hidden")
         self.assertNotTold(self.hobb, "hidden")
 
         # Ysmay's player now wears a different face than the one muted: hiding this line
-        # from Hobb alone would tell him who is under it (ADR-0204), so it reaches him.
+        # from Hobb alone would tell him who is under it (ADR-6074), so it reaches him.
         Mute.objects.all().delete()
-        player, _ = PlayerData.objects.get_or_create(account=self.ysmay.account)
         Mute.objects.create(
             owner=self.hobbs_player(),
             muted_persona=PersonaFactory(character_sheet=self.ysmay.sheet_data),
-            muted_player=player,
-            account_level=True,
             mute_ic=False,
             mute_ooc=True,
         )

@@ -719,8 +719,8 @@ class ConsentBindsSocialActions(JourneyCase):
         consent_told = self._the_line_a_consent_setting_gives()
         self.assertEqual(consent_told.strip(), NOT_RECEPTIVE_YSMAY)
         self.assertIn("Awaiting their response", self.telnet(self.hobb, "flirt Ysmay"))
-        told = self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
-        self.assertIn("You have blocked Hobb (all your characters).", told)
+        told = self.telnet(self.ysmay, "block/confirm Hobb=He will not take no for an answer.")
+        self.assertIn("You have blocked Hobb.", told)
 
         block_told = self.telnet(self.hobb, "flirt Ysmay")
         listed = self.listed(self.hobb, self.ysmay)
@@ -741,7 +741,7 @@ class ConsentBindsSocialActions(JourneyCase):
         consent_told = self._the_line_a_consent_setting_gives()
         self.assertIn("Awaiting their response", self.telnet(self.hobb, "flirt Ysmay"))
         told = self.telnet(self.ysmay, "mute Hobb=ic")
-        self.assertIn("Muted Hobb (IC, all their characters).", told)
+        self.assertIn("Muted Hobb (IC).", told)
 
         mute_told = self.telnet(self.hobb, "flirt Ysmay")
         listed = self.listed(self.hobb, self.ysmay)
@@ -815,7 +815,7 @@ class ConsentBindsSocialActions(JourneyCase):
         self.assertEqual(self.challenge_item(self.hobb, self.wat)["available"], True)
 
         self.telnet(self.ysmay, "consent off")
-        self.telnet(self.wat, "block Hobb=He will not take no for an answer.")
+        self.telnet(self.wat, "block/confirm Hobb=He will not take no for an answer.")
 
         self.assertIsNone(self.challenge_item(self.hobb, self.ysmay))
         self.assertIsNone(self.challenge_item(self.hobb, self.wat))
@@ -857,7 +857,7 @@ class ConsentBindsSocialActions(JourneyCase):
     def test_a_typed_challenge_reads_one_sentence_for_the_master_switch_and_a_block(self) -> None:
         """Regression for #5412. Both causes read "<name> is not receptive.", byte for byte."""
         self.telnet(self.ysmay, "consent off")
-        self.telnet(self.wat, "block Hobb=He will not take no for an answer.")
+        self.telnet(self.wat, "block/confirm Hobb=He will not take no for an answer.")
 
         switch_told = self.telnet(self.hobb, "duel challenge Ysmay")
         block_told = self.telnet(self.hobb, "duel challenge Wat")
@@ -881,7 +881,7 @@ class ConsentBindsSocialActions(JourneyCase):
         self.telnet(self.ysmay, "consent off")
         switch = self.web(self.hobb, "challenge", target_persona_id=mask.pk)
         self.telnet(self.ysmay, "consent on")
-        self.telnet(self.ysmay, "block Hobb=He will not take no for an answer.")
+        self.telnet(self.ysmay, "block/confirm Hobb=He will not take no for an answer.")
         block = self.web(self.hobb, "challenge", target_persona_id=mask.pk)
 
         self.assertEqual(switch.detail.message, "a person wearing an Owl Mask is not receptive.")

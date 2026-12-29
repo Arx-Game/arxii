@@ -44,8 +44,9 @@ excerpts from them are the rules and traps that apply when editing the files nam
 
 ### `models.py`
 
-- **`Block`** (#1278): one player blocking another, persona-scoped by default (`blocker_persona` ↔
-  `blocked_persona`) with an `account_level` opt-in; keyed on `PlayerData` so it follows the person
+- **`Block`** (#1278, ADR-6074): one player blocking another. `account_level=True`, which every
+  player-facing control asks for, hides every character of either player from the other; without
+  it only the pair `blocker_persona` ↔ `blocked_persona` is kept apart. Keyed on `PlayerData` so it follows the person
   across re-rosters. Resolution + lifecycle in `block_services.py` (`coded_block_active`,
   `sheet_blocked_for_viewer`, `hidden_persona_ids_for_viewer`, `lift_block`, `finalize_expired_blocks`).
   Wired into the profile gate (404), social-action refusal, and feed visibility. A block or an IC
@@ -59,24 +60,20 @@ excerpts from them are the rules and traps that apply when editing the files nam
   and a list of waiting ones leaves such a row out with `closed_waiting_ids` (#5846; the
   callers are in `docs/systems/consent.md`). A new request
   of this shape asks both.
-  The cron-clear
-  (`finalize_expired_blocks`, wired into `game_clock` via `scenes.block_finalize`) is done.
-  Supersedes the removed `evennia_extensions.PlayerBlockList`. Remaining: the awareness/"Character Has
-  You Blocked" surface (#2086). **Account-first default (#2996 Decision 1, ADR-0204):** `create_block`'s
-  own default stays persona-narrow (`account_level=False`, unchanged for internal/test callers), but
-  the player-facing entry points (`CmdBlock`/`CmdMute`, `BlockViewSet.create`/`MuteViewSet.create`)
-  now pass/default `account_level=True` — `block`/`mute` and the web controls are account-first by
-  default; the narrower persona-only shape stays reachable as an explicit advanced opt-out
-  (`block/persona`, `mute/persona`, or `account_level: false` on the create serializers).
+  Never tell the blocker which other characters a block covers: no name, no count, no refusal
+  that differs. `create_block` refuses the same character for `REBLOCK_COOLDOWN` after a lifted
+  block ends, so an ended row stays in the table until the cron (`finalize_expired_blocks`)
+  removes it. Read blocks through `active_blocks()`, never `Block.objects`.
+  A list of who is about (the room, `who`, `where`, a picker) leaves out
+  `characters_hidden_from`; a live line leaves out `listeners_kept_from`, which
+  `msg_contents` and `_send_to_objects` already ask.
   `block_services.account_block_active`/`blocked_player_ids_for` (#2996) are the account-first query
   seam — a single-pair check and a batched-ids sibling for queryset `.exclude()` call sites — every
   OOC surface calls, never reimplementing the check: mail, journal reactions, event invites, kudos
   (Task 2, #2996), journal feed visibility, pages/tells, and friend adds (Task 3, #2996) are all
   wired. Pages/tells upgraded from flag-only to delivered-suppressed (the recipient never receives
   it; the sender's own surface, including the pre-existing `BlockContactFlag` staff signal, stays
-  byte-identical) — the one IC-adjacent surface allowed to suppress delivery, since a page is
-  genuinely OOC and carries no RP-leak risk (unlike say/pose/whisper, which stay flag-only, see
-  ADR-0204). Journal feed visibility hides a blocked account's entries **both directions**
+  byte-identical). Journal feed visibility hides a blocked account's entries **both directions**
   (`journals.services.exclude_blocked_and_muted_authors`). Friend adds
   (`friend_services.add_friend`/`add_friend_all_characters`) reject a blocked pair with a shared
   neutral failure — the fan-out path loops through the gated single-add rather than duplicating the

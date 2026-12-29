@@ -37,7 +37,7 @@ from world.scenes.block_services import blocked_player_ids_for, persona_player
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.known_faces import is_listed_face
 from world.scenes.models import Persona, Scene
-from world.scenes.mute_services import muted_player_ids_for
+from world.scenes.mute_services import muted_face_ids_for
 from world.societies.models import Organization, OrganizationMembership, Society
 
 # Minimum gap between events at the same location (real hours)
@@ -646,17 +646,18 @@ def invitations_not_hidden(
     invitations = list(invitations)
     if viewer_player is None or not invitations:
         return invitations
-    hidden_players = blocked_player_ids_for(viewer_player) | muted_player_ids_for(
-        viewer_player=viewer_player
-    )
-    if not hidden_players:
+    hidden_players = blocked_player_ids_for(viewer_player)
+    muted_faces = muted_face_ids_for(viewer_player)
+    if not hidden_players and not muted_faces:
         return invitations
     return [
         invitation
         for invitation in invitations
         if (sender := invitation.invited_by) is None
-        or (player := persona_player(sender)) is None
-        or player.pk not in hidden_players
+        or (
+            sender.pk not in muted_faces
+            and ((player := persona_player(sender)) is None or player.pk not in hidden_players)
+        )
     ]
 
 

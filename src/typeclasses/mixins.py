@@ -71,16 +71,22 @@ class ObjectParent:
 
         Evennia's own reads the name ``$You()`` put in as part of the template, so a
         character whose name holds a brace could not speak (#5759). The rest is its contract:
-        ``text`` may be ``(message, options)``, and ``from_obj`` is who "you" is.
+        ``text`` may be ``(message, options)``, and ``from_obj`` is who "you" is. A listener a
+        block keeps apart from ``from_obj`` hears nothing (ADR-6074).
         """
+        from world.scenes.block_services import listeners_kept_from
+        from world.scenes.name_search import worn_persona
+
         template, options = text, {}
         if text and is_iter(text):
             template, options = text[0], text[1] if len(text) > 1 else {}
         caller = from_obj or self
         filled = {"you": caller, **(mapping or {})}
         excluded = make_iter(exclude) if exclude else ()
+        face = worn_persona(from_obj) if from_obj is not None else None
+        kept_out = listeners_kept_from(face, self.contents) if face is not None else ()
         for receiver in self.contents:
-            if receiver in excluded:
+            if receiver in excluded or receiver.pk in kept_out:
                 continue
             line = fill_template(
                 template,

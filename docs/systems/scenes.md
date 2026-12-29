@@ -440,8 +440,8 @@ whichever face (`respond_to_invitation` compares character sheets).
 
 **Invitations (#5795):** `invited_by` is always recorded: the `by=` face, which must be one
 of the sender's own (staff may name any), else the sender's own host face, else (a staff
-sender) the primary host. Only the invitee is told who asked (`invited_by_name`). An invitee who blocked or
-muted that sender's account gets no notice and does not see the invitation or a private
+sender) the primary host. Only the invitee is told who asked (`invited_by_name`). An invitee who blocked
+that sender's player, or muted that face, gets no notice and does not see the invitation or a private
 event through it (`invitations_not_hidden`, `invited_event_ids`); the sender is not told.
 `GET /api/events/invitations/?answerable=true` lists the pending invitations the account
 can answer now, which the Hall shows. `viewer_character_id` is filled only on the viewer's
@@ -1387,6 +1387,11 @@ player of the character may do neither, and a player who has left may do neither
 the lines a player wrote, and `of_party` adds the ones they were told. The account recorded on the line
 decides. A line with no account recorded goes to the account whose tenure covers its time
 (`in_own_tenure`, which reads share). Anyone else gets a 403.
+
+An account-level block takes every character of either player out of the other's reads, live
+lines, room list, `who` and `where` (`block_services.characters_hidden_from` and
+`listeners_kept_from`, ADR-6074). A lifted block ends an hour later, and the same character cannot
+be blocked again for `REBLOCK_COOLDOWN` after that. Staff read each block and its reason in admin.
 
 Muted faces stay in:
 their rows come back with the text blanked

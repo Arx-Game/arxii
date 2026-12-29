@@ -180,12 +180,15 @@ def where_listing(
     from evennia import SESSION_HANDLER  # noqa: PLC0415
 
     from evennia_extensions.models import room_is_publicly_listed  # noqa: PLC0415
+    from world.scenes.block_services import characters_hidden_from  # noqa: PLC0415
 
     puppets = {s.puppet.id: s.puppet for s in SESSION_HANDLER.get_sessions() if s.puppet}
+    # Neither player in a block sees the other listed (ADR-6074).
+    blocked = characters_hidden_from(viewer_account, puppets.values())
     rooms: dict[ObjectDB, list[WherePerson]] = {}
     for puppet in puppets.values():
         room = puppet.location
-        if room is None or not room_is_publicly_listed(room):
+        if puppet.id in blocked or room is None or not room_is_publicly_listed(room):
             continue
         if room.room_profile.published_at is None:
             continue

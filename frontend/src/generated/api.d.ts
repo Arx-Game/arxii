@@ -449,7 +449,8 @@ export interface paths {
      *
      *     The scene picker's list for a target. It is the list ``PersonSeen`` offers, the one rule a
      *     typed name and a sent id are read by, so a concealed character is absent and a face is
-     *     never the real name of a character the viewer may not know. Bounded by the room.
+     *     never the real name of a character the viewer may not know. Neither player in a block is
+     *     offered the other (ADR-6074). Bounded by the room.
      */
     get: operations['actions_characters_people_here_list'];
     put?: never;
@@ -2081,7 +2082,7 @@ export interface paths {
     get?: never;
     put?: never;
     post?: never;
-    /** @description Unblock — cron-delayed (the block stays active until the next sweep), so don't delete. */
+    /** @description Unblock. The block stays active a while longer, so don't delete the row. */
     delete: operations['blocks_destroy'];
     options?: never;
     head?: never;
@@ -2097,7 +2098,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** @description Escalate this block to all of the requesting player's characters (#1278). */
+    /** @description Extend this block on one face to a block between the two players (#1278). */
     post: operations['blocks_share_create'];
     delete?: never;
     options?: never;
@@ -31748,24 +31749,23 @@ export interface components {
       /** @description The face that was blocked (shown on the blocker's block list). */
       readonly blocked_persona: number | null;
       readonly blocked_persona_name: string;
-      /** @description Opt-in: all of the blocker's characters block the target. */
+      /** @description Every character of the two players is hidden from the other player. */
       readonly account_level: boolean;
-      /** @description Optional reason. */
+      /** @description Why the player blocked them. Staff read it. */
       readonly reason: string;
       /** Format: date-time */
       readonly created_at: string;
       /**
        * Format: date-time
-       * @description When a lifted block finalizes (cron). The block stays active until then; null means it has not been lifted.
+       * @description When a lifted block ends. The block stays active until then, and its row is kept through the cooldown after it; null means it has not been lifted.
        */
       readonly pending_removal_at: string | null;
     };
     /**
      * @description Create a block: the player's own face, the target face, and a required reason.
      *
-     *     ``account_level`` defaults to ``True`` (#2996 Decision 1) — the web control is account-first
-     *     by default, same as ``block``; the persona-narrow shape stays reachable as an explicit
-     *     advanced opt-out (``account_level: false``).
+     *     ``account_level`` defaults to ``True`` (#2996 Decision 1): the block is between the two
+     *     players. ``account_level: false`` blocks the one face.
      */
     BlockCreate: {
       blocker_persona: number;
@@ -31777,9 +31777,8 @@ export interface components {
     /**
      * @description Create a block: the player's own face, the target face, and a required reason.
      *
-     *     ``account_level`` defaults to ``True`` (#2996 Decision 1) — the web control is account-first
-     *     by default, same as ``block``; the persona-narrow shape stays reachable as an explicit
-     *     advanced opt-out (``account_level: false``).
+     *     ``account_level`` defaults to ``True`` (#2996 Decision 1): the block is between the two
+     *     players. ``account_level: false`` blocks the one face.
      */
     BlockCreateRequest: {
       blocker_persona: number;
@@ -42649,42 +42648,24 @@ export interface components {
       readonly mute_ic: boolean;
       /** @description Hide this persona's OOC content. */
       readonly mute_ooc: boolean;
-      /** @description Opt-in: filter every character the muted player plays, not just this face. */
-      readonly account_level: boolean;
       /** Format: date-time */
       readonly created_at: string;
     };
-    /**
-     * @description Create/update a mute with IC/OOC scope.
-     *
-     *     ``account_level`` defaults to ``True`` (#2996) — account-first for symmetry with Block and
-     *     with ``mute``'s new default; the persona-narrow shape stays reachable as an explicit
-     *     advanced opt-out (``account_level: false``).
-     */
+    /** @description Create/update a mute of one character, with IC/OOC scope (ADR-6074). */
     MuteCreate: {
       muted_persona: number;
       /** @default true */
       mute_ic: boolean;
       /** @default true */
       mute_ooc: boolean;
-      /** @default true */
-      account_level: boolean;
     };
-    /**
-     * @description Create/update a mute with IC/OOC scope.
-     *
-     *     ``account_level`` defaults to ``True`` (#2996) — account-first for symmetry with Block and
-     *     with ``mute``'s new default; the persona-narrow shape stays reachable as an explicit
-     *     advanced opt-out (``account_level: false``).
-     */
+    /** @description Create/update a mute of one character, with IC/OOC scope (ADR-6074). */
     MuteCreateRequest: {
       muted_persona: number;
       /** @default true */
       mute_ic: boolean;
       /** @default true */
       mute_ooc: boolean;
-      /** @default true */
-      account_level: boolean;
     };
     /** @description One organization whose books the viewer may open. */
     MyBooksRow: {

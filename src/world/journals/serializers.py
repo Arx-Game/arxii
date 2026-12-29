@@ -10,7 +10,7 @@ from world.journals.constants import PosthumousOverride, ResponseType
 from world.journals.models import JournalEntry, JournalTag
 from world.journals.services import can_retort, player_for_sheet
 from world.magic.serializers_reflection import ReachFieldsMixin, ReflectionFieldsMixin
-from world.scenes.mute_services import account_muted
+from world.scenes.mute_services import muted_sheet_ids_for
 from world.scenes.persona_display import identity_revealed_to_viewer
 
 # Serializer field names, extracted to satisfy the string-literal lint
@@ -156,21 +156,15 @@ class JournalEntryListSerializer(_ViewerFieldsMixin, serializers.ModelSerializer
 def responses_the_author_reads(
     sheet: CharacterSheet, responses: list[JournalEntry]
 ) -> list[JournalEntry]:
-    """An entry's responses as its author reads them: without the players they muted.
+    """An entry's responses as its author reads them: without the characters they muted.
 
     A muted response is still written and every other reader sees it (write-then-filter).
     """
     author_player = player_for_sheet(sheet)
     if author_player is None or not responses:
         return responses
-    return [
-        response
-        for response in responses
-        if not (
-            (responder := player_for_sheet(response.author)) is not None
-            and account_muted(viewer_player=author_player, target_player=responder)
-        )
-    ]
+    muted_ids = muted_sheet_ids_for(author_player)
+    return [response for response in responses if response.author_id not in muted_ids]
 
 
 class JournalEntryDetailSerializer(_ViewerFieldsMixin, serializers.ModelSerializer):

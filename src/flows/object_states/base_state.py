@@ -410,12 +410,18 @@ class BaseState:
             looker_obj = looker
         if looker_obj is not None:
             from world.conditions.services import can_perceive  # noqa: PLC0415
+            from world.scenes.block_services import characters_hidden_from  # noqa: PLC0415
 
             # #1225: a concealed-and-undetected character is imperceptible to this
             # looker — omit entirely, mirroring the web room-state gate. The looker
             # always perceives themselves regardless of their own concealment.
+            # Somebody on the other side of a block is left out the same way (ADR-6074).
+            blocked = characters_hidden_from(looker_obj.account, [ch.obj for ch in characters])
             characters = [
-                ch for ch in characters if ch.obj == looker_obj or can_perceive(looker_obj, ch.obj)
+                ch
+                for ch in characters
+                if ch.obj == looker_obj
+                or (ch.obj.pk not in blocked and can_perceive(looker_obj, ch.obj))
             ]
         from world.combat.services.encounter.participant import (  # noqa: PLC0415
             FALLEN_MARK,

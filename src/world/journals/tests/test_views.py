@@ -21,7 +21,6 @@ from world.relationships.constants import LabelAwareness, TypeValence
 from world.relationships.factories import RelationshipTypeFactory
 from world.relationships.services import declare_label, get_or_create_side
 from world.roster.factories import PlayerDataFactory, RosterTenureFactory, grant_test_tenure
-from world.scenes.factories import PersonaFactory
 from world.scenes.models import Block, Mute
 from world.scenes.services import active_persona_for_sheet
 
@@ -156,9 +155,7 @@ class JournalEntryFeedBlockMuteTests(TestCase):
     def test_mute_hides_only_from_the_muters_own_feed(self) -> None:
         Mute.objects.create(
             owner=self.viewer_player,
-            muted_persona=PersonaFactory(),
-            muted_player=self.muted_player,
-            account_level=True,
+            muted_persona=self.muted_tenure.roster_entry.character_sheet.primary_persona,
         )
         self.client.force_authenticate(user=self.viewer_player.account)
         titles = self._titles()
@@ -271,9 +268,7 @@ class JournalResponseMuteViewTests(TestCase):
     def test_author_view_excludes_muted_responder(self, mock_persona: object) -> None:
         Mute.objects.create(
             owner=self.author_tenure.player_data,
-            muted_persona=PersonaFactory(),
-            muted_player=self.muted_tenure.player_data,
-            account_level=True,
+            muted_persona=self.muted_tenure.roster_entry.character_sheet.primary_persona,
         )
         self.client.force_authenticate(user=self.author_account)
         mock_persona.return_value = _persona_of(self.author_character)
@@ -290,9 +285,7 @@ class JournalResponseMuteViewTests(TestCase):
         """Only the entry AUTHOR's own read is filtered -- any other viewer sees everything."""
         Mute.objects.create(
             owner=self.author_tenure.player_data,
-            muted_persona=PersonaFactory(),
-            muted_player=self.muted_tenure.player_data,
-            account_level=True,
+            muted_persona=self.muted_tenure.roster_entry.character_sheet.primary_persona,
         )
         self.client.force_authenticate(user=self.control_account)
         mock_persona.return_value = _persona_of(self.control_character)

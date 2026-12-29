@@ -46,7 +46,8 @@ it is an explicit request to write an `InteractionTargetPersona` bridge. Before 
 the draft. This does not disclose which moderation row matched, does not add client-visible
 moderation state, and does not alter system-authored action outcomes.
 
-> Status: accepted · Source: #2996 (extends #1278) · Related: ADR-0009 (no signals — every seam
+> Status: superseded in part by ADR-6074 (a mute covers one character; a block hides every
+> character of both players, in-character lines included) · Source: #2996 (extends #1278) · Related: ADR-0009 (no signals — every seam
 > is an explicit service-function/query-helper call), ADR-0007 (no JSON fields — `Mute` gained
 > two real columns, not a config blob)
 

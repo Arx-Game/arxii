@@ -72,15 +72,14 @@ import { isDispatchFailure } from '@/combat/types';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
-import { useCreateBlock, useCreateMute } from '@/social/queries';
+import { BlockDialog } from '@/social/BlockDialog';
+import { useCreateMute } from '@/social/queries';
 import { toast } from 'sonner';
 import { toastAfterWheel } from '@/checks/toastAfterWheel';
 import { actingPersonaId } from '@/roster/persona';
@@ -337,7 +336,6 @@ export function PersonaMenu({
 
   const [pendingWhisper, setPendingWhisper] = useState<PendingWhisper | null>(null);
   const [blockDialogOpen, setBlockDialogOpen] = useState(false);
-  const [blockReason, setBlockReason] = useState('');
   const [treatDialogOpen, setTreatDialogOpen] = useState(false);
   const [giveMissionOpen, setGiveMissionOpen] = useState(false);
   const [rallyOpen, setRallyOpen] = useState(false);
@@ -363,7 +361,6 @@ export function PersonaMenu({
 
   const personaCard = usePersonaCard();
   const createMute = useCreateMute();
-  const createBlock = useCreateBlock();
 
   const { mutateAsync: dispatchLook } = useDispatchPlayerAction(characterId ?? 0);
   const { mutateAsync: dispatchStudy, isPending: isStudyPending } = useDispatchPlayerAction(
@@ -646,30 +643,7 @@ export function PersonaMenu({
       muted_persona: personaId,
       mute_ic: true,
       mute_ooc: true,
-      // #2996: account-first by default.
-      account_level: true,
     });
-  }
-
-  function submitBlock() {
-    if (data?.viewer_persona_id == null || blockReason.trim() === '') {
-      return;
-    }
-    createBlock.mutate(
-      {
-        blocker_persona: data.viewer_persona_id,
-        blocked_persona: personaId,
-        reason: blockReason.trim(),
-        // #2996 Decision 1: account-first by default -- blocks the target's whole account.
-        account_level: true,
-      },
-      {
-        onSettled: () => {
-          setBlockDialogOpen(false);
-          setBlockReason('');
-        },
-      }
-    );
   }
 
   function handlerFor(key: string): (() => void) | undefined {
@@ -1089,36 +1063,15 @@ export function PersonaMenu({
       ) : (
         trigger
       )}
-      <Dialog open={blockDialogOpen} onOpenChange={setBlockDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Block {personaName}?</DialogTitle>
-            <DialogDescription>
-              This blocks their account and every character on it. You won't see or be targeted by
-              them. Unblocking takes one to two hours. A reason is required and goes to staff.
-            </DialogDescription>
-          </DialogHeader>
-          <Textarea
-            value={blockReason}
-            onChange={(e) => setBlockReason(e.target.value)}
-            placeholder="Reason"
-            data-testid="block-reason-input"
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setBlockDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={createBlock.isPending || blockReason.trim() === ''}
-              onClick={submitBlock}
-              data-testid="confirm-block-button"
-            >
-              Block
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {blockDialogOpen && data?.viewer_persona_id != null && (
+        <BlockDialog
+          personaId={personaId}
+          personaName={personaName}
+          blockerPersonaId={data.viewer_persona_id}
+          onClose={() => setBlockDialogOpen(false)}
+          onMuteInstead={handleMute}
+        />
+      )}
       <Dialog open={treatDialogOpen} onOpenChange={setTreatDialogOpen}>
         <DialogContent {...NO_DESCRIPTION}>
           <DialogHeader>

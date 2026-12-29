@@ -31,9 +31,7 @@ read it when working on a specific command. The traps that apply to every comman
 - **`CmdOOC`** (`ooc <message>`, `evennia_overrides/communication.py`, #4337): out-of-character
   speech to the room through `OOCSayAction` (key `ooc`): `<OOC> Name says: text`, typed `ooc`
   for the web feed, sent to the `say` audience (the broadcast-exclusion seam) minus anyone who
-  has OOC-muted the face the speaker is wearing (`mute_services.ooc_muter_account_ids`; an
-  account-level mute does not follow the player to another face here, because the room
-  would see the gap and link the faces, ADR-0204), named per listener so a mask shows the
+  has OOC-muted the face the speaker is wearing (`mute_services.ooc_muter_account_ids`), named per listener so a mask shows the
   mask, never written to the scene log. It replaced Evennia's `ooc` (alias `unpuppet`), which
   `AccountCmdSet` now removes: that one unpuppeted into the stock account screen, and nobody
   steps out of character on purpose any more (login always puppets, ADR-0294). A session can
@@ -1741,10 +1739,9 @@ generated usage lines.
 ### Social Commands (`social/`)
 - **`blocking.py`**: `CmdBlock`/`CmdUnblock`/`CmdShareBlock`/`CmdMute`/`CmdUnmute`/`CmdBlockList`
   (#1278) — telnet face of the block/mute controls; thin over `world.scenes.block_services`/
-  `mute_services`. **Account-first by default (#2996):** `block`/`mute` cover the target's
-  whole account unless the caller passes the `/persona` switch, which opts into the narrower
-  advanced shape (only the exact face named) — see `world/scenes/CLAUDE.md`'s Block/Mute
-  entries and ADR-0204.
+  `mute_services`. `mute` covers the one character. `block` covers the target's player, and
+  blocks nobody until the `/confirm` switch is typed: without it the player reads what a block is
+  for. `/persona` narrows a block to the exact face named (ADR-6074).
   Also typed: `block lift`, `block list`, `block share`, `mute lift`.
 - **`tidings.py`**: `CmdTidings` (`tidings`, #1450) — the pull/browse face of the public-reaction
   tidings feed; thin over `world.tidings.services.public_feed_for` (the same service the web

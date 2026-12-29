@@ -4,6 +4,7 @@ from world.admin_utils import OneRowPerFormSet
 from world.mechanics.property_reader import forget_listed_properties
 from world.scenes.exceptions import SceneHoldsLinesError
 from world.scenes.models import (
+    Block,
     BlockContactFlag,
     DistinctionPersonaGrant,
     FacePlaceholderConfig,
@@ -20,6 +21,40 @@ from world.scenes.models import (
     SceneSummaryRevision,
 )
 from world.scenes.place_models import InteractionReceiver, Place, PlacePresence
+
+
+@admin.register(Block)
+class BlockAdmin(admin.ModelAdmin):
+    """Staff read who blocked whom and why, to spot abuse of the block itself (ADR-6074).
+
+    Read-only: a player makes and lifts their own blocks.
+    """
+
+    raw_id_fields = ["owner", "blocked_player", "blocker_persona", "blocked_persona"]
+    list_display = [
+        "created_at",
+        "owner",
+        "blocked_player",
+        "blocked_persona",
+        "reason",
+        "account_level",
+        "pending_removal_at",
+    ]
+    list_filter = ["account_level", "created_at"]
+    search_fields = [
+        "owner__account__username",
+        "blocked_player__account__username",
+        "blocked_persona__name",
+        "reason",
+    ]
+    list_select_related = ["owner__account", "blocked_player__account", "blocked_persona"]
+    ordering = ["-created_at"]
+
+    def has_add_permission(self, request):  # noqa: ARG002
+        return False
+
+    def has_change_permission(self, request, obj=None):  # noqa: ARG002
+        return False
 
 
 @admin.register(BlockContactFlag)
