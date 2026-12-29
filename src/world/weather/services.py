@@ -17,6 +17,8 @@ import secrets
 from typing import TYPE_CHECKING
 
 from evennia_extensions.models import RoomProfile
+from world.areas.services import containing_areas
+from world.game_clock.constants import Season
 from world.game_clock.services import (
     get_ic_now,
     get_ic_phase,
@@ -26,21 +28,23 @@ from world.game_clock.services import (
 from world.locations.constants import KeyType, LocationParentType, StatKey
 from world.locations.models import LocationValueModifier
 from world.weather.constants import (
+    HELD_SEASON_MONTH,
     MONTH_TEMPERATURE_SHIFT,
     WEATHER_FADE_DAYS,
     WEATHER_SOURCE_PREFIX,
 )
-from world.weather.models import FeastDay, RegionWeatherState, WeatherType
+from world.weather.models import FeastDay, RegionWeatherState, WeatherEmit, WeatherType
 from world.weather.types import ConditionsSummary
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from datetime import datetime
 
     from evennia.objects.objects import DefaultObject
 
     from world.areas.models import Area
-    from world.game_clock.constants import Season, TimePhase
-    from world.weather.models import Climate, WeatherEmit
+    from world.game_clock.constants import TimePhase
+    from world.weather.models import Climate
 
 
 def _weighted_choice(items: list, weights: list[int]):
@@ -79,12 +83,24 @@ def month_temperature_shift(month: int) -> int:
     return MONTH_TEMPERATURE_SHIFT.get(month, 0)
 
 
-def current_temperature_shift(*, real_now: datetime | None = None) -> int:
-    """The current global seasonal temperature shift from the IC clock (#1522).
+def get_held_season(area: Area | None) -> Season | None:
+    """The season staff hold ``area`` in, from the nearest area that sets one (#6056)."""
+    for node in containing_areas(area):
+        if node.season:
+            return Season(node.season)
+    return None
+
+
+def current_temperature_shift(area: Area | None = None, *, real_now: datetime | None = None) -> int:
+    """The current seasonal temperature shift from the IC clock (#1522).
 
     Reads ``game_clock`` for the current IC month and looks up the per-month curve.
     Returns 0 when no game clock exists yet (the shift is simply absent, not an error).
+    An ``area`` held in a season has that season's shift all year (#6056).
     """
+    held = get_held_season(area)
+    if held is not None:
+        return month_temperature_shift(HELD_SEASON_MONTH[held])
     ic_now = get_ic_now(real_now=real_now)
     if ic_now is None:
         return 0
@@ -129,17 +145,25 @@ def get_effective_weather(area: Area | None) -> RegionWeatherState | None:
     """Walk up the area hierarchy to the nearest current-weather state (#1522).
 
     Most-specific-wins, like climate/realm. Returns None if no ancestor (or the area itself)
-    holds weather.
+    holds weather, or if the nearest area with weather of its own has not rolled any yet: the
+    weather beyond it has no effect there, so it is not shown either (#6056).
     """
-    node = area
-    while node is not None:
-        # Query the table rather than the cached reverse accessor: with the SharedMemoryModel
-        # identity map, a queryset .delete() (clear_region_weather) doesn't evict an Area's
-        # instance-cached ``weather_state``, so the accessor can return a stale, deleted row.
-        state = RegionWeatherState.objects.filter(area=node).first()
-        if state is not None:
-            return state
-        node = node.parent
+    # Query the table rather than the cached reverse accessor: with the SharedMemoryModel
+    # identity map, a queryset .delete() (clear_region_weather) doesn't evict an Area's
+    # instance-cached ``weather_state``, so the accessor can return a stale, deleted row.
+    states = RegionWeatherState.objects.filter(area__in=containing_areas(area))
+    return nearest_weather(area, {state.area_id: state for state in states})
+
+
+def nearest_weather(
+    area: Area | None, states: Mapping[int, RegionWeatherState]
+) -> RegionWeatherState | None:
+    """``get_effective_weather`` from states already read, keyed by area id."""
+    for node in containing_areas(area):
+        if node.pk in states:
+            return states[node.pk]
+        if node.has_own_weather:
+            return None
     return None
 
 
@@ -148,10 +172,12 @@ def eligible_weather_types(area: Area | None) -> list[WeatherType]:
 
     A type with a ``min``/``max_temperature`` is only eligible where the region's *effective*
     climate temperature (baseline + current seasonal shift) falls within the band — so blizzards
-    never roll in the tropics. Types with no bounds are always eligible.
+    never roll in the tropics. Types with no bounds are always eligible. Where the area is held
+    in a season, a type whose lines are all for other seasons does not come (#6056).
     """
     climate = get_effective_climate(area)
-    temperature = (climate.temperature if climate is not None else 0) + current_temperature_shift()
+    base = climate.temperature if climate is not None else 0
+    temperature = base + current_temperature_shift(area)
     eligible: list[WeatherType] = []
     for weather_type in WeatherType.objects.filter(is_automated=True, is_active=True):
         if weather_type.min_temperature is not None and temperature < weather_type.min_temperature:
@@ -159,7 +185,18 @@ def eligible_weather_types(area: Area | None) -> list[WeatherType]:
         if weather_type.max_temperature is not None and temperature > weather_type.max_temperature:
             continue
         eligible.append(weather_type)
-    return eligible
+    held = get_held_season(area)
+    return eligible if held is None else _in_season(eligible, held)
+
+
+def _in_season(weather_types: list[WeatherType], season: Season) -> list[WeatherType]:
+    """``weather_types`` without those whose lines are all for other seasons."""
+    in_season: dict[int, bool] = {}
+    for type_id, fits in WeatherEmit.objects.filter(weather_type__in=weather_types).values_list(
+        "weather_type_id", f"in_{season.value}"
+    ):
+        in_season[type_id] = in_season.get(type_id, False) or fits
+    return [weather for weather in weather_types if in_season.get(weather.pk, True)]
 
 
 def apply_weather_exposure(state: RegionWeatherState) -> None:
@@ -270,7 +307,7 @@ def select_weather_emit(
     """Pick a weighted-random atmospheric emit for a region's current weather (#1522).
 
     Resolves the region's effective weather, then filters its emits to those flagged for the
-    current IC season *and* time-of-day phase (read from ``game_clock`` when not supplied).
+    area's held season, or else the calendar's, *and* the time-of-day phase, when not supplied.
     Returns None if there's no weather, no IC clock, or no matching emit. This is the *selection*
     seam; pushing the line to the room is a later slice.
     """
@@ -278,7 +315,7 @@ def select_weather_emit(
     if state is None:
         return None
     if season is None:
-        season = get_ic_season()
+        season = get_held_season(area) or get_ic_season()
     if phase is None:
         phase = get_ic_phase()
     if season is None or phase is None:
@@ -317,6 +354,15 @@ def current_conditions(room: DefaultObject) -> ConditionsSummary:
         weather_type=state.weather_type if state is not None else None,
         emit_text=emit.text if emit is not None else None,
     )
+
+
+def clear_weather_with_no_source() -> None:
+    """Clear the weather an area keeps from before its climate or season was taken away (#6056).
+
+    Without this the last roll would stand over the area for good, hiding its region's.
+    """
+    for state in RegionWeatherState.objects.filter(area__climate=None, area__season=""):
+        clear_region_weather(state.area)
 
 
 def special_weather_for_today(*, real_now: datetime | None = None) -> WeatherType | None:

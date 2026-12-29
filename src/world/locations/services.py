@@ -111,11 +111,28 @@ def _overrides_on_chain(profile: RoomProfile, areas: list[Area]) -> list[Locatio
 
 
 def _modifiers_on_chain(profile: RoomProfile, areas: list[Area]) -> list[LocationValueModifier]:
-    """Every modifier on the room and on each area it sits in, from the lists they keep."""
+    """Every modifier on the room and on each area it sits in, from the lists they keep.
+
+    A place has one weather, its nearest area's: the weather rows of the areas beyond that
+    one are left out (#6056).
+    """
     rows = list(profile.cached_location_modifiers)
+    hidden = _areas_past_the_weather(areas)
     for area in areas:
-        rows.extend(area.cached_location_modifiers)
+        rows.extend(
+            row
+            for row in area.cached_location_modifiers
+            if area.pk not in hidden or not _is_weather_row(row)
+        )
     return rows
+
+
+def _areas_past_the_weather(areas: list[Area]) -> set[int]:
+    """The ids of the areas in the chain above the nearest one with weather of its own."""
+    for index, area in enumerate(areas):
+        if area.has_own_weather:
+            return {further.pk for further in areas[index + 1 :]}
+    return set()
 
 
 def cascade_modifiers(room: DefaultObject) -> list[LocationValueModifier]:
@@ -323,7 +340,7 @@ def _resolve_room_climate(profile: RoomProfile | None) -> tuple[Climate | None, 
     climate = get_effective_climate(profile.area)
     if climate is None:
         return None, 0
-    return climate, current_temperature_shift()
+    return climate, current_temperature_shift(profile.area)
 
 
 def resolve_area_art(
@@ -831,8 +848,12 @@ def _resolve_stat_for_profile(
     stat_key: StatKey,
     ancestor_ids: list[int],
     index: _StatCascadeIndex,
+    hidden: set[int],
 ) -> int:
     """Resolve one (profile, stat_key) from a pre-built index.
+
+    ``hidden`` holds the areas whose weather does not reach the room
+    (``_areas_past_the_weather``).
 
     Mirrors the singular ``effective_stat`` cascade rules: most-specific
     override wins (room beats deepest area); otherwise sum modifier
@@ -857,7 +878,8 @@ def _resolve_stat_for_profile(
         total += m.current_value()
     for area_id in ancestor_ids:
         for m in index.modifiers_by_area.get(area_id, {}).get(stat_key, []):
-            total += m.current_value()
+            if area_id not in hidden or not _is_weather_row(m):
+                total += m.current_value()
     return _clamp(total, stat_key)
 
 
@@ -1071,8 +1093,9 @@ def effective_stats_for_rooms(
             }
             continue
         ancestor_ids = profile_to_ancestor_ids.get(profile.pk, [])
+        hidden = _areas_past_the_weather(containing_areas(profile.area))
         result[room.pk] = {
-            stat_key: _resolve_stat_for_profile(profile, stat_key, ancestor_ids, index)
+            stat_key: _resolve_stat_for_profile(profile, stat_key, ancestor_ids, index, hidden)
             for stat_key in stat_keys_list
         }
     return result

@@ -38,9 +38,29 @@ walks an authored transition graph)
 - **`RegionWeatherState`** — the live per-region row (current type, last roll).
 - **`FeastDay`** — authored calendar days with their own weather flavor.
 
+## Which weather a place has
+
+A place has **one** weather: that of the nearest area, going up, that has weather of its own
+(`Area.has_own_weather`: a climate, or a held season). The regions beyond that area lend it
+nothing (#6056): `world.locations.services` leaves their `weather:` rows out of every reading,
+and a player is told one line, not one for each region. A character who is dreaming is not told
+the weather of the waking room, as with room-texture lines.
+
+**A held season** (`Area.season`, blank by default, #6056) keeps an area in one season all
+year. Areas inside inherit it, nearest first (`get_held_season`). It decides:
+
+- the temperature shift: that of the season's middle month (`HELD_SEASON_MONTH`);
+- which weather may come: a type that has lines, none of them for that season, does not;
+- which `WeatherEmit` and `AmbientEmit` lines are shown.
+
+The date and season that `time` tells stay the calendar's, and a feast day's weather still
+comes everywhere. Staff set it in the Atlas's area dialog, beside Climate (`edit_area`,
+`season=`). An area that loses both its climate and its season drops the weather it last rolled
+at the next tick and has its region's again.
+
 ## Movement
 
-`weather.roll` (game-clock cron) advances each region's state at IC
+`weather.roll` (game-clock cron) advances the state of each area with weather of its own at IC
 phase boundaries — `_phase_transitioned_since_last_run` compares the IC phase at
 `last_ic_run_at` against now, so weather changes line up with dawn/day/dusk/night
 rather than drifting on wall-clock time. Clockless worlds fall back to a legacy

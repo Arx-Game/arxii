@@ -57,6 +57,7 @@ def build_sample_grid() -> SimpleNamespace:  # noqa: PLR0915
         origin=GridOrigin.AUTHORED,
         realm=realm,
         climate=climate,
+        season="autumn",
         dominant_society=society,
         description="The City of Arx.",
         color="|y",

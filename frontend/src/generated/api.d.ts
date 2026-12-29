@@ -59843,6 +59843,7 @@ export interface components {
       readonly grid_y: number | null;
       readonly realm: string | null;
       readonly climate: string | null;
+      readonly season: string;
       readonly dominant_society: string | null;
       /** @description The inherited climate + its source, e.g. "Temperate (from Arx Region)". */
       readonly effective_climate: string | null;
@@ -59881,6 +59882,7 @@ export interface components {
       fame_tiers: components['schemas']['WorldBuilderChoice'][];
       realms: string[];
       climates: string[];
+      seasons: string[];
       societies: string[];
       permit_options: string[];
       feature_kinds: string[];

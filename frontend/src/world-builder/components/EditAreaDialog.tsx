@@ -1,6 +1,6 @@
 /**
  * EditAreaDialog — the #3269 Phase C area-metadata editor: the `edit_area`
- * action finally gets a UI. Name/level/slug plus realm/climate/society (by
+ * action finally gets a UI. Name/level/slug plus realm/climate/season/society (by
  * name, from the manager catalogs), description, colour tag, ward permit
  * eligibility. Shows the effective (inherited) climate and warns when
  * setting a climate below REGION level (per-ward climates roll their own
@@ -82,6 +82,7 @@ export function EditAreaDialog({
   const [level, setLevel] = useState(String(area.level));
   const [realm, setRealm] = useState(area.realm ?? '');
   const [climate, setClimate] = useState(area.climate ?? '');
+  const [season, setSeason] = useState(area.season);
   const [society, setSociety] = useState(area.dominant_society ?? '');
   const [description, setDescription] = useState(area.description ?? '');
   const [color, setColor] = useState(area.color ?? '');
@@ -93,6 +94,7 @@ export function EditAreaDialog({
       setLevel(String(area.level));
       setRealm(area.realm ?? '');
       setClimate(area.climate ?? '');
+      setSeason(area.season);
       setSociety(area.dominant_society ?? '');
       setDescription(area.description ?? '');
       setColor(area.color ?? '');
@@ -108,6 +110,7 @@ export function EditAreaDialog({
       level: Number(level),
       realm: named(realm),
       climate: named(climate),
+      season: named(season),
       dominant_society: named(society),
       description,
       color,
@@ -153,6 +156,12 @@ export function EditAreaDialog({
             value={climate}
             options={catalogs.climates}
             onChange={setClimate}
+          />
+          <NamedSelect
+            label="Season"
+            value={season}
+            options={catalogs.seasons}
+            onChange={setSeason}
           />
           <NamedSelect
             label="Society"

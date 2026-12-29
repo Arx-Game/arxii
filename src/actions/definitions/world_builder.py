@@ -309,7 +309,7 @@ def _apply_area_named_fks(area: Any, kwargs: dict[str, Any]) -> str | None:
 
 
 def _apply_area_plain_fields(area: Any, kwargs: dict[str, Any]) -> str | None:
-    """Apply description/color/permits/map color/ward-grid coords (#3269 Phase C, #6002)."""
+    """Apply description/color/permits/season/map color/ward-grid coords (#3269, #6002)."""
     if kwargs.get("description") is not None:
         area.description = kwargs["description"]
     if kwargs.get("color") is not None:
@@ -322,6 +322,13 @@ def _apply_area_plain_fields(area: Any, kwargs: dict[str, Any]) -> str | None:
             options = ", ".join(PermitEligibility.values)
             return f"No '{value}' permit eligibility. Options: {options}."
         area.permit_eligibility = value
+    if kwargs.get("season") is not None:
+        from world.game_clock.constants import Season  # noqa: PLC0415
+
+        season = str(kwargs["season"]).strip().lower()
+        if season and season not in Season.values:
+            return f"No season named '{season}'. Options: {', '.join(Season.labels)}."
+        area.season = season
     if kwargs.get("map_color") is not None:
         from world.forms.colors import is_hex  # noqa: PLC0415
 
@@ -641,7 +648,8 @@ class EditAreaAction(_WorldBuilderAction):
     """Edit an area. Kwargs: ``area_id``, optional ``name``/``slug``/``level``/
     ``map_color`` (``#rrggbb`` on the city's map, ``""`` clears, #6002)/
     ``parent_id``, plus the Phase C metadata (#3269): ``realm``/``climate``/
-    ``dominant_society`` (names; empty string clears), ``description``,
+    ``dominant_society`` (names; empty string clears), ``season`` (held all
+    year, ``""`` gives it back to the calendar, #6056), ``description``,
     ``color``, ``permit_eligibility``, ``grid_x``/``grid_y`` (parent-local
     ward placement), and ``art_id`` (#3535 — a ``Media`` pk hung as the
     area's ``art``; falsy takes it down, absent leaves it untouched; rooms
@@ -677,6 +685,7 @@ class EditAreaAction(_WorldBuilderAction):
     ) -> ActionResult:
         from django.core.exceptions import ValidationError  # noqa: PLC0415
 
+        from core.identity_map import CacheGuard  # noqa: PLC0415
         from world.areas.city_map import settle_edited_area  # noqa: PLC0415
         from world.areas.grid_services import (  # noqa: PLC0415
             ensure_slug_change_allowed,
@@ -692,16 +701,20 @@ class EditAreaAction(_WorldBuilderAction):
         refusal = ensure_slug_change_allowed(area, new_slug)
         if refusal is not None:
             return ActionResult(success=False, message=refusal)
-        identity_error = _apply_area_identity(area, kwargs, new_slug)
-        if identity_error is not None:
-            return ActionResult(success=False, message=identity_error)
-        meta_error = _apply_area_metadata(area, kwargs)
-        if meta_error is not None:
-            return ActionResult(success=False, message=meta_error)
-        try:
-            area.save()
-        except ValidationError as exc:
-            return ActionResult(success=False, message="; ".join(exc.messages))
+        # The area is shared by the whole server: a refused edit must leave nothing on it.
+        guard = CacheGuard()
+        guard.keep(area)
+        refusal = _apply_area_identity(area, kwargs, new_slug)
+        if refusal is None:
+            refusal = _apply_area_metadata(area, kwargs)
+        if refusal is None:
+            try:
+                area.save()
+            except ValidationError as exc:
+                refusal = "; ".join(exc.messages)
+        if refusal is not None:
+            guard.restore()
+            return ActionResult(success=False, message=refusal)
         settle_edited_area(area, old_map=old_map, old_level=old_level)
         if kwargs.get("parent_id") is not None:
             open_waiting_ways_in(area)

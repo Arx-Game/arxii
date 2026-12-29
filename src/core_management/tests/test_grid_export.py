@@ -74,6 +74,7 @@ class GridExportTests(TestCase):
         self.assertEqual(city_bundle["area"]["parent"], "arx-region")
         self.assertEqual(city_bundle["area"]["realm"], "Arx")
         self.assertEqual(city_bundle["area"]["climate"], "Temperate")
+        self.assertEqual(city_bundle["area"]["season"], "autumn")
         self.assertEqual(city_bundle["area"]["dominant_society"], "The Compact")
         self.assertEqual(city_bundle["area"]["level"], AreaLevel.BARONY)
         self.assertEqual(city_bundle["area"]["permit_eligibility"], PermitEligibility.OPEN)
