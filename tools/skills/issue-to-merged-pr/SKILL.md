@@ -526,8 +526,8 @@ commit time.
 
 Before opening the PR, inspect the actual diff and record selected/skipped lanes
 in the PR Notes. Dispatch only reviewers whose triggers match the touched surfaces;
-do not convene a permanent council. A cloud session has no reviewer agents
-installed: start a general-purpose agent that has not seen your reasoning, tell it to
+do not convene a permanent council. If your session does not list these agents,
+start a general-purpose agent that has not seen your reasoning, tell it to
 read `tools/agents/<name>.md` and follow it, and use the `model` that file names. How much review a diff gets follows what a mistake in
 it could cost (owner, 2026-12-24). Documents only get none, and `first-look-reviewer`
 (Haiku) handles a simple diff. Sonnet judges copied code, needless complexity and

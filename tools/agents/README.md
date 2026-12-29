@@ -1,9 +1,11 @@
 # Reviewer Agents
 
 Project-specific subagent definitions (`.claude/agents/*.md` frontmatter format),
-symlinked into `~/.claude/agents/` by `.devcontainer/post-create.sh`. `.claude/`
-is gitignored, so `tools/agents/` is the tracked home — same arrangement as
-`tools/skills/`.
+symlinked into `~/.claude/agents/` by `.devcontainer/post-create.sh`.
+`tools/agents/` is the one place to edit them, the same arrangement as
+`tools/skills/`. `.claude/agents` is a tracked link to this folder, so a cloud
+session, which never runs `post-create.sh`, loads them too. The rest of `.claude/`
+is gitignored.
 
 ## When to add one
 

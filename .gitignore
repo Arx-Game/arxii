@@ -96,7 +96,10 @@ nosetests.xml
 .venv
 
 .windsurfrules
-.claude
+# Tracked links to tools/agents and tools/skills, for cloud sessions (tools/agents/README.md)
+.claude/*
+!.claude/agents
+!.claude/skills
 .mcp.json
 .worktrees/
 .superpowers/
