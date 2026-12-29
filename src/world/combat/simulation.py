@@ -158,7 +158,7 @@ class SimulationParams:
 
     party_size: int = 4
     #: The enemy's level, the level of a party of stand-ins, and the scene's level, which
-    #: knockout, wound and death rolls are measured from, in a duel too.
+    #: knockouts, wounds, deaths and the aftermath are rolled from, in a duel too.
     avg_level: int = 5
     tier: str = OpponentTier.BOSS
     risk_level: str = RiskLevel.MODERATE
@@ -350,7 +350,7 @@ def _run_one_iteration(params: SimulationParams, loadout: _Loadout) -> _FightRes
         "CombatEncounter",
         CombatEncounterFactory(
             room=None,
-            # Knockout, wound and death rolls are measured from the scene's level.
+            # Knockouts, wounds, deaths and the aftermath are rolled from the scene's level.
             scene=SceneFactory(level=params.avg_level),
             encounter_type=(
                 EncounterType.DUEL if loadout.rival is not None else EncounterType.PARTY_COMBAT
