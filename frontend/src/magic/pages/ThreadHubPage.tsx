@@ -25,7 +25,10 @@ export function ThreadHubPage() {
   const { entry } = useBrowsingIdentity();
   const characterSheetId = entry?.character_id ?? undefined;
 
-  const { data: threadsData, isLoading: threadsLoading } = useThreads();
+  const { data: threadsData, isLoading: threadsLoading } = useThreads({
+    characterSheetId,
+    enabled: characterSheetId !== undefined,
+  });
   const { data: summary, isLoading: summaryLoading } = useThreadHubSummary(characterSheetId);
   const { data: characterResonances, isLoading: resonancesLoading } =
     useCharacterResonances(characterSheetId);

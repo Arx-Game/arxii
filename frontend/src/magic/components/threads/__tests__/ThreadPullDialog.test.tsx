@@ -131,7 +131,14 @@ const mockResonances = [
 ];
 
 vi.mock('../../../queries', () => ({
-  useThreads: () => ({ data: mockThreads }),
+  useThreads: (options?: { characterSheetId?: number }) => ({
+    data: {
+      ...mockThreads,
+      results: mockThreads.results.filter(
+        (t) => t.owner === (options?.characterSheetId ?? t.owner)
+      ),
+    },
+  }),
   useCharacterResonances: () => ({ data: mockResonances }),
 }));
 
@@ -159,6 +166,12 @@ describe('ThreadPullDialog', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  // Regression for #6072.
+  it("offers no thread of the player's other characters", () => {
+    render(<ThreadPullDialog {...defaultProps} characterSheetId={99} />);
+    expect(screen.queryByText(mockThreads.results[0].name)).not.toBeInTheDocument();
   });
 
   it('carries the sheet rust for a visitor with no realm, the Settle dialog way', () => {
