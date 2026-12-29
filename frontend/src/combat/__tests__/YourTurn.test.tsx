@@ -747,8 +747,11 @@ describe('YourTurn — Task 7.3 submit declarations', () => {
       expect(screen.getByTestId('ready-badge')).toBeInTheDocument();
     });
 
-    // Submit button is now disabled
+    // Submit button is now disabled, and says what the fight is waiting for
     expect(screen.getByTestId('submit-declarations-btn')).toBeDisabled();
+    expect(screen.getByTestId('submit-declarations-btn')).toHaveTextContent(
+      'Waiting for round to advance'
+    );
 
     // Cards should be read-only (data-readonly="true")
     expect(screen.getByTestId('action-card-focused')).toHaveAttribute('data-readonly', 'true');

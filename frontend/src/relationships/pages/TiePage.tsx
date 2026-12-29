@@ -21,7 +21,7 @@
  */
 
 import { useState } from 'react';
-import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import '@/character_sheets/sheet.css';
 import { usePersonaSearch } from '@/roster/usePersonaSearch';
@@ -125,6 +125,7 @@ function DeclareTie({
   ink: string;
 }) {
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const { data: myEntries } = useMyRosterEntriesQuery();
   const ownerName = myEntries?.some((mine) => mine.id === routeEntryId) === true ? routeName : null;
   const preselectedId = params.get('persona') ? Number(params.get('persona')) : null;
@@ -164,7 +165,10 @@ function DeclareTie({
               ))}
             </datalist>
           </div>
-          <TypePicker target={matched ? { target_persona_id: matched.id } : {}} />
+          <TypePicker
+            target={matched ? { target_persona_id: matched.id } : {}}
+            onDeclared={(tieId) => navigate(`/characters/${routeEntryId}/ties/${tieId}`)}
+          />
         </Stack>
       </div>
     </div>

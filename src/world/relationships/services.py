@@ -565,7 +565,8 @@ def credit_scene_depth(scene: Scene) -> int:
 
     Both characters must have TAKEN PART in the scene: the read is over every
     ``Interaction`` the scene carries, and a say or a mechanical action writes one as
-    surely as a pose does. The tie is between the faces they took part under (#5403).
+    surely as a pose does. The tie is between the faces they took part under (#5403); the
+    Narrator is nobody's face.
     Returns the number of sides credited. Every such pair opens a row on each side (spec)
     -- the already-credited set is fetched once up front so the per-pair loop costs no extra
     query per side.
@@ -574,7 +575,9 @@ def credit_scene_depth(scene: Scene) -> int:
     from world.scenes.models import Interaction, Persona
 
     face_ids = set(Interaction.objects.filter(scene=scene).values_list("persona_id", flat=True))
-    faces = sorted(Persona.objects.filter(pk__in=face_ids), key=lambda face: face.pk)
+    faces = sorted(
+        Persona.objects.filter(pk__in=face_ids, is_system=False), key=lambda face: face.pk
+    )
     sheet_ids = {face.character_sheet_id for face in faces}
     if len(sheet_ids) < 2:  # noqa: PLR2004
         return 0
