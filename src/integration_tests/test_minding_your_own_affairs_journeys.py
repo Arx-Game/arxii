@@ -8,8 +8,11 @@ command handler and asserts what they were told and what the rows now hold."""
 
 from __future__ import annotations
 
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from evennia.objects.models import ObjectDB
+from evennia.utils.idmapper.models import flush_cache
 
 from actions.constants import ActionBackend
 from actions.definitions.world_builder import StaffSetExitDetailAction
@@ -905,6 +908,9 @@ class AStreetIsNotADoor(JourneyCase):
         menu = {"menu_target": {"kind": "exits", "target_id": self.east.pk}}
         self.assertFalse(self.web(self.ysmay, "knock", **menu).detail.success)
 
+        told = self.telnet(self.ysmay, "defense install bars exit=east")
+        self.assertIn("There is no door there.", told)
+
         # The house beside it has a door still.
         self.assertIn("You knock at the door (house).", self.telnet(self.ysmay, "knock house"))
         self.assertIn("You lock house.", self.telnet(self.ysmay, "lock house"))
@@ -921,6 +927,50 @@ class AStreetIsNotADoor(JourneyCase):
             [exit_kind_of(e) for e in (self.east, self.west)], ["open_way", "open_way"]
         )
         self.assertIn("There is no door there.", self.telnet(self.ysmay, "lock east"))
+
+        self.assertTrue(self._set_kind(self.door, "window").success)
+        window = ExitProfile.objects.get(objectdb=self.door)
+        self.assertEqual((window.exit_kind, window.is_open), ("window", True))
+
+    def test_the_exit_menu_offers_a_knock_only_where_there_is_a_door(self) -> None:
+        offered = {}
+        for each in (self.east, self.door):
+            page = self.api(self.account_of(self.ysmay)).get(
+                f"/api/actions/characters/{self.ysmay.pk}/exits/{each.pk}/menu/"
+            )
+            self.assertEqual(page.status_code, 200, page.content)
+            offered[each.key] = "Knock" in page.content.decode()
+        self.assertEqual(offered, {"east": False, "house": True})
+
+    def test_a_street_whose_way_back_has_a_door_has_that_door(self) -> None:
+        """An owner locked one side before streets were open ways; the other has no row."""
+        ExitProfile.objects.create(objectdb=self.east, exit_kind=ExitKind.DOOR, is_locked=True)
+        self.assertEqual(exit_kind_of(self.west), "door")
+        hobb = self.make_player("Hobb", room=self.lane)
+        self.assertIn("You knock at the door (west).", self.telnet(hobb, "knock west"))
+
+    def test_the_atlas_reads_the_kinds_with_no_query_for_each_exit(self) -> None:
+        def kinds() -> tuple[dict[str, str], int]:
+            flush_cache()
+            client = self.api(self.account_of(self.staff))
+            with CaptureQueriesContext(connection) as queries:
+                page = client.get(
+                    "/api/world-builder/areas/room-detail/", {"room_id": self.square.pk}
+                )
+            return {row["name"]: row["kind"] for row in page.json()["exits"]}, len(queries)
+
+        kinds()
+        shown, few = kinds()
+        self.assertEqual(shown, {"east": "open_way", "house": "door"})
+        ward = self.square.room_profile.area
+        for name in ("north", "south", "northwest"):
+            far = self.make_room(f"The {name} Lane")
+            RoomProfileFactory(objectdb=far, area=ward, is_outdoor=True)
+            self._exit(name, self.square, far)
+            self._exit("back", far, self.square)
+        shown, many = kinds()
+        self.assertEqual([shown[n] for n in ("north", "south", "northwest")], ["open_way"] * 3)
+        self.assertEqual(many - few, 3)  # the aliases of the three new exits, and no more
 
     def test_a_garden_gate_in_a_building_is_a_door(self) -> None:
         profile = self.lane.room_profile

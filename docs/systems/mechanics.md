@@ -923,7 +923,8 @@ thing that holds no durable property of its own (set on the one default property
 
 `ExitProfile.exit_kind`. Ask `evennia_extensions.services.exits.exit_kind_of(exit)`, which also
 answers for an exit with no row (`default_exit_kind`): an open way when both rooms are outdoors
-and neither is in a building, else a door. `is_open_way` refuses knocking, locking and new bars.
+and neither is in a building, else a door. When the way back is set to a door or a window, it is a
+door. `is_open_way` refuses knocking, locking and new bars.
 `StaffSetExitDetailAction` changes the way back too when an exit becomes an open way or stops
 being one, and refuses to open one that is locked or barred.
 

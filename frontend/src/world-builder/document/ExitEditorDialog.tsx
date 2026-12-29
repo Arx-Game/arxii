@@ -4,8 +4,9 @@
  * the action's actual signature has no aliases kwarg, unlike the brief's
  * loose phrasing; verified against `actions/definitions/world_builder.py`)
  * fires only when the name actually changed, and `staff_set_exit_detail`
- * (kind/openness/aliases together) always fires, since it's a plain
- * upsert-style set rather than a diffed rename.
+ * always fires. It carries the aliases, the kind only when it was changed (an
+ * exit nobody has set keeps reading as its rooms say, #6091), and openness only
+ * for a window.
  *
  * Lock/secrecy/watcher render as selects but stay permanently disabled with
  * `title="wired when the backing systems land"` — the backing models exist
@@ -74,8 +75,8 @@ export function ExitEditorDialog({ open, onOpenChange, exit, runAction }: ExitEd
     }
     runAction('staff_set_exit_detail', {
       exit_id: exit.id,
-      kind,
-      is_open: isOpen,
+      ...(kind !== exit.kind && { kind }),
+      ...(kind === 'window' && { is_open: isOpen }),
       aliases,
     });
     onOpenChange(false);

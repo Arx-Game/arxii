@@ -84,8 +84,6 @@ describe('ExitEditorDialog', () => {
     expect(runAction).not.toHaveBeenCalledWith('staff_rename_exit', expect.anything());
     expect(runAction).toHaveBeenCalledWith('staff_set_exit_detail', {
       exit_id: 10,
-      kind: 'door',
-      is_open: true,
       aliases: 'n',
     });
   });

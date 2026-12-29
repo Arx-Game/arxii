@@ -89,5 +89,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await kind.click();
     await expect(page.getByRole('option')).toHaveText(['Open way', 'Door', 'Window']);
     await page.screenshot({ path: info.outputPath(`exit-kinds-${colorScheme}.png`) });
+
+    const opens = page.getByTestId('exit-editor-open');
+    await page.getByRole('option', { name: 'Window' }).click();
+    await expect(opens).toBeChecked();
+    await page.screenshot({ path: info.outputPath(`window-${colorScheme}.png`) });
+    await kind.click();
+    await page.getByRole('option', { name: 'Door' }).click();
+    await expect(opens).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath(`door-${colorScheme}.png`) });
   });
 }
