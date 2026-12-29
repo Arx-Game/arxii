@@ -186,8 +186,8 @@ class WhenTheBeingWillNotRollTests(InterventionTestBase):
             )
 
         self.assertTrue(result.rolled)
-        # Harrowing at level 1 (no scene) on the standard ladder.
-        self.assertEqual(capture.target_difficulty, 58)
+        # Harrowing at level 1 (no scene) is rank 6: its level is 58 points and its tier 24 (#6080).
+        self.assertEqual(capture.target_difficulty, 82)
 
     def test_without_a_check_type_nothing_happens(self) -> None:
         self.config.invocation_check_type = None
