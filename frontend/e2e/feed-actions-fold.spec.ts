@@ -32,6 +32,7 @@ test.describe('the Actions fold in the Here panel (#3856)', () => {
     const names = await fold.getByRole('button').allTextContents();
     expect(names.map((n) => n.trim())).toEqual([
       'Who',
+      'Map',
       'Stories',
       'Events',
       'Codex',
