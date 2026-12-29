@@ -430,7 +430,7 @@ class TestAuthoringStyling(AuthoringViewsTestCase):
         for href in re.findall(r'<link[^>]*rel="stylesheet"[^>]*href="([^"]+)"', dashboard):
             if not href.startswith(settings.STATIC_URL):
                 continue
-            found = finders.find(href[len(settings.STATIC_URL) :])
+            found = finders.find(href[len(settings.STATIC_URL) :].partition("?")[0])
             self.assertIsNotNone(found, f"linked stylesheet does not resolve: {href}")
             css += "\n" + Path(found).read_text()
         return css

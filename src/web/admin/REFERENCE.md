@@ -203,16 +203,30 @@ they list the pages in use, and every other page is one search or one link away.
   Before, both compared the title as typed, so `formtrait` found nothing.
 - **Sidebar** - `templates/admin/nav_sidebar.html` and `templates/admin/app_list.html`
   are Django's own with the same marks. The page a person is on always shows
-  (`current-model`). While Django's filter box holds text, the script takes
-  `only-in-use` off the sidebar, so the filter searches every page. Django's own
-  script (`admin/js/nav_sidebar.js`, never edited) compares the title as typed and
-  hides a failing row with an inline style. `arx_admin.js` adds its listener later, so
-  it runs after Django's on every event: it clears those styles, marks each match
-  `page-match` by the rule above and sets Django's `no-results` mark. With `filtering`
-  on the sidebar, `arx_admin.css` hides the rows not marked and every block left
-  without a match, heading included (#6063). Text with no letter or digit in it, such
-  as a lone space, narrows nothing and leaves the short list showing. "All pages" under the box opens the front
-  page's full list.
+  (`current-model`). While Django's filter box holds text, the sidebar is one list of
+  the pages that match and nothing else (#6093): `arx_admin.js` copies each matching
+  row into a block of its own (`#nav-matches`), in the front page's order, the closest
+  name first, and `arx_admin.css` hides every other block, heading included
+  (`filtering` on the sidebar). Every page is searched, in use or not, and a pinned
+  page is listed once. A match says its block only when another match has the same
+  title ("Channels"). Nothing matching reads "No page has that in its name." Django's
+  own script (`admin/js/nav_sidebar.js`, never edited) compares the title as typed and
+  hides a failing row with an inline style; ours adds its listener later, so it runs
+  after Django's on every event, clears those styles and sets Django's `no-results`
+  mark by its own rule. The list is drawn again only when the text changes: the box
+  fires `change` as a press on a match takes its focus, and a list redrawn then would
+  replace the link before the press ended. Text with no letter or digit in it, such as
+  a lone space, narrows nothing and leaves the short list showing. "All pages" under
+  the box opens the front page's full list.
+- **The script and the stylesheet reach the browser as a pair (#6093)** -
+  `templates/admin/base_site.html` links `arx_admin.js` and `arx_admin.css` with
+  `{% versioned_static %}` (`web/admin/templatetags/versioned_static.py`), which ends
+  the address in `?v=` and the first characters of the file's SHA-256, read once per
+  process. The search is the work of both files, and the web server sends no cache
+  rule for either, so under a plain address a browser can pair a new script with the
+  stylesheet it still holds. A file that changes has a new address. A script and a
+  stylesheet that change together are linked this way; reviewer
+  `tools/agents/paired-static-file-reviewer.md`.
 - **Not changed** - the app page (`/admin/arxii/`) lists everything. No page is
   unregistered and no permission changes.
 - The pinned block is headed "Pinned" and the list page's button reads "Pin" or "Unpin";

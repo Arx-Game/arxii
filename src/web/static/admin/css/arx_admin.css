@@ -252,11 +252,21 @@
     display: none;
 }
 
-/* The sidebar's filter (#6063): arx_admin.js marks the rows that match, by title or by
-   code name. The others are hidden, and so is a block with no match under its heading. */
-#nav-sidebar.filtering tr.page-row:not(.page-match),
-#nav-sidebar.filtering .module:not(:has(tr.page-match)) {
+/* The sidebar's filter (#6093): while it holds text, arx_admin.js lists the matches in
+   one block of its own, and every other block is hidden, heading included. A match
+   says its block only when another match has the same title. */
+#nav-sidebar.filtering .module:not(#nav-matches) {
     display: none;
+}
+
+#nav-matches table {
+    width: 100%;
+}
+
+#nav-matches .page-match-block {
+    display: block;
+    color: var(--body-quiet-color, #666);
+    font-weight: normal;
 }
 
 #nav-sidebar #nav-all-pages {
