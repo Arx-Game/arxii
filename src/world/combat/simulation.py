@@ -255,7 +255,9 @@ def run_party_vs_boss_simulation(params: SimulationParams) -> SimulationReport:
                         fights.append(_run_one_iteration(params, loadout))
                         raise _IterationRollback
                 except _IterationRollback:
-                    pass
+                    # SQLite hands the next fight the same ids, and with them this fight's
+                    # fatigue, unless its rows are forgotten.
+                    forget_rows_after_rollback()
 
             raise _BatchRollback
     except _BatchRollback:

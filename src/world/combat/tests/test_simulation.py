@@ -35,6 +35,7 @@ from world.combat.simulation import SimulationParams, run_party_vs_boss_simulati
 from world.combat.tests.test_mounted_combat import _equip_weapon
 from world.covenants.factories import CovenantRoleFactory
 from world.covenants.models import CharacterCovenantRole
+from world.fatigue.services import get_or_create_fatigue_pool
 from world.items.constants import GearArchetype
 from world.items.models import ItemInstance
 from world.magic.constants import TargetKind
@@ -385,6 +386,23 @@ class SimulationFightersTests(TestCase):
                     SimulationParams(iterations=1, character_id=self.wen_pk, rival_id=self.wen_pk)
                 )
                 self.assertEqual(report.win_rate, win_rate)
+
+    def test_every_fight_starts_rested(self) -> None:
+        """One fight's fatigue carried into the next, so later fights were lost sooner."""
+        tired: list[int] = []
+        real = services.resolve_round
+
+        def watch(encounter: CombatEncounter) -> None:
+            if encounter.round_number == 1:
+                sheet = encounter.participants.get().character_sheet
+                tired.append(get_or_create_fatigue_pool(sheet).physical_current)
+            real(encounter)
+
+        with patch.object(services, "resolve_round", side_effect=watch):
+            run_party_vs_boss_simulation(
+                SimulationParams(party_size=1, iterations=3, round_cap=2, character_id=self.wen_pk)
+            )
+        self.assertEqual(tired, [0, 0, 0])
 
     def test_the_real_characters_are_unchanged(self) -> None:
         def state() -> tuple[object, ...]:
