@@ -17,8 +17,8 @@ def _clone_authored_phases(
     """Clone CreaturePhaseTemplate rows into BossPhase rows and stamp break-bar config."""
     from world.combat.models import CreaturePhaseTemplate  # noqa: PLC0415
     from world.combat.scaling import (  # noqa: PLC0415
-        compute_party_multiplier,
         compute_party_profile,
+        health_party_multiplier,
     )
 
     phase_templates = CreaturePhaseTemplate.objects.filter(creature_template=template).order_by(
@@ -27,7 +27,7 @@ def _clone_authored_phases(
     BossPhase.objects.filter(opponent=opp).delete()
 
     profile = compute_party_profile(encounter)
-    party_mult = compute_party_multiplier(profile.party_size, profile.avg_level)
+    party_mult = health_party_multiplier(opp.tier, opp.level, profile.party_size, profile.avg_level)
 
     for pt in phase_templates:
         phase = BossPhase.objects.create(

@@ -918,7 +918,15 @@ class CombatEncounterViewSet(
                 {"tier": f"Must be one of: {', '.join(sorted(valid_tiers))}."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        block = compute_opponent_stat_block(tier, encounter)
+        blank_level = _blank_opponent_level(
+            encounter,
+            persona_id=request.query_params.get("persona_id"),  # noqa: USE_FILTERSET
+            creature_template_id=request.query_params.get(  # noqa: USE_FILTERSET
+                "creature_template_id"
+            ),
+            account=cast(AccountDB, request.user),
+        )
+        block = compute_opponent_stat_block(tier, encounter, opponent_level=blank_level)
 
         stakes_ok: bool
         stakes_message: str
@@ -934,14 +942,7 @@ class CombatEncounterViewSet(
             **OpponentStatBlockSerializer(block).data,
             "stakes_ok": stakes_ok,
             "stakes_message": stakes_message,
-            "blank_level": _blank_opponent_level(
-                encounter,
-                persona_id=request.query_params.get("persona_id"),  # noqa: USE_FILTERSET
-                creature_template_id=request.query_params.get(  # noqa: USE_FILTERSET
-                    "creature_template_id"
-                ),
-                account=cast(AccountDB, request.user),
-            ),
+            "blank_level": blank_level,
         }
         return Response(data, status=status.HTTP_200_OK)
 

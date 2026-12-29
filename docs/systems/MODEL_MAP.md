@@ -13226,6 +13226,8 @@
   - character_sheet -> character_sheets.CharacterSheet [OneToOne]
   - died_in_scene -> scenes.Scene [FK] (nullable)
 
+### LevelHealth
+
 ### VitalsConsequenceConfig
 **Foreign Keys:**
   - knockout_pool -> actions.ConsequencePool [FK] (nullable)
@@ -13250,6 +13252,7 @@
 - `advance_surrounded(character_sheet: 'CharacterSheet | None', *, battle: 'Battle') -> 'bool' - Advance staged Surrounded (battle acute-peril) conditions toward death (#1733).`
 - `apply_pending_certain_death(character_sheet: 'CharacterSheet') -> 'bool' - Apply a deferred certain death once nothing defers it any more (#4098). True = died.`
 - `attempt_wake(character_sheet: 'CharacterSheet | None', *, in_combat_tick: 'bool' = False, destination_room: 'ObjectDB | None' = None) -> 'WakeResult' - Attempt to wake from Unconscious: one Endurance check per round.`
+- `cached_table_rows(model: 'type', key: 'Hashable', load: 'Callable[[], Iterable[Any]]') -> 'tuple' - The rows ``load`` returns for *model*, loaded once per *key* until the table is written.`
 - `calculate_death_difficulty(*, selected: 'bool' = False, health_pct: 'float', level: 'int') -> 'int' - Scale death check difficulty by depth of negative health.`
 - `calculate_knockout_difficulty(*, selected: 'bool' = False, health_pct: 'float', level: 'int') -> 'int' - Scale knockout check difficulty by how far below 20% health.`
 - `calculate_wake_difficulty(*, health_pct: 'float', rounds_elapsed: 'int', level: 'int') -> 'int' - Difficulty of the per-round wake check.`
@@ -13272,6 +13275,7 @@
 - `frailty_floor_reached(character_sheet: 'CharacterSheet') -> 'bool' - True when age-bled max health has crossed the dying floor (#2756).`
 - `get_dream_room() -> 'ObjectDB | None' - Return the liminal dream room (seeded by the survivability cluster).`
 - `get_vitals_consequence_config() -> 'VitalsConsequenceConfig' - Return the VitalsConsequenceConfig singleton (pk=1), creating it lazily on first call.`
+- `health_at_level(level: 'int', column: 'str') -> 'int | None' - The hand-set ``LevelHealth`` cell at exactly ``level``, or None when it is blank.`
 - `is_alive(character_sheet: 'CharacterSheet | None') -> 'bool' - Return True if the character is not dead.`
 - `is_dead(character_sheet: 'CharacterSheet | None') -> 'bool' - Return True if the character's mortality marker is DEAD.`
 - `is_retired(character_sheet: 'CharacterSheet | None') -> 'bool' - True when the dead character has been released (retire fired, #2287).`

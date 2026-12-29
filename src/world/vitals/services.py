@@ -16,6 +16,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import DatabaseError, transaction
 from django.utils import timezone
 
+from core.table_cache import cached_table_rows
 from world.checks.models import CheckCategory, CheckType
 from world.checks.services import (
     collect_check_modifiers,
@@ -31,6 +32,7 @@ from world.conditions.services import (
 )
 from world.scenes.level_services import level_for_character_scene
 from world.vitals.constants import (
+    CHARACTER_HEALTH_COLUMN,
     DEATH_CHECK_NAME,
     DEATH_HEALTH_THRESHOLD,
     DERIVED_STATUS_ALIVE,
@@ -1832,13 +1834,33 @@ def covenant_role_health(character: object, level: int) -> int:  # noqa: OBJECTD
     return sum(level * bonus.bonus_per_level for bonus in bonuses)
 
 
+def health_at_level(level: int, column: str) -> int | None:
+    """The hand-set ``LevelHealth`` cell at exactly ``level``, or None when it is blank.
+
+    ``column`` is ``CHARACTER_HEALTH_COLUMN`` or an ``OpponentTier`` value. A tier with no column
+    (a swarm, a hero killer) has no hand-set health, so it reads None.
+    """
+    from world.vitals.models import LevelHealth  # noqa: PLC0415
+
+    columns = (CHARACTER_HEALTH_COLUMN, "mook", "elite", "boss")
+    if column not in columns:
+        return None
+    rows = cached_table_rows(
+        LevelHealth, "cells", lambda: LevelHealth.objects.values_list("level", *columns)
+    )
+    index = columns.index(column) + 1
+    return next((row[index] for row in rows if row[0] == level), None)
+
+
 def derive_base_max_health(character_sheet: CharacterSheet) -> int:
     """Derive base_max_health = class stage-rate sum + stamina term + covenant-role armor.
 
     Reads effective_combat_level so a bonded sidekick's elevation / mentor's cap flow in.
 
-    class_term:    Sum of ClassStageHealthRate.health_per_level for each level 1..effective_level,
-                   resolved via stage_for_level(lvl). Zero when no primary class is found.
+    class_term:    The hand-set LevelHealth ``character`` cell at the effective level. While it is
+                   blank, the sum of ClassStageHealthRate.health_per_level for each level
+                   1..effective_level, resolved via stage_for_level(lvl). Zero when no primary
+                   class is found.
     stamina_term:  stamina trait value * VitalsConsequenceConfig.stamina_to_health_weight.
     covenant_term: covenant_role_health(character, level) — MAX_HEALTH armor from engaged roles.
     """
@@ -1856,7 +1878,10 @@ def derive_base_max_health(character_sheet: CharacterSheet) -> int:
         .first()
     )
     class_term = 0
-    if primary is not None:
+    set_by_hand = health_at_level(level, CHARACTER_HEALTH_COLUMN)
+    if primary is not None and set_by_hand is not None:
+        class_term = set_by_hand
+    elif primary is not None:
         rates = {
             r.stage: r.health_per_level
             for r in ClassStageHealthRate.objects.filter(character_class=primary.character_class)

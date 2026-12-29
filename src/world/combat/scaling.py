@@ -28,6 +28,7 @@ from world.combat.models import (
 )
 from world.covenants.mentorship import effective_combat_level
 from world.gm.constants import GMLevel, gm_level_index
+from world.vitals.services import health_at_level
 
 
 @dataclass(frozen=True)
@@ -321,12 +322,24 @@ def compute_party_multiplier(party_size: int, avg_level: float) -> Decimal:
     )
 
 
+def health_party_multiplier(tier: str, level: int, party_size: int, avg_level: float) -> Decimal:
+    """How much the party multiplies the health of a ``tier`` opponent of ``level``.
+
+    The party multiplier, without its average-level part where staff typed that health by hand
+    (``LevelHealth``, #6078), since the typed cell already covers level. A boss's break bar uses
+    it too, so the bar keeps its share of the boss's health for any party.
+    """
+    typed = health_at_level(level, tier) is not None
+    return compute_party_multiplier(party_size, 0 if typed else avg_level)
+
+
 def compute_opponent_stat_block(
     tier: str,
     encounter: CombatEncounter,
     *,
     party_size: int | None = None,
     avg_level: float | None = None,
+    opponent_level: int | None = None,
 ) -> OpponentStatBlock:
     """Compute a frozen stat budget for an opponent of *tier* in *encounter*.
 
@@ -338,7 +351,9 @@ def compute_opponent_stat_block(
             + cfg.per_extra_member_pct * max(0, party_size - cfg.baseline_party_size)
             + cfg.per_avg_level_pct * avg_level
         risk_mult = RiskScalingModifier for encounter.risk_level (falls back to 1.0)
-        max_health  = round(tpl.base_health  * risk_mult * party_mult)
+        max_health  = round(tpl.base_health  * risk_mult * party_mult), or, when staff set the
+            health of this tier at the opponent's level by hand (``LevelHealth``, #6078),
+            round(that health * risk_mult * party_mult without its avg_level part)
         soak_value  = 0 -- the tier's toughness is its level offset
             (the tier template's ``toughness_levels``), not a flat soak, so ``base_soak`` is not
             stamped (#5424).
@@ -358,6 +373,8 @@ def compute_opponent_stat_block(
         encounter: The ``CombatEncounter`` providing risk_level and party context.
         party_size: Override the active party size (for GM preview / what-if).
         avg_level: Override the average party level (for GM preview / what-if).
+        opponent_level: The opponent's own level, which picks its hand-set health row. The
+            block's ``level`` when absent.
 
     Returns:
         A frozen ``OpponentStatBlock``.
@@ -409,7 +426,13 @@ def compute_opponent_stat_block(
 
     party_mult = compute_party_multiplier(resolved_party_size, resolved_avg_level)
 
-    max_health = round(Decimal(tpl.base_health) * risk_mult * party_mult)
+    health_level = resolved_level if opponent_level is None else opponent_level
+    set_by_hand = health_at_level(health_level, tier)
+    health_mult = health_party_multiplier(
+        tier, health_level, resolved_party_size, resolved_avg_level
+    )
+    base_health = tpl.base_health if set_by_hand is None else set_by_hand
+    max_health = round(Decimal(base_health) * risk_mult * health_mult)
     # A tier's toughness is its level offset (toughness_levels), so the tier's
     # base_soak is not stamped onto the opponent: it would count a second time (#5424). Only
     # a creature template's soak_override and an authored boss phase's soak_value do.
