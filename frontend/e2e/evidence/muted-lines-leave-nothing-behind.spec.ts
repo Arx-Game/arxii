@@ -84,7 +84,7 @@ test('Mute answers whether it worked', async ({ page }, info) => {
         },
       })
   );
-  let fail = true;
+  let fail = false;
   await page.route('**/api/mutes/', (route) =>
     fail
       ? route.fulfill({ status: 500, json: {} })
@@ -96,12 +96,15 @@ test('Mute answers whether it worked', async ({ page }, info) => {
     await page.getByRole('button', { name: 'Hobb', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Mute' }).click();
   };
-  await mute();
-  await expect(page.getByText('Failed to mute')).toBeVisible();
-  await page.screenshot({ path: info.outputPath('failed.png') });
-
-  fail = false;
-  await mute();
-  await expect(page.getByText('You have muted Hobb.')).toBeVisible();
-  await page.screenshot({ path: info.outputPath('muted.png') });
+  // Each toast is pictured once it has slid in, and the first is gone before the second.
+  const answers = async (words: string, picture: string) => {
+    await mute();
+    const toast = page.locator('[data-sonner-toast]').filter({ hasText: words });
+    await expect(toast).toHaveCSS('opacity', '1');
+    await page.screenshot({ path: info.outputPath(picture), animations: 'disabled' });
+    await expect(toast).toHaveCount(0, { timeout: 10_000 });
+  };
+  await answers('You have muted Hobb.', 'muted.png');
+  fail = true;
+  await answers('Failed to mute', 'failed.png');
 });
