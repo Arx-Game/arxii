@@ -5948,7 +5948,8 @@ switch dispatch). Resolves kind/anchor from text before calling `.run()` directl
 business logic in the command.
 
 `TravelAction`'s portal branch (`_try_portal_travel`, a `@staticmethod` on `TravelAction`)
-calls `portal_route` then `perform_portal_travel`; the web's `PortalsBlock` dispatches it.
+calls `portal_route` then `perform_portal_travel`; the web's `PortalsBlock`
+and telnet's `portal <room or portal>` dispatch it.
 
 **Staff authoring from the world-builder canvas (#2451, epic #2436 slice 4):**
 `StaffPlacePortalAnchorAction`/`StaffRemovePortalAnchorAction` (keys

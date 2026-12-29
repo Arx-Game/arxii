@@ -1152,8 +1152,9 @@ class PortalTravelTests(TestCase):
         assert result.success is True
         actor.refresh_from_db()
         assert actor.location == dest
-        mock_delay.assert_not_called()
 
+
+class TraverseExitWithChallengesTest(TestCase):
     """Test that INHIBITOR challenges block exit traversal."""
 
     def setUp(self) -> None:

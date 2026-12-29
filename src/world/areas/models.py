@@ -244,6 +244,16 @@ class Area(LocationRowListsMixin, NaturalKeyMixin, SharedMemoryModel):
                 raise ValidationError(msg)
             seen.add(node.pk)
             node = node.parent
+        self._refuse_a_city_drawn_on_this_map()
+
+    def _refuse_a_city_drawn_on_this_map(self) -> None:
+        """A city cannot go into a place drawn on its own map: each map would hold the other."""
+        from world.areas.grid_services import city_of  # noqa: PLC0415
+
+        city = city_of(self)
+        if city != self and city.drawn_with is not None and city_of(city.drawn_with) == city:
+            msg = f"{city.name} is drawn on the map of {city.drawn_with.name}."
+            raise ValidationError(msg)
 
     def save(self, *args, **kwargs):
         self.full_clean()

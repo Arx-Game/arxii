@@ -654,7 +654,8 @@ the where list first, then a room, a building or a neighborhood. A name that fit
 answered with the list. `stop_directions` puts them away. Typed: `directions <place or person>`,
 `directions`, `directions stop`.
 
-`travel_to` (`TravelAction`) only steps through a portal ([magic.md](magic.md)).
+`travel_to` (`TravelAction`) only steps through a portal ([magic.md](magic.md)). Typed: `portal`
+lists where the character's portals lead, and `portal <room or portal>` goes there.
 
 ### `find_route()` (`src/world/areas/positioning/travel.py`, #2163)
 

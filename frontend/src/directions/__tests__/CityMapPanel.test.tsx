@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDispatchPlayerAction } from '@/combat/queries';
@@ -66,6 +67,32 @@ describe('CityMapPanel (#6062)', () => {
     show({ roomId: 21, areaId: 4 });
     const dot = await screen.findByTestId('you-are-here');
     expect(dot.getAttribute('cx')).toBe('330');
+  });
+
+  it('keeps the view when the character steps off the map, and when it grows', async () => {
+    const user = userEvent.setup();
+    const Walker = () => {
+      const [roomId, setRoomId] = useState(14);
+      return (
+        <>
+          <button onClick={() => setRoomId(99)}>Go in</button>
+          <CityMapPanel characterId={42} roomId={roomId} areaId={3} directions={null} />
+        </>
+      );
+    };
+    renderWithProviders(<Walker />);
+    const middle = () => {
+      const [x, , width] = screen.getByTestId('city-map').getAttribute('viewBox')!.split(' ');
+      return Math.round(Number(x) + Number(width) / 2);
+    };
+    await screen.findByTestId('city-map');
+    expect(middle()).toBe(300);
+    await user.click(screen.getByRole('button', { name: 'Go in' }));
+    expect(middle()).toBe(300);
+    await user.click(screen.getByRole('button', { name: 'Yard' }));
+    await user.click(screen.getByRole('button', { name: 'Larger map' }));
+    expect(within(screen.getByRole('dialog')).getByTestId('picked-place')).toBeInTheDocument();
+    expect(middle()).toBe(300);
   });
 
   it('finds a place by name', async () => {

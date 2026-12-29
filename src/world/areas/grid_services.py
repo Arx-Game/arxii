@@ -231,16 +231,20 @@ def map_areas(root: Area) -> list[Area]:
     # A place inside a city is on that city's map, whatever its own ``drawn_with`` says.
     whole_place = Q(parent=None) | Q(parent__level__gt=AreaLevel.BARONY)
     frontier = [root.pk]
+    seen = {root.pk}
     while frontier:
         found = list(
             AreaModel.objects.filter(
                 Q(parent_id__in=frontier) | (Q(drawn_with_id__in=frontier) & whole_place),
                 level__gt=AreaLevel.BUILDING,
                 level__lte=AreaLevel.BARONY,
-            ).order_by("name", "pk")
+            )
+            .exclude(pk__in=seen)
+            .order_by("name", "pk")
         )
         areas.extend(found)
         frontier = [area.pk for area in found]
+        seen.update(frontier)
     return areas
 
 

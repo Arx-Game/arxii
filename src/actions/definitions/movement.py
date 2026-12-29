@@ -30,7 +30,7 @@ from actions.errors import (
     TARGET_MISSING_MESSAGE,
 )
 from actions.inputs.binding import offered_rows
-from actions.inputs.kinds import InputKind, Target
+from actions.inputs.kinds import InputKind, Target, Text
 from actions.inputs.requirements import HasCapability, IsItem, Open, Requirement
 from actions.inputs.shapes import (
     Carried,
@@ -649,7 +649,8 @@ class TravelAction(Action):
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
 
-    # ``execute`` resolves ``kwargs["target"]``, the room a web dispatch sends as a bare id.
+    # A name typed on telnet. The web sends ``target`` instead, a room's bare id.
+    inputs: ClassVar[dict[str, InputKind]] = {"destination": Text(optional=True)}
     needs: ClassVar[tuple[Requirement, ...]] = (HasCapability(FoundationalCapability.MOVEMENT),)
 
     def execute(
@@ -667,7 +668,9 @@ class TravelAction(Action):
         if isinstance(destination, int):
             destination = ObjectDB.objects.filter(pk=destination).first()
         if destination is None:
-            return ActionResult(success=False, message="Travel where?")
+            destination, refusal = self._portal_named(actor, str(kwargs.get("destination") or ""))
+            if destination is None:
+                return ActionResult(success=False, message=refusal)
         if actor.location is None:
             return ActionResult(success=False, message="You have no location to travel from.")
         route = portal_route(actor, destination)
@@ -679,6 +682,24 @@ class TravelAction(Action):
             # #2989 expulsion bar: raised before the move when the destination bars the actor.
             return ActionResult(success=False, message=exc.msg)
         return ActionResult(success=True, message="You travel instantly through the network.")
+
+    @staticmethod
+    def _portal_named(actor: ObjectDB, name: str) -> tuple[ObjectDB | None, str]:
+        """The room a typed name means, by the room or its portal; else what to tell them."""
+        from world.magic.services.portal_travel import portal_destinations  # noqa: PLC0415
+
+        name = name.strip().lower()
+        ways = portal_destinations(actor)
+        exact = [way for way in ways if name in (way.room.key.lower(), way.anchor.name.lower())]
+        found = exact or [
+            way for way in ways if name in way.room.key.lower() or name in way.anchor.name.lower()
+        ]
+        if not found:
+            return None, NO_PORTAL
+        if name and len({way.room.pk for way in found}) == 1:
+            return found[0].room, ""
+        listed = "\n".join(f"  {way.room.key} ({way.anchor.name})" for way in found)
+        return None, f"Your portals lead to:\n{listed}"
 
 
 @dataclass

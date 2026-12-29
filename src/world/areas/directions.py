@@ -61,9 +61,16 @@ def start_directions(
     character: ObjectDB,  # noqa: OBJECTDB_PARAM - whoever is walking, a sheet or not
     destination: ObjectDB,
 ) -> Directions | None:
-    """Guide ``character`` to ``destination``; None, and no change, when no path leads there."""
+    """Guide ``character`` to ``destination``; None when no path leads there.
+
+    Directions to somewhere else are kept then. Ones to the same place are put away, since
+    the way they show has closed.
+    """
     steps = _steps(character.location, destination.pk)
     if not steps:
+        following = current_directions(character)
+        if following is not None and following.destination_id == destination.pk:
+            stop_directions(character)
         return None
     directions = Directions(destination.pk, destination.db_key, steps)
     character.ndb.directions = directions

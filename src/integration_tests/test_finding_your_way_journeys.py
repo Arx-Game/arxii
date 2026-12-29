@@ -23,6 +23,13 @@ from world.areas.constants import AreaLevel
 from world.areas.grid_services import create_room
 from world.areas.models import Area
 from world.character_sheets.models import CharacterSheet
+from world.magic.factories import (
+    CharacterAnimaFactory,
+    CharacterTechniqueFactory,
+    PortalAnchorFactory,
+    PortalAnchorKindFactory,
+    TechniqueFactory,
+)
 from world.roster.models import TenureDisplaySettings
 from world.scenes.friend_services import add_friend
 
@@ -244,6 +251,13 @@ class FollowingDirections(_TownWithATavern):
         self.assertIn("no clear public path", self.telnet(self.ysmay, "directions yard"))
         self.assertIsNone(self.shown())
 
+    def test_asking_again_puts_away_a_way_that_has_closed(self) -> None:
+        self.telnet(self.ysmay, "directions yard")
+        door = ObjectDB.objects.get(db_location=self.lane.objectdb, db_key="east")
+        ExitProfile.objects.create(objectdb=door, is_locked=True)
+        self.assertIn("no clear public path", self.telnet(self.ysmay, "directions yard"))
+        self.assertIsNone(self.shown())
+
     def test_a_name_that_fits_two_places_is_asked_about(self) -> None:
         inn = self.area("The Blind Owl", AreaLevel.BUILDING, self.west)
         other = create_room(area=inn, name="Taproom")
@@ -266,6 +280,35 @@ class FollowingDirections(_TownWithATavern):
         for way in ("east", "east", "hare"):
             self.telnet(self.ysmay, way)
         self.assertIn("Bram", self.telnet(self.ysmay, "look"))
+
+
+class ThroughAPortal(_TownWithATavern):
+    """A portal is the one way a character crosses the city in one step, typed or pressed."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        kind = PortalAnchorKindFactory()
+        PortalAnchorFactory(room_profile=self.gate, kind=kind, name="a silvered mirror")
+        PortalAnchorFactory(room_profile=self.taproom, kind=kind, name="a smoky glass")
+        CharacterAnimaFactory(character=self.ysmay.sheet_data, current=10, maximum=10)
+        CharacterTechniqueFactory(
+            character=self.ysmay.sheet_data, technique=TechniqueFactory(travel_anchor_kind=kind)
+        )
+
+    def test_she_names_where_it_leads(self) -> None:
+        self.assertIn("Taproom (a smoky glass)", self.telnet(self.ysmay, "portal"))
+        self.assertIn("No portal of yours leads there", self.telnet(self.ysmay, "portal yard"))
+        self.assertEqual(self.ysmay.location, self.gate.objectdb)
+        self.telnet(self.ysmay, "portal taproom")
+        self.assertEqual(self.ysmay.location, self.taproom.objectdb)
+        self.telnet(self.ysmay, "portal silvered mirror")
+        self.assertEqual(self.ysmay.location, self.gate.objectdb)
+
+    def test_without_one_she_is_refused(self) -> None:
+        self.assertIn("No portal of yours", self.telnet(self.hobb, "portal gate"))
+        result = self.web(self.hobb, "travel_to", target=self.gate.pk).detail
+        self.assertEqual(result.message, "No portal of yours leads there.")
+        self.assertEqual(self.hobb.location, self.taproom.objectdb)
 
 
 class WhoIsOutAndWhere(_TownWithATavern):
@@ -299,6 +342,11 @@ class WhoIsOutAndWhere(_TownWithATavern):
         self.assertEqual(
             [room["room_name"] for room in self.where(self.ysmay)], ["Taproom", "Gate"]
         )
+
+    def test_a_room_not_open_yet_is_not_named(self) -> None:
+        self.taproom.published_at = None
+        self.taproom.save()
+        self.assertEqual([room["room_name"] for room in self.where(self.ysmay)], ["Gate"])
 
     def test_the_typed_list_can_be_narrowed(self) -> None:
         self.assertIn("None of your friends", self.telnet(self.ysmay, "where friends"))

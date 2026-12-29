@@ -41,38 +41,14 @@ interface CityMapPanelProps {
 
 export function CityMapPanel({ characterId, roomId, areaId, directions }: CityMapPanelProps) {
   const [text, setText] = useState('');
-  const [large, setLarge] = useState(false);
-  const [pickedId, setPickedId] = useState<number | null>(null);
   const { data: map, isLoading, isError } = usePlayerMapQuery(areaId);
 
   let city = <p className="px-3 text-sm text-muted-foreground">No city map here.</p>;
   if (isLoading) city = <p className="px-3 text-sm text-muted-foreground">Loading…</p>;
   else if (isError) city = <p className="px-3 text-sm">The map did not load.</p>;
   else if (areaId != null && map && map.rooms.length > 0) {
-    const drawing = (
-      <CityDrawing
-        map={map}
-        characterId={characterId}
-        roomId={roomId}
-        directions={directions}
-        pickedId={pickedId}
-        onPick={setPickedId}
-        large={large}
-        onLarger={() => setLarge(true)}
-      />
-    );
-    city = large ? (
-      <Dialog open onOpenChange={setLarge}>
-        <DialogContent className="max-h-[95vh] max-w-6xl overflow-y-auto" {...NO_DESCRIPTION}>
-          <DialogHeader>
-            <DialogTitle>Map</DialogTitle>
-          </DialogHeader>
-          {directions && <DirectionsLine directions={directions} characterId={characterId} />}
-          {drawing}
-        </DialogContent>
-      </Dialog>
-    ) : (
-      drawing
+    city = (
+      <CityDrawing map={map} characterId={characterId} roomId={roomId} directions={directions} />
     );
   }
 
@@ -131,22 +107,11 @@ interface CityDrawingProps {
   characterId: number | null;
   roomId: number | null;
   directions: DirectionsBlock | null;
-  pickedId: number | null;
-  onPick: (roomId: number) => void;
-  large: boolean;
-  onLarger: () => void;
 }
 
-function CityDrawing({
-  map,
-  characterId,
-  roomId,
-  directions,
-  pickedId,
-  onPick,
-  large,
-  onLarger,
-}: CityDrawingProps) {
+function CityDrawing({ map, characterId, roomId, directions }: CityDrawingProps) {
+  const [large, setLarge] = useState(false);
+  const [pickedId, setPickedId] = useState<number | null>(null);
   const model = useMemo(
     () =>
       buildCityModel({
@@ -156,7 +121,11 @@ function CityDrawing({
     [map]
   );
   const [size, setSize] = useState<MapSize>({ width: 320, height: 256 });
-  const [view, setView] = useState<MapView>({ scale: NEAR, x: 0, y: 0 });
+  const [view, setView] = useState<MapView>(() => ({
+    scale: NEAR,
+    x: model.rooms[0].x,
+    y: model.rooms[0].y,
+  }));
   const [floor, setFloor] = useState(0);
 
   // Inside a building the character is shown on the square its door is on.
@@ -165,20 +134,22 @@ function CityDrawing({
     return model.roomById.get(door ? door.room_id : (id ?? -1));
   };
   const here = squareOf(roomId);
-  const start = here ?? model.rooms[0];
 
-  // The map stays with the character as they walk, and is left alone between moves.
+  // The map stays with the character as they walk, and is left alone between moves and
+  // while they are somewhere it does not show.
+  const [hereX, hereY, hereFloor] = [here?.x, here?.y, here?.floor];
   useEffect(() => {
-    setFloor(start.floor);
-    setView((now) => ({ ...now, x: start.x, y: start.y }));
-  }, [start.floor, start.x, start.y]);
+    if (hereX === undefined || hereY === undefined || hereFloor === undefined) return;
+    setFloor(hereFloor);
+    setView((now) => ({ ...now, x: hereX, y: hereY }));
+  }, [hereX, hereY, hereFloor]);
 
   const route = [here, ...(directions?.steps ?? []).map((step) => squareOf(step.room_id))].filter(
     (room): room is PlacedRoom => room !== undefined
   );
   const picked = pickedId == null ? undefined : model.roomById.get(pickedId);
 
-  return (
+  const drawing = (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-1 px-3">
         <MapControls
@@ -197,7 +168,12 @@ function CityDrawing({
           }
         />
         {!large && (
-          <Button size="sm" variant="outline" aria-label="Larger map" onClick={onLarger}>
+          <Button
+            size="sm"
+            variant="outline"
+            aria-label="Larger map"
+            onClick={() => setLarge(true)}
+          >
             <Maximize2 className="h-3 w-3" aria-hidden="true" />
           </Button>
         )}
@@ -209,13 +185,25 @@ function CityDrawing({
         onView={setView}
         onSize={setSize}
         pickedId={pickedId}
-        onPick={(room) => onPick(room.id)}
+        onPick={(room) => setPickedId(room.id)}
         hereId={here?.id}
         route={route}
         className={large ? 'h-[60vh]' : 'h-64'}
       />
       {picked && <PickedRoom map={map} room={picked} characterId={characterId} roomId={roomId} />}
     </div>
+  );
+  if (!large) return drawing;
+  return (
+    <Dialog open onOpenChange={setLarge}>
+      <DialogContent className="max-h-[95vh] max-w-6xl overflow-y-auto" {...NO_DESCRIPTION}>
+        <DialogHeader>
+          <DialogTitle>Map</DialogTitle>
+        </DialogHeader>
+        {directions && <DirectionsLine directions={directions} characterId={characterId} />}
+        {drawing}
+      </DialogContent>
+    </Dialog>
   );
 }
 

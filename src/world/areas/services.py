@@ -187,6 +187,8 @@ def where_listing(
         room = puppet.location
         if room is None or not room_is_publicly_listed(room):
             continue
+        if room.room_profile.published_at is None:
+            continue
         person = _where_person(puppet, viewer_account, viewer_tenure)
         if person is not None:
             rooms.setdefault(room, []).append(person)

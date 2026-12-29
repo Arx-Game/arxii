@@ -72,9 +72,9 @@ class DirectionsAction(Action):
         if destination == actor.location:
             return ActionResult(success=False, message="You're already there.")
         directions = start_directions(actor, destination)
+        actor.send_room_state()
         if directions is None:
             return ActionResult(success=False, message=NO_PUBLIC_PATH)
-        actor.send_room_state()
         return ActionResult(success=True, message=directions.line)
 
     @staticmethod

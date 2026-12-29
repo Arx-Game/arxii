@@ -469,6 +469,16 @@ class APlaceDrawnOnItsNeighborsMap(CityScenery):
         own = {room["name"]: (room["x"], room["y"]) for room in self.read(self.isle)["rooms"]}
         self.assertEqual(own["Green"][0] - own["Landing"][0], 1)
 
+    def test_the_city_cannot_be_put_inside_a_place_drawn_on_it(self) -> None:
+        """The two maps would each hold the other, and reading either would never end."""
+        town = self.area("Tiny Town", AreaLevel.WARD, self.county)
+        hold = self.area("The Hold", AreaLevel.BARONY, self.county)
+        self.draw(hold, town)
+        self.assertEqual(Area.objects.get(pk=hold.pk).drawn_with, town)
+        told = self.refused("edit_area", area_id=town.pk, parent_id=hold.pk)
+        self.assertIn("The Hold is drawn on the map of Tiny Town", told)
+        self.assertEqual(Area.objects.get(pk=town.pk).parent, self.county)
+
     def test_the_citys_laws_do_not_reach_it(self) -> None:
         crime = CrimeKindFactory()
         law = AreaLawFactory(area=self.city, crime_kind=crime)
