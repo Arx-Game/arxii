@@ -15,9 +15,10 @@ from itertools import count
 import re
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core import mail
 from django.template import TemplateDoesNotExist
-from django.test import override_settings
+from django.test import override_settings, tag
 from django.utils import timezone
 from evennia.accounts.models import AccountDB
 from rest_framework.response import Response
@@ -33,6 +34,8 @@ STAFF_INVITES = "/api/staff/invites/"
 STATUS = "/api/registration/status/"
 SIGNUP = "/api/auth/browser/v1/auth/signup"
 GAME_INVITES = "/api/roster/invites/"
+GOOGLE_SIGN_IN = "/api/auth/browser/v1/auth/provider/token"
+GOOGLE_ANSWER = "allauth.socialaccount.providers.google.views._verify_and_decode"
 SEND = "django.core.mail.backends.locmem.EmailBackend.send_messages"
 VISITORS = count(1)
 TEMPLATE = "world.registration.email_service.render_to_string"
@@ -189,6 +192,44 @@ class StaffInviteANewPlayer(JourneyCase):
             late = self._sign_up("late", "late@example.com", link["token"])
         self.assertEqual((late.status_code, late.content), (403, uninvited))
         self.assertFalse(AccountDB.objects.filter(username="late").exists())
+
+    def _sign_up_with_google(self, name: str, token: str) -> Response:
+        """A Google sign-in by somebody new, with an invite written into the request.
+
+        Only Google's own answer is made up, so nothing here reaches Google.
+        """
+        email = f"{name}@example.com"
+        google = {
+            **settings.SOCIALACCOUNT_PROVIDERS["google"],
+            "APP": {"client_id": "made-up-client", "secret": "made-up-secret"},
+        }
+        body = {
+            "provider": "google",
+            "process": "login",
+            "token": {"client_id": "made-up-client", "id_token": "made-up"},
+            "email": email,
+            "invite_token": token,
+        }
+        answer = {"sub": name, "email": email, "email_verified": True, "given_name": name}
+        with (
+            override_settings(SOCIALACCOUNT_PROVIDERS={"google": google}),
+            patch(GOOGLE_ANSWER, return_value=answer),
+        ):
+            return self.api().post(GOOGLE_SIGN_IN, body, format="json")
+
+    @tag("regression")
+    def test_a_link_makes_no_account_through_another_site(self) -> None:
+        """Regression for #6087. Signing up through Google never used the invite up, so one
+        link made an account for everybody who sent it that way."""
+        token = self._link()["token"]
+        for name in ("first", "second"):
+            with self.subTest(name=name):
+                self.assertEqual(self._sign_up_with_google(name, token).status_code, 403)
+                self.assertFalse(AccountDB.objects.filter(email=f"{name}@example.com").exists())
+
+        open_registration(True)
+        self.assertEqual(self._sign_up_with_google("third", "").status_code, 200)
+        self.assertTrue(AccountDB.objects.filter(email="third@example.com").exists())
 
     def test_a_revoked_link_lets_nobody_in(self) -> None:
         link = self._link()

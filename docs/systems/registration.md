@@ -180,7 +180,8 @@ retries the send, and staff can hand over a verification link directly (below).
   the form only on an explicit `open: false` with no invite param present (never
   while the status fetch is still loading — a slow/failed check doesn't block
   signup). While registration is closed it offers no sign-up through Discord, Google or
-  Facebook: those carry no invite and are refused.
+  Facebook. `ArxSocialAccountAdapter.is_open_for_signup` refuses those while it is closed,
+  invite or not, because an invite is used up only in `ArxAccountAdapter.save_user`.
   The form asks whether a username is taken once typing pauses (`useUsernameAvailable`),
   and a lookup that fails or is refused never stops a sign-up: the signup endpoint makes
   the same check. An address already in use reaches the "Check Your Email" page like any
