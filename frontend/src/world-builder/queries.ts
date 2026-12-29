@@ -159,8 +159,10 @@ export function useWorldBuilderAction(characterId: number, areaId: number | null
         return;
       }
       toast.success(message);
+      // Every area on show, not only the open one: a room may be added or moved elsewhere.
+      // The region map works on no area, and its strokes change no room list.
       if (areaId != null) {
-        queryClient.invalidateQueries({ queryKey: worldBuilderKeys.manager(areaId) });
+        queryClient.invalidateQueries({ queryKey: [...worldBuilderKeys.all, 'manager'] });
       }
       queryClient.invalidateQueries({ queryKey: [...worldBuilderKeys.all, 'room-detail'] });
       queryClient.invalidateQueries({ queryKey: [...worldBuilderKeys.all, 'city-map'] });

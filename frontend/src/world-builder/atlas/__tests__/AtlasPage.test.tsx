@@ -249,6 +249,15 @@ describe('AtlasPage', () => {
     expect(rail).toHaveAttribute('data-place', '1 null');
   });
 
+  it("never unfolds the open area's branch while a picked room's area loads", async () => {
+    mockQueries({ 1: atlasManager(nitera) });
+
+    renderWithProviders(<AtlasPage />);
+
+    await userEvent.click(screen.getByText('pick'));
+    expect(screen.getByTestId('mock-index-rail')).toHaveAttribute('data-place', ' 42');
+  });
+
   it('defaults to the first root area when nothing is stored', async () => {
     mockQueries({ 1: atlasManager(nitera) });
 

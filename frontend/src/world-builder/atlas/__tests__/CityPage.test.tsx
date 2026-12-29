@@ -181,6 +181,17 @@ describe('CityPage', () => {
     expect(onPickRoom).toHaveBeenLastCalledWith({ id: 15, areaId: 4 });
   });
 
+  it('follows a room moved to another neighborhood, and not one the server refused', async () => {
+    const { runAction, onPickRoom } = show({ onPickRoom: vi.fn() });
+    const panel = within(screen.getByTestId('city-room-panel'));
+    runAction.mockResolvedValueOnce({ success: false, message: 'No.', data: { room_id: 10 } });
+    await userEvent.selectOptions(panel.getByLabelText('Neighborhood'), '4');
+    expect(runAction).toHaveBeenLastCalledWith('staff_move_room', { room_id: 10, area_id: 4 });
+    expect(onPickRoom).not.toHaveBeenCalled();
+    await userEvent.selectOptions(panel.getByLabelText('Neighborhood'), '4');
+    await waitFor(() => expect(onPickRoom).toHaveBeenCalledWith({ id: 10, areaId: 4 }));
+  });
+
   it('adds a room beside the picked one, in the neighborhood chosen', async () => {
     const { runAction } = show();
     fireEvent.click(screen.getByRole('button', { name: 'Add a room to the west' }));

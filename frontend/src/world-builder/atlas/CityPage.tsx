@@ -305,6 +305,11 @@ export function CityPage({
     setPlacingId(null);
   };
 
+  const moveToArea = async (roomId: number, toAreaId: number) => {
+    const result = await runAction('staff_move_room', { room_id: roomId, area_id: toAreaId });
+    if (result && result.success !== false) pickRoom(roomId, toAreaId);
+  };
+
   const showFloor = (next: number) => {
     setFloor(next);
     if (next === 0) return;
@@ -398,6 +403,7 @@ export function CityPage({
             model={model}
             areas={roomAreas}
             onDescend={onDescend}
+            onArea={(id) => void moveToArea(picked.id, id)}
             onMove={() => setPlacingId(picked.id)}
             onAddBuilding={
               mayBuild(BUILDING_LEVEL) && picked.floor === floor
@@ -429,6 +435,7 @@ interface RoomPanelProps {
   model: CityModel;
   areas: { value: number; label: string }[];
   onDescend: (next: AtlasView) => void;
+  onArea: (areaId: number) => void;
   onMove: () => void;
   onAddBuilding: (() => void) | null;
   runAction: RunAction;
@@ -440,6 +447,7 @@ function RoomPanel({
   model,
   areas,
   onDescend,
+  onArea,
   onMove,
   onAddBuilding,
   runAction,
@@ -472,12 +480,7 @@ function RoomPanel({
           id="city-room-area"
           className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2"
           value={room.area_id}
-          onChange={(event) =>
-            void runAction('staff_move_room', {
-              room_id: room.id,
-              area_id: Number(event.target.value),
-            })
-          }
+          onChange={(event) => onArea(Number(event.target.value))}
         >
           {areas.map((each) => (
             <option key={each.value} value={each.value}>

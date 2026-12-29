@@ -129,8 +129,9 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
   const { data: pickedManager } = useAreaManagerQuery(picked?.areaId ?? null);
   const openRoomId = isRoomDoc ? view.id : null;
   const placeRoomId = picked?.id ?? openRoomId;
-  const way =
-    pickedManager?.breadcrumb ?? (isRoomDoc ? roomDetail?.breadcrumb : manager?.breadcrumb);
+  const openWay = isRoomDoc ? roomDetail?.breadcrumb : manager?.breadcrumb;
+  // Never the open area's way while the picked room's loads: it would unfold the wrong branch.
+  const way = picked ? pickedManager?.breadcrumb : openWay;
   const place = useMemo<AtlasPlace>(
     () => ({ areaIds: (way ?? []).map((entry) => entry.id), roomId: placeRoomId }),
     [way, placeRoomId]
