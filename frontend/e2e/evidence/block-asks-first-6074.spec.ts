@@ -89,6 +89,14 @@ test('blocking a writer warns, asks why, and shows a refusal', async ({ page }, 
   await confirm.click();
   await expect(page.getByRole('alert')).toHaveText(REFUSAL);
   await picture(page, info, 'blocked-again-too-soon');
+
+  await page.route('**/api/blocks/', (route) =>
+    route.fulfill({ status: 201, json: block(9, 'Hobb', {}) })
+  );
+  await confirm.click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('You have blocked Hobb.')).toBeVisible();
+  await picture(page, info, 'blocked');
 });
 
 test('the lists of blocks and mutes name only what was named', async ({ page }, info) => {
