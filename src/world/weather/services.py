@@ -90,11 +90,6 @@ def get_held_season(area: Area | None) -> Season | None:
     return None
 
 
-def get_season_at(area: Area | None) -> Season | None:
-    """The season ``area`` is in: the one it is held in, or else the calendar's."""
-    return get_held_season(area) or get_ic_season()
-
-
 def current_temperature_shift(area: Area | None = None, *, real_now: datetime | None = None) -> int:
     """The current seasonal temperature shift from the IC clock (#1522).
 
@@ -149,7 +144,8 @@ def get_effective_weather(area: Area | None) -> RegionWeatherState | None:
     """Walk up the area hierarchy to the nearest current-weather state (#1522).
 
     Most-specific-wins, like climate/realm. Returns None if no ancestor (or the area itself)
-    holds weather.
+    holds weather, or if the nearest area with weather of its own has not rolled any yet: the
+    weather beyond it has no effect there, so it is not shown either (#6056).
     """
     node = area
     while node is not None:
@@ -159,6 +155,8 @@ def get_effective_weather(area: Area | None) -> RegionWeatherState | None:
         state = RegionWeatherState.objects.filter(area=node).first()
         if state is not None:
             return state
+        if node.has_own_weather:
+            return None
         node = node.parent
     return None
 
@@ -303,7 +301,7 @@ def select_weather_emit(
     """Pick a weighted-random atmospheric emit for a region's current weather (#1522).
 
     Resolves the region's effective weather, then filters its emits to those flagged for the
-    area's season (``get_season_at``) *and* the time-of-day phase, when not supplied.
+    area's held season, or else the calendar's, *and* the time-of-day phase, when not supplied.
     Returns None if there's no weather, no IC clock, or no matching emit. This is the *selection*
     seam; pushing the line to the room is a later slice.
     """
@@ -311,7 +309,7 @@ def select_weather_emit(
     if state is None:
         return None
     if season is None:
-        season = get_season_at(area)
+        season = get_held_season(area) or get_ic_season()
     if phase is None:
         phase = get_ic_phase()
     if season is None or phase is None:

@@ -46,8 +46,7 @@ nothing (#6056): `world.locations.services` leaves their `weather:` rows out of 
 and a player is told one line, not one for each region.
 
 **A held season** (`Area.season`, blank by default, #6056) keeps an area in one season all
-year. Areas inside inherit it, nearest first (`get_held_season`; `get_season_at` falls back to
-the calendar). It decides:
+year. Areas inside inherit it, nearest first (`get_held_season`). It decides:
 
 - the temperature shift: that of the season's middle month (`HELD_SEASON_MONTH`);
 - which weather may come: a type that has lines, none of them for that season, does not;

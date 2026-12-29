@@ -44,6 +44,7 @@ from world.weather.factories import (
     WeatherTypeShelterFactory,
 )
 from world.weather.models import WeatherType
+from world.weather.services import roll_region_weather
 from world.weather.tasks import WEATHER_TASK_KEY, roll_and_echo_weather
 
 NO_WEATHER = "The weather here is unremarkable."
@@ -464,6 +465,11 @@ class AnAreaHeldInOneSeason(_TheStreet):
         self.assertIn("Snow falls.", self.telnet(self.ysmay, "time"))
         self.assertEqual(felt_exposure(self.road, stat_key=StatKey.COLD), 50)
         self.assertEqual(felt_exposure(self.road, stat_key=StatKey.WIND), 40)
+
+    def test_the_regions_snow_is_not_shown_there_before_its_own_first_weather(self) -> None:
+        roll_region_weather(self.region, weather_type=self.snow)
+        self.assertNotIn("Weather here", strip_ansi(self.telnet(self.ysmay, "time")))
+        self.assertEqual(self.feels(StatKey.WIND), 0)
 
     def test_a_house_inside_it_is_in_its_season_too(self) -> None:
         house = AreaFactory(level=AreaLevel.BUILDING, parent=self.ward)

@@ -340,7 +340,7 @@ function AreaMarginalia({
         onClick={onEditMetadata}
         data-testid="edit-metadata-button"
       >
-        ✎ edit the record (level, realm, climate, permits…)
+        ✎ edit the record (level, realm, climate, season, permits…)
       </button>
     </aside>
   );
