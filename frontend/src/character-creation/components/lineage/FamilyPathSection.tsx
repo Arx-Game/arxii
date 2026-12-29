@@ -61,6 +61,13 @@ const PATH_LABELS: Record<FamilyPath, string> = {
   none: 'No family',
 };
 
+/** The name path says what kind of family it makes when its templates agree on one. */
+function pathLabel(path: FamilyPath, template: OriginTemplate): string {
+  const kinds = new Set(template.family_templates.map((t) => t.kind_name));
+  if (path !== 'named' || kinds.size !== 1) return PATH_LABELS[path];
+  return `A new ${[...kinds][0].toLowerCase()} family`;
+}
+
 /** Server-side collision authority (validators.get_lineage_errors) for this stage. */
 function familyErrorsFor(draft: CharacterDraft): string[] {
   return (draft.stage_errors[Stage.LINEAGE] ?? []).filter((error) =>
@@ -133,7 +140,7 @@ export function FamilyPathSection({
           {allowed.map((option) => (
             <div key={option} className="flex items-center gap-2">
               <RadioGroupItem value={option} id={`family-path-${option}`} />
-              <Label htmlFor={`family-path-${option}`}>{PATH_LABELS[option]}</Label>
+              <Label htmlFor={`family-path-${option}`}>{pathLabel(option, template)}</Label>
             </div>
           ))}
         </RadioGroup>

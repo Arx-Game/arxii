@@ -1056,7 +1056,7 @@ def document_for_house(house: Organization, *, viewer: object, staff: bool) -> H
 def _realm_default_template(realm_id: int) -> HouseTemplate | None:
     """The realm's tier-less fallback template (``templates_for_title``'s own
     fallback rung), else its first by name; ``None`` for an unauthored realm."""
-    templates = list(HouseTemplate.objects.filter(realm_id=realm_id))
+    templates = list(HouseTemplate.objects.filter(realm_id=realm_id, kind__styles_as_house=True))
     tierless = next((t for t in templates if not t.tier), None)
     return tierless or (templates[0] if templates else None)
 

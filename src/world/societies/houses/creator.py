@@ -143,8 +143,9 @@ def permitted_tier_rank(template: OriginTemplate | None) -> int:
 
 def templates_for_title(title: Title) -> list[HouseTemplate]:
     """The realm's templates a claim on ``title`` may build from: the rows at
-    the title's tier, else the realm's tier-less fallback rows (#3983)."""
-    rows = list(HouseTemplate.objects.filter(realm=title.realm))
+    the title's tier, else the realm's tier-less fallback rows (#3983). A family
+    that is no house, a commoner one, holds no seat."""
+    rows = list(HouseTemplate.objects.filter(realm=title.realm, kind__styles_as_house=True))
     tiered = [t for t in rows if t.tier == title.tier]
     return tiered or [t for t in rows if not t.tier]
 

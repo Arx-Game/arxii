@@ -214,6 +214,13 @@ export function InventedParentsCard({
   const otherGenderId = draftData.other_parent_gender_id ?? null;
   const sameGender = lineGenderId !== null && lineGenderId === otherGenderId;
 
+  // Parents are optional, so a name is all the page asks for until the player opens them.
+  const [startsOpen] = useState(
+    Boolean(
+      draftData.line_parent_name || draftData.other_parent_name || draft.second_parent_species
+    )
+  );
+
   const commitDraftData = (patch: Record<string, unknown>) => {
     updateDraft.mutate({ draftId: draft.id, data: { draft_data: patch } });
   };
@@ -224,10 +231,10 @@ export function InventedParentsCard({
   };
 
   return (
-    <div className="space-y-2">
-      <Label className="text-sm font-medium text-muted-foreground">
-        <HelpWord>{adoptive ? 'Adoptive parents' : 'Parents'}</HelpWord>
-      </Label>
+    <details className="space-y-2" open={startsOpen}>
+      <summary className="cursor-pointer text-sm font-medium text-muted-foreground">
+        {adoptive ? 'Adoptive parents (optional)' : 'Parents (optional)'}
+      </summary>
       {sameGender && !adoptive && (
         <p className="text-xs text-muted-foreground">
           Two parents of the same gender bore you through the Tree of Souls. The first parent
@@ -366,7 +373,7 @@ export function InventedParentsCard({
           )}
         </div>
       </div>
-    </div>
+    </details>
   );
 }
 

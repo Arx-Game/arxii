@@ -156,6 +156,7 @@ class OriginTemplateFamilyTemplatesTest(TestCase):
         res = client.get(f"/api/character-creation/origin-templates/?beginning={beginning.id}")
         row = next(r for r in res.json() if r["id"] == upbringing.id)
         assert row["family_templates"][0]["name"] == "Caretaker Household"
+        assert row["family_templates"][0]["kind_name"] == "Commoner"
         assert row["family_templates"][0]["served_house_choices"] == [
             {"id": served.id, "name": "House Regency"}
         ]
