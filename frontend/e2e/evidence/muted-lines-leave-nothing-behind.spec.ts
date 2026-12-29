@@ -75,7 +75,11 @@ test('a muted pose leaves only the divider, and a muted action keeps its row', a
   await page.screenshot({ path: info.outputPath('folded.png'), animations: 'disabled' });
 
   await page.getByText('Show 1 hidden').first().click();
-  await expect(page.getByText(/taps the table/)).toBeVisible();
+  const top = async (words: RegExp) => (await page.getByText(words).first().boundingBox())!.y;
+  // The list measures the row it just opened, then moves the next one down.
+  await expect
+    .poll(async () => (await top(/pours a second/)) - (await top(/taps the table/)))
+    .toBeGreaterThan(40);
   await page.screenshot({ path: info.outputPath('shown.png'), animations: 'disabled' });
 });
 
