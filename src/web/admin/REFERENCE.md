@@ -222,10 +222,9 @@ they list the pages in use, and every other page is one search or one link away.
   `templates/admin/base_site.html` links `arx_admin.js` and `arx_admin.css` with
   `{% versioned_static %}` (`web/admin/templatetags/versioned_static.py`), which ends
   the address in `?v=` and the first characters of the file's SHA-256, read once per
-  process. The search is the work of both files, and each was served under one
-  unchanging address with no cache rule. After the deploy of #6064 a browser paired the
-  new script with the stylesheet it still held, and the sidebar showed all 893 pages
-  for any text typed. A file that changes now has a new address. A script and a
+  process. The search is the work of both files, and the web server sends no cache
+  rule for either, so under a plain address a browser can pair a new script with the
+  stylesheet it still holds. A file that changes has a new address. A script and a
   stylesheet that change together are linked this way; reviewer
   `tools/agents/paired-static-file-reviewer.md`.
 - **Not changed** - the app page (`/admin/arxii/`) lists everything. No page is
