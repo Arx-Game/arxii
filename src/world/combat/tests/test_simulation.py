@@ -420,7 +420,7 @@ class SimulationFightersTests(TestCase):
                 CharacterSheet.objects.count(),
                 list(ItemInstance.objects.values_list("pk", "durability", "updated_at")),
                 list(CharacterTraitValue.objects.order_by("pk").values_list("pk", "value")),
-                CharacterVitals.objects.get(pk=self.hilde_pk).health,
+                CharacterVitals.objects.get(character_sheet_id=self.hilde_pk).health,
             )
 
         before = state()
