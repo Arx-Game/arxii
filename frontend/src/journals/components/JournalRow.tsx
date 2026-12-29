@@ -411,7 +411,6 @@ function Moderation({
           personaName={entry.author_name}
           blockerPersonaId={viewerPersonaId}
           onClose={() => setBlocking(false)}
-          onMuteInstead={mute}
         />
       ) : null}
     </div>

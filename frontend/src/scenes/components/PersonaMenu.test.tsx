@@ -776,30 +776,6 @@ describe('PersonaMenu', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('offers a mute in place of the block', async () => {
-    const user = userEvent.setup();
-    const block = vi.fn();
-    const mute = vi.fn();
-    vi.mocked(useCreateBlock).mockReturnValue({
-      mutate: block,
-      isPending: false,
-    } as unknown as ReturnType<typeof useCreateBlock>);
-    vi.mocked(useCreateMute).mockReturnValue({
-      mutate: mute,
-      isPending: false,
-    } as unknown as ReturnType<typeof useCreateMute>);
-    mockMenu({ items: [item('look'), item('block')], viewer_persona_id: 7 });
-    renderMenu({ personaId: 10 });
-    fireEvent.contextMenu(screen.getByText('Cassia Vell'));
-    const menu = await screen.findByRole('menu');
-    await user.click(within(menu).getByRole('menuitem', { name: 'Block' }));
-    await user.click(screen.getByRole('button', { name: 'Mute instead' }));
-
-    expect(mute).toHaveBeenCalledWith({ muted_persona: 10, mute_ic: true, mute_ooc: true });
-    expect(block).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
   it('treat opens the Treat panel for the target', async () => {
     const user = userEvent.setup();
     mockMenu({ items: [item('look'), item('treat')] });

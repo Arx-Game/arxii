@@ -32,6 +32,7 @@ from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.block_services import create_block, lift_block
 from world.scenes.factories import PersonaDiscoveryFactory
+from world.scenes.friend_services import add_friend, friender_accounts, is_friend
 from world.scenes.models import Block, BlockContactFlag, Friendship, Mute, Persona, Scene
 from world.scenes.mute_services import set_mute
 from world.scenes.tasks import block_finalize_task
@@ -507,6 +508,35 @@ class HisOtherCharacter(JourneyCase):
         told = strip_ansi(self.telnet(self.ysmay, "block list"))
         self.assertIn("Hobb", told)
         self.assertNotIn("Corin", told)
+
+    def test_adding_friends_does_not_give_his_other_character_away(self) -> None:
+        create_block(
+            blocker_account=self.account_of(self.ysmay),
+            blocker_persona=self.ysmay.sheet_data.primary_persona,
+            blocked_persona=self.hobb.sheet_data.primary_persona,
+            reason="Threats.",
+            account_level=True,
+        )
+        tenure = self.ysmay.sheet_data.roster_entry.current_tenure
+        corins = self.corin.sheet_data.roster_entry.current_tenure
+
+        # Corin is taken like any stranger, and the row does nothing while the block stands.
+        friendship = add_friend(friender_tenure=tenure, friend_tenure=corins)
+        self.assertEqual(friendship.friend_tenure_id, corins.pk)
+        self.assertFalse(is_friend(owner_tenure=tenure, friend_tenure=corins))
+        self.assertEqual(friender_accounts(corins, self.corin.sheet_data.primary_persona), [])
+
+    def test_blocking_the_player_widens_a_block_on_one_face(self) -> None:
+        for account_level in (False, True):
+            block = create_block(
+                blocker_account=self.account_of(self.ysmay),
+                blocker_persona=self.ysmay.sheet_data.primary_persona,
+                blocked_persona=self.hobb.sheet_data.primary_persona,
+                reason="Threats.",
+                account_level=account_level,
+            )
+            self.assertEqual(block.account_level, account_level)
+        self.assertNotIn("Corin", self.listings(self.ysmay)[0])
 
     def test_a_mute_leaves_his_other_character_alone(self) -> None:
         set_mute(

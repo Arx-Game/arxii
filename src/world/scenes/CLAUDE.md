@@ -44,10 +44,9 @@ excerpts from them are the rules and traps that apply when editing the files nam
 
 ### `models.py`
 
-- **`Block`** (#1278, ADR-6074): one player blocking another. `account_level=True`, which every
-  player-facing control asks for, hides every character of either player from the other; without
-  it only the pair `blocker_persona` ↔ `blocked_persona` is kept apart. Keyed on `PlayerData` so it follows the person
-  across re-rosters. Resolution + lifecycle in `block_services.py` (`coded_block_active`,
+- **`Block`** (#1278, ADR-6074): one player blocking another (what `account_level` covers is in
+  `REFERENCE.md`). Keyed on `PlayerData` so it follows the person across re-rosters.
+  Resolution + lifecycle in `block_services.py` (`coded_block_active`,
   `sheet_blocked_for_viewer`, `hidden_persona_ids_for_viewer`, `lift_block`, `finalize_expired_blocks`).
   Wired into the profile gate (404), social-action refusal, and feed visibility. A block or an IC
   mute closes a social action to the sender through `social_action_closed_to_sender`

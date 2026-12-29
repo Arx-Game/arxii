@@ -728,8 +728,11 @@ def create_block(
     # ``defaults`` only apply on INSERT (the django_get_or_create gotcha). On a re-block (the row
     # already exists — the real path being a re-block within the unblock grace window) refresh the
     # staff-facing ``reason`` to the latest one rather than silently keeping the stale one (#1326).
-    # (``account_level`` staleness on re-block is a deliberate player-intent question — left as-is.)
     update_fields: list[str] = []
+    # Blocking the player widens a block on the one face; a block is never narrowed this way.
+    if account_level and not block.account_level:
+        block.account_level = True
+        update_fields.append("account_level")
     if not created and block.reason != reason:
         block.reason = reason
         update_fields.append("reason")

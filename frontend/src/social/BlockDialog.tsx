@@ -26,7 +26,6 @@ interface BlockDialogProps {
   personaName: string;
   blockerPersonaId: number;
   onClose: () => void;
-  onMuteInstead: () => void;
 }
 
 export function BlockDialog({
@@ -34,7 +33,6 @@ export function BlockDialog({
   personaName,
   blockerPersonaId,
   onClose,
-  onMuteInstead,
 }: BlockDialogProps) {
   const fieldId = useId();
   const [step, setStep] = useState<'warning' | 'reason'>('warning');
@@ -87,15 +85,6 @@ export function BlockDialog({
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>
                 Cancel
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  onMuteInstead();
-                  onClose();
-                }}
-              >
-                Mute instead
               </Button>
               <Button variant="destructive" onClick={() => setStep('reason')}>
                 Continue to block

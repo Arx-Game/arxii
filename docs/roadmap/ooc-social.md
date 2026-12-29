@@ -139,10 +139,8 @@ Details: `docs/systems/roster.md`'s "Telnet Surface (#2122)" section, `docs/syst
 
 ## Built — Block and Mute (#1278, #2996, #6074)
 
-The OOC safety floor. A **mute** covers one character and asks for nothing. A **block** separates
-two players: no character of either sees the other's. It is for harassment, so it wants a written
-reason and a confirmation, and the same character cannot be blocked again for a week after a
-lifted block ends (ADR-6074). `block/persona` still blocks one face alone.
+The OOC safety floor: a **mute** covers one character and a **block** separates two players
+(ADR-6074).
 
 **Per-surface policy.** Outside a room the writer's own answer never changes, and the line is left
 out of the other party's read. Journal responses and friend adds are refused before the write,

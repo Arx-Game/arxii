@@ -75,6 +75,7 @@ from world.progression.models.rewards import (
 from world.progression.services.dev_cost import cumulative_dp_for_level
 from world.progression.types import DevelopmentSource
 from world.roster.factories import RosterTenureFactory
+from world.scenes.block_services import create_block
 from world.scenes.constants import InteractionMode, ScenePrivacyMode
 from world.scenes.factories import PersonaFactory, SceneFactory, SceneParticipationFactory
 from world.scenes.interaction_services import invalidate_active_scene_cache
@@ -710,6 +711,18 @@ class SpeakingATongue(JourneyCase):
         self.assertNotIn(self.TEXT, heard)
         self.assertIn("...", heard)
         self.assertEqual(self.spoken().language_id, self.khatic.pk)
+
+    def test_a_blocked_listener_hears_no_tagged_say(self) -> None:
+        create_block(
+            blocker_account=self.account_of(self.hobb),
+            blocker_persona=self.hobb.sheet_data.primary_persona,
+            blocked_persona=self.ysmay.sheet_data.primary_persona,
+            reason="Threats.",
+            account_level=True,
+        )
+        self.telnet(self.ysmay, f"say (Khatic) {self.TEXT}")
+        self.assertTold(self.bram, "Ysmay says in Khatic,")
+        self.assertNotTold(self.hobb, "in Khatic")
 
     def test_a_tongue_the_speaker_lacks_or_that_is_not_one_is_refused(self) -> None:
         told = self.telnet(self.ysmay, "say (Nonexistentia) hello there")

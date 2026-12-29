@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
+from django.db.models import Q
 
 from world.scenes.models import Friendship
 from world.scenes.name_search import worn_persona_of_sheet
@@ -57,19 +58,39 @@ def _blocked(friender_tenure: RosterTenure, friend_tenure: RosterTenure) -> bool
     return account_block_active(player_a=friender_player, player_b=friend_player)
 
 
+def _refused(friender_tenure: RosterTenure, friend_tenure: RosterTenure, face: Persona) -> bool:
+    """Whether a block refuses this add out loud.
+
+    Someone who blocked this player is refused only for the character she named: a refusal for
+    another one would tell her that the same person plays it (ADR-6074).
+    """
+    from world.scenes.block_services import active_blocks  # noqa: PLC0415
+
+    friender_id, friend_id = friender_tenure.player_data_id, friend_tenure.player_data_id
+    return (
+        active_blocks()
+        .filter(
+            Q(owner_id=friend_id, blocked_player_id=friender_id)
+            | Q(owner_id=friender_id, blocked_player_id=friend_id, blocked_persona=face),
+            account_level=True,
+        )
+        .exists()
+    )
+
+
 def add_friend(
     *, friender_tenure: RosterTenure, friend_tenure: RosterTenure, face: Persona | None = None
 ) -> Friendship:
     """Mark ``face`` (default: the character's own) as a friend of ``friender_tenure``
     (idempotent).
 
-    An account-level Block between the two players, either direction, rejects the add with a
-    shared neutral failure before anything is written (#2996 Decision 2). A face whose
-    character the friender does not know is never rejected: the rejection would say who is
-    under it. Its row is written and counts for nothing while the block stands (#5403).
+    An account-level Block rejects the add with a shared neutral failure before anything is
+    written (#2996 Decision 2). It never does so where the rejection would say who is under a
+    face (#5403) or that a blocked player plays this character too (ADR-6074). Such a row is
+    written and counts for nothing while the block stands.
     """
     face = face or public_face(friend_tenure)
-    if _friender_knows(friender_tenure, face) and _blocked(friender_tenure, friend_tenure):
+    if _friender_knows(friender_tenure, face) and _refused(friender_tenure, friend_tenure, face):
         raise ValidationError(_FRIEND_UNAVAILABLE)
     friendship, _ = Friendship.objects.get_or_create(
         friender_tenure=friender_tenure, friend_tenure=friend_tenure, friend_persona=face
@@ -132,7 +153,7 @@ def is_friend(
     face = face or worn_persona_of_sheet(friend_tenure.roster_entry.character_sheet)
     if face is None or not _rows_naming(owner_tenure, friend_tenure, face):
         return False
-    return _friender_knows(owner_tenure, face) or not _blocked(owner_tenure, friend_tenure)
+    return not _blocked(owner_tenure, friend_tenure)
 
 
 def friender_accounts(friend_tenure: RosterTenure, face: Persona) -> list:
@@ -153,7 +174,7 @@ def friender_accounts(friend_tenure: RosterTenure, face: Persona) -> list:
         account = friender.player_data.account
         if account is None:
             continue
-        if not _friender_knows(friender, face) and _blocked(friender, friend_tenure):
+        if _blocked(friender, friend_tenure):
             continue
         accounts.setdefault(account.pk, account)
     return list(accounts.values())

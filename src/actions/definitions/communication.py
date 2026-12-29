@@ -407,11 +407,15 @@ def _say_audience(actor: ObjectDB, location: ObjectDB) -> _SayAudience:
     from flows.service_functions.perception_registry import (  # noqa: PLC0415
         resolve_broadcast_exclusions,
     )
+    from world.scenes.block_services import listeners_kept_from  # noqa: PLC0415
     from world.species.language_services import listener_sheets, speech_bands  # noqa: PLC0415
 
     # The speaker reads their own line even while unconscious, as in message_location().
     excluded_ids = {obj.pk for obj in resolve_broadcast_exclusions(location)} - {actor.pk}
     contents = list(location.contents)
+    face = worn_persona(actor)
+    if face is not None:
+        excluded_ids |= listeners_kept_from(face, contents)
     # Every listener's way of following speech is worked out once here for the room, before
     # the delivery loop, never inside it, from the sheet each listener already holds.
     bands = speech_bands(

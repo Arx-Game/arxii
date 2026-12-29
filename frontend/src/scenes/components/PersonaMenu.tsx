@@ -1069,7 +1069,6 @@ export function PersonaMenu({
           personaName={personaName}
           blockerPersonaId={data.viewer_persona_id}
           onClose={() => setBlockDialogOpen(false)}
-          onMuteInstead={handleMute}
         />
       )}
       <Dialog open={treatDialogOpen} onOpenChange={setTreatDialogOpen}>
