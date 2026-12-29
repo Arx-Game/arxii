@@ -53,6 +53,7 @@ export function CovenantRolePickerField({
   });
 
   const roles = data ?? [];
+  const chosenRole = roles.find((role) => role.id === Number(value));
 
   function handleChange(selectedValue: string) {
     onChange(Number(selectedValue));
@@ -89,6 +90,7 @@ export function CovenantRolePickerField({
           ))}
         </SelectContent>
       </Select>
+      {chosenRole?.description && <p className="text-sm">{chosenRole.description}</p>}
       {field.help && <p className="text-xs text-muted-foreground">{field.help}</p>}
     </div>
   );
