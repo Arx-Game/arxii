@@ -43,6 +43,7 @@ from world.magic.factories import TechniqueFactory
 from world.magic.models import Thread
 from world.progression.factories import CharacterPathHistoryFactory
 from world.progression.selectors import current_path_for_character
+from world.scenes.level_services import level_for_character_scene
 from world.scenes.models import Interaction
 from world.skills.factories import CharacterSpecializationValueFactory
 from world.traits.factories import (
@@ -344,6 +345,31 @@ class SimulationFightersTests(TestCase):
 
     def test_every_enemy_asked_for_joins_the_fight(self) -> None:
         self.assertEqual(self._enemy_levels(avg_level=2, opponents=3), [2, 2, 2])
+
+    @tag("regression")
+    def test_the_fight_is_played_in_a_scene_of_the_level_asked_for(self) -> None:
+        """Regression for #6070. Knockout, wound and death rolls were measured from level 1."""
+        levels: list[int] = []
+        real = services.resolve_round
+
+        def watch(encounter: CombatEncounter) -> None:
+            fighter = encounter.participants.first().character_sheet.character
+            levels.append(level_for_character_scene(fighter))
+            real(encounter)
+
+        with patch.object(services, "resolve_round", side_effect=watch):
+            for rival in (None, self.wen_pk):
+                run_party_vs_boss_simulation(
+                    SimulationParams(
+                        avg_level=7,
+                        tier=OpponentTier.MOOK,
+                        iterations=1,
+                        round_cap=1,
+                        character_id=self.hilde_pk,
+                        rival_id=rival,
+                    )
+                )
+        self.assertEqual(levels, [7, 7])
 
     def test_a_copy_fights_with_the_characters_stats_health_and_weapon(self) -> None:
         fighters: list[tuple[object, ...]] = []

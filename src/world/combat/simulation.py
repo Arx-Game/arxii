@@ -112,6 +112,7 @@ from world.mechanics.factories import CharacterEngagementFactory
 from world.mechanics.meters import advance, keys as meter_keys
 from world.progression.services.skill_development import get_character_path_level
 from world.scenes.constants import RoundStatus
+from world.scenes.factories import SceneFactory
 from world.seeds.checks import seed_check_resolution_tables
 from world.skills.models import CharacterSpecializationValue
 from world.traits.models import CharacterTraitValue, ResultChart
@@ -156,7 +157,8 @@ class SimulationParams:
     """Inputs for one Monte Carlo party-vs-boss simulation batch."""
 
     party_size: int = 4
-    #: The enemy's level, and the level of a party of stand-ins.
+    #: The enemy's level, the level of a party of stand-ins, and the scene's level, which
+    #: knockouts, wounds, deaths and the aftermath are rolled from, in a duel too.
     avg_level: int = 5
     tier: str = OpponentTier.BOSS
     risk_level: str = RiskLevel.MODERATE
@@ -348,6 +350,8 @@ def _run_one_iteration(params: SimulationParams, loadout: _Loadout) -> _FightRes
         "CombatEncounter",
         CombatEncounterFactory(
             room=None,
+            # Knockouts, wounds, deaths and the aftermath are rolled from the scene's level.
+            scene=SceneFactory(level=params.avg_level),
             encounter_type=(
                 EncounterType.DUEL if loadout.rival is not None else EncounterType.PARTY_COMBAT
             ),
