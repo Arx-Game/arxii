@@ -59,9 +59,19 @@ const EXITS = ROOMS.flatMap((from) =>
       : [];
   })
 );
+/** A room inside Rope Street, with no square of its own (#6095). */
+const COURT = {
+  ...ROOMS[0],
+  id: 90,
+  name: 'Fountain Court',
+  x: null,
+  y: null,
+  published: false,
+  inside_id: 110,
+};
 const CITY_MAP = {
   areas: AREAS,
-  rooms: ROOMS,
+  rooms: [...ROOMS, COURT],
   exits: EXITS,
   doors: [{ room_id: 110, area_id: 50, name: 'Rope Hall' }],
   loose_buildings: [],
@@ -154,6 +164,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByTestId('add-north').click();
     await expect(page.getByRole('dialog').getByLabel('Neighborhood')).toHaveValue(String(WEST));
     await page.screenshot({ path: info.outputPath(`new-room-${colorScheme}.png`) });
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByTestId('city-room-panel')).toContainText('Fountain Court');
+    await expect(page.getByTestId('off-the-map')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Add a room inside Rope Street' }).click();
+    await expect(page.getByRole('dialog')).toContainText('A room inside Rope Street');
+    await page.screenshot({ path: info.outputPath(`room-inside-${colorScheme}.png`) });
   });
 }
 

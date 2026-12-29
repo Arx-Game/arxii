@@ -323,18 +323,45 @@ def _owner_colors(areas: Iterable[Area]) -> dict[int, str]:
     return owners
 
 
-def _building_doors(outgoing: Iterable[ObjectDB], buildings: dict[int, Area]) -> list[dict]:
-    """Each building a street room opens into, once for each room and building."""
+def _inside_squares(
+    placed: Collection[int], unplaced: Collection[int], exits: Iterable[ObjectDB]
+) -> dict[int, int]:
+    """The square each room with none of its own is inside, by room id (#6095).
+
+    Such a room opens off a room on the map by an exit that names no direction, or off
+    another room inside the same square. One reached by a direction is a street that has
+    not been placed yet.
+    """
+    ways: dict[int, list[int]] = defaultdict(list)
+    for exit_obj in exits:
+        start, end = exit_obj.db_location_id, exit_obj.db_destination_id
+        off_street = start in placed and exit_obj.db_key.strip().lower() in DIRECTIONS
+        if end in unplaced and not off_street:
+            ways[start].append(end)
+    inside: dict[int, int] = {}
+    reached = [(square, square) for square in placed]
+    for room_id, square in reached:
+        for found in ways[room_id]:
+            if found not in inside:
+                inside[found] = square
+                reached.append((found, square))
+    return inside
+
+
+def _building_doors(
+    outgoing: Iterable[ObjectDB], buildings: dict[int, Area], inside: dict[int, int]
+) -> list[dict]:
+    """Each building a street room, or a room inside it, opens into."""
     outgoing = list(outgoing)
-    inside = dict(
+    behind = dict(
         RoomProfile.objects.filter(
             pk__in={e.db_destination_id for e in outgoing}, area_id__in=buildings
         ).values_list("pk", "area_id")
     )
     doors = {
-        (e.db_location_id, inside[e.db_destination_id])
+        (inside.get(e.db_location_id, e.db_location_id), behind[e.db_destination_id])
         for e in outgoing
-        if e.db_destination_id in inside
+        if e.db_destination_id in behind
     }
     return [
         {"room_id": room_id, "area_id": area_id, "name": buildings[area_id].name}
@@ -345,27 +372,27 @@ def _building_doors(outgoing: Iterable[ObjectDB], buildings: dict[int, Area]) ->
 def player_map_payload(area: Area) -> dict | None:
     """The city map players see from ``area`` (#6062); None where there is no city.
 
-    Only rooms open to every player, the streets between them and the public buildings off
-    them. A way that leads anywhere else is not hinted at. The number of queries does not
-    grow with the number of rooms.
+    Only rooms open to every player, the streets between them, and the rooms inside a square
+    and public buildings off it. A way that leads anywhere else is not hinted at. The number of
+    queries does not grow with the number of rooms.
     """
     while area.level == AreaLevel.BUILDING and area.parent is not None:
         area = area.parent
     if not has_city_map(area):
         return None
     areas = map_areas(map_root(area))
-    streets = {
-        p.pk: p
-        for p in open_rooms().filter(area__in=areas, grid_x__isnull=False, grid_y__isnull=False)
-    }
+    on_map = {p.pk: p for p in open_rooms().filter(area__in=areas)}
+    streets = {pk: p for pk, p in on_map.items() if None not in (p.grid_x, p.grid_y)}
     indoors: dict[int, RoomProfile] = {
         p.pk: p for p in open_rooms().filter(area__parent__in=areas, area__level=AreaLevel.BUILDING)
     }
-    exits = list(exits_from_rooms(set(streets)).exclude(db_destination=None).order_by("pk"))
+    exits = list(exits_from_rooms(set(on_map)).exclude(db_destination=None).order_by("pk"))
+    inside = _inside_squares(streets, on_map.keys() - streets.keys(), exits)
+    squares = {pk: pk for pk in streets} | inside
     ways_in = {
-        (e.db_location_id, indoors[e.db_destination_id].area)
+        (squares[e.db_location_id], indoors[e.db_destination_id].area)
         for e in exits
-        if e.db_destination_id in indoors
+        if e.db_destination_id in indoors and e.db_location_id in squares
     }
     shown = {p.area_id for p in streets.values()}
     for each in reversed(areas):  # children come after their parents
@@ -386,7 +413,16 @@ def player_map_payload(area: Area) -> dict | None:
             }
             for p in streets.values()
         ],
-        "exits": [_exit_row(e) for e in exits if e.db_destination_id in streets],
+        "exits": [
+            _exit_row(e)
+            for e in exits
+            if e.db_location_id in streets and e.db_destination_id in streets
+        ],
+        "inside": [
+            {"room_id": inside[pk], "id": pk, "name": p.objectdb.db_key}
+            for pk, p in on_map.items()
+            if pk in inside
+        ],
         "buildings": [
             {
                 "room_id": room_id,
@@ -445,7 +481,11 @@ def city_map_payload(area: Area, *, covered: Collection[int] | None = None) -> d
         )
         if covered is None or b.pk in covered
     }
-    doors = _building_doors([e for e in outgoing if e.db_destination_id not in room_ids], buildings)
+    placed = {p.pk for p in profiles if None not in (p.grid_x, p.grid_y)}
+    inside = _inside_squares(placed, room_ids - placed, outgoing)
+    doors = _building_doors(
+        [e for e in outgoing if e.db_destination_id not in room_ids], buildings, inside
+    )
     behind_doors = {door["area_id"] for door in doors}
     owners = _owner_colors(areas)
     leads_off: dict[int, set[str]] = defaultdict(set)
@@ -465,6 +505,7 @@ def city_map_payload(area: Area, *, covered: Collection[int] | None = None) -> d
                 "floor": p.floor,
                 "published": p.published_at is not None,
                 "leads_off": sorted(leads_off[p.pk]),
+                "inside_id": inside.get(p.pk),
             }
             for p in profiles
         ],

@@ -116,6 +116,30 @@ class TheMapAPlayerSees(_TownWithATavern):
             ],
         )
 
+    def test_a_square_lists_the_open_rooms_inside_it(self) -> None:
+        """#6095: a court off the lane, a nook off the court, and a house off the nook."""
+        court = create_room(area=self.east, name="Fountain Court")
+        nook = create_room(area=self.east, name="Shady Nook")
+        house = self.area("Court House", AreaLevel.BUILDING, self.east)
+        hall = create_room(area=house, name="Hall")
+        self.join(self.lane, "court", "out", court)
+        self.join(court, "nook", "out", nook)
+        self.join(nook, "house", "out", hall)
+        page = self.city_map(self.city)
+        self.assertEqual(
+            [(each["name"], each["room_id"]) for each in page["inside"]],
+            [("Fountain Court", self.lane.pk), ("Shady Nook", self.lane.pk)],
+        )
+        houses = {each["name"]: each["room_id"] for each in page["buildings"]}
+        self.assertEqual(houses, {"Court House": self.lane.pk, "The Gilded Hare": self.yard.pk})
+        self.assertEqual((len(page["rooms"]), len(page["exits"])), (5, 10))
+
+        court.published_at = None
+        court.save()
+        told = str(self.city_map(self.city))
+        for word in ("Court", "Nook"):
+            self.assertNotIn(word, told)
+
     def test_nothing_closed_to_her_is_on_it_or_hinted_at(self) -> None:
         set_permanent_description(self.lane.objectdb, "A lane that smells of tar.")
         hidden = self.area("Night Market", AreaLevel.NEIGHBORHOOD, self.ward)

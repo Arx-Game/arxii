@@ -4,7 +4,7 @@
  * Opening a ward or a neighborhood moves the map there; the land around it stays in view.
  * Everything starts from a picked room: a plus on an open side makes the next room, a round
  * plus on a street slips one in between, and a round = joins two rooms that stand side by side
- * unjoined. The panel beside the map holds the rest of what a room can do, and the list under
+ * unjoined. The star on the picked room makes one inside it (#6095). The panel beside the map holds the rest of what a room can do, and the list under
  * it holds what the map cannot show: rooms with no spot, buildings with no door and
  * neighborhoods with no rooms.
  */
@@ -16,7 +16,7 @@ import { PlateHead } from '@/components/folio';
 
 import { useCityMapQuery } from '../queries';
 import type { DispatchResult } from '../api';
-import type { CityMap as CityMapData, CityMapArea } from '../types';
+import type { CityMap as CityMapData, CityMapArea, CityMapRoom } from '../types';
 import { CityMap, MapControls, type MapSize } from './CityMap';
 import {
   buildCityModel,
@@ -150,9 +150,10 @@ export function CityPage({
 
   useEffect(() => {
     if (highlightRoomId == null || isPlaceholderData) return;
-    const room = model?.roomById.get(highlightRoomId);
+    const found = map?.rooms.find((each) => each.id === highlightRoomId);
+    const room = model?.roomById.get(found?.inside_id ?? highlightRoomId);
     if (room) goTo(room);
-  }, [goTo, highlightRoomId, isPlaceholderData, model]);
+  }, [goTo, highlightRoomId, isPlaceholderData, map, model]);
 
   const onSize = useCallback((next: MapSize) => {
     size.current = next;
@@ -213,6 +214,25 @@ export function CityPage({
       },
     });
   };
+
+  const askForRoomInside = (room: PlacedRoom) =>
+    setDialog({
+      title: `A room inside ${room.name}`,
+      onConfirm: async ({ name }) => {
+        const insideId = returnedId(
+          await runAction('staff_dig_room', { area_id: room.area_id, name }),
+          'room_id'
+        );
+        if (insideId == null) return false;
+        await runAction('staff_link_rooms', {
+          room_a_id: room.id,
+          room_b_id: insideId,
+          name_ab: name,
+          name_ba: 'out',
+        });
+        return true;
+      },
+    });
 
   const askForBuilding = (room: PlacedRoom) =>
     setDialog({
@@ -291,6 +311,11 @@ export function CityPage({
         return roomId != null;
       },
     });
+
+  const startPlacing = (roomId: number) => {
+    setPlacingId(roomId);
+    setPickedId(null);
+  };
 
   const place = async (x: number, y: number) => {
     if (!placing) return;
@@ -389,6 +414,7 @@ export function CityPage({
               if (placingId == null) onDescend({ kind: 'roomdoc', id: room.id });
             }}
             onSide={askForRoom}
+            onInside={askForRoomInside}
             onSquare={placingId == null ? null : (x, y) => void place(x, y)}
           />
           <p className="mt-1 text-xs text-muted-foreground">
@@ -405,6 +431,7 @@ export function CityPage({
             onDescend={onDescend}
             onArea={(id) => void moveToArea(picked.id, id)}
             onMove={() => setPlacingId(picked.id)}
+            onPlace={startPlacing}
             onAddBuilding={
               mayBuild(BUILDING_LEVEL) && picked.floor === floor
                 ? () => askForBuilding(picked)
@@ -415,14 +442,7 @@ export function CityPage({
         )}
       </div>
 
-      <OffTheMap
-        map={map}
-        onDescend={onDescend}
-        onPlace={(roomId) => {
-          setPlacingId(roomId);
-          setPickedId(null);
-        }}
-      />
+      <OffTheMap map={map} onDescend={onDescend} onPlace={startPlacing} />
 
       {dialog && <MapNameDialog {...dialog} onClose={() => setDialog(null)} />}
     </div>
@@ -437,6 +457,7 @@ interface RoomPanelProps {
   onDescend: (next: AtlasView) => void;
   onArea: (areaId: number) => void;
   onMove: () => void;
+  onPlace: (roomId: number) => void;
   onAddBuilding: (() => void) | null;
   runAction: RunAction;
 }
@@ -449,6 +470,7 @@ function RoomPanel({
   onDescend,
   onArea,
   onMove,
+  onPlace,
   onAddBuilding,
   runAction,
 }: RoomPanelProps) {
@@ -456,6 +478,7 @@ function RoomPanel({
   const names = new Map(map.rooms.map((each) => [each.id, each.name]));
   const exits = map.exits.filter((exit) => exit.from_room_id === room.id);
   const doors = map.doors.filter((door) => door.room_id === room.id);
+  const inside = map.rooms.filter((each) => each.inside_id === room.id);
   return (
     <aside className="space-y-4 text-sm" aria-label="Picked room" data-testid="city-room-panel">
       <div>
@@ -500,6 +523,18 @@ function RoomPanel({
           {exits.length === 0 && <li className="text-muted-foreground">None</li>}
         </ul>
       </div>
+      {inside.length > 0 && (
+        <div>
+          <PlateHead as="h4">Rooms inside</PlateHead>
+          <ul className="mt-1 space-y-1">
+            {inside.map((each) => (
+              <UnplacedRoom key={each.id} room={each} onDescend={onDescend} onPlace={onPlace}>
+                {!each.published && 'Not open to players'}
+              </UnplacedRoom>
+            ))}
+          </ul>
+        </div>
+      )}
       <div>
         <PlateHead as="h4">Buildings</PlateHead>
         <ul className="mt-1 space-y-1">
@@ -588,6 +623,38 @@ function AreaColor({
   );
 }
 
+interface UnplacedRoomProps {
+  room: CityMapRoom;
+  onDescend: (next: AtlasView) => void;
+  onPlace: (roomId: number) => void;
+  children: React.ReactNode;
+}
+
+/** A room with no square of its own: opened by its name, or given a square. */
+function UnplacedRoom({ room, onDescend, onPlace, children }: UnplacedRoomProps) {
+  return (
+    <li className="flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        className="text-left underline-offset-2 hover:underline"
+        onClick={() => onDescend({ kind: 'roomdoc', id: room.id })}
+      >
+        {room.name}
+      </button>
+      <span className="text-muted-foreground">{children}</span>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label={`Place ${room.name}`}
+        onClick={() => onPlace(room.id)}
+      >
+        Place it
+      </Button>
+    </li>
+  );
+}
+
 interface OffTheMapProps {
   map: CityMapData;
   onDescend: (next: AtlasView) => void;
@@ -595,7 +662,9 @@ interface OffTheMapProps {
 }
 
 function OffTheMap({ map, onDescend, onPlace }: OffTheMapProps) {
-  const rooms = map.rooms.filter((room) => room.x == null || room.y == null);
+  const rooms = map.rooms.filter(
+    (room) => (room.x == null || room.y == null) && room.inside_id == null
+  );
   const held = new Set(map.rooms.map((room) => room.area_id));
   const parents = new Set(map.areas.map((area) => area.parent_id));
   const empty = map.areas.filter((area) => !held.has(area.id) && !parents.has(area.id));
@@ -608,25 +677,9 @@ function OffTheMap({ map, onDescend, onPlace }: OffTheMapProps) {
           <PlateHead as="h3">Rooms not on the map</PlateHead>
           <ul className="mt-1 space-y-1">
             {rooms.map((room) => (
-              <li key={room.id} className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  className="text-left underline-offset-2 hover:underline"
-                  onClick={() => onDescend({ kind: 'roomdoc', id: room.id })}
-                >
-                  {room.name}
-                </button>
-                <span className="text-muted-foreground">{areaNames.get(room.area_id)}</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-label={`Place ${room.name}`}
-                  onClick={() => onPlace(room.id)}
-                >
-                  Place it
-                </Button>
-              </li>
+              <UnplacedRoom key={room.id} room={room} onDescend={onDescend} onPlace={onPlace}>
+                {areaNames.get(room.area_id)}
+              </UnplacedRoom>
             ))}
           </ul>
         </div>

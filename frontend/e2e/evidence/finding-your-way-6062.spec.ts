@@ -106,6 +106,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await large.getByTestId('city-room-14').click();
     await expect(large.getByTestId('picked-place')).toContainText('The Gilded Hare');
     await shot('larger-map-with-a-square-picked');
+    await large.getByTestId('city-room-13').click();
+    await expect(large.getByTestId('picked-place')).toContainText('Fountain Court');
+    await shot('a-room-inside-a-square');
     await page.keyboard.press('Escape');
 
     await page.locator('button[title="Gate"]').click();

@@ -638,7 +638,9 @@ The number of queries does not grow with the crowd.
 
 `GET /api/areas/<id>/city-map/` answers from any area in a city, a building included, with the
 areas, the open street rooms on their squares, the streets between them, and the buildings off
-each square with their open rooms. It carries no description, and gives no sign of a draft, a
+each square with their open rooms. A room in the city with no square of its own is inside the
+square it opens off by an exit that names no direction (`_inside_squares`, #6095): the map lists
+it there, with any building off it, and draws a character in it at that square. It carries no description, and gives no sign of a draft, a
 private room or an exit to one. An area in no city answers 404. The Atlas has its own payload
 with the staff's facts (`city_map_payload`); both are drawn by `CityMap.tsx`.
 

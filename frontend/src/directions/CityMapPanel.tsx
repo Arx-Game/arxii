@@ -116,7 +116,12 @@ function CityDrawing({ map, characterId, roomId, directions }: CityDrawingProps)
     () =>
       buildCityModel({
         ...map,
-        rooms: map.rooms.map((room) => ({ ...room, published: true, leads_off: [] })),
+        rooms: map.rooms.map((room) => ({
+          ...room,
+          published: true,
+          leads_off: [],
+          inside_id: null,
+        })),
       }),
     [map]
   );
@@ -128,9 +133,11 @@ function CityDrawing({ map, characterId, roomId, directions }: CityDrawingProps)
   }));
   const [floor, setFloor] = useState(0);
 
-  // Inside a building the character is shown on the square its door is on.
+  // In a room with no square the character is shown on the square it opens off.
   const squareOf = (id: number | null) => {
-    const door = map.buildings.find((each) => each.rooms.some((room) => room.id === id));
+    const door =
+      map.inside.find((each) => each.id === id) ??
+      map.buildings.find((each) => each.rooms.some((room) => room.id === id));
     return model.roomById.get(door ? door.room_id : (id ?? -1));
   };
   const here = squareOf(roomId);
@@ -214,15 +221,26 @@ interface PickedRoomProps {
   roomId: number | null;
 }
 
-/** The square pressed: its neighborhood, and the public buildings off it. */
+/** The square pressed: its neighborhood, the rooms inside it and the buildings off it. */
 function PickedRoom({ map, room, characterId, roomId }: PickedRoomProps) {
   const buildings = map.buildings.filter((each) => each.room_id === room.id);
+  const inside = map.inside.filter((each) => each.room_id === room.id);
   const way = (id: number, name: string) =>
     id === roomId ? (
       <span className="shrink-0 text-xs text-muted-foreground">You are here</span>
     ) : (
       <DirectionsButton characterId={characterId} roomId={id} place={name} />
     );
+  const places = (rooms: { id: number; name: string }[]) => (
+    <ul className="space-y-0.5">
+      {rooms.map((each) => (
+        <li key={each.id} className="flex items-baseline justify-between gap-2">
+          {each.name}
+          {way(each.id, each.name)}
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <section className="px-3" aria-label={room.name} data-testid="picked-place">
       <div className="flex items-baseline justify-between gap-2">
@@ -232,17 +250,11 @@ function PickedRoom({ map, room, characterId, roomId }: PickedRoomProps) {
       <p className="text-xs text-muted-foreground">
         {map.areas.find((area) => area.id === room.area_id)?.name}
       </p>
+      {inside.length > 0 && <div className="mt-2">{places(inside)}</div>}
       {buildings.map((building) => (
         <div key={building.area_id} className="mt-2">
           <h4 className="font-medium">{building.name}</h4>
-          <ul className="space-y-0.5 pl-3">
-            {building.rooms.map((inside) => (
-              <li key={inside.id} className="flex items-baseline justify-between gap-2">
-                {inside.name}
-                {way(inside.id, inside.name)}
-              </li>
-            ))}
-          </ul>
+          <div className="pl-3">{places(building.rooms)}</div>
         </div>
       ))}
     </section>
