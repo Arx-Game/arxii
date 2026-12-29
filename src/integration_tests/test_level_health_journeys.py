@@ -58,8 +58,8 @@ class StaffTypeHealthForALevel(JourneyCase):
         LevelHealth.objects.bulk_create(LevelHealth(level=level) for level in range(1, 31))
         self.table = reverse("admin:arxii_levelhealth_changelist")
 
-    def type_cells(self, level: int, **cells: int) -> None:
-        """Save the table's one page with ``cells`` typed into ``level``'s row."""
+    def type_cells(self, level: int, **cells: int | str) -> None:
+        """Save the table's one page with ``cells`` typed into ``level``'s row, "" to blank one."""
         rows = list(LevelHealth.objects.order_by("level"))
         post = {
             "form-TOTAL_FORMS": len(rows),
@@ -71,7 +71,7 @@ class StaffTypeHealthForALevel(JourneyCase):
             for column in ("character", "mook", "elite", "boss"):
                 held = getattr(row, column)
                 typed = cells.get(column) if row.level == level else None
-                post[f"form-{index}-{column}"] = typed or held or ""
+                post[f"form-{index}-{column}"] = (held or "") if typed is None else typed
         response = self.client.post(self.table, post)
         self.assertEqual(response.status_code, 302, response.content)
 
@@ -134,6 +134,12 @@ class StaffTypeHealthForALevel(JourneyCase):
 
         vitals.refresh_from_db()
         self.assertEqual(vitals.max_health, 100 + STAMINA * STAMINA_WEIGHT)
+
+        # Blank again, her maximum is what her two class levels and her stamina give.
+        self.type_cells(2, character="")
+
+        vitals.refresh_from_db()
+        self.assertEqual(vitals.max_health, 2 * RATE + STAMINA * STAMINA_WEIGHT)
 
     def level_two_character(self, name: str, health: int) -> CharacterVitals:
         """A character of level 2 with a maximum of 50 and ``health`` left of it."""
