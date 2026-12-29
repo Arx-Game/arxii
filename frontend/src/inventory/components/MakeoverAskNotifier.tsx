@@ -60,7 +60,7 @@ function MakeoverAskToastBody({ toastId, request, onResolved }: ToastBodyProps) 
           disabled={isPending}
           onClick={() => void answer('grant', null)}
           data-testid="makeover-ask-grant"
-          className={`${primaryButton} border-emerald-500/60 bg-emerald-500/10 text-emerald-300`}
+          className={`${primaryButton} border-emerald-500/60 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300`}
         >
           {isPending ? 'Sending…' : 'Grant'}
         </button>
@@ -69,7 +69,7 @@ function MakeoverAskToastBody({ toastId, request, onResolved }: ToastBodyProps) 
           disabled={isPending}
           onClick={() => void answer('decline', null)}
           data-testid="makeover-ask-decline"
-          className={`${primaryButton} border-destructive/60 bg-destructive/10 text-destructive`}
+          className={`${primaryButton} border-destructive/60 bg-destructive/10 text-red-700 dark:text-red-400`}
         >
           {isPending ? 'Sending…' : 'Decline'}
         </button>
@@ -95,7 +95,11 @@ function MakeoverAskToastBody({ toastId, request, onResolved }: ToastBodyProps) 
         </button>
       </div>
       {error !== null && (
-        <p role="alert" className="mt-2 text-xs text-destructive" data-testid="makeover-ask-error">
+        <p
+          role="alert"
+          className="mt-2 text-xs text-red-700 dark:text-red-400"
+          data-testid="makeover-ask-error"
+        >
           {error}
         </p>
       )}

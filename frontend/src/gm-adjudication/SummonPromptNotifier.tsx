@@ -79,7 +79,7 @@ function SummonToastBody({ toastId, offer, characterId, characterName }: ToastBo
             handle('accept_gm_summon').catch(() => {});
           }}
           data-testid="summon-toast-accept-btn"
-          className="rounded border border-emerald-500/60 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded border border-emerald-500/60 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-300"
         >
           {isPending ? 'Dispatching…' : 'Accept'}
         </button>
@@ -90,13 +90,17 @@ function SummonToastBody({ toastId, offer, characterId, characterName }: ToastBo
             handle('decline_gm_summon').catch(() => {});
           }}
           data-testid="summon-toast-decline-btn"
-          className="rounded border border-destructive/60 bg-destructive/10 px-3 py-1 text-xs font-semibold text-destructive disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded border border-destructive/60 bg-destructive/10 px-3 py-1 text-xs font-semibold text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400"
         >
           {isPending ? 'Dispatching…' : 'Decline'}
         </button>
       </div>
       {error !== null && (
-        <p role="alert" className="mt-2 text-xs text-destructive" data-testid="summon-toast-error">
+        <p
+          role="alert"
+          className="mt-2 text-xs text-red-700 dark:text-red-400"
+          data-testid="summon-toast-error"
+        >
           {error}
         </p>
       )}

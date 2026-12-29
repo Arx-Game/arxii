@@ -71,7 +71,7 @@ function PrecaptureConsentToastBody({ toastId, request, onResolved }: ToastBodyP
             handle(true).catch(() => {});
           }}
           data-testid="precapture-toast-accept-btn"
-          className="rounded border border-emerald-500/60 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded border border-emerald-500/60 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-emerald-300"
         >
           {isPending ? 'Sending…' : 'Include them'}
         </button>
@@ -82,7 +82,7 @@ function PrecaptureConsentToastBody({ toastId, request, onResolved }: ToastBodyP
             handle(false).catch(() => {});
           }}
           data-testid="precapture-toast-decline-btn"
-          className="rounded border border-destructive/60 bg-destructive/10 px-3 py-1 text-xs font-semibold text-destructive disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded border border-destructive/60 bg-destructive/10 px-3 py-1 text-xs font-semibold text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400"
         >
           {isPending ? 'Sending…' : 'Leave them out'}
         </button>
@@ -90,7 +90,7 @@ function PrecaptureConsentToastBody({ toastId, request, onResolved }: ToastBodyP
       {error !== null && (
         <p
           role="alert"
-          className="mt-2 text-xs text-destructive"
+          className="mt-2 text-xs text-red-700 dark:text-red-400"
           data-testid="precapture-toast-error"
         >
           {error}
