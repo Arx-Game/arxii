@@ -195,10 +195,12 @@ function missingWhisperTarget(mode: DraftMode | null): boolean {
   return mode?.command === 'whisper' && mode.targets.length === 0;
 }
 
-/** The whisper a text is being written in, or null. A locked one has a draft of its own. */
-function whisperOf(mode: ComposerMode | undefined): DraftMode | null {
-  if (mode?.command !== 'whisper' || mode.locked || mode.targets.length === 0) return null;
-  return { command: 'whisper', targets: mode.targets, targetPersonaId: mode.targetPersonaId };
+/** The whisper or table talk a text is written in, or null. A locked one has its own draft. */
+function privateModeOf(mode: ComposerMode | undefined): DraftMode | null {
+  if (!mode || mode.locked) return null;
+  if (mode.command !== 'tt' && (mode.command !== 'whisper' || !mode.targets.length)) return null;
+  const { command, targets, targetPersonaId, placeId } = mode;
+  return { command, targets, targetPersonaId, placeId };
 }
 
 /** An explicit command or a non-pose mode must not use the pose endpoint. */
@@ -644,6 +646,7 @@ export function CommandInput({
   const {
     draft,
     setContent: storeContent,
+    pickMode,
     beginSend,
     acknowledge,
     reject: rejectDraft,
@@ -652,32 +655,37 @@ export function CommandInput({
     storageUnavailable,
   } = useDraftStore(draftKey, draftScopeSettling);
   // The page goes back to Pose on every character, scene or rail change, but the text stays.
-  // Text written as a whisper keeps its whisper until the player picks another mode (#6054).
+  // Text written as a whisper or table talk stays one until the player picks another mode
+  // (#6054).
   const draftMode = draft.mode;
   const composerMode = useMemo<ComposerMode | undefined>(() => {
     if (chosenMode && (chosenMode.locked || chosenMode.command !== 'pose')) return chosenMode;
+    if (draftMode?.command === 'tt') return { ...draftMode, label: 'Tabletalk' };
     if (draftMode?.command !== 'whisper' || draftMode.targets.length === 0) return chosenMode;
     return { ...draftMode, label: `Whisper to ${draftMode.targets[0]}` };
   }, [chosenMode, draftMode]);
-  // Once the player goes on with such a whisper the page takes its mode, so that the next line
-  // is one too.
-  const keepWhisper = useCallback(() => {
+  // Once the player goes on with such a text the page takes its mode, so that the next line has
+  // it too.
+  const keepPrivate = useCallback(() => {
     if (composerMode && composerMode !== chosenMode) onModeChange?.(composerMode);
   }, [composerMode, chosenMode, onModeChange]);
   const setContent = useCallback(
     (content: string | ((previous: string) => string)) => {
-      keepWhisper();
-      storeContent(content, whisperOf(composerMode));
+      keepPrivate();
+      storeContent(content, privateModeOf(composerMode));
     },
-    [keepWhisper, storeContent, composerMode]
+    [keepPrivate, storeContent, composerMode]
   );
   // A whisper begun from a character's card is picked outside the composer, over text that may
-  // already be there. Only the pick itself marks the text: a new draft must not take the mark.
+  // already be there. Only a change of mode counts: a composer that opens on another character
+  // still has the last one's mode for a moment, which is not a pick.
+  const lastChosenModeRef = useRef(chosenMode);
   useEffect(() => {
-    const whisper = whisperOf(chosenMode);
-    if (whisper && draft.status === 'clean') storeContent((previous) => previous, whisper);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chosenMode]);
+    if (lastChosenModeRef.current === chosenMode) return;
+    lastChosenModeRef.current = chosenMode;
+    const written = privateModeOf(chosenMode);
+    if (written) pickMode(written);
+  }, [chosenMode, pickMode]);
   // The most recently dispatched say/whisper/tt send awaiting its
   // ACTION_RESULT. `ActionResultPayload.client_request_id` (#3781) echoes
   // back the id this component minted for the dispatch, so
@@ -1050,7 +1058,7 @@ export function CommandInput({
       return true;
     }
     if (!isSendable()) return;
-    keepWhisper();
+    keepPrivate();
 
     // What the attached action goes out with (#5381): the context of its roll and, for an
     // action on someone, its set-up. A pull that cannot be sent yet holds the whole send,
@@ -1642,7 +1650,7 @@ export function CommandInput({
     replyRefusal,
     tagRefusal,
     composerLine,
-    keepWhisper,
+    keepPrivate,
     reflection,
     refreshReflectionOptions,
     showReflectionLine,
@@ -1686,28 +1694,24 @@ export function CommandInput({
       // A mode can be picked with none set yet (#3857): the selector's label is
       // the truth, so choosing an entry always takes effect.
       if (!onModeChange || composerMode?.locked) return;
-      if (whisperTo) {
-        onModeChange({
-          command: mode,
-          targets: [whisperTo.name],
-          targetPersonaId: whisperTo.personaId,
-          label: `Whisper to ${whisperTo.name}`,
-        });
-        return;
-      }
       const label = mode.charAt(0).toUpperCase() + mode.slice(1);
-      // The player's own pick: the text is no longer the whisper it was written as.
-      if (draft.status === 'clean' || draft.status === 'rejected') {
-        storeContent((previous) => previous);
-      }
-      onModeChange({
-        command: mode,
-        targets: composerMode?.targets ?? [],
-        targetPersonaId: composerMode?.targetPersonaId,
-        label,
-      });
+      const picked: ComposerMode = whisperTo
+        ? {
+            command: mode,
+            targets: [whisperTo.name],
+            targetPersonaId: whisperTo.personaId,
+            label: `Whisper to ${whisperTo.name}`,
+          }
+        : {
+            command: mode,
+            targets: composerMode?.targets ?? [],
+            targetPersonaId: composerMode?.targetPersonaId,
+            label,
+          };
+      pickMode(privateModeOf(picked));
+      onModeChange(picked);
     },
-    [onModeChange, composerMode, draft.status, storeContent]
+    [onModeChange, composerMode, pickMode]
   );
 
   const handleChange = useCallback(

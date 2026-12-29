@@ -3,7 +3,7 @@ import type { RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { CommandInput } from './CommandInput';
 import { PendingActionAttachments } from '@/scenes/components/PendingActionAttachments';
@@ -3986,15 +3986,18 @@ describe('CommandInput keeps a whisper private (#6054)', () => {
   function Page({ start }: { start?: ComposerMode }) {
     const [who, setWho] = useState('Alice');
     const [mode, setMode] = useState<ComposerMode | undefined>(start);
-    const goTo = (name: string) => {
-      setWho(name);
-      setMode(undefined);
-    };
+    const lastWho = useRef(who);
+    // As GamePage does it: the composer is a new one, and the mode goes in an effect after it.
+    useEffect(() => {
+      if (who !== lastWho.current) setMode(undefined);
+      lastWho.current = who;
+    }, [who]);
     return (
       <>
-        <button onClick={() => goTo(who === 'Alice' ? 'Cara' : 'Alice')}>switch character</button>
+        <button onClick={() => setWho(who === 'Alice' ? 'Cara' : 'Alice')}>switch character</button>
         <button onClick={() => setMode(toBob)}>whisper from the card</button>
         <CommandInput
+          key={who}
           character={who}
           composerMode={mode ?? poseHere}
           onModeChange={setMode}
@@ -4030,6 +4033,44 @@ describe('CommandInput keeps a whisper private (#6054)', () => {
     fireEvent.change(box(), { target: { value: 'the key is under the red stone' } });
     fireEvent.keyDown(box(), { key: 'Enter' });
     expectWhispered('the key is under the red stone');
+  });
+
+  it("leaves the other character's own unsent line as it was", () => {
+    const pose = 'waits by the door';
+    const key = draftStorageKey({ accountId: 0, personaId: 0, conversationKey: 'character:Cara' });
+    sessionStorage.setItem(key, JSON.stringify({ content: pose, status: 'clean', mode: null }));
+    render(<Page start={toBob} />);
+
+    switchCharacter();
+    expect(box().value).toBe(pose);
+    expect(modeButton(/^Pose$/)).toBeInTheDocument();
+  });
+
+  it.each([
+    { command: 'say', targets: [] },
+    { command: 'whisper', targets: ['Cara'], targetPersonaId: 502 },
+    null,
+  ])('a refused line goes out as the whisper picked for it (refused as %o)', (mode) => {
+    const key = draftStorageKey({ accountId: 0, personaId: 0, conversationKey: 'character:Alice' });
+    const refused = { content: 'just for you', status: 'rejected', clientRequestId: 'req-1', mode };
+    sessionStorage.setItem(key, JSON.stringify(refused));
+    render(<Page />);
+
+    fireEvent.click(screen.getByText('whisper from the card'));
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expectWhispered('just for you');
+  });
+
+  it('table talk stays at the table too', async () => {
+    render(<Page start={{ command: 'tt', targets: [], label: 'Tabletalk' }} />);
+    fireEvent.change(box(), { target: { value: 'deals the cards' } });
+
+    switchCharacter();
+    switchCharacter();
+    expect(modeButton(/^Tabletalk$/)).toBeInTheDocument();
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(executeActionMock).not.toHaveBeenCalled();
+    expect(box().value).toBe('deals the cards');
   });
 
   it('keeps text that was already typed when the whisper was begun', () => {

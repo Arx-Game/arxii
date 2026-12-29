@@ -778,7 +778,7 @@ export function GameWindow({
     ) {
       pinnedRef.current = false;
     } else if (saved !== undefined) {
-      el.scrollTop = saved;
+      el.scrollTop = Math.min(saved, el.scrollHeight);
       pinnedRef.current = isNearBottom(el);
     } else {
       el.scrollTop = el.scrollHeight;
@@ -821,7 +821,9 @@ export function GameWindow({
     if (reference) return;
     const el = feedScrollRef.current;
     if (!el) return;
-    scrollPositionsRef.current.set(activeConvKey, el.scrollTop);
+    // On the newest line the place is "the newest line", wherever that is on return (#6054).
+    const place = isNearBottom(el) ? Number.POSITIVE_INFINITY : el.scrollTop;
+    scrollPositionsRef.current.set(activeConvKey, place);
   };
 
   const handleTabClick = async (name: MyRosterEntry['name']) => {

@@ -3,6 +3,7 @@ import { makeInteraction } from '../src/test/utils/interactionFixtures';
 import {
   mockRestRoutes,
   pushForeignPose,
+  pushLine,
   reachReadySession,
   type Connection,
   type WireFrame,
@@ -131,6 +132,23 @@ test.describe('the feed follows its newest line', () => {
     await expect(feed.getByText('Nyx counts 80.')).toBeInViewport();
     pushForeignPose(connection, { id: 990, content: 'Nyx starts again.' });
     await expect(feed.getByText('Nyx starts again.')).toBeInViewport();
+
+    // The same after a look at another conversation while more was said.
+    pushLine(connection, {
+      id: 991,
+      content: 'A word.',
+      mode: 'whisper',
+      receiver_persona_ids: [7],
+    });
+    await expect(feed.getByText('A word.')).toBeInViewport();
+    const rail = page.getByLabel('Conversations');
+    await rail.getByRole('button', { name: /^Nyx whisper/i }).click();
+    await expect(feed.getByText('Nyx starts again.')).toBeHidden();
+    for (let pose = 1; pose <= 10; pose += 1) {
+      pushForeignPose(connection, { id: 991 + pose, content: `Nyx goes on ${pose}.` });
+    }
+    await rail.getByRole('button', { name: /^All/ }).click();
+    await expect(feed.getByText('Nyx goes on 10.')).toBeInViewport();
   });
 
   test('scene, Chronological: its own scroll container follows too', async ({ page }) => {
