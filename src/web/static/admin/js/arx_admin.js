@@ -253,6 +253,74 @@ document.addEventListener('DOMContentLoaded', function() {
         return wanted !== '' && texts.some(function(text) { return text.includes(wanted); });
     };
 
+    // One row of a page list, as a search reads it.
+    const pageOf = function(row) {
+        const name = row.querySelector('th');
+        const link = name ? name.querySelector('a') : null;
+        const block = row.closest('.module');
+        const caption = block ? block.querySelector('caption') : null;
+        return {
+            row: row,
+            name: name ? name.textContent.trim().toLowerCase() : '',
+            texts: searchTexts(name),
+            // A pinned page is drawn twice, in the pinned block and in its own.
+            key: link ? link.getAttribute('href') : null,
+            block: caption ? caption.textContent.trim() : '',
+            pinned: row.closest('.app-_recent') !== null,
+        };
+    };
+    const pagesIn = function(list) {
+        const pages = Array.from(list.querySelectorAll('tr.page-row')).map(pageOf);
+        // Its own block is the one a pinned page is listed under.
+        return pages.sort(function(a, b) { return Number(a.pinned) - Number(b.pinned); });
+    };
+    // The pages that hold the text, each once, the closest first: a name that starts
+    // with the text comes before one that only holds it, and a shorter name before a
+    // longer one.
+    const closest = function(pages, wanted) {
+        const seen = new Set();
+        const found = pages.filter(function(page) {
+            if (!holds(page.texts, wanted) || (page.key !== null && seen.has(page.key))) {
+                return false;
+            }
+            seen.add(page.key);
+            return true;
+        });
+        const startsWith = function(page) {
+            return page.texts.some(function(text) { return text.startsWith(wanted); });
+        };
+        return found.sort(function(a, b) {
+            return Number(!startsWith(a)) - Number(!startsWith(b))
+                || a.name.length - b.name.length
+                || a.name.localeCompare(b.name);
+        });
+    };
+    // An empty block for the list of matches.
+    const matchesBlock = function(id, heading) {
+        const block = document.createElement('div');
+        block.id = id;
+        block.className = 'module';
+        block.hidden = true;
+        const table = document.createElement('table');
+        if (heading) {
+            const caption = document.createElement('caption');
+            caption.textContent = heading;
+            table.append(caption);
+        }
+        const body = document.createElement('tbody');
+        table.append(body);
+        block.append(table);
+        return { block: block, body: body };
+    };
+    const noMatch = function() {
+        const none = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.className = 'page-match-none';
+        cell.textContent = 'No page has that in its name.';
+        none.append(cell);
+        return none;
+    };
+
     // Front page: its own search box, over the rows of every group. While it holds
     // text, the matches are one list right under it (#5623) and the groups are hidden,
     // so the matches are all there is to read (#6063).
@@ -260,36 +328,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const pageList = document.getElementById('page-list');
     const pageTools = document.getElementById('page-list-tools');
     if (pageSearch && pageList && pageTools) {
-        const pages = Array.from(pageList.querySelectorAll('tr.page-row')).map(function(row) {
-            const name = row.querySelector('th');
-            const link = name ? name.querySelector('a') : null;
-            const block = row.closest('.module');
-            const caption = block ? block.querySelector('caption') : null;
-            const group = row.closest('.app-group');
-            return {
-                row: row,
-                name: name ? name.textContent.trim().toLowerCase() : '',
-                texts: searchTexts(name),
-                // A pinned page is drawn twice, in the pinned block and in its own.
-                key: link ? link.getAttribute('href') : null,
-                block: caption ? caption.textContent.trim() : '',
-                pinned: group !== null && group.dataset.group === 'recent',
-            };
-        });
-        // Its own block is the one a pinned page is listed under.
-        pages.sort(function(a, b) { return Number(a.pinned) - Number(b.pinned); });
-
-        const matches = document.createElement('div');
-        matches.id = 'page-matches';
-        matches.className = 'module';
-        matches.hidden = true;
-        const table = document.createElement('table');
-        const caption = document.createElement('caption');
-        caption.textContent = 'Matches';
-        const body = document.createElement('tbody');
-        table.append(caption, body);
-        matches.append(table);
-        pageTools.after(matches);
+        const pages = pagesIn(pageList);
+        const matches = matchesBlock('page-matches', 'Matches');
+        pageTools.after(matches.block);
 
         const matchRow = function(page) {
             const copy = page.row.cloneNode(true);
@@ -305,72 +346,78 @@ document.addEventListener('DOMContentLoaded', function() {
         };
         const search = function() {
             const searching = pageSearch.value.trim() !== '';
-            matches.hidden = !searching;
+            matches.block.hidden = !searching;
             pageTools.parentElement.classList.toggle('page-searching', searching);
-            body.replaceChildren();
-            if (!searching) {
-                return;
-            }
-            const wanted = squash(pageSearch.value);
-            const seen = new Set();
-            const found = pages.filter(function(page) {
-                if (!holds(page.texts, wanted) || (page.key !== null && seen.has(page.key))) {
-                    return false;
-                }
-                seen.add(page.key);
-                return true;
-            });
-            // A name that starts with the text comes before one that only holds it,
-            // and a shorter name, the closer match, before a longer one.
-            const startsWith = function(page) {
-                return page.texts.some(function(text) { return text.startsWith(wanted); });
-            };
-            found.sort(function(a, b) {
-                return Number(!startsWith(a)) - Number(!startsWith(b))
-                    || a.name.length - b.name.length
-                    || a.name.localeCompare(b.name);
-            });
-            found.forEach(function(page) { body.append(matchRow(page)); });
-            if (!found.length) {
-                const none = document.createElement('tr');
-                const cell = document.createElement('td');
-                cell.className = 'page-match-none';
-                cell.textContent = 'No page has that in its name.';
-                none.append(cell);
-                body.append(none);
+            const found = searching ? closest(pages, squash(pageSearch.value)) : [];
+            matches.body.replaceChildren(...found.map(matchRow));
+            if (searching && !found.length) {
+                matches.body.append(noMatch());
             }
         };
         pageSearch.addEventListener('input', search);
         search();
     }
 
-    // Sidebar: while Django's filter box holds text, the short list steps aside so a
-    // match among the hidden pages shows. Django's own script (nav_sidebar.js) compares
-    // the title as typed and hides each row that fails with an inline style. This runs
-    // after it on every event, being added later, and decides again by the rule above:
-    // it clears those styles and marks the matches, and arx_admin.css hides the rest,
-    // with every block left empty (#6063).
+    // Sidebar: while Django's filter box holds text, the sidebar is one list of the
+    // pages that match, the closest first, and no block or heading shows (#6093): the
+    // person typing is looking for a page, not for where it is filed. Every page is
+    // searched, in use or not. Django's own script (nav_sidebar.js) compares the title
+    // as typed and hides each row that fails with an inline style. This runs after it
+    // on every event, being added later: it clears those styles, so the short list is
+    // whole again once the box is empty, and decides by the rule above.
     const navFilter = document.getElementById('nav-filter');
     const navSidebar = document.getElementById('nav-sidebar');
     if (navFilter && navSidebar) {
-        const rows = Array.from(navSidebar.querySelectorAll('tr.page-row')).map(function(row) {
-            return { row: row, texts: searchTexts(row.querySelector('th')) };
-        });
+        const pages = pagesIn(navSidebar);
+        const matches = matchesBlock('nav-matches', '');
+        navSidebar.append(matches.block);
+
+        const matchRow = function(page, sameTitle) {
+            const copy = page.row.cloneNode(true);
+            const name = copy.querySelector('th');
+            // The row it was copied from keeps the id.
+            name.removeAttribute('id');
+            // Two pages can share a title. Only then does a match say its block.
+            if (sameTitle) {
+                const where = document.createElement('span');
+                where.className = 'page-match-block';
+                where.textContent = page.block;
+                name.append(where);
+            }
+            return copy;
+        };
+        // The text the list was last drawn for, and whether it found a page.
+        let listed = null;
+        let any = false;
+        const list = function(wanted) {
+            const found = wanted === '' ? [] : closest(pages, wanted);
+            const titles = found.map(function(page) { return page.name; });
+            matches.body.replaceChildren(...found.map(function(page) {
+                return matchRow(page, titles.indexOf(page.name) !== titles.lastIndexOf(page.name));
+            }));
+            if (wanted !== '' && !found.length) {
+                matches.body.append(noMatch());
+            }
+            listed = wanted;
+            any = found.length > 0;
+        };
         const sync = function() {
             // Text with no letter or digit in it, a lone space or a hyphen, narrows
             // nothing: the short list stays as it is.
             const wanted = squash(navFilter.value);
             const filtering = wanted !== '';
+            // The short list's rule would hide a match that is not on it.
             navSidebar.classList.toggle('only-in-use', !filtering);
             navSidebar.classList.toggle('filtering', filtering);
-            let any = !filtering;
-            rows.forEach(function(page) {
-                const match = holds(page.texts, wanted);
-                page.row.style.display = '';
-                page.row.classList.toggle('page-match', match);
-                any = any || match;
-            });
-            navFilter.classList.toggle('no-results', !any);
+            matches.block.hidden = !filtering;
+            pages.forEach(function(page) { page.row.style.display = ''; });
+            // The box fires "change" when a press on a match takes the focus from it.
+            // Drawing the list again then would replace the link under the pointer
+            // before the press ends, and the press would open nothing.
+            if (wanted !== listed) {
+                list(wanted);
+            }
+            navFilter.classList.toggle('no-results', filtering && !any);
         };
         navFilter.addEventListener('input', sync);
         navFilter.addEventListener('change', sync);

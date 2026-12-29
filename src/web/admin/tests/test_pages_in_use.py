@@ -5,12 +5,16 @@ markup the style rules key on.
 """
 
 from datetime import timedelta
+from pathlib import Path
+import re
+from tempfile import TemporaryDirectory
 from typing import Any
 
+from django.conf import settings
 from django.contrib import admin
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.contrib.contenttypes.models import ContentType
-from django.test import TestCase, tag
+from django.test import TestCase, override_settings, tag
 from django.test.client import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -122,6 +126,37 @@ class PagesInUseTests(TestCase):
             front, f'<th scope="row" data-model="FormTrait"><a href="{form_traits}">Form traits</a>'
         )
         self.assertContains(side, '-formtrait" data-model="FormTrait">')
+
+    def _versions(self) -> dict[str, str]:
+        """The version on each of the two links every admin page carries."""
+        page = self._get(self.owner_pk, LIST_PAGE).content.decode()
+        link = r'"/static/admin/(css/arx_admin\.css|js/arx_admin\.js)\?v=(\w+)"'
+        found = dict(re.findall(link, page))
+        self.assertEqual(sorted(found), ["css/arx_admin.css", "js/arx_admin.js"], page[:1500])
+        return found
+
+    @tag("regression")
+    def test_a_changed_admin_stylesheet_gets_a_new_address(self) -> None:
+        """Regression for #6093. A changed file has a new address, so no old copy answers.
+
+        The sidebar's search is the work of ``arx_admin.js`` and ``arx_admin.css``
+        together. Both were served under one unchanging address with no cache rule, so
+        after a deploy a browser paired the new script with the stylesheet it still held,
+        and the search showed every page. The link now carries a version made from the
+        file's content.
+        """
+        before = self._versions()
+
+        with TemporaryDirectory() as folder:
+            changed = Path(folder, "admin", "css", "arx_admin.css")
+            changed.parent.mkdir(parents=True)
+            changed.write_text("/* a stylesheet from another deploy */")
+            with override_settings(STATICFILES_DIRS=[folder, *settings.STATICFILES_DIRS]):
+                after = self._versions()
+
+        self.assertNotEqual(after["css/arx_admin.css"], before["css/arx_admin.css"])
+        self.assertEqual(after["js/arx_admin.js"], before["js/arx_admin.js"])
+        self.assertEqual(self._versions(), before)
 
     def test_all_pages_draws_the_whole_list(self) -> None:
         resp = self._get(self.owner_pk, FRONT_PAGE, "?all=1")
