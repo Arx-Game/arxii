@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-import { mockRestRoutes, reachReadySession } from '../support/gameHarness';
+import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHarness';
 
-/** A picture for #6088: a muted pose folds into its divider, and one click still shows it. */
+/** Pictures for #6088: what a mute leaves in the scene, and what the menu answers. */
 
 const row = (id: number, persona: string, content: string, over: object = {}) => ({
   id,
@@ -32,7 +32,9 @@ const row = (id: number, persona: string, content: string, over: object = {}) =>
 
 const MUTED = row(2, 'Hobb', 'taps the table until somebody looks.');
 
-test('a muted pose leaves only the divider', async ({ page }, info) => {
+test('a muted pose leaves only the divider, and a muted action keeps its row', async ({
+  page,
+}, info) => {
   await mockRestRoutes(page);
   await page.route('**/api/interactions/?scene=1**', (route) =>
     route.fulfill({
@@ -40,6 +42,7 @@ test('a muted pose leaves only the divider', async ({ page }, info) => {
         next: null,
         previous: null,
         results: [
+          row(4, 'Hobb', '', { mode: 'action', is_muted: true }),
           row(3, 'Bram', 'pours a second cup.'),
           { ...MUTED, content: '', line: '', is_muted: true },
           row(1, 'Wat', 'sits by the fire.'),
@@ -50,11 +53,55 @@ test('a muted pose leaves only the divider', async ({ page }, info) => {
   await page.route('**/api/interactions/2/', (route) => route.fulfill({ json: MUTED }));
   await reachReadySession(page);
 
-  await expect(page.getByText('Show 1 hidden')).toBeVisible();
+  await expect(page.getByText('Show 1 hidden')).toHaveCount(2);
   await expect(page.getByTestId('pose-unit')).toHaveCount(2);
+  await expect(page.getByTestId('pose-unit-action-standalone')).toContainText('Hobb');
   await page.screenshot({ path: info.outputPath('folded.png'), animations: 'disabled' });
 
-  await page.getByText('Show 1 hidden').click();
+  await page.getByText('Show 1 hidden').first().click();
   await expect(page.getByText(/taps the table/)).toBeVisible();
   await page.screenshot({ path: info.outputPath('shown.png'), animations: 'disabled' });
+});
+
+test('Mute answers whether it worked', async ({ page }, info) => {
+  await mockRestRoutes(page);
+  await page.route('**/api/interactions/?scene=1**', (route) =>
+    route.fulfill({ json: { next: null, previous: null, results: [MUTED] } })
+  );
+  await page.route(
+    `**/api/actions/characters/${CHARACTER.character_id}/personas/2/menu/`,
+    (route) =>
+      route.fulfill({
+        json: {
+          persona_id: 2,
+          is_self: false,
+          scene_id: 1,
+          viewer_persona_id: 7,
+          notice: '',
+          items: [{ key: 'mute', label: 'Mute', group: 'social', available: true, reason: '' }],
+          groups: [{ key: 'social', empty_state: '' }],
+          scene_actions: [],
+        },
+      })
+  );
+  let fail = true;
+  await page.route('**/api/mutes/', (route) =>
+    fail
+      ? route.fulfill({ status: 500, json: {} })
+      : route.fulfill({ status: 201, json: { id: 1, muted_persona: 2 } })
+  );
+  await reachReadySession(page);
+
+  const mute = async () => {
+    await page.getByRole('button', { name: 'Hobb', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Mute' }).click();
+  };
+  await mute();
+  await expect(page.getByText('Failed to mute')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('failed.png') });
+
+  fail = false;
+  await mute();
+  await expect(page.getByText('You have muted Hobb.')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('muted.png') });
 });
