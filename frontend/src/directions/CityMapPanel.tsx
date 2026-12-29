@@ -16,12 +16,10 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import type { DirectionsBlock } from '@/hooks/types';
-import { CityMap, type MapSize } from '@/world-builder/atlas/CityMap';
+import { CityMap, MapControls, type MapSize } from '@/world-builder/atlas/CityMap';
 import {
   buildCityModel,
-  floorName,
   frameRooms,
-  zoomView,
   type MapView,
   type PlacedRoom,
 } from '@/world-builder/atlas/cityMapModel';
@@ -30,7 +28,6 @@ import { DirectionsButton } from './DirectionsButton';
 import { DirectionsLine } from './DirectionsLine';
 import { useFoundRoomsQuery, usePlayerMapQuery, type PlayerMap } from './cityMapQueries';
 
-const ZOOM_STEP = 1.3;
 /** Close enough to read the names of the rooms around the character. */
 const NEAR = 80;
 
@@ -181,25 +178,15 @@ function CityDrawing({
   );
   const picked = pickedId == null ? undefined : model.roomById.get(pickedId);
 
-  const zoom = (factor: number) => setView((now) => zoomView(now, factor));
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-1 px-3">
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label="Zoom out"
-          onClick={() => zoom(1 / ZOOM_STEP)}
-        >
-          −
-        </Button>
-        <Button size="sm" variant="outline" aria-label="Zoom in" onClick={() => zoom(ZOOM_STEP)}>
-          +
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() =>
+        <MapControls
+          model={model}
+          floor={floor}
+          onFloor={setFloor}
+          onView={setView}
+          onWhole={() =>
             setView(
               frameRooms(
                 model.rooms.filter((room) => room.floor === floor),
@@ -208,21 +195,7 @@ function CityDrawing({
               )
             )
           }
-        >
-          Whole city
-        </Button>
-        {model.floors.length > 1 &&
-          model.floors.map((each) => (
-            <Button
-              key={each}
-              size="sm"
-              variant={each === floor ? 'default' : 'outline'}
-              aria-pressed={each === floor}
-              onClick={() => setFloor(each)}
-            >
-              {floorName(each)}
-            </Button>
-          ))}
+        />
         {!large && (
           <Button size="sm" variant="outline" aria-label="Larger map" onClick={onLarger}>
             <Maximize2 className="h-3 w-3" aria-hidden="true" />

@@ -7,7 +7,10 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
+
 import {
+  floorName,
   inkOn,
   mapLabels,
   mapName,
@@ -25,6 +28,7 @@ import {
 /** Drawing units for one square. */
 const U = 100;
 const DRAG_FROM = 6;
+const ZOOM_STEP = 1.35;
 const NO_ROUTE: PlacedRoom[] = [];
 const WAY_LINE = 'stroke-sky-600 dark:stroke-sky-400';
 /** Below this many pixels a square, the pluses would be too small to press. */
@@ -312,6 +316,46 @@ export function CityMap({
       </g>
       {plusesOn && onSide && <Pluses model={model} room={plusesOn} press={press} onSide={onSide} />}
     </svg>
+  );
+}
+
+interface MapControlsProps {
+  model: CityModel;
+  floor: number;
+  onFloor: (floor: number) => void;
+  onView: CityMapProps['onView'];
+  onWhole: () => void;
+}
+
+/** Zoom, the whole city, and the level shown. */
+export function MapControls({ model, floor, onFloor, onView, onWhole }: MapControlsProps) {
+  const button = (label: string, act: () => void, name?: string) => (
+    <Button type="button" variant="outline" size="sm" aria-label={name} onClick={act}>
+      {label}
+    </Button>
+  );
+  return (
+    <>
+      {button('−', () => onView((now) => zoomView(now, 1 / ZOOM_STEP)), 'Zoom out')}
+      {button('+', () => onView((now) => zoomView(now, ZOOM_STEP)), 'Zoom in')}
+      {button('Whole city', onWhole)}
+      {model.floors.length > 1 && (
+        <fieldset className="flex gap-1" aria-label="Level">
+          {model.floors.map((each) => (
+            <Button
+              key={each}
+              type="button"
+              variant={each === floor ? 'default' : 'outline'}
+              size="sm"
+              aria-pressed={each === floor}
+              onClick={() => onFloor(each)}
+            >
+              {floorName(each)}
+            </Button>
+          ))}
+        </fieldset>
+      )}
+    </>
   );
 }
 

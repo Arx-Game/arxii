@@ -133,6 +133,7 @@ def _where_person(
     """How the list shows somebody to this viewer, or None to leave them off it."""
     from django.core.exceptions import ObjectDoesNotExist  # noqa: PLC0415
 
+    from actions.definitions.friends import tenure_of  # noqa: PLC0415
     from world.conditions.services import is_concealed  # noqa: PLC0415
     from world.scenes.friend_services import is_friend  # noqa: PLC0415
     from world.scenes.presence import hidden_from_viewer  # noqa: PLC0415
@@ -145,10 +146,7 @@ def _where_person(
     except (AttributeError, ObjectDoesNotExist):
         return None
     persona = active_persona_for_sheet(sheet)
-    try:
-        tenure = sheet.roster_entry.current_tenure
-    except ObjectDoesNotExist:
-        tenure = None
+    tenure = tenure_of(puppet)
     return WherePerson(
         persona_id=persona.pk,
         name=persona.name,
