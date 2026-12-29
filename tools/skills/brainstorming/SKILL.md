@@ -118,8 +118,7 @@ You MUST work through these items in order:
   should they be built? Then brainstorm the first sub-project through the normal
   design flow. Each sub-project gets its own spec → plan → implementation cycle.
 - For appropriately-scoped projects, run the grilling session: open prompts that
-  invite the stakeholder to talk, not menus of choices. Several prompts per turn
-  are fine, because the stakeholder answers in any order and at any length.
+  invite the stakeholder to talk, not menus of choices.
 - Focus on understanding: purpose, constraints, success criteria, stakeholder taste,
   priorities, and decision authority. Keep the product conversation separate from
   the later engineering design.
