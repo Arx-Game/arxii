@@ -1845,7 +1845,8 @@ class InteractionListQueryBudgetTests(APITestCase):
         first = self.client.get(url, {"scene": self.scene.pk})
         assert first.status_code == 200
         # +1 by #5381: the pending action requests of the page's poses, one query a request.
-        with self.assertNumQueries(7):
+        # -1 by #6074: the viewer's blocks are kept on the account, so a second page reads none.
+        with self.assertNumQueries(6):
             second = self.client.get(url, {"scene": self.scene.pk})
         assert second.status_code == 200
         assert len(second.data["results"]) == 3

@@ -270,7 +270,8 @@ class AccountAttentionTests(TestCase):
 
         with self.assertNumQueries(6):
             account_attention(account=self.account, entries=self.entries[:1])
-        with self.assertNumQueries(6):
+        # The block list is kept on the account (#6074), so the second call reads five.
+        with self.assertNumQueries(5):
             account_attention(account=self.account, entries=self.entries)
 
     def test_silent_participant_in_an_open_scene_gets_ambient(self) -> None:

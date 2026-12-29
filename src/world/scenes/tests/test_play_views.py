@@ -1059,7 +1059,8 @@ class PlayPosesQueryBudgetTests(APITestCase):
         # ... 29->30 #5327, 30->32 #5373 (two roll Prefetches), 32->33 #5381 (the tagged
         # checks Prefetch).
         # +1 by #5381: the pending action requests of the page's poses, one query a request.
-        with self.assertNumQueries(34):
+        # -1 by #6074: the two reads of the viewer's blocks are one, kept on the account.
+        with self.assertNumQueries(33):
             response = self.client.get(f"/api/play/poses/?conversation=scene:{scene.pk}")
         assert response.status_code == 200
         assert len(response.json()["results"]) == 6
@@ -1073,7 +1074,8 @@ class PlayPosesQueryBudgetTests(APITestCase):
         # ... 29->30 #5327, 30->32 #5373 (two roll Prefetches), 32->33 #5381 (the tagged
         # checks Prefetch).
         # +1 by #5381: the pending action requests of the page's poses, one query a request.
-        with self.assertNumQueries(34):
+        # -1 by #6074: the two reads of the viewer's blocks are one, kept on the account.
+        with self.assertNumQueries(33):
             response = self.client.get(f"/api/play/poses/?conversation=scene:{scene.pk}")
         assert response.status_code == 200
         assert len(response.json()["results"]) == 6
@@ -1117,7 +1119,8 @@ class PlayPosesQueryBudgetTests(APITestCase):
         first = self.client.get(url)
         assert first.status_code == 200
         # +1 by #5381: the pending action requests of the page's poses, one query a request.
-        with self.assertNumQueries(10):
+        # -2 by #6074: the viewer's blocks are kept on the account.
+        with self.assertNumQueries(8):
             second = self.client.get(url)
         assert second.status_code == 200
         assert len(second.json()["results"]) == 6
