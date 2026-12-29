@@ -3,6 +3,7 @@ import type { RenderOptions } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 import { CommandInput } from './CommandInput';
 import { PendingActionAttachments } from '@/scenes/components/PendingActionAttachments';
@@ -3961,4 +3962,112 @@ describe('CommandInput keeps a typed page off a channel', () => {
       expect(sendMock).toHaveBeenCalledExactlyOnceWith('Alice', 'page Bob=meet me after');
     }
   );
+});
+
+// Regression for #6054: a whisper that was not sent came back as a pose after a switch to
+// another character, so one more press of Send would have shown it to the room.
+describe('CommandInput keeps a whisper private (#6054)', () => {
+  const toBob: ComposerMode = {
+    command: 'whisper',
+    targets: ['Bob'],
+    targetPersonaId: 501,
+    label: 'Whisper to Bob',
+  };
+  const poseHere: ComposerMode = { command: 'pose', targets: [], label: 'Pose in The Hall' };
+
+  beforeEach(() => {
+    executeActionMock.mockClear();
+    submitPoseMock.mockClear();
+    sessionStorage.clear();
+    mockUseMyCompanions.mockReturnValue({ data: [] });
+  });
+
+  /** The game page's part: it holds the mode and drops it on a character or scene change. */
+  function Page({ start }: { start?: ComposerMode }) {
+    const [who, setWho] = useState('Alice');
+    const [mode, setMode] = useState<ComposerMode | undefined>(start);
+    const goTo = (name: string) => {
+      setWho(name);
+      setMode(undefined);
+    };
+    return (
+      <>
+        <button onClick={() => goTo(who === 'Alice' ? 'Cara' : 'Alice')}>switch character</button>
+        <button onClick={() => setMode(toBob)}>whisper from the card</button>
+        <CommandInput
+          character={who}
+          composerMode={mode ?? poseHere}
+          onModeChange={setMode}
+          draftScope={`character:${who}`}
+        />
+      </>
+    );
+  }
+
+  const box = () => screen.getByRole<HTMLTextAreaElement>('textbox');
+  const switchCharacter = () => fireEvent.click(screen.getByText('switch character'));
+  const modeButton = (name: RegExp) => screen.getByRole('button', { name });
+  const expectWhispered = (text: string) => {
+    expect(submitPoseMock).not.toHaveBeenCalled();
+    expect(executeActionMock).toHaveBeenCalledExactlyOnceWith('Alice', 'whisper', {
+      text,
+      target_persona_id: 501,
+      client_request_id: expect.any(String),
+    });
+  };
+
+  it('is still a whisper after a switch to another character and back', () => {
+    render(<Page start={toBob} />);
+    fireEvent.change(box(), { target: { value: 'the key is under the stone' } });
+
+    switchCharacter();
+    expect(box().value).toBe('');
+    expect(modeButton(/^Pose$/)).toBeInTheDocument();
+
+    switchCharacter();
+    expect(box().value).toBe('the key is under the stone');
+    expect(modeButton(/^Whisper to Bob$/)).toBeInTheDocument();
+    fireEvent.change(box(), { target: { value: 'the key is under the red stone' } });
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expectWhispered('the key is under the red stone');
+  });
+
+  it('keeps text that was already typed when the whisper was begun', () => {
+    render(<Page />);
+    fireEvent.change(box(), { target: { value: 'meet me later' } });
+    fireEvent.click(screen.getByText('whisper from the card'));
+
+    switchCharacter();
+    switchCharacter();
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expectWhispered('meet me later');
+    act(() =>
+      emitActionResult({
+        success: true,
+        message: null,
+        data: null,
+        client_request_id: lastDispatchedRequestId(),
+      })
+    );
+    expect(box().value).toBe('');
+    expect(modeButton(/^Whisper to Bob$/)).toBeInTheDocument();
+  });
+
+  it('picks who to whisper to from the people here, and lets go when Say is picked', async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+    await user.click(modeButton(/^Pose$/));
+    await user.click(screen.getByRole('menuitem', { name: 'Whisper' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Bob' }));
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'over here' } });
+
+    await user.click(modeButton(/^Whisper to Bob$/));
+    await user.click(screen.getByRole('menuitem', { name: 'Say' }));
+    expect(await screen.findByRole('button', { name: 'Say' })).toBeInTheDocument();
+    expect(box().value).toBe('over here');
+
+    switchCharacter();
+    switchCharacter();
+    expect(modeButton(/^Pose$/)).toBeInTheDocument();
+  });
 });

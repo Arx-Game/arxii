@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { makeInteraction } from '../src/test/utils/interactionFixtures';
 import {
   mockRestRoutes,
   pushForeignPose,
@@ -99,6 +100,37 @@ test.describe('the feed follows its newest line', () => {
     // Give the row time to mount and be measured; a follow would land in it.
     await page.waitForTimeout(500);
     expect(await feed.evaluate((el) => el.scrollTop)).toBe(readingAt);
+  });
+
+  // Regression for #6054: a feed left on its newest line opened again on the line that had been
+  // at the top of the view, and stayed there while new poses arrived below.
+  test('scene: a feed left on its newest line opens there again and follows', async ({ page }) => {
+    const poses = (count: number) =>
+      Array.from({ length: count }, (_, index) =>
+        makeInteraction({
+          id: 901 + index,
+          persona: { id: 99, name: 'Nyx' },
+          content: `Nyx counts ${index + 1}.`,
+          timestamp: new Date(Date.UTC(2026, 11, 28, 20, 0, index)).toISOString(),
+        })
+      );
+    let saved = poses(40);
+    await page.route('**/api/interactions/?scene=1', (route) =>
+      route.fulfill({ json: { results: [...saved].reverse(), next: null } })
+    );
+    const feed = page.getByTestId('feed-scroll-container');
+
+    await reachReadySession(page);
+    await expect(feed.getByText('Nyx counts 40.')).toBeInViewport();
+    expect(await overflows(feed)).toBe(true);
+    // The reading place is saved a moment after the feed stops moving.
+    await page.waitForTimeout(600);
+
+    saved = poses(80);
+    const [connection] = await reachReadySession(page);
+    await expect(feed.getByText('Nyx counts 80.')).toBeInViewport();
+    pushForeignPose(connection, { id: 990, content: 'Nyx starts again.' });
+    await expect(feed.getByText('Nyx starts again.')).toBeInViewport();
   });
 
   test('scene, Chronological: its own scroll container follows too', async ({ page }) => {

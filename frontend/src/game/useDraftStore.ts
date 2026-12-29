@@ -386,21 +386,26 @@ export function useDraftStore(key: DraftKey, settling: DraftScopeSettling = {}) 
   );
 
   const setContent = useCallback(
-    (content: string | ((previous: string) => string)) =>
+    (content: string | ((previous: string) => string), writtenAs: DraftMode | null = null) =>
       // Editing invalidates whatever attempt is in flight: the outstanding
       // clientRequestId no longer names the current content, so a stale
       // ack/reject/unknown for it must not touch this newer, unsent edit.
       // `mode` is cleared right alongside it for the identical reason -- an
       // edit is a genuinely NEW attempt, free to pick up whatever mode is
       // live right now; only an UNCHANGED resend must keep the mode it was
-      // originally composed under (#3760 Task 11 critical fix).
-      update((previous) => ({
-        content: typeof content === 'function' ? content(previous.content) : content,
-        clientRequestId: null,
-        status: 'clean',
-        rejectionReason: null,
-        mode: null,
-      })),
+      // originally composed under (#3760 Task 11 critical fix). `writtenAs` is the
+      // whisper the text is being written in, kept with it so that it never comes
+      // back as a line to the room (#6054).
+      update((previous) => {
+        const next = typeof content === 'function' ? content(previous.content) : content;
+        return {
+          content: next,
+          clientRequestId: null,
+          status: 'clean',
+          rejectionReason: null,
+          mode: next.trim() ? writtenAs : null,
+        };
+      }),
     [update]
   );
 

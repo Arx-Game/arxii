@@ -427,7 +427,7 @@ class MakingAStunt(_TheHall):
         self.assertEqual(position_of(kit), self.gallery)
         self.assertEqual(self.participant(kit).hops_used, 1)
         self.assertEqual(self.health(kit), FULL_HEALTH)
-        self.assertTold(wren, ROOM_USED_IT.format(name="Kit", place="Gallery"))
+        self.assertShownRow(wren, ROOM_USED_IT.format(name="Kit", place="Gallery"))
         minted = ChallengeInstance.objects.get(template=self.swing)
         self.assertFalse(minted.is_active)
 
@@ -466,7 +466,7 @@ class MakingAStunt(_TheHall):
         self.assertEqual(position_of(kit), self.floor)
         self.assertEqual(self.participant(kit).hops_used, 1)
         self.assertEqual(self.health(kit), FULL_HEALTH - FALL_LANDS)
-        self.assertTold(wren, ROOM_MISSED.format(name="Kit"))
+        self.assertShownRow(wren, ROOM_MISSED.format(name="Kit"))
         self.assertFalse(ChallengeInstance.objects.get(template=self.swing).is_active)
 
     def test_a_swing_into_held_ground_stops_her_there(self) -> None:

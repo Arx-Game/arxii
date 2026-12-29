@@ -411,7 +411,7 @@ class SpeakingInTheRoom(JourneyCase):
         """Regression for #5759. A finished line can hold a name or words a player wrote."""
         line = "Ysmay {the $Quick} blinks to the { arch."
         narrate_room_outcome(self.lantern, line)
-        self.assertTold(self.hobb, line)
+        self.assertShownRow(self.hobb, line)
 
     @tag("regression")
     def test_a_room_state_names_the_character_whose_room_it_is(self) -> None:

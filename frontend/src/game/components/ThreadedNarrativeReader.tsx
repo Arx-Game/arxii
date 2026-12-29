@@ -13,7 +13,7 @@ import {
   usePlayPreferences,
 } from '../playPreferences';
 import { usePoseReadTracking } from '../hooks/usePoseReadTracking';
-import { useStickToBottom } from '../hooks/useStickToBottom';
+import { isNearBottom, useStickToBottom } from '../hooks/useStickToBottom';
 import { markConversationRead } from '../playQueries';
 import { excerptOf } from '@/lib/formatParser';
 import { useViewerPersonaId } from '@/roster/persona';
@@ -325,6 +325,22 @@ function findTopVisiblePoseId(container: HTMLElement): { poseId: string; offsetP
   }
   const poseId = best.dataset.poseId;
   return poseId ? { poseId, offsetPx: bestOffset } : null;
+}
+
+/**
+ * The place to open this feed at next time; undefined when no pose is on screen. A reader at
+ * the bottom is on the newest line, not on the pose at the top of the view, so they have no
+ * place to save (null) and the feed opens on whatever is newest then (#6054).
+ */
+function readingAnchorIn(
+  container: HTMLElement,
+  interactions: Interaction[]
+): ReadingAnchor | null | undefined {
+  if (isNearBottom(container)) return null;
+  const found = findTopVisiblePoseId(container);
+  if (!found) return undefined;
+  const pose = interactions.find((item) => String(item.id) === found.poseId);
+  return { poseId: found.poseId, threadId: pose?.thread_id ?? null, offsetPx: found.offsetPx };
 }
 
 /** How many animation frames the Chronological restore waits for its anchored row to mount. */
@@ -1231,15 +1247,9 @@ export function ThreadedNarrativeReader({
           suppressNextAnchorSaveRef.current = false;
           return;
         }
-        const found = findTopVisiblePoseId(container);
-        if (!found) return;
-        const threadId =
-          interactionsRef.current.find((item) => String(item.id) === found.poseId)?.thread_id ??
-          null;
-        persistAnchorState({
-          anchor: { poseId: found.poseId, threadId, offsetPx: found.offsetPx },
-          expanded: [...expandedKeysRef.current],
-        });
+        const anchor = readingAnchorIn(container, interactionsRef.current);
+        if (anchor === undefined) return;
+        persistAnchorState({ anchor, expanded: [...expandedKeysRef.current] });
       }, 300);
     };
     document.addEventListener('scroll', handleScroll, { capture: true, passive: true });
@@ -1266,14 +1276,9 @@ export function ThreadedNarrativeReader({
       }
       const container = chronoParentRef.current;
       if (!container) return;
-      const found = findTopVisiblePoseId(container);
-      if (!found) return;
-      const threadId =
-        interactions.find((item) => String(item.id) === found.poseId)?.thread_id ?? null;
-      persistAnchorState({
-        anchor: { poseId: found.poseId, threadId, offsetPx: found.offsetPx },
-        expanded: [...expandedKeys],
-      });
+      const anchor = readingAnchorIn(container, interactions);
+      if (anchor === undefined) return;
+      persistAnchorState({ anchor, expanded: [...expandedKeys] });
     }, 300);
   };
   useEffect(

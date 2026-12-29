@@ -15,7 +15,7 @@ import { readComposerLine, uniqueNames, withTargetAdded } from '@/game/composerL
 import type { ComposerLine } from '@/game/composerLine';
 import { RichTextInput } from '@/components/RichTextInput';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
-import { COMMANDS_MODE, ModeSelector } from '@/scenes/components/ModeSelector';
+import { COMMANDS_MODE, ModeSelector, type WhisperTarget } from '@/scenes/components/ModeSelector';
 import { StaffConsole } from './StaffConsole';
 import { LanguageSelector } from './LanguageSelector';
 import { CompanionSelector } from './CompanionSelector';
@@ -193,6 +193,12 @@ function carriedDelivery(command: string | undefined, atPlace: boolean): { deliv
 /** A whisper cannot be dispatched without an addressee. */
 function missingWhisperTarget(mode: DraftMode | null): boolean {
   return mode?.command === 'whisper' && mode.targets.length === 0;
+}
+
+/** The whisper a text is being written in, or null. A locked one has a draft of its own. */
+function whisperOf(mode: ComposerMode | undefined): DraftMode | null {
+  if (mode?.command !== 'whisper' || mode.locked || mode.targets.length === 0) return null;
+  return { command: 'whisper', targets: mode.targets, targetPersonaId: mode.targetPersonaId };
 }
 
 /** An explicit command or a non-pose mode must not use the pose endpoint. */
@@ -403,7 +409,7 @@ function moodLineOf(payload: ActionResultPayload): string {
 export function CommandInput({
   character,
   characterSheetId = null,
-  composerMode,
+  composerMode: chosenMode,
   onModeChange,
   targetToAppend,
   onTargetConsumed,
@@ -566,7 +572,7 @@ export function CommandInput({
     answeredRef.current = null;
     if (bannerRef.current.lineId === answered.lineId) bannerRef.current.drop?.();
   }, []);
-  const isCommandsMode = composerMode?.command === COMMANDS_MODE;
+  const isCommandsMode = chosenMode?.command === COMMANDS_MODE;
 
   const activeCharacter = useAppSelector((state) => state.game.active);
   const roomCharacters = useAppSelector((state) => {
@@ -637,7 +643,7 @@ export function CommandInput({
   // promise chains, where a bare `reject` reads as a promise rejector.
   const {
     draft,
-    setContent,
+    setContent: storeContent,
     beginSend,
     acknowledge,
     reject: rejectDraft,
@@ -645,6 +651,33 @@ export function CommandInput({
     discard,
     storageUnavailable,
   } = useDraftStore(draftKey, draftScopeSettling);
+  // The page goes back to Pose on every character, scene or rail change, but the text stays.
+  // Text written as a whisper keeps its whisper until the player picks another mode (#6054).
+  const draftMode = draft.mode;
+  const composerMode = useMemo<ComposerMode | undefined>(() => {
+    if (chosenMode && (chosenMode.locked || chosenMode.command !== 'pose')) return chosenMode;
+    if (draftMode?.command !== 'whisper' || draftMode.targets.length === 0) return chosenMode;
+    return { ...draftMode, label: `Whisper to ${draftMode.targets[0]}` };
+  }, [chosenMode, draftMode]);
+  // Once the player goes on with such a whisper the page takes its mode, so that the next line
+  // is one too.
+  const keepWhisper = useCallback(() => {
+    if (composerMode && composerMode !== chosenMode) onModeChange?.(composerMode);
+  }, [composerMode, chosenMode, onModeChange]);
+  const setContent = useCallback(
+    (content: string | ((previous: string) => string)) => {
+      keepWhisper();
+      storeContent(content, whisperOf(composerMode));
+    },
+    [keepWhisper, storeContent, composerMode]
+  );
+  // A whisper begun from a character's card is picked outside the composer, over text that may
+  // already be there. Only the pick itself marks the text: a new draft must not take the mark.
+  useEffect(() => {
+    const whisper = whisperOf(chosenMode);
+    if (whisper && draft.status === 'clean') storeContent((previous) => previous, whisper);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosenMode]);
   // The most recently dispatched say/whisper/tt send awaiting its
   // ACTION_RESULT. `ActionResultPayload.client_request_id` (#3781) echoes
   // back the id this component minted for the dispatch, so
@@ -1017,6 +1050,7 @@ export function CommandInput({
       return true;
     }
     if (!isSendable()) return;
+    keepWhisper();
 
     // What the attached action goes out with (#5381): the context of its roll and, for an
     // action on someone, its set-up. A pull that cannot be sent yet holds the whole send,
@@ -1608,6 +1642,7 @@ export function CommandInput({
     replyRefusal,
     tagRefusal,
     composerLine,
+    keepWhisper,
     reflection,
     refreshReflectionOptions,
     showReflectionLine,
@@ -1639,12 +1674,32 @@ export function CommandInput({
     if (!isEntrance) setEntranceTechnique(null);
   }, [isEntrance]);
 
+  const whisperTargets = useMemo<WhisperTarget[]>(
+    () =>
+      roomCharacters.flatMap(({ name, persona_id: personaId }) =>
+        personaId == null ? [] : [{ name, personaId }]
+      ),
+    [roomCharacters]
+  );
   const handleModeChange = useCallback(
-    (mode: string) => {
+    (mode: string, whisperTo?: WhisperTarget) => {
       // A mode can be picked with none set yet (#3857): the selector's label is
       // the truth, so choosing an entry always takes effect.
       if (!onModeChange || composerMode?.locked) return;
+      if (whisperTo) {
+        onModeChange({
+          command: mode,
+          targets: [whisperTo.name],
+          targetPersonaId: whisperTo.personaId,
+          label: `Whisper to ${whisperTo.name}`,
+        });
+        return;
+      }
       const label = mode.charAt(0).toUpperCase() + mode.slice(1);
+      // The player's own pick: the text is no longer the whisper it was written as.
+      if (draft.status === 'clean' || draft.status === 'rejected') {
+        storeContent((previous) => previous);
+      }
       onModeChange({
         command: mode,
         targets: composerMode?.targets ?? [],
@@ -1652,7 +1707,7 @@ export function CommandInput({
         label,
       });
     },
-    [onModeChange, composerMode]
+    [onModeChange, composerMode, draft.status, storeContent]
   );
 
   const handleChange = useCallback(
@@ -2003,6 +2058,10 @@ export function CommandInput({
               isAtPlace={isAtPlace ?? false}
               locked={composerMode?.locked ?? false}
               staff={isStaff}
+              whisperTargets={whisperTargets}
+              whisperingTo={
+                composerMode?.command === 'whisper' ? composerMode.targets[0] : undefined
+              }
             />
             {composerMode && SPEECH_COMPOSER_MODES.has(composerMode.command) && (
               <LanguageSelector character={character} />

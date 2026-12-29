@@ -395,16 +395,16 @@ class CallingUp(_FireField):
 
         self.assertIn("You conjure fire. Cost: free.", told)
         self.assertEqual(self.conjured(), [1])  # nothing to Trace
-        self.assertTold(self.tomas, MANIFEST)
+        self.assertShownRow(self.tomas, MANIFEST)
 
-        seen_by_telnet = self.said(self.tomas).count(MANIFEST)
+        seen_by_telnet = len(self.shown_rows(self.tomas, MANIFEST))
         encounter = CombatEncounterFactory(status=RoundStatus.DECLARING, room=self.room)
         begin_engagement(self.mira, EngagementType.COMBAT, source=encounter)
         result = self.web(self.mira, "conjure_substance", gift_id=self.gift.pk)
 
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertEqual(result.detail.message, "You conjure fire. Cost: 3 anima.")
-        self.assertGreater(self.said(self.tomas).count(MANIFEST), seen_by_telnet)
+        self.assertGreater(len(self.shown_rows(self.tomas, MANIFEST)), seen_by_telnet)
         self.assertEqual(self.conjured(), [10])  # Trace to Some
         self.assertEqual((self.anima(), self.resonance()), (27, 10))
 
@@ -435,7 +435,7 @@ class CallingUp(_FireField):
         )
         self.assertEqual(self.primum_lines(result), {"Fire here": 2})
         self.assertEqual(self.conjured(), [1])
-        self.assertTold(self.tomas, MANIFEST)
+        self.assertShownRow(self.tomas, MANIFEST)
 
         again = self.cast()
 

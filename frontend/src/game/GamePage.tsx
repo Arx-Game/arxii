@@ -235,6 +235,7 @@ function GameRightSidebar({
   activeTab,
   onTabChange,
 }: GameRightSidebarProps) {
+  const inRoomView = focus.current.kind === 'room';
   return (
     <SidebarTabPanel
       activeTab={activeTab}
@@ -254,8 +255,9 @@ function GameRightSidebar({
               hasActiveEncounter={hasActiveEncounter}
               hasActiveBattle={hasActiveBattle}
             />
-            {/* #5124 Your resonances: in a scene with no fight rail (the rail carries its own). */}
-            {sceneData && !showCombatRail && activeCharacterId && (
+            {/* #5124 Your resonances: in a scene with no fight rail (the rail carries its own),
+                and never under another person or a thing in focus (#6054). */}
+            {sceneData && inRoomView && !showCombatRail && activeCharacterId && (
               <div className="mt-2">
                 <KindledResonancesPanel
                   characterSheetId={activeCharacterId}
@@ -265,7 +267,7 @@ function GameRightSidebar({
             )}
             {/* #3771 Your conditions, with or without a scene: a place lays them on arrival.
                 The combat rail's turn lists them itself. */}
-            {!showCombatRail && activeCharacterId && (
+            {inRoomView && !showCombatRail && activeCharacterId && (
               <div className="mt-2">
                 <OwnConditionsPanel
                   characterId={activeCharacterId}

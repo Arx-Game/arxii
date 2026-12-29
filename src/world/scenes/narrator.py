@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from core.message_text import as_written
 from world.scenes.models import Persona
 
 if TYPE_CHECKING:
@@ -56,7 +55,7 @@ def narrate_room_outcome(
     room: ObjectDB,  # noqa: OBJECTDB_PARAM - a room is any ObjectDB location
     text: str,
 ) -> Interaction:
-    """Narrator OUTCOME line to everyone in ``room``: web interaction plus telnet text.
+    """Narrator OUTCOME line to everyone in ``room``: a row in a browser, text on telnet.
 
     ``text`` is a finished line, shown as it is: the names in it are never read as a template.
     """
@@ -67,6 +66,7 @@ def narrate_room_outcome(
         create_interaction,
         get_active_scene,
         room_profile_of,
+        send_text_to_non_web,
     )
 
     narrator = get_or_create_narrator_persona()
@@ -90,5 +90,6 @@ def narrate_room_outcome(
         interaction=interaction,
     )
     _broadcast_to_location(room, payload)
-    room.msg_contents(as_written(text))
+    for obj in room.contents:
+        send_text_to_non_web(obj, text)
     return interaction
