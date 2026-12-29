@@ -125,15 +125,16 @@ def _destination_fixture_key(exit_obj) -> str | None:
 def _exit_profile_fields(exit_obj) -> dict:
     """The exit's profile columns a bundle carries.
 
-    An exit with no ``ExitProfile`` reads as the model's own defaults (a closed, unlocked door
-    with a level 1 lock), so a bundle never holds a row the grid does not.
+    An exit with no ``ExitProfile`` reads as the model's own defaults (closed and unlocked, with
+    a level 1 lock) and the kind it is by default, a door or an open way (#6091).
     """
     from evennia_extensions.models import ExitProfile  # noqa: PLC0415
+    from evennia_extensions.services.exits import default_exit_kind  # noqa: PLC0415
 
     try:
         profile = exit_obj.exit_profile
     except ExitProfile.DoesNotExist:
-        profile = ExitProfile(objectdb=exit_obj)
+        profile = ExitProfile(exit_kind=default_exit_kind(exit_obj))
     return {
         "exit_kind": profile.exit_kind,
         "is_open": profile.is_open,

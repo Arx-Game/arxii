@@ -22,6 +22,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils import create
 from evennia.utils.idmapper.models import flush_cache
 
+from actions.definitions.world_builder import StaffSetExitDetailAction
 from evennia_extensions.factories import RoomProfileFactory
 from evennia_extensions.models import RoomProfile, RoomSizeTier
 from integration_tests.harness import JourneyCase, untouched_post
@@ -40,6 +41,7 @@ from world.areas.constants import AreaLevel
 from world.areas.factories import AreaFactory
 from world.areas.services import get_room_profile
 from world.buildings.factories import BuildingFactory
+from world.buildings.room_services import exit_pair
 from world.character_creation.factories import BeginningsFactory
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.character_sheets.factories import CharacterSheetFactory
@@ -761,6 +763,17 @@ class KnockTests(ApartmentScenario):
         results = []
         heard = self.heard(listener, lambda: results.append(self.web(knocker, "knock", **kwargs)))
         return results[0], heard
+
+    def test_staff_cannot_open_up_a_locked_bedroom_from_inside(self) -> None:
+        """#6091: the way out says nothing of the lock on the door, which is on the hall side."""
+        door = self.room_of(self.ysmay_pk).door.objectdb
+        way_out = exit_pair(door)[1]
+        staff = self.who(self.wren_pk)
+        staff.db_account.is_staff = True
+        staff.db_account.save(update_fields=["is_staff"])
+        for each in (door, way_out):
+            refused = StaffSetExitDetailAction().run(staff, exit_id=each.pk, kind="open_way")
+            self.assertIn("locked or barred", refused.message)
 
     def test_a_stranger_cannot_knock_on_an_absent_residents_door(self) -> None:
         sheet = CharacterSheet.objects.get(pk=self.ysmay_pk)

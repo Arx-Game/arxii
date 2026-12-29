@@ -2173,9 +2173,11 @@ def _open_or_close_way_back(exit_obj: ObjectDB, was: str, kind: str) -> str | No
 
     if kind == was or ExitKind.OPEN_WAY not in (kind, was):
         return None
-    if holding_halves(exit_obj):
+    halves = exit_pair(exit_obj)
+    # Each side is asked: at an apartment ``holding_halves`` answers for one side only.
+    if any(holding_halves(half) for half in halves):
         return "That exit is locked or barred. Clear that first."
-    for back in exit_pair(exit_obj)[1:]:
+    for back in halves[1:]:
         profile = ExitProfile.get_or_create_for_exit(back)
         is_way = kind == ExitKind.OPEN_WAY
         profile.exit_kind = ExitKind.OPEN_WAY if is_way else ExitKind.DOOR
