@@ -30,7 +30,22 @@ const row = (id: number, persona: string, content: string, over: object = {}) =>
   ...over,
 });
 
-const MUTED = row(2, 'Hobb', 'taps the table until somebody looks.');
+// The hardest muted pose: it names the player who muted its writer, and it carries an action.
+const MUTED = row(2, 'Hobb', 'taps the table until somebody looks.', {
+  target_persona_ids: [7],
+  action_links: [
+    {
+      id: 9,
+      ordering: 0,
+      action_interaction: {
+        id: 4,
+        content: '',
+        mode: 'action',
+        timestamp: '2026-12-29T22:04:00Z',
+      },
+    },
+  ],
+});
 
 test('a muted pose leaves only the divider, and a muted action keeps its row', async ({
   page,
@@ -56,6 +71,7 @@ test('a muted pose leaves only the divider, and a muted action keeps its row', a
   await expect(page.getByText('Show 1 hidden')).toHaveCount(2);
   await expect(page.getByTestId('pose-unit')).toHaveCount(2);
   await expect(page.getByTestId('pose-unit-action-standalone')).toContainText('Hobb');
+  await expect(page.getByText('This happened to you')).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('folded.png'), animations: 'disabled' });
 
   await page.getByText('Show 1 hidden').first().click();

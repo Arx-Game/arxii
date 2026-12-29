@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronDown, ChevronRight, Reply } from 'lucide-react';
 import { SceneMessages } from '@/scenes/components/SceneMessages';
+import { isGameWritten } from '@/scenes/hooks/useThreading';
 import type { Interaction } from '@/scenes/types';
 import type { ActionAttachmentInfo } from '@/scenes/actionTypes';
 import type { PoseUnitAvatarClickPersona } from '@/scenes/components/PoseUnit';
@@ -1303,7 +1304,9 @@ export function ThreadedNarrativeReader({
         interactionsById={interactionsById}
       />
     );
-    if (!isInvolvingViewer(item, viewerPersonaId) || !onReply) return poseBody;
+    // Muted words get no box, not even once shown; a muted action still marks whom it struck.
+    const mutedWords = item.is_muted && !isGameWritten(item);
+    if (mutedWords || !isInvolvingViewer(item, viewerPersonaId) || !onReply) return poseBody;
     return (
       <InvolvementFlag item={item} onReply={onReply} readOnly={readOnly} venue={viewerVenue}>
         {poseBody}
