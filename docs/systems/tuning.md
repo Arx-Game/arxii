@@ -200,8 +200,9 @@ reinventing the wheel" / no-parallel-implementations rule (see
 `iterations: int = 50`, `round_cap: int = 20`, `combo_rate: float = 0.0`,
 `technique_id: int | None = None`, `covenant_role_id: int | None = None` (#4930; ids keep
 the dataclass hashable), `opponents: int = 1`, `character_id: int | None = None`,
-`rival_id: int | None = None` (#6060). `avg_level` is every enemy's level, and the party's
-when no character is picked. With `technique_id` the party casts that catalog technique
+`rival_id: int | None = None` (#6060). `avg_level` is every enemy's level, the party's
+when no character is picked, and the scene's, which knockout, wound and death rolls are
+measured from, in a duel too. With `technique_id` the party casts that catalog technique
 (fetched once per batch) instead of the synthetic basic attack; combat reads no
 `CharacterTechnique` for a declared technique, so none is made. With `covenant_role_id`
 every party member holds that vow engaged, as a primary membership of one shared
