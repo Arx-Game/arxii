@@ -339,7 +339,7 @@ def _inside_squares(
         if end in unplaced and not off_street:
             ways[start].append(end)
     inside: dict[int, int] = {}
-    reached = [(square, square) for square in placed]
+    reached = [(square, square) for square in sorted(placed)]
     for room_id, square in reached:
         for found in ways[room_id]:
             if found not in inside:

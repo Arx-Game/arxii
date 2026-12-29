@@ -219,18 +219,13 @@ export function CityPage({
     setDialog({
       title: `A room inside ${room.name}`,
       onConfirm: async ({ name }) => {
-        const insideId = returnedId(
-          await runAction('staff_dig_room', { area_id: room.area_id, name }),
-          'room_id'
-        );
-        if (insideId == null) return false;
-        await runAction('staff_link_rooms', {
-          room_a_id: room.id,
-          room_b_id: insideId,
-          name_ab: name,
-          name_ba: 'out',
+        const made = await runAction('staff_dig_room', {
+          area_id: room.area_id,
+          name,
+          from_room_id: room.id,
+          direction: 'in',
         });
-        return true;
+        return returnedId(made, 'room_id') != null;
       },
     });
 

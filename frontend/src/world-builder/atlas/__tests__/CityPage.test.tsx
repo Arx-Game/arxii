@@ -289,19 +289,14 @@ describe('CityPage', () => {
     );
   });
 
-  it('makes a room inside the picked one, joined both ways (#6095)', async () => {
+  it('makes a room inside the picked one (#6095)', async () => {
     const { runAction } = show();
     fireEvent.click(screen.getByRole('button', { name: 'Add a room inside Gate' }));
     await userEvent.type(screen.getByLabelText('Name'), 'Fountain Court{Enter}');
-    await waitFor(() =>
-      expect(runAction.mock.calls).toEqual([
-        ['staff_dig_room', { area_id: 3, name: 'Fountain Court' }],
-        [
-          'staff_link_rooms',
-          { room_a_id: 10, room_b_id: 99, name_ab: 'Fountain Court', name_ba: 'out' },
-        ],
-      ])
-    );
+    expect(runAction.mock.calls).toEqual([
+      ['staff_dig_room', { area_id: 3, name: 'Fountain Court', from_room_id: 10, direction: 'in' }],
+    ]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('lists a room inside a square at that square and nowhere else (#6095)', async () => {
