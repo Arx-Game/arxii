@@ -662,6 +662,9 @@ class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
                     "id": exit_obj.pk,
                     "name": exit_obj.db_key,
                     "to_room_id": exit_obj.db_destination_id,
+                    "to_room_name": (
+                        exit_obj.db_destination.db_key if exit_obj.db_destination_id else None
+                    ),
                     "kind": exit_kind_of(exit_obj, set_back[exit_obj.db_destination_id]),
                     "is_open": exit_profile.is_open if exit_profile else False,
                     "aliases": sorted(exit_obj.aliases.all()),

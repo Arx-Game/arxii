@@ -270,6 +270,33 @@ describe('RoomDocument', () => {
     });
   });
 
+  it('Publish saves what was typed first, and publishes only once that is saved (#6097)', async () => {
+    mockQueries({ room: foyerRoom({ published_at: null }) });
+    renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
+    const nameInput = screen.getByTestId('room-name-input');
+    await userEvent.clear(nameInput);
+    await userEvent.type(nameInput, 'The Renamed Foyer');
+    await userEvent.click(screen.getByTestId('publish-button'));
+
+    expect(runMutation).toHaveBeenCalledTimes(1);
+    const [saved, callbacks] = runMutation.mock.calls[0];
+    expect(saved).toEqual({
+      key: 'staff_edit_room',
+      kwargs: { room_id: 100, name: 'The Renamed Foyer', description: 'A hall meant to impress.' },
+    });
+
+    callbacks.onSuccess({ success: false, message: 'Refused.' });
+    expect(runMutation).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem('world-builder-draft:100:name')).toBe('The Renamed Foyer');
+
+    callbacks.onSuccess({ success: true, message: 'ok' });
+    expect(runMutation).toHaveBeenLastCalledWith({
+      key: 'staff_publish_room',
+      kwargs: { room_id: 100 },
+    });
+    expect(window.localStorage.getItem('world-builder-draft:100:name')).toBeNull();
+  });
+
   it('Next unpublished cycles to the next unpublished sibling, wrapping around', async () => {
     const current = foyerRoom({ id: 100, published_at: null });
     const other = foyerRoom({ id: 101, name: 'The Undercroft', published_at: null });

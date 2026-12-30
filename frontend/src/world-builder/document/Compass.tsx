@@ -5,7 +5,8 @@
  * `useAreaManagerQuery`). A filled cell opens that neighbor's own document;
  * an empty cell's ⊕ opens `AddDialog` in the existing `'rooms'` cell mode
  * (Task 5 — the same realize dialog `Lattice` uses for its own plotted
- * squares), pre-wired to link back to the room you're standing in.
+ * squares), pre-wired to link back to the room you're standing in. Under the
+ * squares are the ways to any other room: in, out, up, down, a named exit (#6097).
  *
  * The dig/link math (cardinal naming, the "a fated passage" fallback for a
  * diagonal neighbor) is `Lattice`'s own — imported, not re-derived, so the
@@ -29,6 +30,7 @@ import { cn } from '@/lib/utils';
 
 import { AddDialog, type AddDialogRealizePayload } from '../atlas/AddDialog';
 import { directionBetween, FANCIFUL_EXIT_NAME } from '../atlas/latticeState';
+import type { WorldBuilderExitDetail } from '../types';
 
 const COMPASS_OFFSETS: { dx: number; dy: number }[] = [
   { dx: -1, dy: 1 },
@@ -65,6 +67,8 @@ export interface CompassProps {
   currentRoom: CompassRoom;
   /** Every room on the current room's map: its building's, or its whole city's (#6002). */
   rooms: CompassNeighbor[];
+  /** The current room's exits. */
+  exits: Pick<WorldBuilderExitDetail, 'id' | 'name' | 'to_room_id' | 'to_room_name'>[];
   /** Whether that map is a city's, where an unplaced room is placed from the map's own list. */
   onCityMap?: boolean;
   onOpenRoom: (roomId: number) => void;
@@ -92,6 +96,7 @@ export function Compass({
   areaId,
   currentRoom,
   rooms,
+  exits,
   onCityMap = false,
   onOpenRoom,
   runAction,
@@ -102,6 +107,18 @@ export function Compass({
   const roomOptions = rooms
     .filter((r) => r.grid_x != null && r.grid_y != null)
     .map((r) => ({ id: r.id, name: r.name }));
+
+  const inSquares = new Set(
+    placed
+      ? COMPASS_OFFSETS.map(
+          ({ dx, dy }) =>
+            roomAt(rooms, currentRoom.gridX! + dx, currentRoom.gridY! + dy, currentRoom.floor)?.id
+        )
+      : []
+  );
+  const otherWays = exits.filter(
+    (exit) => exit.to_room_id != null && !inSquares.has(exit.to_room_id)
+  );
 
   // Only one ⊕ dialog is ever open at a time here (unlike Lattice's whole
   // plotted grid), so a single ref slot — not a Map — is enough.
@@ -252,6 +269,21 @@ export function Compass({
           );
         })}
       </div>
+      {otherWays.length > 0 && (
+        <ul className="mt-2 space-y-1 text-sm" data-testid="compass-ways">
+          {otherWays.map((exit) => (
+            <li key={exit.id}>
+              <button
+                type="button"
+                className="text-left underline-offset-2 hover:underline"
+                onClick={() => onOpenRoom(exit.to_room_id!)}
+              >
+                {exit.name}: {exit.to_room_name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <AddDialog
         mode="rooms"

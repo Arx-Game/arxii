@@ -437,6 +437,8 @@ class WorldBuilderGrantScopedReadTests(WorldBuilderApiBase):
         assert flags[lone.pk] is True
         assert flags[self.cross_exit.pk] is False
         assert flags[self.exit_out.pk] is False
+        names = {row["id"]: row["to_room_name"] for row in response.data["exits"]}
+        assert names[lone.pk] == "Oubliette"
 
     def test_grant_holder_room_detail_outside_subtree_reads_absent(self) -> None:
         response = self._get(

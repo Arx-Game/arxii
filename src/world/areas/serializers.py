@@ -225,6 +225,7 @@ class WorldBuilderExitDetailSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
     to_room_id = serializers.IntegerField(allow_null=True)
+    to_room_name = serializers.CharField(allow_null=True)
     kind = serializers.CharField()
     is_open = serializers.BooleanField()
     aliases = serializers.ListField(child=serializers.CharField())

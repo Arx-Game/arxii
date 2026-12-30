@@ -232,7 +232,7 @@ function RoomDocumentBody({
     setAddExitOpen(false);
   };
 
-  const handleSave = () => {
+  const saveThen = (afterSave?: () => void) => {
     if (characterId == null) {
       toast.error(
         'Select a character to build as; builder actions dispatch through your played character.'
@@ -249,13 +249,19 @@ function RoomDocumentBody({
           if (result.success !== false) {
             nameDraft.clearDraft();
             descDraft.clearDraft();
+            afterSave?.();
           }
         },
       }
     );
   };
 
-  const handlePublish = () => runAction('staff_publish_room', { room_id: roomId });
+  /** Publishing makes public what is on the page, so typed text is saved first (#6097). */
+  const handlePublish = () => {
+    const publish = () => runAction('staff_publish_room', { room_id: roomId });
+    if (nameDraft.value === room.name && descDraft.value === room.description) publish();
+    else saveThen(publish);
+  };
 
   const unpublishedRooms = (manager?.rooms ?? []).filter((r) => !r.published_at);
   const handleNextUnpublished = () => {
@@ -333,7 +339,7 @@ function RoomDocumentBody({
           <span className="mr-auto font-serif text-xs italic text-muted-foreground">
             draft kept as you type · nothing is live until you publish
           </span>
-          <Button type="button" size="sm" onClick={handleSave} data-testid="save-button">
+          <Button type="button" size="sm" onClick={() => saveThen()} data-testid="save-button">
             Save
           </Button>
           <Button type="button" size="sm" onClick={handlePublish} data-testid="publish-button">
@@ -373,6 +379,7 @@ function RoomDocumentBody({
               floor: room.floor,
             }}
             rooms={compassRooms}
+            exits={detail.exits}
             onCityMap={onCityMap}
             onOpenRoom={onNavigateRoom}
             runAction={runAction}
