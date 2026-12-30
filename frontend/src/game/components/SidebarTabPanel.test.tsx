@@ -26,6 +26,21 @@ function ControlledSidebarTabPanel(
 }
 
 describe('SidebarTabPanel', () => {
+  // Regression for #6123: an open mission showed nothing on the button.
+  it('counts the open missions beside Stories', () => {
+    render(
+      <SidebarTabPanel
+        roomPanel={null}
+        eventsPanel={null}
+        openStories={2}
+        activeTab="room"
+        onTabChange={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Stories 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Events' })).toBeInTheDocument();
+  });
+
   it('shows the room with the Actions fold open below it, nine sections in a grid', () => {
     render(
       <SidebarTabPanel

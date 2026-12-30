@@ -1,8 +1,10 @@
 """Imbuing, weaving and gift provisioning write ThreadResonance rows (#5123)."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
+from rest_framework.test import APIClient
 
 from actions.definitions.imbue import ImbueAction
+from evennia_extensions.factories import AccountFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.magic.constants import TargetKind
 from world.magic.exceptions import (
@@ -30,6 +32,7 @@ from world.magic.models import (
 from world.magic.services import spend_resonance_for_imbuing
 from world.magic.services.threads import imbue_ready_threads, thread_level_multiplier, weave_thread
 from world.magic.specialization.services import gift_resonances_for, provision_latent_gift_thread
+from world.roster.factories import RosterTenureFactory
 from world.traits.factories import TraitFactory
 
 
@@ -57,6 +60,25 @@ class ImbueRowsTests(TestCase):
         for boundary in range(10, 110, 10):
             ThreadLevelUnlock.objects.create(thread=thread, unlocked_level=boundary, xp_spent=0)
         return thread
+
+    @tag("regression")
+    def test_the_cost_shown_is_the_cost_charged(self) -> None:
+        """Regression for #6123. The thread page never said what the next level costs."""
+        thread = self._thread()
+        account = AccountFactory()
+        RosterTenureFactory(roster_entry__character_sheet=self.sheet, player_data__account=account)
+        client = APIClient()
+        client.force_authenticate(account)
+
+        shown = client.get(f"/api/magic/threads/{thread.pk}/").data["next_level_cost"]
+        for amount, reached in ((shown - 1, (10, shown - 1)), (1, (11, 0))):
+            PendingRitualEffect.objects.get_or_create(
+                character=self.sheet, ritual=ImbuingRitualFactory()
+            )
+            result = ImbueAction().run(actor=self.sheet.character, thread=thread, amount=amount)
+            self.assertTrue(result.success, result.message)
+            thread.refresh_from_db()
+            self.assertEqual((thread.level, thread.developed_points), reached)
 
     def test_imbue_adds_to_named_row_and_developed_points(self) -> None:
         thread = self._thread()

@@ -120,20 +120,7 @@ def build_persona_menu(actor: ObjectDB, persona: Persona) -> PersonaMenu:
             ),
             *([] if closed else [_treat_item(actor, persona, scene)]),
             *_rally_items(actor, persona),
-            _registry_item(
-                actor,
-                "send_away",
-                "Send away",
-                PersonaMenuGroupKey.SCENE,
-                {"target_persona_id": persona.pk},
-            ),
-            _registry_item(
-                actor,
-                "charm_asset",
-                "Take into service",
-                PersonaMenuGroupKey.SCENE,
-                {"target_persona_id": persona.pk, "role_context": "contact"},
-            ),
+            *_allegiance_items(actor, persona),
         ]
         if _viewer_can_gm(actor, scene):
             items.append(
@@ -297,6 +284,30 @@ def _shared_scene(actor: ObjectDB, target: ObjectDB) -> Scene | None:
     if room is None or target.db_location != room:
         return None
     return get_active_scene(room)
+
+
+def _allegiance_items(actor: ObjectDB, persona: Persona) -> list[PersonaMenuItem]:
+    """Send away and Take into service; none for a character that answers for itself (#6123)."""
+    from world.roster.services.activity import answers_for_itself  # noqa: PLC0415
+
+    if answers_for_itself(persona.character_sheet):
+        return []
+    return [
+        _registry_item(
+            actor,
+            "send_away",
+            "Send away",
+            PersonaMenuGroupKey.SCENE,
+            {"target_persona_id": persona.pk},
+        ),
+        _registry_item(
+            actor,
+            "charm_asset",
+            "Take into service",
+            PersonaMenuGroupKey.SCENE,
+            {"target_persona_id": persona.pk, "role_context": "contact"},
+        ),
+    ]
 
 
 def _requests_closed(actor: ObjectDB, persona: Persona) -> bool:

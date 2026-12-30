@@ -123,17 +123,13 @@ export function SelectedCharacterChip({ entry }: SelectedCharacterChipProps) {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden leading-tight">
         <span className="theme-heading truncate text-sm font-semibold">{entry.name}</span>
         <span className="truncate font-serif text-xs text-muted-foreground">
-          as {wornName}
-          {!onGamePage && (
-            <>
-              {' '}
-              <span className="ml-2">{presence}</span>
-            </>
-          )}
+          {wornName !== entry.name && <>as {wornName} </>}
+          {!onGamePage && <span>{presence}</span>}
         </span>
         <PersonaSwitcher
           characterSheetId={entry.character_id}
           activePersonaId={entry.active_persona_id}
+          shownName={entry.name}
         />
       </div>
       <Button

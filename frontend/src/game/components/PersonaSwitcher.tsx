@@ -27,6 +27,8 @@ import { GuiseSheetDialog } from './GuiseSheetDialog';
 interface PersonaSwitcherProps {
   characterSheetId: number;
   activePersonaId: number | null;
+  /** The name already printed beside the switcher; a lone face of that name is not repeated. */
+  shownName?: string;
 }
 
 const TYPE_LABEL: Record<SwitchablePersona['persona_type'], string> = {
@@ -60,7 +62,11 @@ function avatarSource(p: SwitchablePersona): PersonaAvatarSource {
  * either mount point reads back identically from the other via the shared
  * `useCharacterPersonasQuery`/`useSetActivePersonaMutation` cache.
  */
-export function PersonaSwitcher({ characterSheetId, activePersonaId }: PersonaSwitcherProps) {
+export function PersonaSwitcher({
+  characterSheetId,
+  activePersonaId,
+  shownName,
+}: PersonaSwitcherProps) {
   const { data: personas = [] } = useCharacterPersonasQuery(characterSheetId);
   const setActive = useSetActivePersonaMutation();
   const [guiseOpen, setGuiseOpen] = useState(false);
@@ -96,6 +102,7 @@ export function PersonaSwitcher({ characterSheetId, activePersonaId }: PersonaSw
   // A single face and no kit disguise: nothing to switch, so the name is all there is.
   if (personas.length <= 1 && !kit.data) {
     if (!hasEditor) {
+      if (worn.name === shownName) return null;
       return <span className="min-w-0 truncate text-sm font-medium">{worn.name}</span>;
     }
     return (

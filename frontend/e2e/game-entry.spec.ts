@@ -181,7 +181,9 @@ test('a quiet-room entry preserves an editable draft until structured presence a
     document.documentElement.style.zoom = '1';
   });
   // A scene end is an aftermath transition, not a readiness transition.
-  socket!.send(JSON.stringify(['scene', [], { action: 'end' }]));
+  socket!.send(
+    JSON.stringify(['scene', [], { action: 'end', scene: { id: 1, viewer_has_log: true } }])
+  );
   await expect(page.getByText('The scene has ended.', { exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/3758-aftermath.png', fullPage: true });
 });

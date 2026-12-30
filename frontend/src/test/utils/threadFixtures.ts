@@ -4,12 +4,12 @@ import type {
   CharacterResonance,
   PayerOption,
   PullPreviewResponse,
-  Thread,
+  ThreadDetail,
   ThreadHubSummary,
 } from '@/magic/types';
 
 /** A trait thread at level 10, shown by its own name. */
-export function makeThread(overrides: Partial<Thread> = {}): Thread {
+export function makeThread(overrides: Partial<ThreadDetail> = {}): ThreadDetail {
   const name = overrides.name ?? 'Test Thread';
   return {
     id: 1,
@@ -28,6 +28,7 @@ export function makeThread(overrides: Partial<Thread> = {}): Thread {
     level_cap: 30,
     anchor_cap: 30,
     effective_cap: 30,
+    next_level_cost: 40,
     retired_at: null,
     created_at: '2025-01-01T00:00:00Z',
     updated_at: '2025-01-02T00:00:00Z',

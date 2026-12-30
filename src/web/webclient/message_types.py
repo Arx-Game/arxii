@@ -126,6 +126,8 @@ class SceneSummary:
     description: str
     # Whom the server lets run the scene and end it: staff, its GM and its owner (#5778).
     viewer_can_gm: bool
+    # Whether the player may open the scene's page and finds its lines there (#6123).
+    viewer_has_log: bool
 
 
 @dataclass

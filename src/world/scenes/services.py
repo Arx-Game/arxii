@@ -12,6 +12,7 @@ from world.scenes.interaction_services import (
     invalidate_active_scene_cache,
 )
 from world.scenes.models import Persona, Scene
+from world.scenes.participation import keeps_a_log
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -467,6 +468,7 @@ def _scene_payload(scene: Scene, action: ActionType, account: AccountDB) -> dict
             "description": scene.description,
             "privacy_mode": scene.privacy_mode,
             "viewer_can_gm": account_can_gm_scene(account, scene),
+            "viewer_has_log": keeps_a_log(scene) and scene.is_viewable_by(account),
         },
     }
 

@@ -211,7 +211,9 @@ test.describe('the conversation rail (#4129)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('screen 6: below 960px the pane toggle is Rail / Story / Sidebar', async ({ page }) => {
+  test('screen 6: below 960px the pane toggle is Conversations / Story / Sidebar', async ({
+    page,
+  }) => {
     // The harness reads the "In world" status, which the top bar hides below
     // `sm`; reach the ready state wide and then narrow the viewport.
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -219,8 +221,8 @@ test.describe('the conversation rail (#4129)', () => {
     await seedConversations(connections[0]);
     await page.setViewportSize({ width: 390, height: 844 });
     const nav = page.getByRole('navigation', { name: 'Play panes' });
-    await expect(nav.getByRole('button')).toHaveText(['Rail', 'Story', 'Sidebar']);
-    await nav.getByRole('button', { name: 'Rail' }).click();
+    await expect(nav.getByRole('button')).toHaveText(['Conversations', 'Story', 'Sidebar']);
+    await nav.getByRole('button', { name: 'Conversations' }).click();
     await expect(rail(page).getByRole('button', { name: /^Nyx\s+whisper/ })).toBeVisible();
     await page.screenshot({ path: shot('rail-pane-390.png'), fullPage: true });
     await rail(page)

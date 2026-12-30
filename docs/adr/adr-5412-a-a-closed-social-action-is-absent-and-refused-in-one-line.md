@@ -7,3 +7,5 @@ A social action that a player character's consent settings close to the sender i
 Note (2026-12-07, #5403): ADR-5403-E supersedes ADR-4189. A list row now names a face, so only a target the sender does not know makes the sender read as a stranger there; a masked sender's own face can be on a list, and a blacklist row refuses the player whatever face asks.
 
 Note (2026-12-24, #5758): the Trade item follows the same rule for a block. The master switch does not close a trade.
+
+Note (2026-12-30, #6123): a second cause removes an item without a word: it can never apply to this kind of target. "Send away" and "Take into service" are absent on a character that answers for itself (`answers_for_itself`).

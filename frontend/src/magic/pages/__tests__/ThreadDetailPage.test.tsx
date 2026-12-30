@@ -3,7 +3,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { Thread, ThreadHubSummary, CharacterResonance, ThreadPerkList } from '../../types';
+import type {
+  ThreadDetail,
+  ThreadHubSummary,
+  CharacterResonance,
+  ThreadPerkList,
+} from '../../types';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -80,7 +85,7 @@ function createWrapper(initialPath = '/threads/1') {
   };
 }
 
-const relationshipThread = (overrides: Partial<Thread> = {}): Thread =>
+const relationshipThread = (overrides: Partial<ThreadDetail> = {}): ThreadDetail =>
   makeThread({
     target_kind: 'RELATIONSHIP_TRACK',
     name: 'Ember Thread',

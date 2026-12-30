@@ -93,6 +93,7 @@ import type {
   TechniqueProgressMeter,
   TetherBond,
   Thread,
+  ThreadDetail,
   ThreadApplicability,
   ThreadHubSummary,
   TrainTechniqueRequest,
@@ -349,10 +350,10 @@ export async function getThreadHubSummary(characterSheetId: number): Promise<Thr
  *
  * Returns the Thread with the given PK.
  */
-export async function getThread(id: number): Promise<Thread> {
+export async function getThread(id: number): Promise<ThreadDetail> {
   const res = await apiFetch(`${THREADS_URL}/${id}/`);
   if (!res.ok) throw new Error(`Failed to load the thread`);
-  return res.json() as Promise<Thread>;
+  return res.json() as Promise<ThreadDetail>;
 }
 
 /**

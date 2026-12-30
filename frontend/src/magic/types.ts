@@ -17,6 +17,8 @@ import type { BodyRegion } from '@/inventory/types';
 // ---------------------------------------------------------------------------
 
 export type Thread = components['schemas']['Thread'];
+/** One thread read alone: it also says what its next level costs. */
+export type ThreadDetail = components['schemas']['ThreadDetail'];
 export type PaginatedThreadList = components['schemas']['PaginatedThreadList'];
 export type Ritual = components['schemas']['Ritual'];
 export type ThreadWeavingTeachingOffer = components['schemas']['ThreadWeavingTeachingOffer'];

@@ -27,16 +27,22 @@ export function getRealmTheme(area: StartingArea): RealmTheme {
  * Short by ruling (#5206, owner 2026-11-25: "the brevity is stylistic"). The submitted
  * line no longer reads the `review_banner_submitted` copy key: a staff-authored sentence
  * cannot carry the character's name.
+ * `reviewedAt` is null until staff act, so a character its own player took back for editing
+ * is not said to have been sent back (#6123).
  * No date (#5773): `expires_at` is set on a denial or withdrawal, and nothing is deleted on it.
  */
-export function applicationStatusLine(status: ApplicationStatus, name: string): string {
+export function applicationStatusLine(
+  status: ApplicationStatus,
+  name: string,
+  reviewedAt?: string | null
+): string {
   switch (status) {
     case 'submitted':
       return `${name} submitted and awaiting review.`;
     case 'in_review':
       return `${name} in review.`;
     case 'revisions_requested':
-      return `${name} sent back for revisions.`;
+      return reviewedAt === null ? `${name} open for editing.` : `${name} sent back for revisions.`;
     case 'approved':
       return `${name} approved.`;
     case 'denied':

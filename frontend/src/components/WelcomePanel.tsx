@@ -46,7 +46,13 @@ export function WelcomePanel() {
           )}
           {hasApplication && (
             <div className="space-y-1">
-              <p>{applicationStatusLine(application.status, application.draft_name)}</p>
+              <p>
+                {applicationStatusLine(
+                  application.status,
+                  application.draft_name,
+                  application.reviewed_at
+                )}
+              </p>
               <p>
                 <Link to="/characters/create/application" className="text-primary underline">
                   Character application

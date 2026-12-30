@@ -27643,7 +27643,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Thread'
+                $ref: '#/components/schemas/ThreadDetail'
           description: ''
     put:
       operationId: magic_threads_update
@@ -105804,6 +105804,121 @@ components:
       required:
       - applicable
       - thread_id
+    ThreadDetail:
+      type: object
+      description: 'One thread, with what its next level costs. A list leaves the
+        cost out: it reads rows.'
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        owner:
+          type: integer
+          description: Character who owns this thread.
+          readOnly: true
+        resonance:
+          type: integer
+          description: 'Leading resonance: a denormalized copy of the first ThreadResonance
+            row, written only by refresh_leading_resonance.'
+        resonance_name:
+          type: string
+          readOnly: true
+        resonances:
+          type: array
+          items:
+            $ref: '#/components/schemas/ThreadResonanceRow'
+          readOnly: true
+        target_kind:
+          allOf:
+          - $ref: '#/components/schemas/ThreadTargetKindEnum'
+          description: |-
+            Discriminator selecting which target_* FK is populated.
+
+            * `TRAIT` - Trait
+            * `TECHNIQUE` - Technique
+            * `FACET` - Facet
+            * `RELATIONSHIP_TRACK` - Relationship
+            * `RELATIONSHIP_CAPSTONE` - Relationship Capstone
+            * `COVENANT_ROLE` - Covenant Role
+            * `MANTLE` - Mantle
+            * `SANCTUM` - Sanctum
+            * `GIFT` - Gift
+            * `ORGANIZATION` - Organization
+        target_trait_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        target_technique_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        name:
+          type: string
+          default: ''
+        display_name:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          default: ''
+        level:
+          type: integer
+          readOnly: true
+          description: Current level on the internal scale (multiples of 10).
+        developed_points:
+          type: integer
+          readOnly: true
+          description: Permanent points; advances level via ThreadLevelUnlock entries.
+        level_cap:
+          type: integer
+          description: Return the character-level cap for this thread's owner (#4585).
+          readOnly: true
+        anchor_cap:
+          type: integer
+          description: Return the anchor-side cap for this thread.
+          readOnly: true
+        effective_cap:
+          type: integer
+          description: Return min(level_cap, anchor_cap).
+          readOnly: true
+        retired_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: Set when owner soft-retires this thread; retired threads are
+            excluded from list/detail views and from all pull / passive paths.
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        next_level_cost:
+          type: integer
+          description: The developed points an imbue takes to reach the next level.
+          readOnly: true
+      required:
+      - anchor_cap
+      - created_at
+      - developed_points
+      - display_name
+      - effective_cap
+      - id
+      - level
+      - level_cap
+      - next_level_cost
+      - owner
+      - resonance
+      - resonance_name
+      - resonances
+      - retired_at
+      - target_kind
+      - target_technique_id
+      - target_trait_id
+      - updated_at
     ThreadHubSummary:
       type: object
       description: Response serializer for GET /api/magic/thread-hub-summary/.

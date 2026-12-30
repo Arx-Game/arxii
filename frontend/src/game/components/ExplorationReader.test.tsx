@@ -4,8 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { stubResizeObserver } from '@/test/utils/resizeObserver';
 import { Provider } from 'react-redux';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { store } from '@/store/store';
+import { handleScenePayload } from '@/hooks/handleScenePayload';
+import { store, type AppDispatch } from '@/store/store';
 import { fetchInteraction } from '@/scenes/queries';
+import { gameSlice, setSessionScene, startSession } from '@/store/gameSlice';
 import { ExplorationReader } from './ExplorationReader';
 
 vi.mock('@/scenes/queries', async (original) => ({
@@ -39,6 +41,35 @@ const room = {
 };
 
 describe('ExplorationReader', () => {
+  // Regression for #6123: a scene ended with no way to its log.
+  it.each([true, false])('links the log of an ended scene to who has it: %s', (hasLog) => {
+    const { reducer } = gameSlice;
+    let state = reducer(undefined, startSession('Aria'));
+    const scene = {
+      id: 31,
+      name: 'Rain',
+      description: '',
+      has_unseen_observer: false,
+      privacy_mode: 'public' as const,
+    };
+    state = reducer(state, setSessionScene({ character: 'Aria', scene }));
+    handleScenePayload(
+      'Aria',
+      { action: 'end', scene: { ...scene, viewer_has_log: hasLog } },
+      ((action: Parameters<typeof reducer>[1]) => (state = reducer(state, action))) as AppDispatch
+    );
+    render(
+      <ExplorationReader
+        room={room}
+        lifecycleState="aftermath"
+        endedSceneId={state.sessions.Aria.endedSceneId}
+      />,
+      { wrapper: Wrapper }
+    );
+    const links = screen.queryAllByRole('link', { name: 'Scene log' });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(hasLog ? ['/scenes/31'] : []);
+  });
+
   it('shows a structured entry state without a transcript', () => {
     render(<ExplorationReader room={null} lifecycleState="entering" />);
     expect(screen.getByRole('heading', { name: 'Entering the world' })).toBeInTheDocument();

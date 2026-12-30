@@ -36,6 +36,7 @@ import { CombatMainMap } from '@/combat/components/CombatMainMap';
 import { CombatPickProvider } from '@/combat/CombatPickContext';
 import { useBattleForSceneQuery } from '@/battles/queries';
 import { StoryTray } from '@/missions/components/StoryTray';
+import { useJournal } from '@/missions/queries';
 import { JournalTab } from '@/journals/components/JournalTab';
 import { StatusPanel } from '@/status/components/StatusPanel';
 import { InventorySidebarPanel } from '@/inventory/components/InventorySidebarPanel';
@@ -259,8 +260,11 @@ function GameRightSidebar({
   onTabChange,
 }: GameRightSidebarProps) {
   const inRoomView = focus.current.kind === 'room';
+  const { data: journal } = useJournal({ poll: false });
+  const openStories = (journal?.results ?? []).filter((entry) => entry.status === 'active').length;
   return (
     <SidebarTabPanel
+      openStories={openStories}
       activeTab={activeTab}
       onTabChange={onTabChange}
       roomTabLabel={roomTabLabel}
