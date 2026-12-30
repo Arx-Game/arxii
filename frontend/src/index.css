@@ -435,7 +435,8 @@
 @layer utilities {
   /* The dark themes' destructive color is a button fill, too dark to read as text. */
   .dark .text-destructive,
-  .dark .hover\:text-destructive:hover {
+  .dark .hover\:text-destructive:hover,
+  .dark .focus\:text-destructive:focus {
     color: hsl(0 85% 70%);
   }
 }
