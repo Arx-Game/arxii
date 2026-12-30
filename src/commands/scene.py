@@ -31,9 +31,9 @@ class CmdScene(ArxCommand):
     """Manage a scene in your current room.
 
     `scene` or `scene status` shows the scene here and its round. `scene start [name]` starts
-    one and `scene finish` finishes it. `scene privacy public` lets anyone
-    read the scene, its earlier poses included, and `scene privacy private` keeps it to the people
-    in it. `scene gm <name>` makes an approved GM who is here a GM
+    one and `scene finish` finishes it. `scene privacy public` lets anyone read the scene and its
+    earlier poses. `scene privacy private` keeps it to the people in it.
+    `scene gm <name>` makes an approved GM who is here a GM
     of the scene, if they were not added automatically. You must already run the scene. `scene
     round [open|pose_order|strict] [quorum=<pct>] [cap=<n>] [lock=on|off]` sets how rounds work.
     `scene succor <ally>` shelters an ally from a hazard this round and `scene interpose <ally>`
