@@ -35,12 +35,23 @@ def _count_choices_as_ready(encounter: CombatEncounter) -> None:
         action.save(update_fields=["is_ready"])
 
 
-def _give_raised_stakes_their_curve(encounter: CombatEncounter, stakes_before: str) -> None:
-    """Give a fight with no curve the one its new stakes call for, when they went up."""
-    from world.combat.escalation import assign_default_escalation_curve  # noqa: PLC0415
+def _settle_curve(
+    encounter: CombatEncounter,
+    escalation_curve: EscalationCurve | None | object,
+    stakes_before: str,
+) -> None:
+    """Take the triggers of a cleared curve away, or give raised stakes their curve."""
+    from world.combat.escalation import (  # noqa: PLC0415
+        assign_default_escalation_curve,
+        remove_escalation_room_triggers,
+    )
 
     order = StakesLevel.values
-    if order.index(encounter.stakes_level) > order.index(stakes_before):
+    if escalation_curve is None:
+        remove_escalation_room_triggers(encounter)
+    elif escalation_curve is _UNSET and (
+        order.index(encounter.stakes_level) > order.index(stakes_before)
+    ):
         assign_default_escalation_curve(encounter)
 
 
@@ -98,12 +109,7 @@ def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state setting
         update_fields.append("round_started_at")
     if update_fields:
         encounter.save(update_fields=update_fields)
-    if escalation_curve is _UNSET:
-        _give_raised_stakes_their_curve(encounter, stakes_before)
-    if escalation_curve is None:
-        from world.combat.escalation import remove_escalation_room_triggers  # noqa: PLC0415
-
-        remove_escalation_room_triggers(encounter)
+    _settle_curve(encounter, escalation_curve, stakes_before)
     if pace_before != PaceMode.READY and encounter.pace_mode == PaceMode.READY:
         _count_choices_as_ready(encounter)
     maybe_resolve_on_ready(encounter)
