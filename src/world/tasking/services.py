@@ -6,7 +6,7 @@ and the game clock resolves the job at deadline with the agent's own check.
 
 Double-check semantics: the handler's dispatch check models briefing
 quality — its success level shifts the agent's roll by
-`DISPATCH_MARGIN_STEP` points per level, never replacing it. The agent's
+`DISPATCH_MARGIN_STEP` tenths of a rank per level, never replacing it. The agent's
 resolution check is the tradecraft; its outcome tier selects the payout
 route and grades the risk pool (ADR-0092).
 """

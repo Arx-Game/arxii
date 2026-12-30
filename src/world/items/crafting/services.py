@@ -982,8 +982,8 @@ def prepare_craft(  # noqa: PLR0913
 
     ``accent_targets`` (#2878) are styleable ``ModifierTarget`` rows the
     crafter chose to work into the piece. Each subtracts
-    ``ACCENT_CHECK_PENALTY`` points from every roll and doubles the craft's
-    AP/anima cost (#2886 — ambition priced smoothly), then rolls its own
+    ``ACCENT_CHECK_PENALTY`` tenths of a rank from every roll and doubles the
+    craft's AP/anima cost (#2886 — ambition priced smoothly), then rolls its own
     check after the piece resolves. Credits render from ItemInstance's
     #2066 dual-provenance fields.
 
@@ -1035,7 +1035,7 @@ def prepare_craft(  # noqa: PLR0913
     _check_recipe_knowledge(recipe, crafter_character)
 
     # Accent validation (#2878) — before any staging or rolling. Ambition is
-    # priced as a POINTS PENALTY on the rolls (#2886 — the rank-quantized
+    # priced as a PENALTY IN TENTHS OF A RANK on the rolls (#2886 — the rank-quantized
     # difficulty step was a step function; a penalty bites smoothly) plus a
     # per-accent doubling of the craft's AP/anima cost.
     create_template = (output_overrides or {}).get("output_template")
