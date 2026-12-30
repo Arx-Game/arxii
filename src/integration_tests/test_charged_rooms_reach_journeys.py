@@ -546,8 +546,8 @@ class AJoustInAPlace(_AbyssalPlace):
             for roll in seen
             if roll.check_type == self.cast_check.pk
         }
-        # Celestial at its second stage, Primal at its first.
-        self.assertEqual(penalties, {orrin.pk: -15, hollis.pk: -5})
+        # Celestial at its second stage, Primal at its first: 15 and 5 tenths of 8 points.
+        self.assertEqual(penalties, {orrin.pk: -12, hollis.pk: -4})
         self.assertPlaceLines(orrin, marks[orrin.pk], resisted("Failure", HARMED))
         self.assertPlaceLines(hollis, marks[hollis.pk], resisted("Failure", UNCHANGED))
         self.assertEqual((self.health(orrin), self.health(hollis)), (50 - 2, 50))

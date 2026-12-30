@@ -146,7 +146,7 @@ class ToughnessLadderTests(TestCase):
         opponent = CombatOpponentFactory(tier=OpponentTier.MOOK, level=1)
         toughness = CheckTypeFactory(name=TOUGHNESS_CHECK_TYPE_NAME)
         template = ConditionTemplateFactory(name="<Test bulwark>")
-        ConditionCheckModifierFactory(condition=template, check_type=toughness, modifier_value=233)
+        ConditionCheckModifierFactory(condition=template, check_type=toughness, modifier_value=300)
         ConditionInstanceFactory(target=opponent.objectdb, condition=template)
         opponent.objectdb.conditions.invalidate()
 

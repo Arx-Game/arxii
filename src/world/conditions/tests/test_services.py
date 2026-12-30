@@ -337,7 +337,8 @@ class GetCheckModifierTest(TestCase):
             target=self.target, condition=staged, severity=3, current_stage=stage
         )
 
-        # effective_severity = 3 * 2 = 6; correct total = -5 * 6 = -30 (not -60).
+        # effective_severity = 3 * 2 = 6; correct total = -5 * 6 = -30 tenths (not -60):
+        # three ranks, 8 points each at level 1.
         assert instance.effective_severity == 6
         result = get_check_modifier(self.target.sheet_data, self.combat_attack)
-        assert result.total_modifier == -30
+        assert result.total_modifier == -24

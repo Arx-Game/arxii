@@ -146,4 +146,4 @@ class SceneContributionCollectionTest(TestCase):
         assert len(scene_contribs1) == 1
         assert scene_contribs1[0].value == -2
         assert len(scene_contribs2) == 1
-        assert scene_contribs2[0].value == 5
+        assert scene_contribs2[0].value == 4  # 50% of an 8-point rank

@@ -2140,7 +2140,10 @@ class SceneCheckModifier(SharedMemoryModel):
         help_text="The check type this modifier applies to",
     )
     modifier_value = models.IntegerField(
-        help_text="Flat modifier (positive = bonus, negative = penalty)",
+        help_text=(
+            "Bonus (positive) or penalty (negative) in tenths of a rank: 4 is 40% of a rank "
+            "at the level of whoever rolls."
+        ),
     )
     modifier_level = models.PositiveSmallIntegerField(
         null=True,

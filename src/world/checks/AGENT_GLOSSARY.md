@@ -257,6 +257,11 @@ _Avoid_: level step, rank size
 A tier of levels that starts with a jump in power: a `LevelTier` row (start level, bonus in points). Seeded at level 3 (0 points, so no jump) and levels 6, 11, 16, 21 and 26 (24 points each). Staff set each row separately. Not the same as a rank or an outcome tier.
 _Avoid_: level band, power tier
 
+**Tenths of a rank** (#6099, ADR-6099):
+The unit staff type a bonus or penalty in when it has no size: 4 is 40% of a rank at the level
+of whoever rolls (`bonus_points`). Stat and skill points are not a bonus; they add to the total.
+_Avoid_: flat modifier, flat bonus, points
+
 **Tier bonus** (#5093):
 The sum of the bonus points of every level tier a level has reached (`tier_bonus(level)`). Added in full, never multiplied by the level share, to a character's level term, an NPC's opposition and every staff-set difficulty level; it does not change a level's width. Rank N starts at level N's baseline plus its tier bonus (#6080), so level 6 against level 5 is one rank apart, as level 5 against level 4 is.
 _Avoid_: tier jump points, level bonus

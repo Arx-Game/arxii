@@ -2351,6 +2351,7 @@
 
 ### Service Functions
 - `award_check_development(character_sheet: 'CharacterSheet', check_type: 'CheckType', effort_level: 'str | None', path_level: 'int', *, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> 'list[tuple[str, int, int]]' - Award dp to traits used in a check.`
+- `bonus_points(tenths: int | decimal.Decimal, character: 'ObjectDB | None', *, level: int | None = None) -> int - A typed bonus or penalty in tenths of a rank, as points for ``character`` (#6099).`
 - `botch_floor_level(levels: 'Iterable[int]') -> int | None - The success level a botch rises to on a chart with ``levels`` (#4386).`
 - `botch_immunity_sources(character_sheet: 'CharacterSheet', check_type: 'CheckType', active_conditions: 'Sequence[ConditionInstance] | None' = None) -> list[world.checks.types.ModifierContribution] - Every source the character holds on the botch_immunity targets for ``check_type``.`
 - `cap_check_outcome(result: world.checks.types.CheckResult, ceiling_success_level: int) -> world.checks.types.CheckResult - Lower a result above ``ceiling_success_level`` to the highest outcome at it (#5424).`
@@ -3741,6 +3742,7 @@
 - `attempt_refusal(name: str, waits: 'Sequence[float | None]') -> 'InputRefused' - The shared refusal for a try that is held back, naming the act.`
 - `available_rally_holds(holds, context) - Lock in a stable order and recheck before rolling or spending an attempt.`
 - `batch_chronic_effect_tick() -> world.conditions.types.ChronicTickSummary - Scheduler entry point. Advance long-term (chronic) DoT by one tick.`
+- `bonus_points(tenths: int | decimal.Decimal, character: 'ObjectDB | None', *, level: int | None = None) -> int - A typed bonus or penalty in tenths of a rank, as points for ``character`` (#6099).`
 - `break_free_check_type(template: world.conditions.models.ConditionTemplate) -> world.checks.models.CheckType | None - The check a break-free attempt rolls: the template's own, else its resist check.`
 - `break_free_difficulty(instance: world.conditions.models.ConditionInstance, check_type: world.checks.models.CheckType) -> int - The difficulty, in points, of breaking free of (or rallying against) a condition.`
 - `break_free_effect(instance: world.conditions.models.ConditionInstance, outcome: 'CheckOutcome | None', success_level: int) -> tuple[str, int] - What a Break Free roll's outcome does to *instance*: ``(BreakFreeOutcome, amount)``.`
@@ -3831,7 +3833,7 @@
 - `load_taper_rules(lane: 'str' = ModifierLane.CHECK) -> 'dict[str, TaperRule]' - ``lane``'s taper rules by source kind, cached until written. Empty means no taper.`
 - `load_value_table(lane: 'str' = ModifierLane.CHECK) -> 'ValueTable' - ``lane``'s overrides, size fractions and level baselines (each cached until written).`
 - `loss_of_self_terms(template: world.conditions.models.ConditionTemplate) -> 'tuple[ExtraTraitTerm, ...]' - The skills a resist or break-free roll adds for ``template``, usually none.`
-- `opponent_condition_opposition(objectdb: 'ObjectDB', check_type: world.checks.models.CheckType) -> int - Difficulty delta an opposing entity's active conditions contribute (#3384).`
+- `opponent_condition_opposition(objectdb: 'ObjectDB', check_type: world.checks.models.CheckType, *, level: int) -> int - Difficulty delta an opposing entity's active conditions contribute (#3384).`
 - `passes_concealment_check(actor: 'ObjectDB', target: 'ObjectDB') -> bool - Check concealment after the caller has established readable spatial scope.`
 - `perform_check_with_modifiers(character: 'ObjectDB', check_type: 'CheckType', target_difficulty: int = 0, extra_modifiers: int = 0, effort_level: str | None = None, fatigue_penalty: int = 0, specialization: 'Specialization | None' = None, *, situation_ctx: 'SituationContext | None' = None, level_override: int | None = None, scene: 'Scene | None' = None, extra_contributions: 'list[ModifierContribution] | None' = None, skip_fashion: bool = False, stat_override: str | int | None = None, extra_traits: 'Sequence[ExtraTraitTerm]' = (), silent: bool = False, outcome_lift: int = 0) -> world.checks.types.CheckResult - Run a check with all character modifiers gathered automatically.`
 - `perform_treatment(helper_sheet: 'CharacterSheet', target_sheet: 'CharacterSheet', scene: 'Scene', treatment: world.conditions.models.TreatmentTemplate, target_effect: 'ConditionInstance | PendingAlteration | None', bond_thread: 'Thread | None' = None, skip_engagement_gate: bool = False, power_intensity: int = 0, technique_driven: bool = False, mend_cap_fraction: decimal.Decimal | None = None, treated_with: str = '', cast_roll: 'CastRoll | None' = None, mend_wound_target: 'Wound | None' = None) -> world.conditions.types.TreatmentOutcome - Resolve a TreatmentTemplate against an effect instance.`
@@ -3848,7 +3850,7 @@
 - `provoking_instances_by_target(targets: collections.abc.Iterable['ObjectDB']) -> dict[int, world.conditions.models.ConditionInstance] - Each target's provoking instance from active forces_attack_on_source conditions.`
 - `rally_attempt_spent(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> bool - Whether ``instance`` has had its Rally try for now. Break Free is counted apart.`
 - `rally_attempt_wait(instance: world.conditions.models.ConditionInstance, context: 'RoundContext | None') -> float | None - Seconds left on ``instance``'s Rally try, None when a turn holds it or it is free.`
-- `rally_bonus_contributions(bonus: int) -> list[world.checks.types.ModifierContribution] - The rows a pending rally bonus adds to a Break Free roll and to its card.`
+- `rally_bonus_contributions(bonus: int, character: 'ObjectDB') -> list[world.checks.types.ModifierContribution] - The rows a pending rally bonus adds to a Break Free roll and to its card.`
 - `rally_target_instance(target: 'ObjectDB', *, condition_id: int | None = None) -> world.conditions.models.ConditionInstance | None - The condition instance a rally on *target* reaches, or None when nothing holds them.`
 - `rally_target_instances(target: 'ObjectDB') -> list[world.conditions.models.ConditionInstance] - Every condition instance one Rally on *target* eases, the worst first (#5347).`
 - `record_rally_landed(instance: world.conditions.models.ConditionInstance) -> None - An ally's rally landed on *instance* (#4887): the one writer of ``rallied``.`
@@ -3865,7 +3867,7 @@
 - `round_half_up(value: 'Decimal') -> 'int' - ``value`` to a whole number, halves away from zero (so -1.5 is -2, signed alike).`
 - `scale_by_percent(base: 'int', percent: 'int', *, floor: 'int' = 0) -> 'int' - ``base`` scaled by ``100 + percent`` percent, whole units, never below ``floor``.`
 - `scaled_capability_effect_tenths(effect: world.conditions.models.ConditionCapabilityEffect, instance: world.conditions.models.ConditionInstance) -> int - One capability effect's tenths of a level on one active instance (#5350).`
-- `scaled_check_modifier(instance: world.conditions.models.ConditionInstance, mod: 'ConditionCheckModifier', value_table: world.checks.modifier_values.ValueTable | None, penalty_percent: int) -> tuple[int, int] - One check-modifier row's value for ``instance`` and its untapered vow part.`
+- `scaled_check_modifier(instance: world.conditions.models.ConditionInstance, mod: 'ConditionCheckModifier', value_table: world.checks.modifier_values.ValueTable | None, penalty_percent: int, level: int | None = None) -> tuple[int, int] - One check-modifier row's value for ``instance`` and its untapered vow part.`
 - `scaled_condition_effect_value(effect: world.conditions.models.ConditionModifierEffect, instance: world.conditions.models.ConditionInstance, inputs: world.mechanics.derived_amounts.DerivedInputs | None = None) -> int - One ConditionModifierEffect's contribution on one active instance (#4090).`
 - `scaled_damage_dealt_percent(modifier: 'ConditionDamageDealtModifier', instance: world.conditions.models.ConditionInstance) -> int - One ConditionDamageDealtModifier's percent on one active instance (#4742).`
 - `scaled_outgoing_damage(attacker: 'ObjectDB | None', amount: int, damage_type: 'DamageType | None') -> int - *amount* after the attacker's own ConditionDamageDealtModifier rows (#4742).`

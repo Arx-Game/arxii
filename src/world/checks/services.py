@@ -687,6 +687,27 @@ def difficulty_step_points(
     return round_half_up(Decimal(tenths) * table.width(at_level) / 10)
 
 
+def bonus_points(
+    tenths: int | Decimal,
+    character: "ObjectDB | None",  # noqa: OBJECTDB_PARAM - whoever rolls, as in perform_check
+    *,
+    level: int | None = None,
+) -> int:
+    """A typed bonus or penalty in tenths of a rank, as points for ``character`` (#6099).
+
+    A bonus is never a fixed number of points: +4 is 40% of a rank, whatever a rank costs
+    at the character's level. ``level`` stands in for her own, and is given when nobody rolls.
+    A database with no baseline rows has no rank to measure, so there a tenth is one point.
+    """
+    if tenths == 0:
+        return 0
+    if not load_baselines().levels:
+        return int(tenths)
+    return difficulty_step_points(
+        tenths, get_character_path_level(character) if level is None else level
+    )
+
+
 def difficulty_level_for_points(points: int) -> int:
     """The level whose strength is nearest ``points``, ties to the lower level (#5093).
 
@@ -1902,7 +1923,7 @@ def level_opposition(
         total += _calculate_aspect_bonus(character, check_type, level)
         from world.conditions.services import opponent_condition_opposition  # noqa: PLC0415
 
-        total += opponent_condition_opposition(character, check_type)
+        total += opponent_condition_opposition(character, check_type, level=level)
     return total
 
 
@@ -2486,7 +2507,7 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
                 check_type=check_type,
             ).select_related("scene")
         )
-        contributions.extend(_scene_check_contributions(scene_mods))
+        contributions.extend(_scene_check_contributions(scene_mods, character_sheet.character))
 
     # --- EQUIPMENT contributions ---
     character = character_sheet.character
@@ -2496,7 +2517,7 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
             if item_modifiers is not None
             else equipped_item_check_modifiers(character_sheet, [check_type]).get(check_type.pk, [])
         )
-        contributions.extend(_equipment_check_contributions(item_mods))
+        contributions.extend(_equipment_check_contributions(item_mods, character))
 
     # --- CHARACTER + EQUIPMENT-WALK + FASHION contributions (#767, #512) ---
     # All keyed off the same scoped ModifierTarget (the check's reverse
@@ -2594,6 +2615,7 @@ def equipped_item_check_modifiers(
 
 def _scene_check_contributions(
     scene_mods: "list[SceneCheckModifier]",
+    character: "ObjectDB",
 ) -> list[ModifierContribution]:
     """SCENE contributions for a scene's authored surroundings (#4638).
 
@@ -2617,7 +2639,7 @@ def _scene_check_contributions(
             ModifierContribution(
                 source_kind=ModifierSourceKind.SCENE,
                 source_label=f"Scene surroundings: {mod.scene.name}",
-                value=mod.modifier_value if sized is None else sized,
+                value=bonus_points(mod.modifier_value, character) if sized is None else sized,
                 level=mod.modifier_level if sized is not None else None,
                 size=mod.modifier_size if sized is not None else None,
             )
@@ -2627,6 +2649,7 @@ def _scene_check_contributions(
 
 def _equipment_check_contributions(
     item_mods: "list[ItemCheckModifier]",
+    character: "ObjectDB",
 ) -> list[ModifierContribution]:
     """EQUIPMENT contributions for a worn item's authored check modifiers (#4628).
 
@@ -2652,7 +2675,7 @@ def _equipment_check_contributions(
             ModifierContribution(
                 source_kind=ModifierSourceKind.EQUIPMENT,
                 source_label=f"Equipped: {mod.template.name}",
-                value=mod.modifier_value if sized is None else sized,
+                value=bonus_points(mod.modifier_value, character) if sized is None else sized,
                 # Level and size travel only with a table value, so provenance never
                 # claims the table priced a row it had no cell for.
                 level=level if sized is not None else None,
@@ -2714,7 +2737,11 @@ def modifier_target_contributions(
         ModifierContribution(
             source_kind=ModifierSourceKind.CHARACTER,
             source_label=detail.source_name,
-            value=detail.final_value,
+            # A card's bonus on a check is a share of a rank: a sized one is priced already,
+            # and a derived one is a number the character has, so it stays in points (#6099).
+            value=detail.final_value
+            if lane != ModifierLane.CHECK or detail.size is not None or detail.is_derived
+            else bonus_points(detail.final_value, character_sheet.character),
             level=detail.level,
             size=detail.size,
         )
@@ -2730,6 +2757,10 @@ def modifier_target_contributions(
             crafted_pieces = character.equipped_items.crafted_modifier_by_piece(target)
         except AttributeError:
             crafted_pieces = []
+        if lane == ModifierLane.CHECK:
+            crafted_pieces = [
+                (piece, bonus_points(value, character)) for piece, value in crafted_pieces
+            ]
         contributions.extend(
             ModifierContribution(
                 source_kind=ModifierSourceKind.EQUIPMENT,

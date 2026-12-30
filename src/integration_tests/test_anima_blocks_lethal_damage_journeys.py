@@ -453,5 +453,5 @@ class AnimaBlocksLethalDamage(SeededLevelLadderMixin, JourneyCase):
             check.pk: [c.extra_modifiers for c in capture.calls if c.check_type.pk == check.pk]
             for check in (sweep_check, get_magic_check_type())
         }
-        self.assertEqual(modifiers[sweep_check.pk][0], -12)  # her cast pays the penalty
+        self.assertEqual(modifiers[sweep_check.pk][0], -10)  # her cast pays 1.2 of an 8-point rank
         self.assertEqual(modifiers[get_magic_check_type().pk], [0])

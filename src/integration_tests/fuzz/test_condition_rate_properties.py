@@ -35,6 +35,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckType
+from world.checks.test_helpers import set_size_worths
 from world.conditions.constants import DurationType, StackBehavior
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
@@ -353,6 +354,11 @@ class EasingItOnPurpose(HypothesisTestCase):
 
 
 class HowHardItPenalises(HypothesisTestCase):
+    @classmethod
+    def setUpTestData(cls) -> None:
+        # A rank costs 10 points at every level, so a tenth of a rank reads as one point.
+        set_size_worths()
+
     def _penalised(self, value: int) -> tuple[ConditionTemplate, CheckType]:
         condition, check = _condition(), CheckTypeFactory()
         ConditionCheckModifierFactory(condition=condition, check_type=check, modifier_value=value)
@@ -410,7 +416,7 @@ class HowHardItPenalises(HypothesisTestCase):
         body = ObjectDBFactory(db_key="an opponent with no sheet")
         ConditionInstanceFactory(target=body, condition=condition)
 
-        self.assertEqual(opponent_condition_opposition(body, check), -10)
+        self.assertEqual(opponent_condition_opposition(body, check, level=1), -10)
 
 
 class TheDailyFade(HypothesisTestCase):

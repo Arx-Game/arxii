@@ -2655,9 +2655,9 @@ class ItemCheckModifier(SharedMemoryModel):
     EQUIPMENT ``ModifierContribution`` for it.
 
     Examples:
-      - Padded boots give +5 to Stealth checks
-      - A sorcerer's staff gives +10 to Arcane checks
-      - Heavy plate armour gives -10 to Stealth checks
+      - Padded boots give +5 (half a rank) to Stealth checks
+      - A sorcerer's staff gives +10 (a rank) to Arcane checks
+      - Heavy plate armour gives -10 (a rank) to Stealth checks
     """
 
     template = models.ForeignKey(
@@ -2674,8 +2674,8 @@ class ItemCheckModifier(SharedMemoryModel):
     )
     modifier_value = models.IntegerField(
         help_text=(
-            "Flat modifier applied when the item is equipped "
-            "(positive = bonus, negative = penalty)."
+            "Bonus (positive) or penalty (negative) while the item is worn, in tenths of a "
+            "rank: 4 is 40% of a rank at the wearer's level."
         ),
     )
     modifier_size = models.PositiveSmallIntegerField(

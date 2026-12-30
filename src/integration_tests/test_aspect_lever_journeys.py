@@ -64,8 +64,8 @@ class AnAspectBonusFromACard(JourneyCase):
         self.take_the_whisper_card()
         after = {c.name: self.worth(c) for c in (self.parley, self.haggle, self.climb)}
 
-        self.assertEqual(after["Parley"] - before["Parley"], 10, "a full-weight check")
-        self.assertEqual(after["Haggle"] - before["Haggle"], 5, "a half-weight check")
+        self.assertEqual(after["Parley"] - before["Parley"], 8, "one rank: a full-weight check")
+        self.assertEqual(after["Haggle"] - before["Haggle"], 4, "half a rank: a half-weight check")
         self.assertEqual(after["Climb"] - before["Climb"], 0, "a check without the Aspect")
 
         breakdown = collect_check_modifiers(self.sheet, self.parley)

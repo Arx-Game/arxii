@@ -54,8 +54,8 @@ class CategoryTargetingGetCheckModifierTest(TestCase):
         )
 
     def test_exact_fk_match_still_works(self):
-        """An exact check_type row still matches by FK (regression)."""
+        """An exact check_type row still matches by FK (regression), worth a rank: 8 points."""
         ConditionInstanceFactory(target=self.target, condition=self.focused)
 
         result = get_check_modifier(self.target.sheet_data, self.magic_check)
-        assert result.total_modifier == 10
+        assert result.total_modifier == 8

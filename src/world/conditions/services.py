@@ -49,6 +49,7 @@ from world.checks.modifier_values import (
     load_value_table,
 )
 from world.checks.services import (
+    bonus_points,
     compute_obstacle_rating,
     difficulty_points,
     difficulty_step_points,
@@ -4239,6 +4240,7 @@ def _check_modifier_for_target(
     target: "ObjectDB",  # noqa: OBJECTDB_PARAM
     check_type: CheckType,
     active_instances: "Sequence[ConditionInstance] | None" = None,
+    level: int | None = None,
 ) -> CheckModifierResult:
     """
     Get the total modifier for a check type from active conditions on *target*.
@@ -4261,6 +4263,7 @@ def _check_modifier_for_target(
             rows with ``condition`` and ``current_stage`` loaded) when the caller
             already holds them. They are read again here when any has lapsed, so the
             expiry removal still happens.
+        level: The target's level when it has no sheet to hold one (an opponent).
 
     Returns:
         CheckModifierResult with total and breakdown
@@ -4281,7 +4284,7 @@ def _check_modifier_for_target(
         penalty_percent = condition_penalty_percent(target, instance.condition) if mods else 0
         for mod in mods:
             modifier_value, vow_part = scaled_check_modifier(
-                instance, mod, value_table, penalty_percent
+                instance, mod, value_table, penalty_percent, level
             )
             result.total_modifier += modifier_value
             result.breakdown.append((instance, modifier_value, vow_part))
@@ -4316,11 +4319,13 @@ def scaled_check_modifier(
     mod: "ConditionCheckModifier",
     value_table: ValueTable | None,
     penalty_percent: int,
+    level: int | None = None,
 ) -> tuple[int, int]:
     """One check-modifier row's value for ``instance`` and its untapered vow part.
 
     The one rule a roll and the conditions summary share. The value counts once for each of
-    the instance's ``effect_stacks`` (#5647).
+    the instance's ``effect_stacks`` (#5647). An unsized row is typed in tenths of a rank and
+    read at the bearer's level, or at ``level`` for a bearer with no sheet (``bonus_points``).
     """
     modifier_value = mod.modifier_value
     vow_part = 0
@@ -4340,7 +4345,9 @@ def scaled_check_modifier(
             modifier_value = int(modifier_value * instance.effective_severity)
         elif instance.current_stage:
             modifier_value = int(modifier_value * instance.current_stage.severity_multiplier)
-        modifier_value *= instance.effect_stacks
+        modifier_value = bonus_points(
+            modifier_value * instance.effect_stacks, instance.target, level=level
+        )
 
     # A card's penalty percent lessens or deepens a penalty and never touches a
     # bonus; a total of -100 or lower leaves no penalty and never a bonus.
@@ -4458,6 +4465,8 @@ def break_free_difficulty(instance: ConditionInstance, check_type: CheckType) ->
 def opponent_condition_opposition(
     objectdb: "ObjectDB",  # noqa: OBJECTDB_PARAM
     check_type: CheckType,
+    *,
+    level: int,
 ) -> int:
     """Difficulty delta an opposing entity's active conditions contribute (#3384).
 
@@ -4469,7 +4478,7 @@ def opponent_condition_opposition(
     feeds level_opposition's additive difficulty -- a debuffed opponent presents lower
     difficulty to whoever is acting against it.
     """
-    result = _check_modifier_for_target(objectdb, check_type)
+    result = _check_modifier_for_target(objectdb, check_type, level=level)
     rule = load_taper_rules(ModifierLane.CHECK).get(ModifierSourceKind.CONDITION)
     if rule is None:
         return result.total_modifier
@@ -6525,7 +6534,10 @@ def _place_break_free_result(instance: ConditionInstance) -> BreakFreeResult:
     )
 
 
-def rally_bonus_contributions(bonus: int) -> list[ModifierContribution]:
+def rally_bonus_contributions(
+    bonus: int,
+    character: "ObjectDB",  # noqa: OBJECTDB_PARAM - whoever breaks free
+) -> list[ModifierContribution]:
     """The rows a pending rally bonus adds to a Break Free roll and to its card."""
     from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
 
@@ -6535,7 +6547,7 @@ def rally_bonus_contributions(bonus: int) -> list[ModifierContribution]:
         ModifierContribution(
             source_kind=ModifierSourceKind.EFFORT,
             source_label="Rally bonus",
-            value=bonus,
+            value=bonus_points(bonus, character),
         )
     ]
 
@@ -6624,7 +6636,7 @@ def attempt_break_free(  # noqa: PLR0913 - one keyword per thing a caller may br
     # modifiers and rally bonus pass as labeled contributions — separate so
     # rally (a RallyAction-crit concept) has its own provenance line.
     contributions = []
-    caller_total = extra_modifiers + helper_bonus
+    caller_total = extra_modifiers + bonus_points(helper_bonus, instance.target)
     if caller_total != 0:
         contributions.append(
             ModifierContribution(
@@ -6633,7 +6645,7 @@ def attempt_break_free(  # noqa: PLR0913 - one keyword per thing a caller may br
                 value=caller_total,
             )
         )
-    contributions.extend(rally_bonus_contributions(rally_bonus))
+    contributions.extend(rally_bonus_contributions(rally_bonus, instance.target))
     result = perform_check_with_modifiers(
         instance.target,
         check_type,
@@ -7818,7 +7830,10 @@ def _treatment_bond_bonus(
         return 0
     from world.relationships.services import bond_depth  # noqa: PLC0415
 
-    return treatment.bonus_per_bond_depth * bond_depth(helper_sheet, target_sheet)
+    return bonus_points(
+        treatment.bonus_per_bond_depth * bond_depth(helper_sheet, target_sheet),
+        helper_sheet.character,
+    )
 
 
 def perform_treatment(  # noqa: PLR0913

@@ -990,8 +990,8 @@ class MoonTrigger(_ControlLossCase):
 
         # Kept as a modifier assertion: a condition modifier moves only the roll's points,
         # never its difficulty, and the outcome a single real roll lands on is chance, so
-        # the -10 has no effect a player or the capture can see on one roll.
-        self.assertEqual(rolled.call_args.kwargs["extra_modifiers"], -10)
+        # the penalty has no effect a player or the capture can see on one roll.
+        self.assertEqual(rolled.call_args.kwargs["extra_modifiers"], -8)
 
 
 # -- a compulsion at combat resolution ------------------------------------------------

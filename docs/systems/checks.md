@@ -170,18 +170,28 @@ sized source is a technique buff (see `docs/systems/conditions.md` and `docs/sys
 sized source calls: the row's magnitude with the authored value's sign, or None (keep the flat
 value) when the level, the size, the authored value or the row is missing.
 
+**A typed bonus with no size (#6099, ADR-6099).** Nothing on top of the base total is a fixed
+number of points. An unsized row is typed in tenths of a rank and
+`bonus_points(tenths, character, *, level=None)` turns it into points at the roller's level
+(`difficulty_step_points`; `level` stands in for a bearer with no sheet). The callers are unsized
+conditions, surroundings and worn items, unsized CHARACTER rows and crafted pieces on a check
+target, the bond bonus on a treatment, and Rally and helper bonuses on Break Free. Effort, fatigue
+zones, bond bonuses in a fight, wind and the crafting and worship bonuses are still points and
+follow (#6099). What a character has as points stays points: the stat lane, specializations, capabilities, the level term, and a
+modifier derived from an amount (`ModifierSourceDetail.is_derived`).
+
 **Worn items (#4628, ADR-4628-A).** The EQUIPMENT block is the second sized source. Each worn
 `ItemCheckModifier` row is annotated with `item_level`, the highest `QualityTier.modifier_level`
 among the instances of its template that let it count (equipped, and attuned when the template
 requires it; the annotation shares the filter's join, so a carried spare never counts). A row with
-a `modifier_size` and a level reads the value table; any other row keeps its flat value. Either
+a `modifier_size` and a level reads the value table; any other row is tenths of a rank. Either
 way the contribution carries `level`/`size` when sized and tapers with the EQUIPMENT pile. What the
 EQUIPMENT kind covers on the check lane:
 
 | Item path | Contribution | This slice |
 |---|---|---|
 | `ItemCheckModifier` (template check bonus) | `Equipped: <template>`, one per template | Sized: level from quality, value table, tapers |
-| Crafted recipe modifiers and accents (`crafted_modifier_by_piece`) | `Crafted: <piece>`, one per worn piece | Flat (deferred: a generic `ModifierTarget` source, read by every lane through `get_modifier_total`), tapers per piece |
+| Crafted recipe modifiers and accents (`crafted_modifier_by_piece`) | `Crafted: <piece>`, one per worn piece | Tenths of a rank on the check lane (a generic `ModifierTarget` source, read by every lane through `get_modifier_total`), tapers per piece |
 | Equipment walk (`equipment_walk_parts`): facet, facet crossing, mantle, mantle crossing, motif style | `Equipment & attunement` | Flat (deferred: thread passives scaled by thread level), tapers |
 | Equipment walk: covenant role, covenant level, vow stat scaling | same contribution, as its `vow_part` | Never tapered (the character's vow) |
 | Fashion (`fashion_outfit_bonus`) | `Fashion`, its own FASHION kind | Unchanged (flat, its own pile) |
@@ -206,17 +216,17 @@ The walk only reaches a check whose scoped `ModifierTarget` is in an
   (`amplifies_sources_by`) and immunity then apply to the table number exactly as they did to the
   flat one. The detail row, and so the contribution, carries `level`/`size` (the stepped size)
   only when the table priced it. No class level (level 0),
-  no value row or no size keeps the flat `CharacterModifier.value`. The stat read passes the
+  no value row or no size reads `CharacterModifier.value` as tenths of a rank. The stat read passes the
   stat lane (see "The stat lane" below); every other caller of `get_modifier_breakdown` (power,
   soak, levers) passes no lane and reads flat values.
 - *Source kind.* Distinction rows stay in the CHARACTER kind and taper in its pile with the other
   `CharacterModifier` rows that can reach a check-scoped target: achievement rewards
   (`ModifierSource.achievement_reward`) and form combat profiles (`form_combat_profile`), both
-  flat. Residence comfort targets only the AP-regen targets and never reaches a check.
+  tenths of a rank. Residence comfort targets only the AP-regen targets and never reaches a check.
 - *Scene surroundings.* `SceneCheckModifier.modifier_level` and `modifier_size` are authored
   together on the scene admin's surroundings inline (`SceneCheckModifierInline`; a level without
   a size, or the reverse, and Paramount are refused). `_scene_check_contributions` values a
-  sized row at its own level, never the roller's; an unsized row keeps its flat value. The SCENE
+  sized row at its own level, never the roller's; an unsized row is tenths of a rank at the roller's level. The SCENE
   pile tapers, though one scene holds at most one row per check type.
 
 **A vowed caster's size step (#4747, ADR-4747-A).** A sized condition instance whose

@@ -1484,7 +1484,10 @@ class ConditionCheckModifier(NaturalKeyMixin, RelatedCacheClearingMixin, Conditi
         ),
     )
     modifier_value = models.IntegerField(
-        help_text="Flat modifier (positive = bonus, negative = penalty)",
+        help_text=(
+            "Bonus (positive) or penalty (negative) in tenths of a rank: 4 is 40% of a rank "
+            "at the level of whoever rolls."
+        ),
     )
 
     objects = OwnerCachedEffectManager()
@@ -2170,8 +2173,8 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
     pending_rally_bonus = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Pending helper bonus from a RallyAction, applied to the bearer's next "
-            "break-free attempt and consumed (reset to 0) on use."
+            "Pending helper bonus from a RallyAction, in tenths of a rank, applied to the "
+            "bearer's next break-free attempt and consumed (reset to 0) on use."
         ),
     )
     rallied = models.BooleanField(
@@ -2615,8 +2618,8 @@ class TreatmentTemplate(SharedMemoryModel):
     bonus_per_bond_depth = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Bonus to the treatment roll per point of relationship depth the helper has "
-            "with the patient (#5354). 0 = the bond adds nothing."
+            "Bonus to the treatment roll, in tenths of a rank, per point of relationship "
+            "depth the helper has with the patient (#5354). 0 = the bond adds nothing."
         ),
     )
     reduction_on_crit = models.PositiveIntegerField(default=0)

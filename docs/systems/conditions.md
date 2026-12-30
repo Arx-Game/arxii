@@ -1061,7 +1061,7 @@ from the check lane's value table (`world.checks.modifier_values.load_value_tabl
 per call and only when some active instance is sized): the table's magnitude at that level and
 size (the size's fraction times one level's width, or a `ModifierValue` override at exactly that
 level, #5093), with the authored row's sign, and no severity or stage scaling. An unsized instance,
-a zero authored value, or a size with no fraction and no override keeps the flat authored path. Nothing about the
+a zero authored value, or a size with no fraction and no override reads the typed value as tenths of a rank at the bearer's level (`bonus_points`, ADR-6099). Nothing about the
 bearer is read. `condition_contributions` puts the level and size on each CONDITION
 `ModifierContribution`. `bulk_apply_conditions` stamps them through `_stamp_modifier_sizing`
 (after apply, before `CONDITION_APPLIED`); a re-application keeps the higher level and takes the

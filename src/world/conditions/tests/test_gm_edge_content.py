@@ -66,13 +66,13 @@ class GmEdgeCheckModifierResolutionTest(TestCase):
         edge = ConditionTemplate.objects.get(name=EDGE_CONDITION_NAME)
         apply_condition(self.sheet.character, edge, severity=1)
         result = get_check_modifier(self.sheet, self.check_type)
-        self.assertEqual(result.total_modifier, EDGE_MODIFIER_VALUE)
+        self.assertEqual(result.total_modifier, 8)  # 10 tenths: one rank at level 1
 
     def test_setback_gives_a_negative_modifier(self) -> None:
         setback = ConditionTemplate.objects.get(name=SETBACK_CONDITION_NAME)
         apply_condition(self.sheet.character, setback, severity=1)
         result = get_check_modifier(self.sheet, self.check_type)
-        self.assertEqual(result.total_modifier, SETBACK_MODIFIER_VALUE)
+        self.assertEqual(result.total_modifier, -8)  # one rank at level 1
 
     def test_duration_rounds_round_trips_through_apply_condition(self) -> None:
         edge = ConditionTemplate.objects.get(name=EDGE_CONDITION_NAME)
