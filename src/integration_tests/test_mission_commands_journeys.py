@@ -9,6 +9,7 @@ opportunities listing, abandoning a run, and the usage lines a line that fits no
 
 from __future__ import annotations
 
+from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
 from django.db import connection
@@ -16,12 +17,26 @@ from django.test import tag
 from django.test.utils import CaptureQueriesContext
 
 from integration_tests.harness import JourneyCase
-from world.missions.constants import MissionStatus, MissionVisibility
-from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
+from world.areas.factories import AreaFactory
+from world.missions.constants import (
+    DeedRewardKind,
+    DeedRewardSink,
+    GiverKind,
+    MissionStatus,
+    MissionVisibility,
+)
+from world.missions.factories import (
+    MissionDeedRecordFactory,
+    MissionDeedRewardLineFactory,
+    MissionGiverFactory,
+    MissionNodeFactory,
+    MissionTemplateFactory,
+)
 from world.missions.models import MissionInstance
 from world.missions.services.run import staff_assign_mission
 from world.npc_services.constants import OfferKind
 from world.npc_services.factories import (
+    FunctionaryFactory,
     MissionOfferDetailsFactory,
     NPCRoleFactory,
     NPCServiceOfferFactory,
@@ -116,6 +131,65 @@ class ThePlayersMissions(JourneyCase):
 
         one = reads(("Ada",))
         self.assertEqual(reads(("Bram", "Cole", "Dane")), one)
+
+    @tag("regression")
+    def test_a_run_that_is_over_names_who_pays_and_the_report_says_how_much(self) -> None:
+        """Regression for #6119: nothing said who takes the report or what it paid."""
+        clerk = FunctionaryFactory(
+            role=NPCRoleFactory(name="Clerk"),
+            name_override="Old Marta",
+            room=self.ysmay.location.room_profile,
+        )
+        self.run.template.report_to_role = clerk.role
+        self.run.template.save()
+        MissionDeedRewardLineFactory(
+            deed=MissionDeedRecordFactory(instance=self.run, actor=self.ysmay.sheet_data),
+            recipient=self.ysmay.sheet_data,
+            kind=DeedRewardKind.IMMEDIATE,
+            sink=DeedRewardSink.MONEY,
+            amount=25,
+        )
+        client = self.api_as(self.ysmay)
+
+        def report_to() -> list[str]:
+            return client.get("/api/missions/journal/").json()["results"][0]["report_to"]
+
+        self.assertEqual(report_to(), [])
+        self.run.status = MissionStatus.RESOLVED
+        self.run.save()
+        self.assertEqual(report_to(), ["Old Marta in The Square"])
+
+        paid = client.post(
+            f"/api/missions/journal/{self.run.pk}/report/", {"style": "accurate"}, format="json"
+        )
+        self.assertEqual(paid.status_code, 200, paid.content)
+        self.assertEqual(paid.json()["money"], 25)
+
+    @tag("regression")
+    def test_a_place_that_gave_her_its_mission_is_no_opportunity(self) -> None:
+        """Regression for #6119: the page listed a place with nothing left to give, under the
+        name staff gave its row."""
+        square, alley = self.ysmay.location, self.make_room("The Alley")
+        area = AreaFactory()
+        for room in (square, alley):
+            room.room_profile.area = area
+            room.room_profile.save()
+        template = MissionTemplateFactory(name="A Cry", cooldown=timedelta(days=1))
+        MissionNodeFactory(template=template, key="entry", is_entry=True)
+        MissionGiverFactory(
+            name="Staff Row", giver_kind=GiverKind.ROOM_TRIGGER, target=alley
+        ).templates.add(template)
+
+        def nearby() -> list[dict]:
+            page = self.api_as(self.hobb).get("/api/missions/journal/opportunities/")
+            return page.json()["nearby"]
+
+        rows = nearby()
+        self.assertEqual([row["pointer"] for row in rows], ["At: The Alley"])
+        self.assertNotIn("Staff Row", str(rows))
+
+        self.hobb.move_to(alley, quiet=True)
+        self.assertEqual(nearby(), [])
 
     def test_a_line_that_fits_no_form_shows_the_usage(self) -> None:
         for line, expected in (

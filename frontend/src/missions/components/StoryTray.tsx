@@ -18,6 +18,7 @@ import { useResultHeld } from '@/checks/wheelHold';
 
 import { BeatCard, BeatResult } from './BeatCard';
 import { GroupBeatCard } from './GroupBeatCard';
+import { AwaitingReport } from './ReportMissionDialog';
 import { InvitePicker } from './InvitePicker';
 import { PendingInvitesSection } from './PendingInvitesSection';
 import {
@@ -44,11 +45,17 @@ export function StoryTray({ roomKey }: StoryTrayProps) {
   const over = ended.filter(
     (ending) => !active.some((entry) => entry.instance_id === ending.instanceId)
   );
+  // A run whose result is still on show waits for Continue before it asks for the report.
+  const unpaid = (data?.results ?? []).filter(
+    (entry) =>
+      entry.status === 'resolved' &&
+      !ended.some((ending) => ending.instanceId === entry.instance_id)
+  );
 
   if (isLoading) {
     return <div className="p-3 text-sm text-muted-foreground">…</div>;
   }
-  if (active.length === 0 && over.length === 0 && invites.length === 0) {
+  if (active.length === 0 && unpaid.length === 0 && over.length === 0 && invites.length === 0) {
     return (
       <div className="space-y-2 p-3 text-sm text-muted-foreground" data-testid="story-tray-empty">
         <p>No active stories.</p>
@@ -77,6 +84,16 @@ export function StoryTray({ roomKey }: StoryTrayProps) {
           open={openId === entry.instance_id}
           onToggle={() => setOpenId(openId === entry.instance_id ? null : entry.instance_id)}
         />
+      ))}
+      {unpaid.map((entry) => (
+        <div
+          key={entry.instance_id}
+          className="space-y-2 rounded border p-2"
+          data-testid={`story-unpaid-${entry.instance_id}`}
+        >
+          <p className="text-sm font-medium">{entry.template_name}</p>
+          <AwaitingReport entry={entry} />
+        </div>
       ))}
       <div className="px-1">
         <Link to="/missions/journal" className="text-xs text-muted-foreground underline">

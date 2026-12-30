@@ -14,6 +14,9 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
+import { toast } from 'sonner';
+
+import { formatCoppers } from '@/lib/currency';
 import { refreshReveries } from '@/quirks/queries';
 import type { CheckContextFields } from '@/quirks/types';
 import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
@@ -659,7 +662,11 @@ export function useReportMission() {
   return useMutation({
     mutationFn: ({ instanceId, style }: { instanceId: number; style: ReportStyle }) =>
       reportMission(instanceId, style),
-    onSuccess: () => qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {}),
+    // Here and not in the dialog: the fresh journal takes the dialog's row off the screen.
+    onSuccess: ({ money }) => {
+      toast.success(money > 0 ? `Reported. You are paid ${formatCoppers(money)}.` : 'Reported.');
+      return qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
+    },
   });
 }
 

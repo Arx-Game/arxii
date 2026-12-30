@@ -3,8 +3,8 @@
  *
  * Verifies the dialog lists postings from `useBoardPostings`, dispatches a
  * take with the right payload (`boardObjectId` scoped via `useTakeBoardPosting`,
- * `templateId` from the clicked row), and surfaces a taken-posting journal
- * link on success.
+ * `templateId` from the clicked row), and says where a taken posting
+ * goes on.
  */
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -88,7 +88,7 @@ describe('MissionBoardDialog', () => {
     expect(screen.getByText('No postings for you right now.')).toBeInTheDocument();
   });
 
-  it('takes a posting with the right template id and shows a journal link on success', async () => {
+  it('takes a posting with the right template id and says where to continue it', async () => {
     const user = userEvent.setup();
     mockUseBoardPostings.mockReturnValue({
       isLoading: false,
@@ -118,7 +118,7 @@ describe('MissionBoardDialog', () => {
       expect.objectContaining({ onSuccess: expect.any(Function) })
     );
     await waitFor(() => {
-      expect(screen.getByTestId('board-take-journal-link')).toBeInTheDocument();
+      expect(screen.getByText('Taken. Continue it under Stories.')).toBeInTheDocument();
     });
   });
 });

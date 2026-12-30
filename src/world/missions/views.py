@@ -910,6 +910,7 @@ class MissionJournalViewSet(ActingPersonaMixin, viewsets.ViewSet):
                     "style": result.style,
                     "embellish_success": result.embellish_success,
                     "dodge_success": result.dodge_success,
+                    "money": result.money,
                 }
             ).data
         )

@@ -165,6 +165,8 @@ class JournalEntry:
     tale: str | None = None  # the participant's authored epilogue, if any (#2047)
     can_tell_tale: bool = False  # run is terminal and tale hasn't been written (#2047)
     last_unseen_count: int = 0  # unseen approaches at the last resolved node (#2046)
+    # Who takes the report of a RESOLVED run, and where, as "Old Marta in The Docks".
+    report_to: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

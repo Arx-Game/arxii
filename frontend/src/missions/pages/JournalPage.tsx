@@ -13,10 +13,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { OpportunitiesTab } from '../components/OpportunitiesTab';
 import { PendingInvitesSection } from '../components/PendingInvitesSection';
-import { ReportMissionDialog } from '../components/ReportMissionDialog';
+import { AwaitingReport } from '../components/ReportMissionDialog';
 import { useJournal, usePendingInvites, useTellTale } from '../queries';
 import type { JournalEntry } from '../types';
 
@@ -103,19 +104,12 @@ function JournalEntryCard({ entry }: { entry: JournalEntry }) {
               <p className="whitespace-pre-wrap text-sm">{entry.current_node_flavor}</p>
             ) : null}
             <Compass entry={entry} />
+            <Link to="/game" className="text-xs underline">
+              Continue on the Play page
+            </Link>
           </>
         ) : null}
-        {entry.status === 'resolved' ? (
-          <div className="flex items-center justify-between gap-2 rounded-md border border-dashed p-3">
-            <p className="text-sm text-muted-foreground">
-              This run is over. Report it to collect what you're owed.
-            </p>
-            <ReportMissionDialog
-              instanceId={entry.instance_id}
-              templateName={entry.template_name}
-            />
-          </div>
-        ) : null}
+        {entry.status === 'resolved' ? <AwaitingReport entry={entry} /> : null}
         {entry.epilogue ? (
           <p className="whitespace-pre-wrap text-sm italic">{entry.epilogue}</p>
         ) : null}

@@ -71,7 +71,8 @@ def journal_for(character: ObjectDB) -> list[JournalEntry]:
         MissionParticipant.objects.filter(character_id=character.pk)
         .select_related(
             "instance",
-            "instance__template",
+            "instance__template__report_to_role",
+            "instance__source_offer__role",
             "instance__current_node",
             "instance__anchor_room__objectdb",
             "instance__target_project",
@@ -91,6 +92,7 @@ def journal_for(character: ObjectDB) -> list[JournalEntry]:
     participant_counts = _participant_counts(instance_ids)
     project_grants = _project_grants_by_instance(instance_ids)
     tales_by_instance = _tales_by_instance(instance_ids, character)
+    report_to = _report_to_by_instance([p.instance for p in participations])
 
     return [
         _journal_entry_for(
@@ -102,6 +104,7 @@ def journal_for(character: ObjectDB) -> list[JournalEntry]:
             participant_counts,
             project_grants,
             tales_by_instance,
+            report_to,
         )
         for part in participations
     ]
@@ -230,6 +233,30 @@ def _tales_by_instance(instance_ids: list[int], character: ObjectDB) -> dict[int
     return dict(rows)
 
 
+def _report_to_by_instance(instances: list[MissionInstance]) -> dict[int, tuple[str, ...]]:
+    """Who takes the report of each RESOLVED run, and where (one query for the whole journal)."""
+    from world.missions.services.report import report_to_role_for  # noqa: PLC0415
+    from world.npc_services.models import Functionary  # noqa: PLC0415
+
+    roles = {
+        instance.pk: role.pk
+        for instance in instances
+        if instance.status == MissionStatus.RESOLVED and (role := report_to_role_for(instance))
+    }
+    if not roles:
+        return {}
+    places: dict[int, list[str]] = defaultdict(list)
+    for npc in (
+        Functionary.objects.filter(
+            role_id__in=set(roles.values()), is_active=True, role__is_active=True
+        )
+        .select_related("role", "room__objectdb")
+        .order_by("pk")
+    ):
+        places[npc.role_id].append(f"{npc.display_name} in {npc.room.objectdb.db_key}")
+    return {pk: tuple(places[role_id]) for pk, role_id in roles.items()}
+
+
 def _deeds_by_instance(
     instance_ids: list[int],
     character: ObjectDB,
@@ -305,6 +332,7 @@ def _journal_entry_for(  # noqa: PLR0913
     participant_counts: dict[int, int],
     project_grants: dict[int, int],
     tales_by_instance: dict[int, str],
+    report_to: dict[int, tuple[str, ...]],
 ) -> JournalEntry:
     """Build a single :class:`JournalEntry` from a participation row."""
     instance = part.instance
@@ -355,6 +383,7 @@ def _journal_entry_for(  # noqa: PLR0913
         tale=tale_text,
         can_tell_tale=(is_terminal and tale_text is None),
         last_unseen_count=last_unseen_count,
+        report_to=report_to.get(instance.pk, ()),
     )
 
 

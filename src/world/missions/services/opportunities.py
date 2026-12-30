@@ -24,7 +24,7 @@ from django.db.models import Q
 
 from world.missions.constants import GiverKind
 from world.missions.models import MissionGiver
-from world.missions.services.boards import postings_for_giver
+from world.missions.services.boards import postings_for_giver, waits_for_board
 from world.missions.services.visibility import template_visible_to
 from world.scenes.services import MissingPrimaryPersonaError, persona_for_character
 
@@ -168,14 +168,14 @@ def _nearby_giver_rows(
         t.is_active and template_visible_to(t, character, persona=persona)
         for t in giver.templates.filter(story_scenario__isnull=True)
     )
-    if not has_eligible:
+    if not has_eligible or waits_for_board(giver, character):
         return []
     return [
         OpportunityRow(
             name="Something stirs here",
             summary="",
             pointer=f"At: {giver.target.db_key if giver.target else '?'}",
-            source_flavor=giver.name,
+            source_flavor="",
         )
     ]
 

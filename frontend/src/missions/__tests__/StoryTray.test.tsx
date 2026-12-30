@@ -33,6 +33,7 @@ const ACTIVE_ENTRY: JournalEntry = {
   tale: null,
   can_tell_tale: false,
   last_unseen_count: 0,
+  report_to: [],
 };
 
 const DONE_ENTRY: JournalEntry = {
@@ -162,6 +163,19 @@ describe('StoryTray', () => {
     render(withProviders(<StoryTray roomKey="Warehouse" />));
     expect(screen.getByTestId('invite-accept-3')).toBeInTheDocument();
     expect(screen.queryByTestId('story-tray-empty')).not.toBeInTheDocument();
+  });
+
+  it('Regression for #6119: a run that is over stays until it is paid, and names who pays', () => {
+    const entry = { ...ACTIVE_ENTRY, status: 'resolved', report_to: ['Old Marta in The Docks'] };
+    useJournalMock.mockReturnValue({
+      data: { count: 1, next: null, previous: null, results: [entry] },
+      isLoading: false,
+    });
+    render(withProviders(<StoryTray roomKey="Warehouse" />));
+    expect(screen.getByTestId('story-unpaid-7')).toHaveTextContent(
+      "Report it to Old Marta in The Docks to collect what you're owed."
+    );
+    expect(screen.getByTestId('report-mission-7')).toBeInTheDocument();
   });
 
   it('hides the live dot when no options are live here', () => {
