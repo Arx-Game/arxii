@@ -11,7 +11,7 @@
  * mocked) live at the bottom of this file.
  */
 
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
@@ -131,6 +131,7 @@ vi.mock('@/character-creation/queries', () => ({
   useGlimpseTags: vi.fn(),
   useFacets: () => ({ data: [] }),
   useAffinities: vi.fn(),
+  useResonances: vi.fn(),
 }));
 
 import * as queries from '@/character_sheets/queries';
@@ -411,6 +412,9 @@ describe('SpellbookTab', () => {
     vi.mocked(cgQueries.useAffinities).mockReturnValue({
       data: [],
     } as unknown as ReturnType<typeof cgQueries.useAffinities>);
+    vi.mocked(cgQueries.useResonances).mockReturnValue({
+      data: [],
+    } as unknown as ReturnType<typeof cgQueries.useResonances>);
   });
 
   // #5206: the waiting sheet hands over its own payload; nothing is fetched by id.
@@ -488,16 +492,15 @@ describe('SpellbookTab', () => {
     expect(screen.getByTestId('sheet-aura-sentence')).toHaveTextContent('Mostly primal');
   });
 
-  it('lists every resonance with its affinity described when the keyboard reaches the aura', () => {
-    // Regression for #5293: staff write each affinity's description and no screen showed it.
-    vi.mocked(cgQueries.useAffinities).mockReturnValue({
+  it('lists every resonance with its description when the keyboard reaches the aura', () => {
+    vi.mocked(cgQueries.useResonances).mockReturnValue({
       data: [
-        { id: 1, name: 'Celestial', description: '' },
-        { id: 2, name: 'Primal', description: ' What you feel. ' },
-        { id: 3, name: 'Abyssal', description: 'What you take from others.' },
-        { id: 4, name: 'Umbral', description: 'Nobody holds this.' },
+        { id: 1, name: 'Mercy', description: '' },
+        { id: 2, name: 'Joy', description: ' What you feel. ' },
+        { id: 3, name: 'Malice', description: 'What you take from others.' },
+        { id: 4, name: 'Dread', description: 'Nobody holds this.' },
       ],
-    } as unknown as ReturnType<typeof cgQueries.useAffinities>);
+    } as unknown as ReturnType<typeof cgQueries.useResonances>);
     mockPayload(makeMagic());
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
 
@@ -512,10 +515,31 @@ describe('SpellbookTab', () => {
     expect(screen.queryByTestId('aura-card')).not.toBeInTheDocument();
   });
 
-  it('is a plain picture while no affinity it holds has a description (#5293)', () => {
+  it("opens an affinity's description from its name in the words", () => {
+    // Regression for #5293: staff write each affinity's description and no screen showed it.
     vi.mocked(cgQueries.useAffinities).mockReturnValue({
-      data: [{ id: 2, name: 'Primal', description: '   ' }],
+      data: [
+        { id: 2, name: 'Primal', description: ' What you feel. ' },
+        { id: 3, name: 'Abyssal', description: '' },
+      ],
     } as unknown as ReturnType<typeof cgQueries.useAffinities>);
+    mockPayload(makeMagic());
+    renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
+
+    const words = screen.getByTestId('sheet-aura-sentence');
+    expect(words).toHaveTextContent('Mostly primal, a fifth abyssal, a tenth celestial.');
+    // Only an affinity with something to read is a button.
+    expect(within(words).getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(within(words).getByRole('button', { name: 'primal' }));
+    expect(screen.getByRole('dialog', { name: 'Primal' })).toHaveTextContent(
+      /^PrimalWhat you feel\.$/
+    );
+  });
+
+  it('is a plain picture while no resonance it holds has a description', () => {
+    vi.mocked(cgQueries.useResonances).mockReturnValue({
+      data: [{ id: 2, name: 'Joy', description: '   ' }],
+    } as unknown as ReturnType<typeof cgQueries.useResonances>);
     mockPayload(makeMagic());
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter={false} />);
     expect(screen.queryByRole('button', { name: 'Aura' })).not.toBeInTheDocument();
@@ -576,7 +600,8 @@ describe('SpellbookTab', () => {
     renderWithProviders(<SpellbookTab characterId={1} isMyCharacter />);
 
     expect(screen.getByTestId('sheet-aura-status')).toHaveTextContent('Unsettled');
-    expect(screen.getByTestId('sheet-aura-sentence')).toHaveTextContent(line);
+    expect(screen.getByTestId('sheet-aura-sentence')).toHaveTextContent('Mostly primal');
+    expect(screen.getByTestId('sheet-aura-unsettled')).toHaveTextContent(line);
     // The line is tinted in the glow of the affinity that is unsettling them (as in the demo).
     expect(screen.getByTestId('aura-settled-ring').getAttribute('style')).toContain(
       '--aura-abyssal-glow'

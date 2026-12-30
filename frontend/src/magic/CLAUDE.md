@@ -77,8 +77,9 @@ must also mock `@/magic/auraQueries`.
   comes from `useCharacterAuras` and is null for anyone but the character's own player, so never work out a
   strength or a Soulfray stage on the client.
 - `SheetAura` is the sheet's: the picture, the sentence, the "Unsettled" status and the Soulfray line. It adds
-  the affinity descriptions to the card (`useAffinities`), so a test that mocks
-  `@/character-creation/queries` wholesale and renders `SpellbookTab` must give it `useAffinities`.
+  the resonance descriptions to the card (`useResonances`) and opens an affinity's description from its
+  name in the sentence (`useAffinities`), so a test that mocks `@/character-creation/queries` wholesale and
+  renders `SpellbookTab` must give it both.
 - jsdom has no canvas, so the shared test setup answers `getContext` with null and nothing is drawn. A test
   that reads pixels stubs its own context (`AuraPicture.test.tsx`).
 

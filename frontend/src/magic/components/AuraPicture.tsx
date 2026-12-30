@@ -1,10 +1,10 @@
 /**
- * AuraPicture (#5642): the aura as a moving picture that names its colours. Pointing at a
- * colour, or touching it, opens a card with the resonance's name. The name is read from what
- * the canvas drew there, so it follows the swirl under a still pointer.
+ * AuraPicture (#5642, #6102): the aura as a moving picture that names its colours. Pointing at a
+ * colour, or touching it, opens a card with the resonance's name, read from what the canvas
+ * drew there. An open card stays while the swirl moves on under a still pointer.
  *
- * On the character sheet the card also gives what staff wrote about the resonance's affinity,
- * and the keyboard reaches the picture: focus opens a card that lists every resonance.
+ * On the character sheet the card also gives what staff wrote about the resonance, and the
+ * keyboard reaches the picture: focus opens a card that lists every resonance.
  */
 
 import {
@@ -27,12 +27,19 @@ import { AuraSwirl } from './AuraSwirl';
 
 export interface AuraPictureProps {
   picture: Picture;
-  /** What staff wrote about each affinity, by its name. With none, the card shows names only. */
+  /** What staff wrote about each resonance, by its name. With none, the card shows names only. */
   descriptions?: Readonly<Record<string, string>>;
   settledRing?: boolean;
   unsettled?: boolean;
   unsettledAffinity?: string;
   className?: string;
+}
+
+/** The resonance a card names, and where the pointer was when it opened. */
+interface Named {
+  name: string;
+  x: number;
+  y: number;
 }
 
 /** Where the pointer is, in the window's own coordinates. */
@@ -44,17 +51,10 @@ interface Point {
 
 /** Space kept between the card and the edge of the window, in pixels. */
 const EDGE = 8;
+/** How far the pointer moves, in pixels, before an open card reads the colour again. */
+const HOLD = 4;
 
-/** The colours grouped by affinity, in the order they first come. */
-function byAffinity(colors: readonly AuraColor[]): [string, AuraColor[]][] {
-  const groups = new Map<string, AuraColor[]>();
-  colors.forEach((color) => {
-    groups.set(color.affinity_name, [...(groups.get(color.affinity_name) ?? []), color]);
-  });
-  return [...groups];
-}
-
-/** The card's words: each affinity's resonances, then what staff wrote about it. */
+/** The card's words: each resonance, then what staff wrote about it. */
 function CardWords({
   colors,
   descriptions,
@@ -64,13 +64,11 @@ function CardWords({
 }) {
   return (
     <div className="space-y-2">
-      {byAffinity(colors).map(([affinity, rows]) => (
-        <div key={affinity} className="space-y-1">
-          {rows.map((color) => (
-            <AuraColorName key={color.name} color={color} />
-          ))}
-          {descriptions[affinity] && (
-            <p className="text-muted-foreground">{descriptions[affinity]}</p>
+      {colors.map((color) => (
+        <div key={color.name} className="space-y-1">
+          <AuraColorName color={color} />
+          {descriptions[color.name] && (
+            <p className="text-muted-foreground">{descriptions[color.name]}</p>
           )}
         </div>
       ))}
@@ -127,31 +125,39 @@ export function AuraPicture({
   const box = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const point = useRef<Point | null>(null);
-  const [named, setNamed] = useState<{ index: number; x: number; y: number } | null>(null);
+  const [named, setNamed] = useState<Named | null>(null);
   const [focusedAt, setFocusedAt] = useState<{ x: number; y: number } | null>(null);
   const colors = useMemo(() => swirlColors(picture), [picture]);
 
-  /** Read the colour under the pointer again: the swirl moves while the pointer is still. */
-  const readPoint = useCallback(() => {
+  /** The resonance drawn under the pointer now. */
+  const underPoint = useCallback((): Named | null => {
     const at = point.current;
     const drawn = canvas.current;
-    if (!at || !drawn) return;
+    if (!at || !drawn) return null;
     const { left, top, width, height } = drawn.getBoundingClientRect();
     const index = colorAt(drawn, (at.x - left) / width, (at.y - top) / height);
-    setNamed((held) => {
-      if (index === null) return null;
-      const same = held?.index === index && held.x === at.x && held.y === at.y;
-      return same ? held : { index, x: at.x, y: at.y };
-    });
-  }, []);
+    const color = index === null ? undefined : picture.colors[index];
+    return color ? { name: color.name, x: at.x, y: at.y } : null;
+  }, [picture]);
 
-  const follow = (event: PointerEvent) => {
+  /** A swirl that reaches a waiting pointer opens the card; one that moves on leaves it open. */
+  const readFrame = useCallback(() => setNamed((held) => held ?? underPoint()), [underPoint]);
+
+  const track = (event: PointerEvent) => {
     point.current = {
       x: event.clientX,
       y: event.clientY,
       touch: event.pointerType === 'touch',
     };
-    readPoint();
+  };
+  const press = (event: PointerEvent) => {
+    track(event);
+    setNamed(underPoint());
+  };
+  const follow = (event: PointerEvent) => {
+    track(event);
+    const still = named && Math.hypot(event.clientX - named.x, event.clientY - named.y) < HOLD;
+    if (!still) setNamed(underPoint());
   };
   const drop = useCallback(() => {
     point.current = null;
@@ -159,7 +165,7 @@ export function AuraPicture({
   }, []);
   const leave = () => {
     // A touch ends the moment the finger lifts; its card stays until the next touch or scroll.
-    if (!point.current?.touch) drop();
+    if (!point.current?.touch || !named) drop();
   };
 
   const open = named !== null;
@@ -176,8 +182,8 @@ export function AuraPicture({
     };
   }, [open, drop]);
 
-  const explained = picture.colors.some((color) => descriptions[color.affinity_name]);
-  const pointed = named ? picture.colors[named.index] : undefined;
+  const explained = picture.colors.some((color) => descriptions[color.name]);
+  const pointed = named && picture.colors.find((color) => color.name === named.name);
   let card: ReactNode = null;
   if (named && pointed) {
     card = (
@@ -201,10 +207,10 @@ export function AuraPicture({
       unsettled={unsettled}
       unsettledAffinity={unsettledAffinity}
       canvasRef={canvas}
-      onFrame={readPoint}
+      onFrame={readFrame}
     />
   );
-  const pointing = { onPointerMove: follow, onPointerDown: follow, onPointerLeave: leave };
+  const pointing = { onPointerMove: follow, onPointerDown: press, onPointerLeave: leave };
   const shape = cn('block w-full cursor-help touch-pan-y', className);
 
   return (

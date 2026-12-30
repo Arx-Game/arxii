@@ -95,8 +95,9 @@ describe('AuraPicture', () => {
     expect(screen.queryByTestId('aura-card')).not.toBeInTheDocument();
   });
 
-  it('gives the description of the affinity under the mouse, and lists all on focus', () => {
-    render(<AuraPicture picture={PICTURE} descriptions={{ Primal: 'What you feel.' }} />);
+  it('gives the description of the resonance under the mouse, and lists all on focus', () => {
+    const descriptions = { Fury: 'What you feel.', Primal: 'The whole affinity.' };
+    render(<AuraPicture picture={PICTURE} descriptions={descriptions} />);
     const picture = screen.getByRole('button', { name: 'Aura' });
     fireEvent.pointerMove(picture, placeOf(1));
     expect(screen.getByTestId('aura-card')).toHaveTextContent(/^FuryPrimalBlazingWhat you feel\.$/);
@@ -106,6 +107,32 @@ describe('AuraPicture', () => {
     const card = screen.getByRole('tooltip');
     expect(card).toHaveTextContent(/^DevotionPrimalFuryPrimalBlazingWhat you feel\.$/);
     expect(picture).toHaveAttribute('aria-describedby', card.id);
+  });
+
+  it('keeps the card open while the swirl moves on under a still mouse', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const queue: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((next) => queue.push(next));
+    render(<AuraPicture picture={PICTURE} />);
+    const picture = screen.getByRole('img', { name: 'Aura' });
+    const canvas = document.querySelector('canvas')!;
+    const place = placeOf(1);
+    const drawnThere = () =>
+      colorAt(canvas, (place.clientX - BOX.left) / BOX.size, (place.clientY - BOX.top) / BOX.size);
+    fireEvent.pointerMove(picture, place);
+
+    let now = 1e7;
+    for (let i = 0; i < 600 && drawnThere() === 1; i++) {
+      act(() => queue.shift()!((now += 1000)));
+    }
+    expect(drawnThere()).not.toBe(1);
+    expect(screen.getByTestId('aura-card')).toHaveTextContent(/^FuryPrimalBlazing$/);
+    // A hand's tremor is not a move to another colour.
+    fireEvent.pointerMove(picture, { clientX: place.clientX + 2, clientY: place.clientY });
+    expect(screen.getByTestId('aura-card')).toHaveTextContent(/^FuryPrimalBlazing$/);
+
+    fireEvent.pointerMove(picture, placeOf(0));
+    expect(screen.getByTestId('aura-card')).toHaveTextContent(/^DevotionPrimal$/);
   });
 
   it('draws one frame and asks for no more when the reader prefers less motion', () => {
