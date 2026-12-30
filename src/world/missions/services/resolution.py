@@ -127,6 +127,7 @@ if TYPE_CHECKING:
     )
     from world.missions.types import OptionRollReport
     from world.quirks.types import CheckContext, OpenedCheckContext
+    from world.scenes.models import Scene
     from world.stories.constants import BeatOutcome
     from world.tasking.models import OrgTask
     from world.worship.types import InvocationOutcome, InvocationRequest
@@ -797,17 +798,23 @@ def finish_run(
     emit_terminal_renown_awards(instance, route, deed)
 
 
+def scene_running(instance: MissionInstance) -> Scene | None:
+    """The active scene whose GM runs this run's beat; None when no scene does."""
+    from world.scenes.models import Scene  # noqa: PLC0415
+
+    if instance.source_beat_id is None:
+        return None
+    beat = instance.source_beat_id
+    return Scene.objects.filter(running_beat_id=beat, is_active=True).order_by("-pk").first()
+
+
 def gm_sheets_of(instance: MissionInstance) -> list[CharacterSheet]:
     """The characters of whoever runs the scene this run is played in (#6134).
 
     Whatever the group is told about its steps goes to them too. Empty for a run that no scene
     is running, which is every mission a player takes on alone.
     """
-    if instance.source_beat_id is None:
-        return []
-    from world.scenes.models import Scene  # noqa: PLC0415
-
-    scene = Scene.objects.filter(running_beat_id=instance.source_beat_id, is_active=True).last()
+    scene = scene_running(instance)
     if scene is None:
         return []
     faces = scene.persona_handler

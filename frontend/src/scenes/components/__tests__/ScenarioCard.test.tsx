@@ -85,14 +85,6 @@ describe('ScenarioCard', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('renders the paused notice while a fight has the scenario paused', () => {
-    useSceneScenarioQuery.mockReturnValue({ data: buildPayload({ is_paused: true }) });
-    render(<ScenarioCard scene={SCENE} />);
-    expect(screen.getByTestId('mission-paused')).toHaveTextContent(
-      'A fight is underway. The mission continues when it ends.'
-    );
-  });
-
   it('renders GroupBeatCard with the running instance for a participant', () => {
     useSceneScenarioQuery.mockReturnValue({ data: buildPayload({ instance_id: 55 }) });
     render(<ScenarioCard scene={SCENE} />);

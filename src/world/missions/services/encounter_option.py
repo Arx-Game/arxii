@@ -21,6 +21,7 @@ from world.missions.services.resolution import (
     _route_graded_outcome,
     gm_sheets_of,
     mission_level,
+    scene_running,
     spawn_mission_instance_room,
     tell_party_the_ending,
 )
@@ -49,17 +50,8 @@ def _scene_for_run(instance: MissionInstance, actor: MissionParticipant) -> Scen
     """
     from world.missions.services.play import BeatActionError  # noqa: PLC0415
     from world.scenes.interaction_services import get_active_scene  # noqa: PLC0415
-    from world.scenes.models import Scene  # noqa: PLC0415
 
-    if instance.source_beat_id is not None:
-        scene = (
-            Scene.objects.filter(running_beat_id=instance.source_beat_id, is_active=True)
-            .order_by("-pk")
-            .first()
-        )
-        if scene is not None:
-            return scene
-    scene = get_active_scene(actor.character.character.location)
+    scene = scene_running(instance) or get_active_scene(actor.character.character.location)
     if scene is None:
         raise BeatActionError(_ERR_NO_SCENE)
     return scene
