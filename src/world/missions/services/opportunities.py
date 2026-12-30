@@ -94,7 +94,7 @@ def _here_postings(character: ObjectDB, room: ObjectDB | None) -> list[Opportuni
             OpportunityRow(
                 name=posting.name,
                 summary=posting.summary,
-                pointer="Examine the board in this room; mission take by number.",
+                pointer=f"At: {board.target.db_key}",
                 source_flavor=f"Notice Board — {board.name}",
             )
             for posting in postings_for_giver(board, character)
@@ -103,10 +103,9 @@ def _here_postings(character: ObjectDB, room: ObjectDB | None) -> list[Opportuni
 
 
 def _nearby_givers(character: ObjectDB, room: ObjectDB | None) -> list[OpportunityRow]:
-    """All givers in the current area.
+    """All givers in the current area, less the boards of this room (they are 'here').
 
-    BOARD givers list postings (same as 'here' but may include boards in
-    other rooms of the area). Trigger givers show only a generic flavor
+    BOARD givers list postings. Trigger givers show only a generic flavor
     line — never their pool.
     """
     if room is None:
@@ -130,7 +129,7 @@ def _nearby_givers(character: ObjectDB, room: ObjectDB | None) -> list[Opportuni
     # (target.db_location) — never the room itself. ROOM_TRIGGER givers' target
     # IS the room. Matches ``_here_postings``' fix (#2121).
     givers = MissionGiver.objects.filter(
-        Q(giver_kind=GiverKind.BOARD, target__db_location_id__in=area_room_ids)
+        Q(giver_kind=GiverKind.BOARD, target__db_location_id__in=area_room_ids - {room.pk})
         | (~Q(giver_kind=GiverKind.BOARD) & Q(target_id__in=area_room_ids)),
         is_active=True,
     ).prefetch_related("templates")  # noqa: PREFETCH_STRING

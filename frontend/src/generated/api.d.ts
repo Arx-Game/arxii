@@ -31594,6 +31594,7 @@ export interface components {
       is_paused: boolean;
       track: components['schemas']['TrackView'] | null;
       waits_for_act?: boolean;
+      act_asked?: string;
     };
     /**
      * @description * `hinted` - Hinted
@@ -38810,6 +38811,7 @@ export interface components {
       is_paused: boolean;
       track: components['schemas']['TrackView'] | null;
       waits_for_act?: boolean;
+      act_asked?: string;
     };
     /**
      * @description * `perception` - perception
@@ -40218,6 +40220,7 @@ export interface components {
       closed: boolean;
       available_offers: components['schemas']['InteractionOffer'][];
       last_result_message?: string;
+      risk_warning?: string;
     };
     /** @description Serializer for InteractionType lookup records. */
     InteractionType: {

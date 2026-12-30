@@ -1070,6 +1070,7 @@ class BeatViewSerializer(serializers.Serializer):
     track = TrackViewSerializer(allow_null=True)
     # Always sent; optional in the schema, where a missing value reads as False.
     waits_for_act = serializers.BooleanField(required=False)
+    act_asked = serializers.CharField(required=False, allow_blank=True)
 
 
 class BeatInvocationSerializer(serializers.Serializer):
@@ -1248,6 +1249,7 @@ class GroupBeatViewSerializer(serializers.Serializer):
     track = TrackViewSerializer(allow_null=True)
     # Always sent; optional in the schema, where a missing value reads as False.
     waits_for_act = serializers.BooleanField(required=False)
+    act_asked = serializers.CharField(required=False, allow_blank=True)
 
 
 class GroupBeatResultSerializer(serializers.Serializer):

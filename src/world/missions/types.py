@@ -245,6 +245,7 @@ class BeatView:
     track: TrackView | None = None
     # The step waits for an act, where the character now stands (``step_waits_for_act``).
     waits_for_act: bool = False
+    act_asked: str = ""  # that option's authored text: what the player has to do
 
 
 @dataclass(frozen=True)
@@ -353,6 +354,7 @@ class GroupBeatView:
     declared_supports: tuple[SupportDeclarationView, ...] = ()
     track: TrackView | None = None
     waits_for_act: bool = False  # as on BeatView, for the reader
+    act_asked: str = ""
 
 
 @dataclass(frozen=True)

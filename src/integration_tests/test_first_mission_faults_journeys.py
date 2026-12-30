@@ -64,7 +64,7 @@ from world.missions.factories import (
     MissionParticipantFactory,
     MissionTemplateFactory,
 )
-from world.missions.models import MissionGiver, MissionInstance, MissionTemplate
+from world.missions.models import MissionGiver, MissionInstance, MissionOption, MissionTemplate
 from world.player_submissions.models import SystemErrorReport
 from world.roster.factories import RosterFactory
 from world.roster.models.choices import RosterType
@@ -257,6 +257,19 @@ class NewcomerFirstMission(ComesAndGoes):
         group = self.api_as(self.tamsin).get(f"/api/missions/journal/{run_id}/group-beat/")
         self.assertEqual(group.status_code, 200, group.content)
         self.assertIs(group.json()["group_beat"]["waits_for_act"], True)
+
+    @tag("regression")
+    def test_a_step_that_waits_for_an_act_says_which(self) -> None:
+        """Regression for #6119: what staff wrote on the step was never shown."""
+        run_id = self.hand_out(self.spark, self.tamsin)
+        step = MissionOption.objects.get(node__template_id=self.spark)
+        step.authored_ic_framing = "Cast a technique."
+        step.save()
+
+        self.assertEqual(self.beat(run_id)["act_asked"], "Cast a technique.")
+        self.assertIn("Cast a technique.", self.telnet(self.tamsin, f"mission beat {run_id}"))
+        self.walk(self.tamsin, "alley")
+        self.assertEqual(self.beat(run_id)["act_asked"], "")
 
     # -- 2. a spell that harms everybody, cast alone ------------------------------
 

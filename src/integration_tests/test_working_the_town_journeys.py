@@ -186,6 +186,27 @@ class HiringAnNPC(JourneyCase):
         )
         self.assertTrue(MissionInstance.objects.filter(source_offer=marsh).exists())
 
+    @tag("regression")
+    def test_a_dangerous_job_is_taken_on_the_web(self) -> None:
+        """Regression for #6119: the page refused the job and named a typed switch."""
+        marsh = mission_offer(self.role, label="Cross the marsh", risk_tier=4)
+        client = self.api_as(self.ysmay)
+        talks = "/api/npc-services/interactions"
+        client.post(f"{talks}/start/", {"role_id": self.role.pk}, format="json")
+
+        asked = client.post(f"{talks}/resolve/", {"offer_id": marsh.pk}, format="json")
+        self.assertEqual(asked.status_code, 200, asked.content)
+        self.assertIn("This job is dangerous", asked.json()["risk_warning"])
+        self.assertNotIn("/confirm", asked.json()["risk_warning"])
+        self.assertFalse(MissionInstance.objects.filter(source_offer=marsh).exists())
+
+        taken = client.post(
+            f"{talks}/resolve/", {"offer_id": marsh.pk, "acknowledge_risk": True}, format="json"
+        )
+        self.assertEqual(taken.status_code, 200, taken.content)
+        self.assertNotIn("risk_warning", taken.json())
+        self.assertTrue(MissionInstance.objects.filter(source_offer=marsh).exists())
+
     def test_a_named_npc_remembers_her(self) -> None:
         gerald = PersonaFactory(name="Gerald")
         back_room = RoomProfileFactory(objectdb=self.make_room("The Back Room"))

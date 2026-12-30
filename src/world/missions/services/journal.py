@@ -238,11 +238,11 @@ def _report_to_by_instance(instances: list[MissionInstance]) -> dict[int, tuple[
     from world.missions.services.report import report_to_role_for  # noqa: PLC0415
     from world.npc_services.models import Functionary  # noqa: PLC0415
 
-    roles = {
-        instance.pk: role.pk
-        for instance in instances
-        if instance.status == MissionStatus.RESOLVED and (role := report_to_role_for(instance))
-    }
+    roles: dict[int, int] = {}
+    for instance in instances:
+        role = report_to_role_for(instance) if instance.status == MissionStatus.RESOLVED else None
+        if role is not None:
+            roles[instance.pk] = role.pk
     if not roles:
         return {}
     places: dict[int, list[str]] = defaultdict(list)

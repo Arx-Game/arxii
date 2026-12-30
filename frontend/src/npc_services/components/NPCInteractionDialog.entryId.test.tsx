@@ -45,7 +45,22 @@ describe('NPCInteractionDialog acts as the tab character (#5593)', () => {
     await waitFor(() => expect(startInteraction).toHaveBeenCalledWith(12));
 
     await user.click(await screen.findByRole('button', { name: /ask for work/i }));
-    await waitFor(() => expect(resolveOffer).toHaveBeenCalledWith(44));
+    await waitFor(() => expect(resolveOffer).toHaveBeenCalledWith(44, false));
+  });
+
+  // Regression for #6119: the dialog could not accept a dangerous job.
+  it('shows what a dangerous job puts at stake, then takes it', async () => {
+    const user = userEvent.setup();
+    resolveOffer.mockResolvedValueOnce({ ...OPEN_STATE, risk_warning: 'Lorem danger.' });
+    render(
+      <NPCInteractionDialog roleId={12} title="Old Marta" open onOpenChange={() => undefined} />
+    );
+
+    await user.click(await screen.findByRole('button', { name: /ask for work/i }));
+    expect(await screen.findByText('Lorem danger.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Take the job' }));
+    await waitFor(() => expect(resolveOffer).toHaveBeenLastCalledWith(44, true));
+    expect(await screen.findByRole('button', { name: 'Done' })).toBeInTheDocument();
   });
 
   it('ends an abandoned interaction with no arguments', async () => {

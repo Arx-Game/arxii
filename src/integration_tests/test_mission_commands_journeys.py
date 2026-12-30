@@ -16,6 +16,7 @@ from django.db import connection
 from django.test import tag
 from django.test.utils import CaptureQueriesContext
 
+from evennia_extensions.factories import ObjectDBFactory
 from integration_tests.harness import JourneyCase
 from world.areas.factories import AreaFactory
 from world.missions.constants import (
@@ -190,6 +191,21 @@ class ThePlayersMissions(JourneyCase):
 
         self.hobb.move_to(alley, quiet=True)
         self.assertEqual(nearby(), [])
+
+    @tag("regression")
+    def test_the_board_in_this_room_is_listed_once(self) -> None:
+        """Regression for #6119: its postings were listed under Here and again under Nearby."""
+        square = self.hobb.location
+        square.room_profile.area = AreaFactory()
+        square.room_profile.save()
+        template = MissionTemplateFactory(name="Find the cat", visibility=MissionVisibility.OPEN)
+        MissionNodeFactory(template=template, key="entry", is_entry=True)
+        board = ObjectDBFactory(db_key="a chalk board", location=square)
+        MissionGiverFactory(giver_kind=GiverKind.BOARD, target=board).templates.add(template)
+
+        page = self.api_as(self.hobb).get("/api/missions/journal/opportunities/").json()
+        self.assertEqual([row["pointer"] for row in page["here"]], ["At: a chalk board"])
+        self.assertEqual(page["nearby"], [])
 
     def test_a_line_that_fits_no_form_shows_the_usage(self) -> None:
         for line, expected in (

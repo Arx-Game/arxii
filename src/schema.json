@@ -52021,6 +52021,8 @@ components:
           nullable: true
         waits_for_act:
           type: boolean
+        act_asked:
+          type: string
       required:
       - flavor_text
       - instance_id
@@ -67957,6 +67959,8 @@ components:
           nullable: true
         waits_for_act:
           type: boolean
+        act_asked:
+          type: string
       required:
       - asks_reader
       - conflict_mode
@@ -70926,6 +70930,8 @@ components:
           items:
             $ref: '#/components/schemas/InteractionOffer'
         last_result_message:
+          type: string
+        risk_warning:
           type: string
       required:
       - available_offers

@@ -222,6 +222,9 @@ class InteractionStateSerializer(serializers.Serializer):
     closed = serializers.BooleanField()
     available_offers = InteractionOfferSerializer(many=True)
     last_result_message = serializers.CharField(required=False, allow_blank=True)
+    # The offer just picked is dangerous and was not taken: what it puts at stake. The web
+    # client asks, then sends the offer again with ``acknowledge_risk`` (#6119).
+    risk_warning = serializers.CharField(required=False)
 
 
 class InteractionResolveRequestSerializer(serializers.Serializer):
