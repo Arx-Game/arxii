@@ -6,6 +6,9 @@ Three kinds of row, told apart by their first cell::
     room | area-slug/room-slug | name | x | y | floor | size | outdoors | description
     exit | room key | direction | room key
 
+A room is outdoors with ``yes``, outdoors under a roof with ``roofed`` (no sun or rain reaches
+it), and indoors with ``no`` or nothing.
+
 A row may name something that already exists or something an earlier row makes. An ``exit``
 row makes the pair, there and back. The rules are the paste scaffold's
 (``web.admin.paste_common``): an area or room that exists is skipped, never updated; a name
@@ -66,7 +69,16 @@ KIND_EXIT = "exit"
 #: The columns after the kind, as the page shows them.
 COLUMNS: dict[str, tuple[str, ...]] = {
     KIND_AREA: ("slug", "name", "level", "parent slug", "x", "y"),
-    KIND_ROOM: ("key", "name", "x", "y", "floor", "size", "outdoors", "description"),
+    KIND_ROOM: (
+        "key",
+        "name",
+        "x",
+        "y",
+        "floor",
+        "size",
+        "outdoors (yes, no or roofed)",
+        "description",
+    ),
     KIND_EXIT: ("room key", "direction", "room key"),
 }
 MAX_NAME = 200
@@ -76,7 +88,13 @@ MAX_ROOM_KEY = 255
 MAX_CELL = 10_000
 
 _LEVELS = {label.lower(): AreaLevel(value) for value, label in AreaLevel.choices}
-_YES = {"yes": True, "no": False, "": False}
+#: What the outdoors column makes of the room: how open to the sky it is, "" for indoors.
+_OUTDOORS: dict[str, str] = {
+    "yes": RoomEnclosure.OPEN_AIR,
+    "roofed": RoomEnclosure.ROOFED,
+    "no": "",
+    "": "",
+}
 
 Cell = tuple[int, int]
 
@@ -94,7 +112,8 @@ class GridRow(PasteRow):
     y: int | None = None
     floor: int = 0
     size_id: int | None = None
-    outdoors: bool = False
+    #: The ``RoomEnclosure`` of an outdoor room; "" for an indoor one.
+    outdoors: str = ""
     description: str = ""
     direction: str = ""
     destination: str = ""
@@ -277,10 +296,10 @@ def _room_row(row: GridRow, cells: list[str], known: _Known) -> None:
         row.size_id = known.sizes.get(raw_size.lower())
         if row.size_id is None:
             row.fail(f"unknown size {raw_size!r}")
-    outdoors = _YES.get(raw_outdoors.lower())
+    outdoors = _OUTDOORS.get(raw_outdoors.lower())
     if outdoors is None:
-        row.fail(f"outdoors is yes or no, not {raw_outdoors!r}")
-    row.outdoors = bool(outdoors)
+        row.fail(f"outdoors is yes, no or roofed, not {raw_outdoors!r}")
+    row.outdoors = outdoors or ""
     _take_room_square(row, known)
     if row.status == STATUS_CREATE:
         known.rooms.add(row.key)
@@ -402,7 +421,7 @@ def _create_rooms(
         )
         changed: list[str] = []
         if row.outdoors:
-            profile.is_outdoor, profile.enclosure = True, RoomEnclosure.OPEN_AIR
+            profile.is_outdoor, profile.enclosure = True, row.outdoors
             changed += ["is_outdoor", "enclosure"]
         if publish:
             profile.published_at = timezone.now()

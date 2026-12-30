@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from unittest.mock import patch
 
 from django.contrib.admin.models import LogEntry
 from django.urls import reverse
@@ -19,6 +20,8 @@ from world.areas.models import Area
 from world.buildings.factories import BuildingKindFactory, PropertyGrantProfileFactory
 from world.buildings.property_grant_services import grant_property_house
 from world.buildings.seeds import ensure_building_size_tiers
+from world.game_clock.constants import TimePhase
+from world.species.sun_exposure import felt_sun_exposure
 
 GRID = """
 # a ward with one neighborhood of two streets, joined to the square that stands
@@ -119,6 +122,23 @@ class StaffPasteAGrid(AdminJourneyCase):
             ],
         )
 
+    def test_no_sun_reaches_a_roofed_street(self) -> None:
+        self.paste(
+            GRID
+            + "room | old-town-1/arcade | Arcade | 1 | 0 | -1 | | roofed |\n"
+            + "exit | old-town-1/lane | down | old-town-1/arcade",
+            publish="on",
+        )
+        arcade = RoomProfile.objects.get(fixture_key="old-town-1/arcade")
+        self.assertEqual((arcade.is_outdoor, arcade.enclosure), (True, "roofed"))
+        ysmay = self.make_player("Ysmay", room=self.square)
+        with patch("world.species.sun_exposure.get_ic_phase", return_value=TimePhase.DAY):
+            self.telnet(ysmay, "north")
+            self.assertGreater(felt_sun_exposure(ysmay, ysmay.location).base, 0)
+            self.telnet(ysmay, "down")
+            self.assertEqual(ysmay.location, arcade.objectdb)
+            self.assertEqual(felt_sun_exposure(ysmay, ysmay.location).base, 0)
+
     def test_the_same_table_twice_adds_nothing(self) -> None:
         self.paste(GRID)
         before = ObjectDB.objects.count()
@@ -140,7 +160,7 @@ class StaffPasteAGrid(AdminJourneyCase):
             "room | old-town-1/hall | Hall | 5": "give both x and y",
             "room | old-town-1/hall | Hall | 5 | a lot": "whole number",
             "room | old-town-1/hall | Hall | 5 | 5 | 0 | Endless": "unknown size",
-            "room | old-town-1/hall | Hall | 5 | 5 | 0 | | maybe": "outdoors is yes or no",
+            "room | old-town-1/hall | Hall | 5 | 5 | 0 | | maybe": "outdoors is yes, no or roofed",
             "exit | old-town-1/lane | north | harbor-city/square": "already has an exit north",
             "exit | old-town-1/yard | sideways | harbor-city/square": "unknown direction",
             "exit | old-town-1/yard | up | old-town-1/attic": "unknown room",

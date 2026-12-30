@@ -35,7 +35,8 @@ links point at the hub.
   (`area-slug/room-slug`). One that exists is skipped; an exit row makes the pair, there and back.
   Errors: a name that resolves to nothing, a map square already taken, a way out already in use, an
   area no smaller than its parent, an area staff did not build. Rooms go through
-  `grid_services.create_room` as AUTHORED drafts, open-air when marked outdoors. The "Open the new
+  `grid_services.create_room` as AUTHORED drafts. The outdoors column
+  takes `yes` (open-air), `roofed` (outdoors with a roof, so no sun or rain, #6104) or `no`. The "Open the new
   rooms to players now" box publishes them, and owned buildings that waited for a street open on
   the new ones (`open_waiting_ways_in`). Creates wait for each other, so a double press makes one
   grid. A slug or key used twice in one table is an error. The preview makes four queries however long the table
