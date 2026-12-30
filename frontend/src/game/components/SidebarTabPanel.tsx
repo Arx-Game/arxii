@@ -13,7 +13,6 @@ import {
   Ship,
   Users,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 
 interface SidebarTabPanelProps {
@@ -21,6 +20,7 @@ interface SidebarTabPanelProps {
   eventsPanel: ReactNode;
   /** #885 story tray — the player's active missions, live where they stand. */
   storiesPanel?: ReactNode;
+  codexPanel?: ReactNode;
   /** #1463 presence tab — who's online + where (coloured area paths). */
   presencePanel?: ReactNode;
   /** #6062 the city around the character, and the way to a place in it. */
@@ -70,6 +70,7 @@ export function SidebarTabPanel({
   roomPanel,
   eventsPanel,
   storiesPanel,
+  codexPanel,
   presencePanel,
   mapPanel,
   statusPanel,
@@ -159,6 +160,7 @@ export function SidebarTabPanel({
           {sectionContent(activeTab, activatedTabs, {
             eventsPanel,
             storiesPanel,
+            codexPanel,
             presencePanel,
             mapPanel,
             statusPanel,
@@ -184,6 +186,7 @@ type SectionPanels = Pick<
   SidebarTabPanelProps,
   | 'eventsPanel'
   | 'storiesPanel'
+  | 'codexPanel'
   | 'presencePanel'
   | 'mapPanel'
   | 'statusPanel'
@@ -209,13 +212,7 @@ function sectionContent(tab: string, activated: Set<string>, panels: SectionPane
     case 'events':
       return panels.eventsPanel;
     case 'codex':
-      return (
-        <div className="p-3">
-          <Link to="/codex" className="text-xs underline">
-            Open the Codex
-          </Link>
-        </div>
-      );
+      return <div className="p-3">{panels.codexPanel ?? quiet('Not available yet.', false)}</div>;
     case 'status':
       return <div className="p-3">{panels.statusPanel ?? quiet('No status.', false)}</div>;
     case 'inventory':
