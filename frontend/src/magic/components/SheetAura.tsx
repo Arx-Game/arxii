@@ -35,11 +35,11 @@ function AuraWords({ words, shares }: { words: string; shares: CharacterSheetAur
   const descriptions = descriptionsByName(useAffinities().data);
   const named = shares.map((share) => share.affinity_name).filter((name) => descriptions[name]);
   if (named.length === 0) return words;
-  return words.split(new RegExp(`\\b(${named.join('|')})\\b`, 'i')).map((part, index) => {
+  return words.split(new RegExp(`\\b(${named.join('|')})\\b`, 'i')).map((part) => {
     const name = named.find((affinity) => affinity.toLowerCase() === part.toLowerCase());
     if (!name) return part;
     return (
-      <Popover key={index}>
+      <Popover key={name}>
         <PopoverTrigger className="italic underline decoration-dotted underline-offset-2 hover:decoration-solid">
           {part}
         </PopoverTrigger>

@@ -85,3 +85,38 @@ test("an affinity's name opens its write-up", async ({ page }, testInfo) => {
   await expect(page.getByRole('dialog', { name: 'Primal' })).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('primal-phone.png'), animations: 'disabled' });
 });
+
+test('an unsettled aura keeps its words, and a blank resonance gives its name', async ({
+  page,
+}, testInfo) => {
+  await openSection(page, 'Magic', {
+    ...ANSWERS,
+    '/api/magic/resonances/': [],
+    '/api/magic/character-auras/': [
+      {
+        id: 42,
+        character: SHEET.id,
+        shares: [],
+        dominant_affinity: 'Primal',
+        dominant_affinity_display: 'Primal',
+        unsettled: true,
+        unsettled_line: 'PLACEHOLDER unsettled line.',
+        unsettled_affinity_name: 'Abyssal',
+        picture: PICTURE,
+        glimpse_state: 'NOT_STARTED',
+        updated_at: '2026-12-30T00:00:00Z',
+      },
+    ],
+  });
+  await expect(page.getByTestId('sheet-aura-unsettled')).toHaveText('PLACEHOLDER unsettled line.');
+  const words = page.getByTestId('sheet-aura-sentence');
+  await expect(words.getByRole('button', { name: 'primal' })).toBeVisible();
+
+  await expect(page.getByRole('img', { name: 'Aura' })).toBeVisible();
+  const canvas = page.getByTestId('aura-picture').locator('canvas');
+  await canvas.scrollIntoViewIfNeeded();
+  const box = (await canvas.boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.5);
+  await expect(page.getByTestId('aura-card')).toHaveText(/^(Audax\s*Primal|Insidia\s*Abyssal)$/);
+  await page.screenshot({ path: testInfo.outputPath('unsettled-and-blank.png') });
+});
