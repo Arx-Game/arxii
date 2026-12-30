@@ -238,9 +238,15 @@ class _LockMoveAction(Action):
             return True
         exit_obj = _exit_named(actor, kwargs)
         persona = current_persona(actor)
-        if exit_obj is None or is_open_way(exit_obj):
+        if exit_obj is None or persona is None or is_open_way(exit_obj):
             return False
-        return any(is_locked(half) != self.locks for half in self._halves(exit_obj, persona))
+        opens = rooms_the_door_opens_to(exit_obj, persona)
+        # A lock on either exit of the door shuts the room it guards.
+        shut = {room.pk for half, room in opens if is_locked(half)}
+        if not self.locks:
+            return bool(shut)
+        moved = self._halves(exit_obj, persona)
+        return any(room.pk not in shut for half, room in opens if half in moved)
 
     def _halves(self, exit_obj: ObjectDB, persona: Persona | None) -> list[ObjectDB]:
         """The exits of this door that the act moves; none where the persona has no say."""

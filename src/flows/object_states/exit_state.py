@@ -122,7 +122,7 @@ def builtin_traversal_allowed(exit_obj: "ObjectDB", actor_obj: "ObjectDB | None"
         return False
     if actor_obj is None:
         return True
-    if _standing_gate_refuses(exit_obj, actor_obj):
+    if _halves_refusing(exit_obj, actor_obj):
         return False
     from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
 
@@ -151,28 +151,28 @@ def traversal_refusal(exit_obj: "ObjectDB", actor_obj: "ObjectDB | None") -> str
 
     if (
         actor_obj is None
-        or not is_locked(exit_obj)
-        or not _standing_gate_refuses(exit_obj, actor_obj)
+        or not any(is_locked(half) for half in _halves_refusing(exit_obj, actor_obj))
         or exit_obj.pk in hidden_door_ids(exit_obj.location, actor_obj)
     ):
         return NO_WAY_MESSAGE
     return LOCKED_MESSAGE
 
 
-def _standing_gate_refuses(exit_obj: "ObjectDB", actor_obj: "ObjectDB") -> bool:
-    """Whether a lock or bars on either side of the door stop this actor going through.
+def _halves_refusing(exit_obj: "ObjectDB", actor_obj: "ObjectDB") -> "list[ObjectDB]":
+    """The exits of this door whose lock or bars stop this actor going through.
 
     They stop a stranger going into the room they guard, never out of it (#5829).
     """
     from world.apartments.doors import holding_halves, room_the_lock_guards  # noqa: PLC0415
 
+    refusing = []
     for half in holding_halves(exit_obj):
         room = room_the_lock_guards(half)
         if room is None or room == exit_obj.location:
             continue
         if _actor_lacks_room_standing(actor_obj, room):
-            return True
-    return False
+            refusing.append(half)
+    return refusing
 
 
 class ExitState(BaseState):

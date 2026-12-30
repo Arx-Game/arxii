@@ -175,6 +175,20 @@ class TheDoorHolds(OneDoorCase):
         self.assertEqual(self.walk(self.stranger, self.street, "door"), self.street)
         self.assertEqual(self.walk(self.stranger, self.hall, "out"), self.street)
 
+    @tag("regression")
+    def test_a_door_locked_from_its_other_side_is_locked_from_this_one_too(self) -> None:
+        """Regression for #6125. The lock may sit on the way back of the door in front of you."""
+        self.telnet(self.tenant, "lock east")
+        self.stand(self.stranger, self.hall)
+        self.assertIn("That way is locked.", self.telnet(self.stranger, "west"))
+
+        self.stand(self.owner, self.hall)
+        url = reverse("actions:target-menu", args=[self.owner.pk, "exits", self.way_in.pk])
+        rows = self.api(self.account_of(self.owner)).get(url).json()["entries"]
+        self.assertEqual(
+            {row["key"] for row in rows} & {"lock_exit", "unlock_exit"}, {"unlock_exit"}
+        )
+
     def test_the_owners_home_does_not_turn_an_inner_door_around(self) -> None:
         nook, _ = room_in_building(self, "Nook", self.area, size=None, grid=(1, 0, 0))
         exit_between("north", self.hall, nook)
