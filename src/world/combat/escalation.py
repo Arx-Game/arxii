@@ -14,6 +14,7 @@ import math
 from typing import TYPE_CHECKING, Any
 
 from django.contrib.contenttypes.models import ContentType
+from django.db.models import Q
 
 from core.message_text import as_written
 from world.checks.services import difficulty_points, difficulty_step_points, load_difficulty_tables
@@ -438,7 +439,8 @@ def apply_relationship_escalation_spike(
 ) -> None:
     """Lift the whole fight when a character or a bonded companion falls (#872, #3575).
 
-    Processes every live escalating encounter in ``room`` (zero matches is a
+    Processes every live escalating encounter in ``room`` that the fallen one is in, so a
+    fall in another fight there lifts nobody (zero matches is a
     clean no-op — e.g. a deferred CHARACTER_KILLED firing after completion).
     Control does NOT keep pace with a spike. A participant is only lifted in the
     encounter their engagement is sourced to (``apply_dramatic_surge``'s guard), so
@@ -457,10 +459,16 @@ def apply_relationship_escalation_spike(
         if fallen_companion is None:
             return
 
-    encounters = CombatEncounter.objects.filter(
-        room=room,
-        escalation_curve__isnull=False,
-    ).exclude(status=RoundStatus.COMPLETED)
+    in_this_fight = (
+        Q(participants__character_sheet=fallen_sheet)
+        if fallen_sheet is not None
+        else Q(opponents__objectdb=fallen_character)
+    )
+    encounters = (
+        CombatEncounter.objects.filter(in_this_fight, room=room, escalation_curve__isnull=False)
+        .exclude(status=RoundStatus.COMPLETED)
+        .distinct()
+    )
 
     for encounter in encounters:
         lift_the_fight(
@@ -509,6 +517,7 @@ def apply_peril_escalation_spike(
         return
 
     encounters = CombatEncounter.objects.filter(
+        participants__character_sheet=victim_sheet,
         room=room,
         escalation_curve__isnull=False,
     ).exclude(status=RoundStatus.COMPLETED)

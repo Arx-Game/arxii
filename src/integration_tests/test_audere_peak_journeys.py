@@ -8,7 +8,7 @@ from 14.
 
 from __future__ import annotations
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from django.utils import timezone
 
 from integration_tests.test_any_damage_can_kill_journeys import every_roll_fails
@@ -24,7 +24,11 @@ from world.combat.escalation import (
     fight_intensity,
     install_escalation_room_triggers,
 )
-from world.combat.factories import EscalationCurveFactory, wire_escalation_content
+from world.combat.factories import (
+    CombatEncounterFactory,
+    EscalationCurveFactory,
+    wire_escalation_content,
+)
 from world.combat.models import ThreatPoolEntry
 from world.combat.services import (
     add_participant,
@@ -148,6 +152,17 @@ class AnOrdinaryFight(_AFightThatMayPeak):
         self.assertEqual(self.intensity_of(self.hobb), 0)
         self.assert_not_offered()
 
+    @tag("regression")
+    def test_somebody_who_falls_in_another_fight_lifts_nobody_here(self) -> None:
+        """Regression for #6136. Another fight goes on in the same room, and Tam falls in it."""
+        tam = self.make_player("Tam", room=self.room)
+        CharacterVitals.objects.create(character_sheet=tam.sheet_data, health=100, max_health=100)
+        theirs = CombatEncounterFactory(room=self.room, status=RoundStatus.DECLARING)
+        self.falls(add_participant(theirs, tam.sheet_data))
+
+        self.assertEqual(self.intensity_of(self.ysmay), 0)
+        self.assertEqual(self.fight(), 0)
+
     def test_a_run_of_disasters_gets_there(self) -> None:
         self.gate.threshold.minimum_fight_intensity = 2 * MOMENT
         self.gate.threshold.save(update_fields=["minimum_fight_intensity"])
@@ -270,6 +285,7 @@ class DeadlySoulfray(_AFightThatMayPeak):
             base_damage=30,
             scales_with_severity=False,
             scales_with_stacks=False,
+            scales_with_level=True,
         )
         vitals = CharacterVitals.objects.get(character_sheet=self.sheet)
         vitals.health, vitals.max_health = 50, 100
@@ -296,6 +312,20 @@ class DeadlySoulfray(_AFightThatMayPeak):
         self.assertFalse(self.is_bleeding_out())
         self.rounds(12)
         self.assertTrue(is_dead(self.sheet))
+
+    def test_it_wounds_deeper_at_a_higher_level(self) -> None:
+        self.rounds(1)
+        at_level_one = 50 - self.health()
+
+        CharacterVitals.objects.get(character_sheet=self.sheet).delete()
+        CharacterVitals.objects.create(character_sheet=self.sheet, health=500, max_health=500)
+        soulfray = ConditionInstance.objects.get(
+            target=self.ysmay, condition=self.ripping.condition
+        )
+        soulfray.modifier_level = 6
+        soulfray.save(update_fields=["modifier_level"])
+        self.rounds(1)
+        self.assertGreater(500 - self.health(), at_level_one)
 
     def test_audere_holds_the_death_off_until_it_ends(self) -> None:
         apply_condition(self.ysmay, self.gate.threshold.audere_condition)

@@ -645,7 +645,7 @@ def _soulfray_pools() -> list[DefaultSpec]:
     return specs
 
 
-#: The damage each deadly Soulfray stage deals a round. The numbers are proposed.
+#: The damage each deadly Soulfray stage deals a level 1 character each round. Proposed numbers.
 _SOULFRAY_DAMAGE = {3: 5, 4: 10, 5: 20}
 
 
@@ -656,8 +656,13 @@ def _soulfray_damage() -> list[DefaultSpec]:
             (SOULFRAY_SEED_TEMPLATE_NAME, order),
             ConditionDamageOverTime,
             by_damage("Psychic"),
-            {"base_damage": damage, "scales_with_severity": False, "scales_with_stacks": False},
-            f"{damage} Psychic damage each round",
+            {
+                "base_damage": damage,
+                "scales_with_severity": False,
+                "scales_with_stacks": False,
+                "scales_with_level": True,
+            },
+            f"{damage} Psychic damage each round at level 1, more at higher levels",
         )
         for order, damage in _SOULFRAY_DAMAGE.items()
     ]

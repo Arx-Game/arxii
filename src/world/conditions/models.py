@@ -1722,6 +1722,14 @@ class ConditionDamageOverTime(NaturalKeyMixin, ConditionOrStageEffect):
         default=True,
         help_text="Multiply damage by stack count?",
     )
+    scales_with_level = models.BooleanField(
+        default=False,
+        help_text=(
+            "When true, the base damage is what it deals at level 1, and it grows with the "
+            "level the condition counts at, as a hit's damage does. Power estimates in the "
+            "admin read it at level 1."
+        ),
+    )
     tick_timing = models.CharField(
         max_length=20,
         choices=DamageTickTiming.choices,
