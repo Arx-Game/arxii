@@ -103,7 +103,7 @@ class PrayerTargetUnavailable(PrayerError):
     """One refusal for every reason a prayer for another cannot be made (not here, not seen,
     not in danger), so neither a disguise nor a danger state can be probed (#4349)."""
 
-    user_message = "There is no one here you can pray for."
+    user_message = "You can pray for another only while they are here and in danger."
 
 
 class PrayerApInsufficient(PrayerError):

@@ -6,6 +6,7 @@
  */
 
 import { apiFetch } from '@/evennia_replacements/api';
+import { throwApiError } from '@/lib/errors';
 
 /** The query parameters a link to the report page fills the form from (#5403). */
 export const REPORT_PERSONA_PARAM = 'persona';
@@ -45,8 +46,7 @@ export async function createPlayerReport(
     body: JSON.stringify(data),
   });
   if (!res.ok) {
-    const detail = await res.text();
-    throw new Error(detail || 'Failed to submit report.');
+    await throwApiError(res, 'Failed to submit report.');
   }
   return res.json();
 }

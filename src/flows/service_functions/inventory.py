@@ -30,6 +30,7 @@ from world.items.exceptions import (
     NotInContainer,
     NotInPossession,
     NotReachable,
+    NotWearable,
     OwnedByAnother,
     RecipientConsentDenied,
     RecipientNotAdjacent,
@@ -449,13 +450,13 @@ def validate_equip(character: CharacterState, item: ItemState) -> None:
     """Check existing equipment permission and placement without mutation."""
     if not item.can_equip(wearer=character):
         raise NotInPossession
+    if not item.instance.template.cached_slots:
+        raise NotWearable
     _refuse_displacing_natural_weapon(character, item)
-    # A slotless legacy equip remains its existing no-op, including placement.
-    if item.instance.template.cached_slots:
-        from world.items.polish_services import can_equip_item  # noqa: PLC0415
+    from world.items.polish_services import can_equip_item  # noqa: PLC0415
 
-        if not can_equip_item(item.instance):
-            raise ItemPlacedNotEquippable
+    if not can_equip_item(item.instance):
+        raise ItemPlacedNotEquippable
 
 
 def _refuse_displacing_natural_weapon(character: CharacterState, item: ItemState) -> None:
@@ -466,8 +467,6 @@ def _refuse_displacing_natural_weapon(character: CharacterState, item: ItemState
     at the hands' skin layer sit beside gloves or a sword at the base layer.
     """
     slots = {(s.body_region, s.equipment_layer) for s in item.instance.template.cached_slots}
-    if not slots:
-        return
     rows = EquippedItem.objects.filter(character=character.obj.sheet_data).exclude(
         item_instance=item.instance
     )

@@ -62,6 +62,8 @@ export function useClaimTargetMutation() {
   return useMutation({
     mutationFn: claimTarget,
     onSuccess: (updatedTarget) => {
+      // The XP total beside the list.
+      queryClient.invalidateQueries({ queryKey: ['account-progression'] });
       queryClient.setQueryData<RandomSceneTarget[]>(['random-scene-targets'], (old) => {
         if (!old) return [updatedTarget];
         return old.map((t) => (t.id === updatedTarget.id ? updatedTarget : t));

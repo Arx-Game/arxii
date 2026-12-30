@@ -201,7 +201,7 @@ class ReadingHowFarSheIs(DuranceCase):
     def test_missing_legend_keeps_her_waiting_with_the_unlock_bought(self) -> None:
         self.buy(self.wren)
         LegendEntry.objects.filter(persona__character_sheet_id=self.wren_pk).delete()
-        shortfall = "Legend 0 won at station >= 2 < 12 required"
+        shortfall = "Legend 0 of 12, from dangerous deeds at level 2 or higher"
 
         told = self.telnet(self.wren, "durance")
         self.assertIn("Not yet ready for level 3:", told)
@@ -328,7 +328,7 @@ class ConveningAtTheTrainingSite(DuranceCase):
         self.assertFalse(RitualSession.objects.exists())
 
     def test_unmet_legend_refuses_before_a_session_opens(self) -> None:
-        shortfall = "Legend 0 won at station >= 2 < 12 required"
+        shortfall = "Legend 0 of 12, from dangerous deeds at level 2 or higher"
         with self.subTest("no legend and the unlock not bought: the legend is named first"):
             deed = LegendEntry.objects.get(persona__character_sheet_id=self.wren_pk)
             deed.is_active = False
@@ -456,7 +456,7 @@ class LedByAnotherPlayer(DuranceCase):
         """Both are needed: XP unlocks and never grants (#2116)."""
         session = self._joined()
         deed = LegendEntry.objects.get(persona__character_sheet_id=self.wren_pk)
-        shortfall = "Legend 10 won at station >= 2 < 12 required"
+        shortfall = "Legend 10 of 12, from dangerous deeds at level 2 or higher"
         deed.base_value = 5
         deed.save()
         with self.subTest("legend unmet, and the unlock not bought either"):

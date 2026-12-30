@@ -1420,6 +1420,23 @@ describe('CommandInput', () => {
     expect(textarea).toBeDisabled();
   });
 
+  // Regression for #6110.
+  it('names table talk in words when it is picked from the list', async () => {
+    const onModeChange = vi.fn();
+    render(
+      <CommandInput
+        character="Alice"
+        composerMode={{ command: 'pose', targets: [], label: 'Pose' }}
+        onModeChange={onModeChange}
+        isAtPlace
+        currentPlaceId={7}
+      />
+    );
+    await userEvent.click(screen.getByRole('button', { name: /Pose/ }));
+    await userEvent.click(await screen.findByText('Tabletalk'));
+    expect(onModeChange).toHaveBeenCalledWith(expect.objectContaining({ label: 'Tabletalk' }));
+  });
+
   it('tt (tabletalk) dispatches via executeAction with a place kwarg and client_request_id when currentPlaceId is known (#3760 fix)', () => {
     const mode: ComposerMode = { command: 'tt', targets: [], label: 'Tabletalk' };
     render(<CommandInput character="Alice" composerMode={mode} currentPlaceId={7} />);

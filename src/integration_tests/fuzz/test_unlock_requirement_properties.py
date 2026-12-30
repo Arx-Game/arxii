@@ -363,7 +363,7 @@ class EveryKindAtEveryGate(_World):
                 lambda: LegendEntryFactory(
                     persona=self.sheet.primary_persona, base_value=4, earned_at_level=3
                 ),
-                "12 required",
+                "of 12,",
             ),
             "a trophy": (
                 lambda aim: ItemRequirement.objects.create(item_template=template, **aim),
@@ -878,10 +878,7 @@ class LegendWonNearTheStep(_World):
             )
             if kept and station > 0 and GATE_LEVEL - station <= offset:
                 total += value * station
-        self.assert_gate(opens=total >= asks, says=f"Legend {total} won at station")
-        if total < asks:
-            _met, (line,) = check_requirements_for_unlock(self.wren, self.unlock)
-            self.assertIn(f"{asks} required", line)
+        self.assert_gate(opens=total >= asks, says=f"Legend {total} of {asks}")
 
 
 class CrossingsAndCycles(_World):

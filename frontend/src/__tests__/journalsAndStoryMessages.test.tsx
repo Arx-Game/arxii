@@ -405,6 +405,17 @@ describe('an unsent letter', () => {
     expect(JSON.stringify({ ...sessionStorage })).not.toContain('The cog is in.');
   });
 
+  // Regression for #6110.
+  it('empties the recipient box with the letter once it is sent', async () => {
+    serveLetters((url, init) => (init?.method === 'POST' ? { id: 1 } : findPeople(url, init)));
+    renderWithProviders(<ComposeMailForm fixedSenderTenureId={6} />);
+    await choose('Bea');
+    await write('The quay', 'The cog is in.');
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(value(/^Message/)).toBe(''));
+    expect(value(/^Search character/)).toBe('');
+  });
+
   // Regression for a letter waiting for Cal that was blanked, and then written over, when the
   // letter to Bea arrived after Cal had been chosen.
   it('leaves the letter to another alone when the sent one arrives', async () => {
