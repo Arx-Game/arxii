@@ -17,7 +17,7 @@ from integration_tests.test_audere_control_journeys import (
     _HighControlOpensAudere,
 )
 from integration_tests.test_player_harm_never_kills_players_journeys import connect, seed_dying
-from world.combat.constants import EncounterOutcome, SurgeTriggerKind
+from world.combat.constants import EncounterOutcome, StakesLevel, SurgeTriggerKind
 from world.combat.duels import create_pvp_duel
 from world.combat.escalation import (
     apply_dramatic_surge,
@@ -29,13 +29,14 @@ from world.combat.factories import (
     EscalationCurveFactory,
     wire_escalation_content,
 )
-from world.combat.models import ThreatPoolEntry
+from world.combat.models import StakesEscalationModifier, ThreatPoolEntry
 from world.combat.services import (
     add_participant,
     apply_damage_to_participant,
     begin_declaration_phase,
     complete_encounter,
     resolve_round,
+    update_encounter_settings,
 )
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionDamageOverTimeFactory, DamageTypeFactory
@@ -162,6 +163,20 @@ class AnOrdinaryFight(_AFightThatMayPeak):
 
         self.assertEqual(self.intensity_of(self.ysmay), 0)
         self.assertEqual(self.fight(), 0)
+
+    def test_only_higher_stakes_give_a_fight_its_curve(self) -> None:
+        StakesEscalationModifier.objects.create(
+            stakes_level=StakesLevel.REGIONAL, default_curve=self.encounter.escalation_curve
+        )
+        self.encounter.stakes_level = StakesLevel.WORLD
+        self.encounter.escalation_curve = None
+        self.encounter.save(update_fields=["stakes_level", "escalation_curve"])
+        update_encounter_settings(self.encounter, stakes_level=StakesLevel.REGIONAL)
+        self.assertIsNone(self.encounter.escalation_curve)
+
+        update_encounter_settings(self.encounter, stakes_level=StakesLevel.LOCAL)
+        update_encounter_settings(self.encounter, stakes_level=StakesLevel.REGIONAL)
+        self.assertIsNotNone(self.encounter.escalation_curve)
 
     def test_a_run_of_disasters_gets_there(self) -> None:
         self.gate.threshold.minimum_fight_intensity = 2 * MOMENT

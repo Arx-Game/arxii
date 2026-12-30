@@ -1208,6 +1208,11 @@ class GMTriggerDramaticBeatAction(Action):
 
         curve = encounter.escalation_curve
         amount = curve.spike_intensity_amount if curve is not None else self._DEFAULT_SURGE_AMOUNT
+        if amount <= 0:
+            return ActionResult(
+                success=False,
+                message="This fight's escalation curve gives a dramatic beat no intensity.",
+            )
 
         lifted = lift_the_fight(
             encounter,

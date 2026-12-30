@@ -182,7 +182,7 @@ stored nowhere. It adds up:
 
 - **Dramatic moments**, each counted once however many fighters it lifted. Only
   `FIGHT_WIDE_KINDS` count: an ally falling or in mortal peril, a hated foe, high stakes,
-  interference in a lock, a boss's phase, enrage or break, and a GM's dramatic beat. These go
+  a boss's phase, enrage or break, and a GM's dramatic beat. These go
   through `lift_the_fight`, which raises every active fighter.
 - **What the fight decides**. `climax_of(beat)` (`world/stories/services/climax.py`) answers
   episode, chapter, story or nothing. It asks that the fight's beat is the last open one in its

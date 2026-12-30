@@ -190,8 +190,8 @@ def trigger_interference_drama(
     resolves normally. The payoff is:
 
     1. The break_in_consequence_pool fires (if set) — GM-authored dramatic effects.
-    2. A SurgeTriggerKind.INTERFERENCE dramatic surge lifts the whole fight
-       (if the encounter has an EscalationCurve with
+    2. A SurgeTriggerKind.INTERFERENCE dramatic surge fires for the locked
+       duelist (if the encounter has an EscalationCurve with
        interference_spike_intensity_amount > 0).
 
     The interference does NOT auto-break the lock.
@@ -200,7 +200,7 @@ def trigger_interference_drama(
         lock: The active engagement lock being interfered with.
         interloper: The PC participant who is interfering.
     """
-    from world.combat.escalation import lift_the_fight  # noqa: PLC0415
+    from world.combat.escalation import apply_dramatic_surge  # noqa: PLC0415
 
     encounter = lock.encounter
 
@@ -220,10 +220,12 @@ def trigger_interference_drama(
             context=context,
         )
 
+    # Fire the interference surge for the locked duelist (if curve exists).
     curve = encounter.escalation_curve
-    if curve is not None:
-        lift_the_fight(
-            encounter,
+    if curve is not None and curve.interference_spike_intensity_amount > 0:
+        apply_dramatic_surge(
+            encounter=encounter,
+            participant=lock.participant,
             amount=curve.interference_spike_intensity_amount,
             trigger_kind=SurgeTriggerKind.INTERFERENCE,
             subject_sheet=interloper.character_sheet,

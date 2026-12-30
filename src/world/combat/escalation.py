@@ -847,7 +847,8 @@ def assign_default_escalation_curve(encounter: CombatEncounter) -> None:
     No-op when ``encounter.escalation_curve`` is already set (explicit GM
     authoring always wins) or when the encounter's ``stakes_level`` has no
     ``StakesEscalationModifier`` row, or that row has no ``default_curve``.
-    Called once, right after a ``CombatEncounter`` is created — the web
+    Called when a GM raises the stakes (``update_encounter_settings``) and right after a
+    ``CombatEncounter`` is created — the web
     ``CombatEncounterViewSet.perform_create``, the two duel-seed functions
     (``world.combat.duels``), and hostile-cast encounter seeding
     (``world.combat.cast_seed.seed_or_feed_encounter_from_cast``) — this is
@@ -921,7 +922,6 @@ FIGHT_WIDE_KINDS = (
     SurgeTriggerKind.ALLY_PERIL,
     SurgeTriggerKind.HATED_FOE,
     SurgeTriggerKind.HIGH_STAKES,
-    SurgeTriggerKind.INTERFERENCE,
     SurgeTriggerKind.BOSS_PHASE,
     SurgeTriggerKind.BOSS_ENRAGE,
     SurgeTriggerKind.BOSS_BREAK,

@@ -4713,8 +4713,8 @@ class EscalationCurve(SharedMemoryModel):
     )
     interference_spike_intensity_amount = models.PositiveIntegerField(
         default=0,
-        help_text="Intensity the whole fight gains when a non-locked PC interferes with a "
-        "locked duel (#2020).",
+        help_text="Intensity spike for the locked duelist when a non-locked PC "
+        "interferes with the duel (#2020).",
     )
     boss_phase_spike_intensity_amount = models.PositiveIntegerField(
         default=2,

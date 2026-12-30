@@ -525,7 +525,7 @@ character's threat past it, so the lock forms at the next NPC selection. It brea
 opponent's defeat or removal, on `combat disengage`, or when the character flees.
 
 A second character who damages a locked opponent interferes. The attack resolves normally, the
-lock stays, the lock's `break_in_consequence_pool` fires and every active fighter surges. This
+lock stays, the lock's `break_in_consequence_pool` fires and the locked character surges. This
 happens once per pair per encounter only when the encounter has an escalation curve. Without a
 curve the pool fires on every such hit, so author it to be safe to repeat.
 
@@ -538,7 +538,7 @@ encounter and records a `DramaticSurgeRecord` so that one cause surges once. An
 escalation curve sets the amounts. Surges come from an ally falling or in mortal peril, a hated
 foe, high stakes, a boss's phases and break, a missed attack, a companion's fall, an
 emotional condition, a GM, and the rolled causes below. A moment that belongs to the whole fight
-(`FIGHT_WIDE_KINDS`: a fall, a mortal peril, a hated foe, high stakes, interference, a boss's
+(`FIGHT_WIDE_KINDS`: a fall, a mortal peril, a hated foe, high stakes, a boss's
 phase, enrage or break, a GM's beat) lifts every active fighter through `lift_the_fight`, and
 those moments add up to the fight's own intensity, which an Audere asks for (ADR-6136). A GM's
 stated reason is stored and never told to the room. `docs/architecture/runtime-modifiers-audere.md` covers escalation and surges.
