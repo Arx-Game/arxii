@@ -908,6 +908,7 @@ from actions.definitions.scenes import (
     MarkDecisiveBeatAction,
     MarkDecisiveCheckAction,
     SceneStatusAction,
+    SetScenePrivacyAction,
     StartSceneAction,
     TruncatePrecaptureAction,
 )
@@ -1453,6 +1454,7 @@ _ALL_ACTIONS: list[Action] = [
     ListActsAction(),
     StartSceneAction(),
     FinishSceneAction(),
+    SetScenePrivacyAction(),
     GrantSceneGMAction(),
     MarkDecisiveCheckAction(),
     TruncatePrecaptureAction(),

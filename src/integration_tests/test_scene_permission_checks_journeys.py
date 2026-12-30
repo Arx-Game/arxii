@@ -24,6 +24,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
 
+from evennia_extensions.factories import GMCharacterFactory
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from world.battles.constants import BattleParticipantStatus
@@ -393,3 +394,80 @@ class FavoritesAndReactions(ScenePermissionJourneyCase):
 
         assert self.mark(self.hobb_pk, FAVORITES, old.pk).status_code == status.HTTP_201_CREATED
         assert self.mark(self.wren_pk, FAVORITES, old.pk).status_code == status.HTTP_400_BAD_REQUEST
+
+
+class ChangingWhoReadsAScene(JourneyCase):
+    """Ysmay and Hobb talk in her bedroom, a room off the public list. Wren is out in the square.
+
+    The owner's ruling of 2026-12-30: "Scenes in private rooms should only be public if people
+    explicitly set it to be so. They should be able to change that setting after it starts".
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.bedroom = self.make_room("Ysmay's Bedroom")
+        self.bedroom.room_profile.is_public = False
+        self.bedroom.room_profile.save()
+        self.square = self.make_room("The Square")
+        self.ysmay = self.make_player("Ysmay", room=self.bedroom)
+        self.hobb = self.make_player("Hobb", room=self.bedroom)
+        self.wren = self.make_player("Wren", room=self.square)
+        self.watch(self.ysmay, self.hobb, self.wren)
+
+    def scene_in(self, room: ObjectDB) -> Scene:
+        return Scene.objects.active_for_room(room).get()
+
+    def lines_wren_reads(self, scene: Scene) -> list[str]:
+        page = self.api(self.account_of(self.wren)).get(f"/api/interactions/?scene={scene.pk}")
+        assert page.status_code == status.HTTP_200_OK, page.data
+        return [row["content"] for row in page.data["results"]]
+
+    def test_a_bedroom_scene_is_private_until_its_owner_opens_it(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            self.telnet(self.ysmay, "scene start Supper")
+        self.telnet(self.ysmay, "pose hides the will.")
+        scene = self.scene_in(self.bedroom)
+        assert "Supper (private)" in self.telnet(self.hobb, "scene")
+        assert self.lines_wren_reads(scene) == []
+
+        # Wren walks in after the start, so she owns nothing.
+        self.wren.location = self.bedroom
+        refused = self.web(self.wren, "set_scene_privacy", privacy="public").detail
+        assert not refused.success
+        assert self.scene_in(self.bedroom).privacy_mode == ScenePrivacyMode.PRIVATE
+        self.wren.location = self.square
+
+        opened = self.web(self.hobb, "set_scene_privacy", privacy="public").detail
+        assert opened.success, opened.message
+        self.assertShownRow(self.ysmay, "The scene is now public.")
+        assert any("hides the will" in line for line in self.lines_wren_reads(scene))
+        assert "Supper (public)" in self.telnet(self.hobb, "scene")
+
+        self.telnet(self.ysmay, "scene privacy private")
+        self.assertShownRow(self.hobb, "The scene is now private.")
+        assert self.lines_wren_reads(scene) == []
+
+    def test_only_the_gm_of_this_scene_may_open_it(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            self.telnet(self.ysmay, "scene start Supper")
+        scene = self.scene_in(self.bedroom)
+        gm = self.account_of(self.make_player("Marrow", room=self.square))
+        warden = GMCharacterFactory(db_key="Warden", location=self.bedroom)
+        warden.db_account = gm
+        assert not self.web(warden, "set_scene_privacy", privacy="public").detail.success
+        assert self.scene_in(self.bedroom).privacy_mode == ScenePrivacyMode.PRIVATE
+
+        SceneParticipationFactory(scene=scene, account=gm, is_gm=True)
+        assert self.web(warden, "set_scene_privacy", privacy="public").detail.success
+
+    def test_a_scene_in_the_square_stays_public(self) -> None:
+        self.telnet(self.wren, "scene start")
+        refused = self.telnet(self.wren, "scene privacy private")
+        assert "Scenes in a public room are always public." in refused
+        assert self.scene_in(self.square).privacy_mode == ScenePrivacyMode.PUBLIC
+
+    def test_a_scene_that_keeps_no_record_never_starts_to(self) -> None:
+        scene = SceneFactory(room=self.bedroom, privacy_mode=ScenePrivacyMode.EPHEMERAL)
+        SceneOwnerParticipationFactory(scene=scene, account=self.account_of(self.ysmay))
+        assert "This scene keeps no record." in self.telnet(self.ysmay, "scene privacy public")
+        assert self.scene_in(self.bedroom).privacy_mode == ScenePrivacyMode.EPHEMERAL
