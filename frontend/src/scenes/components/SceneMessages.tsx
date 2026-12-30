@@ -24,13 +24,13 @@ interface Props {
 }
 
 /** What the feed leaves blank for a muted row: its words, and the line that names the speaker. */
-type Revealed = Pick<Interaction, 'content' | 'line'>;
+export type Revealed = Pick<Interaction, 'content' | 'line'>;
 
 /**
  * A thin divider shown for a run of consecutive muted interactions (#2087).
  * Click to expand — fetches the full content via the interaction detail endpoint.
  */
-function MutedDivider({
+export function MutedDivider({
   count,
   ids,
   onReveal,

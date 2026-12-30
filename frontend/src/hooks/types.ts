@@ -522,10 +522,12 @@ export interface InteractionWsPayload {
   /**
    * The room-wide fields of the REST feed (#4508), typed from the feed row so the two cannot
    * drift. Each is the value the feed gives a viewer-less reader; the per-viewer ones
-   * (`my_pose_endorsement`, `entry_endorsed_by_me`, `is_favorited`, `is_muted`, `is_unread`,
+   * (`my_pose_endorsement`, `entry_endorsed_by_me`, `is_favorited`, `is_unread`,
    * a reaction's `reacted`) are never on the frame. Absent on frames from before they existed.
    */
   visibility?: Interaction['visibility'];
+  /** Only on the frame of a viewer who muted the speaker; `content` and `line` are blank. */
+  is_muted?: boolean;
   pose_kind?: Interaction['pose_kind'];
   endorsee_sheet_id?: Interaction['endorsee_sheet_id'];
   endorsable_resonances?: Interaction['endorsable_resonances'];
