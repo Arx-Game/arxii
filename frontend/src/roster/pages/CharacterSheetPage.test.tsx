@@ -13,6 +13,7 @@
  * that only the player reads.
  */
 
+import type { ReactNode } from 'react';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Routes, Route } from 'react-router-dom';
@@ -86,7 +87,9 @@ vi.mock('@/character_sheets/components/sheet/panels', () => ({
   MagicPanel: () => <div data-testid="magic-panel" />,
   KnowledgePanel: () => <div data-testid="knowledge-panel" />,
   EstatePanel: () => <div data-testid="estate-panel" />,
-  GrowthPanel: () => <div data-testid="growth-panel" />,
+  GrowthPanel: ({ originStoryEditor }: { originStoryEditor?: ReactNode }) => (
+    <div data-testid="growth-panel">{originStoryEditor}</div>
+  ),
 }));
 // The owner's likes, struggles and goals read and write through their own endpoints
 // (#5381); a marker stands in, carrying the character the section was mounted for.
@@ -224,6 +227,24 @@ describe('CharacterSheetPage', () => {
     mountSheet('/1?section=growth');
 
     expect(screen.getByTestId('messages-section')).toHaveAttribute('data-character', '42');
+  });
+
+  // Regression for #6115: with no answered question the editor opened an empty box.
+  it.each([
+    ['hides', 0],
+    ['shows', 1],
+  ])('%s the origin story editor with %i answered questions', (_, answered) => {
+    setEntry(ENTRY);
+    setOwnership(true);
+    const sheet = ilsavetSheet();
+    const slot = { slot_id: 1 } as CharacterSheetPayload['story']['origin_slots'][number];
+    mockUseCharacterSheetQuery.mockReturnValue({
+      data: { ...sheet, story: { ...sheet.story, origin_slots: Array(answered).fill(slot) } },
+    } as unknown as ReturnType<typeof useCharacterSheetQuery>);
+
+    mountSheet('/1?section=growth');
+
+    expect(screen.queryAllByTestId('origin-story-editor')).toHaveLength(answered);
   });
 
   it('shows loading state', () => {

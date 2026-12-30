@@ -314,6 +314,8 @@ THREAD_LABEL_RELATED = (
     "target_gift",
     "target_technique",
     "target_mantle",
+    "target_covenant_role",
+    "target_organization",
     "target_relationship__target_persona",
     "target_relationship__target_companion",
     "target_capstone__relationship__target_persona",
@@ -370,11 +372,13 @@ _NAMED_ANCHOR_ATTR = {
     TargetKind.GIFT: "target_gift",  # noqa: STRING_LITERAL
     TargetKind.TECHNIQUE: "target_technique",  # noqa: STRING_LITERAL
     TargetKind.MANTLE: "target_mantle",  # noqa: STRING_LITERAL
+    TargetKind.COVENANT_ROLE: "target_covenant_role",  # noqa: STRING_LITERAL
+    TargetKind.ORGANIZATION: "target_organization",  # noqa: STRING_LITERAL
 }
 
 
 def _named_anchor_label(thread: Thread) -> str | None:
-    """Return the target row's name for a trait/facet/gift/technique/mantle anchor."""
+    """Return the target row's name for an anchor kind that has one."""
     attr = _NAMED_ANCHOR_ATTR.get(thread.target_kind)
     target = getattr(thread, attr) if attr is not None else None
     return target.name if target is not None else None

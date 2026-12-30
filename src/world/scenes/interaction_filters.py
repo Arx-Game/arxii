@@ -78,9 +78,13 @@ class InteractionFilter(django_filters.FilterSet):
         name: str,  # noqa: ARG002
         value: bool,
     ) -> QuerySet[Interaction]:
-        """When true, exclude ACTION interactions already linked to a POSE."""
+        """When true, exclude ACTION interactions that a pose carries: the ones linked to it,
+        and the results of an action sent with it (``auto_link_pose_to_actions``)."""
         if value:
-            return queryset.filter(pose_links__isnull=True)
+            return queryset.filter(
+                pose_links__isnull=True,
+                action_request_result__source_interaction__isnull=True,
+            )
         return queryset
 
     class Meta:

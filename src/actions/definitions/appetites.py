@@ -37,13 +37,13 @@ class _FeedBaseAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.magic.services.feeding import FeedMode, feed_anima  # noqa: PLC0415
-        from world.species.appetites import AppetiteKind, appetite_for  # noqa: PLC0415
+        from world.species.appetites import NO_APPETITE, has_appetite  # noqa: PLC0415
 
         actor_sheet = actor.character_sheet
         if actor_sheet is None:
             return ActionResult(success=False, message="You have no hunger to feed.")
-        if appetite_for(actor_sheet) == AppetiteKind.NONE:
-            return ActionResult(success=False, message="You have no appetite that feeds this way.")
+        if not has_appetite(actor_sheet):
+            return ActionResult(success=False, message=NO_APPETITE)
         target = kwargs.get("target_character")
         if target is None:
             return ActionResult(

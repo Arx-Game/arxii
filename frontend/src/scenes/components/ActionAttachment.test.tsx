@@ -203,6 +203,27 @@ describe('ActionAttachment', () => {
     });
   });
 
+  // Regression for #6115: the list offered the player's own character.
+  it('leaves the acting persona out of the target list', async () => {
+    vi.mocked(fetchAvailableActions).mockResolvedValue(MOCK_ACTIONS);
+    const user = userEvent.setup();
+    render(
+      <ActionAttachment
+        sceneId="1"
+        attachment={null}
+        onAttach={vi.fn()}
+        onDetach={vi.fn()}
+        actingPersonaId={100}
+      />,
+      { wrapper: createWrapper() }
+    );
+    await user.click(screen.getByRole('button', { name: 'Attach action' }));
+    await user.click(await screen.findByRole('button', { name: 'Perform' }));
+
+    expect(await screen.findByText('Bob')).toBeInTheDocument();
+    expect(screen.queryByText('Alice')).not.toBeInTheDocument();
+  });
+
   it('renders the attach action button', () => {
     render(
       <ActionAttachment sceneId="1" attachment={null} onAttach={vi.fn()} onDetach={vi.fn()} />,

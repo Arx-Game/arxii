@@ -77,7 +77,13 @@ export function TargetPicker({
       <PopoverTrigger asChild>
         <span className="sr-only">Select target</span>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72">
+      {/* A fixed cap, not the space beside the trigger: with that one the list stays under a
+          composer at the bottom of the window, four names tall, and never flips above it. */}
+      <PopoverContent
+        align="end"
+        collisionPadding={8}
+        className="max-h-[45dvh] w-72 overflow-y-auto"
+      >
         <div className="space-y-3">
           {card ? <CheckCard card={card} title={actionName} /> : null}
           <p className="text-sm font-medium">Select target{isMulti ? 's' : ''}</p>

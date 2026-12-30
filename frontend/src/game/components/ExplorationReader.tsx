@@ -14,6 +14,8 @@ import type { RoomData } from './RoomPanel';
 
 interface ExplorationReaderProps {
   room: RoomData | null;
+  /** False in a page, whisper or channel conversation, which the room's own text is no part of. */
+  showRoom?: boolean;
   ambientInteractions?: InteractionWsPayload[];
   lifecycleState?: GameLifecycleState;
   /** Typed text lines for this character (#3856), shown among the ambient poses by time. */
@@ -29,6 +31,7 @@ interface ExplorationReaderProps {
  */
 export function ExplorationReader({
   room,
+  showRoom = true,
   ambientInteractions = [],
   lifecycleState,
   notes = [],
@@ -83,16 +86,18 @@ export function ExplorationReader({
         ref={stick.contentRef}
         className="mx-auto w-full max-w-[var(--play-reading-measure,none)] space-y-[var(--play-density-gap,1.25rem)] px-4 py-6 sm:px-6"
       >
-        <header className="border-b pb-4">
-          {isStale && <p className="section-label">Last known location</p>}
-          <h1 className="mt-1 font-serif text-2xl">{room?.name ?? 'The world'}</h1>
-          {isStale && (
-            <p className="mt-2 text-sm text-muted-foreground" role="status">
-              Reconnecting…
-            </p>
-          )}
-        </header>
-        {isAftermath && (
+        {(showRoom || isStale) && (
+          <header className="border-b pb-4">
+            {isStale && <p className="section-label">Last known location</p>}
+            <h1 className="mt-1 font-serif text-2xl">{room?.name ?? 'The world'}</h1>
+            {isStale && (
+              <p className="mt-2 text-sm text-muted-foreground" role="status">
+                Reconnecting…
+              </p>
+            )}
+          </header>
+        )}
+        {showRoom && isAftermath && (
           <div className="rounded-lg border bg-muted/30 p-4" role="status">
             <p className="font-medium">The scene has ended.</p>
           </div>
@@ -140,7 +145,7 @@ export function ExplorationReader({
           </div>
         ) : (
           <>
-            {room.description ? (
+            {showRoom && room.description ? (
               <section aria-labelledby="exploration-description">
                 <h2 id="exploration-description" className="sr-only">
                   Surroundings
@@ -151,7 +156,9 @@ export function ExplorationReader({
               </section>
             ) : (
               rows.length === 0 &&
-              !isAftermath && <p className="text-muted-foreground">No messages yet.</p>
+              !(showRoom && isAftermath) && (
+                <p className="text-muted-foreground">No messages yet.</p>
+              )
             )}
 
             {rows.length > 0 && (

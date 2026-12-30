@@ -360,7 +360,8 @@ def _tell_poser_of_proposal(endorsement: PoseEndorsement) -> None:
         else:
             line = (
                 f"{name} proposed {resonance_name} on your pose #{number}. "
-                f"Use endorse accept {name} pose={number} or endorse decline {name} pose={number}."
+                f"Answer it on the pose, or type endorse accept {name} pose={number} "
+                f"or endorse decline {name} pose={number}."
             )
         send_player_line(poser, line, ooc_note="A resonance proposed on your pose")
 

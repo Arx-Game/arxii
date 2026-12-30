@@ -503,7 +503,8 @@ function WheelBody({ payload, ownLethal, skipRequested, onStageChange }: WheelBo
               resultColor.text
             )}
           >
-            <span className="section-label opacity-80">
+            {/* Not `section-label`: its grey would win over the result's own colour. */}
+            <span className="text-[0.8125rem] font-semibold">
               {landedLevel.name}
               {resultLabel ? ':' : ''}
             </span>

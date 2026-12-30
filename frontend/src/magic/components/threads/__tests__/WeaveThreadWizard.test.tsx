@@ -337,6 +337,20 @@ describe('WeaveThreadWizard', () => {
       });
     });
 
+    // Regression for #6115: the list also held the roles of the other members.
+    it('asks for the roles of the weaving character only', async () => {
+      const summary = makeThreadHubSummary({ weaving_eligibility: { COVENANT_ROLE: true } });
+      render(<WeaveThreadWizard {...DEFAULT_PROPS} summary={summary} characterSheetId={77} />, {
+        wrapper: createWrapper(),
+      });
+      fireEvent.click(screen.getByTestId('kind-button-COVENANT_ROLE'));
+      await waitFor(() =>
+        expect(apiModule.apiFetch).toHaveBeenCalledWith(
+          '/api/covenants/character-roles/?character_sheet=77'
+        )
+      );
+    });
+
     it('shows unsupported message when an unsupported kind is clicked (via direct state)', async () => {
       // TRAIT has eligibility=true but is unsupported in the UI.
       // However the kind button is disabled, so we cannot click it normally.

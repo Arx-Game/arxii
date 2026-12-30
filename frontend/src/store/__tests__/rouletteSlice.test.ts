@@ -78,6 +78,18 @@ describe('rouletteSlice', () => {
     });
   });
 
+  // Regression for #6115: a player with two characters in the room saw each wheel twice.
+  it('drops a wheel that has already arrived, open or dismissed', () => {
+    const wheel = { ...createPayload(), roll_id: 'roll-1' };
+    let state = reducer(undefined, enqueueRoulette(wheel));
+    state = reducer(state, enqueueRoulette(wheel));
+    expect(state.queue).toEqual([]);
+
+    state = reducer(state, dismissRoulette());
+    state = reducer(state, enqueueRoulette(wheel));
+    expect(state.current).toBeNull();
+  });
+
   describe('dismissRoulette', () => {
     it('clears current when queue is empty', () => {
       const state = reducer(undefined, enqueueRoulette(createPayload()));

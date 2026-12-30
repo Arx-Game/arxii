@@ -9,7 +9,7 @@ What stays here is the one shape no journey reaches: the descriptor the web
 composer reads to draw the page form.
 """
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from commands.evennia_overrides.communication import CmdPage
 
@@ -30,3 +30,8 @@ class CmdPageDescriptorTests(TestCase):
             },
             "message": {"type": "string"},
         }
+
+    @tag("regression")
+    def test_help_says_how_to_type_a_page(self):
+        """Regression for #6115. The help said what a page is and not how to send one."""
+        self.assertIn("page <character>=<message>", CmdPage().get_help(None, None))

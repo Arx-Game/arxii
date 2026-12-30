@@ -76,7 +76,7 @@ describe('ImbuePanel', () => {
       wrapper: createWrapper(),
     });
     expect(screen.getByTestId('imbue-panel')).toBeInTheDocument();
-    expect(screen.getByTestId('imbue-amount').textContent).toBe('1');
+    expect(screen.getByTestId('imbue-amount')).toHaveValue(1);
   });
 
   it('renders balance in description', () => {
@@ -114,10 +114,24 @@ describe('ImbuePanel', () => {
     });
 
     fireEvent.click(screen.getByTestId('imbue-increment'));
-    expect(screen.getByTestId('imbue-amount').textContent).toBe('2');
+    expect(screen.getByTestId('imbue-amount')).toHaveValue(2);
 
     fireEvent.click(screen.getByTestId('imbue-decrement'));
-    expect(screen.getByTestId('imbue-amount').textContent).toBe('1');
+    expect(screen.getByTestId('imbue-amount')).toHaveValue(1);
+  });
+
+  // Regression for #6115.
+  it('takes a typed amount and holds it to the balance', () => {
+    render(<ImbuePanel thread={imbuableThread()} balance={197} characterSheetId={100} />, {
+      wrapper: createWrapper(),
+    });
+    const box = screen.getByTestId('imbue-amount');
+
+    fireEvent.change(box, { target: { value: '150' } });
+    expect(box).toHaveValue(150);
+
+    fireEvent.change(box, { target: { value: '500' } });
+    expect(box).toHaveValue(197);
   });
 
   it('does not allow amount below 0', () => {
@@ -127,7 +141,7 @@ describe('ImbuePanel', () => {
 
     // Decrement from 1 to 0
     fireEvent.click(screen.getByTestId('imbue-decrement'));
-    expect(screen.getByTestId('imbue-amount').textContent).toBe('0');
+    expect(screen.getByTestId('imbue-amount')).toHaveValue(0);
 
     // Decrement button should now be disabled at 0
     expect(screen.getByTestId('imbue-decrement')).toBeDisabled();
@@ -141,7 +155,7 @@ describe('ImbuePanel', () => {
     // Increment to 3 (balance)
     fireEvent.click(screen.getByTestId('imbue-increment'));
     fireEvent.click(screen.getByTestId('imbue-increment'));
-    expect(screen.getByTestId('imbue-amount').textContent).toBe('3');
+    expect(screen.getByTestId('imbue-amount')).toHaveValue(3);
 
     // Increment button should be disabled at max
     expect(screen.getByTestId('imbue-increment')).toBeDisabled();
@@ -348,7 +362,7 @@ describe('ImbuePanel', () => {
       fireEvent.click(screen.getByTestId('imbue-payer-2'));
       fireEvent.click(screen.getByTestId('imbue-increment'));
       fireEvent.click(screen.getByTestId('imbue-increment'));
-      expect(screen.getByTestId('imbue-amount').textContent).toBe('2');
+      expect(screen.getByTestId('imbue-amount')).toHaveValue(2);
       expect(screen.getByTestId('imbue-increment')).toBeDisabled();
     });
 

@@ -1857,6 +1857,7 @@ export function CommandInput({
         onDetach={() => onActionDetach?.()}
         target={attachmentTarget}
         actionRequestId={pendingSpeechRef.current?.clientRequestId}
+        actingPersonaId={personaId}
       />
     </div>
   ) : undefined;
@@ -1913,36 +1914,37 @@ export function CommandInput({
   }
 
   function renderComposerFooter() {
+    if (isCommandsMode || asCompanion) return null;
+    const isPose = !composerMode || composerMode.command === 'pose';
+    const setUp = attachedActionContext(isPose);
+    if (!isPose && !setUp) return null;
+    // The rows scroll in a box of their own, so the feed above the composer stays readable
+    // however many of them there are. An attached action's set-up comes first in it.
     return (
-      !isCommandsMode &&
-      !asCompanion &&
-      (!composerMode || composerMode.command === 'pose' ? (
-        <>
-          <SineatingRow
-            characterSheetId={characterSheetId ?? null}
-            inScene={sceneId !== undefined && personaId != null}
-            value={sineating}
-            onChange={changeSineating}
-            className="m-2"
-          />
-          <ReflectingOnRow
-            characterSheetId={characterSheetId}
-            value={reflection}
-            onChange={changeReflection}
-            className="m-2"
-          />
-          {/* The Context of the pose (#5381, call 95): the resonance mark, a goal, a
-                        like or a struggle and, with an action attached, the reverie for its roll.
-                        The entries ride the scene pose endpoint, so they show only in a scene. An
-                        attached action on someone adds its set-up (effort, thread pull, what it is
-                        for) and opens the Context on it. */}
-          {attachedActionContext(true) ?? sendContext(null, reach.on, true)}
-        </>
-      ) : (
-        // A say, a whisper or table talk has no footer of its own; an action attached
-        // to one still shows its set-up.
-        attachedActionContext(false)
-      ))
+      <div className="max-h-[22dvh] overflow-y-auto" data-testid="composer-footer">
+        {setUp}
+        {isPose && (
+          <>
+            <SineatingRow
+              characterSheetId={characterSheetId ?? null}
+              inScene={sceneId !== undefined && personaId != null}
+              value={sineating}
+              onChange={changeSineating}
+              className="m-2"
+            />
+            <ReflectingOnRow
+              characterSheetId={characterSheetId}
+              value={reflection}
+              onChange={changeReflection}
+              className="m-2"
+            />
+            {/* The Context of the pose (#5381, call 95): the resonance mark, a goal, a
+                like or a struggle and, with an action attached, the reverie for its roll.
+                The entries ride the scene pose endpoint, so they show only in a scene. */}
+            {!setUp && sendContext(null, reach.on, true)}
+          </>
+        )}
+      </div>
     );
   }
 

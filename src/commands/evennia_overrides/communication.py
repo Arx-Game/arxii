@@ -210,7 +210,12 @@ class CmdWhisper(ArxCommand):
 
 
 class CmdPage(FrontendMetadataMixin, Command):  # ty: ignore[invalid-base] # noqa: COMMAND_FORMS - an account command with no action
-    """Send a private message to the player of a character."""
+    """
+    Send a private message to the player of a character.
+
+    Usage:
+      page <character>=<message>
+    """
 
     usage: ClassVar[list[UsageEntry]] = [
         {

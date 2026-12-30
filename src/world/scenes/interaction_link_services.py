@@ -18,6 +18,7 @@ def auto_link_pose_to_actions(pose: Interaction) -> list[InteractionAction]:
     - timestamp is strictly before the pose
     - the Interaction is not already attached to any other pose via
       InteractionAction.action_interaction
+    - the action was not sent with writing of its own (``source_interaction``)
 
     Returns the created InteractionAction rows in chronological (timestamp) order.
     No-op when *pose* is not POSE-mode.
@@ -36,6 +37,7 @@ def auto_link_pose_to_actions(pose: Interaction) -> list[InteractionAction]:
             scene=pose.scene,
             mode=InteractionMode.ACTION,
             timestamp__lt=pose.timestamp,
+            action_request_result__source_interaction__isnull=True,
         )
         .annotate(is_linked=Exists(already_linked))
         .filter(is_linked=False)

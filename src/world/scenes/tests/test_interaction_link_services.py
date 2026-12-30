@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from world.scenes.constants import InteractionMode
@@ -10,8 +10,10 @@ from world.scenes.factories import (
     InteractionActionFactory,
     InteractionFactory,
     PersonaFactory,
+    SceneActionRequestFactory,
     SceneFactory,
 )
+from world.scenes.interaction_filters import InteractionFilter
 from world.scenes.interaction_link_services import auto_link_pose_to_actions
 from world.scenes.models import Interaction, InteractionAction, Persona, Scene
 
@@ -96,6 +98,33 @@ class AutoLinkPoseToActionsTests(TestCase):
             {link.action_interaction_id for link in links},
             {action_a.pk, action_b.pk},
         )
+
+    @tag("regression")
+    def test_an_action_sent_with_one_pose_is_not_linked_to_the_next(self) -> None:
+        """Regression for #6115. A flirt sent with a pose and answered after it was tied to
+        the next pose, and the composer offered it for that one."""
+        carrier, result, following = (
+            _make_interaction(
+                scene=self.scene,
+                persona=self.persona,
+                mode=mode,
+                ts_offset_seconds=offset,
+                base_ts=self.base_ts,
+            )
+            for offset, mode in enumerate(
+                (InteractionMode.POSE, InteractionMode.ACTION, InteractionMode.POSE)
+            )
+        )
+        SceneActionRequestFactory(
+            scene=self.scene,
+            initiator_persona=self.persona,
+            source_interaction=carrier,
+            result_interaction=result,
+        )
+
+        offered = InteractionFilter({"without_pose_link": True}, Interaction.objects.all()).qs
+        self.assertNotIn(result, offered)
+        self.assertEqual(auto_link_pose_to_actions(following), [])
 
     def test_does_not_link_actions_from_other_personas(self) -> None:
         other_persona = PersonaFactory()

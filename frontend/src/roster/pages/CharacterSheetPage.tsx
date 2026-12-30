@@ -272,7 +272,7 @@ export function CharacterSheetPage() {
                 isMyCharacter={isMyCharacter}
                 isActiveCharacter={isActiveCharacter}
                 originStoryEditor={
-                  sheet ? (
+                  sheet?.story.origin_slots?.length ? (
                     <OriginStoryEditorDialog characterId={sheetId} sheet={sheet} />
                   ) : undefined
                 }

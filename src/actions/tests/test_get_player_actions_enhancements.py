@@ -145,9 +145,11 @@ class GetPlayerActionsQueryCountTests(TestCase):
         # With a row present the identity map serves later reads for free; this
         # fixture now has a row, so the first read is the one query and the Soulfray
         # condition lookup (#4122) reuses it. +1 over 16.
+        # #6115: Feed and Drain are offered only to a character with an appetite, so the
+        # social actions read her appetite tags once, however many actions there are. +1 over 17.
         self.assertLessEqual(
             len(ctx.captured_queries),
-            17,
+            18,
             f"get_player_actions issued {len(ctx.captured_queries)} queries: "
             f"{[q['sql'] for q in ctx.captured_queries]}",
         )
