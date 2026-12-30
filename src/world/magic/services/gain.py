@@ -492,12 +492,8 @@ def create_pose_endorsement(  # noqa: C901
         msg = "Already endorsed this pose"
         raise EndorsementValidationError(msg)
 
-    # Peek, don't read: interaction.cached_endorsements is a PrunedCachedProperty, so
-    # reading it here would trigger a query whenever the cache happens to be cold --
-    # defeating the point of caching it in the common (cold) case. A dict-lookup peek
-    # costs nothing, and skipping the mutation on a cold cache loses nothing: the next
-    # real read recomputes fresh from the DB anyway (#3816).
-    cached = interaction.__dict__.get("cached_endorsements")
+    # The row's own save drops interaction.cached_endorsements, so the next read has everybody's
+    # endorsement. Never put a list read before the save back: another player's may be missing.
     endorsement = PoseEndorsement.objects.create(
         endorser_sheet=endorser_sheet,
         endorsee_sheet=endorsee_sheet,
@@ -508,19 +504,6 @@ def create_pose_endorsement(  # noqa: C901
         persona_snapshot=endorsee_persona,
         endorser_persona=active_persona_for_sheet(endorser_sheet),
     )
-    # PoseEndorsement.objects.create() above runs PoseEndorsement.save(), which
-    # (via RelatedCacheClearingMixin + related_cache_fields=["interaction"])
-    # clears ALL of interaction's cached_* attributes as a collateral side effect
-    # of that write -- including the one we peeked above. That clearing is
-    # correct and load-bearing on its own (it is what covers PoseEndorsementViewSet
-    # .destroy(), which has no direct-mutation counterpart at all), but it means
-    # the assignment below is not redundant with it: it re-warms specifically
-    # cached_endorsements from the pre-write snapshot we captured, rather than
-    # leaving it cold until the next reader re-queries. Do not remove the mixin
-    # thinking this line already covers it -- the delete path depends on the
-    # mixin alone (ADR-0298).
-    if cached is not None:
-        interaction.cached_endorsements = [*cached, endorsement]
     _announce_endorsement(endorsement)
     return endorsement
 
@@ -1540,14 +1523,6 @@ def create_dramatic_moment_tag(  # noqa: PLR0913 - cohesive params describing on
     if granted_resonance is not None and not by_system:
         charge = _charge_tag_fatigue(character_sheet, moment_type, granted_resonance, interaction)
 
-    # Peek (not read) BEFORE the create below — DramaticMomentTag carries
-    # RelatedCacheClearingMixin, so .create() clears every cached_* attribute on
-    # `interaction` as a side effect, including this one. Reading the property here
-    # would either force an unwanted query or get wiped out from under us.
-    cached_tags = (
-        interaction.__dict__.get("cached_dramatic_moment_tags") if interaction is not None else None
-    )
-
     tag = DramaticMomentTag.objects.create(
         moment_type=moment_type,
         character_sheet=character_sheet,
@@ -1556,8 +1531,6 @@ def create_dramatic_moment_tag(  # noqa: PLR0913 - cohesive params describing on
         interaction=interaction,
         interaction_timestamp=interaction.timestamp if interaction is not None else None,
     )
-    if cached_tags is not None:
-        interaction.cached_dramatic_moment_tags = [*cached_tags, tag]
     if granted_resonance is not None:
         paid = _pay_dramatic_moment(character_sheet, granted_resonance, tag, charge)
         if paid is not None and resonance is not None and not by_system:

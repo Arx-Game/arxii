@@ -73,6 +73,15 @@ def create_scene_in_room(
     return scene
 
 
+def lock_room_for_scene(room: ObjectDB) -> None:
+    """Hold the room until the transaction ends, so that one scene at a time begins in it.
+
+    Taken before asking whether a scene runs there: whoever asks second sees the first one's.
+    """
+    type(room).objects.select_for_update(no_key=True).values_list("pk", flat=True).get(pk=room.pk)
+
+
+@transaction.atomic
 def ensure_scene_for_location(
     room: ObjectDB,
     *,
@@ -96,6 +105,7 @@ def ensure_scene_for_location(
     Returns:
         The active Scene for this room.
     """
+    lock_room_for_scene(room)
     existing = Scene.objects.active_for_room(room).first()
     if existing is not None:
         return existing

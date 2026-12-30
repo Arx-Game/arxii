@@ -18,8 +18,7 @@ they have entered once the scene holds a room-heard line of theirs (a pose, a
 say or an emit; `world/scenes/participation.py`). Nothing is stored for it.
 `record_interaction` marks a writer's first such line `ENTRY` whatever the
 client sent, demotes any later "entry" to standard, opens the acclaim window on
-it and refreshes every occupant's `room_state`; `submit_pose` refuses a second
-client-sent entry. `persona_can_receive`'s room-heard branch requires presence
+it and refreshes every occupant's `room_state`. `persona_can_receive`'s room-heard branch requires presence
 and entry, so a target at the threshold is refused with its own wording, while a
 whisper, directed by construction, still reaches them. `room_state` carries
 `in_scene` per present character and `viewer_entered` on the scene block; the

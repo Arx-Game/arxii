@@ -1,11 +1,5 @@
-"""Direct-mutation regression for ``cached_reaction_windows``/``cached_reaction_rows``
-(#3816, Defect B).
-
-``open_reaction_window`` mutates ``interaction.cached_reaction_windows`` directly at its
-write site, and ``react_to_window`` mutates ``window.cached_reaction_rows`` directly at
-its write site, rather than relying on a later Prefetch to pick up the new row -- so a
-warm cache reflects the new row with no extra query, and a cold cache is left alone
-(the next real read recomputes fresh from the DB).
+"""``cached_reaction_windows`` and ``cached_reaction_rows`` show a row written after they
+were read (#3816, Defect B).
 """
 
 from django.test import TestCase
@@ -19,7 +13,7 @@ from world.scenes.tests.test_reaction_windows import make_participant
 
 
 class OpenReactionWindowCachedPropertyTests(TestCase):
-    """``cached_reaction_windows`` reflects a write-site mutation without a requery.
+    """``cached_reaction_windows`` is read again after a write.
 
     ``setUp`` (not ``setUpTestData``) deliberately builds a fresh ``Interaction`` per
     test: these are idmapper ``SharedMemoryModel`` rows, so a shared class-level
@@ -33,13 +27,12 @@ class OpenReactionWindowCachedPropertyTests(TestCase):
         self.writer = make_participant(self.scene)
         self.interaction = InteractionFactory(persona=self.writer, scene=self.scene)
 
-    def test_open_window_updates_cache_without_requery(self) -> None:
+    def test_open_window_shows_in_a_warm_cache(self) -> None:
         _ = self.interaction.cached_reaction_windows  # warm the cache to []
 
         open_reaction_window(interaction=self.interaction, kind=ReactionWindowKind.KUDOS)
 
-        with self.assertNumQueries(0):
-            cached = self.interaction.cached_reaction_windows
+        cached = self.interaction.cached_reaction_windows
 
         self.assertEqual(len(cached), 1)
         self.assertIsInstance(cached[0], ReactionWindow)
@@ -64,7 +57,7 @@ class OpenReactionWindowCachedPropertyTests(TestCase):
 
 
 class ReactToWindowCachedPropertyTests(TestCase):
-    """``cached_reaction_rows`` reflects a write-site mutation without a requery."""
+    """``cached_reaction_rows`` is read again after a write."""
 
     def setUp(self) -> None:
         self.scene = SceneFactory(privacy_mode=ScenePrivacyMode.PUBLIC)
@@ -84,13 +77,12 @@ class ReactToWindowCachedPropertyTests(TestCase):
             interaction=self.interaction, kind=ReactionWindowKind.KUDOS
         )
 
-    def test_react_updates_cache_without_requery(self) -> None:
+    def test_react_shows_in_a_warm_cache(self) -> None:
         _ = self.window.cached_reaction_rows  # warm the cache to []
 
         react_to_window(window=self.window, reactor_persona=self.reactor, choice="kudos")
 
-        with self.assertNumQueries(0):
-            cached = self.window.cached_reaction_rows
+        cached = self.window.cached_reaction_rows
 
         self.assertEqual(len(cached), 1)
         self.assertIsInstance(cached[0], WindowReaction)

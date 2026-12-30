@@ -731,9 +731,9 @@ class PoseSubmitViewTests(APITestCase):
         )
         assert response.data["reaction_windows"]
 
-    def test_a_second_entrance_is_refused(self) -> None:
-        from world.scenes.constants import PoseKind
-
+    @tag("regression")
+    def test_a_second_entrance_is_posted_as_a_pose(self) -> None:
+        """Regression for #6106. A page that still said "Entrance" had every pose refused."""
         scene = SceneFactory(room=self.room)
         InteractionFactory(persona=self.persona, scene=scene, content="is here.")
         response = self.client.post(
@@ -747,8 +747,56 @@ class PoseSubmitViewTests(APITestCase):
             },
             format="json",
         )
-        assert response.status_code == status.HTTP_400_BAD_REQUEST
-        assert response.data["detail"] == "You have already made your entrance in this scene."
+        assert response.status_code == status.HTTP_201_CREATED
+        assert Interaction.objects.get(pk=response.data["id"]).pose_kind == PoseKind.STANDARD
+        assert response.data["reaction_windows"] == []
+
+    @tag("regression")
+    def test_the_room_hears_of_an_entrance_once_it_is_saved(self) -> None:
+        """Regression for #6106. The room was read before the pose was saved, so of two people
+        entering at once a page could be told last that its own player had not entered."""
+        scene = SceneFactory(room=self.room)
+        with patch.object(type(self.room), "_broadcast_room_state", create=True) as told:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.client.post(
+                    self.url,
+                    {
+                        "client_request_id": str(uuid.uuid4()),
+                        "persona_id": self.persona.pk,
+                        "scene_id": scene.pk,
+                        "content": "steps in from the rain.",
+                    },
+                    format="json",
+                )
+                told.assert_not_called()
+            told.assert_called()
+
+    @tag("regression")
+    def test_a_like_that_beats_the_response_is_kept(self) -> None:
+        """Regression for #6106. The room has a pose before its writer's request ends, and a
+        like sent in between was wiped from every page."""
+        fan = AccountFactory()
+
+        def like(*_args: object) -> None:
+            toggle_interaction_reaction(
+                interaction=Interaction.objects.get(content="is quick."),
+                account=fan,
+                emoji="\U0001f44d",
+            )
+
+        with patch("world.scenes.interaction_views._refresh_impulses_after_pose", like):
+            response = self.client.post(
+                self.url,
+                {
+                    "client_request_id": str(uuid.uuid4()),
+                    "persona_id": self.persona.pk,
+                    "scene_id": SceneFactory(room=self.room).pk,
+                    "content": "is quick.",
+                },
+                format="json",
+            )
+        assert response.status_code == status.HTTP_201_CREATED
+        assert len(Interaction.objects.get(pk=response.data["id"]).cached_reactions) == 1
 
     def test_submit_standard_pose_opens_no_window(self) -> None:
         from world.scenes.reaction_models import ReactionWindow

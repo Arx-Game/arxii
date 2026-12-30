@@ -9,6 +9,7 @@ creation commands.
 """
 
 import contextlib
+from itertools import count
 import logging
 import uuid
 
@@ -46,6 +47,7 @@ ARRIVAL_ANNOUNCED_KWARG = "arrival_announced"
 _STATE_UNAVAILABLE = "state_unavailable"
 # Process epoch distinguishes revision counters after a server restart.
 ROOM_STATE_EPOCH = uuid.uuid4().hex
+_ROOM_STATE_SEQUENCE = count(1)
 
 
 def _session_is_bound(character: "Character", session) -> bool:
@@ -950,14 +952,15 @@ class Character(ObjectParent, DefaultCharacter):
         if self.location is None:
             return RoomStateSendResult(sent=False, code="no_location")
         room = room_state.obj if room_state is not None else self.location
+        # Numbered before the room is read: the client keeps the highest number, so of two sent
+        # at once from two threads that must be the one read later.
+        state_sequence = next(_ROOM_STATE_SEQUENCE)
         try:
             payload = _room_state_payload(self, room, build_room_state_payload, leaving)
         except LookupError as exc:
             return RoomStateSendResult(sent=False, code=str(exc))
         if not payload.get("room"):
             return RoomStateSendResult(sent=False, code="state_unavailable")
-        state_sequence = (self.ndb.room_state_sequence or 0) + 1
-        self.ndb.room_state_sequence = state_sequence
         state_epoch = ROOM_STATE_EPOCH
         payload["state_epoch"] = state_epoch
         payload["state_sequence"] = state_sequence

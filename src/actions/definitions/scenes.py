@@ -59,7 +59,13 @@ class StartSceneAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        from world.scenes.place_services import ensure_scene_for_location  # noqa: PLC0415
+        from world.scenes.place_services import (  # noqa: PLC0415
+            ensure_scene_for_location,
+            lock_room_for_scene,
+        )
+        from world.scenes.precapture_services import (  # noqa: PLC0415
+            capture_prescene_interactions,
+        )
         from world.scenes.scene_admin_services import (  # noqa: PLC0415
             add_present_as_co_owners,
             enroll_present_table_gms,
@@ -70,17 +76,14 @@ class StartSceneAction(Action):
         if room is None:
             return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
 
-        scene = _active_scene_for_room(room)
-        if scene is None:
-            from world.scenes.precapture_services import (  # noqa: PLC0415
-                capture_prescene_interactions,
-            )
-
-            # The name the starter typed (``scene start <name>``) or sent; until
-            # #3657's journey asked, it was parsed and then dropped here.
-            # One transaction: ``create_scene_in_room`` announces the scene when it commits,
-            # and the announcement tells each page whether its player owns the scene.
-            with transaction.atomic():
+        # One transaction: ``create_scene_in_room`` announces the scene when it commits,
+        # and the announcement tells each page whether its player owns the scene.
+        with transaction.atomic():
+            lock_room_for_scene(room)
+            scene = _active_scene_for_room(room)
+            if scene is None:
+                # The name the starter typed (``scene start <name>``) or sent; until
+                # #3657's journey asked, it was parsed and then dropped here.
                 scene = ensure_scene_for_location(
                     room,
                     name=kwargs.get("name") or None,
@@ -91,14 +94,14 @@ class StartSceneAction(Action):
                 # #3069 sub-item 4: fold prior unattached RP into the scene right as it
                 # starts — the single seam both telnet and web reach for scene creation.
                 capture = capture_prescene_interactions(scene, room, actor)
-            message = "A scene begins."
-            if capture.pending_consent_count:
-                plural = "s" if capture.pending_consent_count != 1 else ""
-                message += (
-                    f" ({capture.pending_consent_count} other player{plural} must agree "
-                    "before their earlier poses join the scene.)"
-                )
-            return ActionResult(success=True, message=message)
+                message = "A scene begins."
+                if capture.pending_consent_count:
+                    plural = "s" if capture.pending_consent_count != 1 else ""
+                    message += (
+                        f" ({capture.pending_consent_count} other player{plural} must agree "
+                        "before their earlier poses join the scene.)"
+                    )
+                return ActionResult(success=True, message=message)
 
         # Scene already exists — join the actor as a non-owner participant.
         account = resolve_actor_account(actor)
