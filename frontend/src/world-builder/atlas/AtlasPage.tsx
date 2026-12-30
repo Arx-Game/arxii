@@ -79,7 +79,7 @@ export interface AtlasPageProps {
 export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
   void lens; // seam only — every body below assumes the warrant lens
 
-  const { view, setView, pinned, isPinned, togglePinned, recents } = useAtlasState();
+  const { view, setView, pinned, isPinned, togglePinned, recents, refreshName } = useAtlasState();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [highlightRoomId, setHighlightRoomId] = useState<number | null>(null);
@@ -120,6 +120,10 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
   const { data: manager } = useAreaManagerQuery(areaId);
   const { data: roomDetail } = useRoomDetailQuery(isRoomDoc ? view.id : null);
   const { data: searchResults } = useRoomSearchQuery(searchTerm);
+  const openName = isRoomDoc ? roomDetail?.room.name : manager?.area.name;
+  useEffect(() => {
+    if (view && openName) refreshName(view, openName);
+  }, [view, openName, refreshName]);
 
   // A pick on the city map belongs to the view it was made in: opening anything forgets it.
   const [pick, setPick] = useState<{ room: PickedRoom; view: AtlasView | null } | null>(null);
@@ -288,9 +292,7 @@ export function AtlasPage({ lens = 'warrant' }: AtlasPageProps) {
               onClick={() =>
                 togglePinned({
                   ...view,
-                  name: isRoomDoc
-                    ? (roomDetail?.room.name ?? `#${view.id}`)
-                    : (manager?.area.name ?? `#${view.id}`),
+                  name: openName ?? `#${view.id}`,
                   visitedAt: new Date().toISOString(),
                 })
               }

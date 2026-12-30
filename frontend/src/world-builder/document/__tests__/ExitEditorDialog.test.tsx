@@ -59,6 +59,8 @@ const EXIT: WorldBuilderExitDetail = {
   is_open: true,
   aliases: ['n'],
   one_way: false,
+  to_room_name: 'The Kitchen',
+  can_open: true,
 };
 
 function renderDialog(overrides: Partial<Parameters<typeof ExitEditorDialog>[0]> = {}) {

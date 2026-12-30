@@ -437,6 +437,8 @@ class WorldBuilderGrantScopedReadTests(WorldBuilderApiBase):
         assert flags[lone.pk] is True
         assert flags[self.cross_exit.pk] is False
         assert flags[self.exit_out.pk] is False
+        names = {row["id"]: row["to_room_name"] for row in response.data["exits"]}
+        assert names[lone.pk] == "Oubliette"
 
     def test_grant_holder_room_detail_outside_subtree_reads_absent(self) -> None:
         response = self._get(
@@ -451,6 +453,10 @@ class WorldBuilderGrantScopedReadTests(WorldBuilderApiBase):
             room_id=self.public_room.pk,
         )
         assert inside.status_code == 200
+        # #6097: an exit out of the grant is listed, and says its room cannot be opened.
+        opens = {row["id"]: row["can_open"] for row in inside.data["exits"]}
+        assert opens[self.exit_out.pk] is True
+        assert opens[self.cross_exit.pk] is False
 
     def test_grants_endpoint_reports_shape_and_usage(self) -> None:
         response = self._get("/api/world-builder/areas/grants/", self.gm_account)

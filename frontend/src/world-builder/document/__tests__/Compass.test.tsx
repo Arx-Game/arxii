@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Provider } from 'react-redux';
@@ -110,6 +110,7 @@ function baseProps(overrides: Partial<CompassProps> = {}): CompassProps {
     areaId: 5,
     currentRoom: CURRENT_ROOM,
     rooms: [],
+    exits: [],
     onOpenRoom: vi.fn(),
     runAction: vi.fn(),
     ...overrides,
@@ -131,6 +132,49 @@ describe('Compass', () => {
     expect(cell).toHaveTextContent('The Kitchen');
     await userEvent.click(cell);
     expect(onOpenRoom).toHaveBeenCalledWith(200);
+  });
+
+  it('lists the ways that lead to no square shown, and opens their rooms (#6097)', async () => {
+    const onOpenRoom = vi.fn();
+    const neighbor = unplacedRoom({ id: 200, name: 'The Kitchen', grid_x: 1, grid_y: 0, floor: 0 });
+    const upstairs = unplacedRoom({ id: 201, name: 'The Attic', grid_x: 0, grid_y: 0, floor: 1 });
+    const exits = [
+      { id: 1, name: 'east', to_room_id: 200, to_room_name: 'The Kitchen', can_open: true },
+      { id: 2, name: 'up', to_room_id: 201, to_room_name: 'The Attic', can_open: true },
+      { id: 3, name: 'in', to_room_id: 202, to_room_name: 'The Pantry', can_open: true },
+      { id: 5, name: 'out', to_room_id: 203, to_room_name: 'The Lane', can_open: false },
+      { id: 4, name: 'nowhere', to_room_id: null, to_room_name: null, can_open: false },
+    ];
+    renderWithProviders(
+      <Compass {...baseProps({ rooms: [neighbor, upstairs], exits, onOpenRoom })} />
+    );
+
+    const ways = within(screen.getByTestId('compass-ways')).getAllByRole('button');
+    expect(ways.map((way) => way.textContent)).toEqual([
+      'up: The Attic',
+      'in: The Pantry',
+      'out: The Lane',
+    ]);
+    // A room outside a game master's grant is named, and there is no page of it to open.
+    expect(ways[2]).toBeDisabled();
+    await userEvent.click(ways[1]);
+    expect(onOpenRoom).toHaveBeenCalledWith(202);
+  });
+
+  it('lists every way of a room that has no square (#6097)', () => {
+    const outside = unplacedRoom({ id: 200, name: 'The Square', grid_x: 1, grid_y: 0, floor: 0 });
+    renderWithProviders(
+      <Compass
+        {...baseProps({
+          currentRoom: { ...CURRENT_ROOM, gridX: null, gridY: null },
+          rooms: [outside],
+          exits: [
+            { id: 1, name: 'out', to_room_id: 200, to_room_name: 'The Square', can_open: true },
+          ],
+        })}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'out: The Square' })).toBeInTheDocument();
   });
 
   it('shows an unplaced note and no ⊕ affordances when the current room has no grid position', () => {

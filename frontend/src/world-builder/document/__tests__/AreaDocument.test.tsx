@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 
@@ -100,7 +100,7 @@ describe('AreaDocument', () => {
     );
 
     const [, callbacks] = runMutation.mock.calls[0];
-    callbacks.onSuccess({ success: true, message: 'ok' });
+    act(() => callbacks.onSuccess({ success: true, message: 'ok' }));
     expect(window.localStorage.getItem('world-builder-draft:7:area-name')).toBeNull();
   });
 
@@ -111,7 +111,7 @@ describe('AreaDocument', () => {
     await userEvent.click(screen.getByTestId('area-save-button'));
 
     const [, callbacks] = runMutation.mock.calls[0];
-    callbacks.onSuccess({ success: false, message: 'Name the area.' });
+    act(() => callbacks.onSuccess({ success: false, message: 'Name the area.' }));
     expect(window.localStorage.getItem('world-builder-draft:7:area-name')).not.toBeNull();
   });
 
@@ -150,7 +150,7 @@ describe('AreaDocument', () => {
     );
 
     const [, callbacks] = runMutation.mock.calls[0];
-    callbacks.onSuccess({ success: true, message: 'Area removed.' });
+    act(() => callbacks.onSuccess({ success: true, message: 'Area removed.' }));
     expect(onDeleted).toHaveBeenCalledWith(3);
   });
 
@@ -163,7 +163,7 @@ describe('AreaDocument', () => {
     await userEvent.click(screen.getByTestId('confirm-area-delete-button'));
 
     const [, callbacks] = runMutation.mock.calls[0];
-    callbacks.onSuccess({ success: true, message: 'Area removed.' });
+    act(() => callbacks.onSuccess({ success: true, message: 'Area removed.' }));
     expect(onDeleted).toHaveBeenCalledWith(null);
   });
 
@@ -176,7 +176,7 @@ describe('AreaDocument', () => {
     await userEvent.click(screen.getByTestId('confirm-area-delete-button'));
 
     const [, callbacks] = runMutation.mock.calls[0];
-    callbacks.onSuccess({ success: false, message: 'The area still holds rooms.' });
+    act(() => callbacks.onSuccess({ success: false, message: 'The area still holds rooms.' }));
     expect(onDeleted).not.toHaveBeenCalled();
   });
 });

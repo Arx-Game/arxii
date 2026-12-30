@@ -59956,6 +59956,8 @@ export interface components {
       id: number;
       name: string;
       to_room_id: number | null;
+      to_room_name: string | null;
+      can_open: boolean;
       kind: string;
       is_open: boolean;
       aliases: string[];

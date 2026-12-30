@@ -11,7 +11,7 @@
  * "restored from draft" banner, matching the prototype's savebar note
  * ("draft kept as you type") rather than a dedicated indicator.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 function draftKey(roomId: number, field: string): string {
   return `world-builder-draft:${roomId}:${field}`;
@@ -44,10 +44,13 @@ function removeDraft(roomId: number, field: string): void {
 export interface UseDraftResult {
   /** The draft value if one exists, else `remoteValue`. */
   value: string;
+  /** Whether anything was typed that no Save has carried to the server yet. */
+  unsaved: boolean;
   /** Update the draft (and its in-memory value) as the viewer types. */
   setValue: (next: string) => void;
-  /** Discard the draft — called after a successful Save carries it to the server. */
-  clearDraft: () => void;
+  /** Discard the draft — called after a successful Save carries it to the server. Given the
+   * text that Save sent, a draft typed since then is kept. */
+  clearDraft: (sent?: string) => void;
 }
 
 /**
@@ -58,23 +61,35 @@ export interface UseDraftResult {
  */
 export function useDraft(roomId: number, field: string, remoteValue: string): UseDraftResult {
   const [value, setValueState] = useState<string>(() => readDraft(roomId, field) ?? remoteValue);
+  const [unsaved, setUnsaved] = useState(() => readDraft(roomId, field) != null);
 
   useEffect(() => {
-    setValueState(readDraft(roomId, field) ?? remoteValue);
+    const draft = readDraft(roomId, field);
+    setValueState(draft ?? remoteValue);
+    setUnsaved(draft != null);
     // Only re-sync when the room/field identity changes — `remoteValue` is
     // intentionally excluded so a server refetch (e.g. another dispatch's
     // cache invalidation) never clobbers text the viewer is mid-typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, field]);
 
+  // What the page shows now, for a save that answers after more typing or a change of room.
+  const shown = useRef({ roomId, value });
+  useEffect(() => {
+    shown.current = { roomId, value };
+  }, [roomId, value]);
+
   const setValue = (next: string) => {
     setValueState(next);
+    setUnsaved(true);
     writeDraft(roomId, field, next);
   };
 
-  const clearDraft = () => {
-    removeDraft(roomId, field);
+  const clearDraft = (sent?: string) => {
+    const carried = (text: string | null) => sent === undefined || text === sent;
+    if (carried(readDraft(roomId, field))) removeDraft(roomId, field);
+    if (shown.current.roomId === roomId && carried(shown.current.value)) setUnsaved(false);
   };
 
-  return { value, setValue, clearDraft };
+  return { value, unsaved, setValue, clearDraft };
 }

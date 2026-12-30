@@ -46,6 +46,25 @@ describe('useDraft', () => {
     expect(window.localStorage.getItem('world-builder-draft:1:description')).toBeNull();
   });
 
+  it('a save clears only the text it carried, in the room it was for (#6097)', () => {
+    window.localStorage.setItem('world-builder-draft:2:name', 'room two draft');
+    const { result, rerender } = renderHook(
+      ({ roomId }: { roomId: number }) => useDraft(roomId, 'name', 'server text'),
+      { initialProps: { roomId: 1 } }
+    );
+    act(() => result.current.setValue('sent'));
+    act(() => result.current.setValue('sent, then more'));
+    act(() => result.current.clearDraft('sent'));
+    expect(result.current.unsaved).toBe(true);
+    expect(window.localStorage.getItem('world-builder-draft:1:name')).toBe('sent, then more');
+
+    const clearRoomOne = result.current.clearDraft;
+    rerender({ roomId: 2 });
+    act(() => clearRoomOne('sent, then more'));
+    expect(window.localStorage.getItem('world-builder-draft:1:name')).toBeNull();
+    expect(result.current.unsaved).toBe(true);
+  });
+
   it('re-reads localStorage when roomId changes (switching rooms)', () => {
     window.localStorage.setItem('world-builder-draft:2:description', 'room two draft');
     const { result, rerender } = renderHook(

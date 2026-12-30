@@ -89,6 +89,25 @@ describe('useAtlasState', () => {
     expect(result.current.pinned).toHaveLength(0);
   });
 
+  it('shows a renamed room or area by its new name, on every page it was opened as (#6097)', () => {
+    const { result } = renderHook(() => useAtlasState());
+    const visitedAt = '2026-01-01T00:00:00Z';
+    act(() => result.current.setView({ kind: 'area', id: 5 }, 'Old Ward'));
+    act(() => result.current.setView({ kind: 'roomdoc', id: 5 }, 'Kitchen'));
+    act(() => result.current.setView({ kind: 'regionmap', id: 5 }, 'Harbor'));
+    act(() => result.current.togglePinned({ kind: 'area', id: 5, name: 'Old Ward', visitedAt }));
+
+    act(() => result.current.refreshName({ kind: 'areadoc', id: 5 }, 'New Ward'));
+
+    expect(result.current.recents.map((entry) => entry.name)).toEqual([
+      'Harbor',
+      'Kitchen',
+      'New Ward',
+    ]);
+    expect(result.current.pinned[0].name).toBe('New Ward');
+    expect(window.localStorage.getItem('world-builder-atlas:7:pinned')).toContain('New Ward');
+  });
+
   it('degrades to in-memory-only state when localStorage throws', () => {
     const originalGetItem = window.localStorage.getItem;
     vi.spyOn(window.localStorage.__proto__, 'getItem').mockImplementation(() => {

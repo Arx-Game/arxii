@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Provider } from 'react-redux';
@@ -165,12 +165,17 @@ function mockQueries({
 
 describe('RoomDocument', () => {
   let runMutation: ReturnType<typeof vi.fn>;
+  let saveMutation: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
     runMutation = vi.fn();
-    vi.mocked(useWorldBuilderAction).mockReturnValue({ mutate: runMutation } as never);
+    saveMutation = vi.fn().mockResolvedValue({ success: true, message: 'ok' });
+    vi.mocked(useWorldBuilderAction).mockReturnValue({
+      mutate: runMutation,
+      mutateAsync: saveMutation,
+    } as never);
   });
 
   it('shows a loading state before the room detail loads', () => {
@@ -222,17 +227,14 @@ describe('RoomDocument', () => {
     await userEvent.type(nameInput, 'The Renamed Foyer');
     await userEvent.click(screen.getByTestId('save-button'));
 
-    expect(runMutation).toHaveBeenCalledWith(
-      {
-        key: 'staff_edit_room',
-        kwargs: {
-          room_id: 100,
-          name: 'The Renamed Foyer',
-          description: 'A hall meant to impress.',
-        },
+    expect(saveMutation).toHaveBeenCalledWith({
+      key: 'staff_edit_room',
+      kwargs: {
+        room_id: 100,
+        name: 'The Renamed Foyer',
+        description: 'A hall meant to impress.',
       },
-      expect.objectContaining({ onSuccess: expect.any(Function) })
-    );
+    });
   });
 
   it('Save clears the draft on a successful dispatch', async () => {
@@ -241,20 +243,15 @@ describe('RoomDocument', () => {
     await userEvent.type(screen.getByTestId('room-name-input'), ' extra');
     await userEvent.click(screen.getByTestId('save-button'));
 
-    const [, callbacks] = runMutation.mock.calls[0];
-    callbacks.onSuccess({ success: true, message: 'ok' });
-
     expect(window.localStorage.getItem('world-builder-draft:100:name')).toBeNull();
   });
 
   it('Save does NOT clear the draft on a business-rule refusal', async () => {
     mockQueries({ room: foyerRoom() });
+    saveMutation.mockResolvedValue({ success: false, message: 'Name the room.' });
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);
     await userEvent.type(screen.getByTestId('room-name-input'), ' extra');
     await userEvent.click(screen.getByTestId('save-button'));
-
-    const [, callbacks] = runMutation.mock.calls[0];
-    callbacks.onSuccess({ success: false, message: 'Name the room.' });
 
     expect(window.localStorage.getItem('world-builder-draft:100:name')).not.toBeNull();
   });
@@ -269,6 +266,67 @@ describe('RoomDocument', () => {
       kwargs: { room_id: 100 },
     });
   });
+
+  it('Publish saves only what was typed, never an old copy of the rest (#6097)', async () => {
+    mockQueries({ room: foyerRoom() });
+    const page = () => <RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />;
+    const { rerender } = render(wrap(page()));
+    mockQueries({ room: foyerRoom({ name: 'Renamed Elsewhere' }) });
+    rerender(wrap(page()));
+    await userEvent.click(screen.getByTestId('publish-button'));
+    expect(saveMutation).not.toHaveBeenCalled();
+    expect(runMutation).toHaveBeenCalledTimes(1);
+
+    await userEvent.type(screen.getByTestId('room-description-input'), ' Dusty.');
+    await userEvent.click(screen.getByTestId('publish-button'));
+    expect(saveMutation).toHaveBeenCalledExactlyOnceWith({
+      key: 'staff_edit_room',
+      kwargs: { room_id: 100, description: 'A hall meant to impress. Dusty.' },
+    });
+    expect(runMutation).toHaveBeenCalledTimes(2);
+  });
+
+  it('Publish waits for the save, and still publishes after the page is left (#6097)', async () => {
+    let answer: (result: object) => void = () => {};
+    saveMutation.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    mockQueries({ room: foyerRoom({ published_at: null }) });
+    const { unmount } = renderWithProviders(
+      <RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />
+    );
+    await userEvent.type(screen.getByTestId('room-name-input'), ' Renamed');
+    await userEvent.click(screen.getByTestId('publish-button'));
+    expect(runMutation).not.toHaveBeenCalled();
+
+    unmount();
+    answer({ success: true, message: 'ok' });
+    await vi.waitFor(() =>
+      expect(runMutation).toHaveBeenCalledWith({
+        key: 'staff_publish_room',
+        kwargs: { room_id: 100 },
+      })
+    );
+    expect(window.localStorage.getItem('world-builder-draft:100:name')).toBeNull();
+  });
+
+  it.each([
+    ['refused', () => Promise.resolve({ success: false, message: 'Refused.' })],
+    ['failed', () => Promise.reject(new Error('Offline.'))],
+  ])(
+    'Publish keeps the draft and does not publish when the save is %s (#6097)',
+    async (_, save) => {
+      saveMutation.mockImplementation(save);
+      mockQueries({ room: foyerRoom({ published_at: null }) });
+      renderWithProviders(
+        <RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />
+      );
+      await userEvent.type(screen.getByTestId('room-name-input'), ' Renamed');
+      await userEvent.click(screen.getByTestId('publish-button'));
+
+      expect(saveMutation).toHaveBeenCalledTimes(1);
+      expect(runMutation).not.toHaveBeenCalled();
+      expect(window.localStorage.getItem('world-builder-draft:100:name')).toMatch(/Renamed$/);
+    }
+  );
 
   it('Next unpublished cycles to the next unpublished sibling, wrapping around', async () => {
     const current = foyerRoom({ id: 100, published_at: null });
@@ -308,7 +366,7 @@ describe('RoomDocument', () => {
     );
 
     const [, callbacks] = runMutation.mock.calls[0];
-    callbacks.onSuccess({ success: true, message: 'Room removed.' });
+    act(() => callbacks.onSuccess({ success: true, message: 'Room removed.' }));
     expect(onDeleted).toHaveBeenCalledWith(5);
   });
 

@@ -82,6 +82,14 @@ export interface UseAtlasStateResult {
   isPinned: (node: AtlasView) => boolean;
   togglePinned: (entry: AtlasHistoryEntry) => void;
   recents: AtlasHistoryEntry[];
+  /** Show an open room or area under its present name in Pinned and Recent (#6097). */
+  refreshName: (node: AtlasView, name: string) => void;
+}
+
+/** The same room, or the same area on any of its pages. */
+function samePlace(a: AtlasView, b: AtlasView): boolean {
+  if (a.kind === 'regionmap' || b.kind === 'regionmap') return false;
+  return a.id === b.id && (a.kind === 'roomdoc') === (b.kind === 'roomdoc');
 }
 
 export function useAtlasState(): UseAtlasStateResult {
@@ -145,5 +153,20 @@ export function useAtlasState(): UseAtlasStateResult {
     [accountId]
   );
 
-  return { view, setView, pinned, isPinned, togglePinned, recents };
+  const refreshName = useCallback(
+    (node: AtlasView, name: string) => {
+      const keys = storageKeys(accountId);
+      const renamed = (key: string) => (prev: AtlasHistoryEntry[]) => {
+        if (prev.every((entry) => entry.name === name || !samePlace(entry, node))) return prev;
+        const updated = prev.map((entry) => (samePlace(entry, node) ? { ...entry, name } : entry));
+        writeJSON(key, updated);
+        return updated;
+      };
+      setPinned(renamed(keys.pinned));
+      setRecents(renamed(keys.recents));
+    },
+    [accountId]
+  );
+
+  return { view, setView, pinned, isPinned, togglePinned, recents, refreshName };
 }

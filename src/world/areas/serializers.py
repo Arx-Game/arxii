@@ -225,6 +225,9 @@ class WorldBuilderExitDetailSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
     to_room_id = serializers.IntegerField(allow_null=True)
+    to_room_name = serializers.CharField(allow_null=True)
+    # #6097: False for a room outside a game master's grant, whose page they cannot read.
+    can_open = serializers.BooleanField()
     kind = serializers.CharField()
     is_open = serializers.BooleanField()
     aliases = serializers.ListField(child=serializers.CharField())

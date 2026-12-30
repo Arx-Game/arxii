@@ -524,6 +524,15 @@ def _covered_area_ids(request: Request) -> set[int] | None:
     return covered
 
 
+def _way_to(room: ObjectDB | None, covered: set[int] | None) -> dict:
+    """The room an exit leads to, and whether a reader of the ``covered`` areas may open it."""
+    if room is None:
+        return {"to_room_name": None, "can_open": False}
+    profile = room.room_profile_or_none
+    can_open = profile is not None and (covered is None or profile.area_id in covered)
+    return {"to_room_name": room.db_key, "can_open": can_open}
+
+
 @extend_schema(tags=["world-builder"])
 class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
     """Builder reads for the atlas: staff, or warranted GMs scoped to their grants (#2449/#3534)."""
@@ -662,6 +671,7 @@ class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
                     "id": exit_obj.pk,
                     "name": exit_obj.db_key,
                     "to_room_id": exit_obj.db_destination_id,
+                    **_way_to(exit_obj.db_destination, covered),
                     "kind": exit_kind_of(exit_obj, set_back[exit_obj.db_destination_id]),
                     "is_open": exit_profile.is_open if exit_profile else False,
                     "aliases": sorted(exit_obj.aliases.all()),
