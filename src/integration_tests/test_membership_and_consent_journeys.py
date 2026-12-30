@@ -5,8 +5,9 @@ client sends, and asserts what the player was told."""
 from __future__ import annotations
 
 from datetime import timedelta
+from unittest.mock import MagicMock, patch
 
-from django.test import override_settings
+from django.test import override_settings, tag
 from django.utils import timezone
 
 from integration_tests.harness import JourneyCase
@@ -50,7 +51,21 @@ class JoiningAndRisingInAnOrganization(JourneyCase):
             organization=self.guild, persona=persona_of(self.ysmay), rank=1
         )
 
+    @tag("regression")
+    def test_an_invitation_in_a_browser_names_the_page_and_no_command(self) -> None:
+        """Regression for #6110. The browser was told to type 'accept org'."""
+        browser = MagicMock(protocol_key="websocket")
+        with patch.object(self.hobb.sessions, "all", return_value=[browser]):
+            self.telnet(self.ysmay, "org invite Hobb in The Lantern Guild")
+        told = self.said(self.hobb)
+        self.assertIn(
+            "Ysmay invites you to join The Lantern Guild. Accept or decline on your home page.",
+            told,
+        )
+        self.assertNotIn("accept org", told)
+
     def test_an_invitation_accepted_then_the_ranks(self) -> None:
+        self.connect_telnet(self.hobb)
         told = self.telnet(self.hobb, "org join The Lantern Guild")
         self.assertIn("You have no pending invitation to join that organization.", told)
 
