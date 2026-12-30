@@ -33,7 +33,7 @@ from world.missions.models import MissionInstance
 from world.roster.factories import RosterTenureFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.societies.constants import RenownRisk
-from world.stories.constants import BeatKind, StoryOwner
+from world.stories.constants import BeatKind, BeatOutcome, StoryOwner
 from world.stories.factories import (
     BeatFactory,
     BeatOpponentLineFactory,
@@ -275,6 +275,20 @@ class RunBeatActionEncounterJourneyTests(RunBeatActionTestBase):
         self.assertFalse(result.success)
         self.scene.refresh_from_db()
         self.assertEqual(self.scene.running_beat_id, other_beat.pk)
+
+    @tag("regression")
+    def test_a_finished_beat_makes_room_for_the_next(self) -> None:
+        """Regression for #6134. One evening's scene plays several beats, one after another."""
+        first = BeatFactory(episode=self.episode, kind=BeatKind.ENCOUNTER)
+        self.assertTrue(RunBeatAction().run(self.lead_gm_actor, beat_id=first.pk).success)
+        first.outcome = BeatOutcome.SUCCESS
+        first.save()
+
+        result = RunBeatAction().run(self.lead_gm_actor, beat_id=self.beat.pk)
+
+        self.assertTrue(result.success, result.message)
+        self.scene.refresh_from_db()
+        self.assertEqual(self.scene.running_beat_id, self.beat.pk)
 
 
 class RunBeatActionSituationJourneyTests(RunBeatActionTestBase):

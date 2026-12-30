@@ -515,8 +515,8 @@ via `instantiate_situation`/`instantiate_challenge` exactly as
 savepoint - a failing line is logged and skipped, never aborting the whole
 run; `result.data` reports a per-line outcome. REQUIREMENT kinds are refused
 (nothing to run); re-running the same beat while it is already the scene's
-`running_beat` is an idempotent no-op; running a *different* beat while one is
-already running is refused.
+`running_beat` is an idempotent no-op; running a *different* beat is
+refused until the running one has its outcome.
 
 **One running scene per beat (#3567).** Before writing a new `running_beat`,
 `RunBeatAction` also refuses when a *different* active `Scene` already runs this

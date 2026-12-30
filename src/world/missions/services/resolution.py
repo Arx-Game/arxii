@@ -819,10 +819,12 @@ def gm_sheets_of(instance: MissionInstance) -> list[CharacterSheet]:
         return []
     faces = scene.persona_handler
     players = faces.active_participant_personas(exclude_gm_accounts=True)
+    # A GM may take part in the run too, and is told as one of the group then.
+    on_run = set(instance.participants.values_list("character_id", flat=True))
     return [
         persona.character_sheet
         for persona in faces.active_participant_personas()
-        if persona not in players
+        if persona not in players and persona.character_sheet_id not in on_run
     ]
 
 

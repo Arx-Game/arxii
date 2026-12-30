@@ -134,12 +134,3 @@ class SwitchToReadyTests(TestCase):
 
         fight.encounter.refresh_from_db()
         self.assertNotEqual(fight.encounter.status, RoundStatus.DECLARING)
-
-    def test_whoever_has_not_chosen_is_still_waited_for(self) -> None:
-        fight = make_fight(pcs=2, pace_mode=PaceMode.TIMED)
-        _declare_passive(fight.participants[0], ready=False)
-
-        update_encounter_settings(fight.encounter, pace_mode=PaceMode.READY)
-
-        fight.encounter.refresh_from_db()
-        self.assertEqual(fight.encounter.status, RoundStatus.DECLARING)

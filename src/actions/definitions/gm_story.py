@@ -46,7 +46,7 @@ from actions.types import ActionContext, ActionResult, TargetType
 from commands.utils.gm_resolution import resolve_account_or_none
 from world.gm.constants import GMLevel
 from world.societies.constants import RenownRisk
-from world.stories.constants import BeatKind
+from world.stories.constants import BeatKind, BeatOutcome
 from world.stories.models import Beat, BeatStagedBattle
 from world.stories.permissions import beat_is_hidden_from, user_may_mark_beat
 
@@ -165,7 +165,9 @@ class RunBeatAction(Action):
         if scene is None:
             return ActionResult(success=False, message=_NO_ACTIVE_SCENE)
 
-        if scene.running_beat_id is not None and scene.running_beat_id != beat.pk:
+        running = scene.running_beat
+        # A beat that has its outcome is over, though the scene still names it.
+        if running not in (None, beat) and running.outcome == BeatOutcome.UNSATISFIED:
             return ActionResult(success=False, message=_ALREADY_RUNNING_OTHER)
 
         if scene.running_beat_id != beat.pk:

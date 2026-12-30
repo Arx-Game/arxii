@@ -19,10 +19,12 @@ from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
     MissionOptionRouteFactory,
+    MissionParticipantFactory,
     MissionTemplateFactory,
 )
 from world.missions.models import MissionInstance, MissionNode
 from world.missions.services.play import cast_group_vote, submit_group_pick
+from world.missions.services.resolution import gm_sheets_of
 from world.missions.services.run import gm_assign_mission, start_scenario_for_scene
 from world.narrative.models import NarrativeMessageDelivery
 from world.roster.factories import RosterTenureFactory
@@ -206,3 +208,11 @@ class ScenarioIsToldTests(StartScenarioForSceneTestBase):
 
         self.assertIn("PLACEHOLDER it opens.", self._read_by(self.sheet_a))
         self.assertIn("PLACEHOLDER it opens.", self._read_by(self.gm_sheet))
+
+    def test_a_gm_whose_character_is_on_the_run_is_told_once(self) -> None:
+        instance = start_scenario_for_scene(self.beat, self.scene)
+        self.assertEqual(gm_sheets_of(instance), [self.gm_sheet])
+
+        MissionParticipantFactory(instance=instance, character=self.gm_sheet)
+
+        self.assertEqual(gm_sheets_of(instance), [])

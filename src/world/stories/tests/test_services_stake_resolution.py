@@ -8,6 +8,7 @@ transition routing. #3561 retired the GM constrained pick (resolve_stake_by_gm_p
 ResolveStakeEndpointGoneTests covers the endpoint's removal.
 """
 
+from django.test import tag
 from django.urls import reverse
 from django.utils import timezone
 from evennia.utils.test_resources import EvenniaTestCase
@@ -44,6 +45,7 @@ from world.stories.factories import (
     ChapterFactory,
     CustodyClearanceFactory,
     EpisodeFactory,
+    GroupStoryProgressFactory,
     StakeFactory,
     StakeOutcomeFactory,
     StakeResolutionFactory,
@@ -728,6 +730,36 @@ class WriterTests(EvenniaTestCase):
             persona=sheet.primary_persona, npc_persona=npc_sheet.primary_persona
         )
         self.assertEqual(standing.affection, -3)
+
+    @tag("regression")
+    def test_a_lost_fight_changes_the_standing_of_everybody_under_the_contract(self) -> None:
+        """Regression for #6134. A table's fight names nobody; the contract knows who took part."""
+        npc = CharacterSheetFactory()
+        table = GMTableFactory()
+        story = StoryFactory(owner=StoryOwner.GROUP, primary_table=table)
+        beat = BeatFactory(
+            episode=EpisodeFactory(chapter=ChapterFactory(story=story)),
+            predicate_type=BeatPredicateType.OUTCOME_TIER,
+        )
+        progress = GroupStoryProgressFactory(story=story, gm_table=table)
+        stake = StakeFactory(beat=beat, subject_kind=StakeSubjectKind.NPC_FATE, subject_sheet=npc)
+        StakeResolutionFactory(
+            stake=stake, column=StakeResolutionColumn.LOSS, subject_standing_delta=-3
+        )
+        party = [CharacterSheetFactory(), CharacterSheetFactory()]
+        activate_stakes_contract(beat, party)
+
+        record_outcome_tier_completion(
+            progress=progress,
+            beat=beat,
+            outcome_tier=self.fail_tier,
+            fought=[sheet.primary_persona for sheet in party],
+        )
+
+        changed = NPCStanding.objects.filter(npc_persona=npc.primary_persona, affection=-3)
+        self.assertCountEqual(
+            [standing.persona for standing in changed], [sheet.primary_persona for sheet in party]
+        )
 
     def test_npc_regard_delta_moves_npc_regard(self):
         from world.npc_services.models import NpcRegard

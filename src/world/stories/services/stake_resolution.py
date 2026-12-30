@@ -20,6 +20,7 @@ from world.assets.constants import AssetStatus
 from world.clues.services import grant_clue_target
 from world.codex.services import grant_codex_entry
 from world.items.services.narrative_grants import grant_touchstone_item_to_character
+from world.scenes.name_search import worn_persona_of_sheet
 from world.societies.constants import RenownRisk
 from world.stories.constants import (
     BeatOutcome,
@@ -244,7 +245,8 @@ def resolve_stakes_for_completion(  # noqa: PLR0913
     activation is still readable for the audit FK.
 
     Participant resolution (same derivation as the beat-level pool fire,
-    ``beats._resolve_participants_for_pool``) happens INSIDE this function,
+    ``beats._resolve_participants_for_pool``, then everybody under the open
+    contract when that names nobody) happens INSIDE this function,
     after the early return - an unstaked completion never pays the
     participant-derivation queries and can never be rolled back by a
     participant-resolution edge case.
@@ -287,6 +289,10 @@ def resolve_stakes_for_completion(  # noqa: PLR0913
         owner=owner,
         explicit_participants=explicit_participants,
     )
+    if not participants and activation is not None:
+        # A table's fight names nobody: the contract has its own list of who took part.
+        faces = [worn_persona_of_sheet(sheet) for sheet in activation.participant_sheets.all()]
+        participants = [face for face in faces if face is not None]
     withdrawn_stake_ids = _withdrawn_consent_stake_ids(beat, stakes)
 
     outcomes: list[StakeOutcome] = []

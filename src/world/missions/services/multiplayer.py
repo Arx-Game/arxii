@@ -363,7 +363,8 @@ def _tell_party_the_story(
         text = own_texts.get(member.character_id, group_text)
         told[member.character_id] = text
         listeners.setdefault(text, []).append(member.character)
-    listeners.setdefault(group_text, []).extend(gm_sheets_of(instance))
+    if gm_sheets := gm_sheets_of(instance):
+        listeners.setdefault(group_text, []).extend(gm_sheets)
     for text, sheets in listeners.items():
         send_narrative_message(
             recipients=sheets,
