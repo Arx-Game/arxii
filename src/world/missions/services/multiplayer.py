@@ -53,6 +53,7 @@ from world.missions.models import MissionOptionRoute
 from world.missions.services.resolution import (
     _route_next_node,
     finish_run,
+    gm_sheets_of,
     lock_run,
     move_to_node,
     present_options_for_character,
@@ -314,7 +315,7 @@ def _tell_party_the_rolls(instance: MissionInstance, picks: list[RolledPick]) ->
     def _send() -> None:
         recipients = [
             member.character for member in instance.participants.select_related("character")
-        ]
+        ] + gm_sheets_of(instance)
         for text in lines:
             send_narrative_message(
                 recipients=recipients,
@@ -362,6 +363,7 @@ def _tell_party_the_story(
         text = own_texts.get(member.character_id, group_text)
         told[member.character_id] = text
         listeners.setdefault(text, []).append(member.character)
+    listeners.setdefault(group_text, []).extend(gm_sheets_of(instance))
     for text, sheets in listeners.items():
         send_narrative_message(
             recipients=sheets,

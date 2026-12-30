@@ -34,6 +34,7 @@ import { ApiValidationError, flattenErrorMessage } from '../api';
 import { useBeat, useEndedMissions, useResolveBeat } from '../queries';
 import type { BeatOption, ResolvedBeat } from '../types';
 import { BeatTrack } from './BeatTrack';
+import { MissionPaused } from './MissionPaused';
 import { OptionButtonLabel } from './OptionButtonLabel';
 
 function FavorRoll({
@@ -143,6 +144,8 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
       </div>
     );
   }
+
+  if (beat.is_paused) return <MissionPaused />;
 
   return (
     <div className="space-y-2 rounded border bg-card p-3" data-testid="beat-card">

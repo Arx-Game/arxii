@@ -7,7 +7,7 @@ import logging
 from django.utils import timezone
 
 from world.combat.constants import PaceMode
-from world.combat.models import CombatEncounter, EscalationCurve
+from world.combat.models import CombatEncounter, CombatRoundAction, EscalationCurve
 from world.combat.services.encounter.readiness import maybe_resolve_on_ready
 from world.scenes.constants import RoundStatus
 
@@ -19,6 +19,20 @@ logger = logging.getLogger(__name__)
 # Tri-state sentinel for optional "leave unchanged" kwargs (#3552); mirrors
 # world/skills/services.py's _UNSET.
 _UNSET = object()
+
+
+def _count_choices_as_ready(encounter: CombatEncounter) -> None:
+    """Mark this round's declarations ready when the fight starts to wait for ready (#6134).
+
+    No other pace asks for ready, and a player who has declared has nothing left to press.
+    """
+    if encounter.status != RoundStatus.DECLARING:
+        return
+    for action in CombatRoundAction.objects.filter(
+        participant__encounter=encounter, round_number=encounter.round_number, is_ready=False
+    ):
+        action.is_ready = True
+        action.save(update_fields=["is_ready"])
 
 
 def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state settings kwargs
@@ -51,6 +65,7 @@ def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state setting
         and encounter.pace_mode != PaceMode.TIMED
         and encounter.status == RoundStatus.DECLARING
     )
+    pace_before = encounter.pace_mode
     if stakes_level is not None:
         encounter.stakes_level = stakes_level
         update_fields.append("stakes_level")
@@ -75,5 +90,7 @@ def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state setting
         from world.combat.escalation import remove_escalation_room_triggers  # noqa: PLC0415
 
         remove_escalation_room_triggers(encounter)
+    if pace_before != PaceMode.READY and encounter.pace_mode == PaceMode.READY:
+        _count_choices_as_ready(encounter)
     maybe_resolve_on_ready(encounter)
     return encounter

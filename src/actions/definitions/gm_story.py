@@ -590,7 +590,7 @@ class GMListRunnableBeatsAction(Action):
             if episode is None:
                 continue
             beats = list(
-                episode.beats.filter(
+                episode.beats.select_related("required_mission").filter(
                     Q(kind__in=(BeatKind.ENCOUNTER, BeatKind.SITUATION))
                     | Q(kind=BeatKind.TASK, required_mission__isnull=False)
                 )
@@ -618,6 +618,7 @@ class GMListRunnableBeatsAction(Action):
                     "opponent_line_count": beat.opponent_lines.count(),
                     "staged_template_count": beat.staged_templates.count(),
                     "has_scenario": beat.required_mission_id is not None,
+                    "scenario_name": beat.required_mission.name if beat.required_mission else None,
                     "staged_battle_name": staged_battle_names.get(beat.pk),
                     "clock_size": beat.clock_size,
                 }
@@ -629,6 +630,7 @@ class GMListRunnableBeatsAction(Action):
 
         lines = [
             f"[{r['id']}] {r['story_title']} / {r['episode_title']} ({r['kind']}, risk={r['risk']})"
+            + (f" scenario: {r['scenario_name']}" if r["scenario_name"] else "")
             + (f" clock {r['clock_size']}" if r["clock_size"] > 0 else "")
             for r in rows
         ]

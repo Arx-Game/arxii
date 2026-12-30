@@ -114,6 +114,8 @@ async function claimGroupStoryRequest(characterId: number, requestId: number): P
 // Page
 // ---------------------------------------------------------------------------
 
+const NO_CHARACTER_TO_CLAIM = 'Choose a character to claim a request.';
+
 export function GMDashboardPage() {
   return (
     <ErrorBoundary>
@@ -145,7 +147,7 @@ function GMDashboardContent() {
   const claimMutation = useMutation({
     mutationFn: (requestId: number) => {
       if (actorCharacterId === null) {
-        return Promise.reject(new Error('Puppet a character to claim a request.'));
+        return Promise.reject(new Error(NO_CHARACTER_TO_CLAIM));
       }
       return claimGroupStoryRequest(actorCharacterId, requestId);
     },
@@ -351,6 +353,9 @@ function GMDashboardContent() {
               </li>
             ))}
           </ul>
+        )}
+        {data.open_group_requests.length > 0 && actorCharacterId === null && (
+          <p className="mt-2 text-sm text-muted-foreground">{NO_CHARACTER_TO_CLAIM}</p>
         )}
         {claimMutation.isError && (
           <p className="mt-2 text-sm text-destructive">{(claimMutation.error as Error).message}</p>

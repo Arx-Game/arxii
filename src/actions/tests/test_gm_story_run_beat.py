@@ -11,7 +11,7 @@ doesn't run; TASK/REQUIREMENT kind; re-run while already running (idempotent).
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.definitions.gm_story import GMListRunnableBeatsAction, RunBeatAction
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
@@ -362,6 +362,14 @@ class RunBeatActionScenarioJourneyTests(RunBeatActionTestBase):
         result = RunBeatAction().run(self.lead_gm_actor, beat_id=beat.pk)
         self.assertTrue(result.success, result.message)
         self.assertIn("scenario_instance_id", result.data)
+
+    @tag("regression")
+    def test_gm_list_names_the_scenario(self) -> None:
+        """Regression for #6134. Two scenarios of one episode read the same in the list."""
+        beat = BeatFactory(episode=self.episode, kind=BeatKind.TASK, required_mission=self.template)
+        result = GMListRunnableBeatsAction().run(self.lead_gm_actor)
+        row = next(r for r in result.data["beats"] if r["id"] == beat.pk)
+        self.assertEqual(row["scenario_name"], self.template.name)
 
     def test_gm_list_runnable_beats_includes_task_with_scenario(self) -> None:
         beat = BeatFactory(episode=self.episode, kind=BeatKind.TASK, required_mission=self.template)

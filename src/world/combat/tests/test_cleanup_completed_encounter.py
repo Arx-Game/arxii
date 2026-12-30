@@ -2,7 +2,7 @@
 
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from evennia import create_object
 from evennia.utils.test_resources import EvenniaTestCase
 
@@ -328,3 +328,28 @@ class CleanupCompletedEncounterSustainedActionTests(TestCase):
         self.assertEqual(SustainedAction.objects.count(), 0)
         self.assertFalse(SustainedAction.objects.filter(pk=sustained.pk).exists())
         self.assertTrue(mock_broadcast.called)
+
+
+class RoomListAfterAFightTests(TestCase):
+    @tag("regression")
+    def test_the_room_is_sent_its_list_again(self) -> None:
+        """Regression for #6134. Beaten enemies stayed in the players' room panel."""
+        from evennia_extensions.factories import ObjectDBFactory
+        from world.combat.factories import CombatEncounterFactory, ThreatPoolFactory
+        from world.combat.services import add_opponent, cleanup_completed_encounter
+
+        room = ObjectDBFactory(db_key="Yard", db_typeclass_path="typeclasses.rooms.Room")
+        encounter = CombatEncounterFactory(room=room)
+        mook = add_opponent(
+            encounter, name="Mook", tier="mook", max_health=10, threat_pool=ThreatPoolFactory()
+        )
+        self.assertEqual(mook.objectdb.location, room)
+        listed = []
+
+        def note() -> None:
+            listed.append([obj.key for obj in room.contents])
+
+        with mock.patch.object(room, "_broadcast_room_state", side_effect=note):
+            cleanup_completed_encounter(encounter)
+
+        self.assertEqual(listed, [[]])

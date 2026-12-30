@@ -224,7 +224,7 @@ export async function createStory(data: StoryCreateBody): Promise<Story> {
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Failed to create story');
+  if (!res.ok) await throwApiError(res, 'Failed to create story');
   return res.json() as Promise<Story>;
 }
 
@@ -234,13 +234,13 @@ export async function updateStory(id: number, data: Partial<StoryCreateBody>): P
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error(`Failed to update story ${id}`);
+  if (!res.ok) await throwApiError(res, `Failed to update story ${id}`);
   return res.json() as Promise<Story>;
 }
 
 export async function deleteStory(id: number): Promise<void> {
   const res = await apiFetch(`/api/stories/${id}/`, { method: 'DELETE' });
-  if (!res.ok) throw new Error(`Failed to delete story ${id}`);
+  if (!res.ok) await throwApiError(res, `Failed to delete story ${id}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -278,7 +278,7 @@ export async function createChapter(data: ChapterCreateBody): Promise<Chapter> {
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Failed to create chapter');
+  if (!res.ok) await throwApiError(res, 'Failed to create chapter');
   return res.json() as Promise<Chapter>;
 }
 
@@ -291,7 +291,7 @@ export async function updateChapter(
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error(`Failed to update chapter ${id}`);
+  if (!res.ok) await throwApiError(res, `Failed to update chapter ${id}`);
   return res.json() as Promise<Chapter>;
 }
 
@@ -335,7 +335,7 @@ export async function createEpisode(data: EpisodeCreateBody): Promise<Episode> {
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Failed to create episode');
+  if (!res.ok) await throwApiError(res, 'Failed to create episode');
   return res.json() as Promise<Episode>;
 }
 
@@ -348,7 +348,7 @@ export async function updateEpisode(
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error(`Failed to update episode ${id}`);
+  if (!res.ok) await throwApiError(res, `Failed to update episode ${id}`);
   return res.json() as Promise<Episode>;
 }
 
@@ -391,7 +391,7 @@ export async function createBeat(data: BeatCreateBody): Promise<Beat> {
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Failed to create beat');
+  if (!res.ok) await throwApiError(res, 'Failed to create beat');
   return res.json() as Promise<Beat>;
 }
 
@@ -401,7 +401,7 @@ export async function updateBeat(id: number, data: BeatUpdateBody): Promise<Beat
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error(`Failed to update beat ${id}`);
+  if (!res.ok) await throwApiError(res, `Failed to update beat ${id}`);
   return res.json() as Promise<Beat>;
 }
 
@@ -706,7 +706,7 @@ export async function contributeToBeat(
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to contribute to beat');
+  if (!res.ok) await throwApiError(res, 'Failed to contribute to beat');
   return res.json() as Promise<AggregateBeatContribution>;
 }
 
@@ -720,7 +720,7 @@ export async function requestClaim(body: RequestClaimBody): Promise<AssistantGMC
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to request AGM claim');
+  if (!res.ok) await throwApiError(res, 'Failed to request AGM claim');
   return res.json() as Promise<AssistantGMClaim>;
 }
 
@@ -737,7 +737,7 @@ export async function approveClaim(
     headers: jsonHeaders(),
     body: JSON.stringify(body ?? {}),
   });
-  if (!res.ok) throw new Error('Failed to approve AGM claim');
+  if (!res.ok) await throwApiError(res, 'Failed to approve AGM claim');
   return res.json() as Promise<AssistantGMClaim>;
 }
 
@@ -754,7 +754,7 @@ export async function rejectClaim(
     headers: jsonHeaders(),
     body: JSON.stringify(body ?? {}),
   });
-  if (!res.ok) throw new Error('Failed to reject AGM claim');
+  if (!res.ok) await throwApiError(res, 'Failed to reject AGM claim');
   return res.json() as Promise<AssistantGMClaim>;
 }
 
@@ -768,7 +768,7 @@ export async function cancelClaim(claimId: number): Promise<AssistantGMClaim> {
     headers: jsonHeaders(),
     body: JSON.stringify({}),
   });
-  if (!res.ok) throw new Error('Failed to cancel AGM claim');
+  if (!res.ok) await throwApiError(res, 'Failed to cancel AGM claim');
   return res.json() as Promise<AssistantGMClaim>;
 }
 
@@ -782,7 +782,7 @@ export async function completeClaim(claimId: number): Promise<AssistantGMClaim> 
     headers: jsonHeaders(),
     body: JSON.stringify({}),
   });
-  if (!res.ok) throw new Error('Failed to complete AGM claim');
+  if (!res.ok) await throwApiError(res, 'Failed to complete AGM claim');
   return res.json() as Promise<AssistantGMClaim>;
 }
 
@@ -813,7 +813,7 @@ export async function cancelSessionRequest(requestId: number): Promise<SessionRe
     headers: jsonHeaders(),
     body: JSON.stringify({}),
   });
-  if (!res.ok) throw new Error('Failed to cancel session request');
+  if (!res.ok) await throwApiError(res, 'Failed to cancel session request');
   return res.json() as Promise<SessionRequest>;
 }
 
@@ -827,7 +827,7 @@ export async function resolveSessionRequest(requestId: number): Promise<SessionR
     headers: jsonHeaders(),
     body: JSON.stringify({}),
   });
-  if (!res.ok) throw new Error('Failed to resolve session request');
+  if (!res.ok) await throwApiError(res, 'Failed to resolve session request');
   return res.json() as Promise<SessionRequest>;
 }
 
@@ -873,7 +873,7 @@ export async function getTransition(id: number): Promise<Transition> {
 
 export async function deleteTransition(id: number): Promise<void> {
   const res = await apiFetch(`/api/transitions/${id}/`, { method: 'DELETE' });
-  if (!res.ok) throw new Error(`Failed to delete transition ${id}`);
+  if (!res.ok) await throwApiError(res, `Failed to delete transition ${id}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -953,7 +953,7 @@ export async function createProgressionRequirement(
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Failed to create progression requirement');
+  if (!res.ok) await throwApiError(res, 'Failed to create progression requirement');
   return res.json() as Promise<EpisodeProgressionRequirement>;
 }
 
@@ -961,7 +961,7 @@ export async function deleteProgressionRequirement(id: number): Promise<void> {
   const res = await apiFetch(`/api/episode-progression-requirements/${id}/`, {
     method: 'DELETE',
   });
-  if (!res.ok) throw new Error(`Failed to delete progression requirement ${id}`);
+  if (!res.ok) await throwApiError(res, `Failed to delete progression requirement ${id}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -993,13 +993,13 @@ export async function createTransitionRequiredOutcome(
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Failed to create transition required outcome');
+  if (!res.ok) await throwApiError(res, 'Failed to create transition required outcome');
   return res.json() as Promise<TransitionRequiredOutcome>;
 }
 
 export async function deleteTransitionRequiredOutcome(id: number): Promise<void> {
   const res = await apiFetch(`/api/transition-required-outcomes/${id}/`, { method: 'DELETE' });
-  if (!res.ok) throw new Error(`Failed to delete transition required outcome ${id}`);
+  if (!res.ok) await throwApiError(res, `Failed to delete transition required outcome ${id}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -1042,7 +1042,7 @@ export async function detachStoryFromTable(storyId: number): Promise<Story> {
     headers: jsonHeaders(),
     body: JSON.stringify({}),
   });
-  if (!res.ok) throw new Error('Failed to detach story from table');
+  if (!res.ok) await throwApiError(res, 'Failed to detach story from table');
   return res.json() as Promise<Story>;
 }
 
@@ -1107,7 +1107,7 @@ export async function acceptOffer(
     headers: jsonHeaders(),
     body: JSON.stringify(body ?? {}),
   });
-  if (!res.ok) throw new Error('Failed to accept offer');
+  if (!res.ok) await throwApiError(res, 'Failed to accept offer');
   return res.json() as Promise<StoryGMOffer>;
 }
 
@@ -1125,7 +1125,7 @@ export async function declineOffer(
     headers: jsonHeaders(),
     body: JSON.stringify(body ?? {}),
   });
-  if (!res.ok) throw new Error('Failed to decline offer');
+  if (!res.ok) await throwApiError(res, 'Failed to decline offer');
   return res.json() as Promise<StoryGMOffer>;
 }
 
@@ -1139,7 +1139,7 @@ export async function withdrawOffer(offerId: number): Promise<StoryGMOffer> {
     headers: jsonHeaders(),
     body: JSON.stringify({}),
   });
-  if (!res.ok) throw new Error('Failed to withdraw offer');
+  if (!res.ok) await throwApiError(res, 'Failed to withdraw offer');
   return res.json() as Promise<StoryGMOffer>;
 }
 
@@ -1225,7 +1225,7 @@ export async function expireOverdueBeats(): Promise<{ expired_count: number }> {
     headers: jsonHeaders(),
     body: JSON.stringify({}),
   });
-  if (!res.ok) throw new Error('Failed to expire overdue beats');
+  if (!res.ok) await throwApiError(res, 'Failed to expire overdue beats');
   return res.json() as Promise<{ expired_count: number }>;
 }
 
@@ -1262,7 +1262,7 @@ export async function createEra(data: EraCreateBody): Promise<Era> {
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Failed to create era');
+  if (!res.ok) await throwApiError(res, 'Failed to create era');
   return res.json() as Promise<Era>;
 }
 
@@ -1272,13 +1272,13 @@ export async function updateEra(id: number, data: Partial<EraCreateBody>): Promi
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error(`Failed to update era ${id}`);
+  if (!res.ok) await throwApiError(res, `Failed to update era ${id}`);
   return res.json() as Promise<Era>;
 }
 
 export async function deleteEra(id: number): Promise<void> {
   const res = await apiFetch(`/api/eras/${id}/`, { method: 'DELETE' });
-  if (!res.ok) throw new Error(`Failed to delete era ${id}`);
+  if (!res.ok) await throwApiError(res, `Failed to delete era ${id}`);
 }
 
 /**
@@ -1349,7 +1349,7 @@ export async function createStoryNote(body: StoryNoteRequest): Promise<StoryNote
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to create story note');
+  if (!res.ok) await throwApiError(res, 'Failed to create story note');
   return res.json() as Promise<StoryNote>;
 }
 
@@ -1406,7 +1406,7 @@ export async function updateProtectedSubject(
     headers: jsonHeaders(),
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error('Failed to update protected subject');
+  if (!res.ok) await throwApiError(res, 'Failed to update protected subject');
   return res.json() as Promise<ProtectedSubject>;
 }
 
@@ -1416,7 +1416,7 @@ export async function updateProtectedSubject(
  */
 export async function deactivateProtectedSubject(id: number): Promise<void> {
   const res = await apiFetch(`/api/protected-subjects/${id}/`, { method: 'DELETE' });
-  if (!res.ok) throw new Error('Failed to deactivate protected subject');
+  if (!res.ok) await throwApiError(res, 'Failed to deactivate protected subject');
 }
 
 // ---------------------------------------------------------------------------

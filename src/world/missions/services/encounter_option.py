@@ -19,6 +19,7 @@ from world.missions.constants import MissionStatus
 from world.missions.models import MissionDeedRecord, MissionParticipant
 from world.missions.services.resolution import (
     _route_graded_outcome,
+    gm_sheets_of,
     mission_level,
     spawn_mission_instance_room,
     tell_party_the_ending,
@@ -154,7 +155,7 @@ def start_encounter_for_option(
 def _narrate_encounter_resolution(
     instance: MissionInstance, deed: MissionDeedRecord, character: ObjectDB
 ) -> None:
-    """STORY prose to every participant + a source-ambiguous ambient stir.
+    """STORY prose to every participant and the GM + a source-ambiguous ambient stir.
 
     Mirrors ``multiplayer._tell_party_the_story``: reuses
     ``play._story_text_for`` for the fired route's outcome_text (a fired
@@ -172,14 +173,14 @@ def _narrate_encounter_resolution(
         owner=character,
     )
     story_text = _story_text_for(presented, deed, instance.template.name)
-    for participant in instance.participants.select_related("character"):
-        send_narrative_message(
-            recipients=[participant.character],
-            body=story_text,
-            category=NarrativeCategory.STORY,
-            ooc_note=f"Mission encounter resolved (instance #{instance.pk}).",
-            frame_tags={"missions_changed": True},
-        )
+    party = [member.character for member in instance.participants.select_related("character")]
+    send_narrative_message(
+        recipients=party + gm_sheets_of(instance),
+        body=story_text,
+        category=NarrativeCategory.STORY,
+        ooc_note=f"Mission encounter resolved (instance #{instance.pk}).",
+        frame_tags={"missions_changed": True},
+    )
     anchor_room = instance.anchor_room
     if anchor_room is not None:
         emit_ambient_room_stir(anchor_room.objectdb)

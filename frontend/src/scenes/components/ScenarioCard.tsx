@@ -18,6 +18,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useResultHeld } from '@/checks/wheelHold';
 import { BeatResult } from '@/missions/components/BeatCard';
 import { GroupBeatCard } from '@/missions/components/GroupBeatCard';
+import { MissionPaused } from '@/missions/components/MissionPaused';
 import { useEndedMissions } from '@/missions/queries';
 import { useSceneScenarioQuery } from '../queries';
 import type { SceneDetail } from '../types';
@@ -46,13 +47,7 @@ export function ScenarioCard({ scene }: ScenarioCardProps) {
         />
       );
     }
-    if (scenario?.is_paused) {
-      return (
-        <p className="text-sm text-muted-foreground" data-testid="scenario-card-paused">
-          A fight is underway. The scenario continues when it ends.
-        </p>
-      );
-    }
+    if (scenario?.is_paused) return <MissionPaused />;
     return <GroupBeatCard instanceId={running} roomKey={`scene-${scene.id}`} />;
   };
 
