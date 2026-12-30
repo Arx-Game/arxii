@@ -702,6 +702,40 @@ class RunningTheSceneFromTheWeb(TheLanternEvening):
             self.assertEqual(frame["privacy_mode"], self.scene().privacy_mode)
 
     @tag("regression")
+    def test_the_end_of_a_scene_says_who_has_its_log(self) -> None:
+        """Regression for #6123. The page links the log of a scene that ends. Odo only listens
+        to a private one, and an ephemeral one keeps no lines."""
+        profile = self.room().room_profile
+        profile.is_public = False
+        profile.save(update_fields=["is_public"])
+        ysmay = self.api(self.account_of(self.person("Ysmay")))
+        for mode, hobb_reads, odo_reads in (
+            (ScenePrivacyMode.PUBLIC, True, True),
+            (ScenePrivacyMode.EPHEMERAL, False, False),
+            (ScenePrivacyMode.PRIVATE, True, False),
+        ):
+            scene = self.scene()
+            scene.privacy_mode = mode
+            scene.is_active, scene.date_finished = True, None
+            scene.save()
+            with (
+                self.subTest(mode=mode),
+                patch.object(self.person("Hobb"), "msg") as to_hobb,
+                patch.object(self.person("Odo"), "msg") as to_odo,
+            ):
+                with self.captureOnCommitCallbacks(execute=True):
+                    ended = ysmay.post(f"/api/scenes/{self.scene_pk}/finish/")
+                self.assertEqual(ended.status_code, 200, ended.content)
+                for told, reads in ((to_hobb, hobb_reads), (to_odo, odo_reads)):
+                    frame = next(
+                        call.kwargs["scene"][1]
+                        for call in told.call_args_list
+                        if "scene" in call.kwargs
+                    )
+                    self.assertEqual(frame["action"], "end")
+                    self.assertEqual(frame["scene"]["viewer_has_log"], reads)
+
+    @tag("regression")
     def test_a_gm_named_during_the_scene_is_told_at_once(self) -> None:
         """Regression for #5778. Ysmay names Hobb the GM, and his room panel hears of it."""
         hobb = self.person("Hobb")

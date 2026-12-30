@@ -35,7 +35,9 @@ test('01 the game hour, the open missions and the log of an ended scene', async 
   await expect(page.getByLabel('Local time and weather')).toContainText('12:03 AM');
   await expect(page.getByRole('button', { name: 'Stories 1' })).toBeVisible();
 
-  connection.route.send(JSON.stringify(['scene', [], { action: 'end' }]));
+  connection.route.send(
+    JSON.stringify(['scene', [], { action: 'end', scene: { id: 1, viewer_has_log: true } }])
+  );
   const log = page.getByRole('link', { name: 'Scene log' });
   await expect(log).toHaveAttribute('href', '/scenes/1');
   await page.screenshot({ path: info.outputPath('01-play-page.png'), animations: 'disabled' });

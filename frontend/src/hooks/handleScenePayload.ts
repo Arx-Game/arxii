@@ -11,5 +11,7 @@ export function handleScenePayload(
   const scene = payload.action === 'end' ? null : payload.scene;
   // Scene end = scene -> null = an id change, so setSessionScene's guarded
   // transition reset clears the WS buffer; no separate dispatch needed.
-  dispatch(setSessionScene({ character, scene }));
+  const loggedSceneId =
+    payload.action === 'end' && payload.scene.viewer_has_log ? payload.scene.id : undefined;
+  dispatch(setSessionScene({ character, scene, loggedSceneId }));
 }

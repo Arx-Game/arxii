@@ -403,6 +403,8 @@ export interface SceneSummary {
   privacy_mode: ScenePrivacyMode;
   /** Whether the server lets the viewer run this scene and end it: staff, its GM, its owner (#5778). */
   viewer_can_gm?: boolean;
+  /** Whether the viewer may open the scene's page and finds its lines there (#6123). */
+  viewer_has_log?: boolean;
   has_unseen_observer: boolean;
   /** Whether the viewing character has entered this scene (#3867); false until their first line. */
   viewer_entered?: boolean;

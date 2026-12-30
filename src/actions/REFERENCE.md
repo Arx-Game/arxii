@@ -922,9 +922,10 @@ and the model for any later per-target menu (items, room objects, exits).
   (`social_actions_closed_to_sender`, read once per consent group) and the four Boon asks, which
   the menu cannot send (no payload; issue #5430). The decision reads the face the target is
   wearing, not the persona id in the URL, so the list is the same whichever of a character's
-  faces a client names. Consent is the one cause that removes an item
-  without a reason, because a reason would state the target's private setting (ADR-5412-A); an
-  item unavailable for any other reason still shows its reason. A viewer with no face in play is
+  faces a client names. Two causes remove an item without a reason.
+  One is consent, because a reason would state the target's private setting (ADR-5412-A). The
+  other is an item that can never apply to this kind of target (#6123). An item unavailable for
+  any other reason still shows its reason. A viewer with no face in play is
   listed no social action.
 - **`types.py`**: frozen dataclasses `PersonaMenu`/`PersonaMenuGroup`/`PersonaMenuItem`, next to
   `ActionAvailability`. Each item's `available`/`reason` **is** the result of calling the
@@ -943,7 +944,9 @@ and the model for any later per-target menu (items, room objects, exits).
   (charmed, turned, or calmed). Both gate on the one shared predicate,
   `world.npc_services.allegiance.actor_holds_sway_present`, that telnet's `sway dismiss`/`retain`
   and the won-over digest row's own flags also consult, so the menu, telnet, and the digest
-  never disagree about whether the hold is still live and the actor is still in the room.
+  never disagree about whether the hold is still live and the actor is still in the room. Both
+  are left out when the target answers for itself (`answers_for_itself`), a player character
+  among them (#6123).
 
 ## Playing the cast (#4418, ADR-4418)
 

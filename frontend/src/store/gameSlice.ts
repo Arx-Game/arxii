@@ -549,10 +549,12 @@ export const gameSlice = createSlice({
       action: PayloadAction<{
         character: MyRosterEntry['name'];
         scene: SceneSummary | null;
+        /** The scene that has just ended, when this viewer has its log to read. */
+        loggedSceneId?: number;
         revision?: { epoch: string; sequence: number };
       }>
     ) => {
-      const { character, scene, revision } = action.payload;
+      const { character, scene, loggedSceneId, revision } = action.payload;
       const session = state.sessions[character];
       if (session) {
         if (
@@ -581,8 +583,10 @@ export const gameSlice = createSlice({
           // erased every pose/whisper buffered since the last REST fetch.
           // Clearing only on a real scene change keeps the feed intact.
           session.sceneInteractions = [];
-          session.endedSceneId = scene ? undefined : (previousId ?? undefined);
+          session.endedSceneId = undefined;
         }
+        // The page of whoever ended the scene can drop it before this frame arrives.
+        if (loggedSceneId !== undefined) session.endedSceneId = loggedSceneId;
         session.scene = scene;
         if (revision !== undefined) {
           session.stateEpoch = revision.epoch;

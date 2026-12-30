@@ -117,7 +117,7 @@ Resolution reads ONLY declared kwargs (dispatch passes raw client kwargs through
 
 `build_persona_menu` (#4030, `persona_menu.py`; `GET /api/actions/characters/<id>/personas/<persona_id>/menu/`):
 
-Consent is the one cause that removes an item without a reason, because a reason would state the target's private setting (ADR-5412-A); an item unavailable for any other reason still shows its reason.
+Two causes remove an item without a reason. One is consent, because a reason would state the target's private setting (ADR-5412-A). The other is an item that can never apply to this kind of target, such as "Send away" on a character that answers for itself (#6123). An item unavailable for any other reason still shows its reason.
 
 - **One check, two callers.** Any inline check an `execute()` used to run before this feature
   moves into a `Prerequisite` the day that action joins the menu (see `ChallengeTargetPrerequisite`

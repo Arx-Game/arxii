@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { stubResizeObserver } from '@/test/utils/resizeObserver';
 import { Provider } from 'react-redux';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { store } from '@/store/store';
+import { handleScenePayload } from '@/hooks/handleScenePayload';
+import { store, type AppDispatch } from '@/store/store';
 import { fetchInteraction } from '@/scenes/queries';
 import { gameSlice, setSessionScene, startSession } from '@/store/gameSlice';
 import { ExplorationReader } from './ExplorationReader';
@@ -41,7 +42,7 @@ const room = {
 
 describe('ExplorationReader', () => {
   // Regression for #6123: a scene ended with no way to its log.
-  it('links the log of the scene that has just ended', () => {
+  it.each([true, false])('links the log of an ended scene to who has it: %s', (hasLog) => {
     const { reducer } = gameSlice;
     let state = reducer(undefined, startSession('Aria'));
     const scene = {
@@ -52,7 +53,11 @@ describe('ExplorationReader', () => {
       privacy_mode: 'public' as const,
     };
     state = reducer(state, setSessionScene({ character: 'Aria', scene }));
-    state = reducer(state, setSessionScene({ character: 'Aria', scene: null }));
+    handleScenePayload(
+      'Aria',
+      { action: 'end', scene: { ...scene, viewer_has_log: hasLog } },
+      ((action: Parameters<typeof reducer>[1]) => (state = reducer(state, action))) as AppDispatch
+    );
     render(
       <ExplorationReader
         room={room}
@@ -61,7 +66,8 @@ describe('ExplorationReader', () => {
       />,
       { wrapper: Wrapper }
     );
-    expect(screen.getByRole('link', { name: 'Scene log' })).toHaveAttribute('href', '/scenes/31');
+    const links = screen.queryAllByRole('link', { name: 'Scene log' });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(hasLog ? ['/scenes/31'] : []);
   });
 
   it('shows a structured entry state without a transcript', () => {
