@@ -1286,7 +1286,7 @@ export function ActionPanel({ sceneId }: Props) {
 
                       <Button
                         size="sm"
-                        className="w-full"
+                        className="h-auto min-h-9 w-full whitespace-normal"
                         disabled={
                           performCast.isPending ||
                           initiatorPersonaId === null ||

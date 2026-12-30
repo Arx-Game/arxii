@@ -29,8 +29,8 @@ export function startInteraction(roleId: number): Promise<InteractionState> {
   return post(`${BASE}/start/`, { role_id: roleId });
 }
 
-export function resolveOffer(offerId: number): Promise<InteractionState> {
-  return post(`${BASE}/resolve/`, { offer_id: offerId });
+export function resolveOffer(offerId: number, acknowledgeRisk = false): Promise<InteractionState> {
+  return post(`${BASE}/resolve/`, { offer_id: offerId, acknowledge_risk: acknowledgeRisk });
 }
 
 export function endInteraction(): Promise<InteractionState> {

@@ -53,6 +53,8 @@ export function NPCInteractionDialog({
   const [state, setState] = useState<InteractionState | null>(null);
   const [busy, setBusy] = useState(false);
   const [writingRitual, setWritingRitual] = useState(false);
+  // The dangerous job she picked, until she takes it or goes back (#6119).
+  const [risky, setRisky] = useState<InteractionOffer | null>(null);
   // The ritual form is for the character this tab plays, the one the NPC is talking to.
   const { entry } = useBrowsingIdentity();
 
@@ -60,6 +62,7 @@ export function NPCInteractionDialog({
     if (!open) {
       setState(null);
       setWritingRitual(false);
+      setRisky(null);
       return;
     }
     let cancelled = false;
@@ -88,11 +91,12 @@ export function NPCInteractionDialog({
     onOpenChange(dialogOpen);
   };
 
-  const pick = (offer: InteractionOffer) => {
+  const pick = (offer: InteractionOffer, acknowledgeRisk = false) => {
     setBusy(true);
-    resolveOffer(offer.id)
+    resolveOffer(offer.id, acknowledgeRisk)
       .then((fresh) => {
         setState(fresh);
+        setRisky(fresh.risk_warning ? offer : null);
         if (offer.kind === ANIMA_RITUAL_OFFER) {
           // The form says the rest; the message is for a player who has no form.
           setWritingRitual(true);
@@ -130,7 +134,21 @@ export function NPCInteractionDialog({
           </DialogDescription>
         </DialogHeader>
         {busy && !state && <p className="text-sm text-muted-foreground">Sending for them…</p>}
-        {state && !state.closed && (
+        {risky && state?.risk_warning && (
+          <div className="space-y-3">
+            <p className="text-sm font-medium">{risky.label}</p>
+            <p className="whitespace-pre-line text-sm">{state.risk_warning}</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" disabled={busy} onClick={() => setRisky(null)}>
+                Back
+              </Button>
+              <Button disabled={busy} onClick={() => pick(risky, true)}>
+                Take the job
+              </Button>
+            </div>
+          </div>
+        )}
+        {state && !state.closed && !risky && (
           <div className="flex flex-col gap-2">
             {state.available_offers.length === 0 && (
               <p className="text-sm text-muted-foreground">

@@ -52021,6 +52021,8 @@ components:
           nullable: true
         waits_for_act:
           type: boolean
+        act_asked:
+          type: string
       required:
       - flavor_text
       - instance_id
@@ -67957,6 +67959,8 @@ components:
           nullable: true
         waits_for_act:
           type: boolean
+        act_asked:
+          type: string
       required:
       - asks_reader
       - conflict_mode
@@ -70927,6 +70931,8 @@ components:
             $ref: '#/components/schemas/InteractionOffer'
         last_result_message:
           type: string
+        risk_warning:
+          type: string
       required:
       - available_offers
       - closed
@@ -71660,6 +71666,10 @@ components:
         last_unseen_count:
           type: integer
           readOnly: true
+        report_to:
+          type: array
+          items:
+            type: string
       required:
       - can_tell_tale
       - compass_anywhere
@@ -71673,6 +71683,7 @@ components:
       - last_unseen_count
       - participant_count
       - pending_invites
+      - report_to
       - status
       - summary
       - tale
@@ -75138,10 +75149,14 @@ components:
           type: boolean
           readOnly: true
           nullable: true
+        money:
+          type: integer
+          readOnly: true
       required:
       - dodge_success
       - embellish_success
       - id
+      - money
       - status
       - style
     MissionTemplate:

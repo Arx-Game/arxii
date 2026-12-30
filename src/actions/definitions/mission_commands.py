@@ -111,7 +111,7 @@ def _beat_lines(instance: MissionInstance, beat: Any) -> list[str]:
         lines.append(beat.flavor_text)
     if not beat.options:
         lines.append(
-            f"({_WAITS_FOR_ACT})"
+            f"({beat.act_asked or _WAITS_FOR_ACT})"
             if beat.waits_for_act
             else "(There are no options here. Follow where the compass points.)"
         )
@@ -158,7 +158,7 @@ def _group_result_lines(instance: MissionInstance, result: Any) -> list[str]:
     if view.flavor_text:
         lines.append(view.flavor_text)
     if view.asks_reader and not view.options and view.waits_for_act:
-        lines.append(f"({_WAITS_FOR_ACT})")
+        lines.append(f"({view.act_asked or _WAITS_FOR_ACT})")
     elif view.asks_reader:
         for i, opt in enumerate(view.options, 1):
             lines.append(_option_line(i, opt))

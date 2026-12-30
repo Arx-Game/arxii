@@ -203,8 +203,8 @@ class SummonsToYou(Shape):
         return None if summons_id is None else self._mine(actor).filter(pk=summons_id).first()
 
 
-def _risk_prompt_message(exc: MissionRiskUnacknowledgedError) -> str:
-    """The informed-consent prompt for a risky mission offer (#1770 PR4).
+def _risk_warning(exc: MissionRiskUnacknowledgedError) -> str:
+    """What a risky mission offer puts at stake (#1770 PR4).
 
     When a staked linked beat drives the gate (#1780), the concrete stakes
     carry the danger, so we don't foreground the template ``risk_tier`` number
@@ -220,7 +220,6 @@ def _risk_prompt_message(exc: MissionRiskUnacknowledgedError) -> str:
             f"This job is dangerous (risk tier {exc.risk_tier}). At stake:",
             "  - The usual hazards of work at this tier.",
         ]
-    lines.append("Accept again with the /confirm switch to take the job anyway.")
     return "\n".join(lines)
 
 
@@ -347,13 +346,15 @@ class ResolveNPCOfferAction(Action):
             result = resolve_offer(session, offer)
         except MissionRiskUnacknowledgedError as exc:
             if not acknowledge:
+                warning = _risk_warning(exc)
                 return ActionResult(
                     success=False,
-                    message=_risk_prompt_message(exc),
+                    message=(f"{warning}\nAccept again with the /confirm switch to take the job."),
                     data={
                         "requires_risk_acknowledgement": True,
                         "risk_tier": exc.risk_tier,
                         "stake_summaries": list(exc.stake_summaries),
+                        "risk_warning": warning,
                     },
                 )
             acknowledge_mission_risk(offer, session.persona)

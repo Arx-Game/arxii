@@ -33,7 +33,7 @@ describe('interaction client bodies (#5593)', () => {
 
   it('resolveOffer sends only the offer', async () => {
     await resolveOffer(44);
-    expect(sentBody(0)).toEqual({ offer_id: 44 });
+    expect(sentBody(0)).toEqual({ offer_id: 44, acknowledge_risk: false });
   });
 
   it('endInteraction sends an empty body', async () => {

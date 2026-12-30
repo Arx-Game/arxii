@@ -43,6 +43,7 @@ const ALONE: JournalEntry = {
   tale: null,
   can_tell_tale: false,
   last_unseen_count: 0,
+  report_to: [],
 };
 
 const WADE: BeatView['options'][number] = {

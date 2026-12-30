@@ -31594,6 +31594,7 @@ export interface components {
       is_paused: boolean;
       track: components['schemas']['TrackView'] | null;
       waits_for_act?: boolean;
+      act_asked?: string;
     };
     /**
      * @description * `hinted` - Hinted
@@ -38810,6 +38811,7 @@ export interface components {
       is_paused: boolean;
       track: components['schemas']['TrackView'] | null;
       waits_for_act?: boolean;
+      act_asked?: string;
     };
     /**
      * @description * `perception` - perception
@@ -40218,6 +40220,7 @@ export interface components {
       closed: boolean;
       available_offers: components['schemas']['InteractionOffer'][];
       last_result_message?: string;
+      risk_warning?: string;
     };
     /** @description Serializer for InteractionType lookup records. */
     InteractionType: {
@@ -40523,6 +40526,7 @@ export interface components {
       tale: string | null;
       can_tell_tale: boolean;
       readonly last_unseen_count: number;
+      report_to: string[];
     };
     /**
      * @description The keepsake an item already is for its holder: what it stands for and, if shown, the
@@ -42229,6 +42233,7 @@ export interface components {
       readonly style: string;
       readonly embellish_success: boolean | null;
       readonly dodge_success: boolean | null;
+      readonly money: number;
     };
     /**
      * @description List + detail serializer for MissionTemplate browse.

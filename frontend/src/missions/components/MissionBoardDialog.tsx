@@ -9,11 +9,10 @@
  * field, so this only shows what the API actually returns) and takes one via
  * the existing `POST /api/missions/boards/<pk>/take/` endpoint. The take
  * itself is the entire "accept" step; the report-in loop (#3040) is a
- * separate, later affordance reached from the journal.
+ * separate, later affordance reached from the story tray and the journal.
  */
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -109,17 +108,11 @@ export function MissionBoardDialog({
           <DialogDescription>Postings you&apos;re eligible to take.</DialogDescription>
         </DialogHeader>
 
-        {renderPostings()}
-
         {takenInstanceId != null ? (
-          <p className="text-sm" data-testid="board-take-journal-link">
-            Taken —{' '}
-            <Link to="/missions/journal" className="underline">
-              open the journal
-            </Link>{' '}
-            to begin.
-          </p>
-        ) : null}
+          <p className="text-sm">Taken. Continue under Stories.</p>
+        ) : (
+          renderPostings()
+        )}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>

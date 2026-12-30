@@ -44,6 +44,7 @@ const ENTRY: JournalEntry = {
   tale: null,
   can_tell_tale: false,
   last_unseen_count: 0,
+  report_to: [],
 };
 
 const OPTION: BeatView['options'][number] = {
@@ -103,11 +104,12 @@ async function expectEndingUntilContinue() {
   expect(await screen.findByTestId('story-ended-7')).toHaveTextContent('The Merchant Debt');
   expect(screen.getByTestId('beat-result')).toHaveTextContent('PLACEHOLDER the debt is closed.');
   expect(screen.queryByRole('button', { name: /Merchant Debt/ })).not.toBeInTheDocument();
+  expect(screen.queryByTestId('story-unpaid-7')).not.toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: 'Continue' }));
 
   expect(screen.queryByTestId('beat-result')).not.toBeInTheDocument();
-  expect(screen.getByTestId('story-tray-empty')).toBeInTheDocument();
+  expect(screen.getByTestId('story-unpaid-7')).toBeInTheDocument();
 }
 
 describe('StoryTray ending', () => {

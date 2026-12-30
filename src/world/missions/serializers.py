@@ -1010,6 +1010,7 @@ class JournalEntrySerializer(serializers.Serializer):
     tale = serializers.CharField(allow_null=True)
     can_tell_tale = serializers.BooleanField()
     last_unseen_count = serializers.IntegerField(read_only=True)
+    report_to = serializers.ListField(child=serializers.CharField())
 
     @extend_schema_field(PendingMissionInviteSerializer(many=True))
     def get_pending_invites(self, obj: object) -> list[dict]:
@@ -1069,6 +1070,7 @@ class BeatViewSerializer(serializers.Serializer):
     track = TrackViewSerializer(allow_null=True)
     # Always sent; optional in the schema, where a missing value reads as False.
     waits_for_act = serializers.BooleanField(required=False)
+    act_asked = serializers.CharField(required=False, allow_blank=True)
 
 
 class BeatInvocationSerializer(serializers.Serializer):
@@ -1176,6 +1178,7 @@ class MissionReportResultSerializer(serializers.Serializer):
     style = serializers.CharField(read_only=True)
     embellish_success = serializers.BooleanField(read_only=True, allow_null=True)
     dodge_success = serializers.BooleanField(read_only=True, allow_null=True)
+    money = serializers.IntegerField(read_only=True)
 
 
 class GroupBallotStateSerializer(serializers.Serializer):
@@ -1246,6 +1249,7 @@ class GroupBeatViewSerializer(serializers.Serializer):
     track = TrackViewSerializer(allow_null=True)
     # Always sent; optional in the schema, where a missing value reads as False.
     waits_for_act = serializers.BooleanField(required=False)
+    act_asked = serializers.CharField(required=False, allow_blank=True)
 
 
 class GroupBeatResultSerializer(serializers.Serializer):

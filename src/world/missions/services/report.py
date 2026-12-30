@@ -77,6 +77,8 @@ class MissionReportResult:
     embellish_success: bool | None = None
     # None unless the style was MOSTLY_ACCURATE; then True/False for the dodge check (#1765).
     dodge_success: bool | None = None
+    # What the reporter was paid, in coppers.
+    money: int = 0
 
 
 def report_to_role_for(instance: MissionInstance) -> NPCRole | None:
@@ -326,10 +328,11 @@ def _apply_style_payout(
     style: str,
     reporter: ObjectDB,
     functionary: Functionary,
-) -> tuple[bool | None, bool | None]:
+) -> tuple[bool | None, bool | None, int]:
     """Deliver money / fame-prestige / resonance for the style.
 
-    Returns ``(embellish_success, dodge_success)`` — each None unless its style ran.
+    Returns ``(embellish_success, dodge_success, money)``: the first two are None unless their
+    style ran, and the money is what the reporter was paid.
     """
     due = _due_lines(instance)
     base_money = _base_money_for(chain.from_iterable(due.values()), reporter)
@@ -358,8 +361,10 @@ def _apply_style_payout(
         _apply_masked_deed_association(instance, reporter, functionary)
 
     # Scale the embellishment bonus with the authored base payout.
+    bonus = 0
     if style == ReportStyle.EMBELLISHED and embellish_success and base_money > 0:
-        _deliver_bonus_money(reporter, base_money * award_sizes.MONEY_FULL_BONUS)
+        bonus = base_money * award_sizes.MONEY_FULL_BONUS
+        _deliver_bonus_money(reporter, bonus)
 
     # Fame/prestige: humble lower, embellish-success higher, accurate flat.
     if style == ReportStyle.HUMBLE:
@@ -371,7 +376,7 @@ def _apply_style_payout(
     # NOTE: a failed embellish should sting the giver's affection toward the reporter; class-1
     # Functionaries carry no persistent NPCStanding, so that's a no-op until class-2 Standing
     # NPCs become report targets — the seam lives here for then.
-    return embellish_success, dodge_success
+    return embellish_success, dodge_success, base_money + bonus
 
 
 def report_mission(
@@ -405,7 +410,7 @@ def report_mission(
         status, _node_id, _is_paused = lock_run(instance)
         if status != MissionStatus.RESOLVED:
             raise MissionReportError(_ERR_NOT_AWAITING_REPORT)
-        embellish_success, dodge_success = _apply_style_payout(
+        embellish_success, dodge_success, money = _apply_style_payout(
             instance=instance, style=style, reporter=reporter, functionary=functionary
         )
         instance.report_style = style
@@ -419,4 +424,5 @@ def report_mission(
         functionary=functionary,
         embellish_success=embellish_success,
         dodge_success=dodge_success,
+        money=money,
     )

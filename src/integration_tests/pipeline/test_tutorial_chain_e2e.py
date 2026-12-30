@@ -302,7 +302,7 @@ class TutorialChainJourneyE2ETests(TestCase):
         beat = beat_for(instance_t3, self.pc)
         self.assertEqual(beat.options, ())
         _run(self.pc, f"beat {instance_t3.pk}")
-        self.assertIn("This step ends when your character does what it asks.", _said(self.pc))
+        self.assertIn("(Cast a technique, however small.)", _said(self.pc))
 
         # Real minimal technique cast (mirrors
         # UseTechniqueExternalActWiringTests's fixture in test_external_acts.py).
