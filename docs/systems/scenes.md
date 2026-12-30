@@ -580,7 +580,7 @@ owns the full lifecycle (dispatch → consent → resolution → result recordin
 - **Initiator declares effort** at dispatch via `effort_level` (`EffortLevel` TextChoices,
   default `"medium"`). This is forwarded from `create_action_request` → stored on
   `SceneActionRequest.effort_level`. At resolution `_resolve_action_against_persona`
-  reads `EFFORT_CHECK_MODIFIER[effort_level]` and adds it to the check pool, then
+  passes it to `perform_check`, which adds `effort_check_modifier` (see `fatigue.md`), then
   charges the initiator social fatigue via `apply_fatigue`. This applies on **both**
   the plain and the technique-enhanced (`_resolve_enhanced_action` → `use_technique`)
   branches (#1293): effort is a check-roll modifier, orthogonal to the technique's

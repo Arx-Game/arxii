@@ -141,7 +141,8 @@ _Avoid_: charge-up, cast time (a caster's own resolution delay, not an authored 
 **Reaction Economy** (#2639, ADR-0161):
 `CombatParticipant.reactions_used` counts a participant's reactions this round (dodges,
 guards, catches; reset each `begin_declaration_phase`). It has no cap since #4676: each one
-makes her next reaction's roll harder by `MovementConfig.reaction_difficulty_step`.
+makes her next reaction's roll harder by `MovementConfig.reaction_difficulty_step` tenths of a
+rank at her own level.
 `DamagePreApplyPayload.answers_consumed` vs `ABSORPTION_CAP_PER_MOMENT` (2, per landing
 hit, regardless of who fired) still caps the shared interpose fire seam. Standing defenses
 (absorb/reflect/blink/strike-back, their own `reactive_anima_cost`, ADR-0060) sit outside both
@@ -489,9 +490,9 @@ _Avoid_: attack type, damage delivery, hit type
 
 **Wind band** (#1555, ADR-0129):
 The banded reading of a room's felt WIND exposure (`world.locations.services.felt_exposure`,
-`StatKey.WIND`) that a missile check consumes: CALM (<15) → 0, BREEZY (15-39) → -5, WINDY
-(40-69) → -10, GALE (70+) → -20 (`wind_penalty`, `world/combat/constants.py`). Authored as
-bands, not a raw per-point scale, so a player can reason about "it's windy" rather than a bare
+`StatKey.WIND`) that a missile check consumes: CALM (<15) → 0, BREEZY (15-39) → half a rank,
+WINDY (40-69) → one rank, GALE (70+) → two ranks, at the shooter's own level (`wind_penalty`,
+`world/combat/constants.py`). Authored as bands, not a raw per-point scale, so a player can reason about "it's windy" rather than a bare
 number. Applies as a SCENE `ModifierContribution` labeled "Wind": negative on a PC's missile
 (RANGED/THROWN-equipped) offense check, and the same magnitude positive on a PC's defense
 check against a `StrikeDelivery.MISSILE` NPC attack — the gale punishes both sides' aim

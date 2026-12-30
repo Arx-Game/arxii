@@ -2109,7 +2109,7 @@ def _resolve_action_against_persona(  # noqa: PLR0913 - one target's inputs, key
     # Read the initiator's accumulated social fatigue penalty back into the check
     # roll (#2241). Combat already does this (combat/services.py:323-329); social
     # actions charged fatigue but never read it back, so repeated flirting had no
-    # diminishing-returns teeth. The penalty is 0 when FRESH, −1 through −4 as
+    # diminishing-returns teeth. The penalty is 0 when FRESH, and a share of a rank that grows as
     # fatigue accumulates — the "getting tired of this" effect.
     fatigue_penalty = get_fatigue_penalty(
         action_request.initiator_persona.character_sheet,

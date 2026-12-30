@@ -447,6 +447,7 @@ apply on top of it:
 
 Wind lowers the roll of a ranged or thrown attack made in a windy room, and adds the same amount
 to a player character's defense against an NPC's missile attack (`wind_penalty`, ADR-0129).
+The amount is half a rank, one rank or two ranks at the shooter's own level (#6099).
 
 A Rampart over the target's place takes its share of a hit first. While a ward clash is active on
 that Rampart it takes no share, because the clash wears it down: the clash's progress is the
@@ -481,7 +482,7 @@ The rider dismounts by choice, on leaving the encounter, or when the companion f
   unhorses the loser. A tie hurts neither side, and a lost pass counts as a miss. Each side's
   roll is a deliberate cast that a place can resist.
 
-A lance used off horseback takes `LANCE_UNMOUNTED_PENALTY`.
+A lance used off horseback takes `LANCE_UNMOUNTED_PENALTY`, one rank at the attacker's own level.
 
 ## Boss fights
 

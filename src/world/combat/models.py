@@ -1914,8 +1914,8 @@ class CombatRoundAction(
     compulsion_penalty = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Penalty on this action's roll from an ACTS_STRAINED compulsion resist (#4802). "
-            "Set by compulsion resolution when the round locks; the action roll reads it."
+            "Penalty in points on this action's roll from an ACTS_STRAINED compulsion resist "
+            "(#4802). Set by compulsion resolution when the round locks; the action roll reads it."
         ),
     )
     focused_action = models.ForeignKey(
@@ -3386,7 +3386,9 @@ class MovementConfig(SharedMemoryModel):
         default=2,
         help_text=(
             "Roll penalty per reaction already made this round, for dodges, guarding and "
-            "catches (#4676). No cap: many reactions in one round become very hard."
+            "catches (#4676), in tenths of a rank at the character's own level. The same number "
+            "raises what each later reaction costs. No cap: many reactions in one round become "
+            "very hard."
         ),
     )
     wound_cap_shrink_per_round = models.PositiveSmallIntegerField(

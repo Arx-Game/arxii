@@ -13,7 +13,7 @@ from world.checks.constants import (
     LevelTarget,
     ModifierSourceKind,
 )
-from world.checks.services import level_opposition
+from world.checks.services import level_opposition, own_level_points
 from world.checks.types import ModifierContribution
 from world.combat import services as _svc
 from world.combat.constants import StrikeDelivery, TargetingMode, wind_penalty
@@ -161,7 +161,8 @@ def _missile_wind_contribution(
     return ModifierContribution(
         source_kind=ModifierSourceKind.SCENE,
         source_label="Wind",
-        value=-wind_mod,
+        # The enemy shoots, so the wind costs it a share of a rank at its own level (#6099).
+        value=-own_level_points(wind_mod, opponent_action.opponent.level),
     )
 
 

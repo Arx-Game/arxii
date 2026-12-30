@@ -10,9 +10,9 @@ spawned beside them with a 10-damage strike that carries a defence check.
 
 - Shot at three times in one round, Ondrelle dodges each time automatically: each dodge is
   a cast of Blink Step, so each costs its 2 anima, and each technique roll (forced to a bare
-  success) gives strength 4, added to her defence roll; each one after the first is 2
-  harder (bonus 4, then 2, then 0) and costs a rising extra step of anima (#5424). No cap:
-  all three fire.
+  success) gives strength 4, added to her defence roll; each one after the first is a
+  fifth of a rank harder (bonus 4, then 0, then -3) and costs a rising extra step of
+  anima (#5424). No cap: all three fire.
 - She sets where to land while declaring ("If you're attacked, you'll dodge to Gallery."),
   and a dodge that at least partly succeeds puts her there; a failed one leaves her in place.
   Turned off ("Your magic won't help you defend until you turn it on again.") her techniques
@@ -279,7 +279,8 @@ class DodgingAutomatically(_TheCellar):
 
         self.resolve(roll)
 
-        self.assertEqual(roll.extras(), [4, 2, 0])
+        # The dodge's 4, less 0.2 of the 18 points below level 1 for each reaction before it.
+        self.assertEqual(roll.extras(), [4, 0, -3])
         self.assertEqual(self.participant(self.ondrelle).reactions_used, 3)
         # Each dodge casts Blink Step for 2 anima; each one after the first costs a rising
         # step more (#5424): 12 percent of the 2, then 25 percent, each rounded up to 1.
@@ -722,7 +723,7 @@ class DodgingIntoSoulfray(_TheCellar):
 
         self.resolve(roll)
 
-        self.assertEqual(roll.extras(), [4, 2])  # both dodges happened
+        self.assertEqual(roll.extras(), [4, 0])  # both dodges happened
         self.assertIsNotNone(self.soulfray_on(self.ondrelle))
 
     def test_in_soulfray_her_turn_asks_and_her_answer_holds(self) -> None:
