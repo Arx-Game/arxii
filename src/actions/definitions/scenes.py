@@ -175,7 +175,8 @@ class ScenePrivacyWord(models.TextChoices):
 class SetScenePrivacyAction(Action):
     """Make the running scene here public or private, for its earlier poses as well.
 
-    Gated like Finish Scene. The room is told, and the line stays in the scene's log. A room
+    For this scene's own GM, its owners and staff; a GM with no part in it is refused, because
+    earlier poses are opened too. The room is told, and the line stays in the scene's log. A room
     on the public list holds only public scenes (#1287), and a scene that keeps no record
     never starts keeping one.
     """
@@ -195,9 +196,9 @@ class SetScenePrivacyAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from evennia_extensions.models import room_is_publicly_listed  # noqa: PLC0415
+        from world.gm.prompt_services import account_can_gm_scene  # noqa: PLC0415
         from world.scenes.constants import SceneAction  # noqa: PLC0415
         from world.scenes.narrator import narrate_room_outcome  # noqa: PLC0415
-        from world.scenes.scene_admin_services import actor_can_administer_scene  # noqa: PLC0415
         from world.scenes.services import broadcast_scene_message  # noqa: PLC0415
 
         privacy = ScenePrivacyWord(kwargs["privacy"])
@@ -209,7 +210,8 @@ class SetScenePrivacyAction(Action):
             return ActionResult(success=False, message=_NO_ACTIVE_SCENE_MSG)
 
         refusal = None
-        if not actor_can_administer_scene(actor, scene):
+        account = actor.account or actor.active_account
+        if account is None or not account_can_gm_scene(account, scene):
             refusal = "Only the scene's GM or an owner can make it public or private."
         elif scene.is_ephemeral:
             refusal = "This scene keeps no record."

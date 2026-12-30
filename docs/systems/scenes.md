@@ -1892,8 +1892,9 @@ joins the actor as a participant (201, same scene id) rather than erroring, matc
 
 **`SetScenePrivacyAction`** (`key="set_scene_privacy"`, `src/actions/definitions/scenes.py`)
 
-Makes the running scene in the actor's room public or private, with the gate of
-`FinishSceneAction`. Read access is worked out from `Scene.privacy_mode` on every read, so the
+Makes the running scene in the actor's room public or private. Gate:
+`account_can_gm_scene` (this scene's GM, an owner, or staff). A GM with no part in the scene is
+refused, though `FinishSceneAction` lets them end it. Read access is worked out from `Scene.privacy_mode` on every read, so the
 change covers the poses already written: made public, anyone may read them; made private, only
 staff and the people who took part. The Narrator tells the room, and that line stays in the log.
 Refused for an EPHEMERAL scene, and for a private scene in a publicly-listed room (#1287). The

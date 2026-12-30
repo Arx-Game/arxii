@@ -24,6 +24,7 @@ from evennia.objects.models import ObjectDB
 from evennia.utils.idmapper.models import flush_cache
 from rest_framework import status
 
+from evennia_extensions.factories import GMCharacterFactory
 from evennia_extensions.models import PlayerData
 from integration_tests.harness import JourneyCase
 from world.battles.constants import BattleParticipantStatus
@@ -445,6 +446,19 @@ class ChangingWhoReadsAScene(JourneyCase):
         self.telnet(self.ysmay, "scene privacy private")
         self.assertShownRow(self.hobb, "The scene is now private.")
         assert self.lines_wren_reads(scene) == []
+
+    def test_only_the_gm_of_this_scene_may_open_it(self) -> None:
+        with self.captureOnCommitCallbacks(execute=True):
+            self.telnet(self.ysmay, "scene start Supper")
+        scene = self.scene_in(self.bedroom)
+        gm = self.account_of(self.make_player("Marrow", room=self.square))
+        warden = GMCharacterFactory(db_key="Warden", location=self.bedroom)
+        warden.db_account = gm
+        assert not self.web(warden, "set_scene_privacy", privacy="public").detail.success
+        assert self.scene_in(self.bedroom).privacy_mode == ScenePrivacyMode.PRIVATE
+
+        SceneParticipationFactory(scene=scene, account=gm, is_gm=True)
+        assert self.web(warden, "set_scene_privacy", privacy="public").detail.success
 
     def test_a_scene_in_the_square_stays_public(self) -> None:
         self.telnet(self.wren, "scene start")
