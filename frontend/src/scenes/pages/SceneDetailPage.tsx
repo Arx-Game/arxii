@@ -195,13 +195,19 @@ function sceneToolTabs(isActive: boolean, hasActiveEncounter: boolean) {
 
 export function SceneDetailPage() {
   const { id = '' } = useParams();
-  const { data: scene, refetch } = useQuery<SceneDetail>({
+  // The room below is for people who can play in it. A signed-out visitor reads the poses.
+  const account = useAccount();
+  const {
+    data: scene,
+    isError,
+    refetch,
+  } = useQuery<SceneDetail>({
     queryKey: ['scene', id],
     queryFn: () => fetchScene(id),
     refetchInterval: (query) => (query.state.data?.is_active ? 60000 : false),
   });
 
-  const isActive = scene?.is_active ?? false;
+  const isActive = account !== null && (scene?.is_active ?? false);
   const roomName = scene?.name ?? 'Room';
   const activeCharacter = useAppSelector((state) => state.game.active);
   // #3760 Task 12 review fix — this page previously passed no `ready` prop to
@@ -276,7 +282,6 @@ export function SceneDetailPage() {
   const showStoryRail = !!scene?.viewer_can_gm;
   // The cast panel lends NPCs and lists Guides: for staff and GMs only. A player who
   // co-owns the scene because they were in the room when it started does not get it.
-  const account = useAccount();
   const showCastPanel = isActive && showStoryRail && Boolean(account?.is_staff || account?.is_gm);
 
   // Scroll the rail into view the moment an encounter first appears
@@ -440,7 +445,7 @@ export function SceneDetailPage() {
   // ADR-0272. Prompts that need an answer never fold.
   const sceneTools = (
     <>
-      {scene && <SceneLinesAndVeilsCard sceneId={id} />}
+      {scene && account && <SceneLinesAndVeilsCard sceneId={id} />}
       {/* A finished scene is read here, not played: no seats, no line of speakers, no fight. */}
       {isActive && placesRoomId && <PlaceBar sceneId={placesRoomId} />}
       {isActive && placesRoomId && <TavernGameWidget roomId={placesRoomId} />}
@@ -491,6 +496,8 @@ export function SceneDetailPage() {
       )}
     </>
   );
+
+  if (isError && !scene) return <p className="p-4">Scene not found.</p>;
 
   return (
     <PersonaCardContext.Provider value={cardContextValue}>

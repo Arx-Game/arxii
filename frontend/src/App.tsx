@@ -480,7 +480,14 @@ function App() {
             <Route index element={<Navigate to="mail" replace />} />
           </Route>
           <Route path="/roster" element={<RosterListPage />} />
-          <Route path="/characters/create" element={<CharacterCreationPage />} />
+          <Route
+            path="/characters/create"
+            element={
+              <ProtectedRoute>
+                <CharacterCreationPage />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/characters/:id" element={<CharacterSheetPage />} />
           <Route path="/characters/:id/ties/:tieId" element={<TiePage />} />
           <Route
@@ -513,7 +520,16 @@ function App() {
               </Suspense>
             }
           />
-          <Route path="/tidings" element={<TidingsPage />} />
+          <Route
+            path="/tidings"
+            element={
+              <ProtectedRoute>
+                <RequireCharacter>
+                  <TidingsPage />
+                </RequireCharacter>
+              </ProtectedRoute>
+            }
+          />
           <Route path="/realms" element={<RealmsHubPage />} />
           <Route path="/realms/:slug" element={<RealmPage />} />
           {/* The family page (#4209): signed-in viewers, the tree endpoint's own gate. */}
@@ -616,7 +632,9 @@ function App() {
             path="/wardrobe"
             element={
               <ProtectedRoute>
-                <WardrobePage />
+                <RequireCharacter>
+                  <WardrobePage />
+                </RequireCharacter>
               </ProtectedRoute>
             }
           />
@@ -1013,8 +1031,22 @@ function App() {
               </StaffRoute>
             }
           />
-          <Route path="/characters/create/application" element={<CharacterCreationPage />} />
-          <Route path="/characters/create/sheet" element={<WaitingSheetPage />} />
+          <Route
+            path="/characters/create/application"
+            element={
+              <ProtectedRoute>
+                <CharacterCreationPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/characters/create/sheet"
+            element={
+              <ProtectedRoute>
+                <WaitingSheetPage />
+              </ProtectedRoute>
+            }
+          />
 
           {/* ------------------------------------------------------------------ */}
           {/* Stories (Phase 4) — lazy-loaded, route-level code splitting         */}
@@ -1231,7 +1263,9 @@ function App() {
             path="/stories/browse"
             element={
               <Suspense fallback={<PageLoadingFallback />}>
-                <BrowseStoriesPage />
+                <ProtectedRoute>
+                  <BrowseStoriesPage />
+                </ProtectedRoute>
               </Suspense>
             }
           />
@@ -1274,7 +1308,9 @@ function App() {
             element={
               <Suspense fallback={<PageLoadingFallback />}>
                 <ProtectedRoute>
-                  <RitualsListPage />
+                  <RequireCharacter>
+                    <RitualsListPage />
+                  </RequireCharacter>
                 </ProtectedRoute>
               </Suspense>
             }

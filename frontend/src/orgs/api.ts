@@ -80,7 +80,7 @@ export async function fetchOrganizationById(id: number): Promise<Organization> {
  */
 export async function fetchOrgDossier(id: number): Promise<OrgDossier> {
   const res = await apiFetch(`/api/societies/organizations/${id}/dossier/`);
-  if (!res.ok) throw new Error('Failed to load dossier');
+  if (!res.ok) await throwApiError(res, 'Failed to load dossier');
   return (await res.json()) as OrgDossier;
 }
 

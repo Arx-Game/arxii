@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { LabelParts } from '@/components/LabelParts';
+import { plainName } from '@/lib/titleCase';
 import { Skeleton } from '@/components/ui/skeleton';
 import { urls } from '@/utils/urls';
 import { CharacterAvatarLink, CharacterLink } from '@/components/character';
@@ -88,7 +89,7 @@ function Board({ title, rows }: { title: string; rows: RankingRow[] | undefined 
 function groupByKind(orgs: RealmOrganization[]): [string, RealmOrganization[]][] {
   const groups = new Map<string, RealmOrganization[]>();
   for (const org of orgs) {
-    const kind = org.org_type_name || 'Organizations';
+    const kind = plainName(org.org_type_name) || 'Organizations';
     groups.set(kind, [...(groups.get(kind) ?? []), org]);
   }
   return [...groups.entries()];

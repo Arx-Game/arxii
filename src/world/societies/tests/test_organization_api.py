@@ -1,6 +1,6 @@
 """DRF tests for the societies organization membership API (#1511)."""
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -63,6 +63,17 @@ class OrganizationApiTests(TestCase):
         ids = [org["id"] for org in response.data["results"]]
         self.assertIn(self.organization.id, ids)
         self.assertNotIn(cov_membership.organization.id, ids)
+
+    @tag("regression")
+    def test_a_covert_organizations_dossier_opens_for_its_members_only(self) -> None:
+        """Regression for #6109. The dossier answered for a secret organization too."""
+        secret = OrganizationFactory(name="Secret Org", is_covert=True)
+        url = reverse("societies:organization-dossier", args=[secret.pk])
+
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_404_NOT_FOUND)
+
+        OrganizationMembershipFactory(organization=secret, persona=self.persona)
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_200_OK)
 
     def test_house_payload_is_bounded_regardless_of_org_count(self) -> None:
         """The org list query count doesn't grow with the number of family orgs (2026-07 audit).
