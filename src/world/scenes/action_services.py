@@ -475,6 +475,12 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
     """
     from django.core.exceptions import ValidationError  # noqa: PLC0415
 
+    from world.species.appetites import (  # noqa: PLC0415
+        FEEDING_ACTION_KEYS,
+        NO_APPETITE,
+        has_appetite,
+    )
+
     if technique is not None:
         _validate_technique_enhancement(
             technique=technique,
@@ -507,6 +513,9 @@ def _validate_request_preconditions(  # noqa: PLR0913 - mirrors create_action_re
         if target_character is None or allegiance_instance_on(target_character) is None:
             msg = "They are under no charm to settle."
             raise ValidationError(msg)
+
+    if action_key in FEEDING_ACTION_KEYS and not has_appetite(initiator_persona.character_sheet):
+        raise ValidationError(NO_APPETITE)
 
     _validate_request_boon(boon, action_key, initiator_persona, target_persona)
 

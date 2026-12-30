@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from django.test import tag
 
+from actions.factories import ActionTemplateFactory
+from actions.player_interface import get_player_actions
 from integration_tests.harness import JourneyCase
 from world.assets.constants import AssetAcquisitionSource
 from world.assets.models import NPCAsset
@@ -32,6 +34,7 @@ from world.scenes.action_constants import ActionRequestStatus
 from world.scenes.action_models import SceneActionRequest
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.secrets.factories import LeverageFactory
+from world.species.appetites import FEEDING_ACTION_KEYS, NO_APPETITE
 from world.species.factories import ensure_appetite_distinctions
 
 WAITING = r"Awaiting their response \(request #\d+\)\."
@@ -87,6 +90,22 @@ class FeedingOnAStaffHeldNpc(_TheLantern):
         request = SceneActionRequest.objects.get()
         self.assertEqual(request.status, ActionRequestStatus.PENDING)
         self.assertEqual(self.anima_of(self.galleron), 10)
+
+    def test_someone_with_no_appetite_is_refused_and_not_offered_it(self) -> None:
+        """Regression for #6115. Galleron has no appetite. He was offered Feed and Drain, and
+        a request to feed on Hobb opened."""
+        for key in FEEDING_ACTION_KEYS:
+            ActionTemplateFactory(key=key, name=key.title(), category="social")
+        told = self.telnet(self.galleron, "feed Hobb")
+
+        self.assertIn(NO_APPETITE, told)
+        self.assertFalse(SceneActionRequest.objects.exists())
+        offered = {
+            who: {action.ref.registry_key for action in get_player_actions(who)}
+            for who in (self.hobb, self.galleron)
+        }
+        self.assertLessEqual(FEEDING_ACTION_KEYS, offered[self.hobb])
+        self.assertTrue(FEEDING_ACTION_KEYS.isdisjoint(offered[self.galleron]))
 
     def test_the_direct_action_refuses_with_a_pointer_at_consent(self) -> None:
         """Regression for #5439. The registry action will not feed on a staff-held NPC."""

@@ -17,6 +17,9 @@ APPETITE_ESSENCE_TAG = "appetite-essence"
 APPETITE_BLOOD_SLUG = "appetite-blood"
 APPETITE_ESSENCE_SLUG = "appetite-essence"
 APPETITE_TAGS = (APPETITE_BLOOD_TAG, APPETITE_ESSENCE_TAG)
+# The social actions only a character with an appetite may take, and their refusal.
+FEEDING_ACTION_KEYS = frozenset({"feed", "drain"})
+NO_APPETITE = "You have no appetite that feeds this way."
 # Shade undeath is its own anchor so the daily drain never touches the
 # half-living essence holders (Vulpi/Vesperi carry NO drain — ruled).
 SHADE_TAG = "undead-shade"
@@ -56,3 +59,8 @@ def appetite_for(sheet) -> AppetiteKind:
     if APPETITE_ESSENCE_TAG in slugs:
         return AppetiteKind.ESSENCE
     return AppetiteKind.NONE
+
+
+def has_appetite(sheet) -> bool:
+    """Whether the character hungers at all, so may feed or drain."""
+    return appetite_for(sheet) != AppetiteKind.NONE

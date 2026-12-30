@@ -2496,7 +2496,7 @@ def _scene_actions(character: ObjectDB) -> list[PlayerAction]:
     character: one with no ``resist_check_type`` (nothing to roll the flipped check
     against) or no ``consent_category`` (an untagged template could slip romance through
     as resist-only). The ``npc-resist-checks`` Required-content sentinel reports the
-    same gap to staff (#4418).
+    same gap to staff (#4418). Feed and Drain are offered only to a character with an appetite.
     """
     from actions.definitions.social import settle  # noqa: PLC0415
     from actions.models import ActionTemplate  # noqa: PLC0415
@@ -2505,8 +2505,10 @@ def _scene_actions(character: ObjectDB) -> list[PlayerAction]:
     )
     from world.roster.services.activity import is_story_npc  # noqa: PLC0415
     from world.scenes.action_services import is_contested_social_template  # noqa: PLC0415
+    from world.species.appetites import FEEDING_ACTION_KEYS, has_appetite  # noqa: PLC0415
 
     sheet = _get_character_sheet(character)
+    hungers = has_appetite(sheet)
     actor_is_npc = sheet is not None and is_story_npc(sheet)
     templates = list(ActionTemplate.objects.filter(category=_SOCIAL_CATEGORY))
     if actor_is_npc:
@@ -2528,6 +2530,8 @@ def _scene_actions(character: ObjectDB) -> list[PlayerAction]:
         # template may carry it).
         social_action = settle if template.settles_allegiance else template_action(template)
         action_key = social_action.key if social_action is not None else template.name.lower()
+        if action_key in FEEDING_ACTION_KEYS and not hungers:
+            continue
         ref = ActionRef(
             backend=ActionBackend.REGISTRY,
             registry_key=action_key,
