@@ -58,6 +58,7 @@ from world.combat.test_helpers import make_fight
 from world.conditions.factories import ConditionCheckModifierFactory, ConditionTemplateFactory
 from world.conditions.intoxication_content import ensure_intoxication_content
 from world.conditions.models import ConditionInstance, ConditionTemplate
+from world.conditions.services import remove_condition
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory
 from world.items.constants import BodyRegion
@@ -304,6 +305,23 @@ class TheSceneGivesTheLevel(ConditionStrengthCase):
         self.set_scene_level(4)
         self.gm_lays_it(severity=4)
         self.assertEqual(self.nerve_change(), -40)
+
+    def test_with_no_size_each_severity_is_a_size(self) -> None:
+        self.set_scene_level(4)
+        # 80 points lie between levels 4 and 3: a quarter, three eighths, half, three quarters.
+        for severity, points in ((2, -20), (3, -30), (5, -40), (6, -60)):
+            with self.subTest(severity=severity):
+                self.shaken = self.condition(f"Shaken {severity}", typed=-TYPED)
+                self.gm_lays_it(severity=severity)
+                self.assertEqual(self.nerve_change(), points)
+                # Several at once would taper, so each is read alone.
+                remove_condition(self.corin, self.shaken)
+
+    def test_the_level_is_fixed_when_the_condition_lands(self) -> None:
+        self.set_scene_level(2)
+        self.gm_lays_it(severity=4)
+        self.set_scene_level(4)
+        self.assertEqual(self.nerve_change(), -10)
 
     def test_a_scene_with_no_level_counts_as_level_one(self) -> None:
         self.set_scene_level(None)
