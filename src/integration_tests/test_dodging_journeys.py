@@ -10,9 +10,9 @@ spawned beside them with a 10-damage strike that carries a defence check.
 
 - Shot at three times in one round, Ondrelle dodges each time automatically: each dodge is
   a cast of Blink Step, so each costs its 2 anima, and each technique roll (forced to a bare
-  success) gives strength 4, added to her defence roll; each one after the first is 2
-  harder (bonus 4, then 0, then -3) and costs a rising extra step of anima (#5424). No cap:
-  all three fire.
+  success) gives strength 4, added to her defence roll; each one after the first is a
+  fifth of a rank harder (bonus 4, then 0, then -3) and costs a rising extra step of
+  anima (#5424). No cap: all three fire.
 - She sets where to land while declaring ("If you're attacked, you'll dodge to Gallery."),
   and a dodge that at least partly succeeds puts her there; a failed one leaves her in place.
   Turned off ("Your magic won't help you defend until you turn it on again.") her techniques
