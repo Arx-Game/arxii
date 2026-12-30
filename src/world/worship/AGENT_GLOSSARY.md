@@ -205,9 +205,10 @@
   data. A reader sees them on the god's Codex page under the label **Theonyms** (#6130);
   the model and the deity editor keep "nickname". A house's patron is the god
   itself, by its own name (`Organization.patron`, #5110), not one of these. It is
-  set once, at founding, from the charter's patron question, whose choices are the active gods of one **worship tradition** with a
-  public Codex page, and the god's Codex companion lists its **Sworn Houses** (the
-  published orgs whose `patron` is that god), each linked to its house page.
+  set once, at founding, from the charter's patron question, whose choices are the
+  active gods of one **worship tradition** with a public Codex page, and the god's
+  Codex companion lists its **Sworn Houses** (the published orgs whose `patron` is
+  that god), each linked to its house page.
 - **Worship declaration** — a character's public being + optional secret being
   (`WorshipDeclaration`); the secret side mints a Secret at CG finalization.
 - **Heart vs lip service** — `WorshipDeclaration.public_is_sincere` (#2361): whether a
