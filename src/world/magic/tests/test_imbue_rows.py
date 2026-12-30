@@ -71,13 +71,14 @@ class ImbueRowsTests(TestCase):
         client.force_authenticate(account)
 
         shown = client.get(f"/api/magic/threads/{thread.pk}/").data["next_level_cost"]
-        spend_resonance_for_imbuing(self.sheet, thread, self.fury, shown - 1)
-        thread.refresh_from_db()
-        self.assertEqual(thread.level, 10)
-
-        spend_resonance_for_imbuing(self.sheet, thread, self.fury, 1)
-        thread.refresh_from_db()
-        self.assertEqual((thread.level, thread.developed_points), (11, 0))
+        for amount, reached in ((shown - 1, (10, shown - 1)), (1, (11, 0))):
+            PendingRitualEffect.objects.get_or_create(
+                character=self.sheet, ritual=ImbuingRitualFactory()
+            )
+            result = ImbueAction().run(actor=self.sheet.character, thread=thread, amount=amount)
+            self.assertTrue(result.success, result.message)
+            thread.refresh_from_db()
+            self.assertEqual((thread.level, thread.developed_points), reached)
 
     def test_imbue_adds_to_named_row_and_developed_points(self) -> None:
         thread = self._thread()
