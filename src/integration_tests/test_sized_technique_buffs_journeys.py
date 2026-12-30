@@ -285,18 +285,17 @@ class SizedBuffsOnChecks(JourneyCase):
         self.assertEqual(critical.modifier_level, 8)
         self.assertEqual(partial.modifier_level, 5)
 
-    def test_an_unsized_buff_keeps_its_flat_value(self) -> None:
+    def test_an_unsized_buff_counts_at_its_severity(self) -> None:
         _set_rows(self.buffs[0], modifier_size=None)
         before = self.ward_check(self.corin)
 
         self.cast(self.maren, self.corin, self.buffs[0])
 
         (instance,) = self.landed(self.corin)
-        self.assertIsNone(instance.modifier_level)
-        self.assertIsNone(instance.modifier_size)
-        self.assertEqual(
-            self.ward_check(self.corin).total_points - before.total_points, FLAT_AUTHORED
-        )
+        self.assertEqual((instance.modifier_level, instance.modifier_size), (6, None))
+        gain = self.ward_check(self.corin).total_points - before.total_points
+        # Severity 1 is Minor: an eighth of the step from level 6 to level 7.
+        self.assertEqual(gain, 1)
 
 
 class StaffSeeTheSizeCheck(JourneyCase):

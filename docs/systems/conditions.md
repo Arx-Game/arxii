@@ -496,9 +496,19 @@ result = apply_condition(
     duration_rounds=5,
     source_character=attacker,
     source_technique=fire_bolt,
+    modifier_level=level_of(attacker),
 )
 # result.success, result.instance, result.was_prevented, result.removed_conditions
 ```
+
+**The strength a source passes along (#6100, ADR-6100).** `modifier_level` and `modifier_size`
+say how strong the condition is, and the caller works them out. Nothing here asks what kind of
+source it was. `world.scenes.level_services.level_of(source)` gives an acting body's level (its
+opponent row in an open fight, else its sheet). A consequence effect uses
+`ResolutionContext.strength_level` when the resolution sets one (a used item's quality, a dream, a
+mishap), else the level of whoever causes it. With no level passed, a condition that changes a
+check takes the level of the bearer's scene. With no size passed, its severity is the size. A
+condition that another one leads to takes the first one's level and size.
 
 ### A condition's texts, by moment (#5560) [BUILT & WIRED]
 
@@ -1056,14 +1066,17 @@ caps = get_all_capability_values(character)  # {"movement": 5, "flight": 0}
 
 **Sized check modifiers (#4594, ADR-4594-A).** `_check_modifier_for_target` (behind
 `get_check_modifier`, `condition_contributions` and `opponent_condition_opposition`) values a
-`ConditionCheckModifier` row on an instance carrying both `modifier_level` and `modifier_size`
-from the check lane's value table (`world.checks.modifier_values.load_value_table`, loaded once
-per call and only when some active instance is sized): the table's magnitude at that level and
+`ConditionCheckModifier` row on an instance carrying a `modifier_level` from the check lane's value table (`world.checks.modifier_values.load_value_table`, loaded once
+per call and only when some active instance has a level): the table's magnitude at that level and
 size (the size's fraction times one level's width, or a `ModifierValue` override at exactly that
-level, #5093), with the authored row's sign, and no severity or stage scaling. An unsized instance,
-a zero authored value, or a size with no fraction and no override keeps the flat authored path. Nothing about the
+level, #5093), with the authored row's sign, and no severity or stage scaling. The size is the instance's
+`modifier_size`, else the one its `effective_severity` stands for (`_check_strength_size`,
+`size_for_severity`: 1 Minor, 2 Moderate, 3 Sizable, 4 and 5 Large, 6 and up Major, #6100). An
+instance with no level (laid before #6100), a zero authored value, a value of `STOPS_CHECK_POINTS`
+(500) or more either way, or a size with no fraction and no override keeps the flat authored path.
+The stat lane reads an explicit `modifier_size` only, since a stat is part of the base total. Nothing about the
 bearer is read. `condition_contributions` puts the level and size on each CONDITION
-`ModifierContribution`. `bulk_apply_conditions` stamps them through `_stamp_modifier_sizing`
+`ModifierContribution`. `apply_condition` and `bulk_apply_conditions` stamp them through `_stamp_strength`
 (after apply, before `CONDITION_APPLIED`); a re-application keeps the higher level and takes the
 new size. `opponent_condition_opposition` applies the check lane's CONDITION `ModifierTaper` row
 to the opponent's own pile, so a debuff pile on an NPC tapers like a buff pile on a PC.
@@ -1071,7 +1084,7 @@ A vow-stepped instance (`modifier_vow_level`, `modifier_vow_tenths`, #4747, ADR-
 (value(L, size + 1) minus value(L, size)) x tenths / 10, rounded half up, to each sized
 modifier, priced by the shared `_priced_sized_modifier` and carried
 as the contribution's untapered `vow_part`; `CheckModifierResult.breakdown` rows are
-`(instance, value, vow_part)` so all three read paths (check, opponent, stat lane) carry it.
+`(instance, value, vow_part, size)` so all three read paths (check, opponent, stat lane) carry it.
 
 **A condition that slows fatigue recovery (#5381).** A `ConditionModifierEffect` on a target
 in the category `fatigue_regain` (one target named for each fatigue pool: `physical`, `social`,

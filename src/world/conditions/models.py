@@ -901,6 +901,11 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         """
         return list(self.conditioncheckmodifier_set.order_by("pk"))
 
+    @property
+    def changes_checks(self) -> bool:
+        """Whether this condition or one of its stages has a check modifier (#6100)."""
+        return any(owner.cached_check_modifiers for owner in (self, *self.cached_stages))
+
     @PrunedCachedProperty
     def cached_damage_dealt_modifiers(self) -> list[ConditionDamageDealtModifier]:
         """This row's outgoing-damage modifiers (#4742, ADR-0298).
@@ -1484,7 +1489,11 @@ class ConditionCheckModifier(NaturalKeyMixin, RelatedCacheClearingMixin, Conditi
         ),
     )
     modifier_value = models.IntegerField(
-        help_text="Flat modifier (positive = bonus, negative = penalty)",
+        help_text=(
+            "Positive is a bonus, negative a penalty. How much it is worth comes from the level "
+            "and size of what applies the condition, or its severity. 500 or more either way "
+            "stops the check instead."
+        ),
     )
 
     objects = OwnerCachedEffectManager()
@@ -2284,8 +2293,8 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
         blank=True,
         help_text=(
             "The level this condition's check and stat modifiers count at (#4594, #4726): "
-            "resolved from the applying cast's power and outcome. Null keeps the flat "
-            "authored values."
+            "passed along by whatever applied it, else the scene's (#6100). Null keeps the "
+            "flat authored values."
         ),
     )
     modifier_size = models.PositiveSmallIntegerField(
@@ -2293,9 +2302,9 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
         null=True,
         blank=True,
         help_text=(
-            "The size the applying technique authored for this buff or debuff (#4594). "
-            "With modifier_level, its check modifiers read the check lane's value table "
-            "and its stat modifiers the stat lane's (#4726), instead of their flat values."
+            "The size whatever applied this picked (#4594, #6100). With modifier_level, its "
+            "check modifiers read the check lane's value table and its stat modifiers the "
+            "stat lane's (#4726). Null reads the severity as the size of its check modifiers."
         ),
     )
     modifier_vow_level = models.PositiveSmallIntegerField(

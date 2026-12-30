@@ -1628,23 +1628,24 @@ check modifiers read the check lane's value table (`docs/systems/checks.md`, "Mo
 fractions, level baselines and the taper"). Only the check lane is wired; cast power, damage and the other lanes in #4551's
 inventory join later.
 
-- **Size** — `TechniqueAppliedCondition.modifier_size` (nullable `ModifierSize`; blank keeps the
-  condition's flat check modifiers) and `narrow_use` (bool). `clean()` refuses Paramount (only a
+- **Size** — `TechniqueAppliedCondition.modifier_size` (nullable `ModifierSize`; blank lets the
+  condition's severity stand for the size, #6100) and `narrow_use` (bool). `clean()` refuses Paramount (only a
   vow's size step reaches it). The other applied-condition families (variants, drafts, thread
-  perks, vow added conditions) stay unsized.
+  perks, vow added conditions) cannot pick a size, so their severity stands for it.
 - **Level** — `CastPowerLevel(min_power unique, level)` and
   `CastOutcomeLevelShift(success_level unique, level_shift)` (`models/modifier_level.py`, admin
   pages beside the power configs). `services/modifier_sizing.py`: `load_cast_level_table()` (two
   queries) returns a `CastLevelTable` whose `level_for(effective_power=, success_level=)` takes the
   highest power row at or below the cast, adds the outcome shift, and never goes below 1; a cast
   weaker than every row resolves no level. A success level with no shift row shifts nothing, except
-  that one above Critical Success reads the nearest lower success level's row (#5381). `sized_modifier_level(row, ...)` returns the (level,
-  size) for one row, (None, None) unless it is a sized `TechniqueAppliedCondition`.
-- **Stamping** — `apply_technique_conditions` loads the table only when a row is sized and
+  that one above Critical Success reads the nearest lower success level's row (#5381). `cast_strength(row, ...)` returns the (level,
+  size) for one row: the cast's level, 1 for a cast weaker than every row, and the size a
+  `TechniqueAppliedCondition` picked or None.
+- **Stamping** — `apply_technique_conditions` loads the table once for a cast that lays conditions, and
   `_build_bulk_applications_for_row` puts `modifier_level` / `modifier_size` on each
   `BulkConditionApplication`; `bulk_apply_conditions` stamps them on the `ConditionInstance`.
-  Passive techniques (`combat/services/damage/passive_techniques.py`) are not casts and stay
-  unsized. The target's level is never read.
+  Passive techniques (`combat/services/damage/passive_techniques.py`) pass the
+  level their technique's intensity gives. The target's level is never read.
 - **Vow size step (#4747, ADR-4747-A)** - when a row is sized, `apply_technique_conditions` also
   calls `caster_vow_step(source_character, technique) -> VowStep | None` once per cast. Its
   vow is her first engaged role (the one `_resolve_source_vow_anchor` stamps as `source_vow`);
@@ -1657,7 +1658,7 @@ inventory join later.
   `SecondaryVowConfig.potency_tenths / 10` (rounded half up) for a secondary vow. None when
   there is no match, thread, level or share. The pair rides `BulkConditionApplication` onto
   `ConditionInstance.modifier_vow_level` / `modifier_vow_tenths` through
-  `_stamp_modifier_sizing` (a re-application keeps the stronger pair, by level then tenths).
+  `_stamp_strength` (a re-application keeps the stronger pair, by level then tenths).
   Each modifier of the instance then adds the scaled size step as an untapered `vow_part`
   (`docs/systems/checks.md`). Points only: no outcome floors or ceilings. Note the specialty's
   multiplier also adds cast power (`covenant_role_specialty_power_term`), so a vowed buff

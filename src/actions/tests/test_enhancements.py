@@ -453,4 +453,5 @@ class AlluringVoiceTechniqueScenarioTests(TestCase):
             duration_rounds=5,
             source_character=actor,
             source_description="Alluring Whisper",
+            modifier_level=None,
         )

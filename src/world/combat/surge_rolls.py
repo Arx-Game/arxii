@@ -24,6 +24,7 @@ from world.combat.constants import SurgeTriggerKind
 from world.combat.escalation import apply_dramatic_surge
 from world.combat.models import DramaticSurgeRecord, SurgeDegreeBand, SurgeTuning
 from world.mechanics.constants import EngagementType
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -318,6 +319,7 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
                 band.condition,
                 source_character=source_character,
                 source_description="Surge roll",
+                modifier_level=level_of(source_character),
             )
             # A trigger can cancel it, a resist can turn it away, another condition can
             # prevent it; only name it when an instance exists.

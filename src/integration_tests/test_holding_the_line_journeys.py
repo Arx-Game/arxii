@@ -30,7 +30,7 @@ not something read back from the code under test:
   (1 + step 2 x 1) = 3, so 4 in all (#4810).
 - "Steadying Word" (once only) and "Steady Hand" (3 rounds) each add 3 to Brenna's technique
   check. A look at the roll (``collect_check_modifiers``, which the consider check and the
-  standoff grade view call; other previews use their own paths) counts the +3 and spends
+  standoff grade view call; other previews use their own paths) counts the +1 and spends
   nothing.
 - "Stay Standing" (once only, stops a knockout) sits on Cassian at 15 of 100 health while the
   brute swings: Cassian starts at the health that one swing takes to 13 of 100, which is inside
@@ -136,7 +136,8 @@ THORN_DAMAGE = 5
 # own level 1, a gap of 0, and that takes 40 percent off: 5 x 0.6 = 3.
 THORN_DEALS = 3
 THORN_COST = 2
-BLESSING = 3
+#: Severity 1 is Minor: an eighth of the 8 points between ranks.
+BLESSING = 1
 GRACE_BAND_HEALTH = 13  # inside the knockout band of 100 health
 GUARD_FATIGUE = 1  # interpose base 3 x very low effort 0.1, floored at 1
 SECOND_GUARD_FATIGUE = 3  # the first guard's 1, x (1 + reaction step 2 x 1) (#4810)
@@ -389,7 +390,7 @@ class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
         blessing_pk = ConditionInstance.objects.get(target=self.brenna, condition=steadying_word).pk
 
         # A look at the roll is what the consider check and the standoff grade view ask
-        # (``collect_check_modifiers``): it counts the blessing's +3 and spends nothing.
+        # (``collect_check_modifiers``): it counts the blessing's +1 and spends nothing.
         look = collect_check_modifiers(self.brenna.sheet_data, self.technique_check_type)
         self.assertIn(
             (blessing_pk, BLESSING),

@@ -14,6 +14,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from world.scenes.level_services import level_of
+
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
 
@@ -149,7 +151,12 @@ def resolve_dream_peril_collapse(
 
     apply_resolution(
         pending,
-        ResolutionContext(character=character, source_character=source_character, hit_level=level),
+        ResolutionContext(
+            character=character,
+            source_character=source_character,
+            hit_level=level,
+            strength_level=level_of(source_character or character),
+        ),
     )
 
     # The dreamer is alone in the dream: the wheel is theirs alone, and the roll's line comes

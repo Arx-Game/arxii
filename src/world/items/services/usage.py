@@ -496,7 +496,12 @@ def use_item(  # noqa: PLR0913
     ):
         raise MakeoverRequiresConsent
 
-    context = ResolutionContext(character=user, target=target)
+    quality = locked.quality_tier
+    context = ResolutionContext(
+        character=user,
+        target=target,
+        strength_level=quality.modifier_level if quality is not None else None,
+    )
     check_result, applied, check_line = _apply_on_use_pool(template, user, context)
 
     if template.is_consumable:

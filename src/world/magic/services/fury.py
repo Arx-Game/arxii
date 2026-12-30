@@ -23,6 +23,7 @@ from evennia.objects.models import ObjectDB
 from world.character_sheets.models import CharacterSheet
 from world.checks.outcome_tiers import nearest_tier_row
 from world.magic.models import FuryConfig, FuryDegreeShare, FuryTier, KindledStrengthTier
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -464,6 +465,7 @@ class FuryCast:
                 berserk_template,
                 severity=res.berserk_severity,
                 duration_rounds=_config().default_berserk_duration_rounds,
+                modifier_level=level_of(character),
                 source_character=character,
                 source_technique=self.source_technique,
             )

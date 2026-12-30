@@ -247,6 +247,20 @@ class ModifierSize(models.IntegerChoices):
     MASSIVE = 300, "Massive"
 
 
+#: The severity each size starts at for a strength that names no size of its own (#6100).
+SEVERITY_SIZES: tuple[tuple[int, ModifierSize], ...] = (
+    (6, ModifierSize.MAJOR),
+    (4, ModifierSize.LARGE),
+    (3, ModifierSize.SIZABLE),
+    (2, ModifierSize.MODERATE),
+)
+
+
+def size_for_severity(severity: int) -> ModifierSize:
+    """The size a condition at ``severity`` counts at when its source picked none (#6100)."""
+    return next((size for start, size in SEVERITY_SIZES if severity >= start), ModifierSize.MINOR)
+
+
 #: The largest size a staff author may set on a source; larger sizes are reached only through
 #: a vow's size step (#4551 section 5.3).
 AUTHORABLE_SIZE_CEILING: int = ModifierSize.MAJOR

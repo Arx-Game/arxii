@@ -188,8 +188,8 @@ class SightCastTests(TestCase):
         self.assertEqual(second.pk, first.pk)
         self.assertEqual(second.cast_success_level, 1)
         self.assertEqual(second.severity, 1)
-        # The later cast sized no bonus, so the earlier cast's bonus goes with it.
-        self.assertIsNone(second.modifier_level)
+        # It counts at the later cast's own level, not the stronger earlier one's.
+        self.assertEqual(second.modifier_level, 1)
         self._assert_lasts_the_sight_time(second, since)
         self.assertGreater(sight_values(self.sheet).aura_sight, 0)
 

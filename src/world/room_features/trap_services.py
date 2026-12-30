@@ -44,6 +44,7 @@ from world.checks.consequence_resolution import (
 )
 from world.checks.services import difficulty_points
 from world.checks.types import ResolutionContext
+from world.scenes.level_services import level_for_character_scene, level_of
 from world.vitals.peril_resolution import harmed_by_another_players_character
 
 if TYPE_CHECKING:
@@ -221,7 +222,13 @@ def _resolve_trap_pool(
         and harmed_by_another_players_character(character.sheet_data, conjurer)
     ):
         cause = conjurer
-    context = ResolutionContext(character=character, target=character, harm_caused_by=cause)
+    context = ResolutionContext(
+        character=character,
+        target=character,
+        harm_caused_by=cause,
+        # As strong as whoever set it, never as whoever pushed her in (#6100).
+        strength_level=level_of(trap.cause) or level_for_character_scene(character),
+    )
     apply_resolution(pending, context)
     return pending, announced
 

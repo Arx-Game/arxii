@@ -31,15 +31,15 @@ from world.conditions.types import (
     RemovedConditionResult,
 )
 from world.magic.constants import MagicActivity
+from world.magic.models.techniques import TechniqueAppliedCondition
 from world.magic.services.healing import HealRollInputs
 from world.magic.services.magic_skills import activity_skill_terms
 from world.magic.services.modifier_sizing import (
     CastLevelTable,
     VowStep,
+    cast_strength,
     caster_vow_step,
-    is_sized_row,
     load_cast_level_table,
-    sized_modifier_level,
 )
 
 if TYPE_CHECKING:
@@ -112,9 +112,9 @@ def _build_bulk_applications_for_row(  # noqa: PLR0913
             A negative bonus never takes severity or a duration below 1 (#4822).
             A team-lane row ignores both bonuses: its severity is priced against the
             landing target, and the lane is bounded.
-        level_table: The cast power-to-level rows (#4594). A row authoring a
-            ``modifier_size`` stamps the cast's resolved level and that size on every
-            application, so the condition's check modifiers read the value table.
+        level_table: The cast power-to-level rows (#4594). Every application
+            carries the cast's resolved level and the size its row picked, if any
+            (``cast_strength``), so the condition's check modifiers read the value table.
         vow_step: The caster's vow size step (#4747, ``caster_vow_step``): its level
             and share in tenths, stamped only on a sized application. None for no
             step.
@@ -127,14 +127,14 @@ def _build_bulk_applications_for_row(  # noqa: PLR0913
     """
     from world.conditions.services import priced_percent_severity  # noqa: PLC0415
 
-    modifier_level, modifier_size = sized_modifier_level(
+    modifier_level, modifier_size = cast_strength(
         row,
         effective_power=effective_power,
         success_level=success_level,
         table=level_table,
     )
     vow_level = vow_tenths = None
-    if vow_step is not None and modifier_level is not None:
+    if vow_step is not None and modifier_level is not None and modifier_size is not None:
         vow_level, vow_tenths = vow_step.level, vow_step.tenths
     applications: list[BulkConditionApplication] = []
     for target in targets:
@@ -277,13 +277,10 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
     from world.conditions.models import ConditionModifierEffect  # noqa: PLC0415
     from world.mechanics.constants import TEAM_DAMAGE_PERCENT_TARGET_NAME  # noqa: PLC0415
 
-    # #4594: loaded only when a row is sized, so an unsized technique pays no queries.
-    level_table = None
-    vow_step = None
-    if any(is_sized_row(row) for row in rows):
-        level_table = load_cast_level_table()
-        # #4747: the caster's vow size step, read once per cast.
-        vow_step = caster_vow_step(source_character, technique)
+    level_table = load_cast_level_table()
+    # #4747: the caster's vow size step, read once per cast and only when a row is sized.
+    sized = any(isinstance(r, TechniqueAppliedCondition) and r.modifier_size for r in rows)
+    vow_step = caster_vow_step(source_character, technique) if sized else None
     bulk_applications: list[BulkConditionApplication] = []
     for row in rows:
         if success_level < row.minimum_success_level:
