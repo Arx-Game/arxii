@@ -31,6 +31,7 @@ import type { ComposerMode } from '@/game/components/CommandInput';
 import { CharacterCardDrawer } from '@/game/components/CharacterCardDrawer';
 import { PersonaCardContext } from '@/game/persona-menu/PersonaCardContext';
 import type { PoseUnitAvatarClickPersona } from '../components/PoseUnit';
+import { ApiError } from '@/lib/errors';
 import { useAccount, useAppSelector } from '@/store/hooks';
 import { actingPersonaId } from '@/roster/persona';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
@@ -199,7 +200,7 @@ export function SceneDetailPage() {
   const account = useAccount();
   const {
     data: scene,
-    isError,
+    error,
     refetch,
   } = useQuery<SceneDetail>({
     queryKey: ['scene', id],
@@ -497,7 +498,10 @@ export function SceneDetailPage() {
     </>
   );
 
-  if (isError && !scene) return <p className="p-4">Scene not found.</p>;
+  if (error && !scene) {
+    const isMissing = error instanceof ApiError && error.status === 404;
+    return <p className="p-4">{isMissing ? 'Scene not found.' : error.message}</p>;
+  }
 
   return (
     <PersonaCardContext.Provider value={cardContextValue}>

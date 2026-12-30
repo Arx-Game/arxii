@@ -15,6 +15,7 @@
 import { useMemo } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { LabelParts } from '@/components/LabelParts';
+import { ApiError } from '@/lib/errors';
 import { plainName } from '@/lib/titleCase';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { urls } from '@/utils/urls';
@@ -447,12 +448,13 @@ export function OrgPageInner({
    * this (from redux) — direct callers (tests) default to null/read-only. */
   characterId?: number | null;
 }) {
-  const { data: org, isLoading, isError } = useOrganizationQuery(orgId);
+  const { data: org, isLoading, error } = useOrganizationQuery(orgId);
 
   if (isLoading) return <OrgSkeleton />;
 
-  if (isError || !org) {
-    // Anyone else reads what is public about it.
+  if (!org) {
+    if (error instanceof ApiError && error.status >= 500) return <p>{error.message}</p>;
+    // Members only. Anyone else reads what is public about it.
     return <Navigate to={`/orgs/${orgId}/dossier`} replace />;
   }
 

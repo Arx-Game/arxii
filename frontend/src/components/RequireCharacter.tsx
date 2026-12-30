@@ -17,10 +17,10 @@ interface RequireCharacterProps {
  */
 function RequireChosenCharacter({ children }: RequireCharacterProps) {
   const { entryId } = useBrowsingIdentity();
-  const { data: characters } = useMyRosterEntriesQuery();
+  const { data: characters, isError } = useMyRosterEntriesQuery();
   const selectCharacter = useSelectCharacter();
 
-  if (entryId !== null) return <>{children}</>;
+  if (entryId !== null || isError) return <>{children}</>;
   if (!characters) return null;
 
   return (
