@@ -163,6 +163,7 @@ function LetterForm({
       in_reply_to: replyTo?.id,
     })
       .then(() => {
+        toast.success('Mail sent.');
         queryClient.invalidateQueries({ queryKey: ['mail'] });
         replaceDraft(openKey, EMPTY_DRAFT);
         const place = readStoredDraft(addressedKey).addressed;

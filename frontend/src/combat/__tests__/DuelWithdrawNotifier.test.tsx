@@ -104,6 +104,19 @@ describe('DuelWithdrawNotifier', () => {
     expect(toastDismissMock).toHaveBeenCalledWith('toast-1');
   });
 
+  // Regression for #6109: on a phone this toast covered the pose box with no way past it.
+  it('can be put away without withdrawing the challenge', () => {
+    mockUseDuelChallengeInbox.mockReturnValue({ data: [outgoingChallenge(5)], isLoading: false });
+    render(<DuelWithdrawNotifier />);
+
+    const renderFn = toastCustomMock.mock.calls[0][0] as (id: string | number) => JSX.Element;
+    const { getByRole } = render(renderFn('toast-1'));
+    fireEvent.click(getByRole('button', { name: 'Hide' }));
+
+    expect(toastDismissMock).toHaveBeenCalledWith('toast-1');
+    expect(mockMutateAsync).not.toHaveBeenCalled();
+  });
+
   it('Withdraw dispatches registry_key "withdraw" with the correct challenge_id', async () => {
     toastCustomMock.mockReturnValue('toast-1');
     mockUseDuelChallengeInbox.mockReturnValue({
