@@ -542,7 +542,7 @@ two shapes; see Recipe 7 in `docs/systems/family-authoring-recipes.md`.
     named to them. `HouseCharterOptionSerializer` (CG) adds `being_id`,
     `being_name`, `target_entry_id`, and the option cards link the target;
     `HouseCharterQuestionSerializer` carries `sets_patron`. The deity's Codex
-    companion (`worship/companion.py`) lists its **Sworn houses**: published
+    companion (`worship/companion.py`) lists its **Sworn Houses**: published
     organisations whose `patron` is that god, each a site-path link to its
     house page (`CompanionItem.href`).
 - **Feature** — a structural cultural FACT, no player input.

@@ -143,7 +143,7 @@ describe('EntryDetail companion (#4198)', () => {
     rail: [
       { label: 'Domains', items: [{ text: 'Carnage, Hunters', entry_id: null, anchor: null }] },
       {
-        label: 'Feast day',
+        label: 'Feast Day',
         items: [
           {
             text: 'The Reaping Festival · Masquing 18 (10/18)',
@@ -153,7 +153,7 @@ describe('EntryDetail companion (#4198)', () => {
         ],
       },
       {
-        label: 'Cards',
+        label: 'Tarot Cards',
         items: [
           { text: 'Death', entry_id: null, anchor: null },
           { text: 'The Tower reversed', entry_id: null, anchor: null },
@@ -164,7 +164,7 @@ describe('EntryDetail companion (#4198)', () => {
     sections: [
       {
         anchor: 'feast-10-18',
-        label: 'Feast day',
+        label: 'Feast Day',
         name: 'The Reaping Festival',
         when: 'Masquing 18 (10/18)',
         entry_id: null,
@@ -198,7 +198,7 @@ describe('EntryDetail companion (#4198)', () => {
       screen.getByRole('link', { name: 'The Reaping Festival · Masquing 18 (10/18)' })
     ).toHaveAttribute('href', '#feast-10-18');
     const section = document.getElementById('feast-10-18');
-    expect(section).toHaveTextContent('Feast day');
+    expect(section).toHaveTextContent('Feast Day');
     expect(section).toHaveTextContent('The Reaping Festival');
     expect(section).toHaveTextContent('Masquing 18 (10/18)');
     expect(section).toHaveTextContent('Grand hunts and a feast of undercooked meat.');

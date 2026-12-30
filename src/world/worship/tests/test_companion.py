@@ -84,19 +84,27 @@ class BeingCompanionTests(TestCase):
         }
         self.assertEqual(
             [group["label"] for group in companion["rail"]],
-            ["Domains", "Also called", "Feast days", "Cards", "Favored", "Associated", "Facets"],
+            [
+                "Domains",
+                "Theonyms",
+                "Feast Days",
+                "Tarot Cards",
+                "Favored Resonance",
+                "Associated Resonance",
+                "Facets",
+            ],
         )
         self.assertEqual(rail["Domains"], ["Carnage, Hunters"])
-        self.assertEqual(rail["Also called"], ["The Gory Goddess", "Mother of Hunters"])
+        self.assertEqual(rail["Theonyms"], ["The Gory Goddess", "Mother of Hunters"])
         self.assertEqual(
-            rail["Feast days"],
+            rail["Feast Days"],
             ["First Blood · Thawing 1 (3/1)", "The Reaping Festival · Masquing 18 (10/18)"],
         )
-        self.assertEqual(rail["Cards"], ["Death", "The Tower reversed"])
-        self.assertEqual(rail["Favored"], ["Saevus"])
-        self.assertEqual(rail["Associated"], ["Ferox"])
+        self.assertEqual(rail["Tarot Cards"], ["Death", "The Tower reversed"])
+        self.assertEqual(rail["Favored Resonance"], ["Saevus"])
+        self.assertEqual(rail["Associated Resonance"], ["Ferox"])
         self.assertEqual(rail["Facets"], ["Scythe"])
-        feast_items = next(g for g in companion["rail"] if g["label"] == "Feast days")["items"]
+        feast_items = next(g for g in companion["rail"] if g["label"] == "Feast Days")["items"]
         self.assertIsNone(feast_items[0]["anchor"])
         self.assertEqual(feast_items[1]["anchor"], "feast-10-18")
         self.assertEqual(
@@ -104,7 +112,7 @@ class BeingCompanionTests(TestCase):
             [
                 {
                     "anchor": "feast-10-18",
-                    "label": "Feast day",
+                    "label": "Feast Day",
                     "name": "The Reaping Festival",
                     "when": "Masquing 18 (10/18)",
                     "entry_id": None,
@@ -133,7 +141,7 @@ class BeingCompanionTests(TestCase):
         self.assertEqual(
             [(s["label"], s["name"], s["body"]) for s in companion["sections"]],
             [
-                ("Feast day", "The Reaping Festival", "Masks."),
+                ("Feast Day", "The Reaping Festival", "Masks."),
                 ("Feud", "Calyx", "She stole the first harvest."),
             ],
         )
@@ -146,14 +154,14 @@ class BeingCompanionTests(TestCase):
         from world.societies.houses.almanach import publish_house
 
         before = self._retrieve(self.entry)
-        self.assertNotIn("Sworn houses", [g["label"] for g in before["rail"]])
+        self.assertNotIn("Sworn Houses", [g["label"] for g in before["rail"]])
 
         piropa = publish_house(OrganizationFactory(name="House Piropa", patron=self.being))
         OrganizationFactory(name="House Unpublished", patron=self.being)
         publish_house(OrganizationFactory(name="House Elsewhere", patron=self.calyx))
 
         companion = self._retrieve(self.entry)
-        sworn = next(g for g in companion["rail"] if g["label"] == "Sworn houses")
+        sworn = next(g for g in companion["rail"] if g["label"] == "Sworn Houses")
         self.assertEqual(
             sworn["items"],
             [
@@ -166,7 +174,7 @@ class BeingCompanionTests(TestCase):
             ],
         )
         # The group comes last on the rail, after the relationships.
-        self.assertEqual(companion["rail"][-1]["label"], "Sworn houses")
+        self.assertEqual(companion["rail"][-1]["label"], "Sworn Houses")
 
     def test_the_other_god_tells_its_own_side(self):
         companion = self._retrieve(self.calyx_entry, self.staff)

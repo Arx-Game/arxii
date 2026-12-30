@@ -363,13 +363,15 @@ saved live (no draft gate pre-launch); blank fields simply do not render on the 
 - **The Codex reads it all (#4198, ADR-4198):** `worship/companion.py`
   `being_companion(entry, reader)` is the deity's Codex companion provider, registered
   from `worship/apps.py` `ready()` through `codex.companions.register_companion`. The
-  rail, in order and each group left out when empty: Domains, Also called (nicknames),
-  Feast day(s) (`format_ic_month_day`, "The Reaping Festival · Masquing 18 (10/18)",
-  anchored to its section when the day has lore), Cards ("The Tower reversed"; a card has
-  no entry of its own, so never a link), Favored, Associated, Facets, then one group per
+  rail, in order and each group left out when empty: Domains, Theonyms (nicknames),
+  Feast Day(s) (`format_ic_month_day`, "The Reaping Festival · Masquing 18 (10/18)",
+  anchored to its section when the day has lore), Tarot Cards ("The Tower reversed"; a card has
+  no entry of its own, so never a link), Favored Resonance, Associated Resonance (the
+  rail's own words for the two tiers; `BeingResonanceTier`'s labels stay one word), Facets,
+  then one group per
   valence (Ally, Rival, Feud, Unclear) naming the other god as a link to its entry -
   drawn only when the reader may open that entry (`CompanionReader.may_see`), so a feud
-  with a god the reader cannot see is not drawn at all - and last **Sworn houses**
+  with a god the reader cannot see is not drawn at all - and last **Sworn Houses**
   (#4205, #5110): the published organisations whose `patron` is this god, each
   a site-path link to its house page (`CompanionItem.href`, `/orgs/<id>`), left out when
   there is nobody. Sections under the Lore: one per

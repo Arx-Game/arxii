@@ -74,7 +74,7 @@ shamanic tradition for Aythirmok's totems). Author no options: the choices are e
 active god of that tradition whose Codex page is public (#5110), so a new god of that
 worship is offered as soon as its page is public, and a secret god or one of another
 worship never is. The pick becomes `Organization.patron` at founding, shown by the
-god's own name, and the god's Codex page lists the house among its sworn houses once
+god's own name, and the god's Codex page lists the house among its Sworn Houses once
 published. Optional patron: `min_picks` 0. Only one such question per charter, and one
 question per realm: a question shared by two realms' templates would give both the same
 worship. Worship traditions are installation rows, so a catalog loaded on another
