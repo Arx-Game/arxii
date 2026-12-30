@@ -35,6 +35,15 @@ def _count_choices_as_ready(encounter: CombatEncounter) -> None:
         action.save(update_fields=["is_ready"])
 
 
+def _give_raised_stakes_their_curve(encounter: CombatEncounter, stakes_before: str) -> None:
+    """Give a fight with no curve the one its new stakes call for, when they went up."""
+    from world.combat.escalation import assign_default_escalation_curve  # noqa: PLC0415
+
+    order = StakesLevel.values
+    if order.index(encounter.stakes_level) > order.index(stakes_before):
+        assign_default_escalation_curve(encounter)
+
+
 def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state settings kwargs
     encounter: CombatEncounter,
     *,
@@ -67,10 +76,7 @@ def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state setting
         and encounter.pace_mode != PaceMode.TIMED
         and encounter.status == RoundStatus.DECLARING
     )
-    order = StakesLevel.values
-    raising_stakes = stakes_level is not None and (
-        order.index(stakes_level) > order.index(encounter.stakes_level)
-    )
+    stakes_before = encounter.stakes_level
     pace_before = encounter.pace_mode
     if stakes_level is not None:
         encounter.stakes_level = stakes_level
@@ -92,10 +98,8 @@ def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state setting
         update_fields.append("round_started_at")
     if update_fields:
         encounter.save(update_fields=update_fields)
-    if raising_stakes and escalation_curve is _UNSET:
-        from world.combat.escalation import assign_default_escalation_curve  # noqa: PLC0415
-
-        assign_default_escalation_curve(encounter)
+    if escalation_curve is _UNSET:
+        _give_raised_stakes_their_curve(encounter, stakes_before)
     if escalation_curve is None:
         from world.combat.escalation import remove_escalation_room_triggers  # noqa: PLC0415
 
