@@ -96,7 +96,7 @@ export function PantheonListPage() {
         <Input
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search by name or nickname…"
+          placeholder="Search by name or theonym…"
           className="max-w-sm"
           aria-label="Search the pantheon"
         />

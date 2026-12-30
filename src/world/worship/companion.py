@@ -121,7 +121,7 @@ def _group(
     """Left out when empty; a pair of labels is the one for a single item, then for several."""
     if not items:
         return
-    if not isinstance(label, str):
+    if isinstance(label, tuple):
         label = label[0] if len(items) == 1 else label[1]
     rail.append(CompanionGroup(label, items))
 
