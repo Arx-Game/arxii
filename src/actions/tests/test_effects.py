@@ -147,6 +147,7 @@ class ConditionOnCheckHandlerTests(TestCase):
         defaults.update(overrides)
         return ConditionOnCheckConfig(**defaults)
 
+    @patch("actions.effects.conditions.level_of", new=lambda _source: 4)
     @patch("actions.effects.conditions.has_condition", return_value=False)
     @patch("actions.effects.conditions.apply_condition")
     @patch("actions.effects.conditions.perform_check")
@@ -172,6 +173,7 @@ class ConditionOnCheckHandlerTests(TestCase):
             duration_rounds=5,
             source_character=context.actor,
             source_description="Alluring Whisper",
+            modifier_level=4,
         )
 
     @patch("actions.effects.conditions.has_condition", return_value=False)

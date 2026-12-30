@@ -788,9 +788,8 @@ class ConditionCheckModifierAdmin(admin.ModelAdmin):
         "check_type",
         "check_category",
         "modifier_value",
-        "modifier_size",
     ]
-    list_filter = ["modifier_size", "check_type", "check_category"]
+    list_filter = ["check_type", "check_category"]
     search_fields = [
         "condition__name",
         "stage__condition__name",

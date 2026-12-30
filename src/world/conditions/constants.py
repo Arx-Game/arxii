@@ -169,6 +169,10 @@ class Allegiance(models.TextChoices):
 #: a condition can move it by a fraction of a step. A unit, not a tuning number.
 TENTHS_PER_LEVEL = Decimal(10)
 
+#: A typed check modifier this far from 0 is there to stop the check (Stunned, Unconscious),
+#: not to say how strong a condition is, so it always counts as points (#6100).
+STOPS_CHECK_POINTS = 500
+
 
 class FoundationalCapability:
     """String constants for capabilities every character has innately.

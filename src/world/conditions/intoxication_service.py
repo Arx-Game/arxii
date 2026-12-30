@@ -40,13 +40,14 @@ class ImbibeResult:
     description: str
 
 
-def imbibe(
+def imbibe(  # noqa: PLR0913 - one keyword per part of a dose
     character: ObjectDB,
     *,
     potency: int,
     condition_template: ConditionTemplate | None = None,
     source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM
     source_technique: Technique | None = None,
+    modifier_level: int | None = None,
 ) -> ImbibeResult:
     """One dose of *potency* for *character* (#2852; substances #2862).
 
@@ -55,6 +56,7 @@ def imbibe(
     the ladder actually reaches the pass-out threshold (Dusted does; Hazed
     tops out at Blissed and can never drop anyone). ``source_character`` is who gave
     somebody else the dose; an intoxicant that can end in death names them (#5664).
+    ``modifier_level`` is the level the dose counts at, and a stronger one raises it (#6100).
     """
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
 
@@ -72,6 +74,7 @@ def imbibe(
         potency=potency,
         source_character=source_character,
         source_technique=source_technique,
+        modifier_level=modifier_level,
     )
     if severity is None:
         return ImbibeResult(False, 0, False, "The drink has no effect.")
@@ -82,7 +85,7 @@ def imbibe(
         and not _stomach_holds(character, severity)
     ):
         passed_out = True
-        _pass_out(character)
+        _pass_out(character, modifier_level)
     description = (
         "The world folds up and puts itself away."
         if passed_out
@@ -91,13 +94,14 @@ def imbibe(
     return ImbibeResult(True, severity, passed_out, description)
 
 
-def _take_dose(
+def _take_dose(  # noqa: PLR0913 - one keyword per part of a dose
     character: ObjectDB,
     template: ConditionTemplate,
     *,
     potency: int,
     source_character: ObjectDB | None,
     source_technique: Technique | None,
+    modifier_level: int | None,
 ) -> int | None:
     """Apply or advance the intoxicant and return the severity, or None if nothing landed."""
     from world.conditions.services import (  # noqa: PLC0415
@@ -124,6 +128,7 @@ def _take_dose(
             severity=potency,
             source_character=source_character if harms else None,
             source_technique=source_technique if harms else None,
+            modifier_level=modifier_level,
         )
         if applied.instance is None:
             return None
@@ -132,6 +137,9 @@ def _take_dose(
     active.refresh_from_db()
     if claim_as_source(active, source_character, source_technique=source_technique):
         active.save(update_fields=["source_character", "source_persona", "source_technique"])
+    if modifier_level is not None and modifier_level > (active.modifier_level or 0):
+        active.modifier_level = modifier_level
+        active.save(update_fields=["modifier_level"])
     return active.severity
 
 
@@ -162,7 +170,7 @@ def _stomach_holds(character: ObjectDB, severity: int) -> bool:
     return result.success_level > 0
 
 
-def _pass_out(character: ObjectDB) -> None:
+def _pass_out(character: ObjectDB, modifier_level: int | None) -> None:
     """Drop the drinker: the built Unconscious machinery + Hungover queued."""
     from world.conditions.constants import UNCONSCIOUS_CONDITION_NAME  # noqa: PLC0415
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
@@ -173,7 +181,13 @@ def _pass_out(character: ObjectDB) -> None:
         if template is None:
             logger.warning("%s template missing; pass-out incomplete.", name)
             continue
-        apply_condition(character, template, severity=1, source_character=character)
+        apply_condition(
+            character,
+            template,
+            severity=1,
+            source_character=character,
+            modifier_level=modifier_level,
+        )
     character.msg("|rThe last drink is too much. You fall to the floor.|n")
     location = character.location
     if location is not None:

@@ -1,8 +1,9 @@
 """Journeys for rolls that gather every modifier (#4629).
 
-Ysmay climbs at the Old Quarry. She wears Chalked Gloves (+5 to Climbing, an item check
-modifier) and Maren casts Sure Grip on her (+5 to Climbing, a technique buff that lands
-as a condition). Her own Climbing total is 9 points, her level term (half of level 1's 18-point
+Ysmay climbs at the Old Quarry. She wears Chalked Gloves (+9 to Climbing, an item check
+modifier) and Maren casts Sure Grip on her (+1 to Climbing, a technique buff that lands
+as a condition: Minor, an eighth of the 8 points up to rank 2).
+Her own Climbing total is 9 points, her level term (half of level 1's 18-point
 baseline): Incompetent (rank 0), 50% toward Novice (rank 1), on the seeded rank ladder (rank N
 starts at 18 + 8 x (N - 1)). With the gloves and the buff it is 19: Novice (rank 1), 12% toward
 Rank 2.
@@ -71,7 +72,7 @@ from world.seeds.checks import seed_check_resolution_tables
 from world.traits.models import CheckOutcome, ResultChart
 from world.vitals.models import CharacterVitals
 
-# Her own total (her level term), and her total with the gloves and the buff (5 each).
+# Her own total (her level term), and her total with the gloves and the buff (9 and 1).
 OWN = 9
 GEARED = 19
 # The quarry face challenge is authored at level 1: its baseline, 18 points, where rank 1 starts.
@@ -79,8 +80,8 @@ AGAINST_QUARRY_FACE = "against Novice (rank 1)"
 # The capability her technique's grant states on the approach: it lets her attempt the climb and
 # adds nothing to the roll (a capability decides whether it can be attempted, the check how hard).
 CAPABILITY = 5
-GLOVES = ("equipment", "Equipped: Chalked Gloves", 5)
-BUFF = ("condition", "Sure Grip", 5)
+GLOVES = ("equipment", "Equipped: Chalked Gloves", 9)
+BUFF = ("condition", "Sure Grip", 1)
 
 
 @contextmanager
@@ -119,14 +120,14 @@ class _TheOldQuarry(JourneyCase):
     # -- what she brings ----------------------------------------------------------
 
     def gloves(self) -> None:
-        """Chalked Gloves (+5 to Climbing), put on with the real ``wear`` command."""
+        """Chalked Gloves (+9 to Climbing), put on with the real ``wear`` command."""
         template = ItemTemplateFactory(name="Chalked Gloves")
         TemplateSlotFactory(
             template=template, body_region=BodyRegion.LEFT_HAND, equipment_layer=EquipmentLayer.BASE
         )
         template.__dict__.pop("cached_slots", None)
         ItemCheckModifier.objects.create(
-            template=template, check_type=self.climbing, modifier_value=5
+            template=template, check_type=self.climbing, modifier_value=9
         )
         obj = ObjectDBFactory(db_key="Chalked Gloves", location=self.ysmay)
         ItemInstanceFactory(
@@ -136,7 +137,7 @@ class _TheOldQuarry(JourneyCase):
         self.assertIn("You equip Chalked Gloves.", self.telnet(self.ysmay, "wear Chalked Gloves"))
 
     def buff(self) -> None:
-        """Maren casts Sure Grip (+5 to Climbing) on Ysmay, the way the web client does."""
+        """Maren casts Sure Grip (+1 to Climbing) on Ysmay, the way the web client does."""
         technique = TechniqueFactory(
             name="Sure Grip",
             gift=GiftFactory(),

@@ -57,6 +57,7 @@ from world.narrative.line_cooldowns import (
     LineCooldowns,
     free_feeling_key,
 )
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from world.scenes.models import Scene
@@ -123,7 +124,11 @@ def _lay_levels(
     severity = carried
     for _ in range(wanted):
         result = apply_condition(
-            sheet.character, condition, severity=severity + 1, apply_build_rate=False
+            sheet.character,
+            condition,
+            severity=severity + 1,
+            apply_build_rate=False,
+            modifier_level=level_of(sheet.character),
         )
         instance = result.instance
         if not result.success or instance is None or instance.severity <= severity:

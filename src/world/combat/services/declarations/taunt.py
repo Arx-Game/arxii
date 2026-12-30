@@ -33,6 +33,7 @@ from world.combat.types import ActionOutcome
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import KindlingActKind
 from world.scenes.constants import RoundStatus
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -66,6 +67,7 @@ def apply_taunted(
         severity=severity,
         source_character=source_character,
         source_description="Taunted.",
+        modifier_level=level_of(source_character),
     )
     return result.success
 

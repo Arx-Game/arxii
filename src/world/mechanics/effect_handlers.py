@@ -20,6 +20,7 @@ from world.mechanics.models import ObjectProperty
 from world.mechanics.types import AppliedEffect
 from world.room_features.brig_services import brig_has_capacity as _brig_has_capacity
 from world.roster.models import RosterEntry
+from world.scenes.level_services import level_of
 from world.vitals.harm.services import deal_harm
 from world.vitals.harm.types import Harm, SparingHarm
 
@@ -136,6 +137,14 @@ def _resolve_target(
 # ---------------------------------------------------------------------------
 
 
+def _strength_level(
+    context: "ResolutionContext",
+    target: "ObjectDB | None",  # noqa: OBJECTDB_PARAM - any effect target
+) -> int | None:
+    """The level a condition this resolution lays on ``target`` counts at (#6100)."""
+    return context.strength_level or level_of(context.cause_of_harm_to(target))
+
+
 def _apply_condition(
     effect: "ConsequenceEffect",
     context: "ResolutionContext",
@@ -144,11 +153,12 @@ def _apply_condition(
     target = _resolve_target(effect, context)
     severity = effect.condition_severity or 1
     source, technique = context.source_character, None
-    cause = context.cause_of_harm_to(target)
     # A condition that can end in death names who laid it on somebody else (#5664). Any
     # other condition keeps the context's own source.
-    if source is None and cause is not None and can_end_in_death(effect.condition_template):
-        source, technique = cause, context.technique
+    if source is None:
+        cause = context.cause_of_harm_to(target)
+        if cause is not None and can_end_in_death(effect.condition_template):
+            source, technique = cause, context.technique
     apply_condition(
         target,
         effect.condition_template,
@@ -156,7 +166,7 @@ def _apply_condition(
         source_character=source,
         source_technique=technique,
         discovery_fallback=context.character,
-        level_from=cause,
+        modifier_level=_strength_level(context, target),
     )
     condition_name = effect.condition_template.name
     return AppliedEffect(
@@ -1937,6 +1947,7 @@ def _intoxicate(
         source_character=context.cause_of_harm_to(target),
         # As _apply_condition: the cast goes with a cause taken from the roller.
         source_technique=context.technique if context.source_character is None else None,
+        modifier_level=_strength_level(context, target),
     )
     return AppliedEffect(
         effect_type=EffectType.INTOXICATE,

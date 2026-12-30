@@ -32,6 +32,7 @@ from world.room_features.exceptions import (
     RoomFeatureError,
     RoomKeepsOldFeatureError,
 )
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -1010,16 +1011,13 @@ def _trigger_ward(actor, room_profile: RoomProfile) -> None:
             can_end_in_death,
         )
 
-        # Only a condition that can end in death names the installer.
-        installer = None
-        if can_end_in_death(ward.reaction_condition):
-            installer = _ward_installer(
-                room_profile, reaction_condition_id=ward.reaction_condition_id
-            )
+        installer = _ward_installer(room_profile, reaction_condition_id=ward.reaction_condition_id)
         apply_condition(
             actor,
             ward.reaction_condition,
-            source_character=installer,
+            # Only a condition that can end in death names the installer.
+            source_character=installer if can_end_in_death(ward.reaction_condition) else None,
+            modifier_level=level_of(installer),
             source_description="A ward reacts to your intrusion.",
         )
     if ward.reaction_damage_amount:

@@ -199,6 +199,9 @@ class ResolutionContext:
     harm_caused_by: ObjectDB | None = None
     # The level of the lethal hit a "Can kill" result deals (#5664); None is the scene's level.
     hit_level: int | None = None
+    # The level the conditions this resolution lays count at (#6100): an item's quality level,
+    # or a character's own for a dream or a mishap. None is the level of whoever causes them.
+    strength_level: int | None = None
     allow_main_consequences: Callable[[CheckResult], bool] | None = None
     # Where the act happens, when that is not where the roller stands: the shop, for work
     # done for a customer while the crafter is away (#5757).

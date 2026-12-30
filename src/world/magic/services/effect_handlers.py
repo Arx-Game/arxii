@@ -28,6 +28,7 @@ from world.conditions.reactive_narration import narrate_reactive_moment, present
 from world.conditions.services import end_conditions, place_cast_scope, spend_condition_use
 from world.magic.models.anima import CharacterAnima
 from world.magic.services.soulfray import accumulate_soulfray
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -653,7 +654,12 @@ def strike_back(*, payload: Any, instance: ConditionInstance) -> None:
         )
         defeated = result.defeated
     if template.retaliation_condition is not None and opponent.objectdb_id and not defeated:
-        apply_condition(opponent.objectdb, template.retaliation_condition, source_character=payer)
+        apply_condition(
+            opponent.objectdb,
+            template.retaliation_condition,
+            source_character=payer,
+            modifier_level=level_of(payer),
+        )
     narrate_reactive_moment(
         instance,
         ReactiveMoment.RETALIATION,

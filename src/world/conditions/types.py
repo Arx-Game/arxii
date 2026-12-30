@@ -182,8 +182,7 @@ class BulkConditionApplication:
     cast_position_a_id: int | None = None
     cast_position_b_id: int | None = None
     # #4594: the level and size a sized technique row stamps on the instance, so its
-    # check modifiers read the value table. A level alone is for a condition whose own
-    # check modifiers have a size (#6100). None for both keeps the flat authored values.
+    # check modifiers read the value table. None keeps the flat authored values.
     modifier_level: int | None = None
     modifier_size: int | None = None
     # #4747: the level the caster's vow size step is valued at and its share in tenths.
@@ -284,8 +283,8 @@ class CheckModifierResult:
 
     total_modifier: int = 0
     # (instance, value, vow_part, size): vow_part is the share of value the caster's vow size
-    # step supplies (#4747), 0 when the instance has no step. size is the ModifierSize the
-    # value was read at, None for a flat one.
+    # step supplies (#4747), 0 when the instance has no step. size is the one the value was
+    # read at, None for typed points.
     breakdown: list[tuple["ConditionInstance", int, int, int | None]] = field(default_factory=list)
 
 
@@ -339,6 +338,8 @@ class PendingInteractionResult:
     source_technique: "Technique | None" = None
     source_persona: "Persona | None" = None
     source_description: str = ""
+    modifier_level: int | None = None
+    modifier_size: int | None = None
 
 
 @dataclass

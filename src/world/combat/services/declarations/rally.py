@@ -29,6 +29,7 @@ from world.combat.types import ActionOutcome
 from world.fatigue.constants import EffortLevel
 from world.magic.constants import KindlingActKind
 from world.scenes.constants import RoundStatus
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -421,6 +422,7 @@ def _resolve_rolled_rally(
                 inspired,
                 source_character=rallier_character,
                 source_description="Rallied in combat.",
+                modifier_level=level_of(rallier_character),
             )
     if row.grants_free_dig_deeps:
         _grant_free_dig_deeps(participant, ally)

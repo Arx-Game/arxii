@@ -1854,8 +1854,8 @@ class TechniqueAppliedCondition(NaturalKeyMixin, AbstractAppliedCondition):
             "How big this buff or debuff is for the level its cast resolves to (#4594). "
             "A technique that only buffs is Large; one that also does something else is "
             "Minor or Moderate; narrow use is one step higher, up to Major. Blank "
-            "keeps the condition's flat authored check modifiers. Sizes above Major are reached "
-            "only through a vow and cannot be authored here."
+            "lets the condition's severity say how big it is (#6100). Sizes above Major are "
+            "reached only through a vow and cannot be authored here."
         ),
     )
     narrow_use = models.BooleanField(

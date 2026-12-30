@@ -39,7 +39,7 @@ from flows.events.payloads import (
 from flows.models.triggers import Trigger
 from flows.trigger_handler import fill_trigger_rows
 from world.achievements.constants import ConditionEventType
-from world.checks.constants import ModifierLane, ModifierSourceKind
+from world.checks.constants import ModifierLane, ModifierSourceKind, size_for_severity
 from world.checks.levels import levels_to_points, points_to_level, value_at_level
 from world.checks.models import CheckType
 from world.checks.modifier_values import (
@@ -63,6 +63,7 @@ from world.conditions.constants import (
     POISON_DAMAGE_TYPE_NAME,
     POISONED_CONDITION_NAME,
     SLOW_POISON_CONDITION_NAME,
+    STOPS_CHECK_POINTS,
     TARGET_EFFECT_ALTERATION,
     TARGET_EFFECT_CONDITION,
     TARGET_EFFECT_WOUND,
@@ -142,6 +143,7 @@ from world.mechanics.derived_amounts import DerivedInputs, derived_amount
 from world.mechanics.levers import scale_by_percent
 from world.mechanics.meters import keys as meter_keys, start_over
 from world.mechanics.models import ModifierTarget
+from world.scenes.level_services import level_for_character_scene, level_of
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -307,13 +309,19 @@ def _breath_ran_out(target: "ObjectDB", expired: ConditionInstance) -> None:  # 
 
 
 def _inherited_cause(parent: ConditionInstance, follows: ConditionTemplate) -> dict[str, Any]:
-    """The source a condition that ``parent`` leads to is applied with (#5664).
+    """The source and strength a condition that ``parent`` leads to is applied with (#5664).
 
-    One that can end in death is the parent's harm, so it keeps the parent's source.
+    One that can end in death is the parent's harm, so it keeps the parent's source. The
+    strength is the parent's in every case (#6100).
     """
+    strength = {
+        "modifier_level": parent.modifier_level,
+        "modifier_size": parent.modifier_size,
+    }
     if parent.source_character is None or not can_end_in_death(follows):
-        return {}
+        return strength
     return {
+        **strength,
         "source_character": parent.source_character,
         "source_technique": parent.source_technique,
         # The face worn when the parent was laid, not the one worn now (#5403).
@@ -793,8 +801,11 @@ class _ApplyConditionParams:
     # Interaction rows already fired for this application and what it led to (#5854).
     fired_rows: set[int] = field(default_factory=set)
     laid_by_place: bool = False
-    # Who the level of a sized modifier comes from when it is not ``source_character`` (#6100).
-    level_from: "ObjectDB | None" = None  # noqa: OBJECTDB_PARAM - a character or an opponent
+    # The strength this application passes along (#4594, #6100): see ``apply_condition``.
+    modifier_level: int | None = None
+    modifier_size: int | None = None
+    modifier_vow_level: int | None = None
+    modifier_vow_tenths: int | None = None
 
     @property
     def giver_ends_it(self) -> bool:
@@ -1174,6 +1185,8 @@ def _pending_result(
         source_technique=strongest.source_technique,
         source_persona=strongest.source_persona,
         source_description=strongest.source_description,
+        modifier_level=strongest.modifier_level,
+        modifier_size=strongest.modifier_size,
     )
 
 
@@ -1319,6 +1332,8 @@ def _apply_pending_results(
                 source_technique=pending.source_technique,
                 source_persona=pending.source_persona,
                 source_description=pending.source_description,
+                modifier_level=pending.modifier_level,
+                modifier_size=pending.modifier_size,
                 apply_build_rate=False,
                 fired_rows=fired_rows,
             )
@@ -1759,7 +1774,7 @@ def _handle_refresh(
         existing.cast_success_level = params.cast_success_level
     if replaces_sight:
         # Nothing stacked or sized carries over: the stacks are the new cast's, and
-        # _stamp_modifier_sizing writes its size.
+        # _stamp_strength writes its size.
         existing.stacks = min(params.stack_count, template.max_stacks)
         existing.modifier_level = None
         existing.modifier_size = None
@@ -1815,8 +1830,8 @@ def apply_condition_once(target: "ObjectDB", condition: ConditionTemplate) -> No
         resolved_at__isnull=True,
     ).exists()
     if not already_applied:
-        # It is part of the character, so a sized one counts at the character's own level.
-        apply_condition(target, condition, level_from=target)
+        # It is part of the character, so it counts at the character's own level.
+        apply_condition(target, condition, modifier_level=level_of(target))
 
 
 def _condition_application_cancelled(
@@ -1852,9 +1867,15 @@ def apply_condition(  # noqa: PLR0913
     source_persona: "Persona | None" = None,
     laid_by_place: bool = False,
     fired_rows: set[int] | None = None,
-    level_from: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM - a character or an opponent
+    modifier_level: int | None = None,
+    modifier_size: int | None = None,
 ) -> ApplyConditionResult:
     """Apply a condition to a target, handling stacking and interactions.
+
+    ``modifier_level`` and ``modifier_size`` are the strength the caller passes along
+    (#6100): the condition's check modifiers are worth that share of a rank at that level.
+    With no size, the severity says how strong it is (``size_for_severity``). With no level,
+    it counts at the level of the scene the target is in. Nothing here asks what the caller is.
 
     ``severity`` is scaled by the bearer's build rate for this condition (#5381,
     ``_built_severity``). A rate that takes it to 0 means nothing is applied: no event
@@ -1878,10 +1899,6 @@ def apply_condition(  # noqa: PLR0913
     ``message`` says why. A result condition from a merge or transform row is applied
     before this returns and listed in ``applied_conditions``. ``fired_rows`` is that
     chain's own record; no other caller passes it.
-
-    ``level_from`` is who a sized check modifier takes its level from (#6100) when the row
-    names no source: a social action's condition records none, but still counts at the level
-    of the character who acted. It is never stored or shown.
 
     Thin wrapper around _apply_single — builds a single-item context
     and delegates. For applying multiple conditions, use bulk_apply_conditions.
@@ -1930,7 +1947,8 @@ def apply_condition(  # noqa: PLR0913
         source_item=source_item,
         fired_rows=fired_rows if fired_rows is not None else set(),
         laid_by_place=laid_by_place,
-        level_from=level_from,
+        modifier_level=modifier_level,
+        modifier_size=modifier_size,
     )
     result, interaction_results = _apply_single(target, condition, params, ctx)
 
@@ -1944,7 +1962,7 @@ def apply_condition(  # noqa: PLR0913
         _refresh_room_if_concealing(target, condition)
         if condition.breaks_held_breath:
             take_breath(target)
-        _stamp_modifier_sizing(result.instance, params)
+        _stamp_strength(result.instance, params)
 
     if result.instance is not None and target_location is not None:
         emit_event(
@@ -2067,6 +2085,10 @@ def _bulk_apply_one(  # noqa: PLR0913
         soulfray_consented=soulfray_consented,
         cast_success_level=app.cast_success_level,
         rides_cast=(app.target.pk, app.template.pk) in cast_applied,
+        modifier_level=app.modifier_level,
+        modifier_size=app.modifier_size,
+        modifier_vow_level=app.modifier_vow_level,
+        modifier_vow_tenths=app.modifier_vow_tenths,
     )
     result, interaction_results = _apply_single(app.target, app.template, params, ctx)
 
@@ -2085,7 +2107,7 @@ def _bulk_apply_one(  # noqa: PLR0913
         _make_just_installed_triggers_live(app.target)
         _refresh_room_if_concealing(app.target, app.template)
         _stamp_cast_positions(result.instance, app)
-        _stamp_modifier_sizing(result.instance, params, app)
+        _stamp_strength(result.instance, params)
         _settle_bulk_cast_side_effects(app, result.instance, cast_applied, ctx)
 
     if result.instance is not None and target_location is not None:
@@ -2366,66 +2388,31 @@ def _stamp_cast_positions(instance: "ConditionInstance", app: BulkConditionAppli
         instance.save(update_fields=update_fields)
 
 
-def _cause_level(params: _ApplyConditionParams) -> int:
-    """The level a condition that no cast gave a level counts at (#6100).
+def _stamp_strength(instance: "ConditionInstance", params: _ApplyConditionParams) -> None:
+    """Set the level and size this application passes along on ``instance`` (#4594, #6100).
 
-    The level of whoever caused it (an opponent's in the fight it is in, else the
-    character's own), else of the worn item that gives it, else the scene's
-    (``level_for_character_scene``: the level set on the scene, else its running beat's,
-    else 1). The bearer's own level is never read.
-    """
-    from world.combat.services.encounter.participant import (  # noqa: PLC0415
-        open_opponent_rows,
-    )
-    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
-
-    source = params.source_character or params.level_from
-    if source is not None:
-        opponent = open_opponent_rows([source.pk]).order_by("-pk").first()
-        sheet = source.character_sheet
-        level = opponent.level if opponent is not None else (sheet.current_level if sheet else 0)
-        if level:
-            return level
-    if params.source_item is not None:
-        quality = params.source_item.quality_tier
-        if quality is not None and quality.modifier_level:
-            return quality.modifier_level
-    return level_for_character_scene(params.target)
-
-
-def _stamp_modifier_sizing(
-    instance: "ConditionInstance",
-    params: _ApplyConditionParams,
-    app: BulkConditionApplication | None = None,
-) -> None:
-    """Set the level, and a cast's size, that ``instance``'s modifiers count at (#4594).
-
-    ``app`` carries the cast's level and size. Without a level from a cast, a condition
-    with a sized check modifier of its own takes the level of its cause
-    (``_cause_level``, #6100). No-op for a condition nothing sizes.
+    With no level, a condition that has none yet and changes a check takes the level of the
+    scene its bearer is in. With no size, the instance keeps the one it has, or none.
 
     A later cast of a sight starts from nothing (``_handle_refresh`` clears the sizing
     first, #5403). Otherwise a re-application keeps the higher level, the way intensity
-    stacking keeps the higher severity; a cast's size is the applying technique's own, so the
+    stacking keeps the higher severity; the size is the applying technique's own, so the
     latest wins. The vow step (#4747) keeps the stronger of the old and the new, compared by level
     and then share, so a re-cast by a caster with no step never strips one already
     there.
     """
-    level = app.modifier_level if app is not None else None
+    level = params.modifier_level
     if level is None:
-        if not instance.condition.has_sized_check_modifier:
+        if instance.modifier_level is not None or not instance.condition.changes_checks:
             return
-        level = _cause_level(params)
-    size = app.modifier_size if app is not None else None
-    if size is None:
-        size = instance.modifier_size
+        level = level_for_character_scene(params.target)
+    size = params.modifier_size if params.modifier_size is not None else instance.modifier_size
     if instance.modifier_level is not None:
         level = max(level, instance.modifier_level)
-    new_step = (app.modifier_vow_level, app.modifier_vow_tenths) if app is not None else (None, 0)
     steps = [
         (vow_level, tenths)
         for vow_level, tenths in (
-            new_step,
+            (params.modifier_vow_level, params.modifier_vow_tenths),
             (instance.modifier_vow_level, instance.modifier_vow_tenths),
         )
         if vow_level and tenths
@@ -3200,6 +3187,7 @@ def process_damage_interactions(
             severity=interaction.applied_condition_severity,
             source_character=source_character if harms else None,
             source_description=f"Triggered by {dtype.name} damage",
+            modifier_level=level_of(source_character),
         )
         _collect_damage_conditions(result, apply_result)
 
@@ -4131,9 +4119,18 @@ def _is_sized(instance: ConditionInstance) -> bool:
     return instance.modifier_level is not None and instance.modifier_size is not None
 
 
-def _check_modifier_size(instance: ConditionInstance, mod: "ConditionCheckModifier") -> int | None:
-    """The size ``mod`` counts at on ``instance``: the cast's, else the row's own (#6100)."""
-    return instance.modifier_size if instance.modifier_size is not None else mod.modifier_size
+def _check_strength_size(instance: ConditionInstance, mod: "ConditionCheckModifier") -> int | None:
+    """The size ``mod`` counts at on ``instance``: the one its source picked, else its severity's.
+
+    The one place a severity is read as a size (#6100). None keeps the typed points: an
+    instance laid before strengths were passed along has no level, and a value of
+    ``STOPS_CHECK_POINTS`` or more is there to stop the check, whatever the strength.
+    """
+    if instance.modifier_level is None or abs(mod.modifier_value) >= STOPS_CHECK_POINTS:
+        return None
+    if instance.modifier_size is not None:
+        return instance.modifier_size
+    return size_for_severity(instance.effective_severity)
 
 
 def _sized_modifier_value(
@@ -4152,7 +4149,7 @@ def _sized_modifier_value(
     authored value) when the instance is unsized, the authored value is 0, or no table
     row covers its size and level. Nothing about the bearer is read.
     """
-    if value_table is None or size is None or instance.modifier_level is None:
+    if value_table is None or size is None:
         return None
     return value_table.signed_value(authored_value, instance.modifier_level, size)
 
@@ -4343,17 +4340,17 @@ def _check_modifier_for_target(
                 instance, mod, value_table, penalty_percent
             )
             result.total_modifier += modifier_value
-            size = _check_modifier_size(instance, mod) if instance.modifier_level else None
+            size = _check_strength_size(instance, mod)
             result.breakdown.append((instance, modifier_value, vow_part, size))
 
     return result
 
 
 def check_value_table(instances: "Iterable[ConditionInstance]") -> ValueTable | None:
-    """The check lane's value table when one of ``instances`` is sized, else None (#4594).
+    """The check lane's value table when one of ``instances`` has a strength, else None (#4594).
 
-    A sized instance has a level (a cast's, or its cause's, #6100) and reads the table instead of
-    its flat authored values, so the table is loaded once and only when one is there.
+    An instance with a level reads the table instead of its typed values, so the table is
+    loaded once and only when one is there.
     """
     if any(instance.modifier_level is not None for instance in instances):
         return load_value_table(ModifierLane.CHECK)
@@ -4385,7 +4382,7 @@ def scaled_check_modifier(
     modifier_value = mod.modifier_value
     vow_part = 0
     priced = _priced_sized_modifier(
-        instance, mod.modifier_value, value_table, _check_modifier_size(instance, mod)
+        instance, mod.modifier_value, value_table, _check_strength_size(instance, mod)
     )
 
     # effective_severity already folds in the stage multiplier, so scaling

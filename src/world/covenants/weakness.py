@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from world.scenes.level_services import level_of
 from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
@@ -258,6 +259,7 @@ def resolve_weakness_selection(
         target=opponent.objectdb,
         condition=entry.condition,
         source_character=caster_character,
+        modifier_level=level_of(caster_character),
     )
 
     selection.selected_option_id = chosen_option_id

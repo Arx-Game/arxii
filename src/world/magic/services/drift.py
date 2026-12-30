@@ -51,6 +51,7 @@ from world.magic.types.drift import (
     FocusOutcome,
     QualifyingComponent,
 )
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -359,6 +360,7 @@ def check_resonance_focus(
             condition,
             severity=applied,
             source_technique=technique,
+            modifier_level=level_of(character),
         )
     lost_line = f"You lose your focus as you work {technique.name}: {condition.name}."
     lines.append(lost_line)

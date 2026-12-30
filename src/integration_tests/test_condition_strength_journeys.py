@@ -1,10 +1,11 @@
-"""Journeys for a condition whose own bonus or penalty has a size (#6100).
+"""Journeys for a condition that is as strong as whatever laid it (#6100).
 
 Before this, a condition no technique sized changed a roll by a typed number of points, which
-is half a rank for a level 1 character and nothing for a level 15 one. Now staff give the
-condition's own check modifier a size, a share of one rank, and it counts at the level of
-whatever laid it: the cast, else whoever caused it, else the scene (ruled 2026-12-30). The
-bearer's own level is never read.
+is half a rank for a level 1 character and nothing for a level 15 one. Now whatever lays the
+condition passes a strength along: a level, and a size when it picks one. With no size, the
+condition's severity is the size (1 Minor, 2 Moderate, 3 Sizable, 4 Large, 6 Major). With no
+level, the scene's counts (ruled 2026-12-30). The bearer's own level is never read, except for
+what comes out of the bearer.
 
 The ladder is ``seed_doubling_ladder``: level N is 10, 30, 70, 150, 310, 630 points, so each rank
 is twice as wide as the one below and a wrong level always gives a wrong number. A Large bonus at
@@ -54,7 +55,9 @@ from world.combat.services import resolve_round
 from world.combat.test_helpers import make_fight
 from world.conditions.factories import ConditionCheckModifierFactory, ConditionTemplateFactory
 from world.conditions.intoxication_content import ensure_intoxication_content
-from world.conditions.models import ConditionCheckModifier, ConditionInstance, ConditionTemplate
+from world.conditions.models import ConditionInstance, ConditionTemplate
+from world.gm.constants import GMLevel
+from world.gm.factories import GMProfileFactory
 from world.items.constants import BodyRegion
 from world.items.factories import ItemWornConditionFactory, QualityTierFactory
 from world.magic.factories import (
@@ -66,8 +69,7 @@ from world.magic.factories import (
 )
 from world.magic.models import CastOutcomeLevelShift, CastPowerLevel, Technique
 from world.magic.models.techniques import ConditionTargetKind
-from world.scenes.factories import SceneFactory
-from world.scenes.models import SceneCheckModifier
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.game_content.social import SocialContent
@@ -78,7 +80,7 @@ from world.traits.models import CheckOutcome
 TYPED = 4
 
 
-class ConditionSizeCase(JourneyCase):
+class ConditionStrengthCase(JourneyCase):
     """Corin, level 1, whose Nerve check is read before and after a condition lands on him."""
 
     def setUp(self) -> None:
@@ -101,16 +103,17 @@ class ConditionSizeCase(JourneyCase):
         character.sheet_data.invalidate_class_level_cache()
         return character
 
-    def condition(self, name: str, *, typed: int, size: int | None) -> ConditionTemplate:
+    def condition(self, name: str, *, typed: int) -> ConditionTemplate:
         """A condition that changes Nerve, as staff author it in the admin."""
         condition = ConditionTemplateFactory(name=name)
-        self.sized_row(condition=condition, typed=typed, size=size)
+        ConditionCheckModifierFactory(
+            condition=condition, check_type=self.nerve_check, modifier_value=typed
+        )
         return condition
 
-    def sized_row(self, *, typed: int, size: int | None, **owner: object) -> ConditionCheckModifier:
-        return ConditionCheckModifierFactory(
-            check_type=self.nerve_check, modifier_value=typed, modifier_size=size, **owner
-        )
+    def set_scene_level(self, level: int | None) -> None:
+        self.scene.level = level
+        self.scene.save(update_fields=["level"])
 
     def nerve(self) -> int:
         """The points Corin brings to a Nerve roll, with everything on him and around him."""
@@ -122,7 +125,7 @@ class ConditionSizeCase(JourneyCase):
         return self.nerve() - self.nerve_before
 
 
-class ACastGivesTheLevel(ConditionSizeCase):
+class ACastGivesTheLevel(ConditionStrengthCase):
     """Maren casts on Corin. Her cast resolves to level 4 whatever her own level is."""
 
     def setUp(self) -> None:
@@ -148,6 +151,9 @@ class ACastGivesTheLevel(ConditionSizeCase):
             condition=condition,
             target_kind=ConditionTargetKind.ALLY,
             minimum_success_level=1,
+            base_severity=4,
+            severity_intensity_multiplier=0,
+            severity_per_extra_sl=0,
             modifier_size=size,
         )
         grant_technique(self.maren.sheet_data.primary_persona, technique)
@@ -163,23 +169,21 @@ class ACastGivesTheLevel(ConditionSizeCase):
             )
         self.assertTrue(result.detail.success, result.detail.message)
 
-    def test_the_conditions_own_size_counts_at_the_casts_level(self) -> None:
-        inspired = self.condition("Inspired", typed=TYPED, size=ModifierSize.LARGE)
-        self.cast(self.technique(inspired, size=None))
+    def test_with_no_size_picked_the_severity_counts_at_the_casts_level(self) -> None:
+        self.cast(self.technique(self.condition("Inspired", typed=TYPED), size=None))
         self.assertEqual(self.nerve_change(), 80)
 
-    def test_the_techniques_size_beats_the_conditions(self) -> None:
-        inspired = self.condition("Inspired", typed=TYPED, size=ModifierSize.LARGE)
+    def test_the_size_the_technique_picks_wins(self) -> None:
+        inspired = self.condition("Inspired", typed=TYPED)
         self.cast(self.technique(inspired, size=ModifierSize.MODERATE))
         self.assertEqual(self.nerve_change(), 40)
 
-    def test_with_no_size_anywhere_the_typed_points_stay(self) -> None:
-        inspired = self.condition("Inspired", typed=TYPED, size=None)
-        self.cast(self.technique(inspired, size=None))
-        self.assertEqual(self.nerve_change(), TYPED)
+    def test_a_condition_that_stops_a_check_still_stops_it(self) -> None:
+        self.cast(self.technique(self.condition("Stunned", typed=-500), size=None))
+        self.assertEqual(self.nerve_change(), -500)
 
 
-class WhoeverCausedItGivesTheLevel(ConditionSizeCase):
+class WhoeverCausedItGivesTheLevel(ConditionStrengthCase):
     """The scene is level 2, so a level from anyone else shows."""
 
     def seed_checks(self) -> None:
@@ -187,9 +191,8 @@ class WhoeverCausedItGivesTheLevel(ConditionSizeCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.scene.level = 2
-        self.scene.save(update_fields=["level"])
-        self.frightened = self.condition("Frightened", typed=-TYPED, size=ModifierSize.LARGE)
+        self.set_scene_level(2)
+        self.frightened = self.condition("Frightened", typed=-TYPED)
 
     def test_an_enemys_blow_frightens_at_the_enemys_level(self) -> None:
         pool = ThreatPoolFactory()
@@ -205,7 +208,8 @@ class WhoeverCausedItGivesTheLevel(ConditionSizeCase):
 
         resolve_round(fight.encounter, defense_check_fn=lambda *_, **__: make_check_result(-1))
 
-        self.assertEqual(self.nerve_change(), -80)
+        # Severity 1 is Minor: an eighth of the 160 points down to level 4.
+        self.assertEqual(self.nerve_change(), -20)
 
     def test_an_intimidation_frightens_at_the_intimidators_level(self) -> None:
         self.seed_social_engagement()
@@ -215,6 +219,7 @@ class WhoeverCausedItGivesTheLevel(ConditionSizeCase):
             consequence__pool_entries__pool=pool, condition_template__isnull=False
         ):
             effect.condition_template = self.frightened
+            effect.condition_severity = 4
             effect.save()
 
         self.telnet(hobb, "intimidate Corin")
@@ -224,16 +229,48 @@ class WhoeverCausedItGivesTheLevel(ConditionSizeCase):
         self.assertEqual(self.nerve_change(), -40)
 
 
-class TheSceneGivesTheLevel(ConditionSizeCase):
-    """Nobody causes a drink or the dark, so both count at the level of the scene."""
+class TheSceneGivesTheLevel(ConditionStrengthCase):
+    """Nobody's level stands behind a hazard or a GM's word, so the scene's does."""
 
     def setUp(self) -> None:
         super().setUp()
+        self.shaken = self.condition("Shaken", typed=-TYPED)
+
+    def gm_lays_it(self, *, severity: int) -> None:
+        gm = self.player("Storyteller", level=5)
+        GMProfileFactory(account=self.account_of(gm), level=GMLevel.JUNIOR)
+        SceneParticipationFactory(scene=self.scene, account=self.account_of(gm), is_gm=True)
+        result = self.web(
+            gm,
+            "gm_apply_condition",
+            target=self.corin,
+            condition_ref=self.shaken.name,
+            severity=severity,
+        )
+        self.assertTrue(result.detail.success, result.detail.message)
+
+    def test_a_gms_condition_counts_at_the_scenes_level(self) -> None:
+        self.set_scene_level(4)
+        self.gm_lays_it(severity=4)
+        self.assertEqual(self.nerve_change(), -40)
+
+    def test_a_scene_with_no_level_counts_as_level_one(self) -> None:
+        self.set_scene_level(None)
+        self.gm_lays_it(severity=4)
+        landed = ConditionInstance.objects.get(target=self.corin, condition=self.shaken)
+        self.assertEqual(landed.modifier_level, 1)
+
+
+class ADrinkGivesTheLevel(ConditionStrengthCase):
+    """The ale is a level 4 brew in a level 2 scene."""
+
+    def test_each_cup_goes_deeper_at_the_level_of_its_quality(self) -> None:
+        self.set_scene_level(2)
         ensure_intoxication_content()
-        self.drunk = ConditionTemplate.objects.get(name="Intoxicated")
-        stages = {stage.name: stage for stage in self.drunk.stages.all()}
-        self.sized_row(condition=None, stage=stages["Tipsy"], typed=-1, size=ModifierSize.MODERATE)
-        self.sized_row(condition=None, stage=stages["Drunk"], typed=-1, size=ModifierSize.LARGE)
+        drunk = ConditionTemplate.objects.get(name="Intoxicated")
+        ConditionCheckModifierFactory(
+            condition=drunk, check_type=self.nerve_check, modifier_value=-1
+        )
         consequence = ConsequenceFactory(label="Ale")
         ConsequenceEffectFactory(
             consequence=consequence,
@@ -244,45 +281,24 @@ class TheSceneGivesTheLevel(ConditionSizeCase):
         )
         pool = ConsequencePoolFactory(name="Ale pool")
         ConsequencePoolEntryFactory(pool=pool, consequence=consequence)
-        held_item(self.corin, "Ale", is_consumable=False, on_use_pool=pool, on_use_check_type=None)
+        ale = held_item(
+            self.corin, "Ale", is_consumable=False, on_use_pool=pool, on_use_check_type=None
+        )
+        ale.quality_tier = QualityTierFactory(name="Strong brew", modifier_level=4)
+        ale.save(update_fields=["quality_tier"])
 
-    def set_scene_level(self, level: int | None) -> None:
-        self.scene.level = level
-        self.scene.save(update_fields=["level"])
-
-    def test_each_stage_of_drink_has_its_own_size_at_the_scenes_level(self) -> None:
-        self.set_scene_level(4)
         self.telnet(self.corin, "use Ale")
         self.assertEqual(self.nerve_change(), -20)
         self.telnet(self.corin, "use Ale")
         self.assertEqual(self.nerve_change(), -40)
 
-    def test_a_scene_with_no_level_counts_as_level_one(self) -> None:
-        self.set_scene_level(None)
-        self.telnet(self.corin, "use Ale")
-        landed = ConditionInstance.objects.get(target=self.corin, condition=self.drunk)
-        self.assertEqual(landed.modifier_level, 1)
 
-    def test_surroundings_with_a_size_and_no_level_follow_the_scene(self) -> None:
-        surroundings = SceneCheckModifier.objects.create(
-            scene=self.scene,
-            check_type=self.nerve_check,
-            modifier_value=-TYPED,
-            modifier_size=ModifierSize.LARGE,
-        )
-        surroundings.full_clean()
-        self.set_scene_level(3)
-        self.assertEqual(self.nerve_change(), -20)
-        self.set_scene_level(5)
-        self.assertEqual(self.nerve_change(), -80)
-
-
-class AWornItemGivesTheLevel(ConditionSizeCase):
+class AWornItemGivesTheLevel(ConditionStrengthCase):
     """Two worn things steady Corin, a fine one (level 4) and a plain one (level 2)."""
 
     def setUp(self) -> None:
         super().setUp()
-        steadied = self.condition("Steadied", typed=TYPED, size=ModifierSize.LARGE)
+        steadied = self.condition("Steadied", typed=TYPED)
         for name, region, level in (
             ("Fine Cloak", BodyRegion.TORSO, 4),
             ("Plain Hood", BodyRegion.HEAD, 2),
@@ -294,8 +310,9 @@ class AWornItemGivesTheLevel(ConditionSizeCase):
 
     def test_it_counts_at_the_quality_of_the_item_that_gives_it_now(self) -> None:
         self.telnet(self.corin, "wear Fine Cloak")
-        self.assertEqual(self.nerve_change(), 80)
-        self.telnet(self.corin, "wear Plain Hood")
-        self.assertEqual(self.nerve_change(), 80)
-        self.telnet(self.corin, "remove Fine Cloak")
+        # Severity 1 is Minor: an eighth of 160 points at level 4 and of 40 at level 2.
         self.assertEqual(self.nerve_change(), 20)
+        self.telnet(self.corin, "wear Plain Hood")
+        self.assertEqual(self.nerve_change(), 20)
+        self.telnet(self.corin, "remove Fine Cloak")
+        self.assertEqual(self.nerve_change(), 5)

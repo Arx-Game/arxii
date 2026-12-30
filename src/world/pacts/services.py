@@ -160,7 +160,8 @@ def _effect_rows(condition_ids: set[int]) -> list[tuple[int, int | None, str]]:
     rows += [
         (
             *owner(row),
-            f"{row.amount_words} to {(row.check_type or row.check_category).name} checks",
+            f"{'Penalty' if row.modifier_value < 0 else 'Bonus'} to "
+            f"{(row.check_type or row.check_category).name} checks",
         )
         for row in ConditionCheckModifier.objects.filter(scope).select_related(
             "check_type", "check_category", "stage"
