@@ -41,13 +41,35 @@ test('a resident at home', async ({ page }, testInfo) => {
     is_tenant: true,
     is_primary_home_here: true,
     visitor_entries: [],
-    resident_room: { exit_id: 5, allows_forcing: false, has_own_text: true },
+    resident_room: { exit_id: 5, allows_forcing: false, has_own_text: false },
   });
   await expect(here.getByRole('button', { name: 'Allow forcing the door' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('resident-controls.png') });
   await here.getByRole('button', { name: 'Edit', exact: true }).click(); // #6125
   await expect(page.getByLabel('Description')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('resident-edits.png') });
+
+  // The first words of their own bring the button that takes them back.
+  const restore = here.getByRole('button', { name: 'Restore the room' });
+  await expect(restore).toHaveCount(0);
+  await page.route('**/api/actions/characters/*/dispatch/', (route) =>
+    route.fulfill({ json: { success: true, message: 'Room updated.' } })
+  );
+  await page.route('**/api/buildings/manager/for-room/**', (route) =>
+    route.fulfill({
+      json: {
+        ...PANEL,
+        is_tenant: true,
+        visitor_entries: [],
+        resident_room: { exit_id: 5, allows_forcing: false, has_own_text: true },
+      },
+    })
+  );
+  await page.getByLabel('Description').fill('Lorem ipsum.');
+  const sent = page.waitForRequest('**/dispatch/');
+  await page.getByRole('button', { name: 'Save' }).click();
+  expect((await sent).postDataJSON().kwargs).toEqual({ description: 'Lorem ipsum.' });
+  await expect(restore).toBeVisible();
 });
 
 const SHEET = {

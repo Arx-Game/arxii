@@ -26,7 +26,8 @@ function renderPanel(overrides: Partial<Parameters<typeof RoomEditorPanel>[0]> =
 }
 
 describe('RoomEditorPanel', () => {
-  it('dispatches edit_room with the edited fields and calls onSaved on success', async () => {
+  // Regression for #6125: an event's description was saved over the room's own.
+  it('dispatches edit_room with only the edited fields and calls onSaved on success', async () => {
     vi.mocked(editRoom).mockResolvedValue('Room updated.');
     const { onSaved } = renderPanel();
 
@@ -36,7 +37,7 @@ describe('RoomEditorPanel', () => {
     await userEvent.click(screen.getByRole('button', { name: /save/i }));
 
     await waitFor(() => {
-      expect(editRoom).toHaveBeenCalledWith(42, expect.objectContaining({ name: 'The Solar' }));
+      expect(editRoom).toHaveBeenCalledWith(42, { name: 'The Solar' });
       expect(onSaved).toHaveBeenCalled();
     });
   });

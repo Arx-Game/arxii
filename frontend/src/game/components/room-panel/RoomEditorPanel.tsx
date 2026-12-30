@@ -33,13 +33,24 @@ export function RoomEditorPanel({
   onSaved,
   onCancel,
 }: RoomEditorPanelProps) {
+  const [opened] = useState({
+    name: initialName,
+    description: initialDescription,
+    isPublic: initialIsPublic,
+  });
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [isPublic, setIsPublic] = useState(initialIsPublic);
 
+  // Only what changed: the description shown may be an event's or a template's, and saving
+  // it untouched would replace the room's own.
   const mutation = useMutation({
     mutationFn: () =>
-      editRoom(characterId, { name: name.trim(), description, is_public: isPublic }),
+      editRoom(characterId, {
+        ...(name !== opened.name && { name: name.trim() }),
+        ...(description !== opened.description && { description }),
+        ...(isPublic !== opened.isPublic && { is_public: isPublic }),
+      }),
     onSuccess: (message) => {
       toast.success(message);
       onSaved();

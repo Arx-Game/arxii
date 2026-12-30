@@ -394,6 +394,7 @@ export function RoomPanel({
               initialIsPublic={Boolean(room.is_public)}
               onSaved={() => {
                 setEditOpen(false);
+                queryClient.invalidateQueries({ queryKey: buildingKeys.forRoom(room.id) });
                 send(character, 'look');
               }}
               onCancel={() => setEditOpen(false)}
