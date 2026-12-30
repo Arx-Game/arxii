@@ -22,7 +22,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const [attic, cellar, garden] = ['The Attic', 'The Cellar', 'The Garden'].map((name, n) =>
       makeWorldBuilderRoom({ id: 102 + n, name, area_id: 3, grid_x: null, grid_y: null })
     );
-    const rooms = [room, inside, attic, cellar, garden];
+    const loose = makeWorldBuilderRoom({ id: 105, name: '[PLACEHOLDER] loose', area_id: null });
+    const rooms = [room, inside, attic, cellar, garden, loose];
     const exitTo = (id: number, name: string, to: typeof room) => ({
       id,
       name,
@@ -52,14 +53,18 @@ for (const colorScheme of ['light', 'dark'] as const) {
         return;
       }
       if (ref.registry_key === 'staff_edit_room') {
-        Object.assign(room, { name: kwargs.name, description: kwargs.description });
+        const { room_id, ...text } = kwargs;
+        Object.assign(
+          rooms.find((each) => each.id === room_id)!,
+          text
+        );
       } else room.published_at = '2026-01-01T00:00:00Z';
       await route.fulfill({ json: { success: true, message: `${room.name} done.` } });
     });
     await page.route('**/api/world-builder/**', async (route) => {
       const { pathname, searchParams } = new URL(route.request().url());
       const shown = rooms.find((each) => String(each.id) === searchParams.get('room_id')) ?? room;
-      const manager = makeWorldBuilderAreaManager({ area, rooms });
+      const manager = makeWorldBuilderAreaManager({ area, rooms: rooms.slice(0, -1) });
       if (pathname.endsWith('/manager/')) await route.fulfill({ json: manager });
       else if (pathname.endsWith('/room-detail/')) {
         await route.fulfill({
@@ -80,6 +85,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await route.fulfill({ json: { is_staff: true, grants: [] } });
       } else if (pathname.endsWith('/areas/')) {
         await route.fulfill({ json: { count: 1, next: null, previous: null, results: [area] } });
+      } else if (pathname.endsWith('/unfiled-rooms/')) {
+        await route.fulfill({
+          json: [{ ...loose, area_name: null }],
+        });
       } else await route.fulfill({ json: [] });
     });
 
@@ -103,10 +112,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByTestId('publish-button').click();
     // The room list, Pinned and Recent.
     await expect(rail.getByRole('button', { name: 'The Quiet Street' })).toHaveCount(3);
+    for (const list of ['index-pinned', 'index-recent']) {
+      await expect(rail.getByTestId(list).getByText('The Quiet Street')).toBeVisible();
+    }
     await expect(rail.getByRole('button', { name: '[PLACEHOLDER] street' })).toHaveCount(0);
     await expect(page.getByTestId('unpublished-flag')).toHaveCount(0);
     expect(sent).toEqual(['staff_edit_room', 'staff_publish_room']);
     await page.screenshot({ path: info.outputPath(`atlas-publish-${colorScheme}.png`) });
+    await rail.getByTestId('index-recent').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath(`atlas-recent-${colorScheme}.png`) });
 
     // Nothing typed since: only the publish goes out.
     sent.length = 0;
@@ -119,5 +133,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'out: The Quiet Street' }).click();
       await expect(page.getByTestId('room-name-input')).toHaveValue('The Quiet Street');
     }
+
+    // A room in no area, renamed with its list in sight.
+    const unfiled = rail.getByTestId('index-unfiled');
+    await unfiled.getByText('[PLACEHOLDER] loose').click();
+    await page.getByTestId('room-name-input').fill('The Lost Room');
+    await page.getByTestId('save-button').click();
+    await expect(unfiled.getByText('The Lost Room')).toBeVisible();
+    await expect(unfiled.getByText('[PLACEHOLDER] loose')).toHaveCount(0);
+    await unfiled.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath(`atlas-unfiled-${colorScheme}.png`) });
   });
 }
