@@ -252,8 +252,8 @@ COMPULSION_PENALISED_MANEUVERS: frozenset[str] = frozenset(
 # world.mechanics, #4783), not constants.
 # ---------------------------------------------------------------------------
 
-# Flat check penalty for attacking with a LANCE-archetype weapon while not
-# Mounted — applies to any attack, not just CHARGE/JOUST.
+# Check penalty, in tenths of a rank at the attacker's own level (#6099), for attacking
+# with a LANCE-archetype weapon while not Mounted — applies to any attack, not just CHARGE/JOUST.
 LANCE_UNMOUNTED_PENALTY: int = -10
 
 # ---------------------------------------------------------------------------
@@ -879,13 +879,14 @@ WIND_BAND_BREEZY_THRESHOLD: int = 15
 WIND_BAND_WINDY_THRESHOLD: int = 40
 WIND_BAND_GALE_THRESHOLD: int = 70
 
+# In tenths of a rank at the shooter's own level (#6099).
 WIND_PENALTY_BREEZY: int = -5
 WIND_PENALTY_WINDY: int = -10
 WIND_PENALTY_GALE: int = -20
 
 
 def wind_penalty(felt: int) -> int:
-    """The missile check penalty for a room's felt WIND exposure (#1555).
+    """The missile check penalty for a room's felt WIND exposure, in tenths of a rank (#1555).
 
     Banded, not linear: CALM (<15) -> 0, BREEZY (15-39) -> -5, WINDY (40-69) -> -10,
     GALE (70+) -> -20. Pure function of the already-resolved felt exposure value

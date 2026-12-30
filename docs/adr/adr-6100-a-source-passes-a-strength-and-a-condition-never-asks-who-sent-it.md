@@ -6,4 +6,6 @@ A modifier is worth a share of a rank at its own level (ADR-4594-A), but only a 
 
 We rejected a size field on the condition's own modifier rows. The owner called it "a redundant system", since a technique already carries a strength and a condition would then hold a second one. We rejected reading a typed number as a share of a rank at the bearer's level, because a weak source's bonus would then stay as strong as its bearer: "Mods are given a level for a reason." The owner noted that size and severity may prove to be one thing. `size_for_severity` is the only place that turns one into the other, so merging them later changes one function.
 
+A bonus or penalty that comes from the roller's own state (effort, tiredness, wind on a shot, a lance on foot, another reaction in the same round, the strain of a compulsion) has no source to pass a strength along. It is a share of a rank at the roller's own level, through one function, `own_level_points` (issue #6099).
+
 > Status: accepted · Source: issue #6100 and the owner's rulings of 2026-12-30 · Extends ADR-4594-A · Verify against `_stamp_strength` and `_check_strength_size` in `src/world/conditions/services.py`

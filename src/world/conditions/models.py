@@ -3184,7 +3184,8 @@ class CompulsionResistBand(SharedMemoryModel):
     action_penalty = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Penalty on the strained action's roll when the result is Acts, strained. "
+            "Penalty on the strained action's roll when the result is Acts, strained, in "
+            "tenths of a rank at the character's own level. "
             "Only an action that rolls takes it: taking cover and using an item have no "
             "roll, so a strained cover or item use costs nothing. Staff set it; combat "
             "resolution applies it."

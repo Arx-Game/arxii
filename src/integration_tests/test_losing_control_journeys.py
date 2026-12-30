@@ -999,7 +999,8 @@ class MoonTrigger(_ControlLossCase):
 # Mira is Berserk at severity 3 in a fight with a Bandit Captain. The seeded Berserk
 # compulsion (level 2, 0.4 of a width per severity; flee and parley +1.0 of a width) makes
 # every hand-worked difficulty: any action other than an attack rolls at 26 + 10 = 36, a
-# flee or a parley at 36 + 8 = 44. A Partial Success acts strained at -4; a Failure lets the rage
+# flee or a parley at 36 + 8 = 44. A Partial Success acts strained at -7
+# (0.4 of the 18 points from level 1 down); a Failure lets the rage
 # act. She knows Claw, a damaging technique the rage swings with, and Mend, which harms
 # nobody.
 
@@ -1227,7 +1228,7 @@ class ACompelledFighterWhoFlees(_CompelledMira):
         self.assertEqual(capture.calls[0].check_type, self.berserk.compulsion.check_type)
         self.assertEqual(capture.calls[0].target_difficulty, 44)
         roll = "Mira tries to flee against Berserk. [Resist compulsion"
-        strain = "Berserk drags at Mira: -4 to this action, Control -2."
+        strain = "Berserk drags at Mira: -7 to this action, Control -2."
         rows = self.room_rows()
         at_roll = next(i for i, row in enumerate(rows) if roll in row)
         self.assertIn("] Mira: Partial Success.", rows[at_roll])
@@ -1237,8 +1238,8 @@ class ACompelledFighterWhoFlees(_CompelledMira):
         flee_rolls = self.rolled_on(spy, self.flee_check)
         self.assertEqual(len(flee_rolls), 1)
         # perform_check(character, check_type, target_difficulty, extra_modifiers, ...)
-        self.assertEqual(flee_rolls[0].args[3], -4)
-        self.assertEqual(self.declared().compulsion_penalty, 4)
+        self.assertEqual(flee_rolls[0].args[3], -7)
+        self.assertEqual(self.declared().compulsion_penalty, 7)
 
     def test_compelled_flee_failure_attacks_instead(self) -> None:
         self.telnet(self.mira, "combat flee")
@@ -1336,10 +1337,10 @@ class ACompelledFighterWhoHeals(_CompelledMira):
 
         self.assertEqual(capture.calls[0].target_difficulty, 36)
         self.assertRoomRow("] Mira: Partial Success.")
-        self.assertRoomRow("Berserk drags at Mira: -4 to this action, Control -2.")
+        self.assertRoomRow("Berserk drags at Mira: -7 to this action, Control -2.")
         # Kept as a modifier assertion: the strain penalty moves only the Mend roll's points,
         # not its difficulty or any line, so it has no visible effect on a pinned roll.
-        self.assertEqual(offense.call_args.kwargs["extra_modifiers"], -4)
+        self.assertEqual(offense.call_args.kwargs["extra_modifiers"], -7)
 
 
 class ACompelledFighterWhoParleys(_CompelledMira):
@@ -1365,7 +1366,7 @@ class ACompelledFighterWhoParleys(_CompelledMira):
         self.assertEqual(len(parley_rolls), 1)
         # Kept as a modifier assertion: the strain penalty moves only the parley roll's
         # points, not its difficulty or any line, so it has no visible effect on one roll.
-        self.assertEqual(parley_rolls[0].kwargs["extra_modifiers"], -4)
+        self.assertEqual(parley_rolls[0].kwargs["extra_modifiers"], -7)
 
 
 class TwoCompulsionsAtOnce(_CompelledMira):

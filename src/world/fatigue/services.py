@@ -22,7 +22,7 @@ from world.checks.exceptions import ModifierConfigError
 from world.checks.gm_words import normal_plus_tenths
 from world.checks.models import CheckCategory, CheckType, CheckTypeTrait
 from world.checks.modifier_values import load_baselines
-from world.checks.services import perform_check_with_modifiers
+from world.checks.services import own_level_points, perform_check_with_modifiers
 from world.fatigue.constants import (
     COLLAPSE_RISK_ZONES,
     EFFORT_COST_MULTIPLIER,
@@ -46,6 +46,7 @@ from world.mechanics.constants import (
     FATIGUE_REGAIN_CATEGORY_NAME,
 )
 from world.mechanics.levers import lever_targets, lever_totals, scale_by_percent
+from world.progression.services.skill_development import get_character_path_level
 from world.scenes.level_services import level_for_character_scene
 from world.traits.constants import PrimaryStat, whole_stat_points
 from world.traits.services import ensure_stat_trait
@@ -61,9 +62,10 @@ if TYPE_CHECKING:
     from world.mechanics.models import ModifierTarget
 
 
-def effort_check_modifier(effort_level: str) -> int:
-    """The flat number a check at ``effort_level`` adds to its roll, from the level's row.
+def effort_check_modifier(effort_level: str, level: int) -> int:
+    """What a check at ``effort_level`` adds for a roller of ``level``, in points (#6099).
 
+    The effort level's row holds a percent of a rank, read at the roller's own level.
     Read once and served from memory until a row is written. Raises ``ModifierConfigError``
     when the effort level has no ``EffortCheckModifier`` row: nothing fills in a level's number.
     """
@@ -74,7 +76,7 @@ def effort_check_modifier(effort_level: str) -> int:
     )
     for row_level, modifier_value in rows:
         if row_level == effort_level:
-            return modifier_value
+            return own_level_points(Decimal(modifier_value) / 10, level)
     msg = f"The effort level {str(effort_level)!r} has no EffortCheckModifier row."
     raise ModifierConfigError(msg)
 
@@ -242,10 +244,12 @@ def get_fatigue_penalty(character_sheet: CharacterSheet, category: str) -> int:
         category: ActionCategory value.
 
     Returns:
-        Negative integer penalty (0 for FRESH).
+        Negative penalty in points, a share of a rank at the character's level (0 for FRESH).
     """
-    zone = get_fatigue_zone(character_sheet, category)
-    return ZONE_PENALTIES[zone]
+    tenths = ZONE_PENALTIES[get_fatigue_zone(character_sheet, category)]
+    if not tenths:
+        return 0
+    return own_level_points(tenths, get_character_path_level(character_sheet.character))
 
 
 def others_present(character_sheet: CharacterSheet) -> int:

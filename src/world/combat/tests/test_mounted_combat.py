@@ -312,11 +312,9 @@ class LanceUnmountedPenaltyTests(TestCase):
         with patch("world.combat.services.perform_check", side_effect=_spy_baseline):
             baseline_resolver._roll_check()
 
-        from world.combat.constants import LANCE_UNMOUNTED_PENALTY
-
         self.assertEqual(
             captured["extra_modifiers"] - baseline_captured["extra_modifiers"],
-            LANCE_UNMOUNTED_PENALTY,
+            -18,  # one whole rank down from level 1, which stands at 18 points
         )
 
     def test_no_penalty_when_mounted_with_lance(self):

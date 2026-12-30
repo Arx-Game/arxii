@@ -498,13 +498,14 @@ def seed_pool_and_cap_lanes() -> None:
     )
 
 
-# The flat number a check at each effort level adds to its roll (#5350). Placeholders for staff.
+# The percent of a rank a check at each effort level adds to its roll (#5350, #6099).
+# Placeholders for staff.
 _EFFORT_CHECK_MODIFIERS: tuple[tuple[str, int], ...] = (
-    (EffortLevel.VERY_LOW, -3),
-    (EffortLevel.LOW, -1),
+    (EffortLevel.VERY_LOW, -30),
+    (EffortLevel.LOW, -10),
     (EffortLevel.MEDIUM, 0),
-    (EffortLevel.HIGH, 2),
-    (EffortLevel.EXTREME, 4),
+    (EffortLevel.HIGH, 20),
+    (EffortLevel.EXTREME, 40),
 )
 
 # The inclusive (minimum, maximum) each location stat's final value is held to (#5350).

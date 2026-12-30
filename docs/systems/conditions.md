@@ -1402,8 +1402,8 @@ Berserk of ADR-0183. Everything below is a `ConditionTemplate`-hung model in
   - **`CompulsionForbiddenAction`**: FLEE, PARLEY, LEAVE or REVERT_FORM, each with an
     `extra_difficulty_tenths`. Unique per compulsion and action.
   - **`CompulsionResistBand`**: per `CheckOutcome`, a `result` (`CompulsionResult`:
-    `ACTS_FREELY`, `ACTS_STRAINED`, `COMPULSION_ACTS`), an `action_penalty` and a
-    `control_change`, validated monotonic by `validate_compulsion_bands`. What a Break Free roll's outcome does to
+    `ACTS_FREELY`, `ACTS_STRAINED`, `COMPULSION_ACTS`), an `action_penalty` (tenths of a rank
+    at the character's own level, #6099) and a `control_change`, validated monotonic by `validate_compulsion_bands`. What a Break Free roll's outcome does to
     the condition itself (its Break Free result and the share of her burn reach a failed resist forces)
     lives on the condition's own `ConditionStruggleBand` rows, below; #5347 moved those columns off this
     band. The penalty bites
