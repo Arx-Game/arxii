@@ -13,9 +13,20 @@ from evennia_extensions.factories import (
     RoomProfileFactory,
 )
 from world.character_sheets.factories import CharacterSheetFactory
-from world.missions.factories import MissionNodeFactory, MissionTemplateFactory
+from world.character_sheets.models import CharacterSheet
+from world.missions.constants import OptionKind
+from world.missions.factories import (
+    MissionNodeFactory,
+    MissionOptionFactory,
+    MissionOptionRouteFactory,
+    MissionParticipantFactory,
+    MissionTemplateFactory,
+)
 from world.missions.models import MissionInstance, MissionNode
+from world.missions.services.play import cast_group_vote, submit_group_pick
+from world.missions.services.resolution import gm_sheets_of
 from world.missions.services.run import gm_assign_mission, start_scenario_for_scene
+from world.narrative.models import NarrativeMessageDelivery
 from world.roster.factories import RosterTenureFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.stories.factories import BeatFactory, ChapterFactory, EpisodeFactory, StoryFactory
@@ -148,3 +159,60 @@ class StartScenarioForSceneTests(StartScenarioForSceneTestBase):
 
         with self.assertRaises(ValueError):
             start_scenario_for_scene(self.beat, empty_scene)
+
+
+class ScenarioIsToldTests(StartScenarioForSceneTestBase):
+    """Who reads what a scenario run in a scene says."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        gm_account = AccountFactory(username="scenario_gm")
+        _actor, self.gm_sheet = _make_actor_with_account("scenario_gm_actor", self.room, gm_account)
+        SceneParticipationFactory(scene=self.scene, account=gm_account, is_gm=True)
+        self.scene.running_beat = self.beat
+        self.scene.save(update_fields=["running_beat"])
+
+    def _read_by(self, sheet: CharacterSheet) -> list[str]:
+        return list(
+            NarrativeMessageDelivery.objects.filter(recipient_character_sheet=sheet).values_list(
+                "message__body", flat=True
+            )
+        )
+
+    @tag("regression")
+    def test_each_player_is_told_once_that_it_started(self) -> None:
+        """Regression for #6134. The GM pressed Run and the players were told nothing."""
+        with self.captureOnCommitCallbacks(execute=True):
+            start_scenario_for_scene(self.beat, self.scene)
+            start_scenario_for_scene(self.beat, self.scene)
+
+        for sheet in (self.sheet_a, self.sheet_b):
+            told = [body for body in self._read_by(sheet) if self.template.name in body]
+            self.assertEqual(len(told), 1)
+
+    @tag("regression")
+    def test_the_gm_reads_what_the_group_reads(self) -> None:
+        """Regression for #6134. The GM of the scene never read how a step came out."""
+        option = MissionOptionFactory(
+            node=self.template.nodes.get(is_entry=True), option_kind=OptionKind.BRANCH
+        )
+        MissionOptionRouteFactory(
+            option=option, outcome_tier=None, target_node=None, outcome_text="PLACEHOLDER it opens."
+        )
+        instance = start_scenario_for_scene(self.beat, self.scene)
+
+        for actor in (self.actor_a, self.actor_b):
+            submit_group_pick(instance, actor, option_id=option.pk)
+        for actor in (self.actor_a, self.actor_b):
+            cast_group_vote(instance, actor, option_id=option.pk)
+
+        self.assertIn("PLACEHOLDER it opens.", self._read_by(self.sheet_a))
+        self.assertIn("PLACEHOLDER it opens.", self._read_by(self.gm_sheet))
+
+    def test_a_gm_whose_character_is_on_the_run_is_told_once(self) -> None:
+        instance = start_scenario_for_scene(self.beat, self.scene)
+        self.assertEqual(gm_sheets_of(instance), [self.gm_sheet])
+
+        MissionParticipantFactory(instance=instance, character=self.gm_sheet)
+
+        self.assertEqual(gm_sheets_of(instance), [])

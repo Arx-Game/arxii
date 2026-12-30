@@ -1564,7 +1564,9 @@ function RunBeatTab({ characterId }: { characterId: number }) {
           } else if (beat.kind === 'encounter') {
             descriptor = ` (opponent lines: ${beat.opponent_line_count})`;
           } else {
-            descriptor = ` (staged templates: ${beat.staged_template_count})`;
+            descriptor = beat.scenario_name ? ` (scenario: ${beat.scenario_name})` : '';
+            if (beat.staged_template_count > 0)
+              descriptor += ` (staged templates: ${beat.staged_template_count})`;
           }
           if (beat.clock_size > 0) descriptor += ` (clock ${beat.clock_size})`;
           let runLabel: string;

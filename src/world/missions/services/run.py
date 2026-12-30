@@ -190,6 +190,19 @@ _ERR_NO_SCENARIO = "This beat has no scenario to run."
 _ERR_NO_PARTY = "Nobody in this scene can take part in the scenario."
 
 
+def _tell_of_the_run(sheets: list[CharacterSheet], line: str) -> None:
+    """Tell these players about a run that a GM put them on, once it is really there."""
+    if sheets:
+        transaction.on_commit(
+            lambda: send_narrative_message(
+                recipients=sheets,
+                body=line,
+                category=NarrativeCategory.STORY,
+                frame_tags={"missions_changed": True},
+            )
+        )
+
+
 @transaction.atomic
 def start_scenario_for_scene(beat: Beat, scene: Scene) -> MissionInstance:
     """Start (or rejoin) the beat's scenario for everyone in the scene (#3565).
@@ -225,6 +238,8 @@ def start_scenario_for_scene(beat: Beat, scene: Scene) -> MissionInstance:
     )
     if not sheets:
         raise ValueError(_ERR_NO_PARTY)
+    # Each player told, once: a rejoin tells the newcomers only (#6134).
+    line = f"The mission {template.name} has started. It is in Stories."
     existing = (
         MissionInstance.objects.filter(source_beat=beat, status=MissionStatus.ACTIVE)
         .order_by("pk")
@@ -232,11 +247,12 @@ def start_scenario_for_scene(beat: Beat, scene: Scene) -> MissionInstance:
     )
     if existing is not None:
         on_run = set(existing.participants.values_list("character_id", flat=True))
-        for sheet in sheets:
-            if sheet.pk not in on_run:
-                MissionParticipant.objects.create(
-                    instance=existing, character=sheet, is_contract_holder=False
-                )
+        newcomers = [sheet for sheet in sheets if sheet.pk not in on_run]
+        for sheet in newcomers:
+            MissionParticipant.objects.create(
+                instance=existing, character=sheet, is_contract_holder=False
+            )
+        _tell_of_the_run(newcomers, line)
         return existing
     anchor_room = anchor_room_for(sheets[0].character)
     instance = MissionInstance.objects.create(
@@ -246,6 +262,7 @@ def start_scenario_for_scene(beat: Beat, scene: Scene) -> MissionInstance:
         MissionParticipant.objects.create(
             instance=instance, character=sheet, is_contract_holder=index == 0
         )
+    _tell_of_the_run(sheets, line)
     begin_run(instance)
     return instance
 

@@ -41,6 +41,7 @@ vi.mock('@/gm-adjudication/queries', () => ({
       },
     ],
   }),
+  useChallengeTemplateCatalog: () => ({ data: [{ id: 5, name: 'Broken stair' }] }),
 }));
 
 import * as api from '../api';
@@ -177,6 +178,38 @@ describe('OptionPage CONTEST fields', () => {
     await screen.findByText('Option settings');
     expect(screen.queryByLabelText('Opposition sheet id')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Opposition check type')).not.toBeInTheDocument();
+  });
+});
+
+describe('OptionPage challenge source', () => {
+  // Regression for #6134: the source could be picked, but not which challenge.
+  it('saves the challenge and none of the fields that only an authored option has', async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getMissionOption).mockResolvedValue({
+      ...CONTEST_OPTION,
+      option_kind: 'branch',
+      authored_base_risk: 2,
+      authored_ic_framing: 'PLACEHOLDER climb',
+    } as MissionOption);
+    render(<OptionPage />, { wrapper: makeWrapper('/staff/missions/1/nodes/5/options/9') });
+
+    await user.click(await screen.findByLabelText('Source'));
+    await user.click(screen.getByRole('option', { name: 'challenge' }));
+    await user.click(screen.getByLabelText('Challenge'));
+    await user.click(screen.getByRole('option', { name: 'Broken stair' }));
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    expect(api.patchMissionOption).toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({
+        option_kind: 'check',
+        source_kind: 'challenge',
+        challenge: 5,
+        authored_check_type: null,
+        authored_base_risk: 0,
+        authored_ic_framing: '',
+      })
+    );
   });
 });
 

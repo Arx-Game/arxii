@@ -175,11 +175,15 @@ def cleanup_completed_encounter(encounter: CombatEncounter) -> None:
         encounter=encounter,
         objectdb_is_ephemeral=True,
     ).select_related("objectdb")
+    left_a_room = False
     for opp in qs:
         if bind_window_open(opp):
             continue  # Decision 19: deleted later by the sweep or scene finish
 
-        delete_ephemeral_npc(opp)
+        left_a_room |= delete_ephemeral_npc(opp)
+    if left_a_room and encounter.room is not None:
+        # The players' room panel still lists the bodies (#6134).
+        encounter.room._broadcast_room_state()  # noqa: SLF001
 
 
 def _check_encounter_completion(encounter: CombatEncounter) -> bool:

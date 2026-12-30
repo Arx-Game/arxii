@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 from world.missions.constants import MissionStatus
 from world.missions.models import MissionGroupBallot, MissionInstance, MissionParticipant
 from world.missions.services.multiplayer import PHASE_PICK, group_answers
-from world.missions.services.play import group_beat as group_beat_service
+from world.missions.services.play import BeatActionError, group_beat as group_beat_service
 from world.missions.types import GroupBallotState
 from world.scenes.name_search import worn_name
 from world.scenes.rail_services import viewer_has_story_standing
@@ -134,8 +134,8 @@ def build_scene_scenario_payload(scene: Scene, user: AccountDB) -> dict[str, Any
     """
     instance = _running_instance(scene)
     payload: dict[str, Any] = {
-        "instance_id": instance.pk if instance is not None else None,
-        "is_paused": instance.is_paused if instance is not None else False,
+        "instance_id": None,
+        "is_paused": False,
         "viewer_is_participant": False,
         "group_beat": None,
         "gm": None,
@@ -145,8 +145,13 @@ def build_scene_scenario_payload(scene: Scene, user: AccountDB) -> dict[str, Any
 
     character = _viewer_character(scene, user, instance)
     if character is not None:
+        try:
+            payload["group_beat"] = group_beat_service(instance, character, shows_ending=False)
+        except BeatActionError:
+            return payload  # The run ended since it was looked up (#6134).
         payload["viewer_is_participant"] = True
-        payload["group_beat"] = group_beat_service(instance, character, shows_ending=False)
+    payload["instance_id"] = instance.pk
+    payload["is_paused"] = instance.is_paused
 
     beat = scene.running_beat
     if beat is not None and viewer_has_story_standing(user, beat.episode.chapter.story):

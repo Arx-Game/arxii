@@ -1426,6 +1426,7 @@ describe('BeatFormDialog', () => {
       const cb = callbacks as { onSuccess?: (data: unknown) => void };
       cb.onSuccess?.({ id: 55, name: 'The Ambush' });
     });
+    const updateMutate = makeMutationMock('useUpdateBeat');
 
     const beat = makeSituationBeat();
     renderWithProviders(<BeatFormDialog {...defaultProps} beat={beat} />);
@@ -1458,6 +1459,13 @@ describe('BeatFormDialog', () => {
     expect(screen.getByRole('link', { name: /open canvas/i })).toHaveAttribute(
       'href',
       '/stories/scenarios/55/canvas'
+    );
+
+    // Regression for #6134: saving the beat afterwards took the new scenario off it.
+    await user.click(screen.getByRole('button', { name: /save beat/i }));
+    expect(updateMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ required_mission: 55 }) }),
+      expect.any(Object)
     );
   });
 

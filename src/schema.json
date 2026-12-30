@@ -54983,7 +54983,6 @@ components:
           maximum: 2147483647
           minimum: 0
       required:
-      - order
       - story
       - title
     ChapterCreateRequest:
@@ -55006,7 +55005,6 @@ components:
           maximum: 2147483647
           minimum: 0
       required:
-      - order
       - story
       - title
     ChapterDetail:
@@ -63249,7 +63247,6 @@ components:
           minimum: 0
       required:
       - chapter
-      - order
       - title
     EpisodeCreateRequest:
       type: object
@@ -63280,7 +63277,6 @@ components:
           minimum: 0
       required:
       - chapter
-      - order
       - title
     EpisodeDetail:
       type: object

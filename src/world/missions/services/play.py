@@ -65,6 +65,7 @@ from world.missions.services.renown_emission import run_face
 from world.missions.services.resolution import (
     _current_room_profile,
     build_option_list,
+    gm_sheets_of,
     lock_run,
     option_check_difficulty,
     option_is_locally_live,
@@ -687,7 +688,7 @@ def resolve_beat_option(  # noqa: PLR0913 - the option, its approach and what ri
     sheet = character.character_sheet
     if sheet is not None:
         send_narrative_message(
-            recipients=[sheet],
+            recipients=[sheet, *gm_sheets_of(instance)],
             body=story_text,
             category=NarrativeCategory.STORY,
             ooc_note=f"Mission beat resolved (instance #{instance.pk}).",

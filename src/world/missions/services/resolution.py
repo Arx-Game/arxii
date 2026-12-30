@@ -114,6 +114,7 @@ if TYPE_CHECKING:
 
     from evennia_extensions.models import RoomProfile
     from world.areas.models import Area
+    from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.mechanics.models import ChallengeApproach
     from world.mechanics.types import AppliedEffect
@@ -126,6 +127,7 @@ if TYPE_CHECKING:
     )
     from world.missions.types import OptionRollReport
     from world.quirks.types import CheckContext, OpenedCheckContext
+    from world.scenes.models import Scene
     from world.stories.constants import BeatOutcome
     from world.tasking.models import OrgTask
     from world.worship.types import InvocationOutcome, InvocationRequest
@@ -796,6 +798,36 @@ def finish_run(
     emit_terminal_renown_awards(instance, route, deed)
 
 
+def scene_running(instance: MissionInstance) -> Scene | None:
+    """The active scene whose GM runs this run's beat; None when no scene does."""
+    from world.scenes.models import Scene  # noqa: PLC0415
+
+    if instance.source_beat_id is None:
+        return None
+    beat = instance.source_beat_id
+    return Scene.objects.filter(running_beat_id=beat, is_active=True).order_by("-pk").first()
+
+
+def gm_sheets_of(instance: MissionInstance) -> list[CharacterSheet]:
+    """The characters of whoever runs the scene this run is played in (#6134).
+
+    Whatever the group is told about its steps goes to them too. Empty for a run that no scene
+    is running, which is every mission a player takes on alone.
+    """
+    scene = scene_running(instance)
+    if scene is None:
+        return []
+    faces = scene.persona_handler
+    players = faces.active_participant_personas(exclude_gm_accounts=True)
+    # A GM may take part in the run too, and is told as one of the group then.
+    on_run = set(instance.participants.values_list("character_id", flat=True))
+    return [
+        persona.character_sheet
+        for persona in faces.active_participant_personas()
+        if persona not in players and persona.character_sheet_id not in on_run
+    ]
+
+
 def tell_party_the_ending(instance: MissionInstance, *, reader: ObjectDB | None = None) -> None:
     """Send everybody on a run that just ended its closing text (#5686); nothing if it has none.
 
@@ -815,7 +847,7 @@ def tell_party_the_ending(instance: MissionInstance, *, reader: ObjectDB | None 
         member.character
         for member in instance.participants.select_related("character")
         if reader is None or member.character_id != reader.pk
-    ]
+    ] + gm_sheets_of(instance)
     if not recipients:
         return
     send_narrative_message(

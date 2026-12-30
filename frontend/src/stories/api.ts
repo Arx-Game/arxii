@@ -278,7 +278,7 @@ export async function createChapter(data: ChapterCreateBody): Promise<Chapter> {
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Failed to create chapter');
+  if (!res.ok) await throwApiError(res, 'Failed to create chapter');
   return res.json() as Promise<Chapter>;
 }
 
@@ -291,7 +291,7 @@ export async function updateChapter(
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error(`Failed to update chapter ${id}`);
+  if (!res.ok) await throwApiError(res, `Failed to update chapter ${id}`);
   return res.json() as Promise<Chapter>;
 }
 
@@ -335,7 +335,7 @@ export async function createEpisode(data: EpisodeCreateBody): Promise<Episode> {
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error('Failed to create episode');
+  if (!res.ok) await throwApiError(res, 'Failed to create episode');
   return res.json() as Promise<Episode>;
 }
 
@@ -348,7 +348,7 @@ export async function updateEpisode(
     headers: jsonHeaders(),
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Error(`Failed to update episode ${id}`);
+  if (!res.ok) await throwApiError(res, `Failed to update episode ${id}`);
   return res.json() as Promise<Episode>;
 }
 

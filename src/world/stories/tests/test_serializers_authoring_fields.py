@@ -1,3 +1,4 @@
+from django.test import tag
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -111,6 +112,21 @@ class AuthoringFieldExposureTests(APITestCase):
         re_get = self.client.get(reverse("chapter-detail", kwargs={"pk": created.pk}))
         self.assertEqual(re_get.status_code, status.HTTP_200_OK)
         self.assertEqual(re_get.data["summary"], "chapter recap text")
+
+    @tag("regression")
+    def test_a_new_part_with_no_order_goes_last(self):
+        """Regression for #6134. The empty Order field was refused."""
+        for name, body, siblings in (
+            ("chapter", {"story": self.story.pk}, self.story.chapters),
+            ("episode", {"chapter": self.chapter.pk}, self.chapter.episodes),
+        ):
+            with self.subTest(name):
+                last = max(siblings.values_list("order", flat=True), default=0)
+                resp = self.client.post(
+                    reverse(f"{name}-list"), {**body, "title": "The last one"}, format="json"
+                )
+                self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
+                self.assertEqual(resp.data["order"], last + 1)
 
     def test_story_create_persists_summary(self):
         """POST /api/stories/ persists summary (A2 already exposes it; guard)."""

@@ -32962,7 +32962,7 @@ export interface components {
       description?: string;
       /** @description Summary of what happened in this chapter */
       summary?: string;
-      order: number;
+      order?: number;
     };
     /** @description Serializer for creating chapters */
     ChapterCreateRequest: {
@@ -32971,7 +32971,7 @@ export interface components {
       description?: string;
       /** @description Summary of what happened in this chapter */
       summary?: string;
-      order: number;
+      order?: number;
     };
     /** @description Full serializer for chapter details */
     ChapterDetail: {
@@ -36581,7 +36581,7 @@ export interface components {
       resting_conclusion?: string;
       /** @description Explicit 'this is an ending' marker; satisfies PLOT promotion when there is no outbound transition. */
       is_ending?: boolean;
-      order: number;
+      order?: number;
     };
     /** @description Serializer for creating episodes */
     EpisodeCreateRequest: {
@@ -36594,7 +36594,7 @@ export interface components {
       resting_conclusion?: string;
       /** @description Explicit 'this is an ending' marker; satisfies PLOT promotion when there is no outbound transition. */
       is_ending?: boolean;
-      order: number;
+      order?: number;
     };
     /** @description Full serializer for episode details */
     EpisodeDetail: {

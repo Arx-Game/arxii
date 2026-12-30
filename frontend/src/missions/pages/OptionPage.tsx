@@ -35,7 +35,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { OpponentLineDraft, OpponentLinesEditor } from '@/stories/components/OpponentLinesEditor';
 import { placementFieldsFromLine, placementPayload } from '@/stories/components/placementDraft';
-import { useCheckTypeCatalog } from '@/gm-adjudication/queries';
+import { useChallengeTemplateCatalog, useCheckTypeCatalog } from '@/gm-adjudication/queries';
 import { DifficultyWordPicker } from '@/checks/DifficultyWordPicker';
 
 import {
@@ -225,6 +225,7 @@ function optionDraftFromOption(o: MissionOption) {
     order: o.order,
     option_kind: o.option_kind,
     source_kind: o.source_kind,
+    challenge: o.challenge ?? null,
     authored_ic_framing: o.authored_ic_framing ?? '',
     authored_ic_framing_needs_rewrite: o.authored_ic_framing_needs_rewrite ?? false,
     authored_base_risk: o.authored_base_risk ?? 0,
@@ -245,9 +246,13 @@ type OptionDraft = ReturnType<typeof optionDraftFromOption>;
 function optionPatchPayload(draft: OptionDraft, leaves: PredicateLeaf[] | undefined) {
   const isCheck = draft.option_kind === 'check';
   const isContest = draft.option_kind === 'contest';
+  const isChallenge = draft.source_kind === 'challenge';
 
   return {
     ...draft,
+    challenge: isChallenge ? draft.challenge : null,
+    // A challenge brings its own ways, risk and text; the server refuses these beside it.
+    ...(isChallenge ? { authored_base_risk: 0, authored_ic_framing: '' } : {}),
     // Coerce string-typed leaf params per the catalog before saving.
     visibility_rule: coercePredicate(draft.visibility_rule, leaves ?? []),
     // Non-encounter options cannot carry these fields after a re-kind.
@@ -256,8 +261,7 @@ function optionPatchPayload(draft: OptionDraft, leaves: PredicateLeaf[] | undefi
     opponent_lines:
       draft.option_kind === 'encounter' ? opponentLineDraftsToPayload(draft.opponent_lines) : [],
     // Authored check type is valid only for authored checks and contests.
-    authored_check_type:
-      (isCheck && draft.source_kind === 'authored') || isContest ? draft.authored_check_type : null,
+    authored_check_type: (isCheck && !isChallenge) || isContest ? draft.authored_check_type : null,
     opposition_sheet: isContest ? draft.opposition_sheet : null,
     opposition_check_type: isContest ? draft.opposition_check_type : null,
     // Only an external act carries an act; the server forbids it elsewhere.
@@ -302,6 +306,7 @@ function OptionEditor({
   const qc = useQueryClient();
   const leaves = usePredicateLeaves();
   const { data: checkTypes = [] } = useCheckTypeCatalog('', true);
+  const { data: challenges = [] } = useChallengeTemplateCatalog(true);
   const { draft, setDraft, dirty, serverChanged, pullFromServer } = useServerDraft(
     option,
     optionDraftFromOption
@@ -316,6 +321,7 @@ function OptionEditor({
   const isEncounter = draft.option_kind === 'encounter';
   const isCheck = draft.option_kind === 'check';
   const isContest = draft.option_kind === 'contest';
+  const isChallenge = draft.source_kind === 'challenge';
 
   const mutation = useMutation({
     mutationFn: () => patchMissionOption(option.id, optionPatchPayload(draft, leaves.data)),
@@ -364,7 +370,12 @@ function OptionEditor({
           <Select
             value={draft.source_kind}
             onValueChange={(v) =>
-              setDraft({ ...draft, source_kind: v as (typeof SOURCES)[number] })
+              setDraft({
+                ...draft,
+                source_kind: v as (typeof SOURCES)[number],
+                // Every way over a challenge is rolled.
+                option_kind: v === 'challenge' ? 'check' : draft.option_kind,
+              })
             }
           >
             <SelectTrigger id="opt-source">
@@ -379,9 +390,32 @@ function OptionEditor({
             </SelectContent>
           </Select>
         </div>
+        {isChallenge ? (
+          <div>
+            <Label htmlFor="opt-challenge">Challenge</Label>
+            <Select
+              value={optionalSelectId(draft.challenge)}
+              onValueChange={(v) =>
+                setDraft({ ...draft, challenge: v === 'none' ? null : Number(v) })
+              }
+            >
+              <SelectTrigger id="opt-challenge">
+                <SelectValue placeholder="Select a challenge" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Unset</SelectItem>
+                {challenges.map((c) => (
+                  <SelectItem key={c.id} value={String(c.id)}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
         {/* Base risk is a CHECK-only field - it hides for BRANCH and ENCOUNTER
             the same way (an encounter's risk comes from encounter_risk_level). */}
-        {isCheck ? (
+        {isCheck && !isChallenge ? (
           <div>
             <Label htmlFor="opt-risk">Base risk</Label>
             <Input
@@ -398,7 +432,7 @@ function OptionEditor({
           </div>
         ) : null}
         {/* An AUTHORED CHECK reads its difficulty word at the mission's level (#5405). */}
-        {isCheck && draft.source_kind === 'authored' ? (
+        {isCheck && !isChallenge ? (
           <>
             <OptionMissionLevel template={template} />
             <div className="space-y-1 md:col-span-2">
@@ -414,7 +448,7 @@ function OptionEditor({
           </>
         ) : null}
         {/* authored_check_type resolves an AUTHORED CHECK or a CONTEST (#3568). */}
-        {isCheck || isContest ? (
+        {(isCheck && !isChallenge) || isContest ? (
           <div>
             <Label htmlFor="opt-check-type">Check type</Label>
             <Select
@@ -545,15 +579,17 @@ function OptionEditor({
             <Label htmlFor="opt-opens-as-standoff">Opens as a standoff</Label>
           </div>
         ) : null}
-        <div className="md:col-span-2">
-          <Label htmlFor="opt-framing">IC framing</Label>
-          <Textarea
-            id="opt-framing"
-            value={draft.authored_ic_framing}
-            onChange={(e) => setDraft({ ...draft, authored_ic_framing: e.target.value })}
-            rows={3}
-          />
-        </div>
+        {isChallenge ? null : (
+          <div className="md:col-span-2">
+            <Label htmlFor="opt-framing">IC framing</Label>
+            <Textarea
+              id="opt-framing"
+              value={draft.authored_ic_framing}
+              onChange={(e) => setDraft({ ...draft, authored_ic_framing: e.target.value })}
+              rows={3}
+            />
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <Switch
             id="opt-needs-rewrite"
