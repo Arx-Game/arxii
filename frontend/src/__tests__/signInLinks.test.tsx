@@ -52,7 +52,7 @@ function answer(url: string, init?: RequestInit): Response {
   }
   if (pathname === '/api/social-providers/') return Response.json({ providers: [] });
   if (pathname.startsWith('/api/roster/entries/999')) {
-    return Response.json({ detail: 'Not found.' }, { status: 404 });
+    return Response.json({ detail: 'Server error.' }, { status: 500 });
   }
   const response = Response.json(null);
   response.json = async () => NOTHING;

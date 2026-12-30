@@ -18,6 +18,9 @@ vi.mock('@/evennia_replacements/queries', async () => ({
   ...(await vi.importActual<object>('@/evennia_replacements/queries')),
   useAuthStatus: () => ({ isLoading: false, account: { id: 1 } }),
 }));
+vi.mock('@/roster/useBrowsingIdentity', () => ({
+  useBrowsingIdentity: () => ({ entryId: 7, name: 'PLACEHOLDER Mara', entry: null }),
+}));
 // The page itself has its own tests; here it stands for "the journal was opened".
 vi.mock('../pages/JournalPage', () => ({ JournalPage: () => <h1>Journal</h1> }));
 vi.mock('@/components/Layout', () => ({
@@ -55,7 +58,7 @@ describe('/missions/journal', () => {
     );
   });
 
-  it('opens the journal for a player with a character', () => {
+  it('opens the journal for a player who picked a character', () => {
     characters = [{ id: 3, name: 'PLACEHOLDER Mara' }];
     openJournal();
     expect(screen.getByRole('heading', { name: 'Journal' })).toBeInTheDocument();
