@@ -754,7 +754,7 @@ class LegendRequirement(AbstractClassLevelRequirement):
             for entry in qualifying
         )
         return total >= self.minimum_legend, (
-            f"Legend {total} of {self.minimum_legend}, from deeds at level {floor} or higher"
+            f"Legend {total} of {self.minimum_legend}, from dangerous deeds at level {floor} or higher"
         )
 
 
