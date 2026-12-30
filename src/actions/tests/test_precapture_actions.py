@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from django.test import TestCase
+from django.test import TestCase, tag
 from django.utils import timezone
 
 from actions.definitions.scenes import StartSceneAction, TruncatePrecaptureAction
@@ -18,6 +18,7 @@ from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.scenes.action_constants import ActionRequestStatus
+from world.scenes.block_services import create_block
 from world.scenes.factories import InteractionFactory
 from world.scenes.models import Interaction, PrecaptureConsentRequest, Scene
 
@@ -150,6 +151,28 @@ class TruncatePrecaptureActionTests(TestCase):
         assert "Pre-scene captured poses" in result.message
         assert "1. " in result.message
         assert "2. " in result.message
+
+    @tag("regression")
+    def test_a_blocked_authors_poses_are_not_listed_to_a_character_nobody_puppets(self):
+        """Regression for #6111. A page asks for a character with no account on her."""
+        room, scene, starter, _interactions = self._scene_with_captured_poses()
+        _char, blocked_sheet, blocked_account = _pc_with_account("Nora", location=room)
+        pose = InteractionFactory(
+            persona=blocked_sheet.primary_persona, writer_account=blocked_account, scene=scene
+        )
+        _backdate(pose, scene.date_started - timedelta(minutes=5))
+        create_block(
+            blocker_account=starter.active_account,
+            blocker_persona=starter.sheet_data.primary_persona,
+            blocked_persona=blocked_sheet.primary_persona,
+            reason="harassment",
+        )
+        assert starter.account is None
+
+        result = TruncatePrecaptureAction().run(actor=starter, scene_id=scene.pk)
+
+        assert "2. " in result.message
+        assert "3. " not in result.message
 
     def test_owner_truncates_via_explicit_scene_id_web_path(self):
         """The web path passes scene_id explicitly — must work even if the actor's

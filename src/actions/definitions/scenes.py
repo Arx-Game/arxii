@@ -433,7 +433,9 @@ class TruncatePrecaptureAction(Action):
         position = kwargs.get("position")
         if interaction_id is None and position is None:
             captured = list_precaptured(scene)
-            readable = set(captured.readable_by(actor.account).values_list("pk", flat=True))
+            # A page can ask for a character nobody is logged in as.
+            viewer = actor.account or actor.active_account
+            readable = set(captured.readable_by(viewer).values_list("pk", flat=True))
             # Numbered before a block hides any, since `position` counts them all.
             lines = [
                 f"{i}. {ia.persona.name}: {ia.content[:60]}"
