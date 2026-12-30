@@ -4,6 +4,7 @@ from bisect import bisect_right
 from decimal import Decimal
 from functools import partial
 import logging
+import math
 import random
 from typing import TYPE_CHECKING, NamedTuple, cast
 
@@ -691,8 +692,8 @@ def own_level_points(tenths: int | Decimal, level: int) -> int:
     """A bonus or penalty that comes from the roller's own state, as points at ``level`` (#6099).
 
     ``tenths`` of a rank: 5 is half a rank up from ``level`` and -5 half a rank down, walking the
-    baseline rows as a sized modifier does. The top authored level has no step above it, so a
-    bonus there reads the step below. 0 on a database with no baseline rows.
+    baseline rows as a sized modifier does. There are no steps above the top authored level, so a
+    bonus that would pass it reads the steps just below. 0 on a database with no baseline rows.
     """
     from world.checks.levels import levels_to_points  # noqa: PLC0415 - levels imports our siblings
 
@@ -700,7 +701,7 @@ def own_level_points(tenths: int | Decimal, level: int) -> int:
     if tenths == 0 or not rows:
         return 0
     if tenths > 0:
-        level = min(level, rows[-1] - 1)
+        level = min(level, rows[-1] - math.ceil(Decimal(tenths) / 10))
     return levels_to_points(Decimal(tenths) / 10, holder_level=level)
 
 

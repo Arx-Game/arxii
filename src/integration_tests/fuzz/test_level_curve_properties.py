@@ -35,6 +35,7 @@ from world.checks.modifier_values import (
     ValueTable,
     load_baselines,
 )
+from world.checks.services import own_level_points
 from world.checks.test_helpers import DOUBLING_LADDER, seed_doubling_ladder
 from world.checks.types import round_half_up
 from world.magic.models import CapabilityPowerConfig
@@ -306,6 +307,16 @@ class EveryLevelACapabilityCanReachHasARow(HypothesisTestCase):
         else:
             with self.assertRaises(ModifierConfigError):
                 raised()
+
+    @given(
+        level=st.integers(min_value=1, max_value=TOP_LEVEL),
+        tenths=st.integers(min_value=-100, max_value=10 * TOP_LEVEL),
+    )
+    @example(level=TOP_LEVEL, tenths=20)
+    def test_a_share_of_a_rank_is_points_at_every_level(self, level: int, tenths: int) -> None:
+        """A character at the top of the rows still gets a bonus of more than one rank (#6127)."""
+        points = own_level_points(tenths, level)
+        self.assertEqual((points > 0, points < 0), (tenths > 0, tenths < 0))
 
     def test_the_probe_finds_no_gap_in_a_complete_ladder(self) -> None:
         result = _probe_check_level_baselines()
