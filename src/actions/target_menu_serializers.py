@@ -29,6 +29,8 @@ ENTRY_KWARG_KEYS = {
     "leave_place": frozenset({"menu_target"}),
     "traverse_exit": frozenset({"menu_target"}),
     "knock": frozenset({"menu_target"}),
+    "lock_exit": frozenset({"menu_target"}),
+    "unlock_exit": frozenset({"menu_target"}),
 }
 CANDIDATE_KWARG_KEYS = {
     ("give", "recipient"): frozenset({"recipient_persona_id"}),

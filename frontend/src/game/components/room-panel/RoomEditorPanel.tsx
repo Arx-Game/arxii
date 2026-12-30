@@ -20,9 +20,9 @@ interface RoomEditorPanelProps {
 }
 
 /**
- * Owner-facing room editor (#1470): edit the current room's name, description,
+ * Room editor for an owner or tenant (#1470): edit the current room's name, description,
  * and public/private listing. Renders inside a dialog hosted by RoomPanel, shown
- * only when the viewer's active persona owns the room. Submits via the `edit_room`
+ * only when the viewer owns the room or is its tenant. Submits via the `edit_room`
  * action dispatch; ownership + the public-toggle guard are enforced server-side.
  */
 export function RoomEditorPanel({

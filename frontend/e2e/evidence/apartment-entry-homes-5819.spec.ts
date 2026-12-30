@@ -38,11 +38,16 @@ test("the Visitor's Entry in a Circle", async ({ page }, testInfo) => {
 
 test('a resident at home', async ({ page }, testInfo) => {
   const here = await openRoom(page, {
+    is_tenant: true,
+    is_primary_home_here: true,
     visitor_entries: [],
     resident_room: { exit_id: 5, allows_forcing: false, has_own_text: true },
   });
   await expect(here.getByRole('button', { name: 'Allow forcing the door' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('resident-controls.png') });
+  await here.getByRole('button', { name: 'Edit', exact: true }).click(); // #6125
+  await expect(page.getByLabel('Description')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('resident-edits.png') });
 });
 
 const SHEET = {

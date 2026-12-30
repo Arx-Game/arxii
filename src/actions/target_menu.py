@@ -393,7 +393,12 @@ def _candidate_position(
 
 _MOVEMENT_BY_KIND: dict[MenuTargetKind, tuple[tuple[str, str], ...]] = {
     MenuTargetKind.PLACES: (("join_place", "Join"), ("leave_place", "Leave")),
-    MenuTargetKind.EXITS: (("traverse_exit", "Go"), ("knock", "Knock")),
+    MenuTargetKind.EXITS: (
+        ("traverse_exit", "Go"),
+        ("knock", "Knock"),
+        ("lock_exit", "Lock"),
+        ("unlock_exit", "Unlock"),
+    ),
 }
 
 

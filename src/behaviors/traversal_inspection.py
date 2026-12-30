@@ -13,7 +13,11 @@ from behaviors.models import BehaviorPackageInstance
 from behaviors.state_values_package import state_values
 from commands.exceptions import CommandError
 from flows.object_states.base_state import BaseState
-from flows.object_states.exit_state import builtin_traversal_allowed
+from flows.object_states.exit_state import (
+    NO_WAY_MESSAGE,
+    builtin_traversal_allowed,
+    traversal_refusal,
+)
 from flows.service_functions.movement import check_exit_traversal_after_permission
 
 if TYPE_CHECKING:
@@ -38,7 +42,6 @@ _TRAVERSE_HOOK = "can_traverse"
 _MATCHING_KIND = "matching_value"
 _MISSING = object()
 _MAX_VALUE_DEPTH = 64
-_TRAVERSAL_REFUSAL = "You cannot go that way."
 _BASE_DEFAULTS = {
     "fake_name": None,
     "real_name_viewers": set(),
@@ -121,14 +124,14 @@ def inspect_exit_traversal(
         CommandError: Existing refusal or safe unsupported-inspection reason.
     """
     if not builtin_traversal_allowed(exit_obj, actor):
-        raise CommandError(_TRAVERSAL_REFUSAL)
+        raise CommandError(traversal_refusal(exit_obj, actor))
     for pkg in _packages(exit_obj):
         if pkg.hook == _TRAVERSE_HOOK and _inspect_traversal_package(
             pkg, actor, exit_obj, scene_data
         ):
             break
     if actor is None:
-        raise CommandError(_TRAVERSAL_REFUSAL)
+        raise CommandError(NO_WAY_MESSAGE)
     check_exit_traversal_after_permission(actor, exit_obj, read_only=True)
 
 
@@ -159,5 +162,5 @@ def _inspect_traversal_package(
             raise CommandError(reason)
         return False
     if not run_admits(exit_obj.destination, actor):
-        raise CommandError(_TRAVERSAL_REFUSAL)
+        raise CommandError(NO_WAY_MESSAGE)
     return True

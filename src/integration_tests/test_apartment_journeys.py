@@ -173,6 +173,72 @@ class TheDoorTests(ApartmentScenario):
         self.assertEqual(self.walk(wren, "out"), self.hall())
         self.assertEqual(self.walk(wren, "Ysmay"), self.hall())
 
+    @tag("regression")
+    def test_a_locked_bedroom_says_that_it_is_locked(self) -> None:
+        """Regression for #6125. A visitor read "You cannot go that way." at a closed door."""
+        wren = self.stand_in(self.wren_pk, self.hall())
+        door = self.room_of(self.ysmay_pk).door.objectdb
+
+        self.assertIn("That way is locked.", self.telnet(wren, "Ysmay"))
+        self.assertEqual(
+            self._door_menu(wren, door)["traverse_exit"]["reasons"], ["That way is locked."]
+        )
+
+        sheet = CharacterSheet.objects.get(pk=self.ysmay_pk)
+        sheet.activity_state = ActivityState.INACTIVE
+        sheet.save()
+        by_menu = {"menu_target": {"kind": "exits", "target_id": door.pk}}
+        self.assertNotIn("locked", self.web(wren, "traverse_exit", **by_menu).detail.message)
+
+    def _door_menu(self, character: ObjectDB, door: ObjectDB) -> dict[str, dict]:
+        url = reverse("actions:target-menu", args=[character.pk, "exits", door.pk])
+        response = self.api(self.account_of(character)).get(url)
+        return {row["key"]: row for row in response.json()["entries"]}
+
+    @tag("regression")
+    def test_the_exit_menu_locks_and_unlocks_a_residents_door(self) -> None:
+        """Regression for #6125. A resident had to know the typed command to let anyone in."""
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        door = self.room_of(self.ysmay_pk).door.objectdb
+        way_out = exit_pair(door)[1]
+
+        menu = self._door_menu(ysmay, way_out)
+        self.assertIn("unlock_exit", menu)
+        self.assertNotIn("lock_exit", menu)
+        self.web(ysmay, "unlock_exit", **menu["unlock_exit"]["kwargs"])
+        self.assertFalse(self.room_of(self.ysmay_pk).door.is_locked)
+
+        menu = self._door_menu(ysmay, way_out)
+        self.assertNotIn("unlock_exit", menu)
+        self.web(ysmay, "lock_exit", **menu["lock_exit"]["kwargs"])
+        self.assertTrue(self.room_of(self.ysmay_pk).door.is_locked)
+
+        wren = self.stand_in(self.wren_pk, self.hall())
+        by_menu = {"menu_target": {"kind": "exits", "target_id": door.pk}}
+        self.assertFalse({"lock_exit", "unlock_exit"} & set(self._door_menu(wren, door)))
+        self.assertFalse(self.web(wren, "unlock_exit", **by_menu).detail.success)
+        self.assertTrue(self.room_of(self.ysmay_pk).door.is_locked)
+
+    @tag("regression")
+    def test_the_room_panel_shows_new_words_at_once(self) -> None:
+        """Regression for #6125. The panel kept the old description until the player left."""
+        ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
+        box = self.mailbox(ysmay)
+        self.connect_telnet(ysmay)
+
+        def shown_after(act) -> str:
+            box.calls.clear()
+            with patch.object(type(ysmay), "has_account", True):
+                act()
+            frames = [kwargs["room_state"] for _a, kwargs in box.calls if "room_state" in kwargs]
+            return frames[-1][1]["room"]["description"] if frames else "nothing sent"
+
+        words = "A narrow bed under a round window."
+        self.assertEqual(
+            shown_after(lambda: self.web(ysmay, "edit_room", description=words)), words
+        )
+        self.assertEqual(shown_after(lambda: self.telnet(ysmay, "room/restore")), BEDROOM_TEXT)
+
     def test_the_door_cannot_be_picked_or_broken_until_the_resident_allows_it(self) -> None:
         wren = self.stand_in(self.wren_pk, self.hall())
         door = self.room_of(self.ysmay_pk).door.objectdb

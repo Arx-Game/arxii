@@ -7,7 +7,7 @@ from django.db.models import prefetch_related_objects
 from evennia_extensions.cached_property import fill_cold_lists
 from evennia_extensions.constants import ExitKind
 from evennia_extensions.models import ObjectDisplayData
-from evennia_extensions.services.exits import profile_of
+from evennia_extensions.services.exits import is_locked, profile_of
 from flows.object_states.base_state import BaseState
 
 if TYPE_CHECKING:
@@ -136,6 +136,27 @@ def builtin_traversal_allowed(exit_obj: "ObjectDB", actor_obj: "ObjectDB | None"
         return True
     destination_profile = destination.room_profile_or_none
     return destination_profile is None or destination_profile.published_at is not None
+
+
+NO_WAY_MESSAGE = "You cannot go that way."
+LOCKED_MESSAGE = "That way is locked."
+
+
+def traversal_refusal(exit_obj: "ObjectDB", actor_obj: "ObjectDB | None") -> str:
+    """What to tell ``actor_obj``, whom ``exit_obj`` just refused.
+
+    An absent resident's door is never said to be there, so never said to be locked.
+    """
+    from world.apartments.doors import hidden_door_ids  # noqa: PLC0415
+
+    if (
+        actor_obj is None
+        or not is_locked(exit_obj)
+        or not _standing_gate_refuses(exit_obj, actor_obj)
+        or exit_obj.pk in hidden_door_ids(exit_obj.location, actor_obj)
+    ):
+        return NO_WAY_MESSAGE
+    return LOCKED_MESSAGE
 
 
 def _standing_gate_refuses(exit_obj: "ObjectDB", actor_obj: "ObjectDB") -> bool:

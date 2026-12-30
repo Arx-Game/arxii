@@ -20,7 +20,7 @@ from evennia.objects.models import ObjectDB
 
 from actions.base import Action
 from actions.constants import ActionCategory
-from actions.definitions.room_target_helpers import MENU_TARGET_KEY, room_target
+from actions.definitions.room_target_helpers import MENU_TARGET_KEY, current_persona, room_target
 from actions.errors import (
     TARGET_INVALID_MESSAGE,
     TARGET_UNAVAILABLE_MESSAGE,
@@ -48,11 +48,14 @@ from world.apartments.doors import (
     apartment_behind,
     apartment_left_by,
     door_is_withheld,
+    exits_a_lock_moves,
     forcing_refused,
     hidden_door_ids,
     holding_halves,
     room_the_lock_guards,
+    rooms_the_door_opens_to,
 )
+from world.scenes.models import Persona
 
 
 @dataclass(frozen=True)
@@ -97,6 +100,8 @@ class ExitHere(Shape):
 
 
 _EXIT_INPUT: dict[str, InputKind] = {"exit": Target(ExitHere())}
+# Optional, because the web's exit menu names the exit under ``menu_target`` instead.
+_MENU_EXIT_INPUT: dict[str, InputKind] = {"exit": Target(ExitHere(), optional=True)}
 
 
 _UNNAMED_DOOR = "a door"
@@ -131,6 +136,19 @@ def _heard_inside(exit_obj: ObjectDB, room: ObjectDB) -> None:
     )
 
 
+_EXIT_MENU: frozenset[MenuTargetKind] = frozenset({MenuTargetKind.EXITS})
+
+
+def _exit_named(actor: ObjectDB | None, kwargs: dict[str, Any]) -> ObjectDB | None:
+    """The exit meant, from the typed line or the web's exit menu."""
+    if MENU_TARGET_KEY not in kwargs:
+        return kwargs.get("exit")
+    resolved = room_target(actor, kwargs, _EXIT_MENU)
+    if resolved is None or not ExitHere().admits(actor, resolved.game_object, {}):
+        return None
+    return resolved.game_object
+
+
 @dataclass
 class KnockAction(Action):
     """Knock at an exit: the room behind it hears, and nothing comes back (#5819).
@@ -145,27 +163,18 @@ class KnockAction(Action):
     category: str = "movement"
     action_category: ActionCategory = ActionCategory.PHYSICAL
     target_type: TargetType = TargetType.SINGLE
-    menu_kinds: ClassVar[frozenset[MenuTargetKind]] = frozenset({MenuTargetKind.EXITS})
+    menu_kinds: ClassVar[frozenset[MenuTargetKind]] = _EXIT_MENU
 
-    inputs: ClassVar[dict[str, InputKind]] = {"exit": Target(ExitHere(), optional=True)}
+    inputs: ClassVar[dict[str, InputKind]] = _MENU_EXIT_INPUT
 
     def is_applicable(self, actor: ObjectDB | None, *, kwargs: dict[str, Any]) -> bool:
         if MENU_TARGET_KEY not in kwargs:
             return True
-        exit_obj = self._exit_named(actor, kwargs)
+        exit_obj = _exit_named(actor, kwargs)
         return exit_obj is not None and not is_open_way(exit_obj)
 
     def get_prerequisites(self) -> list[Prerequisite]:
         return [*super().get_prerequisites(), HasCharacterSheetPrerequisite()]
-
-    def _exit_named(self, actor: ObjectDB | None, kwargs: dict[str, Any]) -> ObjectDB | None:
-        """The exit meant, from the typed line or the web's exit menu."""
-        if MENU_TARGET_KEY not in kwargs:
-            return kwargs.get("exit")
-        resolved = room_target(actor, kwargs, self.menu_kinds)
-        if resolved is None or not ExitHere().admits(actor, resolved.game_object, {}):
-            return None
-        return resolved.game_object
 
     def execute(
         self,
@@ -173,7 +182,7 @@ class KnockAction(Action):
         context: ActionContext | None = None,
         **kwargs: Any,
     ) -> ActionResult:
-        exit_obj = self._exit_named(actor, kwargs)
+        exit_obj = _exit_named(actor, kwargs)
         if exit_obj is None:
             return ActionResult(success=False, message=KNOCK_WHERE_MESSAGE)
         if is_open_way(exit_obj):
@@ -196,68 +205,86 @@ def _not_locked(actor: ObjectDB, exit_obj: ObjectDB) -> ActionResult:
     return ActionResult(success=False, message=refused.user_message)
 
 
+class _MayMoveLock(IsExitRoomOwnerPrerequisite):
+    """Standing at the door, for an exit named by the typed line or by the exit menu."""
+
+    def is_met(
+        self,
+        actor: ObjectDB,
+        target: ObjectDB | None = None,
+        context: dict | None = None,
+    ) -> tuple[bool, str]:
+        kwargs = (context or {}).get("kwargs", {})
+        named = {"kwargs": {**kwargs, "exit": _exit_named(actor, kwargs)}}
+        return super().is_met(actor, target, named)
+
+
 @dataclass
-class LockAction(Action):
+class _LockMoveAction(Action):
+    """What locking and unlocking share: the exit, who may, and when the exit menu offers it."""
+
+    category: str = "locations"
+    target_type: TargetType = TargetType.SELF
+    menu_kinds: ClassVar[frozenset[MenuTargetKind]] = _EXIT_MENU
+    inputs: ClassVar[dict[str, InputKind]] = _MENU_EXIT_INPUT
+    locks: ClassVar[bool]
+    done: ClassVar[str]
+
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [_MayMoveLock()]
+
+    def is_applicable(self, actor: ObjectDB | None, *, kwargs: dict[str, Any]) -> bool:
+        if MENU_TARGET_KEY not in kwargs:
+            return True
+        exit_obj = _exit_named(actor, kwargs)
+        persona = current_persona(actor)
+        if exit_obj is None or is_open_way(exit_obj):
+            return False
+        return any(is_locked(half) != self.locks for half in self._halves(exit_obj, persona))
+
+    def _halves(self, exit_obj: ObjectDB, persona: Persona | None) -> list[ObjectDB]:
+        """The exits of this door that the act moves; none where the persona has no say."""
+        if persona is None:
+            return []
+        opens = rooms_the_door_opens_to(exit_obj, persona)
+        if self.locks and opens:
+            return exits_a_lock_moves(exit_obj, persona)
+        return [half for half, _ in opens]
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        exit_obj = _exit_named(actor, kwargs)
+        if self.locks and is_open_way(exit_obj):
+            return ActionResult(success=False, message=OPEN_WAY_MESSAGE)
+        for half in self._halves(exit_obj, current_persona(actor)):
+            set_locked(half, self.locks)
+        return ActionResult(success=True, message=self.done.format(exit=exit_obj.key))
+
+
+@dataclass
+class LockAction(_LockMoveAction):
     """Lock an exit, blocking traversal for anyone but the room's owner/tenant."""
 
     key: str = "lock_exit"
     name: str = "Lock Exit"
     icon: str = "lock"
-    category: str = "locations"
-    target_type: TargetType = TargetType.SELF
-
-    inputs: ClassVar[dict[str, InputKind]] = _EXIT_INPUT
-
-    def get_prerequisites(self) -> list[Prerequisite]:
-        return [IsExitRoomOwnerPrerequisite()]
-
-    def execute(
-        self,
-        actor: ObjectDB,
-        context: ActionContext | None = None,
-        **kwargs: Any,
-    ) -> ActionResult:
-        exit_obj = kwargs["exit"]
-        if is_open_way(exit_obj):
-            return ActionResult(success=False, message=OPEN_WAY_MESSAGE)
-        from world.apartments.doors import exits_a_lock_moves  # noqa: PLC0415
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-        persona = active_persona_for_sheet(actor.sheet_data)
-        for half in exits_a_lock_moves(exit_obj, persona):
-            set_locked(half, True)
-        return ActionResult(success=True, message=f"You lock {exit_obj.key}.")
+    locks: ClassVar[bool] = True
+    done: ClassVar[str] = "You lock {exit}."
 
 
 @dataclass
-class UnlockAction(Action):
+class UnlockAction(_LockMoveAction):
     """Unlock an exit."""
 
     key: str = "unlock_exit"
     name: str = "Unlock Exit"
     icon: str = "lock-open"
-    category: str = "locations"
-    target_type: TargetType = TargetType.SELF
-
-    inputs: ClassVar[dict[str, InputKind]] = _EXIT_INPUT
-
-    def get_prerequisites(self) -> list[Prerequisite]:
-        return [IsExitRoomOwnerPrerequisite()]
-
-    def execute(
-        self,
-        actor: ObjectDB,
-        context: ActionContext | None = None,
-        **kwargs: Any,
-    ) -> ActionResult:
-        exit_obj = kwargs["exit"]
-        from world.apartments.doors import rooms_the_door_opens_to  # noqa: PLC0415
-        from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
-
-        persona = active_persona_for_sheet(actor.sheet_data)
-        for half, _ in rooms_the_door_opens_to(exit_obj, persona):
-            set_locked(half, False)
-        return ActionResult(success=True, message=f"You unlock {exit_obj.key}.")
+    locks: ClassVar[bool] = False
+    done: ClassVar[str] = "You unlock {exit}."
 
 
 # ---------------------------------------------------------------------------
