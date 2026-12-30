@@ -65,7 +65,7 @@ class OrganizationApiTests(TestCase):
         self.assertNotIn(cov_membership.organization.id, ids)
 
     @tag("regression")
-    def test_a_covert_organizations_dossier_opens_for_its_members_only(self) -> None:
+    def test_a_covert_organizations_dossier_opens_for_its_members_and_staff_only(self) -> None:
         """Regression for #6109. The dossier answered for a secret organization too."""
         secret = OrganizationFactory(name="Secret Org", is_covert=True)
         url = reverse("societies:organization-dossier", args=[secret.pk])
@@ -73,6 +73,9 @@ class OrganizationApiTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, status.HTTP_404_NOT_FOUND)
 
         OrganizationMembershipFactory(organization=secret, persona=self.persona)
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_200_OK)
+
+        self.client.force_authenticate(user=AccountFactory(is_staff=True))
         self.assertEqual(self.client.get(url).status_code, status.HTTP_200_OK)
 
     def test_house_payload_is_bounded_regardless_of_org_count(self) -> None:
