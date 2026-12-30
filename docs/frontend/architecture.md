@@ -66,7 +66,8 @@ Room recovery stays on the existing authenticated websocket. The client sends
 puppet and location, serializes the same viewer-relative `room_state` used by
 ordinary pushes, and sends it only to the requesting Session. A
 `state_resync` acknowledgement follows the snapshot. `state_epoch` plus
-per-character `state_sequence` lets Redux reject lower or equal stale frames.
+`state_sequence` (one rising count for the whole server) lets Redux reject
+lower or equal stale frames.
 
 The browser keeps recovery records by character, socket generation, and UUID.
 It coalesces clicks, times out after six seconds, and reports a missing

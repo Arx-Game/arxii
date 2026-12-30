@@ -76,7 +76,7 @@ A character present in a room with a live scene who has no room-heard line of th
 _Avoid_: lurker, observer (that is #3288's concealed presence), non-participant (they may hold a `SceneParticipation` row for admin reasons).
 
 **Entrance** (#904, #2183, #3867):
-A character's first room-heard line in a scene: the server marks it `pose_kind=ENTRY`, opens the ENTRANCE reaction window on it, and refuses a second. The composer shows it as a state before the first pose, never a control.
+A character's first room-heard line in a scene: the server marks it `pose_kind=ENTRY`, opens the ENTRANCE reaction window on it, and records any later one as a standard pose. The composer shows it as a state before the first pose, never a control.
 _Avoid_: entry toggle, "make an entrance" as a button, a second entrance.
 
 **Perceived Only** (#2710, ADR-0170):
