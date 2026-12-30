@@ -134,9 +134,8 @@ release (the `Companion` row is never hard-deleted). All four relationship verbs
 the companion target on web (`target_companion_id`) and telnet (the companion's name).
 
 In an escalating encounter, the companion's ALLY `CombatOpponent` reaching `DEFEATED`
-emits `CHARACTER_INCAPACITATED`, and the owner surges once (`ALLY_FALLEN`) when their
-relationship has a `fuels_escalation_spikes` track at or above the curve's
-`spike_minimum_track_points`. The peril leg is inert for companions (no opponent peril
+emits `CHARACTER_INCAPACITATED`, and every active fighter surges once (`ALLY_FALLEN`,
+ADR-6136). The peril leg is inert for companions (no opponent peril
 band). That surge fires the instant the companion falls, mid-fight - a different moment
 in the fiction from what follows.
 

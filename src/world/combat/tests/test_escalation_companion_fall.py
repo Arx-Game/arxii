@@ -1,8 +1,8 @@
-"""A bonded companion falling surges its owner (#3575).
+"""A companion falling lifts the whole fight (#3575).
 
 End to end: apply_damage_to_opponent defeats the companion's ALLY CombatOpponent,
 emits CHARACTER_INCAPACITATED, the seeded escalation_spike_on_incapacitated trigger
-dispatches relationship_spike_handler, and the owner's engagement surges once.
+dispatches relationship_spike_handler, and everyone's engagement surges once.
 """
 
 from django.test import TestCase, override_settings
@@ -33,12 +33,6 @@ from world.companions.services import materialize_companion_as_combat_opponent
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
-from world.relationships.constants import TypeValence
-from world.relationships.factories import (
-    CharacterRelationshipFactory,
-    RelationshipLabelFactory,
-    RelationshipTypeFactory,
-)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
@@ -72,19 +66,6 @@ class CompanionFallSurgeTests(FightSetup, TestCase):
         wire_escalation_content()
         install_escalation_room_triggers(self.encounter)
 
-    def _bond(self, source_sheet, *, points=10, fuels=True):
-        rel_type = RelationshipTypeFactory(valence=TypeValence.WARM, fuels_escalation_spikes=fuels)
-        relationship = CharacterRelationshipFactory(
-            source=source_sheet,
-            target=None,
-            target_companion=self.companion,
-            is_active=True,
-        )
-        RelationshipLabelFactory(relationship=relationship, type=rel_type)
-        relationship.invested_depth = points
-        relationship.save()
-        return relationship
-
     def _intensity(self, sheet) -> int:
         return CharacterEngagement.objects.get(character=sheet).intensity_modifier
 
@@ -98,8 +79,7 @@ class CompanionFallSurgeTests(FightSetup, TestCase):
             trigger_kind=SurgeTriggerKind.ALLY_FALLEN, subject_companion=self.companion
         )
 
-    def test_bonded_owner_surges_once_when_companion_falls(self):
-        self._bond(self.owner_sheet)
+    def test_owner_surges_once_when_companion_falls(self):
         self._fell()
         self.assertEqual(self._intensity(self.owner_sheet), 3)
         self.assertEqual(self._records().count(), 1)
@@ -108,29 +88,12 @@ class CompanionFallSurgeTests(FightSetup, TestCase):
         self.assertIsNone(record.subject_sheet)
 
     def test_repeat_damage_on_the_fallen_companion_does_not_surge_again(self):
-        self._bond(self.owner_sheet)
         self._fell()
         apply_damage_to_opponent(self.opponent, 100)
         self.assertEqual(self._intensity(self.owner_sheet), 3)
         self.assertEqual(self._records().count(), 1)
 
-    def test_no_relationship_no_surge(self):
-        self._fell()
-        self.assertEqual(self._intensity(self.owner_sheet), 0)
-        self.assertFalse(self._records().exists())
-
-    def test_below_track_floor_no_surge(self):
-        self._bond(self.owner_sheet, points=5)
-        self._fell()
-        self.assertEqual(self._intensity(self.owner_sheet), 0)
-
-    def test_non_spike_track_no_surge(self):
-        self._bond(self.owner_sheet, fuels=False)
-        self._fell()
-        self.assertEqual(self._intensity(self.owner_sheet), 0)
-
-    def test_other_participant_without_bond_does_not_surge(self):
-        self._bond(self.owner_sheet)
+    def test_the_fall_lifts_everyone(self):
         other = CombatParticipantFactory(encounter=self.encounter, status=ParticipantStatus.ACTIVE)
         other.character_sheet.character.location = self.encounter.room
         begin_engagement(
@@ -138,10 +101,9 @@ class CompanionFallSurgeTests(FightSetup, TestCase):
         )
         self._fell()
         self.assertEqual(self._intensity(self.owner_sheet), 3)
-        self.assertEqual(self._intensity(other.character_sheet), 0)
+        self.assertEqual(self._intensity(other.character_sheet), 3)
 
     def test_released_companion_emits_nothing(self):
-        self._bond(self.owner_sheet)
         self.companion.released_at = timezone.now()
         self.companion.save(update_fields=["released_at"])
         self._fell()
@@ -149,14 +111,12 @@ class CompanionFallSurgeTests(FightSetup, TestCase):
         self.assertFalse(self._records().exists())
 
     def test_curveless_encounter_is_a_no_op(self):
-        self._bond(self.owner_sheet)
         self.encounter.escalation_curve = None
         self.encounter.save(update_fields=["escalation_curve"])
         self._fell()
         self.assertEqual(self._intensity(self.owner_sheet), 0)
 
     def test_plain_summon_without_companion_row_emits_nothing(self):
-        self._bond(self.owner_sheet)
         summon = add_opponent(
             self.encounter,
             name="Summon",

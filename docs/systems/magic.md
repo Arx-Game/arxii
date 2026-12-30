@@ -5036,7 +5036,8 @@ consequences - its own pool entries merged with its shared parent's, the same
 single-depth merge `actions.services.merge_pool_entries`/`get_effective_consequences`
 use for an ordinary consequence pool draw - in two queries total regardless of ladder
 size. `SoulfrayStageSummary.can_kill` is true when any of those effective consequences
-carries `character_loss`; `consequence_count` and `shared_consequence_ids` (ids the
+carries `character_loss` (a stage that only wounds each round kills as any damage does, ADR-6136,
+so it warns of death through `wounds_each_round` and sets no non-lethal cap); `consequence_count` and `shared_consequence_ids` (ids the
 stage's own pool also draws from its parent) round out what the Soulfray Stage Builder's
 ladder, rail and Required-content probes all read from one call. `soulfray_stages()`
 (exact `condition__name` match, ladder-ordered) and `is_soulfray_stage(stage)` are the
@@ -5152,6 +5153,12 @@ Berserk likewise is `FuryConfig.berserk_condition` (`get_berserk_template()`,
 `berserk_condition_id()`), read by fury, moon-sensitivity, the rampage compulsion's
 `is_berserk` and the combat status line (the fury declaration serializer no longer reads it,
 #4738).
+
+**The fight must have peaked too (ADR-6136).** `_evaluate_audere_gates` and
+`_evaluate_majora_gates` both ask `fight_has_peaked(character, threshold)`: the fight's own
+intensity against `AudereThreshold.minimum_fight_intensity`. See
+`docs/architecture/runtime-modifiers-audere.md`. `gm_apply_condition` refuses both designated
+conditions.
 
 **High control opens Audere earlier (#4740, #4727 decision 6).**
 `AudereThreshold.control_per_stage_earlier` (PositiveSmallIntegerField, default 0 = off):

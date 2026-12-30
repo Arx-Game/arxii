@@ -20,6 +20,7 @@ from world.magic.audere import (
     _check_intensity_gate,
     audere_condition_id,
     audere_majora_condition_id,
+    fight_has_peaked,
     shake_witnesses,
 )
 from world.magic.models.techniques import (
@@ -335,7 +336,7 @@ def _evaluate_majora_gates(
     2. Character has NOT already crossed this threshold.
     3. Runtime intensity resolves to a tier at or above threshold.minimum_intensity_tier.
     4. Character has Soulfray at or above threshold.minimum_warp_stage.
-    5. Character has an active CharacterEngagement.
+    5. The fight itself has peaked (``fight_has_peaked``), as for Audere.
     6. If threshold.requires_active_audere, character has the Audere condition.
     7. At least one eligible child path exists.
     8. If a ClassLevelUnlock is authored for (character's primary class, that
@@ -345,7 +346,6 @@ def _evaluate_majora_gates(
     """
     from world.conditions.models import ConditionInstance  # noqa: PLC0415
     from world.magic.services.soulfray import soulfray_condition_id  # noqa: PLC0415
-    from world.mechanics.engagement import CharacterEngagement  # noqa: PLC0415
 
     threshold = AudereMajoraThreshold.objects.filter(boundary_level=sheet.current_level).first()
     if threshold is None:
@@ -371,7 +371,7 @@ def _evaluate_majora_gates(
     if stage_order < threshold.minimum_warp_stage.stage_order:
         return None, 0
 
-    if not CharacterEngagement.objects.filter(character_id=character.pk).exists():
+    if not fight_has_peaked(character, AudereThreshold.objects.cached_singleton()):
         return None, 0
 
     if threshold.requires_active_audere and not _has_active_condition(

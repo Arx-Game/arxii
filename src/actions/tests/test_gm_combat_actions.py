@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from actions.definitions.gm_combat import (
     AddEncounterParticipantAction,
@@ -829,6 +829,17 @@ class GMTriggerDramaticBeatActionTests(GMCombatActionTestBase):
             ).count(),
             1,
         )
+
+    @tag("regression")
+    def test_a_curve_that_gives_a_beat_nothing_says_so(self) -> None:
+        """Regression for #6136. It said the character had already been spotlighted."""
+        self.encounter.escalation_curve = EscalationCurveFactory(spike_intensity_amount=0)
+        self.encounter.save(update_fields=["escalation_curve"])
+        result = GMTriggerDramaticBeatAction().run(
+            self.senior_actor, target=self.player_actor, reason="first spotlight"
+        )
+        self.assertFalse(result.success)
+        self.assertIn("no intensity", result.message)
 
     def test_resolves_target_by_character_sheet_shared_pk_not_participant_pk(self) -> None:
         """The spec's explicit trap: character_sheet_id=target.pk, never a participant pk lookup."""

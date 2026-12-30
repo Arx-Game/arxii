@@ -1473,6 +1473,8 @@ class AudereThresholdFactory(factory.django.DjangoModelFactory):
     intensity_bonus = 20
     anima_pool_bonus = 30
     warp_multiplier = 2
+    # Any fight is intense enough unless the test is about that.
+    minimum_fight_intensity = 0
     # The templates made under the seed names (wire_audere_power_multipliers or a test's
     # own ConditionTemplateFactory) when one ran first; None otherwise (#4739).
     audere_condition = factory.LazyFunction(lambda: _seed_named_template(AUDERE_SEED_TEMPLATE_NAME))

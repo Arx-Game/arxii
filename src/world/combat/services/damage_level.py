@@ -1012,6 +1012,18 @@ def _middle_of_range(level: Decimal) -> Decimal:
     return (low + high) / 2
 
 
+def damage_grown_to_level(amount: int, level: int) -> int:
+    """A flat ``amount`` meant for level 1, grown to ``level`` as the damage ranges grow.
+
+    With no damage ranges seeded the amount stands, as in ``mitigate_flat_damage``.
+    """
+    try:
+        growth = _middle_of_range(Decimal(level)) / _middle_of_range(Decimal(1))
+    except ModifierConfigError:
+        return amount
+    return round_half_up(amount * growth)
+
+
 def mitigate_flat_damage(  # noqa: PLR0913 - the amount, its target, and what shapes the mitigation
     amount: int,
     target: CharacterSheet | CombatOpponent | ObjectDB,

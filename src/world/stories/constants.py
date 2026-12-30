@@ -37,6 +37,14 @@ class StoryMaturity(models.TextChoices):
     PLOT = "plot", "Plot"
 
 
+class ClimaxScope(models.TextChoices):
+    """How much of a story its deciding beat decides."""
+
+    EPISODE = "episode", "Episode"
+    CHAPTER = "chapter", "Chapter"
+    STORY = "story", "Story"
+
+
 class BeatKind(models.TextChoices):
     """What a beat *is*. Resolution still flows through predicate_type."""
 

@@ -3148,22 +3148,24 @@ def _probe_soulfray_stage_pools() -> ProbeResult:
 
 
 def _probe_soulfray_death_risk() -> ProbeResult:
-    """Some Soulfray stage's effective pool holds a `character_loss` consequence (#4089).
+    """Some Soulfray stage can kill, by its damage each round (#6136) or its pool (#4089).
 
     Consumers: `world/magic/services/soulfray.py` `nonlethal_severity_ceiling()`
-    and `get_soulfray_warning()`. With no lethal stage the non-lethal cap never
-    applies, the safety checkpoint never warns of death, and Audere's death
-    deferral has nothing to defer.
+    and `get_soulfray_warning()`. With no such stage the safety checkpoint never
+    warns of death, and Soulfray gives an Audere no death to defer.
     """
-    from world.magic.services.soulfray import soulfray_ladder_summary  # noqa: PLC0415
+    from world.magic.services.soulfray import (  # noqa: PLC0415
+        soulfray_ladder_summary,
+        wounds_each_round,
+    )
 
     summaries = soulfray_ladder_summary()
     link = _soulfray_builder_link(None) if summaries else None
-    if any(summary.can_kill for summary in summaries):
+    if any(summary.can_kill or wounds_each_round(summary.stage) for summary in summaries):
         return ProbeResult(present=True, admin_url=link)
     return ProbeResult(
         present=False,
-        detail="No Soulfray stage's pool holds a consequence marked Can kill.",
+        detail="No Soulfray stage deals damage each round or holds a consequence marked Can kill.",
         admin_url=link,
     )
 

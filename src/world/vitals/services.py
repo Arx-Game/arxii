@@ -1117,12 +1117,15 @@ def _resolve_terminal_bleed_out(
     is the shared ``_resolve_peril_via_pool`` core.
 
     A missing pool (seeding gap) holds the victim in the dying state — it never
-    falls back to unconditional death.
+    falls back to unconditional death. So does an Audere: the last roll waits until it ends.
     """
     from actions.models import ConsequencePool  # noqa: PLC0415
+    from world.conditions.services import has_death_deferred  # noqa: PLC0415
     from world.vitals.constants import POOL_BLEED_OUT_TERMINAL  # noqa: PLC0415
     from world.vitals.peril_resolution import death_is_permitted  # noqa: PLC0415
 
+    if has_death_deferred(character_sheet.character):
+        return False
     pool = ConsequencePool.objects.filter(name=POOL_BLEED_OUT_TERMINAL).first()
     if pool is None:
         # Seeding gap — cannot run the gated resolution. Holding the victim in
@@ -1154,13 +1157,14 @@ def resolve_abandonment(character_sheet: CharacterSheet | None) -> bool:
     Returns True iff the victim died this call.
     """
     from actions.models import ConsequencePool  # noqa: PLC0415
+    from world.conditions.services import has_death_deferred  # noqa: PLC0415
     from world.vitals.peril_resolution import (  # noqa: PLC0415
         acute_peril_instances,
         death_is_permitted,
         select_abandonment_pool,
     )
 
-    if character_sheet is None:
+    if character_sheet is None or has_death_deferred(character_sheet.character):
         return False
 
     instance = (

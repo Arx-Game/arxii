@@ -14,6 +14,7 @@ from core.models import ArxSharedMemoryModel as SharedMemoryModel
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.stories.constants import ClimaxScope
 
 logger = logging.getLogger(__name__)
 
@@ -24,10 +25,10 @@ class AudereThreshold(SharedMemoryModel):
     Expected to have a single row (global config). Modeled as a table
     for factory/test flexibility and admin editability.
 
-    Audere requires a hard triple gate:
+    Audere requires all of:
     1. Runtime intensity at or above minimum_intensity_tier
     2. Active Soulfray condition at or above minimum_warp_stage
-    3. Active CharacterEngagement (character must be in stakes)
+    3. A fight whose own intensity is at or above minimum_fight_intensity
     """
 
     objects = ArxSharedMemoryManager()
@@ -140,6 +141,33 @@ class AudereThreshold(SharedMemoryModel):
             "Required content dashboard flags it unset."
         ),
     )
+    minimum_fight_intensity = models.PositiveSmallIntegerField(
+        default=20,
+        help_text=(
+            "How intense the fight itself must be before it offers Audere or Audere Majora. "
+            "Dramatic moments and what the fight decides add up to it. Nothing one "
+            "character does, giving in to a resonance included, counts."
+        ),
+    )
+    episode_climax_intensity = models.PositiveSmallIntegerField(
+        default=5,
+        help_text="Where the fight that decides an episode starts from.",
+    )
+    chapter_climax_intensity = models.PositiveSmallIntegerField(
+        default=10,
+        help_text="Where the fight that decides a chapter starts from.",
+    )
+    story_climax_intensity = models.PositiveSmallIntegerField(
+        default=14,
+        help_text="Where the fight that decides the whole story starts from.",
+    )
+    climax_intensity_per_severity = models.PositiveSmallIntegerField(
+        default=1,
+        help_text=(
+            "A deciding fight also starts this much higher for each point of severity of "
+            "the stakes the story has already played out (Setback 1 to Removal 5)."
+        ),
+    )
     # Deprecated: no longer used by Soulfray severity calculation (Scope #3).
     # Audere naturally drives high Soulfray via intensity boost. Can be removed.
     warp_multiplier = models.PositiveIntegerField(
@@ -157,6 +185,16 @@ class AudereThreshold(SharedMemoryModel):
             f"warp≥{self.minimum_warp_stage}, "
             f"+{self.intensity_bonus} intensity"
         )
+
+    def climax_intensity(self, climax: ClimaxScope) -> int:
+        """Where a fight that decides ``climax`` starts from."""
+        from world.stories.constants import ClimaxScope
+
+        return {
+            ClimaxScope.EPISODE: self.episode_climax_intensity,
+            ClimaxScope.CHAPTER: self.chapter_climax_intensity,
+            ClimaxScope.STORY: self.story_climax_intensity,
+        }[climax]
 
     def label_for_category(self, category: str) -> str:
         """The authored reveal label for a RoleArchetype value (#4098 decision 14)."""
@@ -270,6 +308,24 @@ def _check_intensity_gate(runtime_intensity: int, minimum_tier_threshold: int) -
     return runtime_intensity >= minimum_tier_threshold
 
 
+def fight_has_peaked(character: ObjectDB, threshold: AudereThreshold | None) -> bool:
+    """Whether what ``character`` is engaged in is intense enough for Audere or its Majora.
+
+    Only a fight has an intensity of its own; any other engagement counts 0.
+    """
+    from world.combat.escalation import fight_intensity
+    from world.combat.spectacle import encounter_for_character
+    from world.mechanics.engagement import CharacterEngagement
+
+    if threshold is None:
+        return False
+    if not CharacterEngagement.objects.filter(character_id=character.pk).exists():
+        return False
+    encounter = encounter_for_character(character)
+    intensity = fight_intensity(encounter, threshold) if encounter is not None else 0
+    return intensity >= threshold.minimum_fight_intensity
+
+
 def _control_lowered_stage(threshold: AudereThreshold, runtime_control: int) -> tuple[int, int]:
     """The Soulfray ``stage_order`` this cast's Audere offer needs, and how many stages
     control lowered it (#4740, decision 6).
@@ -349,12 +405,11 @@ def _evaluate_audere_gates(
     2. Soulfray — 1 query (ConditionInstance + current_stage), at the stage
        ``required_stage_order`` asks for given ``runtime_control`` (+1 query when
        control lowers it)
-    3. Engagement — 1 exists() query
-    4. Already-in-Audere — 1 exists() query
+    3. Already-in-Audere — 1 exists() query
+    4. The fight's own intensity (``fight_has_peaked``)
     """
     from world.conditions.models import ConditionInstance
     from world.magic.services.soulfray import soulfray_condition_id
-    from world.mechanics.engagement import CharacterEngagement
 
     if not _check_intensity_gate(runtime_intensity, threshold.minimum_intensity_tier.threshold):
         return None
@@ -373,13 +428,13 @@ def _evaluate_audere_gates(
     if stage_order < required_stage_order(threshold, runtime_control):
         return None
 
-    if not CharacterEngagement.objects.filter(character_id=character.pk).exists():
-        return None
-
     audere_id = audere_condition_id()
     if audere_id is None:
         return None
     if ConditionInstance.objects.filter(target=character, condition_id=audere_id).exists():
+        return None
+
+    if not fight_has_peaked(character, threshold):
         return None
 
     return stage_order

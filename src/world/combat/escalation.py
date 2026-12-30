@@ -14,7 +14,7 @@ import math
 from typing import TYPE_CHECKING, Any
 
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import F
+from django.db.models import Q
 
 from core.message_text import as_written
 from world.checks.services import difficulty_points, difficulty_step_points, load_difficulty_tables
@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     )
     from world.combat.types import PerformCheckFn
     from world.companions.models import Companion
+    from world.magic.audere import AudereThreshold
     from world.scenes.models import Interaction, Persona
     from world.traits.models import CheckOutcome
 
@@ -164,7 +165,7 @@ def apply_escalation_tick(
             )
         )
 
-    _apply_initial_stakes_surge(encounter, participants)
+    _apply_initial_stakes_surge(encounter)
 
     return results
 
@@ -181,11 +182,8 @@ def _stakes_intensity_step_bonus(stakes_level: str) -> int:
     )
 
 
-def _apply_initial_stakes_surge(
-    encounter: CombatEncounter,
-    participants: list[CombatParticipant],
-) -> None:
-    """Grant the one-shot HIGH_STAKES surge to every ticked participant (#2013).
+def _apply_initial_stakes_surge(encounter: CombatEncounter) -> None:
+    """Grant the one-shot HIGH_STAKES surge to every participant (#2013).
 
     Attempted on every tick — safe because ``apply_dramatic_surge``'s dedup
     makes every call after the first a clean no-op. No-ops entirely when the
@@ -194,16 +192,11 @@ def _apply_initial_stakes_surge(
     from world.combat.models import StakesEscalationModifier  # noqa: PLC0415
 
     modifier = StakesEscalationModifier.objects.filter(stakes_level=encounter.stakes_level).first()
-    if modifier is None or modifier.initial_surge <= 0:
+    if modifier is None:
         return
-    for participant in participants:
-        apply_dramatic_surge(
-            encounter=encounter,
-            participant=participant,
-            amount=modifier.initial_surge,
-            trigger_kind=SurgeTriggerKind.HIGH_STAKES,
-            subject_sheet=None,
-        )
+    lift_the_fight(
+        encounter, amount=modifier.initial_surge, trigger_kind=SurgeTriggerKind.HIGH_STAKES
+    )
 
 
 ESCALATION_SPIKE_TRIGGER_NAMES = (
@@ -444,22 +437,17 @@ def apply_relationship_escalation_spike(
     fallen_character: ObjectDB,  # noqa: OBJECTDB_PARAM — payload carries ObjectDB
     room: ObjectDB,  # noqa: OBJECTDB_PARAM — emit location is the room ObjectDB
 ) -> None:
-    """Spike intensity for bonded co-combatants when a character falls (#872).
+    """Lift the whole fight when a character or a bonded companion falls (#872, #3575).
 
-    Processes every live escalating encounter in ``room`` (zero matches is a
+    Processes every live escalating encounter in ``room`` that the fallen one is in, so a
+    fall in another fight there lifts nobody (zero matches is a
     clean no-op — e.g. a deferred CHARACTER_KILLED firing after completion).
-    Control does NOT keep pace with a spike: grief is pure pressure.
-    Qualification is one-directional by design: the survivor's own track
-    points toward the fallen drive their spike, not the reverse direction.
-    A survivor only spikes for the encounter their engagement is sourced to
-    (same guard as ``apply_escalation_tick``), so co-located escalating
-    encounters cannot double-dip a single fall.
+    Control does NOT keep pace with a spike. A participant is only lifted in the
+    encounter their engagement is sourced to (``apply_dramatic_surge``'s guard), so
+    co-located escalating encounters cannot double-dip a single fall.
 
-    A bonded companion (#3575) has no sheet: when ``fallen_character`` is a live
-    ``CompanionObject`` the bond is read from ``CharacterRelationship.target_companion``
-    (same track flag, same point floor) and the record's subject is the companion.
-    The ALLY_PERIL leg never fires for a companion: acute peril is BLEED_OUT on the
-    participant vitals path, and an opponent goes ACTIVE to DEFEATED with no peril band.
+    A companion has no sheet, so the record's subject is the companion. The ALLY_PERIL
+    leg never fires for one: acute peril is BLEED_OUT on the participant vitals path.
     """
     from world.combat.models import CombatEncounter  # noqa: PLC0415
     from world.scenes.constants import RoundStatus  # noqa: PLC0415
@@ -471,77 +459,25 @@ def apply_relationship_escalation_spike(
         if fallen_companion is None:
             return
 
-    encounters = CombatEncounter.objects.filter(
-        room=room,
-        escalation_curve__isnull=False,
-    ).exclude(status=RoundStatus.COMPLETED)
+    in_this_fight = (
+        Q(participants__character_sheet=fallen_sheet)
+        if fallen_sheet is not None
+        else Q(opponents__objectdb=fallen_character)
+    )
+    encounters = (
+        CombatEncounter.objects.filter(in_this_fight, room=room, escalation_curve__isnull=False)
+        .exclude(status=RoundStatus.COMPLETED)
+        .distinct()
+    )
 
     for encounter in encounters:
-        _spike_bonded_in_encounter(encounter, fallen_sheet, fallen_companion)
-
-
-def _bonded_to_companion(
-    participant: CombatParticipant, companion: Companion, curve: EscalationCurve
-) -> bool:
-    """Whether *participant* holds a spike-fuelling bond to *companion* of at least the
-    curve's minimum depth (#3575)."""
-    from world.relationships.models import CharacterRelationship  # noqa: PLC0415
-
-    return (
-        CharacterRelationship.objects.filter(
-            source=participant.character_sheet,
-            target_companion=companion,
-            is_active=True,
-            labels__ended_at__isnull=True,
-            labels__type__fuels_escalation_spikes=True,
-        )
-        .annotate(_depth=F("scene_depth") + F("invested_depth"))
-        .filter(_depth__gte=curve.spike_minimum_track_points)
-        .exists()
-    )
-
-
-def _spike_bonded_in_encounter(
-    encounter: CombatEncounter,
-    fallen_sheet: CharacterSheet | None,
-    fallen_companion: Companion | None,
-) -> None:
-    """Spike every active participant of *encounter* bonded to the fallen (#872)."""
-    from world.combat.models import CombatParticipant  # noqa: PLC0415
-
-    curve = encounter.escalation_curve
-    participants = CombatParticipant.objects.filter(
-        encounter=encounter,
-        status=ParticipantStatus.ACTIVE,
-    ).select_related("character_sheet__character")
-    if fallen_sheet is not None:
-        participants = participants.exclude(character_sheet=fallen_sheet)
-    participants = list(participants)
-    # A fallen character's bonds are read by the one bond measure (#5354); a companion
-    # has no sheet, so its bond keeps its own read of the same depth.
-    bonded = (
-        qualifying_bond_depths(
-            [participant.character_sheet for participant in participants],
-            fallen_sheet,
+        lift_the_fight(
             encounter,
-        )
-        if fallen_sheet is not None
-        else {}
-    )
-    for participant in participants:
-        if fallen_companion is not None:
-            qualifies = _bonded_to_companion(participant, fallen_companion, curve)
-        else:
-            qualifies = participant.character_sheet_id in bonded
-        if not qualifies:
-            continue
-        apply_dramatic_surge(
-            encounter=encounter,
-            participant=participant,
-            amount=curve.spike_intensity_amount,
+            amount=encounter.escalation_curve.spike_intensity_amount,
             trigger_kind=SurgeTriggerKind.ALLY_FALLEN,
             subject_sheet=fallen_sheet,
             subject_companion=fallen_companion,
+            bystanders_of=fallen_sheet,
         )
 
 
@@ -563,7 +499,7 @@ def apply_peril_escalation_spike(
     victim_character: ObjectDB,  # noqa: OBJECTDB_PARAM — payload carries ObjectDB
     room: ObjectDB,  # noqa: OBJECTDB_PARAM — emit location is the room ObjectDB
 ) -> None:
-    """Spike intensity for bonded co-combatants when an ally enters mortal peril (#2013).
+    """Lift the whole fight when one of its characters enters mortal peril (#2013).
 
     Mirrors ``apply_relationship_escalation_spike`` exactly, except: fires on
     the victim ENTERING an acute-peril condition (not falling), reads
@@ -573,7 +509,7 @@ def apply_peril_escalation_spike(
     ``DramaticSurgeRecord``'s unique constraint via ``apply_dramatic_surge`` —
     no separate one-shot bookkeeping needed here.
     """
-    from world.combat.models import CombatEncounter, CombatParticipant  # noqa: PLC0415
+    from world.combat.models import CombatEncounter  # noqa: PLC0415
     from world.scenes.constants import RoundStatus  # noqa: PLC0415
 
     victim_sheet = victim_character.character_sheet
@@ -581,35 +517,19 @@ def apply_peril_escalation_spike(
         return
 
     encounters = CombatEncounter.objects.filter(
+        participants__character_sheet=victim_sheet,
         room=room,
         escalation_curve__isnull=False,
     ).exclude(status=RoundStatus.COMPLETED)
 
     for encounter in encounters:
-        curve = encounter.escalation_curve
-        participants = (
-            CombatParticipant.objects.filter(
-                encounter=encounter,
-                status=ParticipantStatus.ACTIVE,
-            )
-            .exclude(character_sheet=victim_sheet)
-            .select_related("character_sheet__character")
+        lift_the_fight(
+            encounter,
+            amount=encounter.escalation_curve.peril_spike_intensity_amount,
+            trigger_kind=SurgeTriggerKind.ALLY_PERIL,
+            subject_sheet=victim_sheet,
+            bystanders_of=victim_sheet,
         )
-        participants = list(participants)
-        # The one bond measure (#5354), through the escalation curve's own qualifying rule.
-        bonded = qualifying_bond_depths(
-            [participant.character_sheet for participant in participants], victim_sheet, encounter
-        )
-        for participant in participants:
-            if participant.character_sheet_id not in bonded:
-                continue
-            apply_dramatic_surge(
-                encounter=encounter,
-                participant=participant,
-                amount=curve.peril_spike_intensity_amount,
-                trigger_kind=SurgeTriggerKind.ALLY_PERIL,
-                subject_sheet=victim_sheet,
-            )
 
 
 def peril_spike_handler(*, payload: Any) -> None:
@@ -833,13 +753,13 @@ def _maybe_surge_hated_foe(
     foe_face: Persona,
     curve: EscalationCurve,
 ) -> None:
-    """Shared qualification + write for one (PC, hated-NPC) pair (#2013).
+    """Lift the fight when ``participant`` hates the NPC facing them (#2013).
 
     ``foe_face`` is the face the opponent fights under. Hatred held for another face of the
     same character does not surge here until the PC knows the two are one (#5403).
 
     Deliberately has NO spike_minimum_track_points floor (unlike the
-    grief/peril legs) — decisions 4-6 gate hated-foe only on valence + the
+    ally-hurt leg) — decisions 4-6 gate hated-foe only on valence + the
     fuels_escalation_spikes flag.
     """
     from world.relationships.constants import TypeValence  # noqa: PLC0415
@@ -858,9 +778,8 @@ def _maybe_surge_hated_foe(
     )
     if not qualifies:
         return
-    apply_dramatic_surge(
-        encounter=encounter,
-        participant=participant,
+    lift_the_fight(
+        encounter,
         amount=curve.hated_foe_spike_intensity_amount,
         trigger_kind=SurgeTriggerKind.HATED_FOE,
         subject_sheet=subject_sheet,
@@ -928,7 +847,8 @@ def assign_default_escalation_curve(encounter: CombatEncounter) -> None:
     No-op when ``encounter.escalation_curve`` is already set (explicit GM
     authoring always wins) or when the encounter's ``stakes_level`` has no
     ``StakesEscalationModifier`` row, or that row has no ``default_curve``.
-    Called once, right after a ``CombatEncounter`` is created — the web
+    Called when a GM raises the stakes (``update_encounter_settings``) and right after a
+    ``CombatEncounter`` is created — the web
     ``CombatEncounterViewSet.perform_create``, the two duel-seed functions
     (``world.combat.duels``), and hostile-cast encounter seeding
     (``world.combat.cast_seed.seed_or_feed_encounter_from_cast``) — this is
@@ -950,40 +870,100 @@ def assign_default_escalation_curve(encounter: CombatEncounter) -> None:
     encounter.save(update_fields=["escalation_curve"])
 
 
-def _surge_every_active_participant(
-    *,
+def lift_the_fight(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     encounter: CombatEncounter,
-    opponent: CombatOpponent,
+    *,
     amount: int,
     trigger_kind: str,
-) -> None:
-    """Write one boss-beat surge per ACTIVE participant of ``encounter`` (#3445).
+    subject_sheet: CharacterSheet | None = None,
+    subject_companion: Companion | None = None,
+    subject_boss: CombatOpponent | None = None,
+    bystanders_of: CharacterSheet | None = None,
+    reason: str = "",
+) -> bool:
+    """Lift every ACTIVE participant when something dramatic happens; True if it was new.
 
-    Unlike the grief/peril/hated-foe legs there is no relationship qualification:
-    a boss changing phase, enraging, or its wall breaking is public, room-wide
-    fact, so it lands on everyone still standing (decision 2) - the same shape as
-    ``_apply_initial_stakes_surge``'s HIGH_STAKES leg. An authored amount of 0
-    switches the beat off for the curve, mirroring the interference leg's guard
-    (``engagement_locks.py``).
+    The fight as a whole gains intensity, whoever the moment is about, and these moments are
+    what ``fight_intensity`` adds up. Surges that come of one player's own roll or choice
+    (a taunt, a Rally, digging deep, giving in to a resonance) are never lifted this way.
+    ``bystanders_of`` leaves out the character the moment happened to. An amount of 0
+    switches the moment off for the curve.
     """
     from world.combat.models import CombatParticipant  # noqa: PLC0415
 
     if amount <= 0:
-        return
+        return False
     participants = CombatParticipant.objects.filter(
         encounter=encounter,
         status=ParticipantStatus.ACTIVE,
     ).select_related("character_sheet__character")
-    for participant in participants:
+    if bystanders_of is not None:
+        participants = participants.exclude(character_sheet=bystanders_of)
+    beats = [
         apply_dramatic_surge(
             encounter=encounter,
             participant=participant,
             amount=amount,
             trigger_kind=trigger_kind,
-            subject_sheet=None,
-            subject_opponent=opponent,
-            subject_phase_number=opponent.current_phase,
+            subject_sheet=subject_sheet,
+            subject_companion=subject_companion,
+            subject_opponent=subject_boss,
+            subject_phase_number=subject_boss.current_phase if subject_boss else None,
+            reason=reason,
         )
+        for participant in participants
+    ]
+    return any(beat is not None for beat in beats)
+
+
+#: The moments that lift the whole fight. Every other kind is one character's own.
+FIGHT_WIDE_KINDS = (
+    SurgeTriggerKind.ALLY_FALLEN,
+    SurgeTriggerKind.ALLY_PERIL,
+    SurgeTriggerKind.HATED_FOE,
+    SurgeTriggerKind.HIGH_STAKES,
+    SurgeTriggerKind.BOSS_PHASE,
+    SurgeTriggerKind.BOSS_ENRAGE,
+    SurgeTriggerKind.BOSS_BREAK,
+    SurgeTriggerKind.GM_MANUAL,
+)
+
+
+def fight_intensity(encounter: CombatEncounter, threshold: AudereThreshold) -> int:
+    """How intense the fight itself is: its dramatic moments plus how much it decides.
+
+    Each moment counts once however many it lifted, and nothing a character does to their
+    own intensity counts. The rounds that pass do not count either, so a long quiet fight
+    stays quiet. A fight that decides an episode, a chapter or the story starts from the
+    threshold's number for it, plus what the story has already put at risk.
+    """
+    from world.combat.models import DramaticSurgeRecord  # noqa: PLC0415
+    from world.stories.services.beats import beat_for_scene_conclusion  # noqa: PLC0415
+    from world.stories.services.climax import climax_of, severity_risked_before  # noqa: PLC0415
+
+    moments = {
+        tuple(subject): amount
+        for *subject, amount in DramaticSurgeRecord.objects.filter(
+            encounter=encounter, trigger_kind__in=FIGHT_WIDE_KINDS
+        ).values_list(
+            "trigger_kind",
+            "subject_sheet",
+            "subject_companion",
+            "subject_opponent",
+            "subject_phase_number",
+            "amount",
+        )
+    }
+    total = sum(moments.values())
+    beat = beat_for_scene_conclusion(encounter.scene, encounter.story_beat)
+    climax = climax_of(beat) if beat is not None else None
+    if beat is None or climax is None:
+        return total
+    return (
+        total
+        + threshold.climax_intensity(climax)
+        + threshold.climax_intensity_per_severity * severity_risked_before(beat)
+    )
 
 
 def apply_boss_phase_surge(*, opponent: CombatOpponent, enraged: bool) -> None:
@@ -1005,12 +985,7 @@ def apply_boss_phase_surge(*, opponent: CombatOpponent, enraged: bool) -> None:
     else:
         amount = curve.boss_phase_spike_intensity_amount
         trigger_kind = SurgeTriggerKind.BOSS_PHASE
-    _surge_every_active_participant(
-        encounter=encounter,
-        opponent=opponent,
-        amount=amount,
-        trigger_kind=trigger_kind,
-    )
+    lift_the_fight(encounter, amount=amount, trigger_kind=trigger_kind, subject_boss=opponent)
 
 
 def apply_boss_break_surge(*, opponent: CombatOpponent) -> None:
@@ -1026,9 +1001,9 @@ def apply_boss_break_surge(*, opponent: CombatOpponent) -> None:
     curve = encounter.escalation_curve
     if curve is None:
         return
-    _surge_every_active_participant(
-        encounter=encounter,
-        opponent=opponent,
+    lift_the_fight(
+        encounter,
         amount=curve.boss_break_spike_intensity_amount,
         trigger_kind=SurgeTriggerKind.BOSS_BREAK,
+        subject_boss=opponent,
     )

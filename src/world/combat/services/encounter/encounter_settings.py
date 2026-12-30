@@ -6,7 +6,7 @@ import logging
 
 from django.utils import timezone
 
-from world.combat.constants import PaceMode
+from world.combat.constants import PaceMode, StakesLevel
 from world.combat.models import CombatEncounter, CombatRoundAction, EscalationCurve
 from world.combat.services.encounter.readiness import maybe_resolve_on_ready
 from world.scenes.constants import RoundStatus
@@ -35,6 +35,26 @@ def _count_choices_as_ready(encounter: CombatEncounter) -> None:
         action.save(update_fields=["is_ready"])
 
 
+def _settle_curve(
+    encounter: CombatEncounter,
+    escalation_curve: EscalationCurve | None | object,
+    stakes_before: str,
+) -> None:
+    """Take the triggers of a cleared curve away, or give raised stakes their curve."""
+    from world.combat.escalation import (  # noqa: PLC0415
+        assign_default_escalation_curve,
+        remove_escalation_room_triggers,
+    )
+
+    order = StakesLevel.values
+    if escalation_curve is None:
+        remove_escalation_room_triggers(encounter)
+    elif escalation_curve is _UNSET and (
+        order.index(encounter.stakes_level) > order.index(stakes_before)
+    ):
+        assign_default_escalation_curve(encounter)
+
+
 def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state settings kwargs
     encounter: CombatEncounter,
     *,
@@ -50,7 +70,9 @@ def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state setting
     ``escalation_curve`` is tri-state: omitted (``_UNSET``) leaves it alone,
     ``None`` clears it and tears down the room spike triggers, a curve sets it
     (the idempotent install in ``begin_declaration_phase`` picks it up next
-    round). Applies decisions 5-6 of #3383: entering TIMED while DECLARING resets
+    round). Raising the stakes of a fight with no curve gives it the curve authored for
+    those stakes, as a fight created at them gets, also when a GM had cleared it before. Applies
+    decisions 5-6 of #3383: entering TIMED while DECLARING resets
     round_started_at; every call ends with a maybe_resolve_on_ready check
     (a no-op unless pace_mode is now READY and status is DECLARING).
 
@@ -65,6 +87,7 @@ def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state setting
         and encounter.pace_mode != PaceMode.TIMED
         and encounter.status == RoundStatus.DECLARING
     )
+    stakes_before = encounter.stakes_level
     pace_before = encounter.pace_mode
     if stakes_level is not None:
         encounter.stakes_level = stakes_level
@@ -86,10 +109,7 @@ def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state setting
         update_fields.append("round_started_at")
     if update_fields:
         encounter.save(update_fields=update_fields)
-    if escalation_curve is None:
-        from world.combat.escalation import remove_escalation_room_triggers  # noqa: PLC0415
-
-        remove_escalation_room_triggers(encounter)
+    _settle_curve(encounter, escalation_curve, stakes_before)
     if pace_before != PaceMode.READY and encounter.pace_mode == PaceMode.READY:
         _count_choices_as_ready(encounter)
     maybe_resolve_on_ready(encounter)

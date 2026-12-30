@@ -120,8 +120,9 @@ def calculate_soulfray_severity(
 
     ``lethal`` defaults to ``True`` so existing callers are unaffected. In a
     NON-LETHAL encounter (``lethal=False``) the returned severity is bounded below
-    the first death-risk Soulfray stage (see ``nonlethal_severity_ceiling``), so a
-    cast can never accumulate into stages that can kill.
+    the first stage whose pool can lose the character (see ``nonlethal_severity_ceiling``).
+    A stage that only wounds each round does not set that bound (#6136): any damage can kill
+    in a fight of any risk (ADR-5664), and a duel between players spares them on its own.
     """
     from math import ceil  # noqa: PLC0415
 
@@ -183,7 +184,7 @@ def get_soulfray_warning(
         from actions.services import get_effective_consequences  # noqa: PLC0415
 
         rows = get_effective_consequences(stage.consequence_pool)
-    has_death_risk = any(wc.character_loss for wc in rows)
+    has_death_risk = any(wc.character_loss for wc in rows) or wounds_each_round(stage)
 
     return SoulfrayWarning(
         stage_name=stage.name,
@@ -235,10 +236,15 @@ def _projected_stage_warning(
     return SoulfrayWarning(
         stage_name=summary.stage.name,
         stage_description=summary.stage.description,
-        has_death_risk=summary.can_kill,
+        has_death_risk=summary.can_kill or wounds_each_round(summary.stage),
         anima_shortfall=shortfall,
         loss_risk=loss_risk_of(summary.consequences) if lethal else None,
     )
+
+
+def wounds_each_round(stage: ConditionStage) -> bool:
+    """Whether a Soulfray stage deals damage each round, which kills as any damage does."""
+    return stage.conditiondamageovertime_set.exists()
 
 
 def loss_risk_of(rows: Sequence[WeightedConsequence]) -> LossRisk | None:

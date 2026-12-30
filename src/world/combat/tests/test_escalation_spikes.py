@@ -29,17 +29,11 @@ from world.combat.test_helpers import FightSetup
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
-from world.relationships.constants import TypeValence
-from world.relationships.factories import (
-    CharacterRelationshipFactory,
-    RelationshipLabelFactory,
-    RelationshipTypeFactory,
-)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
 class EscalationSpikeTests(FightSetup, TestCase):
-    """Bonded co-combatants spike intensity when a character falls.
+    """Who is lifted, and when, once a character falls.
 
     flows.FlowDefinition/TriggerDefinition are content-repo-owned (#2698);
     wire_escalation_content() only invents them under SEED_SAMPLE_CONTENT — this
@@ -71,19 +65,6 @@ class EscalationSpikeTests(FightSetup, TestCase):
         wire_escalation_content()
         install_escalation_room_triggers(self.encounter)
 
-    def _bond(self, source_sheet, target_sheet, *, points=10, fuels=True):
-        """Create an active relationship, an open label of a spike-fueling type, and depth."""
-        rel_type = RelationshipTypeFactory(valence=TypeValence.WARM, fuels_escalation_spikes=fuels)
-        relationship = CharacterRelationshipFactory(
-            source=source_sheet,
-            target=target_sheet,
-            is_active=True,
-        )
-        RelationshipLabelFactory(relationship=relationship, type=rel_type)
-        relationship.invested_depth = points
-        relationship.save()
-        return relationship
-
     def _emit_fall(self, character):
         emit_event(
             EventName.CHARACTER_INCAPACITATED,
@@ -94,43 +75,7 @@ class EscalationSpikeTests(FightSetup, TestCase):
     def _intensity(self, character) -> int:
         return CharacterEngagement.objects.get(character=character.sheet_data).intensity_modifier
 
-    def test_spike_applies_to_bonded_survivor_via_emit(self):
-        self._bond(self.sheet_a, self.sheet_b)
-
-        self._emit_fall(self.char_b)
-
-        self.assertEqual(self._intensity(self.char_a), self.curve.spike_intensity_amount)
-        self.assertEqual(self._intensity(self.char_b), 0)
-
-    def test_no_spike_for_unbonded_participant(self):
-        self._bond(self.sheet_a, self.sheet_b)
-        participant_c = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
-        char_c = participant_c.character_sheet.character
-        begin_engagement(char_c, EngagementType.COMBAT, source=self.encounter)
-
-        self._emit_fall(self.char_b)
-
-        self.assertEqual(self._intensity(self.char_a), self.curve.spike_intensity_amount)
-        self.assertEqual(self._intensity(char_c), 0)
-
-    def test_no_spike_below_track_points_gate(self):
-        self._bond(self.sheet_a, self.sheet_b, points=9)
-
-        self._emit_fall(self.char_b)
-
-        self.assertEqual(self._intensity(self.char_a), 0)
-
-    def test_no_spike_on_non_spike_track(self):
-        self._bond(self.sheet_a, self.sheet_b, fuels=False)
-
-        self._emit_fall(self.char_b)
-
-        self.assertEqual(self._intensity(self.char_a), 0)
-
     def test_direct_service_noop_without_escalating_encounter(self):
-        self._bond(self.sheet_a, self.sheet_b)
         plain_encounter = CombatEncounterFactory(escalation_curve=None)
 
         apply_relationship_escalation_spike(
@@ -146,10 +91,8 @@ class EscalationSpikeTests(FightSetup, TestCase):
         The transition latch in apply_damage_to_participant fires
         CHARACTER_INCAPACITATED only when the hit moves the target INTO the
         knockout band — a second hit that keeps them there stays silent, so
-        the bonded survivor spikes exactly once.
+        the survivor spikes exactly once.
         """
-        self._bond(self.sheet_a, self.sheet_b)
-
         # 100 -> 15 (15% <= 20% band, above death): transition, emits.
         apply_damage_to_participant(self.participant_b, 85)
         # 15 -> 10: already in the band, no re-emit.
@@ -161,10 +104,8 @@ class EscalationSpikeTests(FightSetup, TestCase):
         """A knockout-band hit with force_death emits only CHARACTER_KILLED.
 
         Death supersedes incapacitation: one narrative beat, one event — the
-        bonded survivor spikes once (via the killed event), not twice.
+        survivor spikes once (via the killed event), not twice.
         """
-        self._bond(self.sheet_a, self.sheet_b)
-
         # 100 -> 15 is knockout-band-eligible, but force_death fires the
         # death gate instead; the incapacitated emit is skipped.
         apply_damage_to_participant(self.participant_b, 85, force_death=True)
@@ -178,7 +119,6 @@ class EscalationSpikeTests(FightSetup, TestCase):
         survivor's COMBAT engagement is sourced to (encounter 1); the second
         encounter's participant row does not double-dip.
         """
-        self._bond(self.sheet_a, self.sheet_b)
         other_curve = EscalationCurveFactory(
             spike_intensity_amount=7,
             spike_minimum_track_points=10,

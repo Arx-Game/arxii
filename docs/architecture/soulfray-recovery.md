@@ -710,6 +710,8 @@ Five stages (working names; tunable):
 | 4 | Sundering | (e.g. 36) | Denser aftermath content |
 | 5 | Unravelling | (e.g. 66) | Worst-case aftermath; 2+ real-weeks of ritual recovery per tuning |
 
+From Ripping on, a stage also wounds its bearer at the end of each combat or danger round, through an ordinary `ConditionDamageOverTime` row on the stage (ADR-6136). The default rows suggest 5, 10 and 20 at level 1, and `scales_with_level` grows them with the bearer's level. The damage takes the path every wound takes (`deal_harm`, then the shared death check and Bleeding Out), and a stage with such a row carries the death-risk warning. An Audere holds that death off until it ends.
+
 Stage thresholds are tunable during implementation — spec locks the 5-stage count and ordering, not exact numbers. Mage Scar risk spans all stages; scar severity scales with stage at time of creation.
 
 ### 8.2 Soulfray `ConditionTemplate` configuration

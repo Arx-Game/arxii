@@ -4742,12 +4742,21 @@ def process_action_tick(target: "ObjectDB") -> RoundTickResult:  # noqa: OBJECTD
     return result
 
 
+def _dot_base_damage(dot: ConditionDamageOverTime, instance: ConditionInstance) -> int:
+    """The row's damage at the level ``instance`` counts at, before severity and stacks."""
+    from world.combat.services.damage_level import damage_grown_to_level  # noqa: PLC0415
+
+    if dot.scales_with_level and instance.modifier_level:
+        return damage_grown_to_level(dot.base_damage, instance.modifier_level)
+    return dot.base_damage
+
+
 def _round_dot_damage(dot: ConditionDamageOverTime, instance: ConditionInstance) -> int:
     """Damage one acute DoT row deals to one instance in one tick.
 
     Shared by the combat round tick and the settled-effects tick (#4120).
     """
-    damage = dot.base_damage
+    damage = _dot_base_damage(dot, instance)
 
     # effective_severity already folds in the stage multiplier, so scaling
     # by severity and by the stage are mutually exclusive - if/elif, not two
@@ -6862,7 +6871,7 @@ def _compute_chronic_damage(
             )
         )
     for dot in long_term_rows:
-        damage = dot.base_damage
+        damage = _dot_base_damage(dot, instance)
         if dot.scales_with_severity:
             damage = int(damage * instance.effective_severity)
         if dot.scales_with_stacks:

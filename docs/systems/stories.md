@@ -99,6 +99,7 @@ from world.stories.constants import (
     # PERSONAL / LOCAL (default) / CITY / REGIONAL / NATION / WORLD, used for a story's
     # scope, a stake's scope and a mission's scope ("scope" always means size). canon_review_class() maps CITY/REGIONAL to
     # the review REGIONAL gets and NATION/WORLD to the review WORLD gets (#2003, ADR-0101).
+    ClimaxScope,            # EPISODE, CHAPTER, STORY: what a deciding fight decides (#6136)
     CanonReviewStatus,      # PENDING, CLEARED, CHANGES_REQUESTED — lifecycle of a
                             # staff CanonReview of a world-touching story (#2003).
 )
@@ -951,6 +952,15 @@ write-up.
 | `routing_reports_for_episodes` | `(episode_ids: Iterable[int]) -> dict[int, RoutingReport]` | Same report for any number of episodes, in four queries |
 | `rule_accepts` | `(req, beat_outcomes, stake_columns) -> bool` | Whether one requirement could be met under a hypothetical outcome map; unpinned counts as satisfiable |
 | `beat_title` | `(beat: Beat) -> str` | First line of the beat's internal description, capped for labels |
+
+### climax.py (#6136)
+
+| Function | Returns |
+|----------|---------|
+| `climax_of(beat)` | The `ClimaxScope` a fight on this beat decides (`EPISODE`, `CHAPTER` or `STORY`), or `None`. It must be the last open beat of its episode, carry a risk, and every stake must have a losing branch with its `narrative_summary` written. |
+| `severity_risked_before(beat)` | The summed stake severity of the story's other beats whose stakes have been resolved. |
+
+Both feed the fight's own intensity (`world/combat/escalation.py` `fight_intensity`).
 
 ### episodes.py
 

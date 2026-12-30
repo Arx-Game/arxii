@@ -20,18 +20,12 @@ from world.conditions.services import apply_condition
 from world.mechanics.constants import EngagementType
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.services import begin_engagement
-from world.relationships.constants import TypeValence
-from world.relationships.factories import (
-    CharacterRelationshipFactory,
-    RelationshipLabelFactory,
-    RelationshipTypeFactory,
-)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
 @tag("postgres")
 class EscalationPerilSpikeTests(FightSetup, TestCase):
-    """Bonded co-combatants spike intensity when an ally enters mortal peril.
+    """The whole fight gains intensity when a character enters mortal peril.
 
     Bleeding Out is progressive — apply_condition uses PG DISTINCT ON — so
     this class requires Postgres (see test_resolution.py's precedent).
@@ -66,17 +60,6 @@ class EscalationPerilSpikeTests(FightSetup, TestCase):
             condition=self.bleed_out, stage_order=1, name="Bleeding", rounds_to_next=None
         )
 
-    def _bond(self, *, points=10, fuels=True):
-        rel_type = RelationshipTypeFactory(valence=TypeValence.WARM, fuels_escalation_spikes=fuels)
-        relationship = CharacterRelationshipFactory(
-            source=self.protector.character_sheet,
-            target=self.victim.character_sheet,
-            is_active=True,
-        )
-        RelationshipLabelFactory(relationship=relationship, type=rel_type)
-        relationship.invested_depth = points
-        relationship.save()
-
     def _apply_bleed_out(self):
         apply_condition(target=self.victim_char, condition=self.bleed_out)
 
@@ -84,8 +67,6 @@ class EscalationPerilSpikeTests(FightSetup, TestCase):
         return CharacterEngagement.objects.get(character=character.sheet_data).intensity_modifier
 
     def test_spike_on_ally_entering_mortal_peril(self):
-        self._bond()
-
         self._apply_bleed_out()
 
         self.assertEqual(
@@ -95,17 +76,9 @@ class EscalationPerilSpikeTests(FightSetup, TestCase):
             DramaticSurgeRecord.objects.filter(trigger_kind=SurgeTriggerKind.ALLY_PERIL).count(), 1
         )
 
-    def test_no_spike_below_track_points_gate(self):
-        self._bond(points=9)
-
-        self._apply_bleed_out()
-
-        self.assertEqual(self._intensity(self.protector_char), 0)
-
     def test_unrelated_condition_does_not_spike(self):
         """A non-acute-peril CONDITION_APPLIED (e.g. any other stub condition)
         is filtered out in Python before any relationship read happens."""
-        self._bond()
         from world.conditions.factories import ConditionTemplateFactory
 
         other = ConditionTemplateFactory(name="Minor Bruise")
@@ -115,8 +88,6 @@ class EscalationPerilSpikeTests(FightSetup, TestCase):
 
     def test_fires_once_per_victim_per_encounter(self):
         """A re-applied Bleeding Out (stacked severity) surges only once."""
-        self._bond()
-
         self._apply_bleed_out()
         self._apply_bleed_out()
 

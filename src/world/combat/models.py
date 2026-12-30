@@ -4689,12 +4689,12 @@ class EscalationCurve(SharedMemoryModel):
     )
     spike_intensity_amount = models.PositiveIntegerField(
         default=2,
-        help_text="Intensity spike applied to bonded co-combatants when an ally falls.",
+        help_text="Intensity the whole fight gains when a character or companion in it falls.",
     )
     spike_minimum_track_points = models.PositiveIntegerField(
         default=1,
         help_text=(
-            "Pair depth (scene + invested) a bonded side needs before a grief or peril spike fires."
+            "Pair depth (scene + invested) a bonded side needs before a hurt ally makes them roll."
         ),
     )
     tick_narration = models.TextField(
@@ -4704,13 +4704,12 @@ class EscalationCurve(SharedMemoryModel):
     peril_spike_intensity_amount = models.PositiveIntegerField(
         default=3,
         help_text=(
-            "Intensity spike applied to bonded co-combatants when an ally enters "
-            "mortal peril (#2013)."
+            "Intensity the whole fight gains when a character in it enters mortal peril (#2013)."
         ),
     )
     hated_foe_spike_intensity_amount = models.PositiveIntegerField(
         default=3,
-        help_text="Intensity spike applied when a hated NPC foe enters the encounter (#2013).",
+        help_text="Intensity the whole fight gains when a hated NPC foe enters it (#2013).",
     )
     interference_spike_intensity_amount = models.PositiveIntegerField(
         default=0,
@@ -4934,7 +4933,7 @@ class DramaticSurgeRecord(SharedMemoryModel):
     """Audit + dedup record for one dramatic-surge event (#2013).
 
     Created by ``apply_dramatic_surge``; a given (encounter, participant,
-    trigger_kind, subject_sheet) tuple surges at most once — a bonded ally's
+    trigger_kind, subject_sheet) tuple surges at most once — an ally's
     peril surges you once per encounter; their later fall is a different
     trigger_kind and surges again. The exception is a rolled kind (#4737,
     ADR-4737), which sets ``repeat_round`` and so surges once per round per
@@ -4971,7 +4970,7 @@ class DramaticSurgeRecord(SharedMemoryModel):
         blank=True,
         related_name="+",
         help_text=(
-            "The bonded ally / hated foe this surge is about; null for HIGH_STAKES. "
+            "The ally / hated foe this surge is about; null for HIGH_STAKES. "
             "CASCADE for the same reason as subject_opponent (#4464): nulling it would "
             "drop the row into the subject-less slice of the unique index, so two surges "
             "about two different allies would collide on delete."
