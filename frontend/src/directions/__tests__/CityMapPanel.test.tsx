@@ -69,6 +69,14 @@ describe('CityMapPanel (#6062)', () => {
     expect(dot.getAttribute('cx')).toBe('330');
   });
 
+  it('lists a room inside a square, and puts someone in it at the square (#6095)', async () => {
+    const user = userEvent.setup();
+    show({ roomId: 31, areaId: 3 });
+    expect((await screen.findByTestId('you-are-here')).getAttribute('cx')).toBe('230');
+    await user.click(screen.getByRole('button', { name: 'Market' }));
+    expect(screen.getByTestId('picked-place')).toHaveTextContent('Fountain CourtYou are here');
+  });
+
   it('keeps the view when the character steps off the map, and when it grows', async () => {
     const user = userEvent.setup();
     const Walker = () => {

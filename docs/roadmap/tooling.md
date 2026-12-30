@@ -517,6 +517,12 @@ payload (`WorldBuilderRoomSerializer`) gains a `published_at` field so the
 canvas can show unpublished rooms distinctly. Not built this task: a canvas
 UI affordance for the Publish action itself (a later task in the #3477 arc).
 
+## Built (2026-12-29, #6095: a room inside a square)
+
+A star on the picked square of the Atlas's city map makes a room inside it, such as a circle
+or a courtyard off a street. The room has no square of its own. The Atlas and the map players
+see list it at its square. See [areas.md](../systems/areas.md).
+
 ## Built (2026-12-29, #6062: players read the city map)
 
 Players see the map of the city they are in, with room names and the public buildings off each

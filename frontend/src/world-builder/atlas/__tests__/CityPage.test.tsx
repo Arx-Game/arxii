@@ -33,7 +33,17 @@ function city(overrides: Partial<CityMap> = {}): CityMap {
     x: number | null,
     y: number | null,
     floor = 0
-  ) => ({ id, name, area_id, x, y, floor, published: true, leads_off: [] as string[] });
+  ) => ({
+    id,
+    name,
+    area_id,
+    x,
+    y,
+    floor,
+    published: true,
+    leads_off: [] as string[],
+    inside_id: null as number | null,
+  });
   const exit = (id: number, name: string, from_room_id: number, to_room_id: number) => ({
     id,
     name,
@@ -277,6 +287,28 @@ describe('CityPage', () => {
         ['staff_link_rooms', { room_a_id: 10, room_b_id: 61, name_ab: 'Old Mill', name_ba: 'out' }],
       ])
     );
+  });
+
+  it('makes a room inside the picked one (#6095)', async () => {
+    const { runAction } = show();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a room inside Gate' }));
+    await userEvent.type(screen.getByLabelText('Name'), 'Fountain Court{Enter}');
+    expect(runAction.mock.calls).toEqual([
+      ['staff_dig_room', { area_id: 3, name: 'Fountain Court', from_room_id: 10, direction: 'in' }],
+    ]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('lists a room inside a square at that square and nowhere else (#6095)', async () => {
+    const map = city();
+    map.rooms[6] = { ...map.rooms[6], inside_id: 12, published: false };
+    const { onDescend } = show({ highlightRoomId: 16 }, map);
+    expect(screen.getByRole('button', { name: 'Lane' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('Rooms not on the map')).not.toBeInTheDocument();
+    const panel = within(screen.getByTestId('city-room-panel'));
+    expect(panel.getAllByText('Not open to players')).toHaveLength(1);
+    await userEvent.click(panel.getByRole('button', { name: 'Lost Court' }));
+    expect(onDescend).toHaveBeenCalledWith({ kind: 'roomdoc', id: 16 });
   });
 
   it('sets a neighborhood color and puts it back', async () => {

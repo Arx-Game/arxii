@@ -51,6 +51,8 @@ export interface CityMapProps {
   onOpen?: (room: PlacedRoom) => void;
   /** Staff only: the pluses around the picked room, and what one does. */
   onSide?: (side: Side, choice: SideChoice) => void;
+  /** Staff only: the star on the picked room, which makes a room inside it (#6095). */
+  onInside?: (room: PlacedRoom) => void;
   /** Set while a room is being placed: pressing an open square reports it. */
   onSquare?: ((x: number, y: number) => void) | null;
   /** The room the character is in or by (#6062). */
@@ -77,6 +79,7 @@ export function CityMap({
   onPick,
   onOpen,
   onSide,
+  onInside,
   onSquare = null,
   hereId,
   route = NO_ROUTE,
@@ -319,6 +322,16 @@ export function CityMap({
         ))}
       </g>
       {plusesOn && onSide && <Pluses model={model} room={plusesOn} press={press} onSide={onSide} />}
+      {plusesOn && onInside && (
+        <MapButton
+          label={`Add a room inside ${plusesOn.name}`}
+          testId="add-inside"
+          onPress={press(() => onInside(plusesOn))}
+          act={() => onInside(plusesOn)}
+        >
+          <RoundButton x={plusesOn.x * U + 43} y={-plusesOn.y * U - 43} sign="★" />
+        </MapButton>
+      )}
     </svg>
   );
 }
@@ -492,6 +505,59 @@ function Borders({
   );
 }
 
+interface MapButtonProps {
+  label: string;
+  testId: string;
+  onPress: () => void;
+  act: () => void;
+  children: React.ReactNode;
+}
+
+function MapButton({ label, testId, onPress, act, children }: MapButtonProps) {
+  return (
+    <g
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      className="cursor-pointer outline-none [&:focus-visible>circle]:stroke-ring [&:focus-visible>rect]:stroke-ring"
+      onClick={onPress}
+      onKeyDown={(event) => pressKey(event, act)}
+      data-testid={testId}
+    >
+      <title>{label}</title>
+      {children}
+    </g>
+  );
+}
+
+function RoundButton({
+  x,
+  y,
+  sign,
+  dashed = false,
+}: {
+  x: number;
+  y: number;
+  sign: string;
+  dashed?: boolean;
+}) {
+  return (
+    <>
+      <circle
+        cx={x}
+        cy={y}
+        r={15}
+        className="fill-card stroke-primary"
+        strokeWidth={3}
+        strokeDasharray={dashed ? '6 5' : undefined}
+      />
+      <text x={x} y={y + 8} fontSize={24} textAnchor="middle" className="fill-primary font-bold">
+        {sign}
+      </text>
+    </>
+  );
+}
+
 interface PlusesProps {
   model: CityModel;
   room: PlacedRoom;
@@ -513,47 +579,43 @@ function Pluses({ model, room, press, onSide }: PlusesProps) {
       join: `Join to ${choice.kind === 'join' ? choice.to.name : ''}`,
     }[choice.kind];
     return (
-      <g
+      <MapButton
         key={side.name}
-        role="button"
-        tabIndex={0}
-        aria-label={label}
-        className="cursor-pointer outline-none [&:focus-visible>circle]:stroke-ring [&:focus-visible>rect]:stroke-ring"
-        onClick={press(act)}
-        onKeyDown={(event) => pressKey(event, act)}
-        data-testid={`${choice.kind}-${side.name}`}
+        label={label}
+        testId={`${choice.kind}-${side.name}`}
+        onPress={press(act)}
+        act={act}
       >
-        <title>{label}</title>
         {beside ? (
-          <rect
-            x={x - 36}
-            y={y - 36}
-            width={72}
-            height={72}
-            className="fill-card stroke-primary"
-            strokeWidth={3}
-            strokeDasharray="8 6"
-          />
+          <>
+            <rect
+              x={x - 36}
+              y={y - 36}
+              width={72}
+              height={72}
+              className="fill-card stroke-primary"
+              strokeWidth={3}
+              strokeDasharray="8 6"
+            />
+            <text
+              x={x}
+              y={y + 15}
+              fontSize={46}
+              textAnchor="middle"
+              className="fill-primary font-bold"
+            >
+              +
+            </text>
+          </>
         ) : (
-          <circle
-            cx={x}
-            cy={y}
-            r={15}
-            className="fill-card stroke-primary"
-            strokeWidth={3}
-            strokeDasharray={choice.kind === 'join' ? '6 5' : undefined}
+          <RoundButton
+            x={x}
+            y={y}
+            sign={choice.kind === 'join' ? '=' : '+'}
+            dashed={choice.kind === 'join'}
           />
         )}
-        <text
-          x={x}
-          y={y + (beside ? 15 : 8)}
-          fontSize={beside ? 46 : 24}
-          textAnchor="middle"
-          className="fill-primary font-bold"
-        >
-          {choice.kind === 'join' ? '=' : '+'}
-        </text>
-      </g>
+      </MapButton>
     );
   });
 }

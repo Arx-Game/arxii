@@ -33740,7 +33740,7 @@ export interface components {
       id: number;
       name: string;
     };
-    /** @description A building a street room opens into; it takes no square of its own. */
+    /** @description A building off a square, or off a room inside it; it takes no square of its own. */
     CityMapDoor: {
       room_id: number;
       area_id: number;
@@ -33757,6 +33757,7 @@ export interface components {
      * @description One room on a city's map. ``x``/``y`` are null until it is placed; north is +y.
      *
      *     ``leads_off`` names the directions whose exits leave the map: into a building, or beyond.
+     *     ``inside_id`` is the square a room with none of its own is inside (#6095).
      */
     CityMapRoom: {
       id: number;
@@ -33767,6 +33768,7 @@ export interface components {
       floor: number;
       published: boolean;
       leads_off: string[];
+      inside_id: number | null;
     };
     /** @description One aspect definition's picked option(s), as the claim body sends them. */
     ClaimAspectPickRequest: {
@@ -51631,6 +51633,7 @@ export interface components {
       areas: components['schemas']['CityMapArea'][];
       rooms: components['schemas']['PlayerMapRoom'][];
       exits: components['schemas']['CityMapExit'][];
+      inside: components['schemas']['PlayerMapInside'][];
       buildings: components['schemas']['PlayerMapBuilding'][];
     };
     /** @description A public building off a street room, and the rooms in it that are open to all. */
@@ -51639,6 +51642,12 @@ export interface components {
       area_id: number;
       name: string;
       rooms: components['schemas']['WorldBuilderIdName'][];
+    };
+    /** @description A public room inside a street's square (#6095); ``room_id`` is the street. */
+    PlayerMapInside: {
+      room_id: number;
+      id: number;
+      name: string;
     };
     /** @description A street room as players see it on the map: its name and its square, no description. */
     PlayerMapRoom: {

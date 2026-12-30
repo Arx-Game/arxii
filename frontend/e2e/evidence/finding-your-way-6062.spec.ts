@@ -100,12 +100,25 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(await view()).toBe(before);
     stand({ id: 11, name: 'Gate' }, TO_THE_TAPROOM);
     await expect(page.getByTestId('you-are-here')).toHaveCount(1);
+    // Fountain Court has no square; she is shown on the market it opens off (#6095).
+    stand({ id: 31, name: 'Fountain Court' }, null);
+    await expect(page.getByTestId('you-are-here')).toHaveAttribute('cx', '230');
+    await shot('standing-in-a-room-inside-a-square');
+    stand({ id: 11, name: 'Gate' }, TO_THE_TAPROOM);
+    await expect(page.getByTestId('you-are-here')).toHaveAttribute('cx', '30');
     await page.getByRole('button', { name: 'Larger map' }).click();
     const large = page.getByRole('dialog');
     await large.getByRole('button', { name: 'Whole city' }).click();
     await large.getByTestId('city-room-14').click();
     await expect(large.getByTestId('picked-place')).toContainText('The Gilded Hare');
     await shot('larger-map-with-a-square-picked');
+    await large.getByTestId('city-room-13').click();
+    await expect(
+      large
+        .getByTestId('picked-place')
+        .getByRole('button', { name: 'Directions to Fountain Court' })
+    ).toBeVisible();
+    await shot('a-room-inside-a-square');
     await page.keyboard.press('Escape');
 
     await page.locator('button[title="Gate"]').click();

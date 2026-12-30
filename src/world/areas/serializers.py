@@ -452,6 +452,7 @@ class CityMapRoomSerializer(serializers.Serializer):
     """One room on a city's map. ``x``/``y`` are null until it is placed; north is +y.
 
     ``leads_off`` names the directions whose exits leave the map: into a building, or beyond.
+    ``inside_id`` is the square a room with none of its own is inside (#6095).
     """
 
     id = serializers.IntegerField()
@@ -462,6 +463,7 @@ class CityMapRoomSerializer(serializers.Serializer):
     floor = serializers.IntegerField()
     published = serializers.BooleanField()
     leads_off = serializers.ListField(child=serializers.CharField())
+    inside_id = serializers.IntegerField(allow_null=True)
 
 
 class CityMapExitSerializer(serializers.Serializer):
@@ -474,7 +476,7 @@ class CityMapExitSerializer(serializers.Serializer):
 
 
 class CityMapDoorSerializer(serializers.Serializer):
-    """A building a street room opens into; it takes no square of its own."""
+    """A building off a square, or off a room inside it; it takes no square of its own."""
 
     room_id = serializers.IntegerField()
     area_id = serializers.IntegerField()
@@ -509,6 +511,14 @@ class PlayerMapRoomSerializer(serializers.Serializer):
     floor = serializers.IntegerField()
 
 
+class PlayerMapInsideSerializer(serializers.Serializer):
+    """A public room inside a street's square (#6095); ``room_id`` is the street."""
+
+    room_id = serializers.IntegerField()
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+
+
 class PlayerMapBuildingSerializer(serializers.Serializer):
     """A public building off a street room, and the rooms in it that are open to all."""
 
@@ -524,6 +534,7 @@ class PlayerMapSerializer(serializers.Serializer):
     areas = CityMapAreaSerializer(many=True)
     rooms = PlayerMapRoomSerializer(many=True)
     exits = CityMapExitSerializer(many=True)
+    inside = PlayerMapInsideSerializer(many=True)
     buildings = PlayerMapBuildingSerializer(many=True)
 
 

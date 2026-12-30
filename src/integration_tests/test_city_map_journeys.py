@@ -241,6 +241,48 @@ class BuildingACityOnOneMap(CityScenery):
         self.assertIn(("north", self.yard.pk, made.pk), ways)
         self.assertIn(("south", made.pk, self.yard.pk), ways)
 
+    def test_a_room_inside_a_square_is_kept_at_that_square(self) -> None:
+        """#6095: the owner's Circle off a street, and a house that opens off the Circle."""
+        before = self.squares()
+        court = self.build(
+            "staff_dig_room",
+            area_id=self.east.pk,
+            name="Fountain Court",
+            from_room_id=self.yard.pk,
+            direction="in",
+        )
+        self.assertTrue(court.is_outdoor)  # as the yard is
+        # Two squares lead to it; both maps keep it at the first of them.
+        self.join(self.new, "court", "yard", court)
+        house = self.area("Court House", AreaLevel.BUILDING, self.east)
+        self.join(court, "house", "out", create_room(area=house, name="Entry"))
+        # A room with nothing leading to it, and a street that waits for its square.
+        self.build("staff_dig_room", area_id=self.east.pk, name="Lost Court")
+        waiting = self.build("staff_dig_room", area_id=self.east.pk, name="Waiting Street")
+        self.join(self.old, "north", "south", waiting)
+
+        page = self.read(self.city)
+        self.assertEqual(
+            {room["name"]: room["inside_id"] for room in page["rooms"] if room["x"] is None},
+            {"Fountain Court": self.new.pk, "Lost Court": None, "Waiting Street": None},
+        )
+        self.assertEqual(
+            page["doors"],
+            [{"room_id": self.new.pk, "area_id": house.pk, "name": "Court House"}],
+        )
+        self.build("staff_publish_room", room_id=court.pk)
+        client = self.api(self.account_of(self.ysmay))
+        shown = client.get(f"/api/areas/{self.city.pk}/city-map/").json()
+        self.assertEqual([each["room_id"] for each in shown["inside"]], [self.new.pk])
+        after = self.squares()
+        self.assertEqual({name: after[name] for name in before}, before)
+
+        self.ysmay.move_to(self.yard.objectdb, quiet=True)
+        self.telnet(self.ysmay, "Fountain Court")
+        self.assertEqual(self.ysmay.location, court.objectdb)
+        self.telnet(self.ysmay, "out")
+        self.assertEqual(self.ysmay.location, self.yard.objectdb)
+
     def test_the_map_makes_space_for_a_room_where_another_stands(self) -> None:
         # North of the yard is open; east of New Street stands nothing until this room.
         self.build(

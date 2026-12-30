@@ -9,7 +9,7 @@ const area = (id: number, name: string, level: number, parent_id: number | null)
   owner_color: '',
 });
 
-/** A small city of two neighborhoods: four streets in a line, a tavern off the last. */
+/** A small city of two neighborhoods: four streets in a line, a tavern off the last, a court inside the market. */
 export function playerMap(): PlayerMap {
   const rooms = ['Gate', 'Lane', 'Market', 'Yard'].map((name, x) => ({
     id: 11 + x,
@@ -30,6 +30,7 @@ export function playerMap(): PlayerMap {
       { id: 100 + index, name: 'east', from_room_id: rooms[index].id, to_room_id: to.id },
       { id: 200 + index, name: 'west', from_room_id: to.id, to_room_id: rooms[index].id },
     ]),
+    inside: [{ room_id: 13, id: 31, name: 'Fountain Court' }],
     buildings: [
       { room_id: 14, area_id: 4, name: 'The Gilded Hare', rooms: [{ id: 21, name: 'Taproom' }] },
     ],

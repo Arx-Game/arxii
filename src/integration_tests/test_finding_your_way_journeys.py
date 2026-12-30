@@ -116,6 +116,49 @@ class TheMapAPlayerSees(_TownWithATavern):
             ],
         )
 
+    def test_a_square_lists_the_open_rooms_inside_it(self) -> None:
+        """#6095: a court off the lane, a nook off the court, and a house off the nook."""
+        court = create_room(area=self.east, name="Fountain Court")
+        nook = create_room(area=self.east, name="Shady Nook")
+        house = self.area("Court House", AreaLevel.BUILDING, self.east)
+        hall = create_room(area=house, name="Hall")
+        self.join(self.lane, "court", "out", court)
+        self.join(court, "nook", "out", nook)
+        self.join(nook, "house", "out", hall)
+        page = self.city_map(self.city)
+        self.assertEqual(
+            [(each["name"], each["room_id"]) for each in page["inside"]],
+            [("Fountain Court", self.lane.pk), ("Shady Nook", self.lane.pk)],
+        )
+        houses = {each["name"]: each["room_id"] for each in page["buildings"]}
+        self.assertEqual(houses, {"Court House": self.lane.pk, "The Gilded Hare": self.yard.pk})
+        self.assertEqual((len(page["rooms"]), len(page["exits"])), (5, 10))
+
+        court.published_at = None
+        court.save()
+        told = str(self.city_map(self.city))
+        for word in ("Court", "Nook"):
+            self.assertNotIn(word, told)
+
+    def test_apartments_off_a_room_inside_a_square_are_not_on_it(self) -> None:
+        """#6095: the Circle is shown, and the homes off it are not."""
+        circle = create_room(area=self.west, name="Resident's Circle")
+        self.join(self.gate, "circle", "out", circle)
+        house = self.area("Tall House", AreaLevel.BUILDING, self.west)
+        hall = create_room(area=house, name="Second Floor")
+        site = ApartmentSite.objects.create(circle_id=circle.pk, beginnings=BeginningsFactory())
+        ApartmentHall.objects.create(
+            site=site, building_number=1, area=house, floor=2, wing=1, room_profile=hall
+        )
+        self.join(circle, "house", "out", hall)
+        page = self.city_map(self.city)
+        self.assertEqual(
+            page["inside"],
+            [{"room_id": self.gate.pk, "id": circle.pk, "name": "Resident's Circle"}],
+        )
+        self.assertEqual([each["name"] for each in page["buildings"]], ["The Gilded Hare"])
+        self.assertNotIn("Second Floor", str(page))
+
     def test_nothing_closed_to_her_is_on_it_or_hinted_at(self) -> None:
         set_permanent_description(self.lane.objectdb, "A lane that smells of tar.")
         hidden = self.area("Night Market", AreaLevel.NEIGHBORHOOD, self.ward)

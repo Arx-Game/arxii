@@ -500,7 +500,9 @@ is `world/areas/grid_services.py`, shared with the owner's Room Builder
   The list on the left (`atlas/IndexRail.tsx`) unfolds to the area or room the viewer is on, a
   picked room included, and marks it (#6085).
 - **Building on it:** `staff_dig_room` takes `from_room_id` and `direction`, also from a room of
-  the next neighborhood. `staff_insert_room` makes a room on the street between two joined rooms:
+  the next neighborhood. The direction `in` makes a room inside that room's square (#6095): it
+  has no square of its own, its exits are its name and `out`, and the Atlas lists it under "Rooms
+  inside" with that square picked. A star on the picked square asks for one. `staff_insert_room` makes a room on the street between two joined rooms:
   the two exits lead to the new room, so their names and locks stay, and everything beyond moves
   over by one when there is no open square between them. `staff_move_room` keeps the room's square
   when both neighborhoods are on one map. Interiors never move the city's map.
@@ -638,7 +640,9 @@ The number of queries does not grow with the crowd.
 
 `GET /api/areas/<id>/city-map/` answers from any area in a city, a building included, with the
 areas, the open street rooms on their squares, the streets between them, and the buildings off
-each square with their open rooms. It carries no description, and gives no sign of a draft, a
+each square with their open rooms. A room in the city with no square of its own is inside the
+square it opens off by an exit that names no direction (`_inside_squares`, #6095): the map lists
+it there, with any building off it, and draws a character in it at that square. It carries no description, and gives no sign of a draft, a
 private room or an exit to one. An area in no city answers 404. The Atlas has its own payload
 with the staff's facts (`city_map_payload`); both are drawn by `CityMap.tsx`.
 

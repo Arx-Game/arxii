@@ -433,12 +433,17 @@ def _room_description(profile: Any) -> str:
     return row.permanent_description if row is not None else ""
 
 
+#: The ``direction`` that digs a room inside its anchor's square, not beside it (#6095).
+_INSIDE = "in"
+
+
 def _relational_dig_target(
     kwargs: dict[str, Any], area: Any
 ) -> tuple[Any | None, Any | None, str | None]:
     """Resolve the ``from_room_id``/``direction`` relational-dig kwargs (#3269).
 
-    Returns ``(anchor_profile, direction_spec, error)``. Both anchor and
+    Returns ``(anchor_profile, direction_spec, error)``; a dig inside the anchor's
+    square has no spec. Both anchor and
     direction must come together; the anchor must sit placed on the map the
     target area is on, since the new cell derives from its square. On a city's
     map that may be a room of the next neighborhood (#6002).
@@ -453,8 +458,8 @@ def _relational_dig_target(
     if from_room_id is None or not direction:
         return None, None, "Relational digs need both from_room_id and direction."
     spec = DIRECTIONS.get(direction)
-    if spec is None:
-        options = ", ".join(DIRECTIONS)
+    if spec is None and direction != _INSIDE:
+        options = ", ".join((*DIRECTIONS, _INSIDE))
         return None, None, f"No '{direction}' direction. Directions: {options}."
     anchor = _resolve_room_profile(from_room_id)
     if anchor is None:
@@ -517,6 +522,8 @@ def _resolve_dig_placement(
     if parsed_grid is None:
         return None, None, 0, None, None, "Grid position and floor must be numbers."
     grid_x, grid_y, floor = parsed_grid
+    if anchor is not None and direction_spec is None:
+        return None, None, anchor.floor, anchor, None, None
     if anchor is not None and direction_spec is not None:
         grid_x = anchor.grid_x + direction_spec.dx
         grid_y = anchor.grid_y + direction_spec.dy
@@ -738,15 +745,26 @@ class EditAreaAction(_WorldBuilderAction):
 def _link_dug_room(profile: RoomProfile, anchor: RoomProfile, direction: str) -> None:
     """Join a room dug beside ``anchor`` to it, both ways.
 
-    On a city's map the new room is as open to the sky as its neighbor (#6002).
+    On a city's map the new room is as open to the sky as its neighbor (#6002). The way into
+    a room inside the anchor's square has the room's name.
     """
     from world.areas.city_map import copy_open_air  # noqa: PLC0415
     from world.areas.constants import DIRECTIONS  # noqa: PLC0415
     from world.areas.grid_services import create_exit_pair, has_city_map  # noqa: PLC0415
 
-    spec = DIRECTIONS[direction]
     if has_city_map(profile.area):
         copy_open_air(profile, anchor)
+    if direction == _INSIDE:
+        create_exit_pair(
+            name=profile.objectdb.db_key,
+            aliases=(),
+            reverse_name="out",
+            reverse_aliases=(),
+            room_a=anchor.objectdb,
+            room_b=profile.objectdb,
+        )
+        return
+    spec = DIRECTIONS[direction]
     create_exit_pair(
         name=direction,
         aliases=spec.aliases,
@@ -772,7 +790,9 @@ class StaffDigRoomAction(_WorldBuilderAction):
 
     On a city's map (#6002) a relational dig may start from a room in another
     neighborhood, the new room is as open to the sky as that room, and the rest
-    of the map moves over when the square beside it is not open ground.
+    of the map moves over when the square beside it is not open ground. The direction
+    ``in`` makes a room inside that room's square (#6095): it takes no square, and the
+    exits are its own name and "out".
     """
 
     key: str = "staff_dig_room"
@@ -811,12 +831,12 @@ class StaffDigRoomAction(_WorldBuilderAction):
                 fixture_key = suggest_fixture_key(area, room_name)
             except GridServiceError as exc:
                 return ActionResult(success=False, message=exc.user_message)
-        grid_x, grid_y, floor, anchor, _spec, placement_error = _resolve_dig_placement(kwargs, area)
+        grid_x, grid_y, floor, anchor, spec, placement_error = _resolve_dig_placement(kwargs, area)
         if placement_error is not None:
             return ActionResult(success=False, message=placement_error)
         description = _resolve_dig_description(kwargs, like_profile)
         direction_name = (kwargs.get("direction") or "").strip().lower()
-        if anchor is not None:
+        if anchor is not None and spec is not None:
             make_space_beside(anchor, direction_name)
         unplaced_note = ""
         if grid_x is not None and grid_y is not None and cell_occupied(area, grid_x, grid_y, floor):
