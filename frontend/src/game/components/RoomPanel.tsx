@@ -28,6 +28,7 @@ import {
   NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import { dispatchRoomBuilder } from '@/buildings/api';
+import { dispatchCanvasAction } from '@/map-canvas/dispatch';
 import { buildingKeys, useBuildingForRoomQuery } from '@/buildings/queries';
 import { BuildingBuilderDialog } from '@/buildings/components/BuildingBuilderDialog';
 import { RitualProposedChip } from '@/rituals/components/RitualProposedChip';
@@ -315,6 +316,16 @@ export function RoomPanel({
     },
   });
 
+  // The room frame that follows carries the change.
+  const setPrivacy = useMutation({
+    mutationFn: (privacy: 'public' | 'private') =>
+      dispatchCanvasAction(characterId!, 'set_scene_privacy', { privacy }),
+    onSuccess: ({ message, success }) => {
+      if (success === false) toast.error(message);
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
   // Takes the tab up again: the saved choice goes before the socket (#5844).
   const takeUp = async (name: string) => {
     const entry = myRosterEntry((each) => each.name === name);
@@ -352,6 +363,9 @@ export function RoomPanel({
         onEndScene={() => end.mutate()}
         isStartPending={start.isPending}
         isEndPending={end.isPending}
+        roomIsPublic={Boolean(room.is_public)}
+        onSetPrivacy={(privacy) => setPrivacy.mutate(privacy)}
+        isPrivacyPending={setPrivacy.isPending || characterId == null}
         canEdit={Boolean(room.is_owner) && characterId != null}
         onEditRoom={() => setEditOpen(true)}
         hasActiveEncounter={hasActiveEncounter}

@@ -813,7 +813,8 @@ class SceneUpdateSerializer(SceneDetailSerializer):
     """An edit of a scene: its name, its description and its level (#5695).
 
     Who reads a scene, where it was held and whether it is over are never edited: the room or
-    the event sets the privacy when the scene starts, and finishing it is its own action.
+    the event sets the privacy when the scene starts, and changing it or finishing the scene is
+    an action of its own.
     """
 
     location_id = None

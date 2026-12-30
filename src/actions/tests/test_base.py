@@ -443,6 +443,7 @@ class ActionRegistryTests(TestCase):
             "combat_leave",
             "start_scene",
             "finish_scene",
+            "set_scene_privacy",
             "grant_scene_gm",
             "mark_decisive_check",
             "truncate_precapture",

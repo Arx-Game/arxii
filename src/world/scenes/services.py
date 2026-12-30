@@ -465,6 +465,7 @@ def _scene_payload(scene: Scene, action: ActionType, account: AccountDB) -> dict
             "id": scene.id,
             "name": scene.name,
             "description": scene.description,
+            "privacy_mode": scene.privacy_mode,
             "viewer_can_gm": account_can_gm_scene(account, scene),
         },
     }

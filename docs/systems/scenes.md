@@ -1074,7 +1074,8 @@ decision record: `world/scenes/CLAUDE.md` and ADR-0235.
 - `PUT/PATCH /api/scenes/{id}/` - Update a scene's `name`, `description` and `level` (owner/staff; a
   scene GM may also PATCH `level` alone, #5405). Every other field is read-only in an edit
   (`SceneUpdateSerializer`, #5695): the room or the event sets `privacy_mode` when the scene starts,
-  and no endpoint changes it, the location or whether the scene is over by an edit
+  and an edit changes neither it, the location nor whether the scene is over
+  (`SetScenePrivacyAction` changes the privacy while the scene runs)
 - `DELETE /api/scenes/{id}/` - Delete scene (staff only, #5695; 409 for a scene that is not public and
   holds lines, #5741)
 - `POST /api/scenes/{id}/finish/` - Finish an active scene (owner/GM/staff)
@@ -1889,6 +1890,15 @@ rejected — the action only ever acts on `actor.location`. Reposting to an alre
 joins the actor as a participant (201, same scene id) rather than erroring, matching telnet's
 "already active" idempotence; an account with no active character gets a clean 400.
 
+**`SetScenePrivacyAction`** (`key="set_scene_privacy"`, `src/actions/definitions/scenes.py`)
+
+Makes the running scene in the actor's room public or private, with the gate of
+`FinishSceneAction`. Read access is worked out from `Scene.privacy_mode` on every read, so the
+change covers the poses already written: made public, anyone may read them; made private, only
+staff and the people who took part. The Narrator tells the room, and that line stays in the log.
+Refused for an EPHEMERAL scene, and for a private scene in a publicly-listed room (#1287). The
+room panel shows the scene's privacy and carries the button.
+
 **`FinishSceneAction`** (`key="finish_scene"`, `src/actions/definitions/scenes.py`)
 
 Finishes the active scene in the actor's room. Gated by `actor_can_administer_scene` — only
@@ -2031,6 +2041,7 @@ scene                                     — show active scene + round status
 scene status                              — same
 scene start [name]                        — StartSceneAction (name optional)
 scene finish                              — FinishSceneAction
+scene privacy public|private              — SetScenePrivacyAction
 scene round [open|pose_order|strict]      — SetRoundModeAction; any knobs optional
          [quorum=<pct>] [cap=<n>] [lock=on/off]
 scene decisive <beat-id>                  — MarkDecisiveCheckAction (#1748)

@@ -393,10 +393,14 @@ export interface RoomStatePayload {
   directions?: DirectionsBlock | null;
 }
 
+export type ScenePrivacyMode = components['schemas']['PrivacyModeEnum'];
+
 export interface SceneSummary {
   id: number;
   name: string;
   description: string;
+  /** Who may read the scene. */
+  privacy_mode: ScenePrivacyMode;
   /** Whether the server lets the viewer run this scene and end it: staff, its GM, its owner (#5778). */
   viewer_can_gm?: boolean;
   has_unseen_observer: boolean;

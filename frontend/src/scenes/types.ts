@@ -1,6 +1,7 @@
 import type { CheckLineData } from '@/checks/types';
 import type { components } from '@/generated/api';
 import type { CheckContextPayload } from '@/quirks/types';
+import type { ScenePrivacyMode } from '@/hooks/types';
 
 export interface RosterEntryRef {
   id: number;
@@ -141,6 +142,7 @@ export interface SceneDetail extends SceneListItem {
    * (`SceneDetail.is_ephemeral` in the generated schema); absent reads as stored.
    */
   is_ephemeral?: boolean;
+  privacy_mode: ScenePrivacyMode;
   is_active: boolean;
   is_owner: boolean;
   /**
