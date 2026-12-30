@@ -35,6 +35,7 @@ from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import CharacterFactory
+from integration_tests.fuzz.test_obstacle_and_resist_properties import EFFORT_POINTS, effort_points
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane, ModifierSourceKind
@@ -85,16 +86,8 @@ from world.traits.factories import (
 )
 from world.traits.models import CheckOutcome, PointConversionRange, Trait, TraitType
 
-#: What each effort adds at level 1, and at any level above it: -30, -10, 0, 20 and 40 percent of
-#: a rank (#6099). A rank is 8 points wide, except the one below level 1, which is 18.
-EFFORT_POINTS = {
-    None: (0, 0),
-    EffortLevel.VERY_LOW: (-5, -2),
-    EffortLevel.LOW: (-2, -1),
-    EffortLevel.MEDIUM: (0, 0),
-    EffortLevel.HIGH: (2, 2),
-    EffortLevel.EXTREME: (3, 3),
-}
+#: The efforts a check can name, and none.
+EFFORTS = (None, *EFFORT_POINTS)
 #: The efforts that teach a trait anything (docs/systems/progression.md).
 REAL_EFFORT = (EffortLevel.MEDIUM, EffortLevel.HIGH, EffortLevel.EXTREME)
 #: A character with no class level acts at level 1, which adds half of 18.
@@ -196,7 +189,9 @@ class Roll:
 
     @property
     def effort_points(self) -> int:
-        return EFFORT_POINTS[self.effort][min(self.faced_as or self.level or 1, 2) - 1]
+        if self.effort is None:
+            return 0
+        return effort_points(self.effort, self.faced_as or self.level or 1)
 
     @property
     def total(self) -> int:
@@ -213,7 +208,7 @@ rolls = st.builds(
     added=st.lists(st.tuples(st.sampled_from(SKILLS), weights), max_size=2),
     level=st.one_of(st.none(), st.integers(min_value=1, max_value=30)),
     faced_as=st.one_of(st.none(), st.integers(min_value=1, max_value=30)),
-    effort=st.sampled_from(tuple(EFFORT_POINTS)),
+    effort=st.sampled_from(EFFORTS),
     fatigue=st.integers(min_value=-10, max_value=0),
     extra=st.integers(min_value=-20, max_value=40),
     difficulty=st.integers(min_value=0, max_value=200),
@@ -899,7 +894,7 @@ class ARollDevelopsWhatItUsed(_CheckWorld):
     @given(
         listed=listed_traits,
         added=st.lists(st.tuples(st.sampled_from(SKILLS), weights), max_size=2),
-        effort=st.sampled_from(tuple(EFFORT_POINTS)),
+        effort=st.sampled_from(EFFORTS),
         level=st.integers(min_value=1, max_value=12),
         times=st.integers(min_value=1, max_value=3),
         forced=st.booleans(),

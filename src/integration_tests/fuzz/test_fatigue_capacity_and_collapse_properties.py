@@ -39,6 +39,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from actions.constants import ActionCategory
 from core.table_cache import forget_all_table_reads
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+from integration_tests.fuzz.test_obstacle_and_resist_properties import effort_points
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane
@@ -100,14 +101,6 @@ ZONES = (
     (FatigueZone.OVEREXERTED, 100, -5),
     (FatigueZone.EXHAUSTED, None, -7),
 )
-#: What each effort adds at level 1: 18 points lie below it and 8 above.
-EFFORT_POINTS = {
-    EffortLevel.VERY_LOW: -5,
-    EffortLevel.LOW: -2,
-    EffortLevel.MEDIUM: 0,
-    EffortLevel.HIGH: 2,
-    EffortLevel.EXTREME: 3,
-}
 EFFORT = {
     EffortLevel.VERY_LOW: Fraction(1, 10),
     EffortLevel.LOW: Fraction(1, 2),
@@ -393,7 +386,7 @@ class WhenATiredCharacterPushesOn(SeededLevelLadderMixin, HypothesisTestCase):
         # Fatigue has no ceiling: it may pass capacity.
         assert _held(sheet) == {PHYSICAL: current + cost, SOCIAL: 0, MENTAL: 0}
         # The check is rolled at the zone she was in before the action tired her.
-        assert seen == [(EFFORT_POINTS[effort], zone_and_penalty(current, 100)[1])]
+        assert seen == [(effort_points(effort, 1), zone_and_penalty(current, 100)[1])]
         assert result.check_result == "the roll"
         assert result.effort_level == effort
         assert result.level_ups == []  # the pipeline pays no development itself (#3039)
