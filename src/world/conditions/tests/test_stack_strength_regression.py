@@ -41,11 +41,7 @@ from world.mechanics.factories import ModifierTargetFactory
 from world.mechanics.models import ModifierTarget
 
 ONE_STACK = {"check": -2, "resistance": -10, "capability": 4, "modifier": -3, "damage dealt": -5}
-TWO_STACKS = {name: value * 2 for name, value in ONE_STACK.items()}
 THREE_STACKS = {name: value * 3 for name, value in ONE_STACK.items()}
-# The check row is typed in tenths of a rank, 8 points at level 1: 1.6, 3.2 and 4.8 points.
-TWO_STACKS["check"] = -3
-THREE_STACKS["check"] = -5
 
 
 @tag("regression")
@@ -126,7 +122,7 @@ class StacksMakeAConditionStronger(TestCase):
         sapped.save()
 
         remove_condition(self.sheet.character, sapped, remove_all_stacks=False)
-        self.assertEqual(self._worth(), TWO_STACKS)
+        self.assertEqual(self._worth(), {name: value * 2 for name, value in ONE_STACK.items()})
 
     def test_the_conditions_summary_gives_what_the_roll_uses(self) -> None:
         """Regression for #5647. The summary worked out a check penalty without its stacks."""

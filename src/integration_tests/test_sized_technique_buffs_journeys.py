@@ -37,7 +37,6 @@ from world.checks.modifier_values import (
 )
 from world.checks.outcome_models import ConsequenceOutcomeModifier
 from world.checks.services import (
-    bonus_points,
     collect_check_modifiers,
     perform_check_with_modifiers,
     record_consequence_outcome,
@@ -65,8 +64,8 @@ from world.traits.factories import StatTraitFactory
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 
-# What each buff condition authors, in tenths of a rank; a sized buff must NOT add this.
-AUTHORED_TENTHS = 5
+# The flat value each buff condition authors; a sized buff must NOT add this.
+FLAT_AUTHORED = 5
 WARD_DIFFICULTY = 74  # rank 8: a level-6 character with 21 stat points rolls on the even chart
 
 
@@ -105,7 +104,7 @@ class SizedBuffsOnChecks(JourneyCase):
         )
         condition = ConditionTemplateFactory(name=f"Ward Sight {index + 1}")
         ConditionCheckModifierFactory(
-            condition=condition, check_type=self.ward_reading, modifier_value=AUTHORED_TENTHS
+            condition=condition, check_type=self.ward_reading, modifier_value=FLAT_AUTHORED
         )
         TechniqueAppliedConditionFactory(
             technique=technique,
@@ -170,7 +169,7 @@ class SizedBuffsOnChecks(JourneyCase):
         self.assertEqual(instance.modifier_size, ModifierSize.LARGE)
         expected = load_value_table().value(instance.modifier_level, ModifierSize.LARGE)
         self.assertIsNotNone(expected)
-        self.assertNotEqual(expected, AUTHORED_TENTHS)
+        self.assertNotEqual(expected, FLAT_AUTHORED)
         after = self.ward_check(self.corin)
         self.assertEqual(after.total_points - before.total_points, expected)
 
@@ -212,13 +211,13 @@ class SizedBuffsOnChecks(JourneyCase):
         self.assertEqual(rank_band_share(pell_gain, pell_before.total_points), Decimal("0.50"))
         self.assertEqual(rank_band_share(hale_gain, hale_before.total_points), Decimal("0.50"))
 
-    def test_without_a_size_fraction_the_buff_keeps_its_authored_share(self) -> None:
+    def test_without_a_size_fraction_the_buff_keeps_its_flat_value(self) -> None:
         ModifierSizeFraction.objects.filter(lane=ModifierLane.CHECK).delete()
         before = self.ward_check(self.corin)
 
         self.cast(self.maren, self.corin, self.buffs[0])
 
-        self.assertEqual(self.ward_check(self.corin).total_points - before.total_points, 4)
+        self.assertEqual(self.ward_check(self.corin).total_points - before.total_points, 5)
 
     def test_totals_ranks_and_charts_through_the_check(self) -> None:
         """Own totals are the stat's 21 points plus the level term: half the level's baseline
@@ -270,7 +269,7 @@ class SizedBuffsOnChecks(JourneyCase):
         self.assertEqual(sum(row.value for row in rows), 29)
         self.assertEqual(max(row.value for row in rows), 4)
         # An opponent carrying the same pile presents the same tapered total.
-        self.assertEqual(opponent_condition_opposition(self.corin, self.ward_reading, level=1), 29)
+        self.assertEqual(opponent_condition_opposition(self.corin, self.ward_reading), 29)
 
         self.assertEqual(self.ward_check(self.pell).total_points, 30)
         self.assertEqual(self.ward_check(self.hale).total_points, 162)
@@ -286,7 +285,7 @@ class SizedBuffsOnChecks(JourneyCase):
         self.assertEqual(critical.modifier_level, 8)
         self.assertEqual(partial.modifier_level, 5)
 
-    def test_an_unsized_buff_is_worth_its_authored_share_of_a_rank(self) -> None:
+    def test_an_unsized_buff_keeps_its_flat_value(self) -> None:
         _set_rows(self.buffs[0], modifier_size=None)
         before = self.ward_check(self.corin)
 
@@ -296,8 +295,7 @@ class SizedBuffsOnChecks(JourneyCase):
         self.assertIsNone(instance.modifier_level)
         self.assertIsNone(instance.modifier_size)
         self.assertEqual(
-            self.ward_check(self.corin).total_points - before.total_points,
-            bonus_points(AUTHORED_TENTHS, self.corin),
+            self.ward_check(self.corin).total_points - before.total_points, FLAT_AUTHORED
         )
 
 

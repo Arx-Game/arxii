@@ -158,25 +158,25 @@ class SizedBuffLandsTests(TestCase):
         # +10 from Sharpened, -10 from Dulled.
         self.assertEqual(get_check_modifier(self.ally_sheet, self.check_type).total_modifier, 0)
 
-    def test_an_unsized_row_reads_as_tenths_of_a_rank(self) -> None:
+    def test_an_unsized_row_keeps_the_flat_value(self) -> None:
         self.row.modifier_size = None
         self.row.save()
         try:
             instance = self.cast(power=20)
             self.assertIsNone(instance.modifier_level)
-            self.assertEqual(get_check_modifier(self.ally_sheet, self.check_type).total_modifier, 4)
+            self.assertEqual(get_check_modifier(self.ally_sheet, self.check_type).total_modifier, 5)
         finally:
             self.row.modifier_size = ModifierSize.LARGE
             self.row.save()
 
-    def test_a_level_below_every_value_row_reads_as_tenths_of_a_rank(self) -> None:
+    def test_a_level_below_every_value_row_keeps_the_flat_value(self) -> None:
         ModifierValue.objects.filter(level=1).delete()
         # With no override and no size fraction, nothing gives level 1 a value.
         ModifierSizeFraction.objects.filter(lane=ModifierLane.CHECK).delete()
 
         self.cast(power=0)
 
-        self.assertEqual(get_check_modifier(self.ally_sheet, self.check_type).total_modifier, 4)
+        self.assertEqual(get_check_modifier(self.ally_sheet, self.check_type).total_modifier, 5)
 
     def test_the_level_table_loads_in_two_queries(self) -> None:
         with self.assertNumQueries(2):

@@ -270,7 +270,7 @@ class ProvisionSpeciesGiftsBenefitTest(TestCase):
         result = get_check_modifier(sheet, resist_check)
         self.assertEqual(
             result.total_modifier,
-            800,  # a hundred ranks of 8 points
+            1000,
             "Species benefit condition's ConditionCheckModifier should reach "
             "get_check_modifier for the resist check type",
         )

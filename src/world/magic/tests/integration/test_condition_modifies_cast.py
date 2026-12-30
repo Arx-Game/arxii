@@ -78,10 +78,10 @@ class CategoryConditionModifiesCastTest(CastScenarioMixin):
                 confirm_soulfray_risk=True,
             )
 
-        # One and a half ranks of 8 points should have been folded into extra_modifiers.
+        # The -15 modifier should have been folded into extra_modifiers.
         assert "extra_modifiers" in captured, "perform_check was never called"
-        assert captured["extra_modifiers"] <= -12, (
-            f"Expected extra_modifiers <= -12 (condition penalty folded in), "
+        assert captured["extra_modifiers"] <= -15, (
+            f"Expected extra_modifiers <= -15 (condition penalty folded in), "
             f"got {captured['extra_modifiers']}"
         )
 
@@ -124,7 +124,7 @@ class CategoryConditionModifiesCastTest(CastScenarioMixin):
             )
 
         assert "extra_modifiers" in captured, "perform_check was never called"
-        assert captured["extra_modifiers"] >= 8, (
-            f"Expected extra_modifiers >= 8 (condition bonus folded in), "
+        assert captured["extra_modifiers"] >= 10, (
+            f"Expected extra_modifiers >= 10 (condition bonus folded in), "
             f"got {captured['extra_modifiers']}"
         )

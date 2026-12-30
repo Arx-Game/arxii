@@ -61,6 +61,5 @@ class BattleCastConditionPenaltyTests(TestCase):
         cast_roll = capture.calls[0]
         self.assertEqual(cast_roll.check_type, cast_check_type)
         # A balanced side with no target unit or commander adds nothing else to the roll.
-        # Half a rank, which costs 8 points on the seeded ladder.
-        self.assertEqual(cast_roll.extra_modifiers, -4)
+        self.assertEqual(cast_roll.extra_modifiers, -5)
         self.assertFalse(ConditionInstance.objects.filter(pk=instance_id).exists())

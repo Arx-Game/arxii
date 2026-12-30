@@ -36,12 +36,8 @@ def _check_lines(template_ids: set[int]) -> list[tuple[int, str]]:
     for row in rows:
         if row.modifier_value:
             label = f"{(row.check_type or row.check_category).name} checks"
-            found.append(
-                (
-                    row.condition_id,
-                    label if row.scales_with_severity else _flat_line(label, row.modifier_value),
-                )
-            )
+            grows = row.modifier_size is None and row.scales_with_severity
+            found.append((row.condition_id, label if grows else f"{label} {row.amount_words}"))
     return found
 
 

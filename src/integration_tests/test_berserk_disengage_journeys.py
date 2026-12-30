@@ -39,7 +39,6 @@ from world.scenes.constants import RoundStatus
 from world.traits.services import ensure_canonical_check_outcome
 from world.vitals.models import CharacterVitals
 
-# Tenths of a rank, 8 points at level 1: -6 and -3 points.
 FLEE_PENALTY = -7
 PARLEY_PENALTY = -4
 
@@ -115,7 +114,7 @@ class ARagingCharacterMayFlee(_RagingMira):
 
         terms = self.condition_terms_of_the_round(self.flee_check)
 
-        self.assertIn(-6, terms)
+        self.assertIn(FLEE_PENALTY, terms)
 
 
 class ARagingCharacterMayParley(_RagingMira):
@@ -137,7 +136,7 @@ class ARagingCharacterMayParley(_RagingMira):
 
         terms = self.condition_terms_of_the_round(self.parley_check)
 
-        self.assertIn(-3, terms)
+        self.assertIn(PARLEY_PENALTY, terms)
 
 
 class ARagingCharacterRollsToWalkAway(SeededLevelLadderMixin, _RagingMira):

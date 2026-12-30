@@ -34,7 +34,7 @@ from world.traits.models import TraitType
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
 
-    from world.magic.models.techniques import Technique
+    from world.magic.models.techniques import AbstractAppliedCondition, Technique
 
 
 @dataclass(frozen=True)
@@ -75,7 +75,7 @@ def load_cast_level_table() -> CastLevelTable:
 
 
 def sized_modifier_level(
-    row: object,
+    row: AbstractAppliedCondition,
     *,
     effective_power: int,
     success_level: int,
@@ -83,16 +83,15 @@ def sized_modifier_level(
 ) -> tuple[int | None, int | None]:
     """The (level, size) a cast stamps on the condition ``row`` applies.
 
-    Only a row that authors a ``modifier_size`` is sized; any other applied-condition
-    row (a variant, a draft, a signature bonus, a vow's added condition) reads as
-    (None, None) and its condition keeps its flat values. A sized row on a cast weaker
-    than every power row also stays unsized.
+    A technique's own row that authors a ``modifier_size`` stamps it. Any applied-condition
+    row (a variant, a draft, a signature bonus, a vow's added condition too) whose condition
+    has a check modifier with its own size stamps the level alone (#6100). Every other row
+    reads as (None, None). So does a cast weaker than every power row, whose condition then
+    counts at its cause's level and its own size, or keeps its flat values with neither.
     """
-    if not isinstance(row, TechniqueAppliedCondition) or table is None:
+    if table is None or not is_sized_row(row):
         return None, None
-    size = row.modifier_size
-    if size is None:
-        return None, None
+    size = row.modifier_size if isinstance(row, TechniqueAppliedCondition) else None
     level = table.level_for(effective_power=effective_power, success_level=success_level)
     if level is None:
         return None, None
@@ -283,6 +282,9 @@ def applied_condition_size_warnings(technique: Technique) -> list[str]:
     return warnings
 
 
-def is_sized_row(row: object) -> bool:
-    """Whether ``row`` is a technique's applied condition with an authored size."""
-    return isinstance(row, TechniqueAppliedCondition) and row.modifier_size is not None
+def is_sized_row(row: AbstractAppliedCondition) -> bool:
+    """Whether a cast sizes what ``row`` applies: by the technique's own size, or by the size
+    of one of the condition's check modifiers (#6100)."""
+    if isinstance(row, TechniqueAppliedCondition) and row.modifier_size is not None:
+        return True
+    return row.condition.has_sized_check_modifier

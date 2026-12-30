@@ -46,7 +46,6 @@ class GradePreviewTapersTests(TestCase):
         ) as preview:
             _Grader(sheet=self.sheet).grade(self.check_type, 50, social)
 
-        # The three conditions are a rank each, 8 points at level 1, and the rally is 10 points:
-        # 10 + 8 x 0.875 + 8 x 0.766 + 8 x 0.670 = 28, not the plain 34.
-        self.assertEqual(rolled, 28)
+        # Four 10s taper to 10 + 8.75 + 7.66 + 6.70 = 33, not the plain 40.
+        self.assertEqual(rolled, 33)
         self.assertEqual(preview.call_args.kwargs["extra_modifiers"], rolled)

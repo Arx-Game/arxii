@@ -110,9 +110,7 @@ from world.vitals.seeds import seed_survivability_content
 
 # Level 1's strength is 18 points. A level 1 character brings 9 of her own to a check with no
 # traits, so a condition adds the other 9.
-# Points, and the tenths of an 8-point rank that make them.
 TOP_UP_TO_LEVEL_ONE = 9
-TOP_UP_TENTHS = 11
 
 # The six words a GM picks from: each word's chart name and the one rank gap it stands for.
 GM_WORDS = {
@@ -142,7 +140,7 @@ class ASceneHasALevel(JourneyCase):
             condition=template,
             check_type=self.check,
             check_category=None,
-            modifier_value=TOP_UP_TENTHS,
+            modifier_value=TOP_UP_TO_LEVEL_ONE,
         )
         ConditionInstanceFactory(target=self.ysmay, condition=template)
         self.gm_account = self.account_of(self.ravenna)

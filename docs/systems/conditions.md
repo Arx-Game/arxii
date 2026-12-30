@@ -231,7 +231,7 @@ Effects use mutually exclusive FKs: `condition` (all stages) OR `stage` (stage-s
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
 | `ConditionCapabilityEffect` | How a condition affects a capability | `capability`, `value` (additive integer; negative reduces, positive enhances), `scales_with_severity` (inherited from `ConditionOrStageEffect`; honoured by all three readers as of #2708 — see "Capability magnitude curve" below) |
-| `ConditionCheckModifier` | How a condition modifies checks | `check_type` OR `check_category` (exactly one; category targets all checks in a category, including per-character magic checks — #2697), `modifier_value`, `scales_with_severity` |
+| `ConditionCheckModifier` | How a condition modifies checks | `check_type` OR `check_category` (exactly one; category targets all checks in a category, including per-character magic checks — #2697), `modifier_value`, `modifier_size` (#6100: a share of a rank at the condition's own level; blank keeps `modifier_value` as points; see "Sized check modifiers"), `scales_with_severity` |
 | `ConditionResistanceModifier` | How a condition modifies damage resistance | `damage_type` (null = ALL), `modifier_value`, `scales_with_severity` (#4728: multiplies by the instance's `effective_severity`; unset rows are flat, with no stage-multiplier fallback, because stage rows are authored per stage. One rule, `scaled_resistance_value`, read by the damage seam through `CharacterConditionHandler.resistance_modifier` and by `get_resistance_modifier`) |
 | `BreathHoldConfig` / `BreathHoldDurationAward` | The breath check, and held-breath rounds per check outcome tier (#4741) | singleton `check_type`, `target_difficulty`; award `outcome_tier` (one-to-one), `rounds`. Read by `breath_hold_rounds` |
 | `ConditionDamageDealtModifier` | How a condition changes its bearer's OUTGOING damage of one type (#4742) | `damage_type` (required; a type with no row is unchanged), `modifier_percent` (-75 = a quarter), `scales_with_severity` (same rule as resistance, `scaled_damage_dealt_percent`). Read by `scaled_outgoing_damage` (PC technique profiles, combo riders, joust, NPC attacks) through `ConditionHandler.damage_dealt_percent` |
@@ -1061,17 +1061,27 @@ from the check lane's value table (`world.checks.modifier_values.load_value_tabl
 per call and only when some active instance is sized): the table's magnitude at that level and
 size (the size's fraction times one level's width, or a `ModifierValue` override at exactly that
 level, #5093), with the authored row's sign, and no severity or stage scaling. An unsized instance,
-a zero authored value, or a size with no fraction and no override reads the typed value as tenths of a rank at the bearer's level (`bonus_points`, ADR-6099). Nothing about the
+a zero authored value, or a size with no fraction and no override keeps the flat authored path. Nothing about the
 bearer is read. `condition_contributions` puts the level and size on each CONDITION
 `ModifierContribution`. `bulk_apply_conditions` stamps them through `_stamp_modifier_sizing`
 (after apply, before `CONDITION_APPLIED`); a re-application keeps the higher level and takes the
-new size. `opponent_condition_opposition` applies the check lane's CONDITION `ModifierTaper` row
+new size.
+
+A row can also carry its own `modifier_size` (#6100, ADR-6100), so a condition no technique sizes
+still counts as a share of a rank. A size stamped by the technique wins over the row's. Its
+instance gets a `modifier_level` from, in order: the cast (`sized_modifier_level`), the opponent
+(its level in the open encounter) or character who caused it (`source_character`, else the
+`level_from` a social action's effect passes), the quality of the worn item that gives it, and
+the scene it lands in (`level_for_character_scene`: the scene's level, else its running beat's,
+else 1). Nothing is stamped when neither the technique nor the condition has a size.
+
+`opponent_condition_opposition` applies the check lane's CONDITION `ModifierTaper` row
 to the opponent's own pile, so a debuff pile on an NPC tapers like a buff pile on a PC.
 A vow-stepped instance (`modifier_vow_level`, `modifier_vow_tenths`, #4747, ADR-4747-A) adds
 (value(L, size + 1) minus value(L, size)) x tenths / 10, rounded half up, to each sized
 modifier, priced by the shared `_priced_sized_modifier` and carried
 as the contribution's untapered `vow_part`; `CheckModifierResult.breakdown` rows are
-`(instance, value, vow_part)` so all three read paths (check, opponent, stat lane) carry it.
+`(instance, value, vow_part, size)` so all three read paths (check, opponent, stat lane) carry it.
 
 **A condition that slows fatigue recovery (#5381).** A `ConditionModifierEffect` on a target
 in the category `fatigue_regain` (one target named for each fatigue pool: `physical`, `social`,

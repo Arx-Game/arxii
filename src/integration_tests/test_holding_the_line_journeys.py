@@ -136,8 +136,7 @@ THORN_DAMAGE = 5
 # own level 1, a gap of 0, and that takes 40 percent off: 5 x 0.6 = 3.
 THORN_DEALS = 3
 THORN_COST = 2
-BLESSING = 4  # tenths of a rank
-BLESSING_POINTS = 3  # 40% of 8 points
+BLESSING = 3
 GRACE_BAND_HEALTH = 13  # inside the knockout band of 100 health
 GUARD_FATIGUE = 1  # interpose base 3 x very low effort 0.1, floored at 1
 SECOND_GUARD_FATIGUE = 3  # the first guard's 1, x (1 + reaction step 2 x 1) (#4810)
@@ -393,7 +392,7 @@ class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
         # (``collect_check_modifiers``): it counts the blessing's +3 and spends nothing.
         look = collect_check_modifiers(self.brenna.sheet_data, self.technique_check_type)
         self.assertIn(
-            (blessing_pk, BLESSING_POINTS),
+            (blessing_pk, BLESSING),
             [(c.condition_instance_id, c.value) for c in look.contributions],
         )
         self.assertTrue(self._has(self.brenna, steadying_word))
@@ -410,7 +409,7 @@ class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
         (_, first_type, first_extra), (_, second_type, second_extra) = self.offense_calls
         self.assertEqual(first_type, self.technique_check_type)
         self.assertEqual(second_type, self.technique_check_type)
-        self.assertEqual(first_extra - second_extra, BLESSING_POINTS)
+        self.assertEqual(first_extra - second_extra, BLESSING)
 
     def test_a_lasting_blessing_is_not_spent_by_a_roll(self) -> None:
         steady_hand = ConditionTemplateFactory(
@@ -434,7 +433,7 @@ class HoldingTheLine(SeededLevelLadderMixin, _TheYard):
 
         (_, _, baseline_extra), (_, blessed_type, blessed_extra) = self.offense_calls
         self.assertEqual(blessed_type, self.technique_check_type)
-        self.assertEqual(blessed_extra - baseline_extra, BLESSING_POINTS)
+        self.assertEqual(blessed_extra - baseline_extra, BLESSING)
         self.assertTrue(self._has(self.brenna, steady_hand))
 
     # -- a once-only grace ----------------------------------------------------

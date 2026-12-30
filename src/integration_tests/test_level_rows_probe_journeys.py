@@ -137,18 +137,13 @@ class _ProbeAssertions:
 
     def case_a_condition_on_the_toughness_check_past_the_ladders_top_is_listed(self) -> None:
         seed_doubling_ladder()
-        # 11 tenths is 1.1 ranks. From level 1 that is level 2.05. From level 9 (5110 points, and
-        # a rank there costs 5120) it is 10742 points, and the ladder ends at 10230.
         ConditionCheckModifierFactory(
-            check_type=CheckTypeFactory(name="Toughness"), modifier_value=11
+            check_type=CheckTypeFactory(name="Toughness"), modifier_value=-10221
         )
 
-        assert "toughness" not in self._check_level_row()
-
-        CombatOpponentFactory(level=9)
         row = self._check_level_row()
 
-        assert "toughness 11 tenths at level 9" in row, row
+        assert "toughness 10221 points" in row, row
 
     def case_the_row_above_the_highest_held_level_is_listed(self) -> None:
         seed_doubling_ladder()

@@ -170,14 +170,6 @@ sized source is a technique buff (see `docs/systems/conditions.md` and `docs/sys
 sized source calls: the row's magnitude with the authored value's sign, or None (keep the flat
 value) when the level, the size, the authored value or the row is missing.
 
-**A condition with no size (#6099, ADR-6099).** An unsized condition row is typed in tenths of a
-rank, and `bonus_points(tenths, character, *, level=None)` turns it into points at the roller's
-level (`difficulty_step_points`; `level` stands in for an opponent nobody rolls for). The Rally
-and helper bonuses on Break Free use it too. Worn items, surroundings,
-cards, effort, fatigue zones and fight-only bonuses still add points and follow in #6099. What a
-character has as points (stats, skills, specializations, capabilities, the level term, bond depth on a
-treatment) stays points.
-
 **Worn items (#4628, ADR-4628-A).** The EQUIPMENT block is the second sized source. Each worn
 `ItemCheckModifier` row is annotated with `item_level`, the highest `QualityTier.modifier_level`
 among the instances of its template that let it count (equipped, and attuned when the template
@@ -222,9 +214,9 @@ The walk only reaches a check whose scoped `ModifierTarget` is in an
   (`ModifierSource.achievement_reward`) and form combat profiles (`form_combat_profile`), both
   flat. Residence comfort targets only the AP-regen targets and never reaches a check.
 - *Scene surroundings.* `SceneCheckModifier.modifier_level` and `modifier_size` are authored
-  together on the scene admin's surroundings inline (`SceneCheckModifierInline`; a level without
-  a size, or the reverse, and Paramount are refused). `_scene_check_contributions` values a
-  sized row at its own level, never the roller's; an unsized row keeps its flat value. The SCENE
+  on the scene admin's surroundings inline (`SceneCheckModifierInline`; a level without a size,
+  and Paramount, are refused). `_scene_check_contributions` values a sized row at its own level,
+  else at the scene's (`scene_level`, #6100), never the roller's; an unsized row keeps its flat value. The SCENE
   pile tapers, though one scene holds at most one row per check type.
 
 **A vowed caster's size step (#4747, ADR-4747-A).** A sized condition instance whose

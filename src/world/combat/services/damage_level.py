@@ -880,14 +880,15 @@ def _condition_toughness_levels(opponent: CombatOpponent, level: int) -> Decimal
     one, at the opponent's own level width. 0 with no check type or no object to carry them.
     """
     from world.checks.models import CheckType  # noqa: PLC0415
-    from world.conditions.services import opponent_condition_opposition  # noqa: PLC0415
+    from world.checks.services import level_opposition  # noqa: PLC0415
 
     if opponent.objectdb is None:
         return Decimal(0)
     check_type = CheckType.objects.filter(name=TOUGHNESS_CHECK_TYPE_NAME, is_active=True).first()
     if check_type is None:
         return Decimal(0)
-    points = opponent_condition_opposition(opponent.objectdb, check_type, level=level)
+    # level_opposition at level 0 is only the opponent's conditions and aspect match.
+    points = level_opposition(check_type, level=0, character=opponent.objectdb)
     return points_to_level_share(points, holder_level=level) if points else Decimal(0)
 
 

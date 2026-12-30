@@ -32,7 +32,6 @@ from integration_tests.harness import JourneyCase, Mailbox
 from world.checks.constants import ModifierSize
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckCall
-from world.checks.test_helpers import force_check_outcome, seed_doubling_ladder
 from world.classes.factories import CharacterClassLevelFactory
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
@@ -136,11 +135,11 @@ class _TheTable(JourneyCase):
 
     # -- arranging --------------------------------------------------------------
 
-    def add_points(self, character: Any, tenths: int, name: str) -> None:
-        """A condition worth ``tenths`` of a rank (8 points at level 1), on ``character``."""
+    def add_points(self, character: Any, points: int, name: str) -> None:
+        """A condition that adds ``points`` to the check, on ``character``."""
         template = ConditionTemplateFactory(name=name)
         ConditionCheckModifierFactory(
-            condition=template, check_type=self.check, check_category=None, modifier_value=tenths
+            condition=template, check_type=self.check, check_category=None, modifier_value=points
         )
         ConditionInstanceFactory(target=character, condition=template)
 
@@ -203,9 +202,9 @@ class APlayerRollsACheckInAScene(_TheTable):
         self.assertTrue(result.detail.success, result.detail.message)
 
     def test_the_card_the_roll_and_the_bystanders_line_agree(self) -> None:
-        # Ysmay has 9 + 4 points: rank 0. Hard measured from her own level 1 asks the points
+        # Ysmay has 9 + 5 points: rank 0. Hard measured from her own level 1 asks the points
         # of level 2, which is where rank 2 starts, so her gap is -2: Daunting.
-        gap = expected_gap(OWN_POINTS + 4, measuring_level=1)
+        gap = expected_gap(OWN_POINTS + 5, measuring_level=1)
         self.assertEqual(gap, -2)
         word = WORD_AT_GAP[gap]
 
@@ -280,28 +279,10 @@ class APlayerRollsACheckInAScene(_TheTable):
             self.assert_no_point_totals(theirs.json(), "Hobb's read of her roll")
 
 
-class ATypedBonusGrowsWithHerLevel(_TheTable):
-    """+5 on a condition is half a rank, at the level of whoever types ``check`` (ADR-6099)."""
-
-    def test_the_same_condition_is_half_a_rank_at_every_level(self) -> None:
-        seed_doubling_ladder()
-        # A rank costs 20 points at level 1 and 160 at level 4. Nothing is above level 10, so a
-        # rank there costs what the step from level 9 cost: 5120.
-        for level, points in ((1, 10), (4, 80), (10, 2560)):
-            roller = self.make_player(f"Level{level}", room=self.room)
-            CharacterClassLevelFactory(character=roller.sheet_data, level=level, is_primary=True)
-            self.add_points(roller, 5, f"<Blessing {level}>")
-            with force_check_outcome(CheckOutcome.objects.get(name="Success")) as rolls:
-                told = self.telnet(roller, "check <Test check>")
-            with self.subTest(level=level):
-                self.assertEqual([call.extra_modifiers for call in rolls.calls], [points], told)
-
-
 class AGmCallsForACheckInAStoryScene(_TheTable):
     """Ravenna calls for the check from Ysmay, Hobb and Maren, whose totals sit on three ranks."""
 
     # Each roller's total on the check: her own 9 points and a condition on top of it.
-    # 36 and 56 tenths of an 8-point rank are 29 and 45 points.
     TOTALS = {"Ysmay": OWN_POINTS, "Hobb": OWN_POINTS + 29, "Maren": OWN_POINTS + 45}
 
     def setUp(self) -> None:
@@ -310,8 +291,8 @@ class AGmCallsForACheckInAStoryScene(_TheTable):
             name: self.make_player(name, room=self.room) for name in ("Ysmay", "Hobb", "Maren")
         }
         self.ravenna = self.make_player("Ravenna", room=self.room)
-        self.add_points(self.rollers["Hobb"], 36, "<Test condition B>")
-        self.add_points(self.rollers["Maren"], 56, "<Test condition C>")
+        self.add_points(self.rollers["Hobb"], 29, "<Test condition B>")
+        self.add_points(self.rollers["Maren"], 45, "<Test condition C>")
         GMProfileFactory(account=self.account_of(self.ravenna), level=GMLevel.JUNIOR)
         self.scene = self.start_scene(self.rollers["Ysmay"])
         self.telnet(self.rollers["Ysmay"], "scene gm Ravenna")

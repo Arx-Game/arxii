@@ -5,7 +5,7 @@ lifetime resonance. With the stock numbers (a tolerance of 5 points past a settl
 a step per 5 more, focus difficulty 10 + 2 per step), an Abyssal share of her own up to 25
 percent leaves her settled and nothing happens; past it she is unsettled and each cast she
 makes calls for a focus roll first. A failed roll lays "Resonance Conflict" on her, and its
-authored -10 (one rank) on her cast check reaches the very cast that failed. Worn, her Abyssal
+authored -10 on her cast check reaches the very cast that failed. Worn, her Abyssal
 alternate self changes nothing about who she is: the measure stays on her true aura.
 
 Spies on the check engine read the focus roll's difficulty and the cast's modifier
@@ -92,8 +92,7 @@ from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 
 CONFLICT = "Resonance Conflict"
-PENALTY = -10  # tenths of a rank: one rank
-PENALTY_POINTS = -8  # what a rank costs at level 1
+PENALTY = -10
 
 
 class _Recorder:
@@ -280,7 +279,7 @@ class UnsettledPastTheLine(_Drifting):
         instance = self.conflict()
         self.assertIsNotNone(instance)
         self.assertEqual(instance.severity, 5)  # three steps + (1 - (-1))
-        self.assertEqual(_labels(rec.cast_breakdowns[0]).get(CONFLICT), PENALTY_POINTS)
+        self.assertEqual(_labels(rec.cast_breakdowns[0]).get(CONFLICT), PENALTY)
 
     def test_a_kept_focus_applies_nothing(self) -> None:
         rec = self.cast(focus="Success")
@@ -435,7 +434,7 @@ class ACombatCastRollsFocusOnce(_DriftingInCombat):
             ConditionInstance.objects.filter(target=self.ysmay, condition=self.condition).exists()
         )
         self.assertEqual(len(rec.cast_breakdowns), 1)
-        self.assertEqual(_labels(rec.cast_breakdowns[0]).get(CONFLICT), PENALTY_POINTS)
+        self.assertEqual(_labels(rec.cast_breakdowns[0]).get(CONFLICT), PENALTY)
 
 
 class AClashContributionRollsFocus(_DriftingInCombat):
@@ -474,7 +473,7 @@ class AClashContributionRollsFocus(_DriftingInCombat):
             ).exists()
         )
         self.assertEqual(len(rec.cast_breakdowns), 1)
-        self.assertEqual(_labels(rec.cast_breakdowns[0]).get(CONFLICT), PENALTY_POINTS)
+        self.assertEqual(_labels(rec.cast_breakdowns[0]).get(CONFLICT), PENALTY)
 
     def test_an_effort_that_is_not_a_whole_number_is_refused_in_the_standard_words(self) -> None:
         told = self.telnet(self.ysmay, "clash Gristle with Ember Lash effort=lots")

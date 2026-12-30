@@ -435,11 +435,10 @@ class AHexersDebuffStepsOnAnOpponent(JourneyCase):
             target=self.opponent.objectdb, condition=self.sapped
         )
         self.assertEqual(instance.modifier_level, 6)
-        # A second, heavier penalty from elsewhere, so the pile tapers: -25 tenths of an
-        # 8-point rank, -20 points.
+        # A second, heavier penalty from elsewhere, so the pile tapers.
         bruised = ConditionTemplateFactory(name="Bruised")
         ConditionCheckModifierFactory(
-            condition=bruised, check_type=self.check_type, modifier_value=-25
+            condition=bruised, check_type=self.check_type, modifier_value=-20
         )
         ConditionInstanceFactory(target=self.opponent.objectdb, condition=bruised)
         return before - self.difficulty()

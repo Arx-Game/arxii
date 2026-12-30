@@ -315,8 +315,8 @@ class ProcessDamageConsequencesPoolTests(SeededLevelLadderMixin, TestCase):
         )
         self.assertEqual(
             condition_contribs[0].value,
-            16,  # two ranks of 8 points
-            "CONDITION contribution value must be the modifier_value in tenths of a rank",
+            20,
+            "CONDITION contribution value must match the ConditionCheckModifier modifier_value",
         )
 
 
@@ -385,13 +385,13 @@ class ProcessDamageConsequencesRecordingTests(SeededLevelLadderMixin, TestCase):
         self.assertEqual(outcome.selected_consequence_id, consequence.pk)
         self.assertEqual(outcome.check_type_id, endurance_check_type.pk)
 
-        # Modifier rows mirror the breakdown (+5 is half a rank of 8 points).
+        # Modifier rows mirror the breakdown (the +5 CONDITION contribution).
         condition_rows = [
             m for m in outcome.modifiers.all() if m.source_kind == ModifierSourceKind.CONDITION
         ]
         self.assertEqual(len(condition_rows), 1)
-        self.assertEqual(condition_rows[0].value, 4)
-        self.assertEqual(outcome.modifier_total, 4)
+        self.assertEqual(condition_rows[0].value, 5)
+        self.assertEqual(outcome.modifier_total, 5)
 
     def test_no_interaction_skips_recording(self) -> None:
         """With no combat_interaction (e.g. the effect_handlers path) the resolution still

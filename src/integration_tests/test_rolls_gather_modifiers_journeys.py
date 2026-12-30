@@ -1,11 +1,11 @@
 """Journeys for rolls that gather every modifier (#4629).
 
-Ysmay climbs at the Old Quarry. She wears Chalked Gloves (+5 to Climbing, an item check modifier)
-and Maren casts Sure Grip on her (a technique buff that lands as a condition, 6 tenths of an 8-point
-rank, 5 points). Her own Climbing total is 9 points, her level term (half of level 1's
-18-point baseline): Incompetent (rank 0), 50% toward Novice (rank 1), on the seeded rank ladder
-(rank N starts at 18 + 8 x (N - 1)). With the gloves and the buff it is 19: Novice (rank 1), 12%
-toward Rank 2.
+Ysmay climbs at the Old Quarry. She wears Chalked Gloves (+5 to Climbing, an item check
+modifier) and Maren casts Sure Grip on her (+5 to Climbing, a technique buff that lands
+as a condition). Her own Climbing total is 9 points, her level term (half of level 1's 18-point
+baseline): Incompetent (rank 0), 50% toward Novice (rank 1), on the seeded rank ladder (rank N
+starts at 18 + 8 x (N - 1)). With the gloves and the buff it is 19: Novice (rank 1), 12% toward
+Rank 2.
 
 Every way she rolls Climbing counts both: her own ``check`` by telnet and from the web,
 answering a GM's call, a Senior GM's ``gm check`` on her, and a challenge she takes on
@@ -71,8 +71,7 @@ from world.seeds.checks import seed_check_resolution_tables
 from world.traits.models import CheckOutcome, ResultChart
 from world.vitals.models import CharacterVitals
 
-# Her own total (her level term), and her total with the gloves and the buff (5 points
-# each; the buff is 6 tenths of an 8-point rank).
+# Her own total (her level term), and her total with the gloves and the buff (5 each).
 OWN = 9
 GEARED = 19
 # The quarry face challenge is authored at level 1: its baseline, 18 points, where rank 1 starts.
@@ -137,7 +136,7 @@ class _TheOldQuarry(JourneyCase):
         self.assertIn("You equip Chalked Gloves.", self.telnet(self.ysmay, "wear Chalked Gloves"))
 
     def buff(self) -> None:
-        """Maren casts Sure Grip (5 points to Climbing) on Ysmay, the way the web client does."""
+        """Maren casts Sure Grip (+5 to Climbing) on Ysmay, the way the web client does."""
         technique = TechniqueFactory(
             name="Sure Grip",
             gift=GiftFactory(),
@@ -149,7 +148,7 @@ class _TheOldQuarry(JourneyCase):
         )
         condition = ConditionTemplateFactory(name="Sure Grip")
         ConditionCheckModifierFactory(
-            condition=condition, check_type=self.climbing, check_category=None, modifier_value=6
+            condition=condition, check_type=self.climbing, check_category=None, modifier_value=5
         )
         TechniqueAppliedConditionFactory(
             technique=technique,
@@ -378,7 +377,7 @@ class AChallengeCountsHerGear(_TheOldQuarry):
             name="Steadying Word", default_duration_type=DurationType.UNTIL_USED
         )
         ConditionCheckModifierFactory(
-            condition=word, check_type=self.climbing, check_category=None, modifier_value=4
+            condition=word, check_type=self.climbing, check_category=None, modifier_value=3
         )
         ConditionInstanceFactory(target=self.ysmay, condition=word)
 

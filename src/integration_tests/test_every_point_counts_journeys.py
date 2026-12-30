@@ -46,14 +46,14 @@ class EveryPointCounts(JourneyCase):
         self.lantern = self.make_room("The Lantern")
         self.ysmay = self.make_player("Ysmay", room=self.lantern)
 
-    def buff(self, tenths: int, name: str) -> None:
-        """A condition on Ysmay that adds ``tenths`` of an 8-point rank to her Climbing."""
+    def buff(self, value: int, name: str) -> None:
+        """A condition on Ysmay that adds ``value`` to her Climbing checks."""
         condition = ConditionTemplateFactory(name=name)
         ConditionCheckModifierFactory(
             condition=condition,
             check_type=self.climbing,
             check_category=None,
-            modifier_value=tenths,
+            modifier_value=value,
         )
         ConditionInstanceFactory(target=self.ysmay, condition=condition)
 
@@ -103,7 +103,7 @@ class EveryPointCounts(JourneyCase):
     def test_one_small_buff_moves_the_odds(self) -> None:
         plain = self.success_odds(NOVICE)
         # +3 keeps her in Incompetent (rank 0); whole ranks would ignore it.
-        self.buff(4, "A word of encouragement")
+        self.buff(3, "A word of encouragement")
         buffed = self.success_odds(NOVICE)
         # 12 of the 18 points of the band: 22% + 12/18 x 18% = 34%.
         self.assertAlmostEqual(buffed, 0.34)
@@ -117,8 +117,8 @@ class EveryPointCounts(JourneyCase):
         self.assertEqual(alone.rank_difference, -8)
         self.assertEqual(alone.standing.slid.at_least(1), 0)
         for index in range(10):
-            self.buff(15, f"Admirer {index + 1}")
-        self.buff(98, "A sworn blessing")
+            self.buff(12, f"Admirer {index + 1}")
+        self.buff(78, "A sworn blessing")
         # The seeded condition taper counts the k-th largest buff max(0.875^(k-1), 0.6667) times:
         # 78 + 12 x (0.875 + 0.7656 + 0.6699 + 7 x 0.6667) = 161.7 -> 162 of the +198. 171 is
         # rank 14 (starts at 170), 1/8 through, against rank 20: -5.875, chart -6, winnable.
@@ -137,7 +137,7 @@ class EveryPointCounts(JourneyCase):
     def test_too_few_buffs_leave_her_on_the_impossible_chart(self) -> None:
         # +3 points: 12 of rank 0's 18 points against rank 8, -7.33. Short of the next rank, so
         # the roll stays on chart -8 and slides toward -7 over chart -8's own outcomes only.
-        self.buff(4, "A word of encouragement")
+        self.buff(3, "A word of encouragement")
         result = perform_check_with_modifiers(
             self.ysmay, self.climbing, target_difficulty=RANK_EIGHT
         )
@@ -153,7 +153,7 @@ class EveryPointCounts(JourneyCase):
         # Own standing against Competent (rank 3): -2.5, chart -3 (12% Success or better)
         # slid 9/18 toward chart -2 (15%): 12% + 9/18 x 3% = 13.5%.
         alone = self.success_odds(COMPETENT)
-        self.buff(30, "A rousing speech")
+        self.buff(24, "A rousing speech")
         buffed = self.success_odds(COMPETENT)
         # 33 points: rank 2 (starts at 26), 7/8 through; -0.125, chart -1 (22%) slid 7/8
         # toward chart 0 (40%): 22% + 7/8 x 18% = 37.75%.
@@ -172,7 +172,7 @@ class EveryPointCounts(JourneyCase):
         """With #4594's light taper on condition buffs, the tapered pile is the modifier
         total the slide reads."""
         for index in range(10):
-            self.buff(15, f"Admirer {index + 1}")
+            self.buff(12, f"Admirer {index + 1}")
         result = perform_check_with_modifiers(self.ysmay, self.climbing, target_difficulty=RANK_TEN)
         # 12 x (1 + 7/8 + (7/8)^2 + (7/8)^3 + 6 x 2/3) = 87.7 -> 88, not the plain 120.
         self.assertEqual(result.total_points, 9 + 88)

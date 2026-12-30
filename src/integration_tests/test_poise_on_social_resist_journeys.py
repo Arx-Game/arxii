@@ -65,11 +65,9 @@ from world.traits.models import PointConversionRange, TraitType
 
 POISE = 7
 FLUSTERED = -10
-FLUSTERED_POINTS = -8  # the points -10 tenths make at 8 points a rank
 CIRCLET = 3
 ROLL_MODIFIER = 4
 STEELED = 6
-STEELED_POINTS = 5
 
 
 def persona_of(character: ObjectDB):
@@ -175,7 +173,7 @@ class PoiseOnSocialResist(JourneyCase):
         self.assertEqual(self.persuade(self.marta), self.persuade(self.hobb))
 
     def test_a_flustered_target_is_easier_to_persuade_by_the_penalty(self) -> None:
-        self.assertEqual(self.persuade(self.tam) - self.persuade(self.hobb), FLUSTERED_POINTS)
+        self.assertEqual(self.persuade(self.tam) - self.persuade(self.hobb), FLUSTERED)
 
     def test_an_npcs_worn_item_changes_nothing(self) -> None:
         self.assertEqual(self.persuade(self.oriel), self.persuade(self.hobb))
@@ -187,7 +185,7 @@ class PoiseOnSocialResist(JourneyCase):
 
     def test_a_once_only_condition_counts_and_is_still_held_afterwards(self) -> None:
         plain = self.persuade(self.hobb)
-        self.assertEqual(self.persuade(self.sella) - plain, STEELED_POINTS)
+        self.assertEqual(self.persuade(self.sella) - plain, STEELED)
         held = ConditionInstance.objects.filter(target=self.sella, condition=self.steeled)
         self.assertTrue(held.exists())
-        self.assertEqual(self.persuade(self.sella, minutes_on=1) - plain, STEELED_POINTS)
+        self.assertEqual(self.persuade(self.sella, minutes_on=1) - plain, STEELED)

@@ -144,12 +144,11 @@ def _apply_condition(
     target = _resolve_target(effect, context)
     severity = effect.condition_severity or 1
     source, technique = context.source_character, None
+    cause = context.cause_of_harm_to(target)
     # A condition that can end in death names who laid it on somebody else (#5664). Any
     # other condition keeps the context's own source.
-    if source is None:
-        cause = context.cause_of_harm_to(target)
-        if cause is not None and can_end_in_death(effect.condition_template):
-            source, technique = cause, context.technique
+    if source is None and cause is not None and can_end_in_death(effect.condition_template):
+        source, technique = cause, context.technique
     apply_condition(
         target,
         effect.condition_template,
@@ -157,6 +156,7 @@ def _apply_condition(
         source_character=source,
         source_technique=technique,
         discovery_fallback=context.character,
+        level_from=cause,
     )
     condition_name = effect.condition_template.name
     return AppliedEffect(

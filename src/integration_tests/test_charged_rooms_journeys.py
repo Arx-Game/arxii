@@ -1170,8 +1170,7 @@ class PenaltyReach(_AbyssalPlace):
         room_scene = self.scene
         primal = resisted("Success", UNCHANGED)
         celestial = resisted("Success", UNCHANGED_GRACE)
-        # 5 and 7 tenths of a rank, 8 points at level 1.
-        rows = ((self.briar, -4, primal), (self.rebuke, -6, celestial), (self.grip, 0, []))
+        rows = ((self.briar, -5, primal), (self.rebuke, -7, celestial), (self.grip, 0, []))
         for technique, penalty, lines in rows:
             with self.subTest(technique=technique.name):
                 plain = self.cast_modifier(self.outside, technique, self.yard_scene)
@@ -1191,7 +1190,7 @@ class PenaltyReach(_AbyssalPlace):
 
         here = self.cast_modifier(self.orrin_here, self.briar, room_scene)
 
-        self.assertEqual(here - plain, -10)  # 12 tenths of an 8-point rank
+        self.assertEqual(here - plain, -12)
         self.assertPlaceLines(
             self.orrin_here, since, resisted("Critical Failure", WORSENS, WORSE_ADDS)
         )
@@ -1579,7 +1578,7 @@ class AChosenMoveIsDeliberate(_PlaceWorld, _HedgedCellar):
         self.assertTrue(result.detail.success, result.detail.message)
         self.assertEqual(len(self.resists(seen)), 1)
         self.assertEqual(
-            [r.extra_modifiers for r in seen if r.check_type == self.cast_check.pk], [-4]
+            [r.extra_modifiers for r in seen if r.check_type == self.cast_check.pk], [-5]
         )
         self.assertEqual(self.fatigue(ondrelle), 3)
         self.assertPlaceLines(ondrelle, since, resisted("Success", UNCHANGED))
@@ -1612,7 +1611,7 @@ class AnEnchantedStrikeIsDeliberate(_PlaceWorld, _ThrowingField):
 
         self.assertEqual(len(self.resists(seen)), 1)
         self.assertEqual(
-            [r.extra_modifiers for r in seen if r.check_type == self.cast_check.pk], [-4]
+            [r.extra_modifiers for r in seen if r.check_type == self.cast_check.pk], [-5]
         )
         self.assertEqual(self.fatigue(self.hobb), 3)
         self.assertPlaceLines(self.hobb, since, resisted("Success", UNCHANGED))
@@ -2500,7 +2499,7 @@ class ReplacedBehaviour(_AbyssalPlace):
             modifiers.append(roll.extra_modifiers)
             told.append([line for line in self.heard(who, since) if is_place_line(line)])
 
-        self.assertEqual(modifiers[1] - modifiers[0], -4)
+        self.assertEqual(modifiers[1] - modifiers[0], -5)
         self.assertEqual(told, [[], resisted("Success", UNCHANGED)])
 
 

@@ -2149,7 +2149,7 @@ class SceneCheckModifier(SharedMemoryModel):
         help_text=(
             "The level these surroundings count at (#4638). With a size it reads the "
             "modifier value table; nothing about the character rolling is read. Blank "
-            "keeps the flat value."
+            "with a size takes the scene's own level (#6100)."
         ),
     )
     modifier_size = models.PositiveSmallIntegerField(
@@ -2176,15 +2176,12 @@ class SceneCheckModifier(SharedMemoryModel):
         return f"{self.scene.name}: {sign}{self.modifier_value} to {self.check_type.name}"
 
     def clean(self) -> None:
-        """Refuse a size above Major, and a level or a size without the other (#4638)."""
+        """Refuse a size above Major, and a level without a size (#4638)."""
         super().clean()
         if is_vow_only_size(self.modifier_size):
             raise ValidationError({"modifier_size": VOW_ONLY_SIZE_REFUSAL})
-        if (self.modifier_level is None) != (self.modifier_size is None):
-            msg = (
-                "Surroundings need both a level and a size to read the value table; "
-                "leave both blank to keep the flat value."
-            )
+        if self.modifier_level is not None and self.modifier_size is None:
+            msg = "A level needs a size with it. Clear the level to keep the flat value."
             raise ValidationError({"modifier_size": msg})
 
 

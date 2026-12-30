@@ -90,8 +90,7 @@ class SpendContributingConditionsTests(TestCase):
 
         self.assertFalse(self._blessing_exists())
         first, second = (call.kwargs["extra_modifiers"] for call in roll.call_args_list)
-        # The blessing's 3 is 30% of a rank, and a rank is 8 points at level 1.
-        self.assertEqual((first, second), (2, 0))
+        self.assertEqual((first, second), (3, 0))
 
     def test_a_spent_resist_ward_does_not_break_the_rest_of_a_batch(self) -> None:
         # Review Focus 5: the first item's resist roll spends the once-only ward;

@@ -229,16 +229,6 @@ class SeededLevelLadderMixin:
 DOUBLING_LADDER = (10, 30, 70, 150, 310, 630, 1270, 2550, 5110, 10230)
 
 
-def seeded_rank_share(tenths: int) -> int:
-    """``tenths`` of a rank on the seeded ladder, where a rank costs 8 points at every level.
-
-    A condition with no size is written in tenths of a rank (ADR-6099). Half a point rounds
-    away from zero.
-    """
-    points = (abs(tenths) * 8 + 5) // 10
-    return points if tenths >= 0 else -points
-
-
 def seed_doubling_ladder() -> None:
     """Replace the CHECK lane's baseline rows with a ladder whose steps double (#5350).
 

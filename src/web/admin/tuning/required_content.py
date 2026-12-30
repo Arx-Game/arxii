@@ -19,7 +19,6 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from itertools import product
 
 from django.apps import apps
 
@@ -529,23 +528,21 @@ def _probe_check_level_baselines() -> ProbeResult:
         )
     if resistances:
         parts.append(
-            "Toughness the ladder cannot place: "
+            "Flat toughness the ladder cannot place for a level 1 holder: "
             f"{', '.join(resistances)}. Staff author rows past the highest level."
         )
     return ProbeResult(present=not missing, missing=missing, detail=" ".join(parts))
 
 
 def _resistances_past_the_ladder() -> tuple[str, ...]:
-    """The largest amounts a toughness is built from, when the ladder ends before them.
+    """The largest flat points a toughness is built from, when the ladder ends before them.
 
     Flat points become a share of a level at the holder's own level (``points_to_level_share``),
     and a total past the top authored baseline raises rather than reading 0 (#5350). The lowest
     holder (level 1) reaches the farthest, so each of these must still land on the ladder from
     level 1: the largest magnitude any ``ConditionResistanceModifier`` carries (listed as
-    ``"<n> points"``) and the largest opponent or boss phase ``soak_value`` (``"soak <n> points"``).
-    A condition modifier on the toughness check type is tenths of a rank at its holder's level
-    (ADR-6099), so it is read at level 1 and at the highest level an opponent has
-    (``"toughness <n> tenths at level <n>"``).
+    ``"<n> points"``), the largest opponent or boss phase ``soak_value`` (``"soak <n> points"``)
+    and the largest condition modifier on the toughness check type (``"toughness <n> points"``).
     Empty when none is authored or the ladder places them. Gift thread resistance is a sum of
     thread levels and has no authored row to read here.
     """
@@ -553,7 +550,6 @@ def _resistances_past_the_ladder() -> tuple[str, ...]:
 
     from world.checks.exceptions import ModifierConfigError  # noqa: PLC0415
     from world.checks.levels import points_to_level_share  # noqa: PLC0415
-    from world.checks.services import bonus_points_at  # noqa: PLC0415
     from world.combat.models import (  # noqa: PLC0415
         BossPhase,
         CombatOpponent,
@@ -569,7 +565,7 @@ def _resistances_past_the_ladder() -> tuple[str, ...]:
         most=Max("modifier_value"), least=Min("modifier_value")
     )
     toughness_extremes = ConditionCheckModifier.objects.filter(
-        check_type__name=TOUGHNESS_CHECK_TYPE_NAME
+        check_type__name=TOUGHNESS_CHECK_TYPE_NAME, modifier_size__isnull=True
     ).aggregate(most=Max("modifier_value"), least=Min("modifier_value"))
     strongest_soak = max(
         (
@@ -581,22 +577,19 @@ def _resistances_past_the_ladder() -> tuple[str, ...]:
     candidates = (
         ("", max(abs(extremes["most"] or 0), abs(extremes["least"] or 0))),
         ("soak ", strongest_soak),
+        (
+            "toughness ",
+            max(abs(toughness_extremes["most"] or 0), abs(toughness_extremes["least"] or 0)),
+        ),
     )
-    readings = [(f"{label}{points} points", points, 1) for label, points in candidates if points]
-    highest = CombatOpponent.objects.aggregate(top=Max("level"))["top"] or 1
-    toughness = {toughness_extremes["most"] or 0, toughness_extremes["least"] or 0} - {0}
     unplaced = []
-    for tenths, level in product(sorted(toughness), sorted({1, max(1, highest)})):
-        name = f"toughness {tenths} tenths at level {level}"
+    for label, points in candidates:
+        if not points:
+            continue
         try:
-            readings.append((name, bonus_points_at(tenths, level), level))
+            points_to_level_share(points, holder_level=1)
         except ModifierConfigError:
-            unplaced.append(name)
-    for name, points, level in readings:
-        try:
-            points_to_level_share(points, holder_level=level)
-        except ModifierConfigError:
-            unplaced.append(name)
+            unplaced.append(f"{label}{points} points")
     return tuple(unplaced)
 
 

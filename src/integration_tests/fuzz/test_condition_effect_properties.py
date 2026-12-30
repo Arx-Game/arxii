@@ -36,7 +36,6 @@ from world.checks.test_helpers import (
     DOUBLING_LADDER,
     force_check_outcome,
     seed_doubling_ladder,
-    set_size_worths,
 )
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import OpponentTier
@@ -188,8 +187,7 @@ def _points(tenths: int) -> int:
 class WhatTheyAddToACheck(HypothesisTestCase):
     @classmethod
     def setUpTestData(cls) -> None:
-        # A rank costs 10 points at every level, so a tenth of a rank reads as one point.
-        set_size_worths()
+        seed_doubling_ladder()
         # A ratio of 1 counts every condition in full, so a pile reads as a plain sum.
         for taper in ModifierTaper.objects.all():
             taper.ratio = Decimal(1)
@@ -252,7 +250,7 @@ class WhatTheyAddToACheck(HypothesisTestCase):
         for target in (body, sheet.character):
             self._burden(target, check, run)
             expected = sum(held.counts() for held in run)
-            self.assertEqual(opponent_condition_opposition(target, check, level=1), expected)
+            self.assertEqual(opponent_condition_opposition(target, check), expected)
 
     def test_a_row_reaches_the_check_it_names_or_every_check_of_its_category(self) -> None:
         """#2697: -15 to a whole category and 10 to one check of it."""
@@ -273,7 +271,7 @@ class WhatTheyAddToACheck(HypothesisTestCase):
             for check, expected in ((named, on_named), (sibling, on_sibling), (elsewhere, 0)):
                 with self.subTest(expected=expected, by_name=by_name, by_category=by_category):
                     self.assertEqual(get_check_modifier(sheet, check).total_modifier, expected)
-                    self.assertEqual(opponent_condition_opposition(body, check, level=1), expected)
+                    self.assertEqual(opponent_condition_opposition(body, check), expected)
 
     @FEWER
     @given(run=holdings)

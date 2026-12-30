@@ -416,7 +416,7 @@ def _break_free_fields(
             check_type,
             break_free_difficulty(instance, check_type),
             extra_traits=loss_of_self_terms(template),
-            extra_contributions=rally_bonus_contributions(bonus, instance.target),
+            extra_contributions=rally_bonus_contributions(bonus),
             active_conditions=active_instances,
             # Break Free (``attempt_break_free``) rolls in this same situation.
             situation_ctx=(

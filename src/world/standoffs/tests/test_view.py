@@ -325,7 +325,7 @@ class GradeAndTermsTests(ViewBase):
         self.assertEqual(view.approaches[0].approach_id, approach.pk)
 
     def test_the_preview_tapers_a_buff_pile_like_the_roll(self) -> None:
-        """#4594: ten one-rank condition buffs on the viewer reach the preview tapered (58)."""
+        """#4594: ten +10 condition buffs on the viewer reach the preview tapered (73)."""
         approach = StandoffApproachFactory()
         for index in range(10):
             condition = ConditionTemplateFactory(name=f"Steeled Nerve {index}")
@@ -338,8 +338,8 @@ class GradeAndTermsTests(ViewBase):
         with patch(PREVIEW, wraps=_compute_check_breakdown) as preview:
             self.view_for(self.sheet_b)
 
-        self.assertEqual(rolled.extra_modifiers_total, 58)
-        self.assertEqual(preview.call_args.kwargs["extra_modifiers"], 58)
+        self.assertEqual(rolled.extra_modifiers_total, 73)
+        self.assertEqual(preview.call_args.kwargs["extra_modifiers"], 73)
 
     def test_terms_listed_only_when_their_required_drive_is_revealed(self) -> None:
         drive = CreatureDriveFactory(creature_template=self.template)

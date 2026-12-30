@@ -687,34 +687,6 @@ def difficulty_step_points(
     return round_half_up(Decimal(tenths) * table.width(at_level) / 10)
 
 
-def bonus_points(
-    tenths: int | Decimal,
-    character: "ObjectDB",  # noqa: OBJECTDB_PARAM - whoever rolls, as in perform_check
-    *,
-    level: int | None = None,
-) -> int:
-    """A typed bonus or penalty in tenths of a rank, as points for ``character`` (#6099).
-
-    A bonus is never a fixed number of points: +4 is 40% of a rank, whatever a rank costs
-    at the character's level. ``level`` stands in for her own, and is given when nobody rolls.
-    """
-    if tenths == 0:
-        return 0
-    return bonus_points_at(tenths, get_character_path_level(character) if level is None else level)
-
-
-def bonus_points_at(tenths: int | Decimal, level: int) -> int:
-    """``tenths`` of a rank at ``level``, as points (#6099).
-
-    The top level of the ladder has no step above it, so a rank there costs what the last step
-    cost. A database with no baseline rows has no rank to measure, so there a tenth is one point.
-    """
-    levels = load_baselines().levels
-    if not levels:
-        return int(tenths)
-    return difficulty_step_points(tenths, level - 1 if level == levels[-1] else level)
-
-
 def difficulty_level_for_points(points: int) -> int:
     """The level whose strength is nearest ``points``, ties to the lower level (#5093).
 
@@ -1930,7 +1902,7 @@ def level_opposition(
         total += _calculate_aspect_bonus(character, check_type, level)
         from world.conditions.services import opponent_condition_opposition  # noqa: PLC0415
 
-        total += opponent_condition_opposition(character, check_type, level=level)
+        total += opponent_condition_opposition(character, check_type)
     return total
 
 
@@ -2625,19 +2597,25 @@ def _scene_check_contributions(
 ) -> list[ModifierContribution]:
     """SCENE contributions for a scene's authored surroundings (#4638).
 
-    A row staff gave a level and a size reads the check lane's value table
-    (``ValueTable.signed_value``) at that authored level, signed like its flat value;
+    A row staff gave a size reads the check lane's value table
+    (``ValueTable.signed_value``) at its authored level, else at the scene's own
+    (``scene_level``, #6100), signed like its flat value;
     any other row (or one no table row covers) keeps its flat value. Both taper with
     the SCENE pile. Nothing about the character rolling is read. The table loads only
     when a row is sized.
     """
+    from world.scenes.level_services import scene_level  # noqa: PLC0415
+
     value_table = None
-    if any(mod.modifier_size is not None and mod.modifier_level is not None for mod in scene_mods):
+    if any(mod.modifier_size is not None for mod in scene_mods):
         value_table = load_value_table(ModifierLane.CHECK)
     contributions: list[ModifierContribution] = []
     for mod in scene_mods:
+        level = mod.modifier_level
+        if level is None and mod.modifier_size is not None:
+            level = scene_level(mod.scene)
         sized = (
-            value_table.signed_value(mod.modifier_value, mod.modifier_level, mod.modifier_size)
+            value_table.signed_value(mod.modifier_value, level, mod.modifier_size)
             if value_table is not None
             else None
         )
@@ -2646,7 +2624,7 @@ def _scene_check_contributions(
                 source_kind=ModifierSourceKind.SCENE,
                 source_label=f"Scene surroundings: {mod.scene.name}",
                 value=mod.modifier_value if sized is None else sized,
-                level=mod.modifier_level if sized is not None else None,
+                level=level if sized is not None else None,
                 size=mod.modifier_size if sized is not None else None,
             )
         )
