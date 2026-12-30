@@ -123,7 +123,7 @@ export function SelectedCharacterChip({ entry }: SelectedCharacterChipProps) {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden leading-tight">
         <span className="theme-heading truncate text-sm font-semibold">{entry.name}</span>
         <span className="truncate font-serif text-xs text-muted-foreground">
-          {wornName !== entry.name && <span className="mr-2">as {wornName}</span>}
+          {wornName !== entry.name && <>as {wornName} </>}
           {!onGamePage && <span>{presence}</span>}
         </span>
         <PersonaSwitcher
