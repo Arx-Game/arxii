@@ -123,7 +123,11 @@ def reconcile_worn_conditions(
             remove_condition(character, instance.condition, include_suppressed=True)
         elif instance.source_item_id not in {item.pk for item in granting}:
             instance.source_item = granting[0]
-            instance.save(update_fields=["source_item"])
+            quality = granting[0].quality_tier
+            if instance.modifier_level is not None and quality is not None:
+                # A sized condition counts at the level of the item that gives it now (#6100).
+                instance.modifier_level = quality.modifier_level or instance.modifier_level
+            instance.save(update_fields=["source_item", "modifier_level"])
     for row in apply_rows:
         granting = items_by_template.get(row.condition_id)
         if not granting:

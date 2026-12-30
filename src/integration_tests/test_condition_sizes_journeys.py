@@ -31,6 +31,7 @@ from actions.factories import (
 )
 from integration_tests.harness import JourneyCase
 from integration_tests.test_handling_your_things_journeys import held_item
+from integration_tests.test_wearing_magical_gear_journeys import wearable
 from world.checks.constants import EffectTarget, EffectType, ModifierSize
 from world.checks.factories import (
     CheckTypeFactory,
@@ -54,6 +55,8 @@ from world.combat.test_helpers import make_fight
 from world.conditions.factories import ConditionCheckModifierFactory, ConditionTemplateFactory
 from world.conditions.intoxication_content import ensure_intoxication_content
 from world.conditions.models import ConditionCheckModifier, ConditionInstance, ConditionTemplate
+from world.items.constants import BodyRegion
+from world.items.factories import ItemWornConditionFactory, QualityTierFactory
 from world.magic.factories import (
     BinaryEffectTypeFactory,
     CharacterAnimaFactory,
@@ -272,3 +275,27 @@ class TheSceneGivesTheLevel(ConditionSizeCase):
         self.assertEqual(self.nerve_change(), -20)
         self.set_scene_level(5)
         self.assertEqual(self.nerve_change(), -80)
+
+
+class AWornItemGivesTheLevel(ConditionSizeCase):
+    """Two worn things steady Corin, a fine one (level 4) and a plain one (level 2)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        steadied = self.condition("Steadied", typed=TYPED, size=ModifierSize.LARGE)
+        for name, region, level in (
+            ("Fine Cloak", BodyRegion.TORSO, 4),
+            ("Plain Hood", BodyRegion.HEAD, 2),
+        ):
+            item = wearable(self.corin, name, region=region)
+            item.quality_tier = QualityTierFactory(name=f"{name} tier", modifier_level=level)
+            item.save(update_fields=["quality_tier"])
+            ItemWornConditionFactory(item_instance=item, condition=steadied)
+
+    def test_it_counts_at_the_quality_of_the_item_that_gives_it_now(self) -> None:
+        self.telnet(self.corin, "wear Fine Cloak")
+        self.assertEqual(self.nerve_change(), 80)
+        self.telnet(self.corin, "wear Plain Hood")
+        self.assertEqual(self.nerve_change(), 80)
+        self.telnet(self.corin, "remove Fine Cloak")
+        self.assertEqual(self.nerve_change(), 20)

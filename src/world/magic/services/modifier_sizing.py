@@ -86,8 +86,8 @@ def sized_modifier_level(
     A technique's own row that authors a ``modifier_size`` stamps it. Any applied-condition
     row (a variant, a draft, a signature bonus, a vow's added condition too) whose condition
     has a check modifier with its own size stamps the level alone (#6100). Every other row
-    reads as (None, None) and its condition keeps its flat values, as on a cast weaker than
-    every power row.
+    reads as (None, None). So does a cast weaker than every power row, whose condition then
+    counts at its cause's level and its own size, or keeps its flat values with neither.
     """
     if table is None or not is_sized_row(row):
         return None, None

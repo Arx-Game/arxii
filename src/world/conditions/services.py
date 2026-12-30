@@ -1815,7 +1815,8 @@ def apply_condition_once(target: "ObjectDB", condition: ConditionTemplate) -> No
         resolved_at__isnull=True,
     ).exists()
     if not already_applied:
-        apply_condition(target, condition)
+        # It is part of the character, so a sized one counts at the character's own level.
+        apply_condition(target, condition, level_from=target)
 
 
 def _condition_application_cancelled(
@@ -2373,15 +2374,14 @@ def _cause_level(params: _ApplyConditionParams) -> int:
     (``level_for_character_scene``: the level set on the scene, else its running beat's,
     else 1). The bearer's own level is never read.
     """
+    from world.combat.services.encounter.participant import (  # noqa: PLC0415
+        open_opponent_rows,
+    )
     from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
 
     source = params.source_character or params.level_from
     if source is not None:
-        opponent = (
-            source.combat_opponent_rows.filter(encounter__completed_at__isnull=True)
-            .order_by("-pk")
-            .first()
-        )
+        opponent = open_opponent_rows([source.pk]).order_by("-pk").first()
         sheet = source.character_sheet
         level = opponent.level if opponent is not None else (sheet.current_level if sheet else 0)
         if level:
@@ -4352,15 +4352,10 @@ def _check_modifier_for_target(
 def check_value_table(instances: "Iterable[ConditionInstance]") -> ValueTable | None:
     """The check lane's value table when one of ``instances`` is sized, else None (#4594).
 
-    A sized instance (a technique buff with a resolved level) reads the table instead of its
-    flat authored values, and so does one with a level whose own rows have a size (#6100), so
-    the table is loaded once and only when one is there.
+    A sized instance has a level (a cast's, or its cause's, #6100) and reads the table instead of
+    its flat authored values, so the table is loaded once and only when one is there.
     """
-    if any(
-        _is_sized(instance)
-        or (instance.modifier_level is not None and instance.condition.has_sized_check_modifier)
-        for instance in instances
-    ):
+    if any(instance.modifier_level is not None for instance in instances):
         return load_value_table(ModifierLane.CHECK)
     return None
 
