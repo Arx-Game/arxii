@@ -72,7 +72,7 @@ function fleshreaperCompanion(seesCalyx: boolean) {
   const rail = [
     { label: 'Domains', items: [item('Carnage, Hunters, Lycans, Bestial Savagery, Bloodthirst')] },
     {
-      label: 'Also called',
+      label: 'Theonyms',
       items: [
         item('Our Lady of Visceral Violence (Infernal)'),
         item('She of the Bloody Banquet'),
@@ -81,17 +81,17 @@ function fleshreaperCompanion(seesCalyx: boolean) {
       ],
     },
     {
-      label: 'Feast day',
+      label: 'Feast Day',
       items: [item('The Reaping Festival · Masquing 18 (10/18)', { anchor: 'feast-10-18' })],
     },
-    { label: 'Cards', items: [item('Death'), item('The Tower reversed')] },
-    { label: 'Favored', items: [item('Saevus')] },
-    { label: 'Associated', items: [item('Praedari'), item('Tremora')] },
+    { label: 'Tarot Cards', items: [item('Death'), item('The Tower reversed')] },
+    { label: 'Favored Resonance', items: [item('Saevus')] },
+    { label: 'Associated Resonance', items: [item('Praedari'), item('Tremora')] },
   ];
   const sections = [
     {
       anchor: 'feast-10-18',
-      label: 'Feast day',
+      label: 'Feast Day',
       name: 'The Reaping Festival',
       when: 'Masquing 18 (10/18)',
       entry_id: null,
@@ -122,20 +122,20 @@ function calyxCompanion(seesFleshreaper: boolean) {
       items: [item('Honorable Combat, Just War, Chivalry, Defense of the Innocent and Weak')],
     },
     {
-      label: 'Also called',
+      label: 'Theonyms',
       items: [item('The Brave'), item('The Defender'), item('The One True Knight (Inferna)')],
     },
     {
-      label: 'Feast day',
+      label: 'Feast Day',
       items: [item('The Vigil of the Sword · Unyielding 1 (9/1)', { anchor: 'feast-9-1' })],
     },
-    { label: 'Favored', items: [item('Fortis')] },
-    { label: 'Associated', items: [item('Fidelis'), item('Firma'), item('Honoris')] },
+    { label: 'Favored Resonance', items: [item('Fortis')] },
+    { label: 'Associated Resonance', items: [item('Fidelis'), item('Firma'), item('Honoris')] },
   ];
   const sections = [
     {
       anchor: 'feast-9-1',
-      label: 'Feast day',
+      label: 'Feast Day',
       name: 'The Vigil of the Sword',
       when: 'Unyielding 1 (9/1)',
       entry_id: null,
@@ -300,7 +300,7 @@ test.describe('The Codex companion (#4198) on the production bundle', () => {
     await expect(rail(page).getByRole('button', { name: 'Calyx' })).toBeVisible();
     expect(await columns(page)).toBe(2);
     const feast = page.locator('#feast-10-18');
-    await expect(feast).toContainText('Feast day');
+    await expect(feast).toContainText('Feast Day');
     await expect(feast).toContainText('The Reaping Festival');
     await expect(feast).toContainText('Masquing 18 (10/18)');
     await expect(feast).toContainText('grand hunts');

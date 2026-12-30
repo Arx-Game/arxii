@@ -26,14 +26,18 @@ from world.worship.models import (
 )
 
 _DOMAINS = "Domains"
-_ALSO_CALLED = "Also called"
-_FEAST_DAYS = "Feast days"
-_FEAST_DAY_ONE = "Feast day"
-_CARDS = "Cards"
+_THEONYMS = "Theonyms"
+_FEAST_DAYS = "Feast Days"
+_FEAST_DAY = "Feast Day"
+_TAROT_CARDS = "Tarot Cards"
 _FACETS = "Facets"
-_SWORN_HOUSES = "Sworn houses"
-_FEAST_DAY = "Feast day"
+_SWORN_HOUSES = "Sworn Houses"
 _REVERSED = " reversed"
+# The rail names what the tier is a tier of; the tier's own label is one word.
+_RESONANCE_TIERS = (
+    (BeingResonanceTier.FAVORED, "Favored Resonance"),
+    (BeingResonanceTier.ASSOCIATED, "Associated Resonance"),
+)
 # The rail's relationship groups, in the order they are drawn.
 _VALENCE_ORDER = (
     BeingRelationshipValence.ALLY,
@@ -65,7 +69,7 @@ def being_companion(entry: CodexEntry, reader: CompanionReader) -> Companion | N
     _group(rail, _DOMAINS, [CompanionItem(being.domains.strip())] if being.domains.strip() else [])
     _group(
         rail,
-        _ALSO_CALLED,
+        _THEONYMS,
         [
             CompanionItem(name)
             for name in being.nicknames.order_by("pk").values_list("name", flat=True)
@@ -131,7 +135,7 @@ def _feast_days(
                     anchor=anchor, label=_FEAST_DAY, name=day.name, when=when, body=story
                 )
             )
-    _group(rail, _FEAST_DAY_ONE if len(items) == 1 else _FEAST_DAYS, items)
+    _group(rail, _FEAST_DAY if len(items) == 1 else _FEAST_DAYS, items)
 
 
 def _cards(being: WorshippedBeing, rail: list[CompanionGroup]) -> None:
@@ -139,7 +143,7 @@ def _cards(being: WorshippedBeing, rail: list[CompanionGroup]) -> None:
     links = BeingTarotCard.objects.filter(being=being).select_related("card")
     _group(
         rail,
-        _CARDS,
+        _TAROT_CARDS,
         [
             CompanionItem(f"{link.card.name}{_REVERSED if link.is_reversed else ''}")
             for link in links.order_by("card__name", "is_reversed")
@@ -151,8 +155,8 @@ def _resonances(being: WorshippedBeing, rail: list[CompanionGroup]) -> None:
     by_tier: dict[str, list[CompanionItem]] = {}
     for row in being.resonances.select_related("resonance").order_by("resonance__name"):
         by_tier.setdefault(row.tier, []).append(CompanionItem(row.resonance.name))
-    for tier in (BeingResonanceTier.FAVORED, BeingResonanceTier.ASSOCIATED):
-        _group(rail, tier.label, by_tier.get(tier, []))
+    for tier, label in _RESONANCE_TIERS:
+        _group(rail, label, by_tier.get(tier, []))
 
 
 def _relationships(
