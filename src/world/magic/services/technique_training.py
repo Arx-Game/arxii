@@ -16,6 +16,7 @@ from world.checks.constants import ModifierSourceKind
 from world.checks.services import (
     compute_check_rating,
     difficulty_step_points,
+    own_level_points,
     perform_check_with_modifiers,
 )
 from world.checks.types import ModifierContribution
@@ -117,7 +118,7 @@ def resolve_training_check(
                 ModifierContribution(
                     source_kind=ModifierSourceKind.CHARACTER,
                     source_label=ACADEMY_INSTRUCTION_LABEL,
-                    value=progress.instruction_bonus,
+                    value=own_level_points(progress.instruction_bonus, learner_level),
                 )
             )
     else:

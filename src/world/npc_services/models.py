@@ -340,7 +340,7 @@ class PersonalityTrait(NaturalKeyMixin, SharedMemoryModel):
     )
     ease_magnitude = models.PositiveIntegerField(
         default=5,
-        help_text="Points of check modifier a LIKE grants (a DISLIKE costs).",
+        help_text="Tenths of a rank, at the NPC's own level, that a LIKE grants (a DISLIKE costs).",
     )
     is_active = models.BooleanField(default=True)
 
@@ -1058,7 +1058,8 @@ class TrainOfferDetails(SharedMemoryModel):
     instruction_bonus = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Check points the trainer's instruction adds to every training session on the "
+            "Tenths of a rank, at the learner's own level, that the trainer's instruction adds "
+            "to every training session on the "
             "meter this offer opens (#2741). The trainer is never present at a session, so "
             "the bonus is copied onto the meter when the offer is accepted and later edits "
             "here do not change meters already open. Paying for instruction also lifts the "

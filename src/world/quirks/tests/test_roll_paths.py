@@ -24,7 +24,7 @@ from evennia_extensions.factories import AccountFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory, create_social_action_templates
 from world.checks.gm_words import gm_word_difficulty
-from world.checks.test_helpers import force_check_outcome
+from world.checks.test_helpers import force_check_outcome, seed_doubling_ladder
 from world.goals.factories import CharacterGoalFactory
 from world.missions.constants import OptionKind, OptionSource
 from world.missions.factories import (
@@ -103,6 +103,8 @@ class ASceneAction(TestCase):
     target's player answers (the roll set-up ruling of 2026-12-05)."""
 
     def setUp(self) -> None:
+        # A rank at level 1 is 20 points here, so 10 goal points (10%) are worth 2 (#6099).
+        seed_doubling_ladder()
         patcher = patch("world.scenes.action_services.accrue")
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -161,14 +163,14 @@ class ASceneAction(TestCase):
         _result, capture = self.accept(request, "Success")
 
         main = capture.calls[-1]
-        assert main.extra_modifiers == 10
+        assert main.extra_modifiers == 2
         # The word the target chose, measured from the scene's level (#5429).
         assert main.target_difficulty == gm_word_difficulty(
             request.difficulty_choice, scene_level(request.scene)
         )
         record = TaggedCheck.objects.get()
         request.refresh_from_db()
-        assert (record.goal, record.quirk, record.goal_bonus) == (self.goal, self.like, 10)
+        assert (record.goal, record.quirk, record.goal_bonus) == (self.goal, self.like, 2)
         assert record.interaction_id == request.result_interaction_id
         assert record.consequence_outcome.outcome == self.tiers["Success"]
         assert record.consequence_outcome.character == self.sheet
@@ -226,6 +228,8 @@ class AMissionStep(TestCase):
     holds the result tier itself."""
 
     def setUp(self) -> None:
+        # A rank at level 1 is 20 points here, so 10 goal points (10%) are worth 2 (#6099).
+        seed_doubling_ladder()
         self.tiers = outcome_tiers()
         self.sheet = CharacterSheetFactory()
         self.template = MissionTemplateFactory(name="tagged-step", risk_tier=4)
@@ -263,10 +267,10 @@ class AMissionStep(TestCase):
         deed, capture = self.step("Success", CheckContext(goal=self.goal, quirk=self.like))
 
         assert deed.outcome == self.tiers["Success"]
-        assert capture.extra_modifiers == 10
+        assert capture.extra_modifiers == 2
         assert capture.target_difficulty == plain_difficulty
         record = TaggedCheck.objects.get()
-        assert (record.goal, record.quirk, record.goal_bonus) == (self.goal, self.like, 10)
+        assert (record.goal, record.quirk, record.goal_bonus) == (self.goal, self.like, 2)
         assert record.interaction is None
         assert record.consequence_outcome is None
         assert record.outcome == self.tiers["Success"]

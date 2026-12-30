@@ -176,7 +176,9 @@ nor deleted, so a month pays once. Completing a goal also kindles the character 
 ### The bonus on a check
 
 `get_goal_bonus(goal)` is that one goal's points, plus the `goal_points/flat_bonus` lever,
-then scaled by the `goal_percent/all` lever, in whole points. Goals are never added
+then scaled by the `goal_percent/all` lever, as a whole percent of a rank. The roll adds that
+percent of a rank at the character's own level (`own_level_points`, #6099), so 30 points on one
+goal is 30 percent of a rank at every level. Goals are never added
 together, and a goal that is not active gives nothing.
 
 A player gets the bonus by saying a roll is about the goal, through the check context
@@ -210,7 +212,7 @@ are constants in `world/mechanics/constants.py`.
 |---|---|---|
 | `goal_points` / `total_points` | `get_total_goal_points` | Adds to the 30 goal points |
 | `goal_points` / `per_goal_limit` | `get_goal_point_limit` | Adds to the 30 one goal may hold |
-| `goal_points` / `flat_bonus` | `get_goal_bonus` | Adds to the goal named on a check |
+| `goal_points` / `flat_bonus` | `get_goal_bonus` | Adds to the percent of the goal named on a check |
 | `goal_points` / `applications_per_day` | `get_daily_application_budget` | Adds rolls a day that may be made with the bonus |
 | `goal_percent` / `all` | `get_goal_bonus` | Percent on the bonus |
 

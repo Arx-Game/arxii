@@ -1,9 +1,9 @@
 """Journeys for a bonus that comes from the roller's own state (#6099).
 
-How hard she tries and how tired she is used to change a roll by a typed number of points,
-which was half a rank for a level 1 character and nothing for a level 15 one. Each is now a
-share of a rank at the roller's own level (ruled 2026-12-30), so it is worth the same to
-everyone.
+How hard she tries, how tired she is and the goal she names used to change a roll by a typed
+number of points, which was half a rank for a level 1 character and nothing for a level 15 one.
+Each is now a share of a rank at the roller's own level (ruled 2026-12-30), so it is worth the
+same to everyone.
 
 The ladder is ``seed_doubling_ladder``: from level 1 the next rank is 20 points up and the one
 below 10 down; from level 4 they are 160 up and 80 down.
@@ -19,8 +19,11 @@ from evennia.objects.models import ObjectDB
 from commands import pending_actions
 from integration_tests.test_condition_strength_journeys import ConditionStrengthCase
 from world.checks import services as check_services
+from world.checks.test_helpers import force_check_outcome
 from world.fatigue.constants import EffortLevel
 from world.fatigue.services import get_fatigue_capacity, get_or_create_fatigue_pool
+from world.goals.factories import CharacterGoalFactory
+from world.quirks.tests.roll_setup import outcome_tiers
 from world.seeds.game_content.social import SocialContent
 from world.seeds.modifier_values import seed_effort_check_modifiers
 from world.societies.factories import LegendEntryFactory
@@ -91,3 +94,23 @@ class HowHardAndHowTired(ConditionStrengthCase):
                 fresh = self.rolled(bully, lines)
                 # Tired starts at 61 percent of what she can take: 20 percent of the rank below.
                 self.assertEqual(self.rolled(bully, lines, tired_percent=70) - fresh, tired)
+
+    def test_a_goal_is_a_percent_of_the_rollers_own_rank(self) -> None:
+        tiers = outcome_tiers()
+        for roller, points in ((self.corin, 6), (self.maren, 48)):
+            with self.subTest(roller=roller.key):
+                # All 30 of her goal points on one goal: 30 percent of the rank above her.
+                goal = CharacterGoalFactory(character=roller.sheet_data, points=30)
+                added = []
+                for tag in ({}, {"tag_goal_id": goal.pk}):
+                    with force_check_outcome(tiers["Success"]) as capture:
+                        result = self.web(
+                            roller,
+                            "scene_self_check",
+                            check_type_ref=self.nerve_check.pk,
+                            difficulty="normal",
+                            **tag,
+                        )
+                    self.assertTrue(result.detail.success, result.detail.message)
+                    added.append(capture.extra_modifiers)
+                self.assertEqual(added[1] - added[0], points)

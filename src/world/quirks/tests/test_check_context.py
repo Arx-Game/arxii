@@ -37,7 +37,7 @@ from actions.constants import ResolutionPhase
 from actions.types import PendingActionResolution
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import make_check_result
+from world.checks.test_helpers import make_check_result, seed_doubling_ladder
 from world.game_clock.week_services import get_current_game_week
 from world.goals.constants import GoalStatus
 from world.goals.factories import CharacterGoalFactory
@@ -79,6 +79,8 @@ class CheckContextCase(TestCase):
     """Kathryn has a goal worth 10 points, a like and a struggle."""
 
     def setUp(self) -> None:
+        # A rank at level 1 is 20 points here, so 10 goal points (10%) are worth 2 (#6099).
+        seed_doubling_ladder()
         self.sheet = CharacterSheetFactory()
         self.goal = CharacterGoalFactory(character=self.sheet, points=10)
         self.like = QuirkFactory(character=self.sheet, kind=QuirkKind.LIKE)
@@ -102,7 +104,7 @@ class TheGoalBonus(CheckContextCase):
             make_check_result(SUCCESS),
         )
 
-        assert self.open(goal=self.goal).goal_bonus == 10
+        assert self.open(goal=self.goal).goal_bonus == 2
 
     def test_a_goal_whose_bonus_comes_to_nothing_uses_none_of_the_budget(self) -> None:
         grant_lever(self.sheet, GOAL_PERCENT_CATEGORY_NAME, GOAL_PERCENT_ALL_TARGET_NAME, -100)
@@ -117,7 +119,7 @@ class TheGoalBonus(CheckContextCase):
         usage.save()
 
         assert goal_bonuses_used_today(self.sheet) == 0
-        assert self.roll(SUCCESS, goal=self.goal).goal_bonus == 10
+        assert self.roll(SUCCESS, goal=self.goal).goal_bonus == 2
         assert goal_bonuses_used_today(self.sheet) == 1
 
     def test_the_stored_records_are_not_what_the_budget_is_counted_from(self) -> None:
@@ -126,11 +128,11 @@ class TheGoalBonus(CheckContextCase):
         TaggedCheck.objects.create(
             character=self.sheet,
             goal=self.goal,
-            goal_bonus=10,
+            goal_bonus=2,
             game_week=get_current_game_week(),
         )
 
-        assert self.open(goal=self.goal).goal_bonus == 10
+        assert self.open(goal=self.goal).goal_bonus == 2
 
     @tag("regression")
     def test_a_bonus_drawn_in_an_ephemeral_scene_uses_the_days_budget(self) -> None:
@@ -142,7 +144,7 @@ class TheGoalBonus(CheckContextCase):
 
         second = self.open(goal=self.goal)
 
-        assert first.goal_bonus == 10
+        assert first.goal_bonus == 2
         assert second.goal_bonus == 0
 
 
@@ -221,7 +223,7 @@ class AStoredAction(CheckContextCase):
             outcome_lift=opened.outcome_lift,
             awaiting_confirmation=True,
         )
-        assert (pending.outcome_lift, pending.extra_modifiers) == (1, 13)
+        assert (pending.outcome_lift, pending.extra_modifiers) == (1, 5)
 
         _settle_request_check_context(
             opened, self.request, SimpleNamespace(action_resolution=pending), None

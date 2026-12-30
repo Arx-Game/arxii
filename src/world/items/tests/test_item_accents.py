@@ -18,7 +18,6 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.services import difficulty_points
 from world.checks.test_helpers import force_check_outcome
 from world.items.crafting.constants import (
-    ACCENT_CHECK_PENALTY,
     BASE_MAX_ACCENT_LEVEL,
     CraftingRecipeKind,
 )
@@ -208,9 +207,10 @@ class RunWithAccentsTests(TestCase):
         self.assertEqual(
             capture.target_difficulty, difficulty_points(self.recipe.base_difficulty_level)
         )
-        contribs = _accent_penalty_contributions(2)
+        contribs = _accent_penalty_contributions(self.character, 2)
         self.assertEqual(len(contribs), 1)
-        self.assertEqual(contribs[0].value, -(2 * ACCENT_CHECK_PENALTY))
+        # Two ranks down from level 1, 18 points each on the seeded ladder (#6099).
+        self.assertEqual(contribs[0].value, -36)
 
     def test_invalid_accent_rejected_before_rolling(self) -> None:
         item = ItemInstanceFactory(

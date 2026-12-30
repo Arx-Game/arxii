@@ -601,7 +601,8 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
 - **Wind-as-mechanic combat consumer (#1555, ADR-0129).** The WIND exposure axis
   (`world.locations.services.felt_exposure`, `StatKey.WIND`, provider #1522) gets its combat
   reader: `wind_penalty(felt) -> int` (`world/combat/constants.py`) bands felt WIND —
-  CALM (<15) → 0, BREEZY (15-39) → -5, WINDY (40-69) → -10, GALE (70+) → -20 — into a
+  CALM (<15) → 0, BREEZY (15-39) → half a rank, WINDY (40-69) → one rank, GALE (70+) → two
+  ranks, at the level of whoever rolls (#6099) — into a
   SCENE-sourced "Wind" `ModifierContribution`. Missile-classified attacks only: PC offense
   (`CombatTechniqueResolver._roll_check`) applies the penalty when the attacker's strongest
   equipped weapon is RANGED/THROWN (the same `_select_equipped_weapon` pick the damage path

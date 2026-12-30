@@ -24,7 +24,7 @@ from world.checks.consequence_resolution import (
     apply_resolution,
     select_consequence_from_result,
 )
-from world.checks.services import difficulty_points, perform_check_with_modifiers
+from world.checks.services import difficulty_points, own_level_points, perform_check_with_modifiers
 from world.checks.types import ResolutionContext
 from world.items.crafting.constants import CraftingRecipeKind
 from world.items.crafting.cost import StagedCost, consume_cost, stage_and_assert_affordable
@@ -49,6 +49,7 @@ from world.items.models import (
 )
 from world.items.services.materials import meets_quality_tier
 from world.items.services.primum_items import stamp_primum_substances
+from world.progression.services.skill_development import get_character_path_level
 from world.room_features.constants import RoomFeatureServiceStrategy
 
 if TYPE_CHECKING:
@@ -615,17 +616,19 @@ def _thread_check_contributions(
         ModifierContribution(
             source_kind=ModifierSourceKind.CHARACTER,
             source_label="Woven threads",
-            value=threads * THREAD_CRAFT_CHECK_BONUS,
+            value=own_level_points(
+                threads * THREAD_CRAFT_CHECK_BONUS, get_character_path_level(crafter_character)
+            ),
         )
     ]
 
 
-def _accent_penalty_contributions(accent_count: int) -> list:
+def _accent_penalty_contributions(crafter_character: ObjectDB, accent_count: int) -> list:
     """The ambition penalty (#2886): −ACCENT_CHECK_PENALTY per accent chosen.
 
     Applied to the craft roll AND every accent roll — each accent worked in
-    makes the whole piece harder to realize well, smoothly (points, not the
-    rank-quantized difficulty ladder).
+    makes the whole piece harder to realize well, smoothly (a share of a rank at
+    the crafter's own level, #6099).
     """
     from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
     from world.checks.types import ModifierContribution  # noqa: PLC0415
@@ -637,7 +640,9 @@ def _accent_penalty_contributions(accent_count: int) -> list:
         ModifierContribution(
             source_kind=ModifierSourceKind.CHARACTER,
             source_label="Accent ambition",
-            value=-(ACCENT_CHECK_PENALTY * accent_count),
+            value=own_level_points(
+                -ACCENT_CHECK_PENALTY * accent_count, get_character_path_level(crafter_character)
+            ),
         )
     ]
 
@@ -666,7 +671,7 @@ def _resolve_accents(  # noqa: PLR0913 — orchestrator context passthrough
     cap = BASE_MAX_ACCENT_LEVEL + thread_count_for_skill(crafter_character, recipe.skill_trait)
     accent_contribs = _thread_check_contributions(crafter_character, recipe)
     accent_contribs += _accent_penalty_contributions(
-        len(accent_targets) if ambition_count is None else ambition_count
+        crafter_character, len(accent_targets) if ambition_count is None else ambition_count
     )
     realized: list[ItemAccent] = []
     for target in accent_targets:
@@ -735,7 +740,7 @@ def _resolve_styles_at_create(  # noqa: PLR0913 — mirrors _resolve_accents' co
     from world.items.services.styles import attach_style_to_item  # noqa: PLC0415
 
     style_contribs = _thread_check_contributions(crafter_character, recipe)
-    style_contribs += _accent_penalty_contributions(ambition_count)
+    style_contribs += _accent_penalty_contributions(crafter_character, ambition_count)
     realized: list[ItemStyle] = []
     for style in styles_requested:
         result = perform_check_with_modifiers(
@@ -1117,7 +1122,7 @@ def perform_craft(craft: PreparedCraft, *, spare_crafter: bool = False) -> Craft
     craft_contribs = _thread_check_contributions(
         crafter_character, recipe, thread_count=craft_thread_count
     )
-    craft_contribs += _accent_penalty_contributions(ambition_count)
+    craft_contribs += _accent_penalty_contributions(crafter_character, ambition_count)
     check_result = perform_check_with_modifiers(
         crafter_character,
         recipe.check_type,

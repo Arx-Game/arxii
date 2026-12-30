@@ -65,8 +65,9 @@ class SwarmStrikeBonusModifierStackTests(TestCase):
         )
 
     def test_swarm_unit_strike_gets_band_modifier(self) -> None:
-        """A target unit with individual_count=60 (50-199 band) contributes -10
-        (numbers resist breaking, matching ELITE quality's negative sign) —
+        """A target unit with individual_count=60 (50-199 band) contributes a
+        rank down: -10 tenths, the whole 18 points of level 1 on the seeded ladder (#6099).
+        Numbers resist breaking, matching ELITE quality's negative sign. It is
         the only nonzero term here (default TRAINED quality, no place, no
         properties, BALANCED posture, no commander)."""
         unit = add_unit(
@@ -83,7 +84,7 @@ class SwarmStrikeBonusModifierStackTests(TestCase):
             resolver(power=0, ledger=None, extra_modifiers=0)
 
         mock_check.assert_called_once()
-        self.assertEqual(mock_check.call_args.kwargs["extra_modifiers"], -10)
+        self.assertEqual(mock_check.call_args.kwargs["extra_modifiers"], -18)
 
     def test_null_count_unit_gets_no_swarm_modifier(self) -> None:
         """A target unit with individual_count=None (not swarm-style) contributes 0."""

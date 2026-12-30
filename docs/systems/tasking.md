@@ -71,11 +71,11 @@ Deliberately NOT here: standing "stay here until recalled" postings — those ar
   handler owns the asset (phase 1; org-owned rows arrive phase 2), handler is an
   active org member. Rolls the handler's **dispatch check**
   (`perform_check_with_modifiers`) immediately; `handler_margin =
-  success_level * DISPATCH_MARGIN_STEP` (constants.py, 5). Sets ASSIGNED +
+  success_level * DISPATCH_MARGIN_STEP` (constants.py, 5 tenths of a rank). Sets ASSIGNED +
   deadline.
 - `resolve_task(task)` — the agent's **resolution check**: `perform_check` on the
   asset persona's character (promotion created a real sheet) with the handler
-  margin as extra modifier. Route payouts land on the handler
+  margin and its own aptitude as extra modifiers, at the agent's own level (#6099). Route payouts land on the handler
   (`deliver_mission_money` reason "task reward"; `draw_clue_from_pool` +
   `find_clue`, so an AUTOMATIC clue is resolved, #4331). Risk: `select_consequence_from_result` + `apply_resolution`
   over the template's pool with `ResolutionContext(npc_asset=...)` — ASSET_STATUS

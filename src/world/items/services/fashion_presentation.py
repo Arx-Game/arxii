@@ -24,7 +24,7 @@ from django.db import IntegrityError, transaction
 from world.checks.constants import ModifierSourceKind
 from world.checks.gm_words import normal_plus_tenths
 from world.checks.models import CheckType
-from world.checks.services import perform_check_with_modifiers
+from world.checks.services import own_level_points, perform_check_with_modifiers
 from world.checks.types import ModifierContribution
 from world.items.constants import (
     FASHION_PRESENTATION_CHECK_TYPE_NAME,
@@ -38,6 +38,7 @@ from world.items.services.trendsetter import bump_vogue_momentum
 from world.magic.models.endorsement import PresentationEndorsement
 from world.magic.services.gain import account_for_sheet
 from world.mechanics.services import fashion_outfit_bonus
+from world.progression.services.skill_development import get_character_path_level
 from world.scenes.level_services import level_for_character_scene
 from world.scenes.models import Scene
 from world.scenes.name_search import worn_persona_of_sheet
@@ -136,8 +137,11 @@ def present_outfit(
             )
         )
     # Accents worked into the worn pieces flatter the presentation (#2878):
-    # a very menacing gown SHOWS. Sum of worn accent rungs (small ints).
-    accent_bonus = _worn_accent_bonus(presenter)
+    # a very menacing gown SHOWS. Each worn accent rung is a tenth of a rank at the
+    # presenter's own level (#6099).
+    accent_bonus = own_level_points(
+        _worn_accent_bonus(presenter), get_character_path_level(presenter.character)
+    )
     if accent_bonus:
         extra_contributions.append(
             ModifierContribution(

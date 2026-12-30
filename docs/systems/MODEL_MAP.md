@@ -5433,7 +5433,7 @@
 - `clean_visibility_choice(data: 'Mapping[str, object]') -> 'VisibilityChoice' - The four visibility keys of ``data`` as one checked choice (#5381).`
 - `complete_goal(goal: world.goals.models.CharacterGoal) -> world.goals.types.GoalCompletion - Mark an active goal completed, and pay the month's first completion (#5381).`
 - `get_daily_application_budget(character: 'CharacterSheet') -> int - How many rolls a day this character may make with a goal's bonus (#940, #5381 call 92).`
-- `get_goal_bonus(goal: world.goals.models.CharacterGoal) -> int - The bonus one goal gives a check its owner says is about it (#5381 ruling 44).`
+- `get_goal_bonus(goal: world.goals.models.CharacterGoal) -> int - The bonus one goal gives a check its owner says is about it (#5381 ruling 44), in`
 - `get_goal_point_limit(character: 'CharacterSheet') -> int - The most points one of the character's goals may hold (#5381).`
 - `get_goal_point_rules(character: 'CharacterSheet') -> world.goals.types.GoalPointRules - The total and the limit for one goal, as ``validate_goal_points`` takes them.`
 - `get_total_goal_points(character: 'CharacterSheet') -> int - The goal points a character may place on active goals.`
@@ -12984,7 +12984,9 @@
 - `create_task(template: 'TaskTemplate', org: 'Organization', issued_by: 'Persona', *, target_room=None, target_org=None, target_domain=None, target_persona=None, target_crisis=None, target_band=None) -> 'OrgTask' - Create an OPEN task instance. Caller (view/action) gates leadership.`
 - `difficulty_points(level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored standalone difficulty level as the points a check rolls against (#5093).`
 - `difficulty_step_points(tenths: int | decimal.Decimal, at_level: int, tables: world.checks.services.DifficultyTables | None = None) -> int - An authored difficulty increment in tenths of a level as points at ``at_level`` (#5093).`
+- `get_character_path_level(character: 'ObjectDB') -> 'int' - Return the character's primary class level (or highest, or 1).`
 - `load_difficulty_tables() -> world.checks.services.DifficultyTables - Load the CHECK baselines and the level tiers, two queries.`
+- `own_level_points(tenths: int | decimal.Decimal, level: int) -> int - A bonus or penalty that comes from the roller's own state, as points at ``level`` (#6099).`
 - `resolve_due_tasks() -> 'int' - Game-clock sweep: resolve every ASSIGNED task whose deadline has passed.`
 - `resolve_task(task: 'OrgTask') -> 'TaskFulfillment' - Resolve an ASSIGNED task now: agent check -> route payouts + risk pool.`
 - `resolve_task_for_mission(instance, route=None) -> 'None' - Terminal-completion seam (#2820 phase 5) — mirrors the crisis seam.`

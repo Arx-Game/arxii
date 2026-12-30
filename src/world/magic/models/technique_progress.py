@@ -60,7 +60,8 @@ class TechniqueProgress(SharedMemoryModel):
     instruction_bonus = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Check points an Academy trainer's instruction adds to each training session "
+            "Tenths of a rank, at the learner's own level, that an Academy trainer's "
+            "instruction adds to each training session "
             "(#2741), copied from the TRAIN offer when the meter opened so later edits to "
             "the offer do not change a meter already open. 0 for every other source."
         ),

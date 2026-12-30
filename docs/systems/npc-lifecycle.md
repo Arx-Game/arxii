@@ -76,10 +76,10 @@ behavior; the dedup guard re-keys on NPCAsset rows.)
 `PersonalityTrait` (authored vocabulary; optional `eased_check` +
 magnitude) and per-persona `NpcPreference` likes/dislikes, rolled at
 materialization. `preference_modifier(npc_persona, check_type)` eases or
-hardens rolls *against* the NPC — consumed by cultivation offers and
+hardens rolls *against* the NPC by tenths of a rank at the NPC's own level (#6099) — consumed by cultivation offers and
 counterplay suppress/flip. `tasking.NpcTaskAptitude` bands (lazily minted,
 staff-editable) feed dispatch resolution and listener tradecraft rolls at
-`APTITUDE_STEP` per band.
+`APTITUDE_STEP` tenths of a rank per band, at the agent's own level.
 
 ## Phase 5 — ladder lifecycle (`lifecycle.py`)
 

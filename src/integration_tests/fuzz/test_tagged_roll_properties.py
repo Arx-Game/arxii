@@ -44,7 +44,7 @@ from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.factories import CheckTypeFactory, create_social_action_templates
 from world.checks.outcome_models import ConsequenceOutcome
-from world.checks.test_helpers import force_check_outcome, make_check_result
+from world.checks.test_helpers import force_check_outcome, make_check_result, seed_doubling_ladder
 from world.goals.constants import GoalStatus
 from world.goals.factories import CharacterGoalFactory
 from world.goals.services import goal_bonuses_used_today
@@ -101,6 +101,8 @@ from world.traits.factories import CheckSystemSetupFactory
 from world.vitals.models import CharacterVitals
 
 GOAL_POINTS = 10
+#: 10% of a rank at level 1, which the doubling ladder makes 20 points wide (#6099).
+GOAL_BONUS = 2
 #: The result tiers worst to best, and the level each sits at (ruling 37).
 LADDER = (
     "Critical Failure",
@@ -154,6 +156,7 @@ class EveryPathCarriesTheContext(HypothesisTestCase):
         CheckSystemSetupFactory.create()
         outcome_tiers()
         create_social_action_templates()
+        seed_doubling_ladder()
         seed_social_consent_categories()
         room = make_room("The Test Room")
         ysmay = make_player("Ysmay", room=room)
@@ -307,7 +310,7 @@ class EveryPathCarriesTheContext(HypothesisTestCase):
         tagged = roll.about_goal or quirk is not None
         if roll.path in (PLAIN, SCENE_ACTION, CAST, MISSION):
             self.assertEqual(ended, tiers[LADDER[final]])
-            self.assertEqual(bonus, GOAL_POINTS if roll.about_goal else 0)
+            self.assertEqual(bonus, GOAL_BONUS if roll.about_goal else 0)
         self.assertEqual(goal_bonuses_used_today(sheet), 1 if rolled and roll.about_goal else 0)
 
         # Spent before the roll; earned by a success about a like or a struggle, and by
@@ -350,7 +353,7 @@ class EveryPathCarriesTheContext(HypothesisTestCase):
         record = TaggedCheck.objects.get()
         rolled = roll.path != POSE
         self.assertEqual((record.goal, record.quirk), (context.goal, context.quirk))
-        self.assertEqual(record.goal_bonus, GOAL_POINTS if rolled and context.goal else 0)
+        self.assertEqual(record.goal_bonus, GOAL_BONUS if rolled and context.goal else 0)
         self.assertEqual(record.reverie_spent, spent)
         self.assertEqual(record.outcome, final if rolled else None)
         self.assertEqual(record.note, "")
@@ -518,6 +521,7 @@ class AnActionThatWaits(HypothesisTestCase):
     def test_a_stored_context_is_opened_once_and_given_back_when_nothing_rolled(
         self, steps: list[tuple[str, bool, bool, bool]], holds: int
     ) -> None:
+        seed_doubling_ladder()
         sheet = CharacterSheetFactory()
         goal = CharacterGoalFactory(character=sheet, points=GOAL_POINTS)
         like = QuirkFactory(character=sheet, kind=QuirkKind.LIKE)
@@ -565,7 +569,7 @@ class AnActionThatWaits(HypothesisTestCase):
                     continue
                 on_goal, on_like, wants = waiting
                 spent = wants and held > 0
-                bonus = GOAL_POINTS if on_goal and not bonus_used else 0
+                bonus = GOAL_BONUS if on_goal and not bonus_used else 0
                 self.assertEqual(
                     (opened.goal, opened.quirk),
                     (
