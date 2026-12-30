@@ -1442,7 +1442,7 @@ The entrance is the first pose, not a toggle. `record_interaction` marks a write
 room-heard line in a scene `pose_kind=ENTRY` whatever the client sent, demotes any later
 "entry" to standard, opens the ENTRANCE reaction window on it (#904; telnet entrances
 included) and refreshes every occupant's `room_state` so the mark leaves the entrant's
-row. `submit_pose` refuses a second client-sent entry (400). One entrance per character
+row. One entrance per character
 per scene makes the acclaim grant's earliest-`ENTRY` lookup correct by construction and
 its per-scene dedupe a real rule (`world/magic/services/gain.py`). The composer shows the
 entrance as a state before the first pose (`CommandInput.tsx`, `isEntrance` derived from

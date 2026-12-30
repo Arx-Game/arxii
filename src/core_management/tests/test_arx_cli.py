@@ -389,11 +389,11 @@ class TestCleanupVerdict(unittest.TestCase):
         launcher.symlink_to(shutil.which("sleep"))
         child = subprocess.Popen([str(launcher), "30"], cwd=workdir)
         try:
-            # The child's argv can still read as empty while it starts, so describe it until
-            # the description holds one. A separate read beforehand proves nothing about it.
+            # While the child starts, its argv can read as empty or as ours, so describe it until
+            # the description holds its own. A separate read beforehand proves nothing about it.
             deadline = time.monotonic() + 2.0
             info = _describe_process({"pid": child.pid, "cmdline": "sleep 30"})
-            while info.interpreter is None and time.monotonic() < deadline:
+            while info.interpreter != launcher and time.monotonic() < deadline:
                 time.sleep(0.02)
                 info = _describe_process({"pid": child.pid, "cmdline": "sleep 30"})
         finally:

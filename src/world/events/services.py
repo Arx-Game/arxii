@@ -215,6 +215,8 @@ def _check_room_is_open_to(event: Event, account: "AccountDB | None") -> None:
     session of a story also runs in a room that is its GM's. A room has one scene at a time,
     as with Start Scene: the event needs a scene of its own, which ending the event finishes.
     """
+    from world.scenes.place_services import lock_room_for_scene  # noqa: PLC0415
+
     host = event.hosts.filter(is_primary=True).select_related("persona").first()
     persona = host.persona if host is not None else None
     if not (
@@ -222,6 +224,7 @@ def _check_room_is_open_to(event: Event, account: "AccountDB | None") -> None:
         or _session_gm_may_hold_it(event)
     ):
         raise EventError(EventError.ROOM_NOT_YOURS)
+    lock_room_for_scene(event.location.objectdb)
     if Scene.objects.active_for_room(event.location.objectdb).exists():
         raise EventError(EventError.SCENE_ALREADY_ACTIVE)
 

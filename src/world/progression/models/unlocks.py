@@ -753,10 +753,10 @@ class LegendRequirement(AbstractClassLevelRequirement):
             entry.get_total_value() * station_multiplier(entry.earned_at_level)
             for entry in qualifying
         )
-        gate = f"Legend {total} won at station >= {floor}"
-        if total >= self.minimum_legend:
-            return True, f"{gate} meets requirement of {self.minimum_legend}"
-        return False, f"{gate} < {self.minimum_legend} required"
+        return total >= self.minimum_legend, (
+            f"Legend {total} of {self.minimum_legend}, "
+            f"from dangerous deeds at level {floor} or higher"
+        )
 
 
 class TierRequirement(AbstractClassLevelRequirement):

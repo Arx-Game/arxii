@@ -144,10 +144,7 @@ class GetAction(_ItemMovementAction):
         item = _movement_item(actor, kwargs)
         if item is None or item.game_object is None or item.contained_in is not None:
             return False
-        if actor.location is None or item.game_object.location != actor.location:
-            return False
-        sheet = actor.character_sheet
-        return sheet is None or item.holder_character_sheet_id != sheet.pk
+        return actor.location is not None and item.game_object.location == actor.location
 
     @staticmethod
     def validate(character: CharacterState, item: ItemState) -> None:

@@ -20,7 +20,6 @@ interface SidebarTabPanelProps {
   eventsPanel: ReactNode;
   /** #885 story tray — the player's active missions, live where they stand. */
   storiesPanel?: ReactNode;
-  codexPanel?: ReactNode;
   /** #1463 presence tab — who's online + where (coloured area paths). */
   presencePanel?: ReactNode;
   /** #6062 the city around the character, and the way to a place in it. */
@@ -70,7 +69,6 @@ export function SidebarTabPanel({
   roomPanel,
   eventsPanel,
   storiesPanel,
-  codexPanel,
   presencePanel,
   mapPanel,
   statusPanel,
@@ -160,7 +158,6 @@ export function SidebarTabPanel({
           {sectionContent(activeTab, activatedTabs, {
             eventsPanel,
             storiesPanel,
-            codexPanel,
             presencePanel,
             mapPanel,
             statusPanel,
@@ -186,7 +183,6 @@ type SectionPanels = Pick<
   SidebarTabPanelProps,
   | 'eventsPanel'
   | 'storiesPanel'
-  | 'codexPanel'
   | 'presencePanel'
   | 'mapPanel'
   | 'statusPanel'
@@ -212,7 +208,14 @@ function sectionContent(tab: string, activated: Set<string>, panels: SectionPane
     case 'events':
       return panels.eventsPanel;
     case 'codex':
-      return <div className="p-3">{panels.codexPanel ?? quiet('Not available yet.', false)}</div>;
+      // A new tab: leaving the game page takes the character out of the world.
+      return (
+        <p className="p-3 text-sm">
+          <a href="/codex" target="_blank" rel="noreferrer" className="underline">
+            Open the Codex
+          </a>
+        </p>
+      );
     case 'status':
       return <div className="p-3">{panels.statusPanel ?? quiet('No status.', false)}</div>;
     case 'inventory':

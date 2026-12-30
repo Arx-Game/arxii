@@ -106,15 +106,6 @@ if TYPE_CHECKING:
     from world.quirks.types import CheckContext
 
 
-def _duplicate_entrance(pose_kind: str, scene: Scene | None, persona: Persona) -> bool:
-    """Only an entrance in a scene can duplicate an existing entrance."""
-    if pose_kind != PoseKind.ENTRY or scene is None:
-        return False
-    from world.scenes.participation import has_entered  # noqa: PLC0415
-
-    return has_entered(scene, persona.character_sheet_id)
-
-
 def _refusal_response(*, code: str, field: str, detail: str, hint: str | None) -> Response:
     """Shared 400 body shape for a typed submit-pose refusal.
 
@@ -170,11 +161,8 @@ def _seed_fresh_pose_caches(
 
     On a genuine (non-replayed) creation this call path (``submit_pose`` never
     passes ``receivers=``/``place=``) guarantees a brand-new interaction has no
-    receivers, favorites, reactions, endorsements, dramatic-moment tags, or
-    dramatic-moment suggestions yet, so seeding ``[]`` is correct and avoids a
-    live query on serialization (dramatic-moment tags/suggestions require a
-    technique-entrance cast or the GM tag endpoint — an entirely separate
-    pipeline `_on_created` below never touches). ``cached_action_links`` is
+    receivers yet, so seeding ``[]`` is correct and avoids a
+    live query on serialization. ``cached_action_links`` is
     the one exception even here: ``_on_created`` already populated it via direct
     write-site mutation (#3816) with whatever ``InteractionAction`` rows were
     just linked — stomping it would silently drop them from the response even
@@ -190,56 +178,34 @@ def _seed_fresh_pose_caches(
     real read recomputes fresh from the DB (``PrunedCachedProperty.__delete__``
     pops the entry and is a no-op if it was never set).
 
-    ``cached_reaction_windows`` gets ``del`` in BOTH branches, unlike its five
-    siblings above: an ENTRY pose's ``_on_created`` callback opens a
-    ``ReactionWindow`` on ``interaction`` (see ``open_reaction_window``) before
-    this function ever runs, and at that point the window's own write-site
-    mutation finds nothing cached yet on a brand-new interaction (this call
-    path never prefetches reaction windows) — so the mutation is skipped and
-    the freshly-opened window is never appended to any cached list here.
-    Stamping ``[]`` for a non-replayed ENTRY pose would therefore silently
-    drop that just-opened window from the response even though the row is in
-    the database — the same bug the docstring above calls out for
-    ``cached_action_links``. ``del`` (recompute fresh from the DB) is correct
-    for every pose kind, not just ENTRY: a STANDARD pose has no window either
-    way, so the recompute is a cheap empty-list query. (#3816 Task 5 — this
-    used to be an unconditional ``interaction.cached_reaction_windows = None``
-    outside the branching, which crashed ``PrunedCachedProperty.__get__``'s
-    ``all(row.pk for row in rows)`` the first time this code path ran after
-    the property conversion, since ``None`` is not iterable.)
+    The lists other players write get ``del`` in BOTH branches: the room already has the
+    pose, so a like may have been saved by now, and ``[]`` would hide it (#6106). So does
+    ``cached_reaction_windows``: an ENTRY pose has already opened its ``ReactionWindow``.
     """
+    del interaction.cached_favorites
+    del interaction.cached_reactions
+    del interaction.cached_endorsements
+    del interaction.cached_dramatic_moment_tags
+    del interaction.cached_reaction_windows
+    # A mark is paid after the pose is down (``record_pending_mark``, which clears this
+    # again), so a fresh pose reads its marks from the database when it is next asked.
+    del interaction.cached_act_marks
     if replayed:
         del interaction.cached_receivers
-        del interaction.cached_favorites
-        del interaction.cached_reactions
         del interaction.cached_action_links
-        del interaction.cached_endorsements
         del interaction.cached_resonance_reaches
-        del interaction.cached_act_marks
         del interaction.cached_tagged_checks
-        del interaction.cached_reaction_windows
-        del interaction.cached_dramatic_moment_tags
         del interaction.cached_prompt_narrations
         del interaction.cached_combat_check_outcomes
         del interaction.cached_action_check_outcomes
     else:
         interaction.cached_receivers = []
-        interaction.cached_favorites = []
-        interaction.cached_reactions = []
         # cached_action_links already populated by `_on_created` -- see above.
-        interaction.cached_endorsements = []
         # A reach recorded with this pose has already set its own cache (``record_pending_reach``);
         # a pose that reached for nothing has none.
         interaction.__dict__.setdefault("cached_resonance_reaches", [])
-        # A mark is paid after the pose is down (``record_pending_mark``, which clears this
-        # again), so a fresh pose reads its marks from the database when it is next asked.
-        del interaction.cached_act_marks
-        del interaction.cached_reaction_windows
-        # Neither dramatic-moment tags nor prompt narrations are ever created by
-        # `_on_created` above -- both require a technique-entrance cast / GM tag
-        # endpoint or a GM narrate dispatch, an entirely separate pipeline from
-        # plain pose submission -- so a brand-new interaction genuinely has none yet.
-        interaction.cached_dramatic_moment_tags = []
+        # Prompt narrations need a GM narrate dispatch, a separate pipeline from plain
+        # pose submission, so a brand-new interaction genuinely has none yet.
         interaction.cached_prompt_narrations = []
         # A pose records no roll against itself.
         interaction.cached_combat_check_outcomes = []
@@ -951,14 +917,6 @@ class InteractionViewSet(
             )
 
         action_link_ids: list[int] | None = data.get("action_link_ids")
-
-        # The entrance is the first line (#3867): the service marks it and opens its
-        # window; a client asking for a second one is refused.
-        if _duplicate_entrance(pose_kind, scene, persona):
-            return Response(
-                {"detail": "You have already made your entrance in this scene."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
 
         def _on_created(created: Interaction) -> None:
             if action_link_ids is not None:

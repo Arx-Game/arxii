@@ -252,9 +252,7 @@ class TargetMenuAPITests(TestCase):
         assert rows["unequip"]["available"]
         assert self.dispatch(rows["unequip"]).data["success"]
         assert self.dispatch(self.entries(self.read())["drop"]).data["success"]
-        assert "get" not in self.entries(self.read())
-        self.item.holder_character_sheet = None
-        self.item.save(update_fields=["holder_character_sheet"])
+        # She still owns it, and it lies on the floor, so she may take it (#6110).
         assert self.dispatch(self.entries(self.read())["get"]).data["success"]
         stale = self.entries(self.read())["drop"]
         self.item.game_object.location = self.remote

@@ -12,6 +12,7 @@ from world.items.exceptions import (
     NotInContainer,
     NotInPossession,
     NotReachable,
+    NotWearable,
     OutfitIncomplete,
     PermissionDenied,
     RecipientNotAdjacent,
@@ -20,6 +21,7 @@ from world.items.exceptions import (
 INVENTORY_SUBCLASSES = (
     NotInPossession,
     NotEquipped,
+    NotWearable,
     ContainerFull,
     ContainerClosed,
     ItemTooLarge,

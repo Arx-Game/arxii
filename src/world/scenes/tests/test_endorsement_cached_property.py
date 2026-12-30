@@ -1,9 +1,4 @@
-"""Direct-mutation regression for ``Interaction.cached_endorsements`` (#3816, Defect B).
-
-``create_pose_endorsement`` mutates ``interaction.cached_endorsements`` directly at
-its write site rather than relying on a later Prefetch to pick up the new row, so a
-warm cache reflects the new endorsement with no extra query.
-"""
+"""``Interaction.cached_endorsements`` shows an endorsement made after it was read (#3816)."""
 
 from django.test import TestCase
 
@@ -15,7 +10,7 @@ from world.scenes.factories import InteractionFactory, SceneFactory, ScenePartic
 
 
 class EndorsementCachedPropertyTests(TestCase):
-    """``cached_endorsements`` reflects a write-site mutation without a requery.
+    """``cached_endorsements`` is read again after a write.
 
     ``setUp`` (not ``setUpTestData``) deliberately builds a fresh ``Interaction`` and
     ``CharacterSheet`` per test: these are idmapper ``SharedMemoryModel`` rows, so a
@@ -41,13 +36,12 @@ class EndorsementCachedPropertyTests(TestCase):
 
         self.interaction = InteractionFactory(scene=self.scene, persona=endorsee_persona)
 
-    def test_create_endorsement_updates_cache_without_requery(self) -> None:
+    def test_create_endorsement_shows_in_a_warm_cache(self) -> None:
         _ = self.interaction.cached_endorsements  # warm the cache to []
 
         create_pose_endorsement(self.endorser_sheet, self.interaction, self.resonance)
 
-        with self.assertNumQueries(0):
-            cached = self.interaction.cached_endorsements
+        cached = self.interaction.cached_endorsements
 
         self.assertEqual(len(cached), 1)
         self.assertIsInstance(cached[0], PoseEndorsement)

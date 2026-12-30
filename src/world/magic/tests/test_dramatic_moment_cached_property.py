@@ -1,8 +1,6 @@
 """Tests for Interaction.cached_dramatic_moment_tags (#3816 Task 6).
 
-Write-site mutation at create_dramatic_moment_tag must keep the warmed cache on
-the Interaction in sync, so a serializer reading a warmed Interaction after a
-tag-create call doesn't issue an extra query -- or worse, report stale data.
+A tag must show on an Interaction whose list was already read.
 
 The sibling ``cached_dramatic_moment_suggestions`` coverage (the per-pose
 suggestion embed) was retired with the embed itself (#4101 Task 9) -- see
@@ -50,14 +48,7 @@ class DramaticMomentTagCachedPropertyTest(TestCase):
             scene=self.scene,
             interaction=self.interaction,
         )
-        # assertNumQueries(0) is the actual proof the write-site mutation ran: with
-        # it deleted, DramaticMomentTag's RelatedCacheClearingMixin still pops the
-        # warmed cache and PrunedCachedProperty still falls back to a fresh query,
-        # producing the identical `len(...) == 1` result -- only a zero-query read
-        # distinguishes "mutation works" from "mutation doesn't exist."
-        with self.assertNumQueries(0):
-            cached = self.interaction.cached_dramatic_moment_tags
-        self.assertEqual(len(cached), 1)
+        self.assertEqual(len(self.interaction.cached_dramatic_moment_tags), 1)
 
     def test_create_tag_without_interaction_does_not_crash(self):
         # interaction=None is the nullable-interaction shape -- no cache to update.

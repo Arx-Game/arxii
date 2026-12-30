@@ -6,7 +6,7 @@ web client sends, and asserts what the player was told."""
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.db import connection
 from django.test import tag
@@ -167,7 +167,20 @@ class HostingAGathering(JourneyCase):
     def invitation_for(self, character) -> EventInvitation:
         return EventInvitation.objects.get(event=self.gala, target_persona=persona_of(character))
 
+    @tag("regression")
+    def test_an_invitation_in_a_browser_names_the_page_and_no_command(self) -> None:
+        """Regression for #6110. The browser was told to type 'event rsvp'."""
+        browser = MagicMock(protocol_key="websocket")
+        with patch.object(self.hobb.sessions, "all", return_value=[browser]):
+            self.telnet(self.ysmay, f"event invite {self.gala.pk} persona=Hobb")
+        told = self.said(self.hobb)
+        self.assertIn(
+            "Ysmay invites you to 'The Grand Gala'. Accept or decline on the event's page.", told
+        )
+        self.assertNotIn("event rsvp", told)
+
     def test_an_evening_from_invitation_to_the_last_guest_leaving(self) -> None:
+        self.connect_telnet(self.hobb)
         told = self.telnet(self.ysmay, f"event invite {self.gala.pk} persona=Hobb")
         self.assertIn("You invite Hobb to 'The Grand Gala'.", told)
         invitation = self.invitation_for(self.hobb)

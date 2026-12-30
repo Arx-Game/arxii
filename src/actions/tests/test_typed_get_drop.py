@@ -242,8 +242,7 @@ class TypedGetDropTests(TestCase):
 
     def test_ac2_fit_ownership_is_not_possession_and_worn_drop(self):
         owned_room = self._item("Own room item", holder=self.sheet)
-        assert not self._fit(GetAction(), self._wire(owned_room))
-        self._deny("get", self._wire(owned_room))
+        assert self._fit(GetAction(), self._wire(owned_room))
         assert GetAction().run(self.actor, target=owned_room.game_object).success
         assert self._fit(DropAction(), self._wire(owned_room))
         owned_room.holder_character_sheet = self.other_sheet

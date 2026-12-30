@@ -198,10 +198,14 @@ function missingWhisperTarget(mode: DraftMode | null): boolean {
 /** The modes an unsent text keeps, whatever the page's own mode does. */
 const PRIVATE_DRAFT_MODES = new Set(['whisper', 'tt']);
 
+/** The word a player reads for a mode's command. */
+function modeWord(command: string): string {
+  return command === 'tt' ? 'Tabletalk' : command.charAt(0).toUpperCase() + command.slice(1);
+}
+
 /** What the mode button and the empty box call a stored mode. */
 function draftModeLabel({ command, targets }: DraftMode): string {
-  if (command === 'tt') return 'Tabletalk';
-  const label = command.charAt(0).toUpperCase() + command.slice(1);
+  const label = modeWord(command);
   return command === 'whisper' && targets.length > 0 ? `${label} to ${targets[0]}` : label;
 }
 
@@ -1733,7 +1737,7 @@ export function CommandInput({
       // A mode can be picked with none set yet (#3857): the selector's label is
       // the truth, so choosing an entry always takes effect.
       if (!onModeChange || composerMode?.locked) return;
-      const label = mode.charAt(0).toUpperCase() + mode.slice(1);
+      const label = modeWord(mode);
       // The listener of a whisper is not who the next open pose is addressed to.
       const addressed = composerMode?.command === 'whisper' ? undefined : composerMode;
       const picked: ComposerMode = whisperTo
@@ -1779,7 +1783,7 @@ export function CommandInput({
     }
     if (!composerMode) return '';
     if (composerMode.command === COMMANDS_MODE) return 'Staff command';
-    const mode = composerMode.command.charAt(0).toUpperCase() + composerMode.command.slice(1);
+    const mode = modeWord(composerMode.command);
     let text: string;
     if (composerMode.targets.length > 0) {
       const lead = composerMode.command === 'page' ? 'Page' : `${mode} to`;

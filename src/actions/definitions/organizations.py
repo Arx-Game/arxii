@@ -99,15 +99,25 @@ def _tell_invitee(
     actor_persona: Persona, target_persona: Persona, organization: Organization
 ) -> None:
     """The invitation is an offer the invitee answers with ``accept org`` or
-    ``deny org``; until #3657 tranche 2 nothing told them it was waiting."""
+    ``deny org`` on telnet and on the home page in a browser; until #3657 tranche 2
+    nothing told them it was waiting."""
+    from world.scenes.interaction_services import non_web_sessions  # noqa: PLC0415
+
     try:
         character = target_persona.character_sheet.character
     except (AttributeError, ObjectDoesNotExist):
         return
-    character.msg(
-        f"{actor_persona.name} invites you to join {organization.name}. "
-        "Type 'accept org' to join or 'deny org' to refuse."
-    )
+    typed = non_web_sessions(character)
+    for session in character.sessions.all():
+        replies = (
+            "Type 'accept org' to join or 'deny org' to refuse."
+            if session in typed
+            else "Accept or decline on your home page."
+        )
+        character.msg(
+            f"{actor_persona.name} invites you to join {organization.name}. {replies}",
+            session=session,
+        )
 
 
 @dataclass
