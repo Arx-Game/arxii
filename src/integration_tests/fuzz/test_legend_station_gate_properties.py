@@ -65,4 +65,4 @@ class OnlyRecentPerilCountsTowardALevel(HypothesisTestCase):
         self.assertEqual(met, worth >= needed, reasons)
         if not met:
             self.assertEqual(len(reasons), 1)
-            self.assertIn(f"{needed} required", reasons[0])
+            self.assertIn(f"Legend {worth} of {needed}, ", reasons[0])
