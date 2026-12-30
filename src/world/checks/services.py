@@ -68,6 +68,7 @@ if TYPE_CHECKING:
     from world.items.models import ItemCheckModifier
     from world.mechanics.derived_amounts import DerivedInputs
     from world.mechanics.models import CharacterChallengeRecord, ModifierTarget
+    from world.mechanics.types import ModifierSourceDetail
     from world.scenes.models import Interaction, Persona, Scene, SceneCheckModifier
     from world.skills.models import Specialization
     from world.traits.handlers import TraitHandler
@@ -689,7 +690,7 @@ def difficulty_step_points(
 
 def bonus_points(
     tenths: int | Decimal,
-    character: "ObjectDB | None",  # noqa: OBJECTDB_PARAM - whoever rolls, as in perform_check
+    character: "ObjectDB",  # noqa: OBJECTDB_PARAM - whoever rolls, as in perform_check
     *,
     level: int | None = None,
 ) -> int:
@@ -697,15 +698,18 @@ def bonus_points(
 
     A bonus is never a fixed number of points: +4 is 40% of a rank, whatever a rank costs
     at the character's level. ``level`` stands in for her own, and is given when nobody rolls.
-    A database with no baseline rows has no rank to measure, so there a tenth is one point.
+    The top level of the ladder has no step above it, so a rank there costs what the last step
+    cost. A database with no baseline rows has no rank to measure, so there a tenth is one point.
     """
     if tenths == 0:
         return 0
-    if not load_baselines().levels:
+    levels = load_baselines().levels
+    if not levels:
         return int(tenths)
-    return difficulty_step_points(
-        tenths, get_character_path_level(character) if level is None else level
-    )
+    at_level = get_character_path_level(character) if level is None else level
+    if at_level == levels[-1]:
+        at_level -= 1
+    return difficulty_step_points(tenths, at_level)
 
 
 def difficulty_level_for_points(points: int) -> int:
@@ -2685,6 +2689,20 @@ def _equipment_check_contributions(
     return contributions
 
 
+def _check_points_of(
+    detail: "ModifierSourceDetail",
+    character: "ObjectDB",  # noqa: OBJECTDB_PARAM - the card's holder, as in bonus_points
+) -> int:
+    """What one card adds to a check. A typed bonus is a share of a rank (#6099).
+
+    A sized base is priced already and a derived one is a number the character has, so
+    those stay in points; what another card adds to them is still a typed bonus.
+    """
+    if detail.size is None and not detail.is_derived:
+        return bonus_points(detail.final_value, character)
+    return detail.base_value + bonus_points(detail.amplification, character)
+
+
 def modifier_target_contributions(
     character_sheet: "CharacterSheet",
     target: "ModifierTarget",
@@ -2737,11 +2755,9 @@ def modifier_target_contributions(
         ModifierContribution(
             source_kind=ModifierSourceKind.CHARACTER,
             source_label=detail.source_name,
-            # A card's bonus on a check is a share of a rank: a sized one is priced already,
-            # and a derived one is a number the character has, so it stays in points (#6099).
             value=detail.final_value
-            if lane != ModifierLane.CHECK or detail.size is not None or detail.is_derived
-            else bonus_points(detail.final_value, character_sheet.character),
+            if lane != ModifierLane.CHECK
+            else _check_points_of(detail, character_sheet.character),
             level=detail.level,
             size=detail.size,
         )

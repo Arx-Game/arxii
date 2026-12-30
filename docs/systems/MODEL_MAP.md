@@ -2351,7 +2351,7 @@
 
 ### Service Functions
 - `award_check_development(character_sheet: 'CharacterSheet', check_type: 'CheckType', effort_level: 'str | None', path_level: 'int', *, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> 'list[tuple[str, int, int]]' - Award dp to traits used in a check.`
-- `bonus_points(tenths: int | decimal.Decimal, character: 'ObjectDB | None', *, level: int | None = None) -> int - A typed bonus or penalty in tenths of a rank, as points for ``character`` (#6099).`
+- `bonus_points(tenths: int | decimal.Decimal, character: 'ObjectDB', *, level: int | None = None) -> int - A typed bonus or penalty in tenths of a rank, as points for ``character`` (#6099).`
 - `botch_floor_level(levels: 'Iterable[int]') -> int | None - The success level a botch rises to on a chart with ``levels`` (#4386).`
 - `botch_immunity_sources(character_sheet: 'CharacterSheet', check_type: 'CheckType', active_conditions: 'Sequence[ConditionInstance] | None' = None) -> list[world.checks.types.ModifierContribution] - Every source the character holds on the botch_immunity targets for ``check_type``.`
 - `cap_check_outcome(result: world.checks.types.CheckResult, ceiling_success_level: int) -> world.checks.types.CheckResult - Lower a result above ``ceiling_success_level`` to the highest outcome at it (#5424).`
@@ -3742,7 +3742,7 @@
 - `attempt_refusal(name: str, waits: 'Sequence[float | None]') -> 'InputRefused' - The shared refusal for a try that is held back, naming the act.`
 - `available_rally_holds(holds, context) - Lock in a stable order and recheck before rolling or spending an attempt.`
 - `batch_chronic_effect_tick() -> world.conditions.types.ChronicTickSummary - Scheduler entry point. Advance long-term (chronic) DoT by one tick.`
-- `bonus_points(tenths: int | decimal.Decimal, character: 'ObjectDB | None', *, level: int | None = None) -> int - A typed bonus or penalty in tenths of a rank, as points for ``character`` (#6099).`
+- `bonus_points(tenths: int | decimal.Decimal, character: 'ObjectDB', *, level: int | None = None) -> int - A typed bonus or penalty in tenths of a rank, as points for ``character`` (#6099).`
 - `break_free_check_type(template: world.conditions.models.ConditionTemplate) -> world.checks.models.CheckType | None - The check a break-free attempt rolls: the template's own, else its resist check.`
 - `break_free_difficulty(instance: world.conditions.models.ConditionInstance, check_type: world.checks.models.CheckType) -> int - The difficulty, in points, of breaking free of (or rallying against) a condition.`
 - `break_free_effect(instance: world.conditions.models.ConditionInstance, outcome: 'CheckOutcome | None', success_level: int) -> tuple[str, int] - What a Break Free roll's outcome does to *instance*: ``(BreakFreeOutcome, amount)``.`

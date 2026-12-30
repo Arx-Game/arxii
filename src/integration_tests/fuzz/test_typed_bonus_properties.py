@@ -35,9 +35,10 @@ from world.traits.factories import CheckSystemSetupFactory
 FEWER = settings(max_examples=25, deadline=None)
 
 # What a rank costs from each level of the doubling ladder: 20 points at level 1, 40 at 2.
-RANK_COST = {level: 10 * 2**level for level in range(1, 10)}
+# Level 10 is the top of the ladder, so a rank there costs what the last step cost.
+RANK_COST = {level: 10 * 2**level for level in range(1, 10)} | {10: 10 * 2**9}
 
-levels = st.integers(1, 9)
+levels = st.integers(1, 10)
 typed = st.integers(-20, 20)
 
 
@@ -64,6 +65,7 @@ class ATypedBonusIsAShareOfARank(HypothesisTestCase):
     @example(level=1, tenths=4)
     @example(level=3, tenths=4)
     @example(level=6, tenths=4)
+    @example(level=10, tenths=4)
     def test_a_condition_and_a_room(self, level: int, tenths: int) -> None:
         flush_cache()
         sheet, check = self._sheet(level), CheckTypeFactory()
