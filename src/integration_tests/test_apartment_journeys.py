@@ -223,21 +223,28 @@ class TheDoorTests(ApartmentScenario):
     def test_the_room_panel_shows_new_words_at_once(self) -> None:
         """Regression for #6125. The panel kept the old description until the player left."""
         ysmay = self.stand_in(self.ysmay_pk, self.bedroom(self.ysmay_pk))
-        box = self.mailbox(ysmay)
-        self.connect_telnet(ysmay)
+        wren = self.stand_in(self.wren_pk, self.bedroom(self.ysmay_pk))
+        boxes = [self.mailbox(ysmay), self.mailbox(wren)]
+        for person in (ysmay, wren):
+            self.connect_telnet(person)
 
-        def shown_after(act) -> str:
-            box.calls.clear()
+        def shown_after(act) -> list[str]:
+            for box in boxes:
+                box.calls.clear()
             with patch.object(type(ysmay), "has_account", True):
                 act()
-            frames = [kwargs["room_state"] for _a, kwargs in box.calls if "room_state" in kwargs]
-            return frames[-1][1]["room"]["description"] if frames else "nothing sent"
+            sent = [
+                [kw["room_state"] for _a, kw in box.calls if "room_state" in kw] for box in boxes
+            ]
+            return [frames[-1][1]["room"]["description"] if frames else "" for frames in sent]
 
         words = "A narrow bed under a round window."
         self.assertEqual(
-            shown_after(lambda: self.web(ysmay, "edit_room", description=words)), words
+            shown_after(lambda: self.web(ysmay, "edit_room", description=words)), [words] * 2
         )
-        self.assertEqual(shown_after(lambda: self.telnet(ysmay, "room/restore")), BEDROOM_TEXT)
+        self.assertEqual(
+            shown_after(lambda: self.telnet(ysmay, "room/restore")), [BEDROOM_TEXT] * 2
+        )
 
     def test_the_door_cannot_be_picked_or_broken_until_the_resident_allows_it(self) -> None:
         wren = self.stand_in(self.wren_pk, self.hall())
