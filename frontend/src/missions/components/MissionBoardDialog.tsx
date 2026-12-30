@@ -109,7 +109,7 @@ export function MissionBoardDialog({
         </DialogHeader>
 
         {takenInstanceId != null ? (
-          <p className="text-sm">Taken. Continue it under Stories.</p>
+          <p className="text-sm">Taken. Continue under Stories.</p>
         ) : (
           renderPostings()
         )}

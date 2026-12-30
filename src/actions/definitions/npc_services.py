@@ -349,9 +349,7 @@ class ResolveNPCOfferAction(Action):
                 warning = _risk_warning(exc)
                 return ActionResult(
                     success=False,
-                    message=(
-                        f"{warning}\nAccept again with the /confirm switch to take the job anyway."
-                    ),
+                    message=(f"{warning}\nAccept again with the /confirm switch to take the job."),
                     data={
                         "requires_risk_acknowledgement": True,
                         "risk_tier": exc.risk_tier,

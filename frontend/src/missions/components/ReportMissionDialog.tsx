@@ -47,7 +47,7 @@ export function AwaitingReport({ entry }: { entry: JournalEntry }) {
   return (
     <div className="flex items-center justify-between gap-2 rounded-md border border-dashed p-3">
       <p className="text-sm text-muted-foreground">
-        This run is over. Report it{who ? ` to ${who}` : ''} to collect what you're owed.
+        Report {who ? `to ${who}` : 'in'} to collect what you're owed.
       </p>
       <ReportMissionDialog instanceId={entry.instance_id} templateName={entry.template_name} />
     </div>

@@ -173,7 +173,7 @@ describe('StoryTray', () => {
     });
     render(withProviders(<StoryTray roomKey="Warehouse" />));
     expect(screen.getByTestId('story-unpaid-7')).toHaveTextContent(
-      "Report it to Old Marta in The Docks to collect what you're owed."
+      "Report to Old Marta in The Docks to collect what you're owed."
     );
     expect(screen.getByTestId('report-mission-7')).toBeInTheDocument();
   });

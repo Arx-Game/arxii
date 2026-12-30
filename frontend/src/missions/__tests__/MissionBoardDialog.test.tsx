@@ -118,7 +118,7 @@ describe('MissionBoardDialog', () => {
       expect.objectContaining({ onSuccess: expect.any(Function) })
     );
     await waitFor(() => {
-      expect(screen.getByText('Taken. Continue it under Stories.')).toBeInTheDocument();
+      expect(screen.getByText('Taken. Continue under Stories.')).toBeInTheDocument();
     });
   });
 });

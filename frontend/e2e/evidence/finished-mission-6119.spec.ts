@@ -41,13 +41,11 @@ test('01 a job that is over stays in Stories until it is paid', async ({ page },
   );
   await reachReadySession(page);
   await page.getByRole('button', { name: 'Stories', exact: true }).click();
-  await expect(page.getByTestId('story-unpaid-7')).toContainText(
-    'Report it to Lorem in Ipsum Square'
-  );
+  await expect(page.getByTestId('story-unpaid-7')).toContainText('Report to Lorem in Ipsum Square');
   await page.screenshot({ path: info.outputPath('01-unpaid-job.png'), animations: 'disabled' });
   await page.getByRole('button', { name: 'Report in' }).click();
   await page.getByRole('button', { name: 'Report', exact: true }).click();
-  await expect(page.getByText('Reported. You are paid 2s 5c.')).toBeVisible();
+  await expect(page.getByText('Reported. 2s 5c earned.')).toBeVisible();
   await page.screenshot({ path: info.outputPath('02-paid.png'), animations: 'disabled' });
 });
 

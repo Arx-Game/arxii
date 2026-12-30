@@ -664,7 +664,7 @@ export function useReportMission() {
       reportMission(instanceId, style),
     // Here and not in the dialog: the fresh journal takes the dialog's row off the screen.
     onSuccess: ({ money }) => {
-      toast.success(money > 0 ? `Reported. You are paid ${formatCoppers(money)}.` : 'Reported.');
+      toast.success(money > 0 ? `Reported. ${formatCoppers(money)} earned.` : 'Reported.');
       return qc.invalidateQueries({ queryKey: missionKeys.journal() }).catch(() => {});
     },
   });
