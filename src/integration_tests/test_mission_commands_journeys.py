@@ -16,7 +16,7 @@ from django.db import connection
 from django.test import tag
 from django.test.utils import CaptureQueriesContext
 
-from evennia_extensions.factories import ObjectDBFactory
+from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.areas.factories import AreaFactory
 from world.missions.constants import (
@@ -141,6 +141,11 @@ class ThePlayersMissions(JourneyCase):
             name_override="Old Marta",
             room=self.ysmay.location.room_profile,
         )
+        FunctionaryFactory(
+            role=clerk.role,
+            name_override="Old Ned",
+            room=RoomProfileFactory(objectdb__db_key="The Unfinished Hall", published_at=None),
+        )
         self.run.template.report_to_role = clerk.role
         self.run.template.save()
         MissionDeedRewardLineFactory(
@@ -206,6 +211,8 @@ class ThePlayersMissions(JourneyCase):
         page = self.api_as(self.hobb).get("/api/missions/journal/opportunities/").json()
         self.assertEqual([row["pointer"] for row in page["here"]], ["At: a chalk board"])
         self.assertEqual(page["nearby"], [])
+        told = self.telnet(self.hobb, "mission opportunities")
+        self.assertEqual(told.count("At: a chalk board"), 1, told)
 
     def test_a_line_that_fits_no_form_shows_the_usage(self) -> None:
         for line, expected in (

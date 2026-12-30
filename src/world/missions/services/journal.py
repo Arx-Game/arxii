@@ -248,7 +248,10 @@ def _report_to_by_instance(instances: list[MissionInstance]) -> dict[int, tuple[
     places: dict[int, list[str]] = defaultdict(list)
     for npc in (
         Functionary.objects.filter(
-            role_id__in=set(roles.values()), is_active=True, role__is_active=True
+            role_id__in=set(roles.values()),
+            is_active=True,
+            role__is_active=True,
+            room__published_at__isnull=False,
         )
         .select_related("role", "room__objectdb")
         .order_by("pk")

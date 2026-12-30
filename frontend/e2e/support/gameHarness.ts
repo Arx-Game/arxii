@@ -173,7 +173,8 @@ export async function reachReadySession(
     scene = true,
     characters = [NYX],
     npcGivers = [],
-  }: { scene?: boolean; characters?: object[]; npcGivers?: object[] } = {}
+    objects = [],
+  }: { scene?: boolean; characters?: object[]; npcGivers?: object[]; objects?: object[] } = {}
 ): Promise<Connection[]> {
   const connections: Connection[] = [];
   // #3760 demo-fidelity review Finding 3 — the real backend's
@@ -230,7 +231,7 @@ export async function reachReadySession(
       room: { dbref: '#2', name: 'Quiet courtyard', description: 'Rain rests on the stones.' },
       characters,
       npc_givers: npcGivers,
-      objects: [],
+      objects,
       exits: [],
       scene: scene
         ? {
