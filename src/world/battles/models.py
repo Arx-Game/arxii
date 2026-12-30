@@ -714,7 +714,7 @@ class BattleActionDeclaration(SharedMemoryModel):
 
 
 class TechniquePropertyAffinity(SharedMemoryModel):
-    """Authored (technique, property) -> flat STRIKE-check modifier (#1794).
+    """Authored (technique, property) -> STRIKE-check modifier (#1794).
 
     Positive = the technique is especially effective against that property;
     negative = weak against it. Summed across every one of a unit's properties
@@ -753,7 +753,7 @@ class TechniquePropertyAffinity(SharedMemoryModel):
 
 
 class TerrainPropertyEffect(SharedMemoryModel):
-    """Authored (terrain_type, property) -> flat attacker-facing STRIKE modifier (#1794).
+    """Authored (terrain_type, property) -> attacker-facing STRIKE modifier (#1794).
 
     Positive = a unit with that property is easier to strike in that terrain;
     negative = harder. Summed across every one of a unit's properties that has
@@ -787,7 +787,7 @@ class TerrainPropertyEffect(SharedMemoryModel):
 
 
 class WeatherTypePropertyEffect(SharedMemoryModel):
-    """Authored (weather_type, property) -> flat check modifier (#1715).
+    """Authored (weather_type, property) -> check modifier (#1715).
 
     Positive = a unit with that property is easier to strike/affected under
     that weather; negative = harder. Summed across every one of a unit's
@@ -827,7 +827,7 @@ class WeatherTypePropertyEffect(SharedMemoryModel):
 
 
 class WeatherTypeCapabilityChallenge(SharedMemoryModel):
-    """Authored (weather_type, capability, threshold) -> flat modifier (#1715).
+    """Authored (weather_type, capability, threshold) -> modifier (#1715).
 
     Applies when a unit's effective_capability(capability) is strictly below
     threshold — e.g. a unit with no/low FLIGHT capability is penalized under

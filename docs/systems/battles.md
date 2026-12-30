@@ -233,7 +233,7 @@ per round. Participants may redeclare (the service uses `update_or_create`).
 
 ### `TechniquePropertyAffinity`
 
-Authored `(technique, property) → flat STRIKE-check modifier` row (#1794, replacing
+Authored `(technique, property) → STRIKE-check modifier` row (#1794, replacing
 #1711's `TechniqueCompositionAffinity`). Positive means the technique is especially
 effective against that property; negative means weak against it. Summed across every
 one of a unit's `properties` that has a matching row — a unit can carry several
@@ -243,7 +243,7 @@ properties at once, unlike the old single-select `composition`.
 |---|---|---|
 | `technique` | FK → `magic.Technique` (PROTECT, `related_name="battle_property_affinities"`) | |
 | `property` | FK → `mechanics.Property` (PROTECT, `related_name="battle_technique_affinities"`) | |
-| `modifier` | SmallIntegerField | Signed flat check modifier |
+| `modifier` | SmallIntegerField | Signed check modifier, in tenths of a rank at the level of whoever acts |
 
 **Constraint:** unique `(technique, property)`.
 
@@ -254,7 +254,7 @@ to `world.mechanics.types.HasProperties`.
 
 ### `TerrainPropertyEffect`
 
-Authored `(terrain_type, property) → flat attacker-facing STRIKE modifier` row (#1794,
+Authored `(terrain_type, property) → attacker-facing STRIKE modifier` row (#1794,
 replacing #1711's `TerrainCompositionEffect`). Positive means a unit with that property
 is easier to strike in that terrain; negative means harder. Summed across every one of
 a unit's `properties` that has a matching row.
@@ -263,7 +263,7 @@ a unit's `properties` that has a matching row.
 |---|---|---|
 | `terrain_type` | CharField | `TerrainType` value |
 | `property` | FK → `mechanics.Property` (PROTECT, `related_name="battle_terrain_effects"`) | |
-| `modifier` | SmallIntegerField | Signed flat check modifier |
+| `modifier` | SmallIntegerField | Signed check modifier, in tenths of a rank at the level of whoever acts |
 
 **Constraint:** unique `(terrain_type, property)`.
 
@@ -442,7 +442,7 @@ pieces of derived math once set — a unit with `individual_count=None` is "not
 swarm-style" and neither applies:
 
 - **STRIKE modifier** — `swarm_strike_modifier(unit.individual_count)` (`constants.py`)
-  folds a flat, banded *penalty to act against the swarm* into the modifier stack
+  folds a banded *penalty, in tenths of a rank, to act against the swarm* into the modifier stack
   above (see the Swarm-count band modifier row) — breaking a 200-strong formation
   is harder than breaking a dozen skirmishers, mirroring
   `UNIT_QUALITY_STRIKE_MODIFIER`'s ladder shape and sign convention (ELITE −20).

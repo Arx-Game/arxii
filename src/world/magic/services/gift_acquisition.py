@@ -433,8 +433,8 @@ def charge_and_learn(  # noqa: PLR0913 - shared core for two front doors; params
             no banked-AP consumption happens.
         teacher_banked_ap: AP consumed from ``teacher_tenure``'s pool.
             Meaningless when ``teacher_tenure`` is None.
-        instruction_bonus: Check points the Academy trainer's instruction adds to every
-            session on the new meter (``TrainOfferDetails.instruction_bonus``, #2741).
+        instruction_bonus: Tenths of a rank the Academy trainer's instruction adds to
+            every session on the new meter (``TrainOfferDetails.instruction_bonus``, #2741).
             The trainer is never at a session, so the meter carries it.
 
     Returns:

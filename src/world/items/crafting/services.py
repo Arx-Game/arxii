@@ -982,8 +982,8 @@ def prepare_craft(  # noqa: PLR0913
 
     ``accent_targets`` (#2878) are styleable ``ModifierTarget`` rows the
     crafter chose to work into the piece. Each subtracts
-    ``ACCENT_CHECK_PENALTY`` points from every roll and doubles the craft's
-    AP/anima cost (#2886 — ambition priced smoothly), then rolls its own
+    ``ACCENT_CHECK_PENALTY`` tenths of a rank from every roll and doubles the
+    craft's AP/anima cost (#2886 — ambition priced smoothly), then rolls its own
     check after the piece resolves. Credits render from ItemInstance's
     #2066 dual-provenance fields.
 
