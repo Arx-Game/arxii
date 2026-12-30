@@ -113,7 +113,9 @@ class RunningAScene(JourneyCase):
         self.assertTrue(is_owner(scene, self.ysmay))
         self.assertTrue(is_owner(scene, self.hobb))
 
-        self.assertIn("Scene: The Lantern Hour. No active round.", self.telnet(self.hobb, "scene"))
+        self.assertIn(
+            "Scene: The Lantern Hour (public). No active round.", self.telnet(self.hobb, "scene")
+        )
         self.assertIn("A scene is already active here.", self.telnet(self.hobb, "scene start"))
 
         self.bram_walks_in()
@@ -977,7 +979,8 @@ class PacingTheRoom(JourneyCase):
         )
         self.assertEqual(self.web(self.ysmay, "start_round").detail.message, "A round begins.")
         self.assertIn(
-            "Scene: The Lantern Hour. Round 1 (pose_order).", self.telnet(self.hobb, "scene")
+            "Scene: The Lantern Hour (public). Round 1 (pose_order).",
+            self.telnet(self.hobb, "scene"),
         )
         self.assertEqual(self.web(self.hobb, "join_round").detail.message, "You join the round.")
 
@@ -1001,7 +1004,9 @@ class PacingTheRoom(JourneyCase):
         self.telnet(self.ysmay, "scene round strict lock=off")
         rnd.refresh_from_db()
         self.assertFalse(rnd.per_target_repeat_lock)
-        self.assertIn("Scene: The Lantern Hour. Round 1 (strict).", self.telnet(self.hobb, "scene"))
+        self.assertIn(
+            "Scene: The Lantern Hour (public). Round 1 (strict).", self.telnet(self.hobb, "scene")
+        )
 
         self.bram.location = self.lantern
         self.bram.save()

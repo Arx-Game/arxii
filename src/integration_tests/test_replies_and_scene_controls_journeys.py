@@ -699,6 +699,7 @@ class RunningTheSceneFromTheWeb(TheLanternEvening):
             frame = told.call_args.kwargs["scene"][1]["scene"]
             self.assertEqual(frame["name"], "The Late Hour")
             self.assertEqual(frame["viewer_can_gm"], may_end)
+            self.assertEqual(frame["privacy_mode"], self.scene().privacy_mode)
 
     @tag("regression")
     def test_a_gm_named_during_the_scene_is_told_at_once(self) -> None:

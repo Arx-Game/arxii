@@ -1,6 +1,18 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { ScenePrivacyBadge } from '@/scenes/components/ScenePrivacyBadge';
 import type { SceneSummary } from '@/hooks/types';
 
 interface RoomHeaderProps {
@@ -10,6 +22,10 @@ interface RoomHeaderProps {
   onEndScene: () => void;
   isStartPending: boolean;
   isEndPending: boolean;
+  /** A room on the public list, which holds only public scenes (#1287). */
+  roomIsPublic: boolean;
+  onSetPrivacy: (privacy: 'public' | 'private') => void;
+  isPrivacyPending: boolean;
   /** Show the "Edit" affordance — true only when the viewer owns this room (#1470). */
   canEdit?: boolean;
   onEditRoom?: () => void;
@@ -22,6 +38,49 @@ interface RoomHeaderProps {
   roomStateResyncError?: string;
 }
 
+/** Turns the running scene public or private. Going public asks first: it opens earlier poses. */
+function ScenePrivacyControl({
+  scene,
+  onSetPrivacy,
+  isPending,
+}: {
+  scene: SceneSummary;
+  onSetPrivacy: RoomHeaderProps['onSetPrivacy'];
+  isPending: boolean;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const isPrivate = scene.privacy_mode === 'private';
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="min-h-11 px-2 text-xs text-foreground"
+        onClick={() => (isPrivate ? setConfirming(true) : onSetPrivacy('private'))}
+        disabled={isPending}
+      >
+        {isPrivate ? 'Make public' : 'Make private'}
+      </Button>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Make this scene public</AlertDialogTitle>
+            <AlertDialogDescription>
+              Anyone can then read the whole scene. Earlier poses are included.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep private</AlertDialogCancel>
+            <AlertDialogAction onClick={() => onSetPrivacy('public')}>
+              Make public
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
 export function RoomHeader({
   name,
   scene,
@@ -29,6 +88,9 @@ export function RoomHeader({
   onEndScene,
   isStartPending,
   isEndPending,
+  roomIsPublic,
+  onSetPrivacy,
+  isPrivacyPending,
   canEdit = false,
   onEditRoom,
   hasActiveEncounter = false,
@@ -37,6 +99,9 @@ export function RoomHeader({
   roomStateResyncStatus = 'idle',
   roomStateResyncError,
 }: RoomHeaderProps) {
+  const canSetPrivacy =
+    scene?.viewer_can_gm === true &&
+    (scene.privacy_mode === 'private' || (scene.privacy_mode === 'public' && !roomIsPublic));
   return (
     <div className="border-b px-3 py-2">
       <div className="flex items-center justify-between gap-2">
@@ -82,6 +147,7 @@ export function RoomHeader({
               Scene: {scene.name}
             </Badge>
           </Link>
+          <ScenePrivacyBadge mode={scene.privacy_mode} />
           {hasActiveEncounter && (
             <Badge variant="destructive" className="text-xs" data-testid="room-header-combat-badge">
               In Combat
@@ -102,6 +168,13 @@ export function RoomHeader({
             <Badge variant="destructive" className="text-xs">
               OOC: an unseen observer is present
             </Badge>
+          )}
+          {canSetPrivacy && (
+            <ScenePrivacyControl
+              scene={scene}
+              onSetPrivacy={onSetPrivacy}
+              isPending={isPrivacyPending}
+            />
           )}
           {scene.viewer_can_gm && (
             <Button

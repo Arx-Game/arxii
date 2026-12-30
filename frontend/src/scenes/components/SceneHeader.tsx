@@ -24,6 +24,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { SubmitButton } from '@/components/SubmitButton';
 import { RoundSettingsDialog } from './RoundSettingsDialog';
 import { SceneClockPips } from './SceneClockPips';
+import { ScenePrivacyBadge } from './ScenePrivacyBadge';
 import { Badge } from '@/components/ui/badge';
 import { useEncounterForScene } from '@/combat/queries';
 
@@ -363,7 +364,10 @@ export function SceneHeader({ scene, onRefresh }: Props) {
         </div>
       )}
       <div className={scene.art_url ? 'relative px-3 py-3' : undefined}>
-        <h1 className="mb-2 text-xl font-bold">{scene.name}</h1>
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <h1 className="text-xl font-bold">{scene.name}</h1>
+          <ScenePrivacyBadge mode={scene.privacy_mode} />
+        </div>
         {activeEncounter != null && (
           // #2197: combat now renders in-scene (CombatRail on this same page),
           // so this is a plain status indicator, not a navigation link — a

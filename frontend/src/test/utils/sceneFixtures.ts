@@ -9,6 +9,7 @@ export function makeSceneDetail(overrides: Partial<SceneDetail> = {}): SceneDeta
     id: 1,
     name: 'Test Scene',
     description: '',
+    privacy_mode: 'public',
     art_url: null,
     date_started: '2026-01-01T00:00:00Z',
     location: { id: 10, name: 'Room' },
@@ -35,6 +36,7 @@ export function makeSceneSummary(overrides: Partial<SceneSummary> = {}): SceneSu
     id: 1,
     name: 'Test Scene',
     description: '',
+    privacy_mode: 'public',
     has_unseen_observer: false,
     ...overrides,
   };

@@ -6,14 +6,14 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from django.contrib.auth.models import AnonymousUser
-from django.db import transaction
+from django.db import models, transaction
 from django.db.models import Q, QuerySet
 
 from actions.base import Action
 from actions.definitions.beat_routing import NO_SUCH_BEAT
 from actions.definitions.row_inputs import RowByNumber
 from actions.errors import NOT_IN_ROOM_MESSAGE
-from actions.inputs.kinds import InputKind, Number, Record, Text
+from actions.inputs.kinds import Choice, InputKind, Number, Record, Text
 from actions.types import ActionContext, ActionResult, TargetType
 from commands.exceptions import CommandError
 from world.stories.models import Beat
@@ -162,6 +162,73 @@ class FinishSceneAction(Action):
 
         finish_scene_full(scene, by_account=resolve_actor_account(actor))
         return ActionResult(success=True, message="The scene comes to a close.")
+
+
+class ScenePrivacyWord(models.TextChoices):
+    """Who reads a scene, as the people who run it may set it while it runs."""
+
+    PUBLIC = "public", "public"
+    PRIVATE = "private", "private"
+
+
+@dataclass
+class SetScenePrivacyAction(Action):
+    """Make the running scene here public or private, for its earlier poses as well.
+
+    For this scene's own GM, its owners and staff; a GM with no part in it is refused, because
+    earlier poses are opened too. The room is told, and the line stays in the scene's log. A room
+    on the public list holds only public scenes (#1287), and a scene that keeps no record
+    never starts keeping one.
+    """
+
+    key: str = "set_scene_privacy"
+    name: str = "Set Scene Privacy"
+    icon: str = "eye"
+    category: str = "scenes"
+    target_type: TargetType = TargetType.AREA
+
+    inputs: ClassVar[dict[str, InputKind]] = {"privacy": Choice(ScenePrivacyWord)}
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        from evennia_extensions.models import room_is_publicly_listed  # noqa: PLC0415
+        from world.gm.prompt_services import account_can_gm_scene  # noqa: PLC0415
+        from world.scenes.constants import SceneAction  # noqa: PLC0415
+        from world.scenes.narrator import narrate_room_outcome  # noqa: PLC0415
+        from world.scenes.services import broadcast_scene_message  # noqa: PLC0415
+
+        privacy = ScenePrivacyWord(kwargs["privacy"])
+        room = actor.location
+        if room is None:
+            return ActionResult(success=False, message=NOT_IN_ROOM_MESSAGE)
+        scene = _active_scene_for_room(room)
+        if scene is None:
+            return ActionResult(success=False, message=_NO_ACTIVE_SCENE_MSG)
+
+        refusal = None
+        account = actor.account or actor.active_account
+        if account is None or not account_can_gm_scene(account, scene):
+            refusal = "Only the scene's GM or an owner can make it public or private."
+        elif scene.is_ephemeral:
+            refusal = "This scene keeps no record."
+        elif privacy == ScenePrivacyWord.PRIVATE and room_is_publicly_listed(room):
+            refusal = "Scenes in a public room are always public."
+        if refusal is not None:
+            return ActionResult(success=False, message=refusal)
+        if scene.privacy_mode == privacy.value:
+            return ActionResult(success=True, message=f"The scene is already {privacy.value}.")
+
+        scene.privacy_mode = privacy.value
+        scene.save(update_fields=["privacy_mode"])
+        narrate_room_outcome(room, f"The scene is now {privacy.value}.")
+        # A GM who follows from elsewhere gets only the first; the second carries the whole room.
+        broadcast_scene_message(scene, SceneAction.UPDATE)
+        room._broadcast_room_state()  # noqa: SLF001
+        return ActionResult(success=True)
 
 
 def _resolve_gm_grant_target(
@@ -650,7 +717,7 @@ class SceneStatusAction(Action):
         rnd = SceneRound.objects.filter(
             room_id=room.pk, status__in=ACTIVE_SCENE_ROUND_STATUSES
         ).first()
-        label = scene.name or "(unnamed)"
+        label = f"{scene.name or '(unnamed)'} ({scene.get_privacy_mode_display().lower()})"
         if rnd is None:
             return ActionResult(success=True, message=f"Scene: {label}. No active round.")
         return ActionResult(

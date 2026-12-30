@@ -151,6 +151,7 @@ class SceneDataSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     name = serializers.CharField()
     description = serializers.CharField(allow_blank=True)
+    privacy_mode = serializers.CharField()
     viewer_can_gm = serializers.BooleanField()
     has_unseen_observer = serializers.BooleanField()
     viewer_entered = serializers.BooleanField()
@@ -196,6 +197,7 @@ class SceneDataSerializer(serializers.Serializer):
             "id": scene_id,
             "name": name,
             "description": description,
+            "privacy_mode": instance.privacy_mode,
             "viewer_can_gm": account is not None and account_can_gm_scene(account, instance),
             # #5534: the presence marker for this viewer, so the badge follows whoever is
             # hidden from them here now and clears when they leave. Never stored per scene.
