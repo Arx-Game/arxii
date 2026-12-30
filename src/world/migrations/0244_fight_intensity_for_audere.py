@@ -4,7 +4,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("arxii", "0243_effort_rows_in_percent_of_a_rank"),
     ]
