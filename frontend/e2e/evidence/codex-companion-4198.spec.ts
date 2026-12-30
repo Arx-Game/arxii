@@ -86,7 +86,7 @@ function fleshreaperCompanion(seesCalyx: boolean) {
     },
     { label: 'Tarot Cards', items: [item('Death'), item('The Tower reversed')] },
     { label: 'Favored Resonance', items: [item('Saevus')] },
-    { label: 'Associated Resonance', items: [item('Praedari'), item('Tremora')] },
+    { label: 'Associated Resonances', items: [item('Praedari'), item('Tremora')] },
   ];
   const sections = [
     {
@@ -130,7 +130,7 @@ function calyxCompanion(seesFleshreaper: boolean) {
       items: [item('The Vigil of the Sword · Unyielding 1 (9/1)', { anchor: 'feast-9-1' })],
     },
     { label: 'Favored Resonance', items: [item('Fortis')] },
-    { label: 'Associated Resonance', items: [item('Fidelis'), item('Firma'), item('Honoris')] },
+    { label: 'Associated Resonances', items: [item('Fidelis'), item('Firma'), item('Honoris')] },
   ];
   const sections = [
     {

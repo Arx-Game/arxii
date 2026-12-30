@@ -122,8 +122,8 @@ describe('BeingEditPage', () => {
     expect(screen.getByTestId('visibility-public')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('button', { name: '+ Add resonance' })).toHaveAttribute('title');
     // A collapsed section opens on its header and shows its own "+ Add".
-    await userEvent.click(screen.getByRole('button', { name: /Nicknames/ }));
-    expect(await screen.findByRole('button', { name: '+ Add nickname' })).toHaveAttribute('title');
+    await userEvent.click(screen.getByRole('button', { name: /Theonyms/ }));
+    expect(await screen.findByRole('button', { name: '+ Add theonym' })).toHaveAttribute('title');
 
     await userEvent.click(screen.getByTestId('save-top'));
     await waitFor(() => expect(api.saveBeingPage).toHaveBeenCalledTimes(1));
@@ -159,7 +159,7 @@ describe('BeingEditPage', () => {
     );
     expect(await screen.findByDisplayValue('Fleshreaper')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: /Tarot/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Tarot Cards/ }));
     const tarot = screen.getByTestId('section-tarot');
     expect(tarot).toHaveTextContent('The Tower, reversed');
     await userEvent.click(within(tarot).getByRole('button', { name: '+ Add card' }));

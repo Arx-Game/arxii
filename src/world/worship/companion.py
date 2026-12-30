@@ -26,17 +26,18 @@ from world.worship.models import (
 )
 
 _DOMAINS = "Domains"
-_THEONYMS = "Theonyms"
-_FEAST_DAYS = "Feast Days"
+# A group's label for one item, then for several (#6139).
+_THEONYMS = ("Theonym", "Theonyms")
 _FEAST_DAY = "Feast Day"
-_TAROT_CARDS = "Tarot Cards"
-_FACETS = "Facets"
-_SWORN_HOUSES = "Sworn Houses"
+_FEAST_DAYS = (_FEAST_DAY, "Feast Days")
+_TAROT_CARDS = ("Tarot Card", "Tarot Cards")
+_FACETS = ("Facet", "Facets")
+_SWORN_HOUSES = ("Sworn House", "Sworn Houses")
 _REVERSED = " reversed"
 # The rail names what the tier is a tier of; the tier's own label is one word.
 _RESONANCE_TIERS = (
-    (BeingResonanceTier.FAVORED, "Favored Resonance"),
-    (BeingResonanceTier.ASSOCIATED, "Associated Resonance"),
+    (BeingResonanceTier.FAVORED, ("Favored Resonance", "Favored Resonances")),
+    (BeingResonanceTier.ASSOCIATED, ("Associated Resonance", "Associated Resonances")),
 )
 # The rail's relationship groups, in the order they are drawn.
 _VALENCE_ORDER = (
@@ -114,9 +115,15 @@ def _sworn_houses(being: WorshippedBeing, rail: list[CompanionGroup]) -> None:
     )
 
 
-def _group(rail: list[CompanionGroup], label: str, items: list[CompanionItem]) -> None:
-    if items:
-        rail.append(CompanionGroup(label, items))
+def _group(
+    rail: list[CompanionGroup], label: str | tuple[str, str], items: list[CompanionItem]
+) -> None:
+    """Left out when empty; a pair of labels is the one for a single item, then for several."""
+    if not items:
+        return
+    if not isinstance(label, str):
+        label = label[0] if len(items) == 1 else label[1]
+    rail.append(CompanionGroup(label, items))
 
 
 def _feast_days(
@@ -135,7 +142,7 @@ def _feast_days(
                     anchor=anchor, label=_FEAST_DAY, name=day.name, when=when, body=story
                 )
             )
-    _group(rail, _FEAST_DAY if len(items) == 1 else _FEAST_DAYS, items)
+    _group(rail, _FEAST_DAYS, items)
 
 
 def _cards(being: WorshippedBeing, rail: list[CompanionGroup]) -> None:
@@ -155,8 +162,8 @@ def _resonances(being: WorshippedBeing, rail: list[CompanionGroup]) -> None:
     by_tier: dict[str, list[CompanionItem]] = {}
     for row in being.resonances.select_related("resonance").order_by("resonance__name"):
         by_tier.setdefault(row.tier, []).append(CompanionItem(row.resonance.name))
-    for tier, label in _RESONANCE_TIERS:
-        _group(rail, label, by_tier.get(tier, []))
+    for tier, labels in _RESONANCE_TIERS:
+        _group(rail, labels, by_tier.get(tier, []))
 
 
 def _relationships(
