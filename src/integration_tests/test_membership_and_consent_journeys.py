@@ -148,6 +148,7 @@ class JoiningAndRisingInAnOrganization(JourneyCase):
         self.assertIn("'The Moth Club' not found.", told)
 
     def test_the_web_invite_is_the_same_action(self) -> None:
+        self.connect_telnet(self.hobb)
         result = self.web(
             self.ysmay,
             "org_invite",
