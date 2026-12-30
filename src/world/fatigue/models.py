@@ -132,7 +132,7 @@ class FatigueConfig(SharedMemoryModel):
 
 
 class EffortCheckModifier(TableCachedModel, SharedMemoryModel):
-    """The flat number a check at one effort level adds to its roll (#5350).
+    """What a check at one effort level adds to its roll, in percent of a rank (#5350, #6099).
 
     One row per effort level. The resolver adds it once, inside the check, whenever the
     caller names an effort level. A level with no row is a configuration error, not a zero.
@@ -146,8 +146,8 @@ class EffortCheckModifier(TableCachedModel, SharedMemoryModel):
         help_text="The effort level this modifier belongs to.",
     )
     modifier_value = models.IntegerField(
-        help_text="Flat modifier a check at this effort adds (positive = bonus, negative = "
-        "penalty).",
+        help_text="Percent of a rank a check at this effort adds, read at the level of whoever "
+        "rolls. 40 is 40% of a rank. A negative number is a penalty.",
     )
 
     class Meta:

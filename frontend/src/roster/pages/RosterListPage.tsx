@@ -37,7 +37,6 @@ export function RosterListPage() {
   const [activeRoster, setActiveRoster] = useState<string>('');
   const [page, setPage] = useState(1);
   const [name, setName] = useState('');
-  const [charClass, setCharClass] = useState('');
   const [gender, setGender] = useState<Gender | undefined>(undefined);
   // Realm filter (#3725): a slug in the URL (`/roster?realm=umbros`), the way a realm
   // page's Characters section hands off to the roster; the select changes the URL.
@@ -46,7 +45,6 @@ export function RosterListPage() {
   const { data: realms } = useRealms();
 
   const debouncedName = useDebouncedValue(name);
-  const debouncedClass = useDebouncedValue(charClass);
 
   useEffect(() => {
     if (rosters && !activeRoster && rosters[0]) {
@@ -55,14 +53,13 @@ export function RosterListPage() {
   }, [rosters, activeRoster]);
   useEffect(() => {
     setPage(1);
-  }, [debouncedName, debouncedClass, gender, realm]);
+  }, [debouncedName, gender, realm]);
 
   const { data: entryPage, isLoading: entriesLoading } = useRosterEntriesQuery(
     activeRoster ? Number(activeRoster) : undefined,
     page,
     {
       name: debouncedName,
-      char_class: debouncedClass,
       gender,
       realm,
     }
@@ -103,13 +100,8 @@ export function RosterListPage() {
         </TabsList>
         {rosters.map((r) => (
           <TabsContent key={r.id} value={String(r.id)}>
-            <div className="mb-4 grid grid-cols-2 gap-2 sm:flex">
+            <div className="mb-4 flex flex-wrap gap-2 sm:flex-nowrap">
               <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
-              <Input
-                placeholder="Class"
-                value={charClass}
-                onChange={(e) => setCharClass(e.target.value)}
-              />
               <Select
                 value={gender ?? '__any__'}
                 onValueChange={(v) => setGender(v === '__any__' ? undefined : (v as Gender))}
@@ -151,14 +143,12 @@ export function RosterListPage() {
                   <TableHead>Portrait</TableHead>
                   <TableHead>Name</TableHead>
                   <TableHead>Gender</TableHead>
-                  <TableHead>Class</TableHead>
-                  <TableHead>Level</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {entriesLoading ? (
                   <TableRow>
-                    <TableCell colSpan={5}>Loading...</TableCell>
+                    <TableCell colSpan={3}>Loading...</TableCell>
                   </TableRow>
                 ) : (
                   entryPage?.results?.map((entry: RosterEntryData) => (
@@ -185,8 +175,6 @@ export function RosterListPage() {
                         </div>
                       </TableCell>
                       <TableCell>{entry.character.gender ?? '-'}</TableCell>
-                      <TableCell>{entry.character.char_class ?? '-'}</TableCell>
-                      <TableCell>{entry.character.level ?? '-'}</TableCell>
                     </TableRow>
                   ))
                 )}

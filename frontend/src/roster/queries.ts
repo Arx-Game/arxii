@@ -18,6 +18,7 @@ import {
 import type { RosterEntryFilters } from './api';
 import type { RosterEntryData, RosterData } from './types';
 import type { PaginatedResponse } from '@/shared/types';
+import { ApiError } from '@/lib/errors';
 import { useInAPage } from '@/lib/pageReads';
 import { useAccount } from '@/store/hooks';
 
@@ -26,7 +27,8 @@ export function useRosterEntryQuery(id: RosterEntryData['id']) {
     queryKey: ['roster-entry', id],
     queryFn: () => fetchRosterEntry(id),
     enabled: !!id,
-    throwOnError: true,
+    // A character that is not there is the page's own answer, not a broken page.
+    throwOnError: (error) => !(error instanceof ApiError && error.status === 404),
   });
 }
 

@@ -230,8 +230,8 @@ class PullingForDefense(_PullsInTheCellar):
 
         self.assertEqual(self.technique_rolls.extras, [FLAT_BONUS, FLAT_BONUS])
         # The pull reaches the defence roll only through the dodge's strength (4, then 4
-        # less the second reaction's step of 2), never as its own +2 on that roll.
-        self.assertEqual(defence.extras(), [4, 2])
+        # less 0.2 of the 18 points below level 1), never as its own +2 on that roll.
+        self.assertEqual(defence.extras(), [4, 0])
         self.assertEqual(CombatPull.objects.filter(round_number=1).count(), 1)
         self.assertEqual(self.balance(), 9)
         self.assertTold(self.ondrelle, "You pull 1 thread for defense.")

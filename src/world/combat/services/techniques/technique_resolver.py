@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from world.checks.constants import CRITICAL_SUCCESS_TIER_MIN_LEVEL, ModifierSourceKind
 from world.checks.levels import levels_to_points
-from world.checks.services import level_opposition
+from world.checks.services import level_opposition, own_level_points
 from world.checks.types import ModifierContribution
 from world.combat import services as _svc
 from world.combat.constants import (
@@ -80,6 +80,7 @@ from world.mechanics.effect_targets import (
 from world.mechanics.level_terms import LevelTermContext, holder_level_of
 from world.mechanics.maneuver_effects import get_maneuver_effect
 from world.mechanics.types import OpponentFacts
+from world.progression.services.skill_development import get_character_path_level
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -524,7 +525,9 @@ class CombatTechniqueResolver:
                     ModifierContribution(
                         source_kind=ModifierSourceKind.CHARACTER,
                         source_label="Unmounted Lance",
-                        value=LANCE_UNMOUNTED_PENALTY,
+                        value=own_level_points(
+                            LANCE_UNMOUNTED_PENALTY, get_character_path_level(character)
+                        ),
                     )
                 )
 
@@ -546,7 +549,7 @@ class CombatTechniqueResolver:
                     ModifierContribution(
                         source_kind=ModifierSourceKind.SCENE,
                         source_label="Wind",
-                        value=wind_mod,
+                        value=own_level_points(wind_mod, get_character_path_level(character)),
                     )
                 )
 

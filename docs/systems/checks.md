@@ -514,7 +514,8 @@ from world.checks.services import compute_resist_increment, level_opposition
 # rating — trait, specialization, aspect, and capability points (NOT perk
 # points: compute_check_rating takes no situation_ctx, so
 # _situational_perk_check_bonus short-circuits to 0 rather than firing its
-# announcement side effect) — plus the effort-level modifier, plus every modifier
+# announcement side effect) — plus the effort-level modifier (a share of a
+# rank at the defender's level, #6099), plus every modifier
 # the defender carries on a Composure roll (#4720, ADR-4720): collect_check_modifiers
 # for the Composure check, summed as extra_modifiers_total and tapered like a roll.
 # A poise modifier raises it; a condition's Composure penalty lowers it. No scene
@@ -681,8 +682,9 @@ scaling, the escalation per-level step). The conversion that carried the old poi
 the old nine-rank ladder's rank (thresholds 0, 10, 25, 50, 80, 115, 155, 200, 250), then to the
 level whose new baseline is nearest that rank's old threshold (levels 0, 1, 2, 5, 9, 13, 18, 24,
 30), and an increment to tenths at two tenths a point (the old ladder spent five points a level).
-Not converted: `MovementConfig.reaction_difficulty_step` (its integer also scales fatigue and
-anima cost per reaction), the agriculture pool-size ramp (it adds to a `DifficultyChoice` band
+`MovementConfig.reaction_difficulty_step` is read as tenths of a rank at the reacting
+character's level (#6099); the same integer scales fatigue and anima cost per reaction.
+Not converted: the agriculture pool-size ramp (it adds to a `DifficultyChoice` band
 value), the recorded results `difficulty_points`, `resolved_difficulty` and
 `snapshot_target_difficulty`.
 

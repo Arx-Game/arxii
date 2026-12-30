@@ -270,7 +270,8 @@ describe('Header', () => {
     // World is the lore shelf (#4188): Crossover left for the GM Dashboard strip.
     expect(screen.queryByRole('link', { name: /crossover/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /codex/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /tidings/i })).toBeInTheDocument();
+    // Tidings are a character's to read (#6109), and this visitor is signed out.
+    expect(screen.queryByRole('link', { name: /tidings/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /journals/i })).toHaveAttribute('href', '/journals');
     // The Realms hub (#3725): one plain link, no per-realm jumps under it.
     expect(screen.getByRole('link', { name: /realms/i })).toHaveAttribute('href', '/realms');

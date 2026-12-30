@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch } from '@/evennia_replacements/api';
-import { throwApiError } from '@/lib/errors';
+import { ApiError, throwApiError } from '@/lib/errors';
 import type {
   GMStoryRailPayload,
   HighlightReel,
@@ -57,7 +57,7 @@ export async function fetchScenes(params: string) {
 
 export async function fetchScene(id: string) {
   const res = await apiFetch(`/api/scenes/${id}/`);
-  if (!res.ok) throw new Error('Failed to load scene');
+  if (!res.ok) throw new ApiError('Failed to load scene', { status: res.status });
   return res.json();
 }
 

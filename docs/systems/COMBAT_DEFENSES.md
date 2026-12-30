@@ -197,7 +197,7 @@ would overspend her anima or deepen her Soulfray does not go off and costs nothi
 check-in on her turn asks her to set it (`world/combat/services/dodge_check_in.py`). And an
 automatic dodge is never lethal for a player who is not connected: the cast runs non-lethal.
 Each reaction she has already made this round takes `MovementConfig.reaction_difficulty_step`
-off the roll (`reaction_penalty`), and each anima-paid dodge after the first costs a rising extra
+tenths of a rank at her own level off the roll (`reaction_penalty`, #6099), and each anima-paid dodge after the first costs a rising extra
 step of its own anima: a Minor share of its base, then a Moderate one, then a Large one, up the
 size ladder (`ramp_surcharge`, #5424; clamped to the anima she has); there is no cap. The defense roll's "Dodge" line names the
 source, its roll, strength, anima and any Soulfray (`dodge_label`). With no MovementConfig row

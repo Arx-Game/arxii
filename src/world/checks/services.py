@@ -687,6 +687,23 @@ def difficulty_step_points(
     return round_half_up(Decimal(tenths) * table.width(at_level) / 10)
 
 
+def own_level_points(tenths: int | Decimal, level: int) -> int:
+    """A bonus or penalty that comes from the roller's own state, as points at ``level`` (#6099).
+
+    ``tenths`` of a rank: 5 is half a rank up from ``level`` and -5 half a rank down, walking the
+    baseline rows as a sized modifier does. The top authored level has no step above it, so a
+    bonus there reads the step below. 0 on a database with no baseline rows.
+    """
+    from world.checks.levels import levels_to_points  # noqa: PLC0415 - levels imports our siblings
+
+    rows = load_baselines().levels
+    if tenths == 0 or not rows:
+        return 0
+    if tenths > 0:
+        level = min(level, rows[-1] - 1)
+    return levels_to_points(Decimal(tenths) / 10, holder_level=level)
+
+
 def difficulty_level_for_points(points: int) -> int:
     """The level whose strength is nearest ``points``, ties to the lower level (#5093).
 
@@ -786,7 +803,7 @@ def _compute_check_breakdown(  # noqa: PLR0913 - keyword-only check params mirro
         level = get_character_path_level(character) + audere_check_level_bonus(character)
     from world.fatigue.services import effort_check_modifier  # noqa: PLC0415 - imports us
 
-    effort_modifier = effort_check_modifier(effort_level) if effort_level else 0
+    effort_modifier = effort_check_modifier(effort_level, level) if effort_level else 0
 
     trait_points = _calculate_trait_points(
         handler, check_type, stat_override=stat_override, extra_traits=extra_traits
@@ -2070,7 +2087,12 @@ def compute_resist_increment(
     rating = compute_obstacle_rating(
         defender_character,
         composure_check_type,
-        extra_modifiers=effort_check_modifier(resist_effort_level),
+        extra_modifiers=effort_check_modifier(
+            resist_effort_level,
+            get_character_path_level(defender_character)
+            if level_override is None
+            else level_override,
+        ),
         level_override=level_override,
         stat_override=stat_override,
     )

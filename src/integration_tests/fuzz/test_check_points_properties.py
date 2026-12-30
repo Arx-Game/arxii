@@ -35,6 +35,7 @@ from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from evennia_extensions.factories import CharacterFactory
+from integration_tests.fuzz.test_obstacle_and_resist_properties import EFFORT_POINTS, effort_points
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane, ModifierSourceKind
@@ -85,15 +86,8 @@ from world.traits.factories import (
 )
 from world.traits.models import CheckOutcome, PointConversionRange, Trait, TraitType
 
-#: What each effort adds to a roll, as the seeded rows have it.
-EFFORT_POINTS = {
-    None: 0,
-    EffortLevel.VERY_LOW: -3,
-    EffortLevel.LOW: -1,
-    EffortLevel.MEDIUM: 0,
-    EffortLevel.HIGH: 2,
-    EffortLevel.EXTREME: 4,
-}
+#: The efforts a check can name, and none.
+EFFORTS = (None, *EFFORT_POINTS)
 #: The efforts that teach a trait anything (docs/systems/progression.md).
 REAL_EFFORT = (EffortLevel.MEDIUM, EffortLevel.HIGH, EffortLevel.EXTREME)
 #: A character with no class level acts at level 1, which adds half of 18.
@@ -194,10 +188,14 @@ class Roll:
         return (18 + 8 * (level - 1)) // 2 + _tier_points(level)
 
     @property
+    def effort_points(self) -> int:
+        if self.effort is None:
+            return 0
+        return effort_points(self.effort, self.faced_as or self.level or 1)
+
+    @property
     def total(self) -> int:
-        return (
-            self.traits + self.level_term + self.extra + EFFORT_POINTS[self.effort] + self.fatigue
-        )
+        return self.traits + self.level_term + self.extra + self.effort_points + self.fatigue
 
 
 listed_traits = st.lists(
@@ -210,7 +208,7 @@ rolls = st.builds(
     added=st.lists(st.tuples(st.sampled_from(SKILLS), weights), max_size=2),
     level=st.one_of(st.none(), st.integers(min_value=1, max_value=30)),
     faced_as=st.one_of(st.none(), st.integers(min_value=1, max_value=30)),
-    effort=st.sampled_from(tuple(EFFORT_POINTS)),
+    effort=st.sampled_from(EFFORTS),
     fatigue=st.integers(min_value=-10, max_value=0),
     extra=st.integers(min_value=-20, max_value=40),
     difficulty=st.integers(min_value=0, max_value=200),
@@ -323,13 +321,13 @@ class ARollIsWhatTheRollerBrings(_CheckWorld):
         """A roll worth 39 with no effort named: 9 for level 1 and 30 of strength."""
         for effort, fatigue, total in (
             (None, 0, 39),
-            (EffortLevel.VERY_LOW, 0, 36),
-            (EffortLevel.LOW, 0, 38),
+            (EffortLevel.VERY_LOW, 0, 34),
+            (EffortLevel.LOW, 0, 37),
             (EffortLevel.MEDIUM, 0, 39),
             (EffortLevel.HIGH, 0, 41),
-            (EffortLevel.EXTREME, 0, 43),
+            (EffortLevel.EXTREME, 0, 42),
             (None, -3, 36),
-            (EffortLevel.EXTREME, -3, 40),
+            (EffortLevel.EXTREME, -3, 39),
         ):
             with self.subTest(effort=effort, fatigue=fatigue):
                 roll = Roll(**STRONG, effort=effort, fatigue=fatigue)
@@ -346,7 +344,7 @@ class ARollIsWhatTheRollerBrings(_CheckWorld):
         result = perform_check(character, check_type, **asked)
         terms = asked["extra_traits"]
         # A card takes the effort and the fatigue as points the caller already has.
-        carried = roll.extra + EFFORT_POINTS[roll.effort] + roll.fatigue
+        carried = roll.extra + roll.effort_points + roll.fatigue
 
         self.assertEqual(
             compute_check_rating(
@@ -896,7 +894,7 @@ class ARollDevelopsWhatItUsed(_CheckWorld):
     @given(
         listed=listed_traits,
         added=st.lists(st.tuples(st.sampled_from(SKILLS), weights), max_size=2),
-        effort=st.sampled_from(tuple(EFFORT_POINTS)),
+        effort=st.sampled_from(EFFORTS),
         level=st.integers(min_value=1, max_value=12),
         times=st.integers(min_value=1, max_value=3),
         forced=st.booleans(),

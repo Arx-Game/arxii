@@ -39,6 +39,7 @@ from hypothesis.extra.django import TestCase as HypothesisTestCase
 from actions.constants import ActionCategory
 from core.table_cache import forget_all_table_reads
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
+from integration_tests.fuzz.test_obstacle_and_resist_properties import effort_points
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet
 from world.checks.constants import ModifierLane
@@ -54,7 +55,7 @@ from world.distinctions.factories import CharacterDistinctionFactory, Distinctio
 from world.distinctions.models import SocialFatiguePresenceRule
 from world.fatigue.action_pipeline import execute_action_with_fatigue
 from world.fatigue.constants import EffortLevel, FatigueZone
-from world.fatigue.models import EffortCheckModifier, FatigueConfig, FatiguePool
+from world.fatigue.models import FatigueConfig, FatiguePool
 from world.fatigue.services import (
     apply_fatigue,
     apply_technique_fatigue,
@@ -91,13 +92,14 @@ from world.vitals.services import tick_round_for_targets
 PHYSICAL, SOCIAL, MENTAL = ActionCategory.PHYSICAL, ActionCategory.SOCIAL, ActionCategory.MENTAL
 POOLS = (PHYSICAL, SOCIAL, MENTAL)
 
-#: Each zone with the first percent of capacity past it, and what it costs a check.
+#: Each zone with the first percent of capacity past it, and what it costs a level 1 character's
+#: check: 10 to 40 percent of the 18 points from level 1 down (#6099).
 ZONES = (
     (FatigueZone.FRESH, 41, 0),
-    (FatigueZone.STRAINED, 61, -1),
-    (FatigueZone.TIRED, 81, -2),
-    (FatigueZone.OVEREXERTED, 100, -3),
-    (FatigueZone.EXHAUSTED, None, -4),
+    (FatigueZone.STRAINED, 61, -2),
+    (FatigueZone.TIRED, 81, -4),
+    (FatigueZone.OVEREXERTED, 100, -5),
+    (FatigueZone.EXHAUSTED, None, -7),
 )
 EFFORT = {
     EffortLevel.VERY_LOW: Fraction(1, 10),
@@ -384,9 +386,7 @@ class WhenATiredCharacterPushesOn(SeededLevelLadderMixin, HypothesisTestCase):
         # Fatigue has no ceiling: it may pass capacity.
         assert _held(sheet) == {PHYSICAL: current + cost, SOCIAL: 0, MENTAL: 0}
         # The check is rolled at the zone she was in before the action tired her.
-        # Staff write each effort level's number on its own row.
-        number = EffortCheckModifier.objects.get(effort_level=effort).modifier_value
-        assert seen == [(number, zone_and_penalty(current, 100)[1])]
+        assert seen == [(effort_points(effort, 1), zone_and_penalty(current, 100)[1])]
         assert result.check_result == "the roll"
         assert result.effort_level == effort
         assert result.level_ups == []  # the pipeline pays no development itself (#3039)

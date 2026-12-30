@@ -41,7 +41,7 @@ ENDURANCE_BUILD_UP_FROM_PERCENT: int = next(
 ENDURANCE_TENTHS_PER_PERCENT: int = 4
 STRAIN_TENTHS_PER_POINT: int = 4
 
-# Check penalties per zone
+# Check penalties per zone, in tenths of a rank at the character's own level (#6099)
 ZONE_PENALTIES = {
     FatigueZone.FRESH: 0,
     FatigueZone.STRAINED: -1,

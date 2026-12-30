@@ -32,6 +32,7 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { plainName } from '@/lib/titleCase';
 import { CheckCard } from '@/checks/CheckCard';
 import { usePlayedRosterEntry } from '@/checks/useViewerSheetId';
 import { useCheckCard, useDifficultyWords, usePlayerCheckTypeCatalog } from '@/checks/queries';
@@ -224,7 +225,7 @@ export function SelfCheckPanel({ className, sceneId }: SelfCheckPanelProps) {
             <option value="">Select a check…</option>
             {checkTypes.map((ct) => (
               <option key={ct.id} value={ct.id}>
-                {ct.name}
+                {plainName(ct.name)}
                 {ct.trait_summary ? ` (${ct.trait_summary})` : ''}
               </option>
             ))}

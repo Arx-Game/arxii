@@ -146,10 +146,10 @@ class StoryEpisodeStatus(models.TextChoices):
     the service does not return human-readable strings.
     """
 
-    ON_HOLD = "on_hold", "On hold (frontier — unauthored next)"
-    WAITING_ON_BEATS = "waiting_on_beats", "Waiting on progression beats"
-    READY_TO_RESOLVE = "ready_to_resolve", "Ready to resolve (auto-advance possible)"
-    READY_TO_SCHEDULE = "ready_to_schedule", "Ready to schedule GM session"
+    ON_HOLD = "on_hold", "On hold"
+    WAITING_ON_BEATS = "waiting_on_beats", "In progress"
+    READY_TO_RESOLVE = "ready_to_resolve", "Ready to resolve"
+    READY_TO_SCHEDULE = "ready_to_schedule", "Ready for a GM session"
     SCHEDULED = "scheduled", "GM session scheduled"
 
 

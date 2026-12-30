@@ -41,13 +41,10 @@ import type { MyRosterEntry } from '@/roster/types';
 import { dockedStateLabel } from '@/roster/lifecycleDisplay';
 import { useCharacterPresence } from '@/roster/useCharacterPresence';
 import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
+import { useSelectCharacter } from '@/roster/useSelectCharacter';
 import { useAccount, useAppDispatch } from '@/store/hooks';
-import {
-  hydrateActiveCharacter,
-  setBrowsingIdentity,
-  clearBrowsingIdentity,
-} from '@/store/gameSlice';
-import { writeTabIdentity, clearTabIdentity } from '@/store/browsingIdentity';
+import { hydrateActiveCharacter, clearBrowsingIdentity } from '@/store/gameSlice';
+import { clearTabIdentity } from '@/store/browsingIdentity';
 import { CharacterActionsMenu } from './CharacterActionsMenu';
 import { GMSlot } from './GMSlot';
 import { NewCharacterTile } from './NewCharacterTile';
@@ -114,18 +111,11 @@ export function CharactersBand({ characters }: { characters: MyRosterEntry[] }) 
   const dispatch = useAppDispatch();
   const account = useAccount();
   const { entryId } = useBrowsingIdentity();
+  const selectCharacter = useSelectCharacter();
   const selectMutation = useSelectCharacterMutation();
 
   const handleSelect = (entry: MyRosterEntry) => {
-    if (entry.id === entryId) return;
-    // Write this tab's own browsing identity FIRST (#3479) so the picking
-    // tab's UI (this docked highlight, every ambient page reading
-    // useBrowsingIdentity) updates immediately: it must not wait on the
-    // select mutation's round trip or the account refetch it triggers.
-    writeTabIdentity(entry);
-    dispatch(setBrowsingIdentity(entry.id));
-    dispatch(hydrateActiveCharacter({ name: entry.name, entryId: entry.id }));
-    selectMutation.mutate(entry.id);
+    if (entry.id !== entryId) selectCharacter(entry);
   };
 
   const handleClear = () => {

@@ -328,7 +328,7 @@ let mockGameActive: string | null = null;
 // shape when `connect()` has never been called on this page (the exact
 // condition that triggered the bug: nothing on `/scenes/:id` ever connects a
 // socket, so `sessions` never gains an entry for the active character here).
-let mockAccountFlags: { is_staff?: boolean; is_gm?: boolean } = {};
+let mockAccountFlags: { is_staff?: boolean; is_gm?: boolean } | null = {};
 interface MockSession {
   isConnected: boolean;
   room?: { id: number; viewer_place_id: number | null };
@@ -348,12 +348,15 @@ vi.mock('@/store/hooks', () => ({
       },
     })
   ),
-  useAccount: vi.fn(() => ({
-    id: 1,
-    username: 'testuser',
-    available_characters: [],
-    ...mockAccountFlags,
-  })),
+  useAccount: vi.fn(
+    () =>
+      mockAccountFlags && {
+        id: 1,
+        username: 'testuser',
+        available_characters: [],
+        ...mockAccountFlags,
+      }
+  ),
 }));
 
 // ---------------------------------------------------------------------------
@@ -603,6 +606,23 @@ describe('SceneDetailPage', () => {
 
     // If the hook was called, the rescue prompt is mounted
     expect(mockUsePendingStageAdvanceOffers).toHaveBeenCalled();
+  });
+
+  // Regression for #6109: a signed-out reader's live scene asked for a player's offers,
+  // was refused, and the refusal replaced the page.
+  it('asks for no offers while nobody is signed in', () => {
+    mockAccountFlags = null;
+    mockUsePendingStageAdvanceOffers.mockClear();
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/scenes/:id" element={<SceneDetailPage />} />
+      </Routes>,
+      { initialEntries: ['/scenes/1'] }
+    );
+
+    expect(screen.getByTestId('scene-header')).toBeInTheDocument();
+    expect(mockUsePendingStageAdvanceOffers).not.toHaveBeenCalled();
   });
 
   it('fetches places by the scene’s room id, not the scene id (fold-in fix, #2156)', () => {

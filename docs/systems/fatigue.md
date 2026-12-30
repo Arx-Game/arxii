@@ -32,10 +32,21 @@ The presence rule for social fatigue is `SocialFatiguePresenceRule` in `world/di
 
 `FatigueZone` (Fresh under 41 percent of capacity, Strained under 61, Tired under 81,
 Overexerted under 100, Exhausted at 100 and above), `ZONE_PENALTIES`, `EffortLevel`,
-`EFFORT_COST_MULTIPLIER`, `EFFORT_CHECK_MODIFIER`, `MIN_FATIGUE_COST` (1),
+`EFFORT_COST_MULTIPLIER`, `MIN_FATIGUE_COST` (1),
 `FATIGUE_ENDURANCE_STAT` (stamina, composure, stability), `COLLAPSE_RISK_ZONES`, and
 `REGAIN_INTERVAL_IC_HOURS` (8). The pools are the `ActionCategory` values
 (`actions.constants`).
+
+## What effort and tiredness do to a roll (#6099)
+
+Both are a share of a rank at the roller's own level, turned into points by
+`own_level_points` (`world/checks/services.py`), so they weigh the same at every level. A bonus
+reads the rank above that level and a penalty the rank below.
+
+- `effort_check_modifier(effort_level, level)` reads the `EffortCheckModifier` row, a percent of
+  a rank. The seeded rows are -30, -10, 0, 20 and 40.
+- `get_fatigue_penalty(sheet, category)` reads `ZONE_PENALTIES`, tenths of a rank: 0 while
+  fresh, then -1, -2, -3 and -4.
 
 ---
 

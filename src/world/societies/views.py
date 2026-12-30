@@ -8,6 +8,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -170,7 +171,8 @@ class OrganizationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         player (weighing a match means reviewing RIVAL houses, so this action
         looks the org up directly rather than through the members-only
         queryset). Public facts + covert crises the viewer's org has paid
-        spycraft (CrisisIntel) to know.
+        spycraft (CrisisIntel) to know. A covert organization answers its members
+        and staff only, so nobody finds one by counting ids.
         """
         from django.shortcuts import get_object_or_404  # noqa: PLC0415
 
@@ -184,6 +186,8 @@ class OrganizationViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             pk=pk,
             covenant__isnull=True,
         )
+        if organization.is_covert and not self.get_queryset().filter(pk=pk).exists():
+            raise NotFound
         viewer = self.acting_persona
         payload = build_dossier(organization, viewer=viewer)
         return Response(OrgDossierSerializer(payload).data)

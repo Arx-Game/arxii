@@ -126,8 +126,10 @@ class WindOffenseModifierTests(TestCase):
 
         self.assertEqual(self._wind_contributions(captured), [])
 
-    def test_gale_room_missile_attack_minus_twenty(self) -> None:
-        """GALE-band felt WIND applies a -20 SCENE "Wind" penalty to a RANGED attack."""
+    def test_gale_room_missile_attack_loses_two_ranks(self) -> None:
+        """GALE-band felt WIND costs a RANGED attack two ranks at the shooter's level.
+
+        Two ranks below level 1 is level -1, which mirrors level 1's 18 points: 18 + 18."""
         _equip_weapon(self.character, GearArchetype.RANGED)
         resolver = self._resolver()
         spy, captured = self._spy_extra_contributions()
@@ -142,10 +144,10 @@ class WindOffenseModifierTests(TestCase):
 
         wind_contribs = self._wind_contributions(captured)
         self.assertEqual(len(wind_contribs), 1)
-        self.assertEqual(wind_contribs[0].value, -20)
+        self.assertEqual(wind_contribs[0].value, -36)
         self.assertEqual(wind_contribs[0].source_kind, ModifierSourceKind.SCENE)
 
-    def test_gale_room_thrown_attack_minus_twenty(self) -> None:
+    def test_gale_room_thrown_attack_loses_two_ranks(self) -> None:
         """THROWN is missile-classified too, not just RANGED."""
         _equip_weapon(self.character, GearArchetype.THROWN)
         resolver = self._resolver()
@@ -161,7 +163,7 @@ class WindOffenseModifierTests(TestCase):
 
         wind_contribs = self._wind_contributions(captured)
         self.assertEqual(len(wind_contribs), 1)
-        self.assertEqual(wind_contribs[0].value, -20)
+        self.assertEqual(wind_contribs[0].value, -36)
 
     def test_gale_room_melee_attack_untouched(self) -> None:
         """A melee attack never looks at felt WIND — the felt_exposure call is
@@ -235,8 +237,8 @@ class WindDefenseModifierTests(FightSetup, TestCase):
 
         return spy, captured
 
-    def test_gale_missile_attack_plus_twenty_defense(self) -> None:
-        """GALE-band felt WIND applies a +20 SCENE "Wind" bonus to the PC's
+    def test_gale_missile_attack_costs_the_shooter_two_ranks(self) -> None:
+        """GALE-band felt WIND applies a +36 SCENE "Wind" bonus to the PC's
         defense roll against a MISSILE-delivered NPC attack."""
         action = self._action_for(self.missile_entry)
         spy, captured = self._spy()
@@ -244,7 +246,7 @@ class WindDefenseModifierTests(FightSetup, TestCase):
         with patch(_FELT_EXPOSURE_PATH, return_value=70):
             resolve_npc_attack(action, self.participant, self.check_type, perform_check_fn=spy)
 
-        self.assertEqual(captured["extra_modifiers"], 20)
+        self.assertEqual(captured["extra_modifiers"], 36)
 
     def test_calm_missile_attack_no_defense_bonus(self) -> None:
         action = self._action_for(self.missile_entry)

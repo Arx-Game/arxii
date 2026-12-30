@@ -84,7 +84,7 @@ class InterposeGuardianSelectionTests(FightSetup, TestCase):
 
     @patch("world.combat.services.dispatch_interpose")
     def test_a_guardian_who_already_reacted_still_answers_first(self, dispatch) -> None:
-        """No cap (#4676): the first guardian guards again, 2 harder; the backup waits."""
+        """No cap (#4676): the first guardian guards again, harder; the backup waits."""
         first = CombatParticipantFactory(encounter=self.encounter, reactions_used=1)
         backup = CombatParticipantFactory(encounter=self.encounter)
         self._action(first, target=self.victim)
@@ -95,7 +95,9 @@ class InterposeGuardianSelectionTests(FightSetup, TestCase):
 
         self.assertEqual(dispatch.call_count, 1)
         self.assertEqual(dispatch.call_args.args[0], first.character_sheet.character)
-        self.assertEqual(dispatch.call_args.kwargs["extra_modifiers"], -2)
+        self.assertEqual(
+            dispatch.call_args.kwargs["extra_modifiers"], -4
+        )  # 2 tenths of 18, rounded up
         first.refresh_from_db()
         self.assertEqual(first.reactions_used, 2)
 
@@ -170,7 +172,8 @@ class ReactionsPerRoundGateTests(FightSetup, TestCase):
         self.assertEqual(mock_dispatch.call_count, 2)
         self.assertEqual(self.interposer.reactions_used, 2)
         first, second = (call.kwargs["extra_modifiers"] for call in mock_dispatch.call_args_list)
-        self.assertEqual(first - second, 2)  # one reaction already made: 2 harder
+        # One reaction already made: 2 tenths of level 1's 18 points.
+        self.assertEqual(first - second, 4)
 
     @patch("world.combat.services.dispatch_interpose")
     def test_reset_next_round(self, mock_dispatch) -> None:

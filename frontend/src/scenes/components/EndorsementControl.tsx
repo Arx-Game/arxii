@@ -435,15 +435,14 @@ function PoseEndorsementControl({
 // ---------------------------------------------------------------------------
 
 /**
- * Whether the control renders nothing at all: nothing to endorse with, the
- * viewer's own pose, a private/whispered pose, or a payload missing the endorsee
- * sheet the mutation needs.
+ * Whether the control renders nothing at all: no character to endorse as, nothing to
+ * endorse with, the viewer's own pose, a private/whispered pose, or a payload missing
+ * the endorsee sheet the mutation needs.
  */
 function isEntryOrStyleHidden(interaction: Interaction, viewerPersonaId: number | null): boolean {
-  const isSelfPose = viewerPersonaId != null && interaction.persona.id === viewerPersonaId;
-  if (interaction.endorsable_resonances.length === 0 || isSelfPose || isPrivatePose(interaction)) {
-    return true;
-  }
+  const isSelfPose = interaction.persona.id === viewerPersonaId;
+  if (viewerPersonaId === null || isSelfPose || isPrivatePose(interaction)) return true;
+  if (interaction.endorsable_resonances.length === 0) return true;
   // endorsee_sheet_id is typed number | null; it must be present here. If it's somehow
   // null (impossible in practice but typed), hide rather than coerce.
   return interaction.endorsee_sheet_id == null;
