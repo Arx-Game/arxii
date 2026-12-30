@@ -217,7 +217,8 @@ Standard scene composer (existing `SceneInteractionPanel`) plus an
 ```
 
 Submission creates an `Interaction` row (`mode=POSE`) and auto-links to all of
-this persona's unlinked actions since their last POSE in this scene (see §3).
+this persona's unlinked actions since their last POSE in this scene, except those sent
+with writing of their own (see §3).
 
 ## §2 — Right rail composition
 
@@ -355,6 +356,8 @@ Behavior:
   attributable, still react-able).
 - **Multiple poses in a round** → first pose attaches actions taken before it;
   later poses attach actions taken after it.
+- **Action sent with writing of its own** (`source_interaction`: a pose, say, whisper
+  or table talk) → its result stays with that writing, and no later pose picks it up.
 - **Advanced override** — the API accepts an optional explicit action-link list
   on submission so power users can correct the auto-linking. Not exposed in the
   default UI. **Explicit override wins** — when a pose is submitted with an
@@ -623,7 +626,8 @@ Small surface — most of the backend exists.
    — small migration. See §3 for the open question on the bridge target shape.
 
 2. **Auto-link service** — when a `mode=POSE` Interaction is created, a service
-   function attaches the persona's unlinked actions in this scene to it.
+   function attaches the persona's unlinked actions in this scene to it, except those
+   sent with writing of their own (§3).
    Single-purpose, callable from the POSE submission view.
 
 3. **Applicable-thread-pull API** — extend `previewPull` (or new endpoint, plan
