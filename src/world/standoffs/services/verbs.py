@@ -994,6 +994,7 @@ def _apply_terms(
         terms.critical_effect if tier >= CRITICAL_LEVEL and terms.critical_effect else terms.effect
     )
     condition = config.turn_condition if effect == TermsEffect.TURN else config.pass_condition
+    actor_level = level_of(actor.character)
     for member in members:
         if effect == TermsEffect.FLEE:
             member.status = OpponentStatus.FLED
@@ -1003,7 +1004,7 @@ def _apply_terms(
                 member.objectdb,
                 condition,
                 source_character=actor.character,
-                modifier_level=level_of(actor.character),
+                modifier_level=actor_level,
             )
 
 

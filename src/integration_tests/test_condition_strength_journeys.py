@@ -33,6 +33,8 @@ from actions.factories import (
 from integration_tests.harness import JourneyCase
 from integration_tests.test_handling_your_things_journeys import held_item
 from integration_tests.test_wearing_magical_gear_journeys import wearable
+from world.areas.positioning.factories import PositionFactory
+from world.areas.positioning.services import place_in_position
 from world.checks.constants import EffectTarget, EffectType, ModifierSize
 from world.checks.factories import (
     CheckTypeFactory,
@@ -69,6 +71,7 @@ from world.magic.factories import (
 )
 from world.magic.models import CastOutcomeLevelShift, CastPowerLevel, Technique
 from world.magic.models.techniques import ConditionTargetKind
+from world.room_features.factories import TrapFactory
 from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.scenes.tests.cast_test_helpers import grant_technique
 from world.seeds.checks import seed_check_resolution_tables
@@ -226,6 +229,54 @@ class WhoeverCausedItGivesTheLevel(ConditionStrengthCase):
         with force_every_check_outcome(CheckOutcome.objects.get(name="Success")):
             self.telnet(self.corin, "accept")
 
+        self.assertEqual(self.nerve_change(), -40)
+
+    def driven_into_a_trap(self, **trap_fields: object) -> None:
+        """A level 5 enemy's blow leaves Corin standing on a trap that frightens him."""
+        frighten = ConsequenceFactory(
+            label="Sprung", outcome_tier=CheckOutcome.objects.get(name="Failure")
+        )
+        ConsequenceEffectFactory(
+            consequence=frighten,
+            effect_type=EffectType.APPLY_CONDITION,
+            target=EffectTarget.SELF,
+            condition_template=self.frightened,
+            condition_severity=4,
+        )
+        trap_pool = ConsequencePoolFactory(name="Trap pool")
+        ConsequencePoolEntryFactory(pool=trap_pool, consequence=frighten)
+        pit = PositionFactory(room=self.hall, name="The Pit")
+        TrapFactory(
+            room_profile=self.hall.room_profile,
+            position=pit,
+            consequence_pool=trap_pool,
+            **trap_fields,
+        )
+        enemy_pool = ThreatPoolFactory()
+        ThreatPoolEntryFactory(
+            pool=enemy_pool,
+            targeting_mode=TargetingMode.SINGLE,
+            on_hit_consequence_pool=ConsequencePoolFactory(name="Shove pool"),
+        )
+        fight = make_fight(
+            pcs=[self.corin.sheet_data],
+            pc_health=100_000,
+            opponent_fields={"threat_pool": enemy_pool, "level": 5},
+            room=self.hall,
+            scene=self.scene,
+        )
+        place_in_position(self.corin, pit)
+        with force_every_check_outcome(CheckOutcome.objects.get(name="Failure")):
+            resolve_round(fight.encounter, defense_check_fn=lambda *_, **__: make_check_result(-1))
+
+    def test_a_trap_no_one_conjured_counts_at_the_scenes_level(self) -> None:
+        self.driven_into_a_trap()
+        # The scene is level 2; the enemy who drove him in is level 5 and would give 80.
+        self.assertEqual(self.nerve_change(), -10)
+
+    def test_a_conjured_trap_counts_at_the_conjurers_level(self) -> None:
+        conjurer = self.player("Isolde", level=4)
+        self.driven_into_a_trap(created_by_sheet=conjurer.sheet_data, duration_rounds=9)
         self.assertEqual(self.nerve_change(), -40)
 
 

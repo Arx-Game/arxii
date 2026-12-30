@@ -122,13 +122,14 @@ def _lay_levels(
     """
     landed = 0
     severity = carried
+    level = level_of(sheet.character)
     for _ in range(wanted):
         result = apply_condition(
             sheet.character,
             condition,
             severity=severity + 1,
             apply_build_rate=False,
-            modifier_level=level_of(sheet.character),
+            modifier_level=level,
         )
         instance = result.instance
         if not result.success or instance is None or instance.severity <= severity:

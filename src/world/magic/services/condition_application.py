@@ -31,6 +31,7 @@ from world.conditions.types import (
     RemovedConditionResult,
 )
 from world.magic.constants import MagicActivity
+from world.magic.models.techniques import TechniqueAppliedCondition
 from world.magic.services.healing import HealRollInputs
 from world.magic.services.magic_skills import activity_skill_terms
 from world.magic.services.modifier_sizing import (
@@ -277,8 +278,9 @@ def apply_technique_conditions(  # noqa: PLR0913 - cohesive condition-applicatio
     from world.mechanics.constants import TEAM_DAMAGE_PERCENT_TARGET_NAME  # noqa: PLC0415
 
     level_table = load_cast_level_table()
-    # #4747: the caster's vow size step, read once per cast.
-    vow_step = caster_vow_step(source_character, technique)
+    # #4747: the caster's vow size step, read once per cast and only when a row is sized.
+    sized = any(isinstance(r, TechniqueAppliedCondition) and r.modifier_size for r in rows)
+    vow_step = caster_vow_step(source_character, technique) if sized else None
     bulk_applications: list[BulkConditionApplication] = []
     for row in rows:
         if success_level < row.minimum_success_level:
