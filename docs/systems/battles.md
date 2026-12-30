@@ -857,12 +857,12 @@ list-filtered on `kind`/`breached`; `place`/`defending_side`/`integrity`/`max_in
 - `ROUTED_MORALE_THRESHOLD = 25` — the morale-axis counterpart to `ROUTED_STRENGTH_THRESHOLD` in `_compute_unit_status`
 - `SURROUNDED_ENTRY_ISOLATED_MODIFIER = -15` — entry-roll signal (#1733), isolated at a place
 - `SURROUNDED_ENTRY_MOBILITY_MODIFIER = 20` — entry-roll signal (#1733), unimpaired MOVEMENT capability
-- `UNIT_QUALITY_STRIKE_MODIFIER` — dict (#1711), flat attacker-facing STRIKE modifier per `UnitQuality`: MILITIA +10 … ELITE −20
+- `UNIT_QUALITY_STRIKE_MODIFIER` — dict (#1711), attacker-facing STRIKE modifier in tenths of a rank per `UnitQuality`: MILITIA +10 … ELITE −20
 - `SWARM_STRIKE_MODIFIER_BANDS` — dict (#1841), inclusive `individual_count` threshold →
-  flat check modifier: 10 → −5, 50 → −10, 200 → −15 (below 10, or `None`, → 0). Read via
+  check modifier in tenths of a rank: 10 → −5, 50 → −10, 200 → −15 (below 10, or `None`, → 0). Read via
   the `swarm_strike_modifier()` helper — see [Swarm math (#1841)](#swarm-math-1841) above.
 - `BATTLE_POSTURE_VP_MULTIPLIER` — dict (#1711), percent VP-gain scaling per `BattlePosture`: AGGRESSIVE 1.4, BALANCED 1.0, DEFENSIVE 0.7
-- `BATTLE_POSTURE_CHECK_MODIFIER` — dict (#1711), flat STRIKE-check modifier per `BattlePosture`: AGGRESSIVE −5, BALANCED 0, DEFENSIVE +10
+- `BATTLE_POSTURE_CHECK_MODIFIER` — dict (#1711), STRIKE-check modifier in tenths of a rank per `BattlePosture`: AGGRESSIVE −5, BALANCED 0, DEFENSIVE +10
 - `BATTLE_POSTURE_FAILURE_DAMAGE_MODIFIER` — dict (#1711), flat failure-damage modifier per `BattlePosture`: AGGRESSIVE +4, BALANCED 0, DEFENSIVE −4
 - `BATTLE_COMMAND_TARGET_NAME = "battle_command"` — idempotent-seed `ModifierTarget` name (#1711)
   for the commander-bonus walk, following the snake_case convention documented for

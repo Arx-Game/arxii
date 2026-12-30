@@ -54,7 +54,8 @@ def assign_random_personality(persona: Persona) -> int:
 
 def preference_modifier(npc_persona: Persona | None, check_type: CheckType | None) -> int:
     """Points of ease (+) or resistance (−) this NPC gives ``check_type`` rolls
-    made against them: tenths of a rank at the NPC's own level (#6099).
+    made against them: tenths of a rank at the NPC's own level (#6099), which is 1 until
+    staff give the NPC a class level.
     0 for faceless NPCs or checks nobody has feelings about."""
     if npc_persona is None or check_type is None:
         return 0
