@@ -36,7 +36,9 @@ def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state setting
     ``escalation_curve`` is tri-state: omitted (``_UNSET``) leaves it alone,
     ``None`` clears it and tears down the room spike triggers, a curve sets it
     (the idempotent install in ``begin_declaration_phase`` picks it up next
-    round). Applies decisions 5-6 of #3383: entering TIMED while DECLARING resets
+    round). Raising the stakes of a fight with no curve gives it the curve authored for
+    those stakes, as a fight created at them gets. Applies
+    decisions 5-6 of #3383: entering TIMED while DECLARING resets
     round_started_at; every call ends with a maybe_resolve_on_ready check
     (a no-op unless pace_mode is now READY and status is DECLARING).
 
@@ -71,6 +73,10 @@ def update_encounter_settings(  # noqa: PLR0913 - keyword-only tri-state setting
         update_fields.append("round_started_at")
     if update_fields:
         encounter.save(update_fields=update_fields)
+    if stakes_level is not None and escalation_curve is _UNSET:
+        from world.combat.escalation import assign_default_escalation_curve  # noqa: PLC0415
+
+        assign_default_escalation_curve(encounter)
     if escalation_curve is None:
         from world.combat.escalation import remove_escalation_room_triggers  # noqa: PLC0415
 

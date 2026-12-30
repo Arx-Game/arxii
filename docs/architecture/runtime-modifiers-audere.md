@@ -150,6 +150,11 @@ as a table for factory/test flexibility.
 - `intensity_bonus` — IntegerField (added to engagement.intensity_modifier on activation)
 - `anima_pool_bonus` — PositiveIntegerField (temporary max anima increase)
 - `warp_multiplier` — PositiveIntegerField (Soulfray severity increment multiplier)
+- `minimum_fight_intensity` — PositiveIntegerField (what the fight itself must reach)
+- `episode_climax_intensity`, `chapter_climax_intensity`, `story_climax_intensity` —
+  PositiveIntegerFields (what a fight that decides one starts with)
+- `climax_intensity_per_severity` — PositiveIntegerField (added for each point of stake
+  severity the story has already played out, in a deciding fight only)
 
 All values are authored and tunable without code changes.
 
@@ -157,15 +162,35 @@ All values are authored and tunable without code changes.
 
 **Audere as a ConditionTemplate**.
 
-#### Trigger (hard triple gate)
+#### Trigger (four gates)
 
-All three must be met simultaneously:
+All four must be met simultaneously:
 1. Character's runtime intensity resolves to an IntensityTier at or above
    `AudereThreshold.minimum_intensity_tier` (lookup: find the highest
    IntensityTier whose `threshold` value is <= the character's runtime
    intensity, then compare tier ordering)
 2. Character has an active Soulfray condition at or above `AudereThreshold.minimum_warp_stage`
 3. Character has an active CharacterEngagement
+4. The fight has reached its own peak: `fight_has_peaked` compares
+   `fight_intensity(encounter, threshold)` with `minimum_fight_intensity`. An engagement that
+   is not a fight counts 0. Audere Majora asks for the same peak.
+
+#### The fight's own intensity (ADR-6136)
+
+`fight_intensity` (`world/combat/escalation.py`) is worked out from the records each time and
+stored nowhere. It adds up:
+
+- **Dramatic moments**, each counted once however many fighters it lifted. Only
+  `FIGHT_WIDE_KINDS` count: an ally falling or in mortal peril, a hated foe, high stakes,
+  interference in a lock, a boss's phase, enrage or break, and a GM's dramatic beat. These go
+  through `lift_the_fight`, which raises every active fighter.
+- **What the fight decides**. `climax_of(beat)` (`world/stories/services/climax.py`) answers
+  episode, chapter, story or nothing. It asks that the fight's beat is the last open one in its
+  episode, carries a risk and stakes, and has a written summary for the loss of every stake.
+- **What the story has already risked**, through `severity_risked_before(beat)`.
+
+Round ticks, Fury and every rolled surge (a taunt, a Rally, a hurt ally, a dig deep) raise
+the character's own intensity and never the fight's.
 
 The engagement gate is a narrative guardrail. While it should be nearly
 impossible to accumulate the required intensity and Soulfray outside of dangerous
@@ -338,11 +363,8 @@ spikes this section asked for: `ALLY_FALLEN` (`apply_relationship_escalation_spi
 fired off the `CHARACTER_INCAPACITATED`/`CHARACTER_KILLED` events via
 `relationship_spike_handler`) and `ALLY_PERIL` (`apply_peril_escalation_spike`,
 fired off `CONDITION_APPLIED` entering an acute-peril condition via
-`peril_spike_handler`). Each reads the surging participant's own bonded ties
-(`CharacterRelationship` rows whose label type has `fuels_escalation_spikes=True`
-and whose combined scene/invested depth clears the escalation curve's
-`spike_minimum_track_points`) before surging, so only characters with an actual
-stake in the one who fell or is in peril get the spike. The other triggers cover
+`peril_spike_handler`). Both lift every active fighter, bonded or not (ADR-6136). Bonds
+decide only who rolls for a hurt ally, below. The other triggers cover
 combat drama outside the relationship axis and are not part of this hook.
 
 ### Rolled Surges (#4737) [BUILT & WIRED]

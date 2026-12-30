@@ -1126,7 +1126,7 @@ def _resolve_dramatic_beat_target(kwargs: dict[str, Any]) -> ObjectDB | None:
 
 @dataclass
 class GMTriggerDramaticBeatAction(Action):
-    """SENIOR-gated manual trigger for ``apply_dramatic_surge`` on a named character (#3387).
+    """SENIOR-gated dramatic beat about a named character; it lifts the whole fight (#3387).
 
     Ruled (2026-08-26, #3387): a GM cannot manually spotlight a dramatic beat the
     automatic detectors miss (``escalation.py``'s ally-peril/hated-foe/high-stakes/
@@ -1154,8 +1154,7 @@ class GMTriggerDramaticBeatAction(Action):
     fallback constant (``2``) that field itself defaults to.
 
     A repeat trigger on the same character in the same encounter is a dedup
-    no-op at the ``DramaticSurgeRecord`` layer (matching ``HIGH_STAKES``'s
-    existing one-shot behavior) — surfaced as a distinct refusal message, not a
+    no-op at the ``DramaticSurgeRecord`` layer — surfaced as a distinct refusal message, not a
     silently-reported success.
     """
 
@@ -1183,7 +1182,7 @@ class GMTriggerDramaticBeatAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from world.combat.constants import SurgeTriggerKind  # noqa: PLC0415
-        from world.combat.escalation import apply_dramatic_surge  # noqa: PLC0415
+        from world.combat.escalation import lift_the_fight  # noqa: PLC0415
         from world.combat.models import CombatParticipant  # noqa: PLC0415
 
         encounter, error = _active_encounter_for_gm(actor)
@@ -1210,15 +1209,14 @@ class GMTriggerDramaticBeatAction(Action):
         curve = encounter.escalation_curve
         amount = curve.spike_intensity_amount if curve is not None else self._DEFAULT_SURGE_AMOUNT
 
-        beat = apply_dramatic_surge(
-            encounter=encounter,
-            participant=participant,
+        lifted = lift_the_fight(
+            encounter,
             amount=amount,
             trigger_kind=SurgeTriggerKind.GM_MANUAL,
-            subject_sheet=None,
+            subject_sheet=participant.character_sheet,
             reason=reason,
         )
-        if beat is None:
+        if not lifted:
             return ActionResult(
                 success=False,
                 message=f"{target.key} has already been spotlighted in this encounter.",

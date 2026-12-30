@@ -645,6 +645,24 @@ def _soulfray_pools() -> list[DefaultSpec]:
     return specs
 
 
+#: The damage each deadly Soulfray stage deals a round. The numbers are proposed.
+_SOULFRAY_DAMAGE = {3: 5, 4: 10, 5: 20}
+
+
+def _soulfray_damage() -> list[DefaultSpec]:
+    return [
+        effect(
+            "Soulfray stage damage",
+            (SOULFRAY_SEED_TEMPLATE_NAME, order),
+            ConditionDamageOverTime,
+            by_damage("Psychic"),
+            {"base_damage": damage, "scales_with_severity": False, "scales_with_stacks": False},
+            f"{damage} Psychic damage each round",
+        )
+        for order, damage in _SOULFRAY_DAMAGE.items()
+    ]
+
+
 def condition_rows(facts: Facts) -> list[DefaultSpec]:
     """The conditions, in the order a press makes them."""
     return [
@@ -656,4 +674,5 @@ def condition_rows(facts: Facts) -> list[DefaultSpec]:
         *_audere(),
         *_penalties(),
         *_soulfray_pools(),
+        *_soulfray_damage(),
     ]

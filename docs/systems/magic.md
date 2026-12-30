@@ -5153,6 +5153,12 @@ Berserk likewise is `FuryConfig.berserk_condition` (`get_berserk_template()`,
 `is_berserk` and the combat status line (the fury declaration serializer no longer reads it,
 #4738).
 
+**The fight must have peaked too (ADR-6136).** `_evaluate_audere_gates` and
+`_evaluate_majora_gates` both ask `fight_has_peaked(character, threshold)`: the fight's own
+intensity against `AudereThreshold.minimum_fight_intensity`. See
+`docs/architecture/runtime-modifiers-audere.md`. `gm_apply_condition` refuses both designated
+conditions.
+
 **High control opens Audere earlier (#4740, #4727 decision 6).**
 `AudereThreshold.control_per_stage_earlier` (PositiveSmallIntegerField, default 0 = off):
 each full step of runtime control steps the Soulfray stage the plain Audere offer needs back

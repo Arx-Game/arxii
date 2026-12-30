@@ -255,8 +255,9 @@ class WhoseDeathIsAllowed(HypothesisTestCase):
 
         assert died == (allowed and grade < 0)
         assert self._dead(sheet) == died
-        # Dead or saved, she is no longer dying, so the danger round can end.
-        assert self._peril(sheet) is None
+        # Dead or saved, she is no longer dying, so the danger round can end. A death that is
+        # held off waits: she is still dying when the hold ends.
+        assert (self._peril(sheet) is not None) == deferred
 
     @settings(max_examples=60)
     @given(

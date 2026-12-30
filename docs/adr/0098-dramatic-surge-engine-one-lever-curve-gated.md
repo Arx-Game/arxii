@@ -1,6 +1,6 @@
 # ADR-0098: Dramatic surges are curve-gated, event-driven, one lever, generic narration
 
-**Status:** Accepted
+**Status:** Accepted. Amended by ADR-6136: a moment that belongs to the fight lifts every fighter.
 
 ## Context
 

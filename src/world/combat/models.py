@@ -4689,12 +4689,12 @@ class EscalationCurve(SharedMemoryModel):
     )
     spike_intensity_amount = models.PositiveIntegerField(
         default=2,
-        help_text="Intensity spike applied to bonded co-combatants when an ally falls.",
+        help_text="Intensity the whole fight gains when a character or companion in it falls.",
     )
     spike_minimum_track_points = models.PositiveIntegerField(
         default=1,
         help_text=(
-            "Pair depth (scene + invested) a bonded side needs before a grief or peril spike fires."
+            "Pair depth (scene + invested) a bonded side needs before a hurt ally makes them roll."
         ),
     )
     tick_narration = models.TextField(
@@ -4704,18 +4704,17 @@ class EscalationCurve(SharedMemoryModel):
     peril_spike_intensity_amount = models.PositiveIntegerField(
         default=3,
         help_text=(
-            "Intensity spike applied to bonded co-combatants when an ally enters "
-            "mortal peril (#2013)."
+            "Intensity the whole fight gains when a character in it enters mortal peril (#2013)."
         ),
     )
     hated_foe_spike_intensity_amount = models.PositiveIntegerField(
         default=3,
-        help_text="Intensity spike applied when a hated NPC foe enters the encounter (#2013).",
+        help_text="Intensity the whole fight gains when a hated NPC foe enters it (#2013).",
     )
     interference_spike_intensity_amount = models.PositiveIntegerField(
         default=0,
-        help_text="Intensity spike for the locked duelist when a non-locked PC "
-        "interferes with the duel (#2020).",
+        help_text="Intensity the whole fight gains when a non-locked PC interferes with a "
+        "locked duel (#2020).",
     )
     boss_phase_spike_intensity_amount = models.PositiveIntegerField(
         default=2,

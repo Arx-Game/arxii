@@ -704,6 +704,10 @@ def _resolve_condition_target(kwargs: dict[str, Any]) -> tuple[Any, Any] | Actio
     ``_resolve_add_opponent_inputs`` pattern in ``gm_combat.py``.
     """
     from world.conditions.models import ConditionTemplate  # noqa: PLC0415
+    from world.magic.audere import (  # noqa: PLC0415
+        audere_condition_id,
+        audere_majora_condition_id,
+    )
 
     target = _resolve_gm_target(kwargs)
     if target is None:
@@ -717,6 +721,11 @@ def _resolve_condition_target(kwargs: dict[str, Any]) -> tuple[Any, Any] | Actio
         template = ConditionTemplate.get_by_name(condition_ref)
     except ConditionTemplate.DoesNotExist:
         return ActionResult(success=False, message=f"No condition named {condition_ref!r}.")
+    if template.pk in (audere_condition_id(), audere_majora_condition_id()):
+        return ActionResult(
+            success=False,
+            message=f"{template.name} comes from the fight. A dramatic beat brings it closer.",
+        )
 
     return target, template
 
