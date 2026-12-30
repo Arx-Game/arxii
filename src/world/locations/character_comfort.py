@@ -71,8 +71,14 @@ def _add_modifier_mitigation(sheet: object, mitigation: dict[StatKey, int]) -> N
     from world.mechanics.models import ModifierTarget  # noqa: PLC0415
     from world.mechanics.services import get_modifier_total  # noqa: PLC0415
 
+    targets_by_name = {}
+    targets = ModifierTarget.objects.filter(name__in=COMFORT_MITIGATION_TARGET_NAMES.values())
+    for target in targets:
+        # Keep the first target in the model's ordering if categories share a name.
+        targets_by_name.setdefault(target.name, target)
+
     for axis, target_name in COMFORT_MITIGATION_TARGET_NAMES.items():
-        target = ModifierTarget.objects.filter(name=target_name).first()
+        target = targets_by_name.get(target_name)
         if target is None:
             continue
         total = get_modifier_total(sheet, target)
