@@ -25818,7 +25818,8 @@ export interface paths {
      *     player (weighing a match means reviewing RIVAL houses, so this action
      *     looks the org up directly rather than through the members-only
      *     queryset). Public facts + covert crises the viewer's org has paid
-     *     spycraft (CrisisIntel) to know.
+     *     spycraft (CrisisIntel) to know. A covert organization answers its members
+     *     and staff only, so nobody finds one by counting ids.
      */
     get: operations['societies_organizations_dossier_retrieve'];
     put?: never;

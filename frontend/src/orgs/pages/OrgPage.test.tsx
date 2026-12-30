@@ -3,15 +3,15 @@
  *
  * Covers:
  *   1. Member case — query resolves an organization, name renders.
- *   2. Non-member / error case — query errors (members-only 404), the
- *      not-yet-public placeholder renders instead of crashing.
+ *   2. Non-member case: the query errors (members-only 404) and the public
+ *      dossier opens.
  *
  * Renders OrgPageInner directly (avoids router param plumbing), mirroring
  * the CovenantDetailPage test convention.
  */
 
 import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OrgPageInner } from './OrgPage';
@@ -159,7 +159,8 @@ describe('OrgPageInner', () => {
     expect(screen.getByText('Standing Repriced')).toBeInTheDocument();
   });
 
-  it('says only members can open the page on a query error (non-member / 404)', () => {
+  // Regression for #6109: the page's links reach everybody, and it refused all but members.
+  it('opens the public dossier for a reader who is not a member', () => {
     mockedUseOrganizationQuery.mockReturnValue({
       data: undefined,
       isLoading: false,
@@ -167,28 +168,15 @@ describe('OrgPageInner', () => {
     } as ReturnType<typeof useOrganizationQuery>);
 
     render(
-      <MemoryRouter>
-        <OrgPageInner orgId={7} />
+      <MemoryRouter initialEntries={['/orgs/7']}>
+        <Routes>
+          <Route path="/orgs/7" element={<OrgPageInner orgId={7} />} />
+          <Route path="/orgs/7/dossier" element={<p>The dossier</p>} />
+        </Routes>
       </MemoryRouter>
     );
 
-    expect(screen.getByText("Only members can open an organization's page.")).toBeInTheDocument();
-  });
-
-  it('says only members can open the page on an empty (falsy) result', () => {
-    mockedUseOrganizationQuery.mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      isError: false,
-    } as ReturnType<typeof useOrganizationQuery>);
-
-    render(
-      <MemoryRouter>
-        <OrgPageInner orgId={7} />
-      </MemoryRouter>
-    );
-
-    expect(screen.getByText("Only members can open an organization's page.")).toBeInTheDocument();
+    expect(screen.getByText('The dossier')).toBeInTheDocument();
   });
 
   it('renders stylings, facets, and features for a house org (#2079)', () => {

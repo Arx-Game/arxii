@@ -63,12 +63,11 @@ export async function fetchOrganizationByName(name: string): Promise<Organizatio
  * GET /api/societies/organizations/{id}/
  *
  * Members-only: the backend excludes non-member requesters, so a 404 here is
- * expected and normal — callers should treat query errors as "render the
- * not-yet-public placeholder," not a hard failure.
+ * expected and normal: the page then opens the public dossier.
  */
 export async function fetchOrganizationById(id: number): Promise<Organization> {
   const res = await apiFetch(`/api/societies/organizations/${id}/`);
-  if (!res.ok) throw new Error('Failed to load organization');
+  if (!res.ok) await throwApiError(res, 'Failed to load organization');
   return (await res.json()) as Organization;
 }
 
@@ -80,7 +79,7 @@ export async function fetchOrganizationById(id: number): Promise<Organization> {
  */
 export async function fetchOrgDossier(id: number): Promise<OrgDossier> {
   const res = await apiFetch(`/api/societies/organizations/${id}/dossier/`);
-  if (!res.ok) throw new Error('Failed to load dossier');
+  if (!res.ok) await throwApiError(res, 'Failed to load dossier');
   return (await res.json()) as OrgDossier;
 }
 

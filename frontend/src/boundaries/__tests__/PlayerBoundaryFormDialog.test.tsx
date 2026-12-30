@@ -139,6 +139,16 @@ describe('PlayerBoundaryFormDialog', () => {
     expect(screen.getByLabelText(/detail/i)).toBeInTheDocument();
   });
 
+  // Regression for #6109: Create saved a boundary that said nothing at all.
+  it('does not create an advisory with neither a theme nor a detail', async () => {
+    setupMocks();
+    renderWithProviders(<PlayerBoundaryFormDialog {...defaultProps} />);
+
+    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/detail/i), 'Fade to black.');
+    expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled();
+  });
+
   it('requires a theme when kind is hard_line', async () => {
     const mutate = setupMocks();
     renderWithProviders(<PlayerBoundaryFormDialog {...defaultProps} />);

@@ -13,8 +13,10 @@
  */
 
 import { useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { LabelParts } from '@/components/LabelParts';
+import { ApiError } from '@/lib/errors';
+import { plainName } from '@/lib/titleCase';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { urls } from '@/utils/urls';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -46,21 +48,6 @@ function OrgSkeleton() {
       <Skeleton className="h-8 w-64" />
       <Skeleton className="h-4 w-40" />
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Members only: covers both non-member (query error) and missing/empty
-// organization results. It must not say which of the two it is.
-// ---------------------------------------------------------------------------
-
-function MembersOnlyCard() {
-  return (
-    <Card>
-      <CardContent className="py-8 text-center text-muted-foreground">
-        Only members can open an organization&apos;s page.
-      </CardContent>
-    </Card>
   );
 }
 
@@ -461,12 +448,14 @@ export function OrgPageInner({
    * this (from redux) — direct callers (tests) default to null/read-only. */
   characterId?: number | null;
 }) {
-  const { data: org, isLoading, isError } = useOrganizationQuery(orgId);
+  const { data: org, isLoading, error } = useOrganizationQuery(orgId);
 
   if (isLoading) return <OrgSkeleton />;
 
-  if (isError || !org) {
-    return <MembersOnlyCard />;
+  if (!org) {
+    if (error instanceof ApiError && error.status >= 500) return <p>{error.message}</p>;
+    // Members only. Anyone else reads what is public about it.
+    return <Navigate to={`/orgs/${orgId}/dossier`} replace />;
   }
 
   return (
@@ -475,7 +464,7 @@ export function OrgPageInner({
         <CardHeader className="pb-3">
           <div className="flex items-center gap-3">
             <CardTitle className="text-xl">{org.name}</CardTitle>
-            <Badge variant="outline">{org.org_type_name}</Badge>
+            <Badge variant="outline">{plainName(org.org_type_name)}</Badge>
           </div>
         </CardHeader>
         <CardContent className="space-y-2">
@@ -532,7 +521,7 @@ export function OrgPage() {
   if (isNaN(orgId) || orgId <= 0) {
     return (
       <div className="container mx-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-        <MembersOnlyCard />
+        <p>Organization not found.</p>
       </div>
     );
   }

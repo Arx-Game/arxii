@@ -13,6 +13,7 @@
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { LabelParts } from '@/components/LabelParts';
+import { plainName } from '@/lib/titleCase';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -54,10 +55,12 @@ function DossierInner({ orgId }: { orgId: number }) {
     <div className="space-y-4" data-testid="dossier-page">
       <Card>
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <CardTitle className="text-xl">{data.name}</CardTitle>
-              {data.org_type_name && <Badge variant="outline">{data.org_type_name}</Badge>}
+              {data.org_type_name && (
+                <Badge variant="outline">{plainName(data.org_type_name)}</Badge>
+              )}
               {data.band_name && (
                 <Badge variant={data.trend === 'falling' ? 'destructive' : 'secondary'}>
                   {data.band_name} {TREND_ARROW[data.trend] ?? ''}

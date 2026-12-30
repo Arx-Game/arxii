@@ -51,33 +51,9 @@ function FeedRow({ item }: { item: PublicFeedItem }) {
   );
 }
 
-export function TidingsFeed({
-  viewerId,
-  isResolvingViewer = false,
-}: {
-  viewerId: number | null;
-  /**
-   * True while the active-character selection itself is still being resolved
-   * (account hydration, or the roster query catching up to it) — #3412 review
-   * fix. `viewerId == null` is ambiguous on its own: it means "no active
-   * character" both during that resolving window AND once resolution genuinely
-   * lands on no selection. Without this flag every mount (e.g. a hard reload
-   * landing directly on /tidings, which isn't behind ProtectedRoute) flashed
-   * "Choose an active character" for a fully-selected player.
-   */
-  isResolvingViewer?: boolean;
-}) {
+export function TidingsFeed({ viewerId }: { viewerId: number | null }) {
   const { data, isLoading, isError } = usePublicFeedQuery(viewerId);
 
-  if (isResolvingViewer) {
-    return (
-      <div className="space-y-2">
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-16 w-full" />
-      </div>
-    );
-  }
   if (viewerId == null) {
     return <p className="text-muted-foreground">Choose an active character to read the tidings.</p>;
   }

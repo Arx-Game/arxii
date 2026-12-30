@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { CharacterData } from '@/roster/types';
 
 interface StatsSectionProps {
@@ -26,35 +27,29 @@ export function StatsSection({
   socialRank,
 }: StatsSectionProps) {
   const subraceSuffix = race?.subrace ? ` (${race.subrace.name})` : '';
+  const rows = [
+    ['Age', age],
+    ['Birthday', birthday],
+    ['Gender', gender],
+    ['Race', race?.race?.name && `${race.race.name}${subraceSuffix}`],
+    ['Class', charClass],
+    ['Level', level],
+    ['Concept', concept],
+    ['Family', family],
+    ['Vocation', vocation],
+    ['Social Rank', socialRank],
+  ].filter(([, value]) => value !== null && value !== undefined && value !== '');
 
   return (
     <section>
       <h3 className="text-xl font-semibold">Stats</h3>
       <dl className="grid grid-cols-2 gap-x-2">
-        <dt>Age</dt>
-        <dd>{age ?? 'TBD'}</dd>
-        {birthday && (
-          <>
-            <dt>Birthday</dt>
-            <dd>{birthday}</dd>
-          </>
-        )}
-        <dt>Gender</dt>
-        <dd>{gender ?? 'TBD'}</dd>
-        <dt>Race</dt>
-        <dd>{race?.race?.name ? `${race.race.name}${subraceSuffix}` : 'TBD'}</dd>
-        <dt>Class</dt>
-        <dd>{charClass ?? 'TBD'}</dd>
-        <dt>Level</dt>
-        <dd>{level ?? 'TBD'}</dd>
-        <dt>Concept</dt>
-        <dd>{concept || 'TBD'}</dd>
-        <dt>Family</dt>
-        <dd>{family || 'TBD'}</dd>
-        <dt>Vocation</dt>
-        <dd>{vocation || 'TBD'}</dd>
-        <dt>Social Rank</dt>
-        <dd>{socialRank ?? 'TBD'}</dd>
+        {rows.map(([label, value]) => (
+          <Fragment key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
+          </Fragment>
+        ))}
       </dl>
     </section>
   );

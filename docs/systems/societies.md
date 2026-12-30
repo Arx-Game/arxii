@@ -355,7 +355,8 @@ dispatch through the matching Action (ADR-0001), the same seam telnet uses.
 `OrgPage` (list + sign-on dialog + leadership resolve dialog — every member
 sees the Resolve button, the backend enforces the rank/staff gate and a
 non-privileged attempt surfaces as a toast error); `LodgeAppealDialog` on the
-public `DossierPage` (readable by any authenticated player — the "Appeal to
+public `DossierPage` (readable by any authenticated player, except that a covert
+organization's answers its members and staff only — the "Appeal to
 `<org>`" surface for an outsider who isn't a member).
 
 ---
