@@ -77,6 +77,8 @@ export function TargetPicker({
       <PopoverTrigger asChild>
         <span className="sr-only">Select target</span>
       </PopoverTrigger>
+      {/* A fixed cap, not the space beside the trigger: with that one the list stays under a
+          composer at the bottom of the window, four names tall, and never flips above it. */}
       <PopoverContent
         align="end"
         collisionPadding={8}
