@@ -9,6 +9,7 @@ import { SceneMessages } from './SceneMessages';
 import type { PoseUnitAvatarClickPersona } from './PoseUnit';
 import type { ComposerMode } from '@/game/components/CommandInput';
 import type { ActionAttachmentInfo } from '../actionTypes';
+import type { Interaction } from '../types';
 import { useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { usePlayPreferences } from '@/game/playPreferences';
 import { visibleRolls } from '@/game/feedRows';
@@ -24,6 +25,13 @@ interface SceneInteractionPanelProps {
   canGm?: boolean;
   /** Avatar identity-click affordance passthrough to SceneMessages/PoseUnit (#2156). */
   onAvatarClick?: (persona: PoseUnitAvatarClickPersona) => void;
+  /** Ask for new poses on a timer: a running scene whose page has no live connection. */
+  poll?: boolean;
+}
+
+/** The feed loads newest first; a scene reads from its first pose down. */
+function oldestFirst(a: Interaction, b: Interaction): number {
+  return Date.parse(a.timestamp) - Date.parse(b.timestamp) || a.id - b.id;
 }
 
 export function SceneInteractionPanel({
@@ -34,17 +42,21 @@ export function SceneInteractionPanel({
   onAttachAction,
   canGm,
   onAvatarClick,
+  poll = false,
 }: SceneInteractionPanelProps) {
   const {
     allInteractions: loadedInteractions,
     hasNextPage,
     fetchNextPage,
-  } = useSceneInteractions(sceneId, null);
+  } = useSceneInteractions(sceneId, null, poll);
   const account = useAccount();
   const { preferences } = usePlayPreferences(account?.id);
   const viewerPersonaIds = useViewerPersonaIds();
   const allInteractions = useMemo(
-    () => visibleRolls(loadedInteractions, preferences.showOthersRolls, viewerPersonaIds),
+    () =>
+      [...visibleRolls(loadedInteractions, preferences.showOthersRolls, viewerPersonaIds)].sort(
+        oldestFirst
+      ),
     [loadedInteractions, preferences.showOthersRolls, viewerPersonaIds]
   );
   const people = useRoomPeople();
@@ -106,6 +118,11 @@ export function SceneInteractionPanel({
 
       {/* Scene Feed */}
       <div className="min-w-0 flex-1 overflow-y-auto">
+        {hasNextPage && (
+          <button onClick={() => fetchNextPage()} className="mb-4 px-4">
+            Load earlier poses
+          </button>
+        )}
         <SceneMessages
           sceneId={sceneId}
           filteredInteractions={filteredInteractions}
@@ -114,11 +131,6 @@ export function SceneInteractionPanel({
           canGm={canGm}
           onAvatarClick={onAvatarClick}
         />
-        {hasNextPage && (
-          <button onClick={() => fetchNextPage()} className="mt-4 px-4">
-            Load More
-          </button>
-        )}
       </div>
 
       {/* Filter Modal */}

@@ -383,7 +383,8 @@ export async function leavePlace(_sceneId: string, placeId: number): Promise<voi
 // Speaker queue API (#2356)
 // ---------------------------------------------------------------------------
 
-export async function fetchSpeakerQueue(roomId: string): Promise<{ results: SpeakerQueue[] }> {
+/** The room's open speaker line. The endpoint answers a bare array: at most one is open. */
+export async function fetchSpeakerQueue(roomId: string): Promise<SpeakerQueue[]> {
   const res = await apiFetch(`/api/speaker-queues/?room=${roomId}`);
   if (!res.ok) throw new Error('Failed to load speaker queue');
   return res.json();
@@ -394,27 +395,27 @@ export async function openSpeakerQueue(roomId: number): Promise<void> {
     method: 'POST',
     body: JSON.stringify({ room_id: roomId }),
   });
-  if (!res.ok) throw new Error('Failed to open speaker queue');
+  if (!res.ok) await readErrorDetail(res, 'Failed to open speaker queue');
 }
 
 export async function closeSpeakerQueue(queueId: number): Promise<void> {
   const res = await apiFetch(`/api/speaker-queues/${queueId}/close/`, { method: 'POST' });
-  if (!res.ok) throw new Error('Failed to close speaker queue');
+  if (!res.ok) await readErrorDetail(res, 'Failed to close speaker queue');
 }
 
 export async function joinSpeakerQueue(queueId: number): Promise<void> {
   const res = await apiFetch(`/api/speaker-queues/${queueId}/join/`, { method: 'POST' });
-  if (!res.ok) throw new Error('Failed to join speaker queue');
+  if (!res.ok) await readErrorDetail(res, 'Failed to join speaker queue');
 }
 
 export async function leaveSpeakerQueue(queueId: number): Promise<void> {
   const res = await apiFetch(`/api/speaker-queues/${queueId}/leave/`, { method: 'POST' });
-  if (!res.ok) throw new Error('Failed to leave speaker queue');
+  if (!res.ok) await readErrorDetail(res, 'Failed to leave speaker queue');
 }
 
 export async function advanceSpeakerQueue(queueId: number): Promise<void> {
   const res = await apiFetch(`/api/speaker-queues/${queueId}/advance/`, { method: 'POST' });
-  if (!res.ok) throw new Error('Failed to advance speaker queue');
+  if (!res.ok) await readErrorDetail(res, 'Failed to advance speaker queue');
 }
 
 export async function skipSpeakerInQueue(queueId: number, personaName: string): Promise<void> {
@@ -422,7 +423,7 @@ export async function skipSpeakerInQueue(queueId: number, personaName: string): 
     method: 'POST',
     body: JSON.stringify({ target_name: personaName }),
   });
-  if (!res.ok) throw new Error('Failed to skip speaker');
+  if (!res.ok) await readErrorDetail(res, 'Failed to skip speaker');
 }
 
 // ---------------------------------------------------------------------------

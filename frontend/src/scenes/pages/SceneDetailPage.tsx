@@ -1,9 +1,10 @@
 import { LabelParts } from '@/components/LabelParts';
 import { useState, useCallback, useMemo, useEffect, useRef, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
 import { fetchScene, SceneDetail } from '../queries';
+import { sceneFeedSceneKey } from '../sceneFeedCache';
 import { fetchPlaces } from '../actionQueries';
 import { useAttachedAction } from '../attachedActionRequest';
 import { useDetachedActionIds } from '../useDetachedActionIds';
@@ -207,6 +208,14 @@ export function SceneDetailPage() {
     queryFn: () => fetchScene(id),
     refetchInterval: (query) => (query.state.data?.is_active ? 60000 : false),
   });
+
+  // With no live connection nothing else brings a new pose to this page.
+  const queryClient = useQueryClient();
+  const rereadPoses = () => queryClient.invalidateQueries({ queryKey: sceneFeedSceneKey(id) });
+  const handleRefresh = () => {
+    void refetch();
+    void rereadPoses();
+  };
 
   const isActive = account !== null && (scene?.is_active ?? false);
   const roomName = scene?.name ?? 'Room';
@@ -419,7 +428,10 @@ export function SceneDetailPage() {
               personaId={personaId}
               pendingActionIds={pendingActionIds}
               detachedActionIds={detachedActionIds}
-              onPoseSubmitted={handlePoseSubmitted}
+              onPoseSubmitted={() => {
+                handlePoseSubmitted();
+                rereadPoses();
+              }}
               isAtPlace={isAtPlace}
               currentPlaceId={currentPlaceId}
               speakingAs={
@@ -508,7 +520,7 @@ export function SceneDetailPage() {
       <CombatPickProvider encounterId={showCombatRail ? railEncounterId : null}>
         <div className="flex h-full flex-col">
           <div className="shrink-0 px-4 pt-4">
-            <SceneHeader scene={scene} onRefresh={() => refetch()} />
+            <SceneHeader scene={scene} onRefresh={handleRefresh} />
             {/* #5534: nobody watches this scene unannounced. The live room state wins
                 when the viewer's character stands in the scene's room; otherwise the
                 scene payload's own flag, refreshed with the page. */}
@@ -585,6 +597,7 @@ export function SceneDetailPage() {
                 onAttachAction={handleActionAttach}
                 canGm={scene?.viewer_can_gm}
                 onAvatarClick={setCardPersona}
+                poll={Boolean(scene?.is_active) && !session?.isConnected}
               />
 
               {/* GM prompt queue: mechanical events awaiting narration (#4101) */}

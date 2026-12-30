@@ -137,4 +137,17 @@ describe('SceneInteractionPanel', () => {
       );
     }
   );
+
+  it('Regression for #6129: a scene reads from its first pose down', () => {
+    mockInteractions.mockReturnValue([
+      makeInteraction({ id: 2, content: '<Second>', timestamp: '2026-01-01T00:00:02Z' }),
+      makeInteraction({ id: 1, content: '<First>', timestamp: '2026-01-01T00:00:01Z' }),
+    ]);
+    renderPanel();
+
+    const first = screen.getByText(/<First>/);
+    expect(first.compareDocumentPosition(screen.getByText(/<Second>/))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  });
 });

@@ -9,6 +9,8 @@ import type { InteractionWsMetadata, InteractionWsPayload } from '@/hooks/types'
 import { bodyTextOf, getNarrativeBody, hasLostBody } from '@/game/narrativeRetention';
 import type { RootState } from '@/store/store';
 
+const FEED_POLL_MS = 15_000;
+
 /** Convert a WebSocket interaction payload to the full Interaction shape for display. */
 export function wsPayloadToInteraction(
   payload: InteractionWsPayload | InteractionWsMetadata
@@ -120,7 +122,12 @@ export function framesToReload(
  * unconditionally (satisfying the rules of hooks) without triggering a
  * REST fetch or matching the WS selector against every session.
  */
-export function useSceneInteractions(sceneId: string | undefined, viewerKey?: string | null) {
+export function useSceneInteractions(
+  sceneId: string | undefined,
+  viewerKey?: string | null,
+  /** Read the feed again on a timer, for a page that has no live connection. */
+  poll = false
+) {
   const activeCharacter = useAppSelector((state) => state.game.active);
   const accountId = useAppSelector((state) => state.auth.account?.id ?? null);
   const queryViewerKey = viewerKey === null ? undefined : (viewerKey ?? activeCharacter);
@@ -165,6 +172,7 @@ export function useSceneInteractions(sceneId: string | undefined, viewerKey?: st
     initialPageParam: undefined as string | undefined,
     maxPages: 12,
     enabled: sceneId !== undefined,
+    refetchInterval: poll ? FEED_POLL_MS : false,
   });
 
   const restInteractions = useMemo(

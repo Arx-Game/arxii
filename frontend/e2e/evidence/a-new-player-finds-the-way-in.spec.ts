@@ -1,6 +1,7 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 import { CHARACTER, mockRestRoutes, reachReadySession } from '../support/gameHarness';
+import { makeInteraction } from '../../src/test/utils/interactionFixtures';
 import { BEGINNING, CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
 
 /**
@@ -180,6 +181,51 @@ for (const size of SIZES) {
       await expect(line).toHaveValue('Is there wine left?');
       await expect(line).toBeEnabled();
       await shot(page, info, `say-${size.name}`);
+    });
+
+    test('a scene reads in order and shows a new pose and an open speaker line', async ({
+      page,
+    }, info) => {
+      const pose = (id: number, name: string, content: string) => ({
+        ...makeInteraction({ id, content, timestamp: `2026-12-27T17:0${id}:00Z` }),
+        persona: { id: id === 1 ? 99 : CHARACTER.persona_id, name },
+      });
+      // Newest first, as the server sends them.
+      const poses = [pose(2, CHARACTER.name, 'sits down.'), pose(1, 'Nyx', 'opens the door.')];
+      const line = { id: 1, room: 2, scene: 1, is_active: true, opened_by: 7, entries: [] };
+      let lineIsOpen = false;
+      await mockRestRoutes(page);
+      for (const [path, json] of Object.entries(SCENE_PAGE)) {
+        await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
+      }
+      await page.route('**/api/interactions/?*', (route) =>
+        route.fulfill({
+          json: { results: route.request().url().includes('mode=action') ? [] : poses, next: null },
+        })
+      );
+      await page.route('**/api/interactions/submit-pose/', (route) => {
+        const { content } = route.request().postDataJSON() as { content: string };
+        poses.unshift(pose(3, CHARACTER.name, content));
+        return route.fulfill({ status: 201, json: { id: 3 } });
+      });
+      await page.route('**/api/speaker-queues/**', (route) => {
+        if (route.request().method() === 'POST') lineIsOpen = true;
+        return route.fulfill({ json: lineIsOpen ? [line] : [] });
+      });
+      await page.goto('/scenes/1');
+      await page.getByRole('button', { name: 'Open Speaker Line' }).click();
+      await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeVisible();
+
+      const box = page.locator('.play-composer-safe textarea');
+      await box.fill('pours the wine.');
+      await box.press('Enter');
+      const newest = page.getByText('pours the wine.');
+      await expect(newest).toBeVisible();
+      const top = async (text: string) => (await page.getByText(text).boundingBox())!.y;
+      expect(await top('opens the door.')).toBeLessThan(await top('sits down.'));
+      expect(await top('sits down.')).toBeLessThan(await top('pours the wine.'));
+      await newest.scrollIntoViewIfNeeded();
+      await shot(page, info, `scene-page-${size.name}`);
     });
 
     test('an open Items panel shows what a GM gave', async ({ page }, info) => {
