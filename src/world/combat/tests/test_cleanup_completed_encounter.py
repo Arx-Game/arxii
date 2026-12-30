@@ -353,3 +353,24 @@ class RoomListAfterAFightTests(TestCase):
             cleanup_completed_encounter(encounter)
 
         self.assertEqual(listed, [[]])
+
+    @tag("regression")
+    def test_the_room_is_sent_its_list_with_the_new_enemy(self) -> None:
+        """Regression for #6134. The last enemy of a fight was missing from the room panel."""
+        from evennia_extensions.factories import ObjectDBFactory
+        from world.combat.factories import CombatEncounterFactory, ThreatPoolFactory
+        from world.combat.services import add_opponent
+
+        room = ObjectDBFactory(db_key="Yard", db_typeclass_path="typeclasses.rooms.Room")
+        encounter = CombatEncounterFactory(room=room)
+        pool = ThreatPoolFactory()
+        self.assertEqual(room.contents, [])  # a room in play has read its contents before
+        listed = []
+
+        def note(**_kwargs) -> None:
+            listed.append([obj.key for obj in room.contents])
+
+        with mock.patch.object(room, "_broadcast_room_state", side_effect=note):
+            add_opponent(encounter, name="Mook", tier="mook", max_health=10, threat_pool=pool)
+
+        self.assertEqual(listed[-1], ["Mook"])
