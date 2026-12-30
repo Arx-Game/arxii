@@ -4799,7 +4799,7 @@ or the web. #2739 is that trigger, one seam for both surfaces:
 **Academy instruction (#2741) and the technique's own skill (#2740).** Two rulings of
 2026-11-20 shape the roll. First, a learner who pays an Academy NPC to train a technique gets a
 staff-set bonus on every session's roll and no self-study penalty. The NPC is never at a session,
-so the bonus is authored on `TrainOfferDetails.instruction_bonus` (check points, 0 adds nothing),
+so the bonus is authored on `TrainOfferDetails.instruction_bonus` (tenths of a rank at the learner's own level, #6099; 0 adds nothing),
 copied onto `TechniqueProgress.instruction_bonus` when `charge_and_learn` opens the meter, and read
 from that row at every session, so it survives a restart and a later edit of the offer does not move
 an open meter. `is_academy_instructed(progress)` (`technique_training.py`) is true when the meter's

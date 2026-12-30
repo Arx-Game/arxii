@@ -35,7 +35,7 @@ from actions.types import ActionRef
 from evennia_extensions.factories import AccountFactory
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory
 from world.checks.outcome_models import ConsequenceOutcome
-from world.checks.test_helpers import force_every_check_outcome
+from world.checks.test_helpers import force_every_check_outcome, seed_doubling_ladder
 from world.combat.compulsion import _compulsion_acts
 from world.combat.constants import (
     CONCENTRATION_CHECK_TYPE_NAME,
@@ -85,6 +85,8 @@ class CombatCheckContextCase(TestCase):
     """Ysmay, with a goal worth 10 points, a like and a struggle, fights Gristle."""
 
     def setUp(self) -> None:
+        # A rank at level 1 is 20 points here, so 10 goal points (10%) are worth 2 (#6099).
+        seed_doubling_ladder()
         CheckSystemSetupFactory.create()
         self.tiers = outcome_tiers()
         self.room = make_room("The Lantern")
@@ -203,11 +205,11 @@ class ATaggedCombatAction(CombatCheckContextCase):
 
         tagged = self.resolve()
 
-        assert tagged.extra_modifiers == plain.extra_modifiers + 10
+        assert tagged.extra_modifiers == plain.extra_modifiers + 2
         assert tagged.target_difficulty == plain.target_difficulty
         record = TaggedCheck.objects.get()
         assert (record.goal, record.quirk) == (self.goal, self.like)
-        assert record.goal_bonus == 10
+        assert record.goal_bonus == 2
         assert record.reverie_spent is False
         assert record.outcome == self.tiers["Success"]
         # The record points at the row the action printed and the roll stored against it.
@@ -431,7 +433,7 @@ class ATechniqueHeldOverRounds(CombatCheckContextCase):
         assert not SustainedAction.objects.filter(pk=held.pk).exists()
         record = TaggedCheck.objects.get()
         assert record.goal == self.goal
-        assert record.goal_bonus == 10
+        assert record.goal_bonus == 2
         assert record.interaction_id == self.declared().interaction_id
         assert self.stored() is None
 

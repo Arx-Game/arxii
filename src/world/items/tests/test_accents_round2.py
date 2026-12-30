@@ -188,7 +188,6 @@ class ThreadCheckEdgeTests(TestCase):
     """Woven threads add to the craft roll, not just the ceiling (#2886)."""
 
     def test_thread_contribution_built_per_thread(self) -> None:
-        from world.items.crafting.constants import THREAD_CRAFT_CHECK_BONUS
         from world.items.crafting.services import _thread_check_contributions
         from world.items.factories import wire_enchanting_crafting
         from world.magic.factories import ThreadFactory, ThreadResonanceFactory
@@ -202,11 +201,12 @@ class ThreadCheckEdgeTests(TestCase):
         ThreadResonanceFactory(thread=thread, resonance__name="SecondResonance")
         contribs = _thread_check_contributions(sheet.character, recipe)
         self.assertEqual(len(contribs), 1)
-        self.assertEqual(contribs[0].value, THREAD_CRAFT_CHECK_BONUS)
+        # A fifth of a rank at level 1, whose rank is 8 points on the seeded ladder (#6099).
+        self.assertEqual(contribs[0].value, 2)
         self.assertEqual(contribs[0].source_label, "Woven threads")
         # The contribution scales per thread when the caller already counted several.
         counted = _thread_check_contributions(sheet.character, recipe, thread_count=2)
-        self.assertEqual(counted[0].value, 2 * THREAD_CRAFT_CHECK_BONUS)
+        self.assertEqual(counted[0].value, 3)
 
 
 class AccentArchetypeAllowanceTests(TestCase):

@@ -269,7 +269,7 @@ reader of each lever is described in the document named in the last column.
 |---|---|---|---|---|
 | `goal_points` | `total_points` | flat goal points | Alarmingly Ambitious +30, Hubris +10 | `goals.md` |
 | `goal_points` | `per_goal_limit` | flat goal points | Hubris +10, Meek -25 (the limit becomes 5) | `goals.md` |
-| `goal_points` | `flat_bonus` | flat points on the goal named on a check | Meek +5 | `goals.md` |
+| `goal_points` | `flat_bonus` | percent of a rank on the goal named on a check | Meek +5 | `goals.md` |
 | `goal_points` | `applications_per_day` | draws of a goal's bonus a day | no card yet | `goals.md` |
 | `reverie` | `held_limit` | reveries held | Patient +3 (holds 10) | this file, "Reveries" |
 | `reverie` | `likes_per_week` | reveries a week | Hedonistic +1 | this file, "Reveries" |
@@ -370,7 +370,7 @@ from world.quirks.check_context import (
 | `settle_check_context(opened, check_result, *, interaction=None, consequence_outcome=None, recorded_act=None, ephemeral=False) -> TaggedCheck \| None` | Writes the `TaggedCheck`, pays a reverie earning, calls `run_crashout`, and settles the moments of the tags: a failure takes back what the goal lit, a success raises a goal and kindles a like (#5618, see `magic.md` "Clear moments"). |
 | `run_crashout(sheet, tagged_check, check_result)` | The crashout: fatigue, Dismay, the conditions the roller's cards name, and one line to the player alone (see "The crashout"). `tagged_check` is unsaved (`pk` None) in an ephemeral scene. |
 
-**The goal's bonus** is `get_goal_bonus(goal)`, used when the day's budget allows: one
+**The goal's bonus** is `get_goal_bonus(goal)` percent of a rank at the character's own level, used when the day's budget allows: one
 use a day for the character across all goals (`get_daily_application_budget`, the
 `goal_points/applications_per_day` lever). Past the budget the tag still counts and the
 bonus is 0 (call 92).

@@ -40,7 +40,8 @@ from world.battles.constants import (
 from world.battles.models import BattleActionDeclaration, BattleRound
 from world.battles.services import add_side, add_unit, create_battle, enlist_participant
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import make_check_result
+from world.checks.test_helpers import make_check_result, seed_doubling_ladder
+from world.classes.factories import CharacterClassLevelFactory
 from world.covenants.constants import CommandTier, CovenantType
 from world.covenants.factories import CovenantFactory, CovenantRankFactory, CovenantRoleFactory
 from world.covenants.models import CharacterCovenantRole
@@ -352,18 +353,23 @@ class BattleTelnetE2EJourneyTest(TestCase):
 
         _run(self.gm_char, "round")
 
+        # The second character is level 4, on a ladder whose ranks double (#6099).
+        seed_doubling_ladder()
+        CharacterClassLevelFactory(character=self.pc2_sheet, level=4, is_primary=True)
+        self.pc2_sheet.invalidate_class_level_cache()
+
         with patch(
             "world.battles.resolution.perform_check",
             return_value=make_check_result(5),
         ) as mock_check:
-            _run(self.pc1_char, f"declare strike {unit.name} with {self.technique.name}")
+            for striker in (self.pc1_char, self.pc2_char):
+                _run(striker, f"declare strike {unit.name} with {self.technique.name}")
             _run(self.gm_char, "resolve")
 
-        # property(+25) + terrain(+15) + quality(ELITE=-20) + commander(0) + posture(0)
-        expected_stack = 25 + 15 + (-20) + 0 + 0
-        mock_check.assert_called_once()
-        called_kwargs = mock_check.call_args.kwargs
-        self.assertEqual(called_kwargs["extra_modifiers"], expected_stack)
+        # property(+25) + terrain(+15) + quality(ELITE=-20) is 20 tenths: two ranks up, which is
+        # 20 + 40 points from level 1 and 160 + 320 from level 4.
+        added = {call.args[0]: call.kwargs["extra_modifiers"] for call in mock_check.call_args_list}
+        self.assertEqual(added, {self.pc1_char: 60, self.pc2_char: 480})
 
     # -----------------------------------------------------------------------
     # #1715 final-review finding: prove SET_ENVIRONMENT through the real

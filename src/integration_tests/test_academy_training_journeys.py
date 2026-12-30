@@ -61,8 +61,10 @@ from world.traits.models import CheckOutcome
 # What staff priced the training at: 2 gold and 5 silver, written in coppers.
 PRICE = 250
 STARTING_AP = 200
-# What staff set the trainer's instruction at, in check points.
+# What staff set the trainer's instruction at, in tenths of a rank, and the points it is
+# worth to a level 1 learner, whose rank is 8 points wide on the seeded ladder (#6099).
 INSTRUCTION_BONUS = 12
+INSTRUCTION_POINTS = 10
 # A learner's first technique from a gift sizes its meter at 3 x the offer's 5 points.
 FIRST_TECHNIQUE_METER = 15
 # The self-study penalty: 20 tenths of a level's width, which the seeded ladder makes 8 points.
@@ -290,13 +292,13 @@ class TrainingAtTheAcademy(JourneyCase):
         self.assertIn(
             f"You train {self.technique.name} (Success): 1/{FIRST_TECHNIQUE_METER}.", told
         )
-        self.assertEqual(roll.extra_modifiers, INSTRUCTION_BONUS)
+        self.assertEqual(roll.extra_modifiers, INSTRUCTION_POINTS)
         self.assertEqual([term.trait.pk for term in roll.extra_traits], [self.style_skill.pk])
         roll, message = self._train_once(self.hobb, by="web")
         self.assertEqual(
             message, f"You train {self.technique.name} (Success): 2/{FIRST_TECHNIQUE_METER}."
         )
-        self.assertEqual(roll.extra_modifiers, INSTRUCTION_BONUS)
+        self.assertEqual(roll.extra_modifiers, INSTRUCTION_POINTS)
         meter.refresh_from_db()
         self.assertEqual(meter.points_accumulated, 2)
 
@@ -355,7 +357,7 @@ class TrainingAtTheAcademy(JourneyCase):
         self.assertEqual(
             self_study_roll.target_difficulty - academy_roll.target_difficulty, SELF_STUDY_PENALTY
         )
-        self.assertEqual(academy_roll.extra_modifiers, INSTRUCTION_BONUS)
+        self.assertEqual(academy_roll.extra_modifiers, INSTRUCTION_POINTS)
         self.assertFalse(self_study_roll.extra_modifiers)
         for roll in (academy_roll, self_study_roll):
             self.assertEqual([term.trait.pk for term in roll.extra_traits], [self.style_skill.pk])

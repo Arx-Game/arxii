@@ -734,7 +734,10 @@ class TechniquePropertyAffinity(SharedMemoryModel):
         on_delete=models.PROTECT,
         related_name="battle_technique_affinities",
     )
-    modifier = models.SmallIntegerField()
+    modifier = models.SmallIntegerField(
+        help_text="Tenths of a rank at the level of whoever acts. 10 is one rank. A negative "
+        "number is a penalty."
+    )
 
     class Meta:
         ordering = ["technique", "property"]
@@ -765,7 +768,10 @@ class TerrainPropertyEffect(SharedMemoryModel):
         on_delete=models.PROTECT,
         related_name="battle_terrain_effects",
     )
-    modifier = models.SmallIntegerField()
+    modifier = models.SmallIntegerField(
+        help_text="Tenths of a rank at the level of whoever acts. 10 is one rank. A negative "
+        "number is a penalty."
+    )
 
     class Meta:
         ordering = ["terrain_type", "property"]
@@ -802,7 +808,10 @@ class WeatherTypePropertyEffect(SharedMemoryModel):
         on_delete=models.PROTECT,
         related_name="battle_weather_effects",
     )
-    modifier = models.SmallIntegerField()
+    modifier = models.SmallIntegerField(
+        help_text="Tenths of a rank at the level of whoever acts. 10 is one rank. A negative "
+        "number is a penalty."
+    )
 
     class Meta:
         ordering = ["weather_type", "property"]
@@ -842,7 +851,10 @@ class WeatherTypeCapabilityChallenge(SharedMemoryModel):
         help_text="Modifier applies when the unit's effective_capability for this "
         "capability is strictly below this value.",
     )
-    modifier = models.SmallIntegerField()
+    modifier = models.SmallIntegerField(
+        help_text="Tenths of a rank at the level of whoever acts. 10 is one rank. A negative "
+        "number is a penalty."
+    )
 
     class Meta:
         ordering = ["weather_type", "capability"]

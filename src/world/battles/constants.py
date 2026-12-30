@@ -142,7 +142,7 @@ REPEL_DEFENSE_BONUS = 15
 # capability (see world.battles.resolution._resolve_move_success); movement_cost
 # only affects the MOVE technique check's difficulty, not the distance math —
 # its first real consumer (previously authored-but-inert, models.py:243).
-MOVE_COST_DIFFICULTY_PER_POINT = 5
+MOVE_COST_DIFFICULTY_PER_POINT = 5  # tenths of a rank, as every check modifier below
 
 # Fortification BREACH/FORTIFY tuning (#1713). BREACH scales like STRIKE's attrition
 # (both grind a depletable resource); FORTIFY scales like ROUT/RALLY's morale
@@ -154,13 +154,15 @@ FORTIFY_INTEGRITY_PER_LEVEL = 15
 BREACH_VP_PER_LEVEL = 5
 FORTIFY_VP = 3
 
-# Surrounded entry-roll signal weights (#1733). Fed as perform_check extra_modifiers
-# for the entry roll (Task 6) — authored content (the surrounded_entry pool's rows)
-# decides the actual odds; these are inputs to that roll, not a code-level gate.
+# Surrounded entry-roll signal weights (#1733), in tenths of a rank at the character's own
+# level (#6099). Fed as perform_check extra_modifiers for the entry roll — authored content
+# (the surrounded_entry pool's rows) decides the actual odds; these are inputs to that roll,
+# not a code-level gate.
 SURROUNDED_ENTRY_ISOLATED_MODIFIER = -15  # isolated: no ally at your BattlePlace
-SURROUNDED_ENTRY_MOBILITY_MODIFIER = 40  # active, unimpaired MOVEMENT capability
+SURROUNDED_ENTRY_MOBILITY_MODIFIER = 20  # active, unimpaired MOVEMENT capability
 
-# Attacker-facing flat check modifier per unit quality (#1711). Higher quality
+# Attacker-facing check modifier per unit quality (#1711), in tenths of a rank at the
+# attacker's own level (#6099). Higher quality
 # units are more disciplined/well-drilled — harder to land a clean STRIKE on.
 UNIT_QUALITY_STRIKE_MODIFIER: dict[str, int] = {
     UnitQuality.MILITIA: 10,
@@ -170,7 +172,7 @@ UNIT_QUALITY_STRIKE_MODIFIER: dict[str, int] = {
     UnitQuality.ELITE: -20,
 }
 
-# Attacker-facing flat check modifier keyed off a target unit's
+# Attacker-facing check modifier, in tenths of a rank, keyed off a target unit's
 # individual_count (#1841) — numbers are weight: breaking a 200-strong
 # formation is harder than breaking a dozen skirmishers, so the bands are
 # NEGATIVE, matching UNIT_QUALITY_STRIKE_MODIFIER's sign convention (tougher
@@ -189,7 +191,7 @@ SWARM_STRIKE_MODIFIER_BANDS: dict[int, int] = {
 
 
 def swarm_strike_modifier(count: int | None) -> int:
-    """Flat check modifier for acting against a swarm-style unit (#1841).
+    """Check modifier, in tenths of a rank, for acting against a swarm-style unit (#1841).
 
     Returns 0 when ``count`` is None (not a swarm-style unit) or below the
     lowest ``SWARM_STRIKE_MODIFIER_BANDS`` threshold (<10). Otherwise returns
@@ -206,7 +208,7 @@ def swarm_strike_modifier(count: int | None) -> int:
 
 # Posture (#1711) trades VP-gain speed against check difficulty and failure
 # damage. Percent scaling applied to STRIKE_VP_PER_LEVEL / SUPPORT_VP gains;
-# flat modifiers applied to the STRIKE check and to BASE_FAILURE_DAMAGE.
+# check modifiers in tenths of a rank, and flat ones applied to BASE_FAILURE_DAMAGE.
 BATTLE_POSTURE_VP_MULTIPLIER: dict[str, float] = {
     BattlePosture.BALANCED: 1.0,
     BattlePosture.AGGRESSIVE: 1.4,

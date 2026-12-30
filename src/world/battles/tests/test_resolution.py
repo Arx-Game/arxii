@@ -2428,7 +2428,8 @@ class BattleTechniqueResolverModifierStackTests(TestCase):
         fake_result = make_check_result(5)
         # Expected: property(+10) + terrain(+20) + quality(ELITE=-20)
         #   + posture(AGGRESSIVE=-5) + commander(0, none assigned) = 5
-        expected_total = 10 + 20 + (-20) + (-5) + 0
+        # tenths of a rank: half of level 1's 8-point rank on the seeded ladder (#6099).
+        expected_total = 4
         with patch(
             "world.battles.resolution.perform_check", return_value=fake_result
         ) as mock_check:

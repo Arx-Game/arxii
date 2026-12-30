@@ -57,8 +57,9 @@ from world.battles.constants import (
 )
 from world.battles.exceptions import BattleError
 from world.battles.models import BattleParticipant, BattleRound
-from world.checks.services import difficulty_points, perform_check
+from world.checks.services import difficulty_points, own_level_points, perform_check
 from world.mechanics.meters import advance, keys as meter_keys
+from world.progression.services.skill_development import get_character_path_level
 from world.scenes.constants import RoundStatus
 from world.vitals.harm.services import deal_harm
 from world.vitals.harm.types import Harm
@@ -228,7 +229,7 @@ def _weather_capability_modifier(place: BattlePlace | None, holder: HasCapabilit
 
 
 def _quality_modifier(quality: str) -> int:
-    """Flat attacker-facing STRIKE modifier from the unit's quality tier (#1711)."""
+    """Attacker-facing STRIKE modifier from the unit's quality tier, in tenths of a rank (#1711)."""
     return UNIT_QUALITY_STRIKE_MODIFIER.get(quality, 0)
 
 
@@ -487,7 +488,11 @@ class BattleTechniqueResolver:
         return tapered_condition_total(lines), [pk for pk in helped if pk is not None]
 
     def _battle_modifier_stack(self) -> int:
-        """Sum every modifier source relevant to this declaration (#1711/#1794/#1715/#1841)."""
+        """Sum every modifier source relevant to this declaration (#1711/#1794/#1715/#1841).
+
+        All but the commander's bonus are tenths of a rank, read at the character's own level
+        (#6099). The commander's bonus is already in points.
+        """
         participant = self.declaration.participant
         unit = self.declaration.target_unit
 
@@ -510,17 +515,17 @@ class BattleTechniqueResolver:
             else 0
         )
 
-        return (
+        tenths = (
             property_affinity
             + terrain
             + weather_property
             + weather_capability
             + quality
             + swarm_modifier
-            + commander
             + posture
             + move_cost
         )
+        return commander + own_level_points(tenths, get_character_path_level(self.character))
 
 
 def resolve_battle_technique(*, declaration: BattleActionDeclaration) -> CheckResult | None:
@@ -1287,11 +1292,12 @@ def _maybe_apply_surrounded(declaration: BattleActionDeclaration) -> bool:
     if pool is None or template is None or entry_stage is None:
         return False
 
-    extra_modifiers = SURROUNDED_ENTRY_ISOLATED_MODIFIER
+    tenths = SURROUNDED_ENTRY_ISOLATED_MODIFIER
     if _has_unimpaired_mobility(participant.character_sheet):
-        extra_modifiers += SURROUNDED_ENTRY_MOBILITY_MODIFIER
+        tenths += SURROUNDED_ENTRY_MOBILITY_MODIFIER
 
     character = participant.character_sheet.character
+    extra_modifiers = own_level_points(tenths, get_character_path_level(character))
     candidates = resolve_pool_consequences(pool)
     # Told through the shared announcer: the room the character stands in reads the roll's
     # line and sees its wheel, like every other pool roll (#5373).

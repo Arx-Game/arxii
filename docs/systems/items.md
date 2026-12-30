@@ -1153,9 +1153,9 @@ handler — no schema change required.
 | `CostConsumption` | TextChoices | `NONE`, `PARTIAL`, `FULL` |
 | `PARTIAL_FRACTION` | float | `0.5` (fraction of AP/Anima consumed on PARTIAL outcomes) |
 | `BASE_MAX_QUALITY_RUNG` / `BASE_MAX_ACCENT_LEVEL` | int | `9` / `4` — thread-capped ceilings (#2878): +1 rung per Thread on the recipe's skill; divine+ is Gifted-only |
-| `ACCENT_CHECK_PENALTY` / `ACCENT_SCORE_PER_LEVEL` | int | `50` / `15` — each Accent subtracts 50 points from every roll, stacking (#2886: accents are master-tier statements; skill-toward-100 levels matter); accent-check score ÷ divisor = realized rung (PLACEHOLDER) |
+| `ACCENT_CHECK_PENALTY` / `ACCENT_SCORE_PER_LEVEL` | int | `10` / `15` — each Accent subtracts 10 tenths, one rank at the crafter's own level (#6099), from every roll, stacking (#2886: accents are master-tier statements; skill-toward-100 levels matter); accent-check score ÷ divisor = realized rung (PLACEHOLDER) |
 | `ACCENT_CRAFT_COST_BASE` / `REFINEMENT_PACE_MULTIPLIER` | int | `2` / `4` — AP/anima ×2 per accent at the forge; refinement thresholds steepened to weeks-per-rung (PLACEHOLDER) |
-| `QUALITY_LUCK_OFFSET` / `QUALITY_LUCK_DIVISOR` / `THREAD_CRAFT_CHECK_BONUS` | int | `45` / `5` / `10` — the craft's own d100 spreads the score ≈ −9…+11; each woven thread adds +10 to craft and accent rolls (#2886) |
+| `QUALITY_LUCK_OFFSET` / `QUALITY_LUCK_DIVISOR` / `THREAD_CRAFT_CHECK_BONUS` | int | `45` / `5` / `2` — the craft's own d100 spreads the score ≈ −9…+11; each woven thread adds 2 tenths of a rank at the crafter's own level (#6099) to craft and accent rolls (#2886) |
 | `REFINEMENT_VALUE_PER_PROGRESS` / `REFINEMENT_TIME_LIMIT_DAYS` | int | `100` / `365` — refinement threshold = item value × target rung ÷ 100 progress (PLACEHOLDER) |
 | `CRAFTING_FAME_ACCENT_WEIGHT` | float | `0.2` — per-accent-rung multiplier on first-making fame (PLACEHOLDER) |
 
@@ -1359,8 +1359,8 @@ gem, its grades), plus `lore_value`.
   ladder (slightly→legendarily). Both seeded by the `provisioning` cluster.
 - **Accents** (`ItemAccent`: instance × styleable `ModifierTarget` ×
   `AccentLevel`): crafter-chosen at craft time via
-  `run_crafting_recipe(accent_targets=…)` — each raises difficulty by
-  `ACCENT_CHECK_PENALTY` points on every roll (and doubles AP/anima per
+  `run_crafting_recipe(accent_targets=…)` — each takes
+  `ACCENT_CHECK_PENALTY` tenths of a rank off every roll (and doubles AP/anima per
   accent) and rolls its OWN check after the piece resolves
   (`_resolve_accents`); realized rung is thread-capped. Read by
   `crafted_modifier_value` (adds the rung on top of recipe modifiers; the

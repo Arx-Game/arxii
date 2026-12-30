@@ -29,7 +29,7 @@ from web.api.test_helpers import ApiClientMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.outcome_models import ConsequenceOutcome
-from world.checks.test_helpers import make_check_result
+from world.checks.test_helpers import make_check_result, seed_doubling_ladder
 from world.goals.factories import CharacterGoalFactory
 from world.magic.services.pose_marks import PoseViewer
 from world.quirks.check_context import (
@@ -59,6 +59,8 @@ class RecordCase(ApiClientMixin, TestCase):
     """Kathryn rolled about her goal and her like in a scene Wren runs; Hobb watched."""
 
     def setUp(self) -> None:
+        # A rank at level 1 is 20 points here, so 10 goal points (10%) are worth 2 (#6099).
+        seed_doubling_ladder()
         self.account = AccountFactory()
         self.sheet = CharacterSheetFactory()
         play_as(self.account, self.sheet)
@@ -200,7 +202,7 @@ class TheRecordOfAnEntry(RecordCase):
         assert row["scene_name"] == self.scene.name
         assert row["interaction"] == self.interaction.pk
         assert row["success_level"] == 1
-        assert row["goal_bonus"] == 10
+        assert row["goal_bonus"] == 2
         assert row["reverie_spent"] is False
         assert row["note"] == ""
 

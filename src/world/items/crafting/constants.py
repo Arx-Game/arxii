@@ -48,13 +48,13 @@ PARTIAL_FRACTION: float = 0.5
 BASE_MAX_QUALITY_RUNG: int = 9
 BASE_MAX_ACCENT_LEVEL: int = 4
 
-#: Each Accent the crafter works into a piece SUBTRACTS this many points from
-#: the craft and accent checks, stacking (#2886, replacing the rank-quantized
-#: difficulty step). 50 is deliberate (Apostate): one accent knocks a
-#: competent crafter down a full rank band, so accents are master-tier
-#: statements and pushing a skill toward 100 through levels genuinely
-#: matters — a leveled master absorbs one or two; a journeyman absorbs none.
-ACCENT_CHECK_PENALTY: int = 50
+#: Each Accent the crafter works into a piece SUBTRACTS this many tenths of a rank at
+#: the crafter's own level (#6099) from the craft and accent checks, stacking (#2886,
+#: replacing the rank-quantized difficulty step). A full rank is deliberate
+#: (Apostate): one accent knocks a competent crafter down a full rank band, so
+#: accents are master-tier statements and pushing a skill toward 100 through
+#: levels genuinely matters — a leveled master absorbs one or two; a journeyman absorbs none.
+ACCENT_CHECK_PENALTY: int = 10
 
 #: Craft-time AP/anima cost multiplies by this per accent (#2886, "doubles
 #: per, stacking") — the forge-side twin of the refinement doubling.
@@ -71,10 +71,10 @@ ACCENT_SCORE_PER_LEVEL: int = 15
 QUALITY_LUCK_OFFSET: int = 45
 QUALITY_LUCK_DIVISOR: int = 5
 
-#: Each thread woven into the crafting skill adds this to the craft AND
-#: accent checks (#2886) — threads are an edge on the roll, not just the
+#: Each thread woven into the crafting skill adds this many tenths of a rank at the
+#: crafter's own level (#6099) to the craft AND accent checks (#2886) — threads are an edge on the roll, not just the
 #: ceiling. PLACEHOLDER tuning.
-THREAD_CRAFT_CHECK_BONUS: int = 10
+THREAD_CRAFT_CHECK_BONUS: int = 2
 
 #: Refinement pace multiplier (#2886): steepens thresholds so raising a rung
 #: is weeks of investment and a full climb is months (Apostate: "people spend

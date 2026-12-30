@@ -24,8 +24,10 @@ from world.checks.services import (
     difficulty_points,
     difficulty_step_points,
     load_difficulty_tables,
+    own_level_points,
 )
 from world.predicates.validation import validate_predicate_tree
+from world.progression.services.skill_development import get_character_path_level
 from world.tasking.constants import (
     BRIEFING_TENTHS_PER_SUCCESS,
     DISPATCH_MARGIN_STEP,
@@ -58,7 +60,7 @@ if TYPE_CHECKING:
 
 _DEFAULT_REPORT = "{agent} reports back on {task}: nothing worth passing along."
 
-# Points of resolution-check modifier per aptitude band (#2827 phase 4).
+# Tenths of a rank, at the agent's own level (#6099), per aptitude band (#2827 phase 4).
 APTITUDE_STEP = 5
 _APTITUDE_BAND_RANGE = (-1, 2)
 
@@ -515,9 +517,10 @@ def resolve_task(task: OrgTask) -> TaskFulfillment:
         agent_character,
         task.template.check_type,
         task_difficulty(task),
-        extra_modifiers=(
+        extra_modifiers=own_level_points(
             fulfillment.handler_margin
-            + APTITUDE_STEP * aptitude_band(agent_persona, task.template.category)
+            + APTITUDE_STEP * aptitude_band(agent_persona, task.template.category),
+            get_character_path_level(agent_character),
         ),
     )
 

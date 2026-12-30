@@ -12,7 +12,7 @@ root `AGENT_GLOSSARY_MAP.md`.
   difficulty, duration, target shape, payout routes, risk pool.
 - **Dispatch check** — the handler's roll at assignment time; models briefing
   quality. Its success level becomes the **handler margin**
-  (`DISPATCH_MARGIN_STEP` points per level) applied to the resolution check.
+  (`DISPATCH_MARGIN_STEP` tenths of a rank per level) applied to the resolution check.
 - **Issue-time difficulty** — `OrgTask.derived_difficulty`: the target every
   roll on the task uses (dispatch, NPC resolution, a PC pickup's checks, read
   through `task_difficulty(task)`), set once when the steward issues it (local

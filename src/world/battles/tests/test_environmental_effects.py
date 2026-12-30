@@ -584,4 +584,5 @@ class RoundBoundaryExpiryTests(TestCase):
         # weather-property modifier now that the battle-wide override is set.
         self.assertEqual(len(captured_modifiers), 2)
         self.assertEqual(captured_modifiers[0], 0)
-        self.assertEqual(captured_modifiers[1], 15)
+        # A rank and a half at level 1, whose rank is 8 points on the seeded ladder (#6099).
+        self.assertEqual(captured_modifiers[1], 12)

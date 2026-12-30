@@ -26,7 +26,7 @@ from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from world.character_sheets.factories import CharacterSheetFactory
-from world.checks.test_helpers import make_check_result
+from world.checks.test_helpers import make_check_result, seed_doubling_ladder
 from world.goals.factories import CharacterGoalFactory
 from world.goals.services import goal_bonuses_used_today
 from world.mechanics.constants import (
@@ -53,7 +53,10 @@ from world.scenes.factories import (
 from world.scenes.models import Interaction, Persona, Scene
 
 BASE_DRAWS_A_DAY = 1
-GOAL_POINTS = (5, 8)
+GOAL_POINTS = (5, 10)
+#: What each is worth at level 1 on the doubling ladder, whose first rank is 20 points wide:
+#: 5% and 10% of it (#6099).
+GOAL_BONUSES = (1, 2)
 
 #: Where a roll is made. The first three store an interaction or nothing at all; an
 #: ephemeral scene stores nothing of the roll.
@@ -126,6 +129,7 @@ class TheDaysGoalBonusesNeverExceedTheBudget(HypothesisTestCase):
     def test_the_first_rolls_the_budget_covers_get_the_bonus_wherever_they_are_made(
         self, steps: list[Step], extra_draws: int
     ) -> None:
+        seed_doubling_ladder()
         sheet = CharacterSheetFactory()
         persona = PersonaFactory(character_sheet=sheet)
         goals = [
@@ -149,7 +153,7 @@ class TheDaysGoalBonusesNeverExceedTheBudget(HypothesisTestCase):
             goal = goals[step.goal_index]
             context = CheckContext(goal=goal)
             # The oracle: the bonus goes to a roll while the day has a draw left.
-            owed = GOAL_POINTS[step.goal_index] if used < budget else 0
+            owed = GOAL_BONUSES[step.goal_index] if used < budget else 0
 
             if step.kind == NEVER_ROLLED:
                 store_check_context(

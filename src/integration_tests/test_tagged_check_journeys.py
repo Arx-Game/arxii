@@ -53,7 +53,11 @@ from actions.factories import ActionTemplateFactory
 from integration_tests.harness import JourneyCase
 from integration_tests.test_the_wheel_journeys import persona_of
 from world.checks.factories import CheckCategoryFactory, CheckTypeFactory, CheckTypeTraitFactory
-from world.checks.test_helpers import force_check_outcome, force_every_check_outcome
+from world.checks.test_helpers import (
+    force_check_outcome,
+    force_every_check_outcome,
+    seed_doubling_ladder,
+)
 from world.combat.constants import (
     ActionCategory as CombatActionCategory,
     OpponentTier,
@@ -133,6 +137,8 @@ class _TheLanternWithEntries(JourneyCase):
 
     def setUp(self) -> None:
         super().setUp()
+        # A rank at level 1 is 20 points here, so 10 goal points (10%) are worth 2 (#6099).
+        seed_doubling_ladder()
         CheckSystemSetupFactory.create()
         ResultChart.clear_cache()
         self.addCleanup(ResultChart.clear_cache)
@@ -189,11 +195,11 @@ class ARollAboutAGoalAndALike(_TheLanternWithEntries):
         )
 
         # The goal's 10 points, on top of whatever the untagged roll carried.
-        self.assertEqual(tagged.extra_modifiers, plain.extra_modifiers + 10)
+        self.assertEqual(tagged.extra_modifiers, plain.extra_modifiers + 2)
         self.assertEqual(tagged.target_difficulty, plain.target_difficulty)
         record = TaggedCheck.objects.get()
         self.assertEqual((record.goal, record.quirk), (self.goal, self.like))
-        self.assertEqual(record.goal_bonus, 10)
+        self.assertEqual(record.goal_bonus, 2)
         self.assertTrue(record.reverie_spent)
         # A Success lifted one tier.
         self.assertEqual(record.outcome, self.tiers["Critical Success"])
@@ -210,7 +216,7 @@ class ARollAboutAGoalAndALike(_TheLanternWithEntries):
         self.assertEqual(second.extra_modifiers, plain.extra_modifiers)
         self.assertEqual(
             list(TaggedCheck.objects.order_by("pk").values_list("goal_bonus", flat=True)),
-            [10, 0],
+            [2, 0],
         )
 
     def test_a_roll_in_an_ephemeral_scene_uses_the_days_bonus_too(self) -> None:
@@ -227,7 +233,7 @@ class ARollAboutAGoalAndALike(_TheLanternWithEntries):
         first = self.roll("Success", tag_goal_id=self.goal.pk)
         second = self.roll("Success", tag_goal_id=self.goal.pk)
 
-        self.assertEqual(first.extra_modifiers, plain.extra_modifiers + 10)
+        self.assertEqual(first.extra_modifiers, plain.extra_modifiers + 2)
         self.assertEqual(second.extra_modifiers, plain.extra_modifiers)
         # Nothing of either roll is stored there, and the day's bonus is used all the same.
         self.assertFalse(TaggedCheck.objects.exists())
@@ -534,7 +540,7 @@ class ASceneActionWaitsForItsAnswer(_TheLanternWithEntries):
         self.assertEqual(answered.status_code, 200, answered.content)
         record = TaggedCheck.objects.get()
         self.assertEqual((record.goal, record.quirk), (self.goal, self.like))
-        self.assertEqual(record.goal_bonus, 10)
+        self.assertEqual(record.goal_bonus, 2)
         self.assertTrue(record.reverie_spent)
         self.assertEqual(record.outcome, self.tiers["Critical Success"])
         self.assertIsNotNone(record.interaction_id)
@@ -647,7 +653,7 @@ class ACombatActionWaitsForTheRound(_TheLanternWithEntries):
 
         record = TaggedCheck.objects.get()
         self.assertEqual((record.goal, record.quirk), (self.goal, self.like))
-        self.assertEqual(record.goal_bonus, 10)
+        self.assertEqual(record.goal_bonus, 2)
         self.assertTrue(record.reverie_spent)
         self.assertEqual(record.outcome, self.tiers["Critical Success"])
         action = CombatRoundAction.objects.get(participant__character_sheet=self.sheet)

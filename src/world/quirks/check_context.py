@@ -49,6 +49,7 @@ better and fails when it is Failure or worse. A Partial Success neither earns no
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.db import transaction
@@ -56,6 +57,7 @@ from django.utils import timezone
 
 from actions.constants import ActionCategory
 from world.checks.constants import FAILURE_TIER_MAX_LEVEL, SUCCESS_TIER_MIN_LEVEL
+from world.checks.services import own_level_points
 from world.covenants.perks.constants import Situation
 from world.goals.constants import GoalStatus
 from world.mechanics.constants import (
@@ -67,6 +69,7 @@ from world.mechanics.constants import (
 )
 from world.mechanics.levers import lever_total, scale_by_percent
 from world.narrative.line_cooldowns import FAILED_TRY_MINUTES, failed_try_key
+from world.progression.services.skill_development import get_character_path_level
 from world.quirks.constants import CRASHOUT_LINE, CRASHOUT_POOL_WORDS, QuirkKind, QuirkStatus
 from world.quirks.models import Quirk, QuirkConfig, StoredCheckContext, TaggedCheck
 from world.quirks.services import earn_reverie, return_reverie, spend_reverie
@@ -173,7 +176,8 @@ def validate_check_context(sheet: CharacterSheet, context: CheckContext) -> None
 
 
 def _use_goal_bonus(sheet: CharacterSheet, goal: CharacterGoal | None) -> int:
-    """The bonus the named goal gives this roll: its own, while the day's budget has a use
+    """The points the named goal gives this roll: its percent of a rank at the character's
+    own level (#6099), while the day's budget has a use
     left, and that use is counted here (call 92, as the owner corrected it on 2026-12-06).
 
     One budget for the character across all goals, counted by
@@ -184,7 +188,8 @@ def _use_goal_bonus(sheet: CharacterSheet, goal: CharacterGoal | None) -> int:
 
     if goal is None:
         return 0
-    bonus = get_goal_bonus(goal)
+    percent = get_goal_bonus(goal)
+    bonus = own_level_points(Decimal(percent) / 10, get_character_path_level(sheet.character))
     if bonus <= 0 or not use_goal_bonus(sheet):
         return 0
     return bonus

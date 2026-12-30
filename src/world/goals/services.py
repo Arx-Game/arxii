@@ -456,10 +456,11 @@ def complete_goal(goal: CharacterGoal) -> GoalCompletion:
 
 def get_goal_bonus(goal: CharacterGoal) -> int:
     """
-    The bonus one goal gives a check its owner says is about it (#5381 ruling 44).
+    The bonus one goal gives a check its owner says is about it (#5381 ruling 44), in
+    percent of a rank at the owner's level (#6099).
 
     The goal's own points, plus the flat ``goal_points/flat_bonus`` lever, then scaled by
-    the ``goal_percent/all`` lever, in whole points and never below 0. Goals are never
+    the ``goal_percent/all`` lever, in whole percents and never below 0. Goals are never
     added together. A goal that is not active gives nothing.
     """
     if goal.status != GoalStatus.ACTIVE:

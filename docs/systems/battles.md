@@ -393,7 +393,9 @@ ejection) — that explicit, known mutation calls `move_unit_place()`/
 sums every battle modifier source into the `extra_modifiers` folded into the STRIKE check
 rolled by `perform_check` inside `__call__`, beside the caster's condition check modifiers (above). Each source is independently 0 when it
 doesn't apply — an unauthored technique/terrain combo, an unassigned commander, or a
-BALANCED posture all contribute nothing:
+BALANCED posture all contribute nothing. Every source but the commander bonus counts **tenths
+of a rank** (#6099): they are added up and turned into points at the acting character's own level
+by `own_level_points`. The commander bonus is a modifier total, already in points.
 
 | Source | Helper | Authored / looked up |
 |---|---|---|
@@ -401,8 +403,8 @@ BALANCED posture all contribute nothing:
 | Terrain effect | `_terrain_property_modifier(unit.place, unit)` | Sums every `TerrainPropertyEffect` row matching one of `unit`'s `properties` for `unit.place.terrain_type` (#1794), read from `cached_all()` (#1846); 0 if the unit has no place or no row matches |
 | Weather property effect | `_weather_property_modifier(unit.place, unit)` | Sums every `WeatherTypePropertyEffect` row matching one of `unit`'s `properties` for the effective weather at `unit.place` (#1715), read from `cached_all()`; 0 if no effective weather or no row matches |
 | Weather capability challenge | `_weather_capability_modifier(unit.place, unit)` | Sums every `WeatherTypeCapabilityChallenge` row where `unit`'s capability magnitude is strictly below the authored threshold, for the effective weather at `unit.place` (#1715), read from `cached_all()`; 0 if no effective weather or no row applies |
-| Unit quality | `_quality_modifier(unit.quality)` | `UNIT_QUALITY_STRIKE_MODIFIER` dict in `constants.py` — a flat ladder from MILITIA (+10, easier to hit) to ELITE (−20, harder to hit) |
-| Swarm-count band modifier | `swarm_strike_modifier(unit.individual_count)` | `SWARM_STRIKE_MODIFIER_BANDS` dict in `constants.py` (#1841) — a flat ladder keyed off `unit.individual_count`: <10 or `None` (not a swarm-style unit) → 0, 10-49 → −5, 50-199 → −10, 200+ → −15. Negative like ELITE quality: numbers resist breaking, and losses fade the penalty band by band |
+| Unit quality | `_quality_modifier(unit.quality)` | `UNIT_QUALITY_STRIKE_MODIFIER` dict in `constants.py` — a ladder from MILITIA (+10, easier to hit) to ELITE (−20, harder to hit) |
+| Swarm-count band modifier | `swarm_strike_modifier(unit.individual_count)` | `SWARM_STRIKE_MODIFIER_BANDS` dict in `constants.py` (#1841) — a ladder keyed off `unit.individual_count`: <10 or `None` (not a swarm-style unit) → 0, 10-49 → −5, 50-199 → −10, 200+ → −15. Negative like ELITE quality: numbers resist breaking, and losses fade the penalty band by band |
 | Commander bonus | `commander_bonus_for_side_at_place(side, place)` | Max (not sum) `get_modifier_total` walk against the `"battle_command"` `ModifierTarget` (`ensure_battle_command_modifier_target`, seeded by `factories.py`) across every ACTIVE unit's `commander` on that side/place, read from `battle.state_cache` (#1846); 0 if none commanded |
 | Posture | `BATTLE_POSTURE_CHECK_MODIFIER.get(participant.side.posture)` | `constants.py` dict — AGGRESSIVE −5, BALANCED 0, DEFENSIVE +10 |
 | Move cost | inline in `_battle_modifier_stack()` | `-target_place.movement_cost * MOVE_COST_DIFFICULTY_PER_POINT` (#2007) — only for `action_kind=MOVE` with a `target_place` set; 0 otherwise |
@@ -501,8 +503,9 @@ isolated — front-agnostic, not alone at a front). Isolation and mobility are o
 code-computed signals fed as `extra_modifiers` into the roll — the pool's authored rows
 decide the actual odds, never a hardcoded gate:
 
-- `SURROUNDED_ENTRY_ISOLATED_MODIFIER = -15` — always applied when isolated.
-- `SURROUNDED_ENTRY_MOBILITY_MODIFIER = 40` — added when
+- `SURROUNDED_ENTRY_ISOLATED_MODIFIER = -15` — always applied when isolated. Both are tenths of
+  a rank at the character's own level (#6099).
+- `SURROUNDED_ENTRY_MOBILITY_MODIFIER = 20` — added when
   `_has_unimpaired_mobility(character_sheet)` is True (resolved via
   `get_effective_capability_value` against `FoundationalCapability.MOVEMENT`, the same
   way `can_act` resolves AWARENESS — not the room-based positioning-graph fields, which
@@ -853,7 +856,7 @@ list-filtered on `kind`/`breached`; `place`/`defending_side`/`integrity`/`max_in
 - `MAX_MORALE = 100`
 - `ROUTED_MORALE_THRESHOLD = 25` — the morale-axis counterpart to `ROUTED_STRENGTH_THRESHOLD` in `_compute_unit_status`
 - `SURROUNDED_ENTRY_ISOLATED_MODIFIER = -15` — entry-roll signal (#1733), isolated at a place
-- `SURROUNDED_ENTRY_MOBILITY_MODIFIER = 40` — entry-roll signal (#1733), unimpaired MOVEMENT capability
+- `SURROUNDED_ENTRY_MOBILITY_MODIFIER = 20` — entry-roll signal (#1733), unimpaired MOVEMENT capability
 - `UNIT_QUALITY_STRIKE_MODIFIER` — dict (#1711), flat attacker-facing STRIKE modifier per `UnitQuality`: MILITIA +10 … ELITE −20
 - `SWARM_STRIKE_MODIFIER_BANDS` — dict (#1841), inclusive `individual_count` threshold →
   flat check modifier: 10 → −5, 50 → −10, 200 → −15 (below 10, or `None`, → 0). Read via

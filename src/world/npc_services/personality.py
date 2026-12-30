@@ -16,7 +16,9 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 
+from world.checks.services import own_level_points
 from world.npc_services.models import NpcPreference, PersonalityTrait, PreferenceValence
+from world.progression.services.skill_development import get_character_path_level
 
 if TYPE_CHECKING:
     from world.checks.models import CheckType
@@ -52,7 +54,8 @@ def assign_random_personality(persona: Persona) -> int:
 
 def preference_modifier(npc_persona: Persona | None, check_type: CheckType | None) -> int:
     """Points of ease (+) or resistance (−) this NPC gives ``check_type`` rolls
-    made against them. 0 for faceless NPCs or checks nobody has feelings about."""
+    made against them: tenths of a rank at the NPC's own level (#6099).
+    0 for faceless NPCs or checks nobody has feelings about."""
     if npc_persona is None or check_type is None:
         return 0
     rows = NpcPreference.objects.filter(
@@ -64,7 +67,7 @@ def preference_modifier(npc_persona: Persona | None, check_type: CheckType | Non
     for row in rows:
         magnitude = row.trait.ease_magnitude
         total += magnitude if row.valence == PreferenceValence.LIKES else -magnitude
-    return total
+    return own_level_points(total, get_character_path_level(npc_persona.character_sheet.character))
 
 
 def set_npc_preferences(persona: Persona, choices: Sequence[tuple[PersonalityTrait, str]]) -> None:
