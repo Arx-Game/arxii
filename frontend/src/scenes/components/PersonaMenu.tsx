@@ -1038,7 +1038,7 @@ export function PersonaMenu({
                   timer. */}
         <DropdownMenuContent
           onCloseAutoFocus={(e) => e.preventDefault()}
-          className="data-[state=closed]:!animate-none"
+          className="max-w-[calc(100vw-1rem)] data-[state=closed]:!animate-none"
         >
           {renderItems(dropdownKit)}
         </DropdownMenuContent>
@@ -1057,7 +1057,7 @@ export function PersonaMenu({
               apply identically to the right-click menu. */}
           <ContextMenuContent
             onCloseAutoFocus={(e) => e.preventDefault()}
-            className="data-[state=closed]:!animate-none"
+            className="max-w-[calc(100vw-1rem)] data-[state=closed]:!animate-none"
           >
             {renderItems(contextKit)}
           </ContextMenuContent>

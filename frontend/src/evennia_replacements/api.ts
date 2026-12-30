@@ -109,7 +109,7 @@ function getErrorMessages(errorData: { errors?: unknown }): string | null {
   const errorMessages = errorData.errors
     .map((err: { message?: string }) => err.message)
     .filter(Boolean)
-    .join(', ');
+    .join(' ');
   return errorMessages || null;
 }
 
@@ -181,15 +181,8 @@ export async function completeMfaLogin(code: string): Promise<AccountData> {
     const errorData = (await res.json().catch(() => null)) ?? {};
     console.error('2FA authenticate error response:', res.status, errorData);
 
-    if (errorData.errors && Array.isArray(errorData.errors)) {
-      const errorMessages = errorData.errors
-        .map((err: { message?: string }) => err.message)
-        .filter(Boolean)
-        .join(', ');
-      if (errorMessages) {
-        throw new Error(errorMessages);
-      }
-    }
+    const errorMessages = getErrorMessages(errorData);
+    if (errorMessages) throw new Error(errorMessages);
 
     throw new Error('That code was not accepted.');
   }
@@ -242,15 +235,8 @@ async function buildRegistrationError(res: Response, usedInvite: boolean): Promi
   }
 
   // Check for errors array (allauth validation errors)
-  if (errorData.errors && Array.isArray(errorData.errors)) {
-    const errorMessages = errorData.errors
-      .map((err: { message?: string }) => err.message)
-      .filter(Boolean)
-      .join(', ');
-    if (errorMessages) {
-      return new Error(errorMessages);
-    }
-  }
+  const errorMessages = getErrorMessages(errorData);
+  if (errorMessages) return new Error(errorMessages);
 
   // Provide specific message for 409 Conflict (duplicate username/email)
   if (res.status === 409) {

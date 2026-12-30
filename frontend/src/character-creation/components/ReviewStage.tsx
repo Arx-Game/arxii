@@ -212,6 +212,8 @@ export function ReviewStage({
   };
 
   const handleConfirmSubmit = () => {
+    // The dialog fades out, and a second click still reaches its button.
+    if (!showConversionModal) return;
     setShowConversionModal(false);
     submitDraft.mutate({ draftId: draft.id, submissionNotes });
   };

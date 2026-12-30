@@ -4,7 +4,7 @@
  * Tests for React Query hooks used in character creation.
  */
 
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
 import type { ReactNode } from 'react';
@@ -16,6 +16,7 @@ import {
   useCanCreateCharacter,
   useUpdateDraft,
   useCGGifts,
+  useDraftApplication,
   characterCreationKeys,
 } from '../queries';
 import type { CharacterDraft } from '../types';
@@ -38,6 +39,7 @@ vi.mock('../api', () => ({
   addToRoster: vi.fn(),
   getCGExplanations: vi.fn(),
   getCGGifts: vi.fn(),
+  getDraftApplication: vi.fn(),
 }));
 
 import * as api from '../api';
@@ -165,6 +167,28 @@ describe('Character Creation Query Hooks', () => {
       });
 
       expect(result.current.data).toBeNull();
+    });
+  });
+
+  describe('useDraftApplication', () => {
+    // Regression for #6111: a page left open never learned that staff had approved.
+    it('asks again while the player waits, and stops once it is gone', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const ask = vi.mocked(api.getDraftApplication);
+      type Application = Awaited<ReturnType<typeof api.getDraftApplication>>;
+      ask.mockResolvedValue({ status: 'submitted' } as Application);
+      const { result } = renderHook(() => useDraftApplication(1), { wrapper: createWrapper() });
+      await waitFor(() => expect(result.current.data?.status).toBe('submitted'));
+
+      // Approval deletes the draft and its application.
+      ask.mockResolvedValue(null);
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      await waitFor(() => expect(result.current.data).toBeNull());
+
+      const asked = ask.mock.calls.length;
+      await act(() => vi.advanceTimersByTimeAsync(120_000));
+      expect(ask).toHaveBeenCalledTimes(asked);
+      vi.useRealTimers();
     });
   });
 

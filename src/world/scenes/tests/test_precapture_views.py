@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.test import tag
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -17,6 +18,7 @@ from evennia_extensions.factories import AccountFactory, CharacterFactory, Objec
 from world.character_sheets.factories import CharacterSheetFactory
 from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.roster.services.selection import set_selected_entry
+from world.scenes.block_services import create_block
 from world.scenes.factories import InteractionFactory, SceneFactory, SceneOwnerParticipationFactory
 from world.scenes.models import Interaction, PrecaptureConsentRequest
 from world.scenes.precapture_services import capture_prescene_interactions
@@ -74,6 +76,29 @@ class TruncatePrecaptureViewTestCase(APITestCase):
         self.interactions[1].refresh_from_db()
         assert self.interactions[0].scene_id is None
         assert self.interactions[1].scene_id == self.scene.pk
+
+    @tag("regression")
+    def test_a_blocked_authors_poses_are_not_listed(self):
+        """Regression for #6111. The list showed poses a block hides everywhere else."""
+        blocked_account = AccountFactory()
+        _char, blocked_sheet, _room = _setup_owner_with_character(blocked_account)
+        pose = InteractionFactory(
+            persona=blocked_sheet.primary_persona,
+            writer_account=blocked_account,
+            scene=self.scene,
+        )
+        _backdate(pose, self.scene.date_started - timedelta(minutes=5))
+        create_block(
+            blocker_account=self.account,
+            blocker_persona=self.sheet.primary_persona,
+            blocked_persona=blocked_sheet.primary_persona,
+            reason="harassment",
+        )
+        self.client.force_authenticate(user=self.account)
+
+        response = self.client.get(reverse("scene-precapture", kwargs={"pk": self.scene.pk}))
+
+        assert [row["id"] for row in response.data] == [each.pk for each in self.interactions]
 
     def test_non_owner_non_staff_gets_403(self):
         other_account = AccountFactory()

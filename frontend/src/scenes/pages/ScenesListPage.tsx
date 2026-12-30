@@ -21,7 +21,7 @@ export function ScenesListPage() {
     [myRosterEntries, activeCharacterName]
   );
   return (
-    <div className="container mx-auto p-4">
+    <div className="container mx-auto overflow-x-auto p-4">
       <div className="mb-4">
         <select value={status} onChange={(e) => setStatus(e.target.value)} className="border p-2">
           <option value="active">Active</option>

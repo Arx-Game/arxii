@@ -103,7 +103,7 @@ export function RosterListPage() {
         </TabsList>
         {rosters.map((r) => (
           <TabsContent key={r.id} value={String(r.id)}>
-            <div className="mb-4 flex gap-2">
+            <div className="mb-4 grid grid-cols-2 gap-2 sm:flex">
               <Input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
               <Input
                 placeholder="Class"

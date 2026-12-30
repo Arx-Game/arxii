@@ -432,13 +432,16 @@ class TruncatePrecaptureAction(Action):
         interaction_id = kwargs.get("interaction_id")
         position = kwargs.get("position")
         if interaction_id is None and position is None:
-            captured = list(list_precaptured(scene))
-            if not captured:
-                return ActionResult(success=True, message="No pre-scene poses were captured.")
+            captured = list_precaptured(scene)
+            readable = set(captured.readable_by(actor.account).values_list("pk", flat=True))
+            # Numbered before a block hides any, since `position` counts them all.
             lines = [
                 f"{i}. {ia.persona.name}: {ia.content[:60]}"
                 for i, ia in enumerate(captured, start=1)
+                if ia.pk in readable
             ]
+            if not lines:
+                return ActionResult(success=True, message="No pre-scene poses were captured.")
             return ActionResult(
                 success=True,
                 message="\n".join(["Pre-scene captured poses:", *lines]),

@@ -329,7 +329,9 @@ class SceneViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         )
 
         scene = self.get_object()
-        serializer = PrecapturePreviewInteractionSerializer(list_precaptured(scene), many=True)
+        serializer = PrecapturePreviewInteractionSerializer(
+            list_precaptured(scene).readable_by(request.user), many=True
+        )
         return Response(serializer.data)
 
     @extend_schema(

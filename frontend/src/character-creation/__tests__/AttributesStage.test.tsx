@@ -231,7 +231,7 @@ describe('AttributesStage', () => {
         ...mockEmptyDraft,
         draft_data: { stats: { ...defaultStats(), strength: 50 } },
         stats_points_remaining: 0,
-        stats_budget: 400,
+        stats_budget: 270,
       };
       renderAttributesStage(draft);
       expect(screen.getByRole('button', { name: /raise strength/i })).toHaveAttribute(
@@ -249,9 +249,22 @@ describe('AttributesStage', () => {
         ...mockEmptyDraft,
         draft_data: { stats: defaultStats() },
         stats_points_remaining: 5,
-        stats_budget: 400,
+        stats_budget: 245,
       };
       renderAttributesStage(draft);
+      expect(screen.getByRole('button', { name: /raise agility/i })).toBeDisabled();
+    });
+
+    // Regression for #6111: fast clicks overspent while the last save was still on its way.
+    it('counts the points from the spread on screen, not from the last save', () => {
+      const draft: CharacterDraft = {
+        ...mockEmptyDraft,
+        draft_data: { stats: { ...defaultStats(), strength: 30 } },
+        stats_points_remaining: 10,
+        stats_budget: 250,
+      };
+      renderAttributesStage(draft);
+      expect(screen.getByText('250 of 250 spent')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /raise agility/i })).toBeDisabled();
     });
 

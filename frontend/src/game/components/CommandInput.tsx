@@ -1734,6 +1734,8 @@ export function CommandInput({
       // the truth, so choosing an entry always takes effect.
       if (!onModeChange || composerMode?.locked) return;
       const label = mode.charAt(0).toUpperCase() + mode.slice(1);
+      // The listener of a whisper is not who the next open pose is addressed to.
+      const addressed = composerMode?.command === 'whisper' ? undefined : composerMode;
       const picked: ComposerMode = whisperTo
         ? {
             command: mode,
@@ -1743,8 +1745,8 @@ export function CommandInput({
           }
         : {
             command: mode,
-            targets: composerMode?.targets ?? [],
-            targetPersonaId: composerMode?.targetPersonaId,
+            targets: addressed?.targets ?? [],
+            targetPersonaId: addressed?.targetPersonaId,
             label,
           };
       pickMode(privateModeOf(picked, currentPlaceId));

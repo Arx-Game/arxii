@@ -932,8 +932,10 @@ export function useDraftApplication(draftId: number | undefined) {
     queryFn: () => getDraftApplication(draftId!),
     enabled: !!draftId,
     // Staff answer from their own browser, and the stages stay read-only until this says so
-    // (#5773): asked again whenever the player comes back to the page.
+    // (#5773): asked again whenever the player comes back to the page, and while they wait on it.
     staleTime: 0,
+    refetchInterval: ({ state }) =>
+      state.data?.status === 'submitted' || state.data?.status === 'in_review' ? 30_000 : false,
   });
 }
 

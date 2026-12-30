@@ -75,7 +75,7 @@ export function PlaySidebar({
   const buttonCount = 2 + (channels ? 1 : 0) + (hasActiveEncounter ? 1 : 0);
 
   return (
-    <aside className="flex h-full min-h-0 flex-col" aria-label="Play sidebar">
+    <aside className="flex h-full min-h-0 w-full min-w-0 flex-col" aria-label="Play sidebar">
       <nav
         className={`grid shrink-0 gap-1 border-b p-2 ${NAV_COLUMNS[buttonCount - 2]}`}
         aria-label="Sidebar modes"
