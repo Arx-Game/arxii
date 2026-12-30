@@ -30,13 +30,13 @@ def climax_of(beat: Beat) -> ClimaxScope | None:
 
 def _loss_is_written(beat: Beat) -> bool:
     """Whether every stake of ``beat`` has a losing branch, each with its story written."""
-    losses = [
-        stake.resolutions.filter(column=StakeResolutionColumn.LOSS).values_list(
-            "narrative_summary", flat=True
-        )
-        for stake in beat.stakes.all()
-    ]
-    return bool(losses) and all(texts and all(text.strip() for text in texts) for texts in losses)
+    stake_ids = set(beat.stakes.values_list("pk", flat=True))
+    losses = beat.stakes.filter(resolutions__column=StakeResolutionColumn.LOSS).values_list(
+        "pk", "resolutions__narrative_summary"
+    )
+    written = {pk for pk, text in losses if text.strip()}
+    blank = {pk for pk, text in losses if not text.strip()}
+    return bool(stake_ids) and written == stake_ids and not blank
 
 
 def severity_risked_before(beat: Beat) -> int:
