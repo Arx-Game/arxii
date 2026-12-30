@@ -32,7 +32,7 @@ from evennia_extensions.cached_property import (
 )
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from world.achievements.models import DiscoverableContent
-from world.checks.constants import ModifierSize
+from world.checks.constants import VOW_ONLY_SIZE_REFUSAL, ModifierSize, is_vow_only_size
 from world.checks.models import OutcomeTierAward
 from world.conditions.constants import (
     BREAK_FREE_WORDS,
@@ -901,6 +901,15 @@ class ConditionTemplate(NaturalKeyMixin, CreditedContent, DiscoverableContent, S
         """
         return list(self.conditioncheckmodifier_set.order_by("pk"))
 
+    @property
+    def has_sized_check_modifier(self) -> bool:
+        """Whether a check modifier of this condition or of a stage has its own size (#6100)."""
+        return any(
+            row.modifier_size is not None
+            for owner in (self, *self.cached_stages)
+            for row in owner.cached_check_modifiers
+        )
+
     @PrunedCachedProperty
     def cached_damage_dealt_modifiers(self) -> list[ConditionDamageDealtModifier]:
         """This row's outgoing-damage modifiers (#4742, ADR-0298).
@@ -1484,7 +1493,22 @@ class ConditionCheckModifier(NaturalKeyMixin, RelatedCacheClearingMixin, Conditi
         ),
     )
     modifier_value = models.IntegerField(
-        help_text="Flat modifier (positive = bonus, negative = penalty)",
+        help_text=(
+            "Bonus above 0, penalty below 0. With a size, only the sign counts; "
+            "with no size, this is the number of points."
+        ),
+    )
+    modifier_size = models.PositiveSmallIntegerField(
+        choices=ModifierSize.choices,
+        null=True,
+        blank=True,
+        help_text=(
+            "How big this bonus or penalty is, as a share of a rank at the condition's own "
+            "level (#6100). That level is the cast's, else the level of whoever or whatever "
+            "caused it, else the scene's. A technique that sets its own size overrides this "
+            "one. A sized modifier is not multiplied by severity. Blank keeps the points above. "
+            "Sizes above Major are reached only through a vow and cannot be set here."
+        ),
     )
 
     objects = OwnerCachedEffectManager()
@@ -1548,9 +1572,18 @@ class ConditionCheckModifier(NaturalKeyMixin, RelatedCacheClearingMixin, Conditi
 
             msg = "Exactly one of check_type or check_category must be set."
             raise ValidationError(msg)
+        if is_vow_only_size(self.modifier_size):
+            raise ValidationError({"modifier_size": VOW_ONLY_SIZE_REFUSAL})
+
+    @property
+    def amount_words(self) -> str:
+        """The bonus or penalty as a line prints it: ``+Large`` with a size, else ``+4``."""
+        if self.modifier_size is None:
+            return f"{self.modifier_value:+d}"
+        sign = "+" if self.modifier_value >= 0 else "-"
+        return f"{sign}{ModifierSize(self.modifier_size).label}"
 
     def __str__(self) -> str:
-        sign = "+" if self.modifier_value >= 0 else ""
         # An unsaved row being refused for having no check is named too (#4587).
         if self.check_category_id:
             target = f"{self.check_category.name} (category)"
@@ -1560,11 +1593,10 @@ class ConditionCheckModifier(NaturalKeyMixin, RelatedCacheClearingMixin, Conditi
             target = "no check"
         if self.stage:
             return (
-                f"{self.stage.condition.name} ({self.stage.name}): "
-                f"{sign}{self.modifier_value} to {target}"
+                f"{self.stage.condition.name} ({self.stage.name}): {self.amount_words} to {target}"
             )
         condition_name = self.condition.name if self.condition else self.stage.condition.name
-        return f"{condition_name}: {sign}{self.modifier_value} to {target}"
+        return f"{condition_name}: {self.amount_words} to {target}"
 
 
 class ConditionResistanceModifier(NaturalKeyMixin, ConditionOrStageEffect):
@@ -2284,7 +2316,8 @@ class ConditionInstance(PopsParentRowsMixin, SharedMemoryModel):
         blank=True,
         help_text=(
             "The level this condition's check and stat modifiers count at (#4594, #4726): "
-            "resolved from the applying cast's power and outcome. Null keeps the flat "
+            "resolved from the applying cast's power and outcome, else the level of whoever or "
+            "whatever caused it, else the scene's (#6100). Null keeps the flat "
             "authored values."
         ),
     )

@@ -2597,19 +2597,25 @@ def _scene_check_contributions(
 ) -> list[ModifierContribution]:
     """SCENE contributions for a scene's authored surroundings (#4638).
 
-    A row staff gave a level and a size reads the check lane's value table
-    (``ValueTable.signed_value``) at that authored level, signed like its flat value;
+    A row staff gave a size reads the check lane's value table
+    (``ValueTable.signed_value``) at its authored level, else at the scene's own
+    (``scene_level``, #6100), signed like its flat value;
     any other row (or one no table row covers) keeps its flat value. Both taper with
     the SCENE pile. Nothing about the character rolling is read. The table loads only
     when a row is sized.
     """
+    from world.scenes.level_services import scene_level  # noqa: PLC0415
+
     value_table = None
-    if any(mod.modifier_size is not None and mod.modifier_level is not None for mod in scene_mods):
+    if any(mod.modifier_size is not None for mod in scene_mods):
         value_table = load_value_table(ModifierLane.CHECK)
     contributions: list[ModifierContribution] = []
     for mod in scene_mods:
+        level = mod.modifier_level
+        if level is None and mod.modifier_size is not None:
+            level = scene_level(mod.scene)
         sized = (
-            value_table.signed_value(mod.modifier_value, mod.modifier_level, mod.modifier_size)
+            value_table.signed_value(mod.modifier_value, level, mod.modifier_size)
             if value_table is not None
             else None
         )
@@ -2618,7 +2624,7 @@ def _scene_check_contributions(
                 source_kind=ModifierSourceKind.SCENE,
                 source_label=f"Scene surroundings: {mod.scene.name}",
                 value=mod.modifier_value if sized is None else sized,
-                level=mod.modifier_level if sized is not None else None,
+                level=level if sized is not None else None,
                 size=mod.modifier_size if sized is not None else None,
             )
         )

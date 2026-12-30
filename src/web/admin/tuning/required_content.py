@@ -565,7 +565,7 @@ def _resistances_past_the_ladder() -> tuple[str, ...]:
         most=Max("modifier_value"), least=Min("modifier_value")
     )
     toughness_extremes = ConditionCheckModifier.objects.filter(
-        check_type__name=TOUGHNESS_CHECK_TYPE_NAME
+        check_type__name=TOUGHNESS_CHECK_TYPE_NAME, modifier_size__isnull=True
     ).aggregate(most=Max("modifier_value"), least=Min("modifier_value"))
     strongest_soak = max(
         (

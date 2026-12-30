@@ -214,9 +214,9 @@ The walk only reaches a check whose scoped `ModifierTarget` is in an
   (`ModifierSource.achievement_reward`) and form combat profiles (`form_combat_profile`), both
   flat. Residence comfort targets only the AP-regen targets and never reaches a check.
 - *Scene surroundings.* `SceneCheckModifier.modifier_level` and `modifier_size` are authored
-  together on the scene admin's surroundings inline (`SceneCheckModifierInline`; a level without
-  a size, or the reverse, and Paramount are refused). `_scene_check_contributions` values a
-  sized row at its own level, never the roller's; an unsized row keeps its flat value. The SCENE
+  on the scene admin's surroundings inline (`SceneCheckModifierInline`; a level without a size,
+  and Paramount, are refused). `_scene_check_contributions` values a sized row at its own level,
+  else at the scene's (`scene_level`, #6100), never the roller's; an unsized row keeps its flat value. The SCENE
   pile tapers, though one scene holds at most one row per check type.
 
 **A vowed caster's size step (#4747, ADR-4747-A).** A sized condition instance whose

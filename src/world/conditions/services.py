@@ -793,6 +793,8 @@ class _ApplyConditionParams:
     # Interaction rows already fired for this application and what it led to (#5854).
     fired_rows: set[int] = field(default_factory=set)
     laid_by_place: bool = False
+    # Who the level of a sized modifier comes from when it is not ``source_character`` (#6100).
+    level_from: "ObjectDB | None" = None  # noqa: OBJECTDB_PARAM - a character or an opponent
 
     @property
     def giver_ends_it(self) -> bool:
@@ -1849,6 +1851,7 @@ def apply_condition(  # noqa: PLR0913
     source_persona: "Persona | None" = None,
     laid_by_place: bool = False,
     fired_rows: set[int] | None = None,
+    level_from: "ObjectDB | None" = None,  # noqa: OBJECTDB_PARAM - a character or an opponent
 ) -> ApplyConditionResult:
     """Apply a condition to a target, handling stacking and interactions.
 
@@ -1874,6 +1877,10 @@ def apply_condition(  # noqa: PLR0913
     ``message`` says why. A result condition from a merge or transform row is applied
     before this returns and listed in ``applied_conditions``. ``fired_rows`` is that
     chain's own record; no other caller passes it.
+
+    ``level_from`` is who a sized check modifier takes its level from (#6100) when the row
+    names no source: a social action's condition records none, but still counts at the level
+    of the character who acted. It is never stored or shown.
 
     Thin wrapper around _apply_single — builds a single-item context
     and delegates. For applying multiple conditions, use bulk_apply_conditions.
@@ -1922,6 +1929,7 @@ def apply_condition(  # noqa: PLR0913
         source_item=source_item,
         fired_rows=fired_rows if fired_rows is not None else set(),
         laid_by_place=laid_by_place,
+        level_from=level_from,
     )
     result, interaction_results = _apply_single(target, condition, params, ctx)
 
@@ -1935,6 +1943,7 @@ def apply_condition(  # noqa: PLR0913
         _refresh_room_if_concealing(target, condition)
         if condition.breaks_held_breath:
             take_breath(target)
+        _stamp_modifier_sizing(result.instance, params)
 
     if result.instance is not None and target_location is not None:
         emit_event(
@@ -2075,7 +2084,7 @@ def _bulk_apply_one(  # noqa: PLR0913
         _make_just_installed_triggers_live(app.target)
         _refresh_room_if_concealing(app.target, app.template)
         _stamp_cast_positions(result.instance, app)
-        _stamp_modifier_sizing(result.instance, app)
+        _stamp_modifier_sizing(result.instance, params, app)
         _settle_bulk_cast_side_effects(app, result.instance, cast_applied, ctx)
 
     if result.instance is not None and target_location is not None:
@@ -2356,25 +2365,67 @@ def _stamp_cast_positions(instance: "ConditionInstance", app: BulkConditionAppli
         instance.save(update_fields=update_fields)
 
 
-def _stamp_modifier_sizing(instance: "ConditionInstance", app: BulkConditionApplication) -> None:
-    """Set ``app``'s modifier level and size on ``instance`` (#4594).
+def _cause_level(params: _ApplyConditionParams) -> int:
+    """The level a condition that no cast gave a level counts at (#6100).
+
+    The level of whoever caused it (an opponent's in the fight it is in, else the
+    character's own), else of the worn item that gives it, else the scene's
+    (``level_for_character_scene``: the level set on the scene, else its running beat's,
+    else 1). The bearer's own level is never read.
+    """
+    from world.scenes.level_services import level_for_character_scene  # noqa: PLC0415
+
+    source = params.source_character or params.level_from
+    if source is not None:
+        opponent = (
+            source.combat_opponent_rows.filter(encounter__completed_at__isnull=True)
+            .order_by("-pk")
+            .first()
+        )
+        sheet = source.character_sheet
+        level = opponent.level if opponent is not None else (sheet.current_level if sheet else 0)
+        if level:
+            return level
+    if params.source_item is not None:
+        quality = params.source_item.quality_tier
+        if quality is not None and quality.modifier_level:
+            return quality.modifier_level
+    return level_for_character_scene(params.target)
+
+
+def _stamp_modifier_sizing(
+    instance: "ConditionInstance",
+    params: _ApplyConditionParams,
+    app: BulkConditionApplication | None = None,
+) -> None:
+    """Set the level, and a cast's size, that ``instance``'s modifiers count at (#4594).
+
+    ``app`` carries the cast's level and size. Without a level from a cast, a condition
+    with a sized check modifier of its own takes the level of its cause
+    (``_cause_level``, #6100). No-op for a condition nothing sizes.
 
     A later cast of a sight starts from nothing (``_handle_refresh`` clears the sizing
     first, #5403). Otherwise a re-application keeps the higher level, the way intensity
-    stacking keeps the higher severity; the size is the applying technique's own, so the
+    stacking keeps the higher severity; a cast's size is the applying technique's own, so the
     latest wins. The vow step (#4747) keeps the stronger of the old and the new, compared by level
     and then share, so a re-cast by a caster with no step never strips one already
-    there. No-op for an unsized application.
+    there.
     """
-    if app.modifier_level is None or app.modifier_size is None:
-        return
-    level = app.modifier_level
+    level = app.modifier_level if app is not None else None
+    if level is None:
+        if not instance.condition.has_sized_check_modifier:
+            return
+        level = _cause_level(params)
+    size = app.modifier_size if app is not None else None
+    if size is None:
+        size = instance.modifier_size
     if instance.modifier_level is not None:
         level = max(level, instance.modifier_level)
+    new_step = (app.modifier_vow_level, app.modifier_vow_tenths) if app is not None else (None, 0)
     steps = [
         (vow_level, tenths)
         for vow_level, tenths in (
-            (app.modifier_vow_level, app.modifier_vow_tenths),
+            new_step,
             (instance.modifier_vow_level, instance.modifier_vow_tenths),
         )
         if vow_level and tenths
@@ -2382,13 +2433,13 @@ def _stamp_modifier_sizing(instance: "ConditionInstance", app: BulkConditionAppl
     vow_level, vow_tenths = max(steps) if steps else (None, None)
     if (
         instance.modifier_level == level
-        and instance.modifier_size == app.modifier_size
+        and instance.modifier_size == size
         and instance.modifier_vow_level == vow_level
         and instance.modifier_vow_tenths == vow_tenths
     ):
         return
     instance.modifier_level = level
-    instance.modifier_size = app.modifier_size
+    instance.modifier_size = size
     instance.modifier_vow_level = vow_level
     instance.modifier_vow_tenths = vow_tenths
     instance.save(
@@ -3564,7 +3615,7 @@ def _condition_contribution(
     priced = (
         None
         if effect.has_amount_input
-        else _priced_sized_modifier(instance, effect.value, value_table)
+        else _priced_sized_modifier(instance, effect.value, value_table, instance.modifier_size)
     )
     label = instance.condition.name
     if instance.current_stage is not None:
@@ -4080,10 +4131,16 @@ def _is_sized(instance: ConditionInstance) -> bool:
     return instance.modifier_level is not None and instance.modifier_size is not None
 
 
+def _check_modifier_size(instance: ConditionInstance, mod: "ConditionCheckModifier") -> int | None:
+    """The size ``mod`` counts at on ``instance``: the cast's, else the row's own (#6100)."""
+    return instance.modifier_size if instance.modifier_size is not None else mod.modifier_size
+
+
 def _sized_modifier_value(
     instance: ConditionInstance,
     authored_value: int,
     value_table: ValueTable | None,
+    size: int | None,
 ) -> int | None:
     """The value-table number for one of ``instance``'s modifiers, or None (#4594).
 
@@ -4095,15 +4152,16 @@ def _sized_modifier_value(
     authored value) when the instance is unsized, the authored value is 0, or no table
     row covers its size and level. Nothing about the bearer is read.
     """
-    if value_table is None or not _is_sized(instance):
+    if value_table is None or size is None or instance.modifier_level is None:
         return None
-    return value_table.signed_value(authored_value, instance.modifier_level, instance.modifier_size)
+    return value_table.signed_value(authored_value, instance.modifier_level, size)
 
 
 def _vow_step_value(
     instance: ConditionInstance,
     authored_value: int,
     value_table: ValueTable,
+    size: int,
 ) -> int:
     """The caster's vow size step on one of ``instance``'s sized modifiers, or 0 (#4747).
 
@@ -4115,15 +4173,16 @@ def _vow_step_value(
     """
     vow_level = instance.modifier_vow_level
     tenths = instance.modifier_vow_tenths
-    if not vow_level or not tenths or not _is_sized(instance):
+    if not vow_level or not tenths:
         return 0
-    return value_table.vow_step(authored_value, vow_level, instance.modifier_size, tenths)
+    return value_table.vow_step(authored_value, vow_level, size, tenths)
 
 
 def _priced_sized_modifier(
     instance: ConditionInstance,
     authored_value: int,
     value_table: ValueTable | None,
+    size: int | None,
 ) -> tuple[int, int] | None:
     """(value, vow_part) for one of ``instance``'s sized modifiers, or None (#4747).
 
@@ -4135,10 +4194,10 @@ def _priced_sized_modifier(
     ``effect_stacks`` (#5647). None (keep the flat authored value) when the modifier is
     unsized or no table row covers it.
     """
-    sized = _sized_modifier_value(instance, authored_value, value_table)
-    if sized is None or value_table is None:
+    sized = _sized_modifier_value(instance, authored_value, value_table, size)
+    if sized is None or value_table is None or size is None:
         return None
-    step = _vow_step_value(instance, authored_value, value_table)
+    step = _vow_step_value(instance, authored_value, value_table, size)
     return (sized + step) * instance.effect_stacks, step * instance.effect_stacks
 
 
@@ -4284,7 +4343,8 @@ def _check_modifier_for_target(
                 instance, mod, value_table, penalty_percent
             )
             result.total_modifier += modifier_value
-            result.breakdown.append((instance, modifier_value, vow_part))
+            size = _check_modifier_size(instance, mod) if instance.modifier_level else None
+            result.breakdown.append((instance, modifier_value, vow_part, size))
 
     return result
 
@@ -4293,9 +4353,14 @@ def check_value_table(instances: "Iterable[ConditionInstance]") -> ValueTable | 
     """The check lane's value table when one of ``instances`` is sized, else None (#4594).
 
     A sized instance (a technique buff with a resolved level) reads the table instead of its
-    flat authored values, so the table is loaded once and only when one is there.
+    flat authored values, and so does one with a level whose own rows have a size (#6100), so
+    the table is loaded once and only when one is there.
     """
-    if any(_is_sized(instance) for instance in instances):
+    if any(
+        _is_sized(instance)
+        or (instance.modifier_level is not None and instance.condition.has_sized_check_modifier)
+        for instance in instances
+    ):
         return load_value_table(ModifierLane.CHECK)
     return None
 
@@ -4324,7 +4389,9 @@ def scaled_check_modifier(
     """
     modifier_value = mod.modifier_value
     vow_part = 0
-    priced = _priced_sized_modifier(instance, mod.modifier_value, value_table)
+    priced = _priced_sized_modifier(
+        instance, mod.modifier_value, value_table, _check_modifier_size(instance, mod)
+    )
 
     # effective_severity already folds in the stage multiplier, so scaling
     # by severity and by the stage are mutually exclusive — if/elif, not two
@@ -4483,7 +4550,7 @@ def opponent_condition_opposition(
                 value=value,
                 vow_part=vow_part,
             )
-            for instance, value, vow_part in result.breakdown
+            for instance, value, vow_part, _size in result.breakdown
         ],
         tapers={ModifierSourceKind.CONDITION: rule},
     ).total
@@ -4508,7 +4575,7 @@ def condition_contributions(
     """
     result = get_check_modifier(character_sheet, check_type, active_instances)
     contributions: list[ModifierContribution] = []
-    for instance, modifier_value, vow_part in result.breakdown:
+    for instance, modifier_value, vow_part, size in result.breakdown:
         label = instance.condition.name
         if instance.current_stage is not None:
             label = f"{label} ({instance.current_stage.name})"
@@ -4518,8 +4585,8 @@ def condition_contributions(
                 source_label=label,
                 value=modifier_value,
                 condition_instance_id=instance.pk,
-                level=instance.modifier_level if _is_sized(instance) else None,
-                size=instance.modifier_size if _is_sized(instance) else None,
+                level=instance.modifier_level if size is not None else None,
+                size=size,
                 vow_part=vow_part,
             )
         )
