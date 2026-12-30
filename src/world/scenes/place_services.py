@@ -73,6 +73,7 @@ def create_scene_in_room(
     return scene
 
 
+@transaction.atomic
 def ensure_scene_for_location(
     room: ObjectDB,
     *,
@@ -96,6 +97,8 @@ def ensure_scene_for_location(
     Returns:
         The active Scene for this room.
     """
+    # One at a time per room, so whoever asks second is given the first one's scene.
+    type(room).objects.select_for_update(no_key=True).values_list("pk", flat=True).get(pk=room.pk)
     existing = Scene.objects.active_for_room(room).first()
     if existing is not None:
         return existing

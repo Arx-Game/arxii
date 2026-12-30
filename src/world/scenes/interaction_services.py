@@ -2197,10 +2197,15 @@ def _open_entrance(interaction: Interaction, scene: Scene, *, entrance: bool) ->
     room = scene.room
     if room is None:
         return
-    # The room typeclass's own occupant refresh, as the speaker queue calls it; a
-    # bare ObjectDB (a factory room in a test) has no such hook.
-    with contextlib.suppress(AttributeError):
-        room._broadcast_room_state()  # noqa: SLF001
+
+    def tell_room() -> None:
+        # The room typeclass's own occupant refresh, as the speaker queue calls it; a
+        # bare ObjectDB (a factory room in a test) has no such hook.
+        with contextlib.suppress(AttributeError):
+            room._broadcast_room_state()  # noqa: SLF001
+
+    # After the commit: of two people entering at once, neither sees the other's line before.
+    transaction.on_commit(tell_room)
 
 
 def _record_ephemeral_interaction(  # noqa: PLR0913

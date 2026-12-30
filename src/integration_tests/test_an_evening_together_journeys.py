@@ -7,19 +7,27 @@ time is what a player's own screen shows: each line once, in order, and only wha
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+import contextlib
+import threading
+from typing import Any
+from unittest.mock import patch
 from uuid import uuid4
 
-from django.test import tag
+from django.db import connection
+from django.test import TransactionTestCase, tag
 from evennia.objects.models import ObjectDB
 from evennia.utils.ansi import strip_ansi
 from evennia.utils.idmapper.models import flush_cache
 
+from actions.definitions.scenes import StartSceneAction
 from commands.scene import CmdScene
 from core.wire_options import TextFrameOption
 from integration_tests.harness import JourneyCase
+from world.scenes import place_services
 from world.scenes.constants import ScenePrivacyMode
 from world.scenes.factories import PlaceFactory, SceneFactory, SceneParticipationFactory
-from world.scenes.models import Interaction
+from world.scenes.models import Interaction, Scene
 from world.scenes.place_models import PlacePresence
 from world.scenes.services import active_persona_for_sheet
 
@@ -172,3 +180,34 @@ class AnEveningTogether(JourneyCase):
         """Regression for a choice that the help page read as colour markup."""
         shown = strip_ansi(CmdScene().get_help(self.dov, None))
         self.assertIn("[open|pose_order|strict]", shown)
+
+
+class StartingASceneTogether(TransactionTestCase):
+    """Two people press Start Scene at once, each on their own database connection."""
+
+    @tag("postgres", "regression")
+    def test_a_room_has_one_scene(self) -> None:
+        """Regression for #6106. Each press began a scene, and End closed only one of them."""
+        heron = JourneyCase.make_room("The Gilded Heron")
+        people = [JourneyCase.make_player(name, room=heron) for name in (ADA, BRAM)]
+        both_asked = threading.Barrier(2)
+        create = place_services.create_scene_in_room
+
+        def held(*args: Any, **kwargs: Any) -> Scene:
+            """Wait until both have found no scene, or two seconds when one waits for the other."""
+            with contextlib.suppress(threading.BrokenBarrierError):
+                both_asked.wait(timeout=2)
+            return create(*args, **kwargs)
+
+        def start(character: ObjectDB) -> bool:
+            try:
+                return StartSceneAction().run(character).success
+            finally:
+                connection.close()
+
+        with (
+            patch.object(place_services, "create_scene_in_room", held),
+            ThreadPoolExecutor(2) as pool,
+        ):
+            self.assertEqual(list(pool.map(start, people)), [True, True])
+        self.assertEqual(Scene.objects.active_for_room(heron).count(), 1)
