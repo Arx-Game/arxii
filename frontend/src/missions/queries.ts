@@ -551,7 +551,8 @@ export function useDeleteGiver() {
 // identity in their query key so a switch of character refetches.
 // ---------------------------------------------------------------------------
 
-export function useJournal(): UseQueryResult<PaginatedResponse<JournalEntry>> {
+/** `poll` off is for a reader that only counts: the tray and the journal page keep it on. */
+export function useJournal({ poll = true } = {}): UseQueryResult<PaginatedResponse<JournalEntry>> {
   const { entryId } = useBrowsingIdentity();
   return useQuery({
     queryKey: missionKeys.journalFor(entryId),
@@ -559,7 +560,7 @@ export function useJournal(): UseQueryResult<PaginatedResponse<JournalEntry>> {
     // Acts anywhere in the game move missions on, so opening the journal or tray reads again.
     refetchOnMount: 'always',
     // A companion who joins turns the holder's card into the group's.
-    refetchInterval: 15_000,
+    refetchInterval: poll ? 15_000 : false,
   });
 }
 

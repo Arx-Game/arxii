@@ -16,7 +16,7 @@ import { Input } from '@/components/ui/input';
 import { extractErrorMessage } from '@/lib/errors';
 import { pillClass } from '../pillClass';
 import { useImbueThread } from '../../queries';
-import type { ImbueResponse, Thread } from '../../types';
+import type { ImbueResponse, ThreadDetail } from '../../types';
 
 /** A resonance the character holds and can spend on the thread. */
 export interface HeldResonance {
@@ -26,7 +26,7 @@ export interface HeldResonance {
 }
 
 interface ImbuePanelProps {
-  thread: Thread;
+  thread: ThreadDetail;
   /** Spendable resonance balance for this thread's leading resonance. */
   balance: number;
   /** Every resonance the character holds; with more than one, the player picks the payer. */
@@ -125,6 +125,13 @@ export function ImbuePanel({
         <>
           <p className="text-sm text-muted-foreground">
             Balance: <span className="font-medium tabular-nums">{balance}</span>
+          </p>
+          <p className="text-sm text-muted-foreground" data-testid="imbue-next-level">
+            Next level:{' '}
+            <span className="font-medium tabular-nums">
+              {thread.developed_points} / {thread.next_level_cost}
+            </span>{' '}
+            developed points
           </p>
 
           {!hasChoice && payer && payerId !== thread.resonance && (

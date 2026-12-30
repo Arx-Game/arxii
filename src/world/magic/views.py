@@ -221,6 +221,7 @@ from world.magic.serializers import (
     TechniqueSerializer,
     TechniqueStyleSerializer,
     ThreadApplicabilitySerializer,
+    ThreadDetailSerializer,
     ThreadHubSummarySerializer,
     ThreadPerkBuySerializer,
     ThreadPerkListSerializer,
@@ -1223,6 +1224,10 @@ class ThreadViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
     pagination_class = StandardResultsSetPagination
     filter_backends = [DjangoFilterBackend]
     filterset_class = ThreadFilter
+
+    def get_serializer_class(self):
+        """One thread also says what its next level costs."""
+        return ThreadDetailSerializer if self.action == "retrieve" else ThreadSerializer
 
     def get_queryset(self):
         """Filter to threads owned by the requesting account; exclude retired."""

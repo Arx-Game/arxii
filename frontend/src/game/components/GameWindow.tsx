@@ -556,6 +556,7 @@ function GameWindowFeed({
           notes={notes ?? session.notes}
           lifecycleState={effectiveLifecycle}
           entryError={session.entryError}
+          endedSceneId={session.endedSceneId}
           onRetry={() => {
             if (active) void connect(active);
           }}

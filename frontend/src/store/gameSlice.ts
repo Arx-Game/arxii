@@ -71,6 +71,8 @@ export interface Session {
   isConnected: boolean;
   /** Presentation state for entry/reconnect/exploration; server remains authoritative. */
   lifecycleState?: GameLifecycleState;
+  /** The scene that ended last here, so the reader can link to its log (#6123). */
+  endedSceneId?: number;
   messages: Array<GameMessage & { id: string }>;
   unread: number;
   /**
@@ -579,6 +581,7 @@ export const gameSlice = createSlice({
           // erased every pose/whisper buffered since the last REST fetch.
           // Clearing only on a real scene change keeps the feed intact.
           session.sceneInteractions = [];
+          session.endedSceneId = scene ? undefined : (previousId ?? undefined);
         }
         session.scene = scene;
         if (revision !== undefined) {

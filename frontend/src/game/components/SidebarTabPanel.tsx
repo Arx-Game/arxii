@@ -20,6 +20,8 @@ interface SidebarTabPanelProps {
   eventsPanel: ReactNode;
   /** #885 story tray — the player's active missions, live where they stand. */
   storiesPanel?: ReactNode;
+  /** Missions the character has open, shown beside "Stories"; 0 shows no number. */
+  openStories?: number;
   /** #1463 presence tab — who's online + where (coloured area paths). */
   presencePanel?: ReactNode;
   /** #6062 the city around the character, and the way to a place in it. */
@@ -69,6 +71,7 @@ export function SidebarTabPanel({
   roomPanel,
   eventsPanel,
   storiesPanel,
+  openStories = 0,
   presencePanel,
   mapPanel,
   statusPanel,
@@ -136,6 +139,12 @@ export function SidebarTabPanel({
           >
             <Icon aria-hidden="true" className="h-3 w-3 shrink-0 opacity-60" />
             {name}
+            {key === 'stories' && openStories > 0 && (
+              <>
+                {' '}
+                <span className="tabular-nums text-muted-foreground">{openStories}</span>
+              </>
+            )}
           </button>
         ))}
       </div>

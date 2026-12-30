@@ -1013,7 +1013,8 @@ save, card sync and application change refreshes the page's query.
 
 **The Review stage's night plate.** The status lines are short and name the character by
 first name, by the owner's ruling of 2026-11-25 ("the brevity is stylistic"): "<name>
-submitted and awaiting review.", "<name> in review.", "<name> sent back for revisions.",
+submitted and awaiting review.", "<name> in review.", "<name> sent back for revisions." (or
+"<name> open for editing.", when no staff member has read it),
 "<name> approved.", "<name> denied." and "<name> withdrawn.", the last two keeping the
 draft's expiry date. The submitted line no longer reads the `review_banner_submitted` copy
 key, because a staff-authored sentence cannot carry the character's name. The submitted plate

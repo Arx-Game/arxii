@@ -135,6 +135,19 @@ describe('WelcomePanel', () => {
     expect(screen.getByText(line)).toBeInTheDocument();
   });
 
+  // Regression for #6123: a player who un-submitted read that staff had sent it back.
+  it('does not say a character was sent back when no staff member has read it', () => {
+    mockUseDraft.mockReturnValue({ data: { id: 9 } as CharacterDraft });
+    mockUseDraftApplication.mockReturnValue({
+      data: { id: 3, draft_name: 'Wrenna', status: 'revisions_requested', reviewed_at: null },
+    });
+    store.dispatch(setAccount({ ...mockAccount }));
+    renderWithProviders(<WelcomePanel />);
+
+    expect(screen.getByText('Wrenna open for editing.')).toBeInTheDocument();
+    expect(screen.queryByText(/sent back/)).not.toBeInTheDocument();
+  });
+
   // #5207: the application line was shown for any draft, submitted or not.
   it('offers to continue a draft that was never submitted, with no application line', () => {
     mockUseDraft.mockReturnValue({ data: { id: 9 } as CharacterDraft });

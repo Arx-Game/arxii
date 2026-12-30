@@ -205,7 +205,7 @@ export function GameLayout({ topBar, center, sidebar, rail, accountId }: GameLay
         </div>
       </div>
       <nav className="play-mobile-nav flex shrink-0 border-t bg-card p-1" aria-label="Play panes">
-        {rail && paneButton('rail', 'Rail')}
+        {rail && paneButton('rail', 'Conversations')}
         {paneButton('story', 'Story')}
         {paneButton('sidebar', 'Sidebar')}
       </nav>

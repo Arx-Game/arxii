@@ -1548,6 +1548,21 @@ class ThreadSerializer(serializers.ModelSerializer):
         return result.data["thread"]
 
 
+class ThreadDetailSerializer(ThreadSerializer):
+    """One thread, with what its next level costs. A list leaves the cost out: it reads rows."""
+
+    next_level_cost = serializers.SerializerMethodField()
+
+    class Meta(ThreadSerializer.Meta):
+        fields = [*ThreadSerializer.Meta.fields, "next_level_cost"]
+
+    def get_next_level_cost(self, obj: Thread) -> int:
+        """The developed points an imbue takes to reach the next level."""
+        from world.magic.services.threads import next_level_cost  # noqa: PLC0415
+
+        return next_level_cost(obj)
+
+
 class RitualCheckConfigSerializer(serializers.ModelSerializer):
     """Nested read-only serializer for RitualCheckConfig.
 

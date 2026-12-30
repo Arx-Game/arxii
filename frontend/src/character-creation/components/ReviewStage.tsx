@@ -433,7 +433,9 @@ export function ReviewStage({
         )}
         {hasApplication && appStatus === 'revisions_requested' && (
           <>
-            <p className="ledger-line">{applicationStatusLine(appStatus, plateName)}</p>
+            <p className="ledger-line">
+              {applicationStatusLine(appStatus, plateName, application.data?.reviewed_at)}
+            </p>
             {thread}
             <Link className="quiet-link" to="/characters/create/application">
               View Application

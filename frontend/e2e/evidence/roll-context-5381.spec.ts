@@ -889,7 +889,7 @@ test.describe('The Context of a roll and what the feed shows of it (#5381)', () 
       const rail = page.getByRole('complementary', { name: 'Conversations' });
       const row = rail.getByRole('button', { name: /^Ser Aldric\s+whisper/ });
       const panes = page.getByRole('navigation', { name: 'Play panes' });
-      if (at.width < 960) await panes.getByRole('button', { name: 'Rail' }).click();
+      if (at.width < 960) await panes.getByRole('button', { name: 'Conversations' }).click();
       await row.click();
       if (at.width < 960) await panes.getByRole('button', { name: 'Story' }).click();
       await expect(page.getByText('Whisper to Ser Aldric', { exact: true }).first()).toBeVisible();

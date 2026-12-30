@@ -522,6 +522,15 @@ def imbue_step_cost(level: int, imbue_multiplier: int, percent: int = 0) -> int:
     return _never_below_one(cost, scale_by_percent(cost, percent))
 
 
+def next_level_cost(thread: Thread) -> int:
+    """The points this thread pays to reach its next level, the number an imbue charges."""
+    return imbue_step_cost(
+        thread.level,
+        get_imbue_cost_multiplier(thread.target_kind),
+        relationship_imbue_percent(thread),
+    )
+
+
 def get_pull_cost(tier: int, target_kind: str | None) -> ThreadPullCost:
     """Resolve the pull cost row for (tier, target_kind).
 

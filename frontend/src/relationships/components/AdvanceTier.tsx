@@ -40,8 +40,8 @@ export function AdvanceTier({ tie }: AdvanceTierProps) {
   const { data: stream } = useTieStream(tie.id);
 
   if (tie.next_tier_threshold == null || tie.depth == null) return null;
-  // A capstone entry is about the tie's face; a removed face takes none.
-  if (tie.target_persona == null && tie.target_companion == null) return null;
+  // A capstone entry is about the tie's face; a companion or a removed face has none.
+  if (tie.target_persona == null) return null;
 
   const target = tieTargetRef(tie);
   const used = new Set(

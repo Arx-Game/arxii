@@ -115,6 +115,17 @@ describe('TiePage', () => {
     expect(screen.getByText('Cost: 21 XP')).toBeInTheDocument();
   });
 
+  // Regression for #6123: the server refuses every tier claim about a companion.
+  it('offers no tier on a tie with a companion', () => {
+    useTie.mockReturnValue({
+      data: makeTie({ target_persona: null, target_companion: 4 }),
+      isLoading: false,
+      error: null,
+    });
+    renderPage();
+    expect(screen.queryByText('Advance Relationship Tier')).not.toBeInTheDocument();
+  });
+
   // Regression for #6081: an entry already used for a tier was offered, then refused.
   it('offers only entries that no tier has used', () => {
     useJournalEntries.mockReturnValue({

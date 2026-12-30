@@ -135,11 +135,8 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
       </Wrapper>
     );
 
-    // "Aria" legitimately appears twice: the chip's own name span, and
-    // PersonaSwitcher's single-persona fallback (no switcher UI, just the
-    // worn persona's name) — the primary persona here shares the character's
-    // name, same as most characters' own primary face.
-    expect(screen.getAllByText('Aria')).toHaveLength(2);
+    // Regression for #6123: the one face shares the character's name, which showed three times.
+    expect(screen.getAllByText(/Aria/)).toHaveLength(1);
     expect(screen.getByRole('link', { name: /enter the world/i })).toHaveAttribute('href', '/game');
     expect(screen.queryByRole('button', { name: /disconnect character/i })).not.toBeInTheDocument();
   });
@@ -178,14 +175,14 @@ describe('SelectedCharacterChip (#3412, #3859)', () => {
     unmount();
 
     // On /game the top bar already carries the connection state; the chip
-    // must not restate it. Only the worn-persona line remains.
+    // must not restate it. Only the name remains.
     render(
       <Wrapper path="/game">
         <SelectedCharacterChip entry={aria} />
       </Wrapper>
     );
     expect(screen.queryByText(/in the world/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/as Aria/)).toBeInTheDocument();
+    expect(screen.getByText('Aria')).toBeInTheDocument();
   });
 
   // #3859 — the fact the chip used to get wrong: navigating from /game to the

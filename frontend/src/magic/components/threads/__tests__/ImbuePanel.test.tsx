@@ -2,7 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import type { Thread } from '../../../types';
+import type { ThreadDetail } from '../../../types';
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -29,7 +29,7 @@ function createWrapper() {
   };
 }
 
-const imbuableThread = (overrides: Partial<Thread> = {}): Thread =>
+const imbuableThread = (overrides: Partial<ThreadDetail> = {}): ThreadDetail =>
   makeThread({
     level_cap: 20,
     anchor_cap: 20,
@@ -71,6 +71,19 @@ beforeEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('ImbuePanel', () => {
+  // Regression for #6123: the panel never said what the next level takes.
+  it('shows the developed points against what the next level costs', () => {
+    render(
+      <ImbuePanel
+        thread={imbuableThread({ developed_points: 25, next_level_cost: 40 })}
+        balance={10}
+        characterSheetId={100}
+      />,
+      { wrapper: createWrapper() }
+    );
+    expect(screen.getByTestId('imbue-next-level')).toHaveTextContent('25 / 40');
+  });
+
   it('renders the panel with default amount of 1', () => {
     render(<ImbuePanel thread={imbuableThread()} balance={10} characterSheetId={100} />, {
       wrapper: createWrapper(),

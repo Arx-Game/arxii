@@ -19,7 +19,8 @@ function timeOfDay(isoTime: string | null | undefined): string {
   if (!isoTime) return '';
   const date = new Date(isoTime);
   if (Number.isNaN(date.getTime())) return '';
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  // The game's clock is stored as UTC; the player's own time zone has no part in it (#6123).
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 }
 
 export function WeatherWidget() {

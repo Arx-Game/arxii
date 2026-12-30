@@ -58161,6 +58161,59 @@ export interface components {
       inapplicable_reason?: string | null;
       inapplicable_reason_label?: string | null;
     };
+    /** @description One thread, with what its next level costs. A list leaves the cost out: it reads rows. */
+    ThreadDetail: {
+      readonly id: number;
+      /** @description Character who owns this thread. */
+      readonly owner: number;
+      /** @description Leading resonance: a denormalized copy of the first ThreadResonance row, written only by refresh_leading_resonance. */
+      resonance: number;
+      readonly resonance_name: string;
+      readonly resonances: components['schemas']['ThreadResonanceRow'][];
+      /**
+       * @description Discriminator selecting which target_* FK is populated.
+       *
+       *     * `TRAIT` - Trait
+       *     * `TECHNIQUE` - Technique
+       *     * `FACET` - Facet
+       *     * `RELATIONSHIP_TRACK` - Relationship
+       *     * `RELATIONSHIP_CAPSTONE` - Relationship Capstone
+       *     * `COVENANT_ROLE` - Covenant Role
+       *     * `MANTLE` - Mantle
+       *     * `SANCTUM` - Sanctum
+       *     * `GIFT` - Gift
+       *     * `ORGANIZATION` - Organization
+       */
+      target_kind: components['schemas']['ThreadTargetKindEnum'];
+      readonly target_trait_id: number | null;
+      readonly target_technique_id: number | null;
+      /** @default  */
+      name: string;
+      readonly display_name: string;
+      /** @default  */
+      description: string;
+      /** @description Current level on the internal scale (multiples of 10). */
+      readonly level: number;
+      /** @description Permanent points; advances level via ThreadLevelUnlock entries. */
+      readonly developed_points: number;
+      /** @description Return the character-level cap for this thread's owner (#4585). */
+      readonly level_cap: number;
+      /** @description Return the anchor-side cap for this thread. */
+      readonly anchor_cap: number;
+      /** @description Return min(level_cap, anchor_cap). */
+      readonly effective_cap: number;
+      /**
+       * Format: date-time
+       * @description Set when owner soft-retires this thread; retired threads are excluded from list/detail views and from all pull / passive paths.
+       */
+      readonly retired_at: string | null;
+      /** Format: date-time */
+      readonly created_at: string;
+      /** Format: date-time */
+      readonly updated_at: string;
+      /** @description The developed points an imbue takes to reach the next level. */
+      readonly next_level_cost: number;
+    };
     /** @description Response serializer for GET /api/magic/thread-hub-summary/. */
     ThreadHubSummary: {
       balances: components['schemas']['_ResonanceBalance'][];
@@ -83427,7 +83480,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['Thread'];
+          'application/json': components['schemas']['ThreadDetail'];
         };
       };
     };

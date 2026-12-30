@@ -23,6 +23,8 @@ interface ExplorationReaderProps {
   onRetry?: () => void;
   /** Server refusal or untyped entry output, shown before a room exists. */
   entryError?: string;
+  /** The scene that just ended, linked under "The scene has ended." */
+  endedSceneId?: number;
 }
 
 /**
@@ -37,6 +39,7 @@ export function ExplorationReader({
   notes = [],
   onRetry,
   entryError,
+  endedSceneId,
 }: ExplorationReaderProps) {
   const awaitingSnapshot = lifecycleState === 'entering' && Boolean(room);
   const isStale =
@@ -100,6 +103,17 @@ export function ExplorationReader({
         {showRoom && isAftermath && (
           <div className="rounded-lg border bg-muted/30 p-4" role="status">
             <p className="font-medium">The scene has ended.</p>
+            {endedSceneId !== undefined && (
+              // A new tab: leaving the game page takes the character out of the world.
+              <a
+                href={`/scenes/${endedSceneId}`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline-block text-sm underline"
+              >
+                Scene log
+              </a>
+            )}
           </div>
         )}
         {room && lifecycleState === 'entry-error' && (
