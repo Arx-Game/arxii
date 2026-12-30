@@ -1181,12 +1181,14 @@ class CharacterSheet(SharedMemoryModel):
 
     @PrunedCachedProperty
     def cached_character_gifts(self) -> list:
-        """The gifts this character holds, each with its gift joined in (#5557). The sheet
-        serializer's prefetch lands on this name. Cleared by any ``CharacterGift`` save,
-        delete or bulk create (``PopsParentRowsMixin``)."""
+        """The gifts this character holds, oldest first, each with its gift joined in (#5557).
+        The sheet serializer's prefetch lands on this name. Cleared by any ``CharacterGift``
+        save, delete or bulk create (``PopsParentRowsMixin``)."""
         from world.magic.models import CharacterGift  # noqa: PLC0415
 
-        return list(CharacterGift.objects.filter(character=self).select_related("gift"))
+        return list(
+            CharacterGift.objects.filter(character=self).select_related("gift").order_by("pk")
+        )
 
     @PrunedCachedProperty
     def cached_modifiers(self) -> list:

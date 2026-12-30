@@ -1047,9 +1047,11 @@ _MAGIC_PREFETCH_RELATED: tuple[str | Prefetch, ...] = (
     _SHARED_PATH_HISTORY_PREFETCH,
     Prefetch(
         "character_gifts",
-        queryset=CharacterGift.objects.select_related("gift").prefetch_related(
-            Prefetch("gift__resonances", to_attr="cached_resonances")
-        ),
+        # In the order the character gained them, as the waiting sheet lists them; with no
+        # order the database picks one.
+        queryset=CharacterGift.objects.select_related("gift")
+        .prefetch_related(Prefetch("gift__resonances", to_attr="cached_resonances"))
+        .order_by("pk"),
         to_attr="cached_character_gifts",
     ),
     Prefetch(
