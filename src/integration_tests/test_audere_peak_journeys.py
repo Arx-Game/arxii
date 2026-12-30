@@ -19,8 +19,13 @@ from integration_tests.test_audere_control_journeys import (
 from integration_tests.test_player_harm_never_kills_players_journeys import connect, seed_dying
 from world.combat.constants import EncounterOutcome, SurgeTriggerKind
 from world.combat.duels import create_pvp_duel
-from world.combat.escalation import apply_dramatic_surge, install_escalation_room_triggers
+from world.combat.escalation import (
+    apply_dramatic_surge,
+    fight_intensity,
+    install_escalation_room_triggers,
+)
 from world.combat.factories import EscalationCurveFactory, wire_escalation_content
+from world.combat.models import ThreatPoolEntry
 from world.combat.services import (
     add_participant,
     apply_damage_to_participant,
@@ -106,6 +111,9 @@ class _AFightThatMayPeak(_HighControlOpensAudere):
         self.encounter.save(update_fields=["story_beat"])
         return beat
 
+    def fight(self) -> int:
+        return fight_intensity(self.encounter, self.gate.threshold)
+
     def assert_offered(self) -> None:
         self.cast_in_the_round(self.spark)
         self.assertIn("[surge]", self.prompts())
@@ -186,6 +194,20 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         )
         self.assert_offered()
 
+    def test_a_chapter_ending_is_worth_more_than_an_episodes(self) -> None:
+        self.gate.threshold.minimum_fight_intensity = 10 + MOMENT
+        self.gate.threshold.save(update_fields=["minimum_fight_intensity"])
+        episode = self.finale().episode
+        episode.is_ending = False
+        episode.save(update_fields=["is_ending"])
+        later = EpisodeFactory(chapter=episode.chapter, order=episode.order + 1)
+        self.falls(self.hobb_fighting)
+        self.assertEqual(self.fight(), 5 + MOMENT)
+
+        later.delete()
+        self.assertEqual(self.fight(), 10 + MOMENT)
+        self.assert_offered()
+
 
 class AGameMasterAtTheTable(_AFightThatMayPeak):
     def setUp(self) -> None:
@@ -234,6 +256,7 @@ class DeadlySoulfray(_AFightThatMayPeak):
         super().setUp()
         seed_dying()
         connect(self, self.ysmay)
+        ThreatPoolEntry.objects.filter(pool=self.hound.threat_pool).delete()
         audere = self.gate.threshold.audere_condition
         audere.default_duration_type = DurationType.UNTIL_END_OF_COMBAT
         audere.save(update_fields=["default_duration_type"])
@@ -253,9 +276,11 @@ class DeadlySoulfray(_AFightThatMayPeak):
         vitals.save(update_fields=["health", "max_health"])
 
     def rounds(self, count: int) -> None:
+        """Play ``count`` rounds of the fight in which nobody but her own Soulfray hurts her."""
         with every_roll_fails():
             for _ in range(count):
-                tick_round_for_targets([self.ysmay])
+                resolve_round(self.encounter)
+                begin_declaration_phase(self.encounter)
 
     def health(self) -> int:
         return CharacterVitals.objects.get(character_sheet=self.sheet).health
@@ -281,7 +306,9 @@ class DeadlySoulfray(_AFightThatMayPeak):
         complete_encounter(self.encounter, outcome=EncounterOutcome.VICTORY)
         self.assertFalse(is_dead(self.sheet))
         self.assertTrue(self.is_bleeding_out())
-        self.rounds(3)
+        with every_roll_fails():  # the danger round that goes on around a dying character
+            for _ in range(3):
+                tick_round_for_targets([self.ysmay])
         self.assertTrue(is_dead(self.sheet))
 
     def test_the_cast_warns_of_death(self) -> None:
