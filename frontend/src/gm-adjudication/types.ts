@@ -75,6 +75,7 @@ export interface RunnableBeatEntry {
   opponent_line_count: number;
   staged_template_count: number;
   has_scenario: boolean;
+  scenario_name?: string | null;
   staged_battle_name: string | null;
   clock_size: number;
 }

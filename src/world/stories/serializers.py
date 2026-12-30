@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Prefetch, Q, QuerySet
+from django.db.models import Max, Prefetch, Q, QuerySet
 from drf_spectacular.utils import extend_schema_field
 from evennia.objects.models import ObjectDB
 from rest_framework import serializers
@@ -608,6 +608,11 @@ def _refuse_unless_running(serializer: serializers.Serializer, story: Story) -> 
         raise serializers.ValidationError(msg)
 
 
+def _next_order(siblings: QuerySet) -> int:
+    """The place after the last one, for a part created with no order given (#6134)."""
+    return (siblings.aggregate(last=Max("order"))["last"] or 0) + 1
+
+
 class ChapterCreateSerializer(serializers.ModelSerializer):
     """Serializer for creating chapters"""
 
@@ -622,6 +627,9 @@ class ChapterCreateSerializer(serializers.ModelSerializer):
         # disclosed. If a future change lets a non-staff user create a node
         # from someone else's draft, add gating here.
         fields = ["story", "title", "description", "summary", "order"]
+        extra_kwargs = {"order": {"required": False}}
+        # DRF's own unique-together check would ask for the order. ``validate`` has the rule.
+        validators = []
 
     def validate_title(self, value):
         """Validate chapter title"""
@@ -635,8 +643,8 @@ class ChapterCreateSerializer(serializers.ModelSerializer):
     def validate(self, data: Any) -> Any:  # type: ignore[invalid-method-override]
         """The caller runs the story, and the order is unique within it"""
         story = data["story"]
-        order = data.get("order")
         _refuse_unless_running(self, story)
+        order = data.setdefault("order", _next_order(story.chapters))
 
         if cast(Any, Chapter).objects.filter(story=story, order=order).exists():
             msg = f"Chapter with order {order} already exists for this story"
@@ -742,6 +750,8 @@ class EpisodeCreateSerializer(serializers.ModelSerializer):
             "is_ending",
             "order",
         ]
+        extra_kwargs = {"order": {"required": False}}
+        validators = []
 
     def validate_title(self, value):
         """Validate episode title"""
@@ -755,8 +765,8 @@ class EpisodeCreateSerializer(serializers.ModelSerializer):
     def validate(self, data: Any) -> Any:  # type: ignore[invalid-method-override]
         """The caller runs the story, and the order is unique within the chapter"""
         chapter = data["chapter"]
-        order = data.get("order")
         _refuse_unless_running(self, chapter.story)
+        order = data.setdefault("order", _next_order(chapter.episodes))
 
         if cast(Any, Episode).objects.filter(chapter=chapter, order=order).exists():
             msg = f"Episode with order {order} already exists for this chapter"

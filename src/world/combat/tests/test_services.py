@@ -1071,7 +1071,7 @@ class UpdateEncounterSettingsTests(TestCase):
         self.assertEqual(self.encounter.pace_mode, PaceMode.READY)
         self.assertNotEqual(self.encounter.status, RoundStatus.DECLARING)
 
-    def test_flipping_to_ready_does_not_resolve_when_someone_is_not_ready(self) -> None:
+    def test_flipping_to_ready_does_not_resolve_when_someone_has_not_declared(self) -> None:
         self.encounter.status = RoundStatus.DECLARING
         self.encounter.save(update_fields=["status"])
         first = CombatParticipantFactory(encounter=self.encounter, status=ParticipantStatus.ACTIVE)
@@ -1084,9 +1084,6 @@ class UpdateEncounterSettingsTests(TestCase):
         )
         CombatRoundAction.objects.create(
             participant=first, round_number=self.encounter.round_number, is_ready=True
-        )
-        CombatRoundAction.objects.create(
-            participant=second, round_number=self.encounter.round_number, is_ready=False
         )
 
         update_encounter_settings(self.encounter, pace_mode=PaceMode.READY)

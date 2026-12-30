@@ -65,6 +65,7 @@ from world.missions.services.renown_emission import run_face
 from world.missions.services.resolution import (
     _current_room_profile,
     build_option_list,
+    gm_sheets_of,
     lock_run,
     option_check_difficulty,
     option_is_locally_live,
@@ -96,6 +97,7 @@ if TYPE_CHECKING:
     from world.missions.models import (
         MissionInstance,
         MissionNode,
+        MissionOption,
         MissionParticipant,
         MissionRunTale,
     )
@@ -294,6 +296,7 @@ def beat_for(instance: MissionInstance, character: ObjectDB) -> BeatView | None:
     if node is None:
         return None
     presented = build_option_list(instance, node, participant)
+    act = _act_waited_for(instance, node, participant)
     return BeatView(
         instance_id=instance.pk,
         template_name=instance.template.name,
@@ -302,14 +305,15 @@ def beat_for(instance: MissionInstance, character: ObjectDB) -> BeatView | None:
         options=_beat_options(instance, presented, character),
         is_paused=instance.is_paused,
         track=_track_view(instance, node),
-        waits_for_act=_step_waits_for_act(instance, node, participant),
+        waits_for_act=act is not None,
+        act_asked=act.authored_ic_framing if act is not None else "",
     )
 
 
-def _step_waits_for_act(
+def _act_waited_for(
     instance: MissionInstance, node: MissionNode, viewer: MissionParticipant
-) -> bool:
-    """Whether ``node`` waits for an act (an EXTERNAL_ACT option) where ``viewer`` stands.
+) -> MissionOption | None:
+    """The act ``node`` waits for (an EXTERNAL_ACT option) where ``viewer`` stands, if any.
 
     The one answer both clients read for a step with nothing to pick. It says where the step
     is, and nothing about visibility: ``satisfy_external_act`` reads no visibility rule.
@@ -319,7 +323,10 @@ def _step_waits_for_act(
     )
     here = _current_room_profile(viewer.character.character)
     home_id = viewer.character.current_residence_id
-    return any(option_is_locally_live(opt, node, instance, here, home_id) for opt in options)
+    return next(
+        (opt for opt in options if option_is_locally_live(opt, node, instance, here, home_id)),
+        None,
+    )
 
 
 def _paused_message(instance: MissionInstance) -> str:
@@ -681,7 +688,7 @@ def resolve_beat_option(  # noqa: PLR0913 - the option, its approach and what ri
     sheet = character.character_sheet
     if sheet is not None:
         send_narrative_message(
-            recipients=[sheet],
+            recipients=[sheet, *gm_sheets_of(instance)],
             body=story_text,
             category=NarrativeCategory.STORY,
             ooc_note=f"Mission beat resolved (instance #{instance.pk}).",
@@ -934,6 +941,7 @@ def _group_beat_view(
         else ()
     )
     declared_supports = _declared_supports_for(instance, node)
+    act = _act_waited_for(instance, node, reader)
 
     return GroupBeatView(
         instance_id=instance.pk,
@@ -949,7 +957,8 @@ def _group_beat_view(
         support_moves=support_moves,
         declared_supports=declared_supports,
         track=_track_view(instance, node),
-        waits_for_act=_step_waits_for_act(instance, node, reader),
+        waits_for_act=act is not None,
+        act_asked=act.authored_ic_framing if act is not None else "",
     )
 
 

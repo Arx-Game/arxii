@@ -280,6 +280,8 @@ describe('GMDashboardPage', () => {
     });
     expect(screen.getByText('The Open Circle')).toBeInTheDocument();
     expect(screen.getByTestId('claim-group-request-button')).toBeInTheDocument();
+    // Regression for #6134: the greyed-out button gave no reason.
+    expect(screen.getByText('Choose a character to claim a request.')).toBeInTheDocument();
   });
 });
 

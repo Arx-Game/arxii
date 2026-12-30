@@ -15,13 +15,43 @@ ritual perform's component consumption, the full Fall's conversion; #4735).
 from __future__ import annotations
 
 from django.db.models import Model
-from evennia.utils.idmapper.models import SharedMemoryModel
+from evennia.utils.idmapper.models import SharedMemoryModel, SharedMemoryModelBase
 
 from core.prefetched_lists import forget_parents, keys_of, put_back_relations
 
 #: SharedMemoryModel.delete() marks the Python object deleted; a typeclassed row then
 #: refuses its own attributes. A rolled-back delete must clear it.
 _DELETED_FLAG = "_is_deleted"
+
+
+def _the_one_copy(cls: SharedMemoryModelBase, *args: object, **kwargs: object) -> object:
+    """``SharedMemoryModelBase.__call__``, except that the first copy to be kept is the only one.
+
+    Evennia looks for the row in memory, builds it when it is not there, and then stores it.
+    A second thread that looks before the first has stored builds a second copy, and the later
+    one replaces the earlier. ``dict.setdefault`` is one step, so only one copy is kept, and
+    both threads are given that one.
+    """
+    pk = cls._get_cache_key(args, kwargs)
+    held = None if pk is None else cls.get_cached_instance(pk)
+    if held is not None:
+        return held
+    built = super(SharedMemoryModelBase, cls).__call__(*args, **kwargs)
+    if pk is None:
+        return built
+    kept = cls.__dbclass__.__instance_cache__.setdefault(built._get_pk_val(), built)  # noqa: SLF001
+    if kept is built:
+        cls.cache_instance(built, new=True)  # runs its at_init
+    return kept
+
+
+def keep_one_copy_of_each_row() -> None:
+    """Make a row one object in memory also when two web requests load it at once (#6134).
+
+    Two copies of a room each remembered another scene: what one player did there was saved
+    without the scene, and nobody could read it. Called once, when the game starts.
+    """
+    SharedMemoryModelBase.__call__ = _the_one_copy
 
 
 def _unlink_one_to_one_targets(row: Model, kept_relations: dict[str, object]) -> None:

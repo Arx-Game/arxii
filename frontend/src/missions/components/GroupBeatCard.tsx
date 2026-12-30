@@ -36,6 +36,7 @@ import {
 import type { GroupBeatView, GroupMemberState, ResolvedBeat, SupportMove } from '../types';
 import { BeatTrack } from './BeatTrack';
 import { InvitePicker } from './InvitePicker';
+import { MissionPaused } from './MissionPaused';
 import { OptionButtonLabel } from './OptionButtonLabel';
 
 interface GroupBeatCardProps {
@@ -84,6 +85,8 @@ export function GroupBeatCard({
       </div>
     );
   }
+
+  if (beat.is_paused) return <MissionPaused />;
 
   return (
     <GroupBeatView
@@ -147,7 +150,7 @@ function GroupBeatView({
       return (
         <p className="text-xs text-muted-foreground" data-testid="group-beat-not-here">
           {beat.waits_for_act
-            ? 'This step ends when your character does what it asks.'
+            ? beat.act_asked || 'This step ends when your character does what it asks.'
             : 'There is nothing to do here. This mission goes on in another place.'}
         </p>
       );

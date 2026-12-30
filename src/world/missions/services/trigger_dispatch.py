@@ -85,7 +85,7 @@ def _dispatch_from_giver(giver: MissionGiver, character: ObjectDB) -> MissionIns
     """
     if waits_for_board(giver, character):
         return None
-    if _holds_active_trigger_mission(character):
+    if holds_active_trigger_mission(character):
         return None
 
     # Mission givers gate on the persona the character presents (#870).
@@ -121,7 +121,7 @@ def _dispatch_from_giver(giver: MissionGiver, character: ObjectDB) -> MissionIns
     return instance
 
 
-def _holds_active_trigger_mission(character: ObjectDB) -> bool:
+def holds_active_trigger_mission(character: ObjectDB) -> bool:
     """True if the character already holds a contract on an active mission that a place
     can give: one in the pool of a room or detail giver, and not from an NPC.
 

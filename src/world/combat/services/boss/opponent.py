@@ -101,7 +101,10 @@ def _resolve_objectdb_for_opponent(
     if encounter.room is None:
         msg = "Cannot create ephemeral CombatNPC: encounter has no room."
         raise ValueError(msg)
-    return create_object(CombatNPC, key=name, location=encounter.room, nohome=True), True
+    npc = create_object(CombatNPC, key=name, location=encounter.room, nohome=True)
+    # The list the room sent while the enemy was being created did not hold it yet (#6134).
+    encounter.room._broadcast_room_state()  # noqa: SLF001
+    return npc, True
 
 
 def own_opponent_level(

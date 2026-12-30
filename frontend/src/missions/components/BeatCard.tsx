@@ -34,6 +34,7 @@ import { ApiValidationError, flattenErrorMessage } from '../api';
 import { useBeat, useEndedMissions, useResolveBeat } from '../queries';
 import type { BeatOption, ResolvedBeat } from '../types';
 import { BeatTrack } from './BeatTrack';
+import { MissionPaused } from './MissionPaused';
 import { OptionButtonLabel } from './OptionButtonLabel';
 
 function FavorRoll({
@@ -144,6 +145,8 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
     );
   }
 
+  if (beat.is_paused) return <MissionPaused />;
+
   return (
     <div className="space-y-2 rounded border bg-card p-3" data-testid="beat-card">
       {beat.flavor_text ? <p className="whitespace-pre-wrap text-sm">{beat.flavor_text}</p> : null}
@@ -151,7 +154,7 @@ export function BeatCard({ instanceId, roomKey }: BeatCardProps) {
       {beat.options.length === 0 ? (
         <p className="text-xs text-muted-foreground" data-testid="beat-not-here">
           {beat.waits_for_act
-            ? 'This step ends when your character does what it asks.'
+            ? beat.act_asked || 'This step ends when your character does what it asks.'
             : 'There is nothing to do here. This mission goes on in another place.'}
         </p>
       ) : (

@@ -165,6 +165,8 @@ class JournalEntry:
     tale: str | None = None  # the participant's authored epilogue, if any (#2047)
     can_tell_tale: bool = False  # run is terminal and tale hasn't been written (#2047)
     last_unseen_count: int = 0  # unseen approaches at the last resolved node (#2046)
+    # Who takes the report of a RESOLVED run, and where, as "Old Marta in The Docks".
+    report_to: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -243,6 +245,7 @@ class BeatView:
     track: TrackView | None = None
     # The step waits for an act, where the character now stands (``step_waits_for_act``).
     waits_for_act: bool = False
+    act_asked: str = ""  # that option's authored text: what the player has to do
 
 
 @dataclass(frozen=True)
@@ -351,6 +354,7 @@ class GroupBeatView:
     declared_supports: tuple[SupportDeclarationView, ...] = ()
     track: TrackView | None = None
     waits_for_act: bool = False  # as on BeatView, for the reader
+    act_asked: str = ""
 
 
 @dataclass(frozen=True)

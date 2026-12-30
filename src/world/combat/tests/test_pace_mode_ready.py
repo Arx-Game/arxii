@@ -12,11 +12,15 @@ ready-count comparison without needing FleeConfig or a seeded check pipeline.
 
 from __future__ import annotations
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from world.combat.constants import PaceMode
 from world.combat.models import CombatRoundAction
-from world.combat.services import maybe_resolve_on_ready, toggle_action_ready
+from world.combat.services import (
+    maybe_resolve_on_ready,
+    toggle_action_ready,
+    update_encounter_settings,
+)
 from world.combat.test_helpers import make_fight
 from world.scenes.constants import RoundStatus
 
@@ -115,3 +119,18 @@ class MaybeResolveOnReadyTests(TestCase):
         result = maybe_resolve_on_ready(encounter)
 
         assert result is None
+
+
+class SwitchToReadyTests(TestCase):
+    @tag("regression")
+    def test_a_choice_made_on_the_timer_counts_as_ready(self) -> None:
+        """Regression for #6134. Everybody had declared, the GM changed the pace from Timed to
+        Ready, and the round waited for ready marks that no player could still give."""
+        fight = make_fight(pcs=2, pace_mode=PaceMode.TIMED)
+        for participant in fight.participants:
+            _declare_passive(participant, ready=False)
+
+        update_encounter_settings(fight.encounter, pace_mode=PaceMode.READY)
+
+        fight.encounter.refresh_from_db()
+        self.assertNotEqual(fight.encounter.status, RoundStatus.DECLARING)

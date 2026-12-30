@@ -4,11 +4,10 @@
  * Fetches `GET /api/scenes/{id}/scenario/` (`useSceneScenarioQuery`). Renders
  * nothing when there is no running instance, or when the viewer is not a
  * participant on it - the card self-hides rather than erroring, mirroring
- * `GMStoryRail`'s tolerate-and-hide convention. While an active encounter has
- * the scenario paused, shows a plain notice instead of the group-beat card;
- * otherwise mounts the existing `GroupBeatCard` (missions system, #1036),
- * whose own polling drives picks and votes through the unchanged journal
- * endpoints. The server names no scenario once the run has ended, so an ending
+ * `GMStoryRail`'s tolerate-and-hide convention. Mounts the
+ * existing `GroupBeatCard` (missions system, #1036), whose own polling drives picks and
+ * votes through the unchanged journal endpoints and which says when a fight has the
+ * mission paused. The server names no scenario once the run has ended, so an ending
  * that this player's own choice brought about stays here until Continue (#5686).
  */
 
@@ -44,13 +43,6 @@ export function ScenarioCard({ scene }: ScenarioCardProps) {
           held={held}
           onContinue={() => dismiss(ending.instanceId)}
         />
-      );
-    }
-    if (scenario?.is_paused) {
-      return (
-        <p className="text-sm text-muted-foreground" data-testid="scenario-card-paused">
-          A fight is underway. The scenario continues when it ends.
-        </p>
       );
     }
     return <GroupBeatCard instanceId={running} roomKey={`scene-${scene.id}`} />;

@@ -121,6 +121,17 @@ describe('GroupBeatCard', () => {
     castVoteMock.mockClear();
   });
 
+  // Regression for #6134: the card went on asking for a pick while the fight ran.
+  it('says that a fight is underway and offers no pick while the mission waits for it', () => {
+    useGroupBeatMock.mockReturnValue({
+      data: { ...PICK_BEAT, group_beat: { ...PICK_BEAT.group_beat!, is_paused: true } },
+      isLoading: false,
+    });
+    render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));
+    expect(screen.getByTestId('mission-paused')).toHaveTextContent('A fight is underway.');
+    expect(screen.queryByText('PLACEHOLDER take the path')).not.toBeInTheDocument();
+  });
+
   it('renders the pick phase with options and participant status', () => {
     useGroupBeatMock.mockReturnValue({ data: PICK_BEAT, isLoading: false });
     render(withProviders(<GroupBeatCard instanceId={7} roomKey="Tavern" />));

@@ -298,9 +298,11 @@ class TalkingToAnNpcFromTwoTabs(TwoTabs):
         self.start("kestrel")
         self.chat_as("kestrel")
 
-        refused = self.post("kestrel", RESOLVE, {"offer_id": errand.pk})
+        # The clerk asks first whether she takes the risk, so nothing is granted yet.
+        asked = self.post("kestrel", RESOLVE, {"offer_id": errand.pk})
 
-        self.assertEqual(refused.status_code, status.HTTP_400_BAD_REQUEST, refused.data)
+        self.assertEqual(asked.status_code, status.HTTP_200_OK, asked.data)
+        self.assertIn("This job is dangerous", asked.data["risk_warning"])
         self.assertEqual(self.regard(), 3)
         self.assertEqual(self.start("kestrel").data["current_rapport"], 3)
         self.post("kestrel", END)

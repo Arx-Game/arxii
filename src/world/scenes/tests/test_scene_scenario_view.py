@@ -11,6 +11,7 @@ in ``setUp`` is required.
 from __future__ import annotations
 
 from datetime import timedelta
+from unittest import mock
 
 from django.test import tag
 from django.urls import reverse
@@ -20,7 +21,7 @@ from rest_framework.test import APITestCase
 
 from evennia_extensions.factories import AccountFactory, CharacterFactory, ObjectDBFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.missions.constants import ConflictMode, OptionKind, OptionSource
+from world.missions.constants import ConflictMode, MissionStatus, OptionKind, OptionSource
 from world.missions.factories import (
     MissionNodeFactory,
     MissionOptionFactory,
@@ -118,6 +119,25 @@ class SceneScenarioViewTests(SceneScenarioViewTestBase):
         self.assertIsNotNone(view)
         option_ids = [row["option_id"] for row in view["options"]]
         self.assertIn(self.option.pk, option_ids)
+
+    @tag("regression")
+    def test_a_run_that_ends_during_the_read_shows_no_scenario(self) -> None:
+        """Regression for #6134. The page's poll met the last blow of the fight and failed."""
+        running = self.instance
+
+        def ends_first(_scene):
+            running.status = MissionStatus.COMPLETE
+            running.current_node = None
+            running.save()
+            return running
+
+        self.client.force_authenticate(user=self.account_a)
+        with mock.patch("world.scenes.scenario_services._running_instance", ends_first):
+            response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data["instance_id"])
+        self.assertIsNone(response.data["group_beat"])
 
     def test_lead_gm_not_participant_sees_gm_ballots_and_no_group_beat(self) -> None:
         submit_group_pick(self.instance, self.actor_a, option_id=self.option.pk)

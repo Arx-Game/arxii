@@ -335,6 +335,11 @@ class InteractionViewSet(ActingPersonaMixin, viewsets.ViewSet):
         if not result.success:
             if result.data.get("not_found"):
                 raise NotFound(result.message)
+            if result.data.get("requires_risk_acknowledgement"):
+                return Response(
+                    serialize_npc_session_state(session)
+                    | {"risk_warning": result.data["risk_warning"]}
+                )
             raise ValidationError(result.message)
 
         if result.data["session"].closed:

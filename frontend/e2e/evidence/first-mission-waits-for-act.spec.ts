@@ -26,7 +26,7 @@ const ENTRY = {
   last_unseen_count: 0,
 };
 
-async function openCard(page: Page, waitsForAct: boolean) {
+async function openCard(page: Page, waitsForAct: boolean, actAsked = '') {
   await page.setViewportSize({ width: 1440, height: 1100 });
   await mockRestRoutes(page);
   await page.route('**/api/missions/journal/**', async (route) => {
@@ -44,6 +44,7 @@ async function openCard(page: Page, waitsForAct: boolean) {
           is_paused: false,
           track: null,
           waits_for_act: waitsForAct,
+          act_asked: actAsked,
         },
       });
     } else {
@@ -68,4 +69,10 @@ test('the same step, somewhere else', async ({ page }, info) => {
     'There is nothing to do here. This mission goes on in another place.'
   );
   await page.screenshot({ path: info.outputPath('02-somewhere-else.png') });
+});
+
+test('the same step, with the line staff wrote on it', async ({ page }, info) => {
+  const line = await openCard(page, true, 'Lorem ipsum dolor.');
+  await expect(line).toHaveText('Lorem ipsum dolor.');
+  await page.screenshot({ path: info.outputPath('03-staff-line.png') });
 });

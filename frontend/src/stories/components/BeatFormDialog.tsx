@@ -907,9 +907,11 @@ const SCENARIO_RISK_TIER_OPTIONS = [1, 2, 3, 4, 5];
 
 interface ScenarioSectionProps {
   beat: Beat | undefined;
+  /** The server has put the new scenario on the beat; the form must send it back on Save. */
+  onCreated: (templateId: number) => void;
 }
 
-function ScenarioSection({ beat }: ScenarioSectionProps) {
+function ScenarioSection({ beat, onCreated }: ScenarioSectionProps) {
   const [designing, setDesigning] = useState(false);
   const [name, setName] = useState('');
   const [summary, setSummary] = useState('');
@@ -1018,6 +1020,7 @@ function ScenarioSection({ beat }: ScenarioSectionProps) {
                 onSuccess: (template) => {
                   toast.success('Scenario created');
                   setCreated({ template_id: template.id, name: template.name });
+                  onCreated(template.id);
                   setDesigning(false);
                 },
                 onError: (err: unknown) => {
@@ -1514,7 +1517,9 @@ export function BeatFormDialog({
             )}
 
             {/* Scenario graph (#3565) - a SITUATION/TASK beat's own body */}
-            {(kind === 'situation' || kind === 'task') && <ScenarioSection beat={beat} />}
+            {(kind === 'situation' || kind === 'task') && (
+              <ScenarioSection beat={beat} onCreated={setRequiredMission} />
+            )}
 
             {/* Stakes (#3561) - a stake is minted against an existing beat id, so
                 create mode just tells the author to save first. */}

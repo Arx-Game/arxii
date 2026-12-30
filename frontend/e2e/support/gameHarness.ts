@@ -169,7 +169,12 @@ export async function mockRestRoutes(
  */
 export async function reachReadySession(
   page: Page,
-  { scene = true, characters = [NYX] }: { scene?: boolean; characters?: object[] } = {}
+  {
+    scene = true,
+    characters = [NYX],
+    npcGivers = [],
+    objects = [],
+  }: { scene?: boolean; characters?: object[]; npcGivers?: object[]; objects?: object[] } = {}
 ): Promise<Connection[]> {
   const connections: Connection[] = [];
   // #3760 demo-fidelity review Finding 3 — the real backend's
@@ -225,7 +230,8 @@ export async function reachReadySession(
     {
       room: { dbref: '#2', name: 'Quiet courtyard', description: 'Rain rests on the stones.' },
       characters,
-      objects: [],
+      npc_givers: npcGivers,
+      objects,
       exits: [],
       scene: scene
         ? {

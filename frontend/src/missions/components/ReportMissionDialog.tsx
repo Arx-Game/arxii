@@ -24,7 +24,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
 import { ApiValidationError, flattenErrorMessage } from '../api';
 import { useReportMission } from '../queries';
-import type { ReportStyle } from '../types';
+import type { JournalEntry, ReportStyle } from '../types';
 
 const STYLE_OPTIONS: { value: ReportStyle; label: string; description: string }[] = [
   { value: 'accurate', label: 'Accurate', description: 'The straight account. Baseline pay.' },
@@ -40,6 +40,19 @@ const STYLE_OPTIONS: { value: ReportStyle; label: string; description: string }[
     description: 'Talk it up with a Persuasion check. Success doubles the pay.',
   },
 ];
+
+/** A run that is over and not paid yet: who takes the report, and the button that makes it. */
+export function AwaitingReport({ entry }: { entry: JournalEntry }) {
+  const who = entry.report_to.join(' or ');
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-md border border-dashed p-3">
+      <p className="text-sm text-muted-foreground">
+        Report {who ? `to ${who}` : 'in'} to collect what you're owed.
+      </p>
+      <ReportMissionDialog instanceId={entry.instance_id} templateName={entry.template_name} />
+    </div>
+  );
+}
 
 interface ReportMissionDialogProps {
   instanceId: number;
