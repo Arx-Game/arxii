@@ -24,6 +24,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       name,
       to_room_id: to.id,
       to_room_name: to.name,
+      can_open: true,
       kind: 'door',
       is_open: true,
       aliases: [],

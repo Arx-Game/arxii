@@ -18,6 +18,7 @@ const EXIT: WorldBuilderExitDetail = {
   aliases: ['n'],
   one_way: false,
   to_room_name: 'The Kitchen',
+  can_open: true,
 };
 
 function renderMarginalia(overrides: Partial<Parameters<typeof Marginalia>[0]> = {}) {
@@ -65,6 +66,7 @@ describe('Marginalia', () => {
           aliases: [],
           one_way: false,
           to_room_name: 'The Kitchen',
+          can_open: true,
         },
       ],
     });
@@ -83,6 +85,7 @@ describe('Marginalia', () => {
           aliases: [],
           one_way: false,
           to_room_name: 'The Kitchen',
+          can_open: true,
         },
         {
           id: 12,
@@ -93,6 +96,7 @@ describe('Marginalia', () => {
           aliases: [],
           one_way: true,
           to_room_name: 'The Kitchen',
+          can_open: true,
         },
       ],
     });

@@ -135,7 +135,10 @@ function RoomDocumentBody({
         published: each.published_at != null,
       }));
   const characterId = useWorldBuilderActor();
-  const { mutate: runMutation } = useWorldBuilderAction(characterId ?? 0, areaId);
+  const { mutate: runMutation, mutateAsync: runMutationAsync } = useWorldBuilderAction(
+    characterId ?? 0,
+    areaId
+  );
 
   const runAction = (key: string, kwargs: Record<string, unknown>) => {
     if (characterId == null) {
@@ -232,35 +235,39 @@ function RoomDocumentBody({
     setAddExitOpen(false);
   };
 
-  const saveThen = (afterSave?: () => void) => {
+  /** Send the text, and say whether the server took it. */
+  const saveText = async (text: { name?: string; description?: string }): Promise<boolean> => {
     if (characterId == null) {
       toast.error(
         'Select a character to build as; builder actions dispatch through your played character.'
       );
-      return;
+      return false;
     }
-    runMutation(
-      {
+    try {
+      const result = await runMutationAsync({
         key: 'staff_edit_room',
-        kwargs: { room_id: roomId, name: nameDraft.value, description: descDraft.value },
-      },
-      {
-        onSuccess: (result) => {
-          if (result.success !== false) {
-            nameDraft.clearDraft();
-            descDraft.clearDraft();
-            afterSave?.();
-          }
-        },
-      }
-    );
+        kwargs: { room_id: roomId, ...text },
+      });
+      if (result.success === false) return false;
+    } catch {
+      return false; // The mutation has already shown the error.
+    }
+    if (text.name !== undefined) nameDraft.clearDraft(text.name);
+    if (text.description !== undefined) descDraft.clearDraft(text.description);
+    return true;
   };
 
-  /** Publishing makes public what is on the page, so typed text is saved first (#6097). */
-  const handlePublish = () => {
-    const publish = () => runAction('staff_publish_room', { room_id: roomId });
-    if (nameDraft.unsaved || descDraft.unsaved) saveThen(publish);
-    else publish();
+  const handleSave = () => saveText({ name: nameDraft.value, description: descDraft.value });
+
+  /** Publishing makes public what is on the page, so typed text is saved first (#6097). Only
+   * what was typed: the rest may have been changed elsewhere since the page opened. */
+  const handlePublish = async () => {
+    const typed = {
+      ...(nameDraft.unsaved && { name: nameDraft.value }),
+      ...(descDraft.unsaved && { description: descDraft.value }),
+    };
+    if (Object.keys(typed).length > 0 && !(await saveText(typed))) return;
+    runAction('staff_publish_room', { room_id: roomId });
   };
 
   const unpublishedRooms = (manager?.rooms ?? []).filter((r) => !r.published_at);
@@ -339,7 +346,7 @@ function RoomDocumentBody({
           <span className="mr-auto font-serif text-xs italic text-muted-foreground">
             draft kept as you type · nothing is live until you publish
           </span>
-          <Button type="button" size="sm" onClick={() => saveThen()} data-testid="save-button">
+          <Button type="button" size="sm" onClick={handleSave} data-testid="save-button">
             Save
           </Button>
           <Button type="button" size="sm" onClick={handlePublish} data-testid="publish-button">

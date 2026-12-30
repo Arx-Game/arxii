@@ -109522,6 +109522,8 @@ components:
         to_room_name:
           type: string
           nullable: true
+        can_open:
+          type: boolean
         kind:
           type: string
         is_open:
@@ -109534,6 +109536,7 @@ components:
           type: boolean
       required:
       - aliases
+      - can_open
       - id
       - is_open
       - kind

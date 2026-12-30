@@ -524,6 +524,12 @@ def _covered_area_ids(request: Request) -> set[int] | None:
     return covered
 
 
+def _may_open(room: ObjectDB | None, covered: set[int] | None) -> bool:
+    """Whether the caller, who may read the ``covered`` areas, may open this room's page."""
+    profile = room.room_profile_or_none if room is not None else None
+    return profile is not None and (covered is None or profile.area_id in covered)
+
+
 @extend_schema(tags=["world-builder"])
 class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
     """Builder reads for the atlas: staff, or warranted GMs scoped to their grants (#2449/#3534)."""
@@ -651,6 +657,7 @@ class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
             set_back[room_id].append(kind)
         one_way = one_way_exit_ids(outgoing)
         for exit_obj in outgoing:
+            beyond = exit_obj.db_destination
             from evennia_extensions.models import ExitProfile  # noqa: PLC0415
 
             try:
@@ -662,9 +669,8 @@ class WorldBuilderViewSet(viewsets.ReadOnlyModelViewSet):
                     "id": exit_obj.pk,
                     "name": exit_obj.db_key,
                     "to_room_id": exit_obj.db_destination_id,
-                    "to_room_name": (
-                        exit_obj.db_destination.db_key if exit_obj.db_destination_id else None
-                    ),
+                    "to_room_name": beyond.db_key if beyond else None,
+                    "can_open": _may_open(beyond, covered),
                     "kind": exit_kind_of(exit_obj, set_back[exit_obj.db_destination_id]),
                     "is_open": exit_profile.is_open if exit_profile else False,
                     "aliases": sorted(exit_obj.aliases.all()),

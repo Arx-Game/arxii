@@ -139,17 +139,24 @@ describe('Compass', () => {
     const neighbor = unplacedRoom({ id: 200, name: 'The Kitchen', grid_x: 1, grid_y: 0, floor: 0 });
     const upstairs = unplacedRoom({ id: 201, name: 'The Attic', grid_x: 0, grid_y: 0, floor: 1 });
     const exits = [
-      { id: 1, name: 'east', to_room_id: 200, to_room_name: 'The Kitchen' },
-      { id: 2, name: 'up', to_room_id: 201, to_room_name: 'The Attic' },
-      { id: 3, name: 'in', to_room_id: 202, to_room_name: 'The Pantry' },
-      { id: 4, name: 'nowhere', to_room_id: null, to_room_name: null },
+      { id: 1, name: 'east', to_room_id: 200, to_room_name: 'The Kitchen', can_open: true },
+      { id: 2, name: 'up', to_room_id: 201, to_room_name: 'The Attic', can_open: true },
+      { id: 3, name: 'in', to_room_id: 202, to_room_name: 'The Pantry', can_open: true },
+      { id: 5, name: 'out', to_room_id: 203, to_room_name: 'The Lane', can_open: false },
+      { id: 4, name: 'nowhere', to_room_id: null, to_room_name: null, can_open: false },
     ];
     renderWithProviders(
       <Compass {...baseProps({ rooms: [neighbor, upstairs], exits, onOpenRoom })} />
     );
 
     const ways = within(screen.getByTestId('compass-ways')).getAllByRole('button');
-    expect(ways.map((way) => way.textContent)).toEqual(['up: The Attic', 'in: The Pantry']);
+    expect(ways.map((way) => way.textContent)).toEqual([
+      'up: The Attic',
+      'in: The Pantry',
+      'out: The Lane',
+    ]);
+    // A room outside a game master's grant is named, and there is no page of it to open.
+    expect(ways[2]).toBeDisabled();
     await userEvent.click(ways[1]);
     expect(onOpenRoom).toHaveBeenCalledWith(202);
   });
@@ -161,7 +168,9 @@ describe('Compass', () => {
         {...baseProps({
           currentRoom: { ...CURRENT_ROOM, gridX: null, gridY: null },
           rooms: [outside],
-          exits: [{ id: 1, name: 'out', to_room_id: 200, to_room_name: 'The Square' }],
+          exits: [
+            { id: 1, name: 'out', to_room_id: 200, to_room_name: 'The Square', can_open: true },
+          ],
         })}
       />
     );

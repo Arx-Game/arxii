@@ -68,7 +68,7 @@ export interface CompassProps {
   /** Every room on the current room's map: its building's, or its whole city's (#6002). */
   rooms: CompassNeighbor[];
   /** The current room's exits. */
-  exits: Pick<WorldBuilderExitDetail, 'id' | 'name' | 'to_room_id' | 'to_room_name'>[];
+  exits: Pick<WorldBuilderExitDetail, 'id' | 'name' | 'to_room_id' | 'to_room_name' | 'can_open'>[];
   /** Whether that map is a city's, where an unplaced room is placed from the map's own list. */
   onCityMap?: boolean;
   onOpenRoom: (roomId: number) => void;
@@ -275,7 +275,8 @@ export function Compass({
             <li key={exit.id}>
               <button
                 type="button"
-                className="text-left underline-offset-2 hover:underline"
+                className="text-left underline-offset-2 enabled:hover:underline disabled:text-muted-foreground"
+                disabled={!exit.can_open}
                 onClick={() => onOpenRoom(exit.to_room_id!)}
               >
                 {exit.name}: {exit.to_room_name}
