@@ -2003,7 +2003,11 @@ class TheDeclarePanelPayload(_SteadyingAllies):
         # A deployed database holds the fatigue row, the level tiers and the modifier tables,
         # which are then served from memory; an empty one is read again on every request.
         FatigueConfig.objects.get_or_create(pk=FATIGUE_SINGLETON_PK)
-        client = self.api(self.account_of(self.mira))
+        account = self.account_of(self.mira)
+        # The first read of a nameless row saves its name and clears the account's caches;
+        # a player who signed in is past that.
+        self.assertEqual(account.player_data.display_name, account.username)
+        client = self.api(account)
         url = f"/api/combat/{self.encounter.pk}/"
         client.get(url)  # warm the caches
 

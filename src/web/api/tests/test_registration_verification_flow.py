@@ -19,6 +19,7 @@ from allauth.account import app_settings
 from allauth.account.models import EmailAddress
 from django.contrib.auth import get_user_model
 from django.core import mail, signing
+from django.core.cache import cache
 from django.test import TestCase, tag
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -42,6 +43,8 @@ class FullRegistrationVerificationLoginFlowTest(TestCase):
         self.email = "integration@test.com"
         self.password = "TestPass123!"  # noqa: S105
         mail.outbox = []
+        # A second sign-up with one address inside the resend limit sends no email.
+        cache.clear()
         # This test is about the verify → login journey, not the invite gate
         # (#3054 covers that separately in world.registration.tests) — open
         # registration so signup itself isn't blocked here.

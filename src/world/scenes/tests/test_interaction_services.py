@@ -44,7 +44,7 @@ from world.scenes.models import (
     SceneParticipation,
     SceneSummaryRevision,
 )
-from world.scenes.mute_services import set_mute
+from world.scenes.mute_services import set_mute, unmute
 from world.scenes.place_models import InteractionReceiver
 from world.scenes.reachability import UnreachableError
 from world.scenes.tests.test_target_reachability import _persona_in_room
@@ -770,6 +770,7 @@ class TestPerObjectLine(TestCase):
             Mock(account=player.account, db_account_id=player.account.pk)
             for player in (PlayerDataFactory(), PlayerDataFactory())
         )
+        _send_to_objects([muter, other], payload)  # the face's mutes are kept from here on
         set_mute(owner=muter.account.player_data, muted_persona=persona)
 
         _send_to_objects([muter, other], payload)
@@ -779,6 +780,10 @@ class TestPerObjectLine(TestCase):
         )
         self.assertEqual((frame["is_muted"], frame["content"], frame["line"]), (True, "", ""))
         self.assertEqual(others_frame, payload)
+
+        unmute(owner=muter.account.player_data, muted_persona=persona)
+        _send_to_objects([muter], payload)
+        self.assertEqual(muter.msg.call_args.kwargs["interaction"][1], payload)
 
     def test_a_companion_pose_reads_as_the_companion(self) -> None:
         sheet = CharacterSheetFactory()

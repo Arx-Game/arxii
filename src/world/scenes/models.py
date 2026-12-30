@@ -752,6 +752,12 @@ class Persona(RelatedCacheClearingMixin, SharedMemoryModel):
             self.regards_held.filter(target_type=RegardTargetType.PERSONA, ended_at__isnull=True)
         )
 
+    @PrunedCachedProperty
+    def cached_mutes(self) -> list:
+        """Every player's mute of this face, read on each live line, loaded once (#6111).
+        Cleared by any ``Mute`` save or delete (``PopsParentRowsMixin``)."""
+        return list(self.muted_by.all())
+
     @property
     def details_box_or_none(self) -> DetailsBox | None:
         """This face's details box, or None, from ``cached_details_box``."""
@@ -1079,7 +1085,7 @@ class Friendship(PopsParentRowsMixin, SharedMemoryModel):
         return self.friend_face_name
 
 
-class Mute(SharedMemoryModel):
+class Mute(PopsParentRowsMixin, SharedMemoryModel):
     """One player filtering a persona out of their own view (#1278) — the lighter sibling of Block.
 
     Unlike Block, Mute is **one-way, about one character, and purely cosmetic**: it only
@@ -1088,6 +1094,8 @@ class Mute(SharedMemoryModel):
     both. Fully reversible. It never covers the player's other characters, because that would show
     the muter which characters share a player (ADR-6074).
     """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("muted_persona", "cached_mutes")]
 
     owner = models.ForeignKey(
         PLAYER_DATA_MODEL,
