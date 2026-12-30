@@ -115,8 +115,9 @@ async function fetchFacetOptions(): Promise<AnchorOption[]> {
   return data.map((f) => ({ id: f.id, label: f.name, sublabel: f.description || undefined }));
 }
 
-async function fetchCovenantRoleOptions(): Promise<AnchorOption[]> {
-  const res = await apiFetch('/api/covenants/character-roles/');
+/** The roles this character has held: the plain list also holds the other members' roles. */
+async function fetchCovenantRoleOptions(characterSheetId: number): Promise<AnchorOption[]> {
+  const res = await apiFetch(`/api/covenants/character-roles/?character_sheet=${characterSheetId}`);
   if (!res.ok) throw new Error('Failed to load covenant roles');
   type PagedResult = {
     results?: Array<{
@@ -166,13 +167,14 @@ function fetchTechniqueOptions(summary: ThreadHubSummary | undefined): AnchorOpt
 
 async function fetchAnchorOptions(
   kind: TargetKind,
-  summary: ThreadHubSummary | undefined
+  summary: ThreadHubSummary | undefined,
+  characterSheetId: number | undefined
 ): Promise<AnchorOption[]> {
   switch (kind) {
     case 'FACET':
       return fetchFacetOptions();
     case 'COVENANT_ROLE':
-      return fetchCovenantRoleOptions();
+      return characterSheetId == null ? [] : fetchCovenantRoleOptions(characterSheetId);
     case 'TRAIT':
       return fetchTraitOptions(summary);
     case 'TECHNIQUE':
@@ -414,7 +416,7 @@ export function WeaveThreadWizard({
         if (token !== anchorRequestTokenRef.current) return;
         setPartnerOptions(options);
       } else {
-        const options = await fetchAnchorOptions(kind, summary);
+        const options = await fetchAnchorOptions(kind, summary, characterSheetId);
         if (token !== anchorRequestTokenRef.current) return;
         setAnchorOptions(options);
       }

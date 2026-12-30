@@ -551,6 +551,7 @@ function GameWindowFeed({
       ) : (
         <ExplorationReader
           room={room ?? session.room}
+          showRoom={activeConvKey === 'room'}
           ambientInteractions={ambientInteractions ?? session.ambientInteractions}
           notes={notes ?? session.notes}
           lifecycleState={effectiveLifecycle}

@@ -699,7 +699,8 @@ class AWitnessProposesAndThePoserDecides(_Attested):
         )
         self.assertIn(
             "Ilsa proposed Grief on your pose #1. "
-            "Use endorse accept Ilsa pose=1 or endorse decline Ilsa pose=1.",
+            "Answer it on the pose, or type endorse accept Ilsa pose=1 "
+            "or endorse decline Ilsa pose=1.",
             self.notices(self.brannoc),
         )
 

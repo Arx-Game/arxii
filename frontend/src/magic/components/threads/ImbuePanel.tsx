@@ -1,7 +1,7 @@
 /**
  * ImbuePanel — spend resonance to advance a Thread.
  *
- * Shows a stepper for `amount` (0..balance). Amount=0 is valid (probes blocked_by).
+ * Shows a number box with a stepper for `amount` (0..balance). Amount=0 is valid (probes blocked_by).
  * On success, displays the levels climbed, the thread's new level, and blocked_by.
  * On error, shows the typed user_message inline. When the new level opened a perk the old
  * level did not (`new_perks_open`, #4458), the result says so in its own line.
@@ -12,6 +12,7 @@
  */
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { extractErrorMessage } from '@/lib/errors';
 import { pillClass } from '../pillClass';
 import { useImbueThread } from '../../queries';
@@ -157,7 +158,7 @@ export function ImbuePanel({
             </div>
           )}
 
-          {/* Amount stepper */}
+          {/* Amount */}
           <div className="flex items-center gap-3">
             <span className="text-sm">Amount:</span>
             <div className="flex items-center gap-2">
@@ -172,9 +173,19 @@ export function ImbuePanel({
               >
                 -
               </Button>
-              <span className="w-8 text-center font-medium tabular-nums" data-testid="imbue-amount">
-                {amount}
-              </span>
+              <Input
+                type="number"
+                min={0}
+                max={balance}
+                value={amount}
+                onChange={(e) =>
+                  setAmount(Math.min(balance, Math.max(0, Math.trunc(Number(e.target.value)))))
+                }
+                disabled={isPending}
+                aria-label="Amount"
+                className="w-20 text-center tabular-nums"
+                data-testid="imbue-amount"
+              />
               <Button
                 type="button"
                 variant="outline"

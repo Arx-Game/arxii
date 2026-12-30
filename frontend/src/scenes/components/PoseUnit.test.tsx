@@ -47,13 +47,14 @@ vi.mock('../queries', async (importOriginal) => {
   return {
     ...actual,
     postInteractionReaction: vi.fn().mockResolvedValue(null),
+    reactToInteraction: vi.fn(),
     fetchReactionEmojiCatalog: vi
       .fn()
       .mockResolvedValue([{ emoji: '\u{1F44D}', valence: 0, sort_order: 0 }]),
   };
 });
 
-import { postInteractionReaction } from '../queries';
+import { postInteractionReaction, reactToInteraction } from '../queries';
 import { toast } from 'sonner';
 import { makeInteraction } from '@/test/utils/interactionFixtures';
 import { makeCheckLine, makeCheckWheel } from '@/test/utils/checkFixtures';
@@ -176,6 +177,26 @@ function Wrapper({ children }: { children: React.ReactNode }) {
   return (
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    </Provider>
+  );
+}
+
+/** The pose as a viewer whose tab acts as `personaId`; null leaves nobody acting. */
+function renderAs(personaId: number | null, interaction: Interaction) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  if (personaId !== null) {
+    queryClient.setQueryData(
+      ['my-roster-entries'],
+      [makeRosterEntry({ name: 'Viewer', character_id: 70, active_persona_id: personaId })]
+    );
+    queryClient.setQueryData(['character-personas', 70], [{ id: personaId }]);
+    store.dispatch(startSession('Viewer'));
+  }
+  return render(
+    <Provider store={store}>
+      <QueryClientProvider client={queryClient}>
+        <PoseUnit interaction={interaction} sceneId="1" />
+      </QueryClientProvider>
     </Provider>
   );
 }
@@ -867,6 +888,18 @@ describe('PoseUnit reaction regard-bump toast', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(refusal));
   });
+
+  // Regression for #6115: the menu closed and a refused kudos said nothing.
+  it('shows why a kudos from the play menu is refused', async () => {
+    const refusal = 'You have already reacted to this.';
+    vi.mocked(reactToInteraction).mockRejectedValue(new Error(refusal));
+    renderAs(7, endorsablePose({ mode: 'pose' }));
+
+    await userEvent.click(within(screen.getByTestId('pose-avatar')).getByRole('button'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Kudos' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(refusal));
+  });
 });
 
 // #3787 Task 7 -- the parent-reply chip (demo Screen 2), replacing the
@@ -1026,25 +1059,6 @@ describe('PoseUnit check lines', () => {
       outcome_label: 'Quiet nod',
       ...overrides,
     });
-
-  function renderAs(personaId: number | null, interaction: Interaction) {
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    if (personaId !== null) {
-      queryClient.setQueryData(
-        ['my-roster-entries'],
-        [makeRosterEntry({ name: 'Viewer', character_id: 70, active_persona_id: personaId })]
-      );
-      queryClient.setQueryData(['character-personas', 70], [{ id: personaId }]);
-      store.dispatch(startSession('Viewer'));
-    }
-    return render(
-      <Provider store={store}>
-        <QueryClientProvider client={queryClient}>
-          <PoseUnit interaction={interaction} sceneId="1" />
-        </QueryClientProvider>
-      </Provider>
-    );
-  }
 
   it('draws an outcome row as one check line and not its raw text', () => {
     renderAs(

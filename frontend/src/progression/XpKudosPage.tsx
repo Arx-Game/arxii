@@ -176,7 +176,7 @@ function ClaimKudosDialog({
           <DialogTitle>Convert Kudos to XP</DialogTitle>
           <DialogDescription>
             You have <span className="font-semibold text-foreground">{availableKudos}</span> kudos
-            available.
+            available. {claimCategory.kudos_cost} kudos give {claimCategory.reward_amount} XP.
           </DialogDescription>
         </DialogHeader>
 

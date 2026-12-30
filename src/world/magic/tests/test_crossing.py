@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 
 
 class SoulTetherNonInterferenceTests(TestCase):
@@ -87,6 +87,15 @@ class AnchorLabelTests(TestCase):
         self.assertIn("capstone", label)
         cap = self.capstone_thread.target_capstone
         self.assertIn(cap.title, label)
+
+    @tag("regression")
+    def test_an_unnamed_covenant_role_thread_reads_as_its_role(self) -> None:
+        """Regression for #6115. The thread read as the word "thread"."""
+        from world.magic.crossing.handlers import thread_display_name
+        from world.magic.factories import ThreadFactory
+
+        thread = ThreadFactory(owner=self.sheet, as_covenant_role_thread=True, name="")
+        self.assertEqual(thread_display_name(thread), thread.target_covenant_role.name)
 
     def test_track_anchor_label_skips_an_ended_label(self) -> None:
         """An ENDED label is never chosen while a later OPEN label exists (review

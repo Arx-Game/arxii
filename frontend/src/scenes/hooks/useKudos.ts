@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useAppSelector } from '@/store/hooks';
 import { actingPersonaId } from '@/roster/persona';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
@@ -32,6 +33,8 @@ export function useKudos(sceneId: string, interactionId: number) {
         choice: KUDOS_KIND,
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: sceneFeedSceneKey(sceneId) }),
+    // The play menu closes on the pick, so the refusal shows as a toast.
+    onError: (err: Error) => toast.error(err.message),
   });
   return {
     personaId,

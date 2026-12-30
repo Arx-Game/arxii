@@ -154,6 +154,45 @@ describe('GameWindow puppet-tab switch wiring (#3479 decision 4)', () => {
   });
 });
 
+describe('GameWindow outside a scene', () => {
+  afterEach(() => {
+    act(() => {
+      store.dispatch(resetGame());
+    });
+  });
+
+  // Regression for #6115: a page conversation opened with the room's name and text.
+  it.each([
+    [null, 1],
+    ['page:9', 0],
+  ])('shows the room text for conversation %s %i times', (selectedConversation, times) => {
+    store.dispatch(startSession('Aria'));
+    renderWithProviders(
+      <GameWindow
+        characters={[aria]}
+        onModeChange={vi.fn()}
+        personaId={null}
+        selectedConversation={selectedConversation}
+        room={{
+          id: 2,
+          name: 'Quiet courtyard',
+          description: 'Rain rests on the stones.',
+          thumbnail_url: null,
+          characters: [],
+          objects: [],
+          exits: [],
+          is_owner: false,
+          is_public: true,
+          hub: null,
+        }}
+      />
+    );
+
+    expect(screen.queryAllByText('Quiet courtyard')).toHaveLength(times);
+    expect(screen.queryAllByText('Rain rests on the stones.')).toHaveLength(times);
+  });
+});
+
 describe('GameWindow before a character is in the world', () => {
   beforeEach(() => {
     vi.clearAllMocks();
