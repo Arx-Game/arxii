@@ -356,6 +356,7 @@ class NotWearable(InventoryError):
     """The item's template declares no place on the body to put it."""
 
     user_message = "That is nothing you can wear or wield."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"That is nothing you can wear or wield."})
 
 
 class NotEquipped(InventoryError):

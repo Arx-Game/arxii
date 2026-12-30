@@ -80,9 +80,8 @@ test('04 the Codex button in the game opens the Codex', async ({ page }, info) =
   await mockRestRoutes(page);
   await reachReadySession(page);
   await page.getByRole('button', { name: 'Codex', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Open the Codex' })).toHaveAttribute(
-    'href',
-    '/codex'
-  );
+  const link = page.getByRole('link', { name: 'Open the Codex' });
+  await expect(link).toHaveAttribute('href', '/codex');
+  await expect(link).toHaveAttribute('target', '_blank');
   await page.screenshot({ path: info.outputPath('04-codex.png') });
 });
