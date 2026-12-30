@@ -109519,6 +109519,9 @@ components:
         to_room_id:
           type: integer
           nullable: true
+        to_room_name:
+          type: string
+          nullable: true
         kind:
           type: string
         is_open:
@@ -109537,6 +109540,7 @@ components:
       - name
       - one_way
       - to_room_id
+      - to_room_name
     WorldBuilderGrant:
       type: object
       description: One of the caller's own AreaBuildGrants, with its budget usage

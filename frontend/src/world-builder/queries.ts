@@ -166,6 +166,7 @@ export function useWorldBuilderAction(characterId: number, areaId: number | null
       }
       queryClient.invalidateQueries({ queryKey: [...worldBuilderKeys.all, 'room-detail'] });
       queryClient.invalidateQueries({ queryKey: [...worldBuilderKeys.all, 'city-map'] });
+      queryClient.invalidateQueries({ queryKey: [...worldBuilderKeys.all, 'unfiled-rooms'] });
       if (AREA_TREE_KEYS.has(key)) {
         queryClient.invalidateQueries({ queryKey: [...worldBuilderKeys.all, 'areas'] });
         queryClient.invalidateQueries({ queryKey: [...worldBuilderKeys.all, 'area'] });

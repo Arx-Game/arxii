@@ -259,8 +259,8 @@ function RoomDocumentBody({
   /** Publishing makes public what is on the page, so typed text is saved first (#6097). */
   const handlePublish = () => {
     const publish = () => runAction('staff_publish_room', { room_id: roomId });
-    if (nameDraft.value === room.name && descDraft.value === room.description) publish();
-    else saveThen(publish);
+    if (nameDraft.unsaved || descDraft.unsaved) saveThen(publish);
+    else publish();
   };
 
   const unpublishedRooms = (manager?.rooms ?? []).filter((r) => !r.published_at);

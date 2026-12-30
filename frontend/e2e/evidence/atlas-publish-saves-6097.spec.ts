@@ -75,7 +75,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.getByTestId('room-description-input').fill('Nobody has walked here in years.');
     await page.getByTestId('publish-button').click();
 
-    await expect(rail.getByRole('button', { name: 'The Quiet Street' })).toBeVisible();
+    await expect(rail.getByRole('button', { name: 'The Quiet Street' })).toHaveCount(2);
+    await expect(rail.getByRole('button', { name: '[PLACEHOLDER] street' })).toHaveCount(0);
     await expect(page.getByTestId('unpublished-flag')).toHaveCount(0);
     expect(sent).toEqual(['staff_edit_room', 'staff_publish_room']);
     await page.screenshot({ path: info.outputPath(`atlas-publish-${colorScheme}.png`) });

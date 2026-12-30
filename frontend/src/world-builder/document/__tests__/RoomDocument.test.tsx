@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Provider } from 'react-redux';
@@ -242,7 +242,7 @@ describe('RoomDocument', () => {
     await userEvent.click(screen.getByTestId('save-button'));
 
     const [, callbacks] = runMutation.mock.calls[0];
-    callbacks.onSuccess({ success: true, message: 'ok' });
+    act(() => callbacks.onSuccess({ success: true, message: 'ok' }));
 
     expect(window.localStorage.getItem('world-builder-draft:100:name')).toBeNull();
   });
@@ -254,7 +254,7 @@ describe('RoomDocument', () => {
     await userEvent.click(screen.getByTestId('save-button'));
 
     const [, callbacks] = runMutation.mock.calls[0];
-    callbacks.onSuccess({ success: false, message: 'Name the room.' });
+    act(() => callbacks.onSuccess({ success: false, message: 'Name the room.' }));
 
     expect(window.localStorage.getItem('world-builder-draft:100:name')).not.toBeNull();
   });
@@ -268,6 +268,17 @@ describe('RoomDocument', () => {
       key: 'staff_publish_room',
       kwargs: { room_id: 100 },
     });
+  });
+
+  it('Publish never writes back a name somebody else has since changed (#6097)', async () => {
+    mockQueries({ room: foyerRoom() });
+    const page = <RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />;
+    const { rerender } = render(wrap(page));
+    mockQueries({ room: foyerRoom({ name: 'Renamed Elsewhere' }) });
+    rerender(wrap(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />));
+    await userEvent.click(screen.getByTestId('publish-button'));
+
+    expect(runMutation.mock.calls.map(([{ key }]) => key)).toEqual(['staff_publish_room']);
   });
 
   it('Publish saves what was typed first, and publishes only once that is saved (#6097)', async () => {
@@ -285,11 +296,11 @@ describe('RoomDocument', () => {
       kwargs: { room_id: 100, name: 'The Renamed Foyer', description: 'A hall meant to impress.' },
     });
 
-    callbacks.onSuccess({ success: false, message: 'Refused.' });
+    act(() => callbacks.onSuccess({ success: false, message: 'Refused.' }));
     expect(runMutation).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem('world-builder-draft:100:name')).toBe('The Renamed Foyer');
 
-    callbacks.onSuccess({ success: true, message: 'ok' });
+    act(() => callbacks.onSuccess({ success: true, message: 'ok' }));
     expect(runMutation).toHaveBeenLastCalledWith({
       key: 'staff_publish_room',
       kwargs: { room_id: 100 },
@@ -335,7 +346,7 @@ describe('RoomDocument', () => {
     );
 
     const [, callbacks] = runMutation.mock.calls[0];
-    callbacks.onSuccess({ success: true, message: 'Room removed.' });
+    act(() => callbacks.onSuccess({ success: true, message: 'Room removed.' }));
     expect(onDeleted).toHaveBeenCalledWith(5);
   });
 
