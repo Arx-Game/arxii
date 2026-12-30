@@ -432,6 +432,14 @@
   }
 }
 
+@layer utilities {
+  /* The dark themes' destructive color is a button fill, too dark to read as text. */
+  .dark .text-destructive,
+  .dark .hover\:text-destructive:hover {
+    color: hsl(0 85% 70%);
+  }
+}
+
 @layer components {
   .theme-heading {
     font-family: theme('fontFamily.serif');

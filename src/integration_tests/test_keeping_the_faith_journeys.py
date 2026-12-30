@@ -1278,5 +1278,5 @@ class CallingOnTheGodsInDanger(JourneyCase):
     def test_she_cannot_pray_for_someone_who_is_not_in_danger(self) -> None:
         told = self.telnet(self.hobb, "pray for Ysmay to The Shepherd=Spare her.")
 
-        self.assertIn("There is no one here you can pray for.", told)
+        self.assertIn("You can pray for another only while they are here and in danger.", told)
         self.assertFalse(Prayer.objects.filter(character_sheet=self.hobb.sheet_data).exists())

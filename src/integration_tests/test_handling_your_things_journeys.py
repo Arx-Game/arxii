@@ -225,6 +225,15 @@ class PickingUpAndPuttingDown(JourneyCase):
         self.assertFalse(nothing.detail.success)
         self.assertIn("not found.", nothing.detail.message)
 
+    @tag("regression")
+    def test_the_web_picks_her_own_thing_back_up(self) -> None:
+        """Regression for #6110. Setting a thing down does not disown it, so she can take it."""
+        cloak = held_item(self.ysmay, "Grey Cloak")
+        self.telnet(self.ysmay, "drop Grey Cloak")
+        picked = self.web(self.ysmay, "get", menu_target=items_wire(cloak))
+        self.assertTrue(picked.detail.success, picked.detail.message)
+        self.assertEqual(where(cloak), self.ysmay)
+
 
 class DressingAndPacking(JourneyCase):
     """Ysmay wears a shirt, packs a bag, and finds out what will not go where."""
@@ -271,6 +280,13 @@ class DressingAndPacking(JourneyCase):
         self.assertIn("You drop Linen Shirt.", self.telnet(self.ysmay, "drop Linen Shirt"))
         self.assertEqual(where(self.shirt), self.room)
         self.assertFalse(worn_by(self.ysmay, self.shirt))
+
+    @tag("regression")
+    def test_what_fits_nowhere_on_the_body_is_refused(self) -> None:
+        """Regression for #6110. It said "You equip Brass Coin." and nothing was worn."""
+        told = self.telnet(self.ysmay, "wear Brass Coin")
+        self.assertIn("That is nothing you can wear or wield.", told)
+        self.assertNotIn("You equip", told)
 
     def test_a_saved_outfit_is_worn_by_name(self) -> None:
         wardrobe = held_item(self.ysmay, "Cedar Wardrobe", is_wardrobe=True, is_container=True)

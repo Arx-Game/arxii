@@ -75,6 +75,7 @@ function LetterForm({
   const [senderTenure, setSenderTenure] = useState<number | null>(
     fixedSenderTenureId ?? addressed?.sender ?? null
   );
+  const [sentCount, setSentCount] = useState(0);
   const queryClient = useQueryClient();
 
   const letterKey = (to: number | null, from: number | null): DraftKey => {
@@ -176,6 +177,8 @@ function LetterForm({
         const waiting = readStoredDraft(addressedKey).addressed;
         setRecipient(initialRecipientTenureId ?? waiting?.recipient ?? null);
         setRecipientName(waiting?.display ?? '');
+        // The search box keeps its own text, so a new one starts from the recipient above.
+        setSentCount((count) => count + 1);
         setSenderTenure(fixedSenderTenureId ?? waiting?.sender ?? null);
         onSent?.();
       })
@@ -193,6 +196,7 @@ function LetterForm({
           </div>
         ) : (
           <TenureSearch
+            key={sentCount}
             value={recipient}
             initialDisplay={recipientName}
             onChange={(id, name) => address(id, name ?? '', senderTenure)}

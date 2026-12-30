@@ -572,23 +572,29 @@ def _sending_host_face(event: Event, account: Any) -> Persona | None:
 
 
 def _tell_invitee(event: Event, invitation: EventInvitation, target: Persona) -> None:
-    """Tell the invited persona's character an invitation is waiting, with the two
-    replies to type. Until #3657's journey asked, an invitee learned of an
-    invitation only by reading ``event show``; nothing told them (the same gap
-    the org invite had). An invitee who blocked or muted the sender is told nothing, and
-    the sender is not told that."""
+    """Tell the invited persona's character an invitation is waiting: on telnet with the two
+    replies to type, on the web with where to answer. Until #3657's journey asked, an
+    invitee learned of an invitation only by reading ``event show``; nothing told them (the
+    same gap the org invite had). An invitee who blocked or muted the sender is told
+    nothing, and the sender is not told that."""
     from world.events.services import invitations_not_hidden  # noqa: PLC0415
     from world.scenes.block_services import persona_player  # noqa: PLC0415
+    from world.scenes.interaction_services import non_web_sessions  # noqa: PLC0415
 
     if not invitations_not_hidden([invitation], persona_player(target)):
         return
     inviter = invitation.invited_by
     opening = f"{inviter.name} invites you" if inviter is not None else "You are invited"
-    target.character_sheet.character.msg(
-        f"{opening} to '{event.name}'. "
-        f"To accept, type 'event rsvp {invitation.pk} answer=accept'. "
-        f"To decline, type 'event rsvp {invitation.pk} answer=decline'."
-    )
+    character = target.character_sheet.character
+    typed = non_web_sessions(character)
+    for session in character.sessions.all():
+        replies = (
+            f"To accept, type 'event rsvp {invitation.pk} answer=accept'. "
+            f"To decline, type 'event rsvp {invitation.pk} answer=decline'."
+            if session in typed
+            else "Accept or decline on the event's page."
+        )
+        character.msg(f"{opening} to '{event.name}'. {replies}", session=session)
 
 
 @dataclass

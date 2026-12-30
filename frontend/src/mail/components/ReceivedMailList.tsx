@@ -77,6 +77,7 @@ export function ReceivedMailList({ page, onPageChange, onReply }: Props) {
 
   return (
     <div className="space-y-2">
+      {data?.results.length === 0 && <p className="text-muted-foreground">No mail yet.</p>}
       <Accordion type="multiple" className="space-y-2">
         {data?.results.map((mail) => (
           <MailRow key={mail.id} mail={mail} onReply={onReply} />

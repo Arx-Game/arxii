@@ -170,7 +170,7 @@ class _EquipmentAction(Action):
 
 @dataclass
 class EquipAction(_EquipmentAction):
-    """Equip carried equipment, retaining legacy auto-swap and no-op behavior."""
+    """Equip carried equipment, retaining legacy auto-swap behavior."""
 
     key: str = "equip"
     name: str = "Equip"

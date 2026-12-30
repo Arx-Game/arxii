@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { toast } from 'sonner';
 import ComposeMailForm from '../components/ComposeMailForm';
 import ReceivedMailList from '../components/ReceivedMailList';
 import type { PlayerMail } from '../types';
@@ -9,7 +10,13 @@ export function MailPage() {
 
   return (
     <div className="space-y-4">
-      <ComposeMailForm replyTo={replyTo} onSent={() => setReplyTo(null)} />
+      <ComposeMailForm
+        replyTo={replyTo}
+        onSent={() => {
+          setReplyTo(null);
+          toast.success('Letter sent.');
+        }}
+      />
       <ReceivedMailList page={page} onPageChange={setPage} onReply={(mail) => setReplyTo(mail)} />
     </div>
   );

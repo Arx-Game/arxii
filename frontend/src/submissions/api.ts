@@ -8,6 +8,7 @@
  */
 
 import { apiFetch } from '@/evennia_replacements/api';
+import { throwApiError } from '@/lib/errors';
 
 export interface SubmitFeedbackRequest {
   reporter_persona: number;
@@ -25,8 +26,7 @@ export async function submitFeedback(data: SubmitFeedbackRequest): Promise<{ id:
     body: JSON.stringify(data),
   });
   if (!res.ok) {
-    const detail = await res.text();
-    throw new Error(detail || 'Failed to submit feedback.');
+    await throwApiError(res, 'Failed to submit feedback.');
   }
   return res.json();
 }
@@ -37,8 +37,7 @@ export async function submitBugReport(data: SubmitBugReportRequest): Promise<{ i
     body: JSON.stringify(data),
   });
   if (!res.ok) {
-    const detail = await res.text();
-    throw new Error(detail || 'Failed to submit bug report.');
+    await throwApiError(res, 'Failed to submit bug report.');
   }
   return res.json();
 }
