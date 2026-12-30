@@ -578,6 +578,9 @@ SPECTACULAR_SETTINGS = {
     # appears. Pin ours explicitly.
     "ENUM_NAME_OVERRIDES": {
         "MissionVisibilityEnum": "world.missions.constants.MissionVisibility.choices",
+        # A thread's `target_kind` shows on its list row and on its own page (#6123); pinned
+        # so it is not a hash-suffixed name.
+        "ThreadTargetKindEnum": "world.magic.constants.TargetKind.choices",
         # Several serializers expose a `category` field from the same NarrativeCategory
         # choices (NarrativeMessage, NarrativeMessageDelivery, UserCategoryMute); without
         # this, spectacular emits a hash-suffixed collision name (CategoryF17Enum) that
