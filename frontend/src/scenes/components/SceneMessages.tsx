@@ -40,6 +40,8 @@ export function MutedDivider({
   onReveal: (rows: Record<number, Revealed>) => void;
 }) {
   const [loading, setLoading] = useState(false);
+  // A temporary scene keeps no poses (its live ids are negative), so there is nothing to fetch.
+  const canOpen = ids.every((id) => id > 0);
 
   async function handleExpand() {
     setLoading(true);
@@ -59,9 +61,9 @@ export function MutedDivider({
 
   return (
     <HiddenDivider
-      label={loading ? 'Loading…' : `Show ${count} hidden`}
+      label={loading ? 'Loading…' : `${canOpen ? 'Show ' : ''}${count} hidden`}
       onClick={handleExpand}
-      disabled={loading}
+      disabled={loading || !canOpen}
       testId="muted-divider"
     />
   );
