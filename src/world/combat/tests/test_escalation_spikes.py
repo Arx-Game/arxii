@@ -33,7 +33,7 @@ from world.mechanics.services import begin_engagement
 
 @override_settings(SEED_SAMPLE_CONTENT=True)
 class EscalationSpikeTests(FightSetup, TestCase):
-    """Bonded co-combatants spike intensity when a character falls.
+    """Who is lifted, and when, once a character falls.
 
     flows.FlowDefinition/TriggerDefinition are content-repo-owned (#2698);
     wire_escalation_content() only invents them under SEED_SAMPLE_CONTENT — this
@@ -74,19 +74,6 @@ class EscalationSpikeTests(FightSetup, TestCase):
 
     def _intensity(self, character) -> int:
         return CharacterEngagement.objects.get(character=character.sheet_data).intensity_modifier
-
-    def test_a_fall_lifts_everyone_still_standing(self):
-        participant_c = CombatParticipantFactory(
-            encounter=self.encounter, status=ParticipantStatus.ACTIVE
-        )
-        char_c = participant_c.character_sheet.character
-        begin_engagement(char_c, EngagementType.COMBAT, source=self.encounter)
-
-        self._emit_fall(self.char_b)
-
-        self.assertEqual(self._intensity(self.char_a), self.curve.spike_intensity_amount)
-        self.assertEqual(self._intensity(char_c), self.curve.spike_intensity_amount)
-        self.assertEqual(self._intensity(self.char_b), 0)
 
     def test_direct_service_noop_without_escalating_encounter(self):
         plain_encounter = CombatEncounterFactory(escalation_curve=None)

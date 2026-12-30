@@ -1829,7 +1829,7 @@ class EscalationSpikeOnIncapacitatedTriggerDefinitionFactory(factory_django.Djan
     """TriggerDefinition for the CHARACTER_INCAPACITATED escalation spike (#872).
 
     Installed on encounter rooms by ``install_escalation_room_triggers``; calls
-    the relationship spike handler so bonded co-combatants surge in intensity.
+    the relationship spike handler so everyone still standing surges in intensity.
     """
 
     class Meta:

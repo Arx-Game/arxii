@@ -120,8 +120,9 @@ class RelationshipType(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     fuels_escalation_spikes = models.BooleanField(
         default=False,
         help_text=(
-            "Whether a tie labelled with this type qualifies for combat escalation spikes "
-            "when the other character falls or is fought as a hated foe (#872, #2013)."
+            "Whether a tie labelled with this type counts in a fight: a warm one rolls when "
+            "the other character is hurt, and a hostile one makes them a hated foe "
+            "(#872, #2013)."
         ),
     )
 
