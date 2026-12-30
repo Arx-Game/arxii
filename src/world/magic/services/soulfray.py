@@ -16,6 +16,7 @@ from world.magic.types import (
     SoulfrayStageSummary,
     SoulfrayWarning,
 )
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -417,7 +418,9 @@ def _handle_soulfray_accumulation(  # noqa: PLR0913
             return short_circuit
 
     if soulfray_instance is None:
-        result = apply_condition(target=character, condition=soulfray_template)
+        result = apply_condition(
+            target=character, condition=soulfray_template, modifier_level=level_of(character)
+        )
         soulfray_instance = result.instance
         if soulfray_instance is None:
             # Nothing landed: her build rate for Soulfray takes it to nothing (#5381), or
@@ -522,12 +525,13 @@ def surplus_context(character: ObjectDB, surplus: SurplusDraw | None) -> Resolut
     from world.checks.types import ResolutionContext  # noqa: PLC0415
 
     if surplus is None:
-        return ResolutionContext(character=character)
+        return ResolutionContext(character=character, strength_level=level_of(character))
     return ResolutionContext(
         character=character,
         surplus=surplus.surplus,
         burned_resonance=surplus.burned_resonance,
         pulled_threads=surplus.pulled_threads,
+        strength_level=level_of(character),
     )
 
 

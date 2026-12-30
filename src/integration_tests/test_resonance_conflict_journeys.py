@@ -5,7 +5,7 @@ lifetime resonance. With the stock numbers (a tolerance of 5 points past a settl
 a step per 5 more, focus difficulty 10 + 2 per step), an Abyssal share of her own up to 25
 percent leaves her settled and nothing happens; past it she is unsettled and each cast she
 makes calls for a focus roll first. A failed roll lays "Resonance Conflict" on her, and its
-authored -10 on her cast check reaches the very cast that failed. Worn, her Abyssal
+authored penalty on her cast check reaches the very cast that failed. Worn, her Abyssal
 alternate self changes nothing about who she is: the measure stays on her true aura.
 
 Spies on the check engine read the focus roll's difficulty and the cast's modifier
@@ -92,7 +92,8 @@ from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 
 CONFLICT = "Resonance Conflict"
-PENALTY = -10
+#: Severity 5 is Large: half of the 18 points of a level 1 rank.
+PENALTY = -9
 
 
 class _Recorder:

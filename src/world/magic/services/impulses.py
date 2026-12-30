@@ -33,6 +33,7 @@ from world.magic.models.grant import ResonanceGrant
 from world.magic.models.impulse import ImpulseShown
 from world.magic.services.corruption import accrue_corruption, get_corruption_config
 from world.magic.types.corruption import CorruptionSource
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -340,6 +341,7 @@ def _set_compulsion(
             severity=severity,
             source_description=f"{_COMPULSION_PREFIX}: {strongest.resonance.name}",
             apply_build_rate=False,
+            modifier_level=level_of(character),
         )
         return result.success, False
     if existing.severity < severity:

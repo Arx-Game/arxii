@@ -35,13 +35,9 @@ def _check_lines(template_ids: set[int]) -> list[tuple[int, str]]:
     found = []
     for row in rows:
         if row.modifier_value:
-            label = f"{(row.check_type or row.check_category).name} checks"
-            found.append(
-                (
-                    row.condition_id,
-                    label if row.scales_with_severity else _flat_line(label, row.modifier_value),
-                )
-            )
+            kind = "Penalty" if row.modifier_value < 0 else "Bonus"
+            name = (row.check_type or row.check_category).name
+            found.append((row.condition_id, f"{kind} to {name} checks"))
     return found
 
 

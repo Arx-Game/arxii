@@ -313,7 +313,7 @@ class ListQueriesDoNotGrowWithTheCatalogProperties(HypothesisTestCase):
         assert len(large_listing) == len(small_listing)
         for row in [*first.owned, *first.available, *second.available]:
             assert len(row.effects) == 2
-            assert row.effects[0].endswith("checks +2")
+            assert row.effects[0].startswith("Bonus to ")
 
 
 class PerkServiceExampleTests(HypothesisTestCase):

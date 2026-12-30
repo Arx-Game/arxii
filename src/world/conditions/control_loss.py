@@ -36,6 +36,7 @@ from world.conditions.types import (
     ControlLossOutcome,
     ForcedBurnBand,
 )
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -714,6 +715,7 @@ def _apply_band(
         severity=band.severity,
         duration_rounds=band.duration_rounds,
         source_character=character,
+        modifier_level=level_of(character),
     ).instance
 
 

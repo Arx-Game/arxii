@@ -14,6 +14,7 @@ from world.conditions.services import (
     remove_condition,
 )
 from world.magic.services.magic_skills import technique_skill_term
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from actions.models import ConditionOnCheckConfig, RemoveConditionOnCheckConfig
@@ -79,6 +80,7 @@ def handle_condition_on_check(context: ActionContext, config: ConditionOnCheckCo
             duration_rounds=config.duration_rounds,
             source_character=context.actor,
             source_description=config.source_description,
+            modifier_level=level_of(context.actor),
         )
     elif config.immunity_condition is not None and config.immunity_duration is not None:
         apply_immunity_on_fail(

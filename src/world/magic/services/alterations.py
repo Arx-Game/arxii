@@ -30,6 +30,7 @@ from world.magic.types import (
     PendingAlterationResult,
     PendingAlterationTierReduction,
 )
+from world.scenes.level_services import level_of
 
 #: The longest sight text a player writes for a Mage Scar. The column is unbounded text.
 SCAR_SIGHT_TEXT_MAX_LENGTH = 2000
@@ -660,7 +661,7 @@ def resolve_pending_alteration(  # noqa: PLR0913
 
     # Apply the condition to the character (CharacterSheet.character is the ObjectDB)
     target_obj = pending.character.character
-    result = apply_condition(target_obj, condition_template)
+    result = apply_condition(target_obj, condition_template, modifier_level=level_of(target_obj))
 
     if not result.success or result.instance is None:
         raise AlterationResolutionError

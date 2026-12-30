@@ -62,6 +62,25 @@ def scene_for_character(character: ObjectDB) -> Scene | None:  # noqa: OBJECTDB_
     return get_active_scene(character.location)
 
 
+def level_of(source: ObjectDB | None) -> int | None:  # noqa: OBJECTDB_PARAM - any acting body
+    """The level ``source`` acts at, for a strength it passes along (#6100).
+
+    Its level in the open fight where it stands as an opponent, else its sheet's level. None
+    for nobody, or a body with neither: the scene's level counts then.
+    """
+    from world.combat.services.encounter.participant import (  # noqa: PLC0415
+        open_opponent_rows,
+    )
+
+    if source is None:
+        return None
+    opponent = open_opponent_rows([source.pk]).order_by("-pk").first()
+    if opponent is not None:
+        return opponent.level
+    sheet = source.character_sheet
+    return (sheet.current_level or None) if sheet is not None else None
+
+
 def level_for_character_scene(character: ObjectDB) -> int:  # noqa: OBJECTDB_PARAM - any acting body
     """The level of the scene ``character`` is playing in; 1 with no scene."""
     return scene_level(scene_for_character(character))

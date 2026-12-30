@@ -20,6 +20,7 @@ import random
 from typing import TYPE_CHECKING
 
 from world.covenants.constants import InsightTargetKind
+from world.scenes.level_services import level_of
 from world.scenes.name_search import worn_name
 
 if TYPE_CHECKING:
@@ -156,11 +157,13 @@ def _apply_insight(
 
     targets = _resolve_targets(entry, participant=participant)
     caster_character = caster_sheet.character
+    level = level_of(caster_character)
     for target_participant in targets:
         apply_condition(
             target=target_participant.character_sheet.character,
             condition=entry.condition,
             source_character=caster_character,
+            modifier_level=level,
         )
     _announce_insight(
         entry,

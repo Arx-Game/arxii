@@ -8,13 +8,13 @@ way but one:
 - Marta holds Good Breeding, a distinction that grants +7 poise. Poise is a modifier scoped
   to the Composure check, and she gained it through ``grant_distinction``, the one seam
   every distinction is granted through.
-- Tam is Flustered, a condition staff gave a -10 modifier on Composure checks, applied
+- Tam is Flustered, a condition staff gave a penalty (-2 at severity 1) on Composure checks, applied
   through ``apply_condition``.
 
 - Oriel wears a circlet whose template carries +3 on Composure checks.
 - Brann has a staff roll modifier of +4 on his sheet. A roll modifier shifts the dice of a
   roll its bearer makes; being persuaded is not his roll, so it changes nothing here.
-- Sella is Steeled, a once-only condition worth +6 on Composure checks.
+- Sella is Steeled, a once-only condition worth +1 on Composure checks.
 
 Each Persuade is sent to ``/api/action-requests/``, the request the browser sends, and the
 difficulty the roll was graded at is read off the check itself. A major NPC is a level and no
@@ -64,10 +64,12 @@ from world.traits.factories import (
 from world.traits.models import PointConversionRange, TraitType
 
 POISE = 7
-FLUSTERED = -10
+#: Severity 1 is Minor: an eighth of the 18 points of a level 1 rank.
+FLUSTERED = -2
 CIRCLET = 3
 ROLL_MODIFIER = 4
-STEELED = 6
+#: Severity 1 is Minor: an eighth of the 8 points up to rank 2.
+STEELED = 1
 
 
 def persona_of(character: ObjectDB):

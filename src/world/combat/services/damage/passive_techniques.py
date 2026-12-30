@@ -13,6 +13,7 @@ from world.combat.models import (
 )
 from world.combat.services.damage.probing import increment_probing
 from world.conditions.constants import Allegiance
+from world.magic.services.modifier_sizing import cast_strength, load_cast_level_table
 from world.mechanics.effect_targets import TechniqueConditionBonus
 
 if TYPE_CHECKING:
@@ -134,6 +135,7 @@ def _apply_passive_technique(
     # for the passive however many rows it has, so an opponent scope reads who each lands on.
     condition_bonus = TechniqueConditionBonus.for_cast(participant.character_sheet, technique)
     applications: list[BulkConditionApplication] = []
+    level_table = load_cast_level_table()
     for row in rows:
         severity = row.compute_severity(
             effective_power=technique.intensity,
@@ -144,6 +146,12 @@ def _apply_passive_technique(
             success_level=row.minimum_success_level,
         )
 
+        modifier_level, modifier_size = cast_strength(
+            row,
+            effective_power=technique.intensity,
+            success_level=row.minimum_success_level,
+            table=level_table,
+        )
         targets = _passive_row_targets(row, actor, active_opponents, allegiances, active_allies)
 
         for target in targets:
@@ -155,6 +163,8 @@ def _apply_passive_technique(
                     severity=bonused_severity(severity, severity_bonus),
                     duration_rounds=bonused_duration(duration, duration_bonus),
                     stack_count=row.stack_count,
+                    modifier_level=modifier_level,
+                    modifier_size=modifier_size,
                 )
             )
 

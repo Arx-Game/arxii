@@ -6,7 +6,7 @@ dread: a situation of Ruin holds while the character carries a "Dread" condition
 
 The stages begin at 50, 200 and 500 corruption. Intrusive Thoughts is stage 1 and Compulsion is
 stage 2; a Sineater's cap is stage 2, so his corruption stops at 499 (500 - 1). The Compulsion
-condition carries -3 on one check per point of severity; at stage 2 its severity is
+condition carries a penalty on one check that grows with its severity; at stage 2 its severity is
 2 - 2 + 1 = 1. Giving in adds 5 corruption. One unit of Sineating moves 60.
 
 Numbers worked out by hand, not read from the code:
@@ -180,10 +180,10 @@ class ASineatersMireAtTheSecondStage(ImpulseJourneyCase):
 
         told = self.telnet(self.corvin, "pose steadies himself.")
 
-        # Severity 2 - 2 + 1 = 1, so the roll carries -3 x 1.
+        # Severity 2 - 2 + 1 = 1 is Minor: an eighth of the 18 points of a level 1 rank.
         self.assertIn(PULL, told)
         self.assertEqual(self.compulsion_instance(self.corvin).severity, 1)
-        self.assertEqual(self.penalty(self.corvin), -3)
+        self.assertEqual(self.penalty(self.corvin), -2)
 
         # Giving in: the deed lifts it for the scene and adds exactly 5 to what he carries.
         self.deed(self.corvin)
@@ -209,7 +209,7 @@ class ASinnersOwnCorruptionAtTheSecondStage(ImpulseJourneyCase):
         told = self.telnet(self.ysmay, "pose clenches her hands.")
 
         self.assertIn(PULL, told)
-        self.assertEqual(self.penalty(self.ysmay), -3)
+        self.assertEqual(self.penalty(self.ysmay), -2)
 
         self.deed(self.ysmay)
         self.assertTold(self.ysmay, GIVE_IN)
@@ -224,7 +224,7 @@ class ASinnersOwnCorruptionAtTheSecondStage(ImpulseJourneyCase):
 
         self.assertEqual(response.status_code, 201, response.content)
         self.assertTold(self.ysmay, PULL)
-        self.assertEqual(self.penalty(self.ysmay), -3)
+        self.assertEqual(self.penalty(self.ysmay), -2)
 
         # The panel's list carries the same impulse beside the resonances.
         listed = self.ysmay_web.get(KINDLED, {"character_sheet": self.ysmay.sheet_data.pk})
@@ -253,11 +253,11 @@ class MarkingAnActLiftsTheCompulsionButActingDoesNot(ImpulseJourneyCase):
         told = self.telnet(self.ysmay, "pose clenches her hands.")
 
         self.assertIn(PULL, told)
-        self.assertEqual(self.penalty(self.ysmay), -3)
+        self.assertEqual(self.penalty(self.ysmay), -2)
 
         # Posing again, with her act still unmarked, changes nothing: no corruption is added.
         self.telnet(self.ysmay, "pose paces the floor.")
-        self.assertEqual(self.penalty(self.ysmay), -3)
+        self.assertEqual(self.penalty(self.ysmay), -2)
         self.assertEqual(corruption(self.ysmay, self.ruin), 260)
         self.assertNotTold(self.ysmay, GIVE_IN)
 

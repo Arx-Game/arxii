@@ -158,13 +158,16 @@ class SizedBuffLandsTests(TestCase):
         # +10 from Sharpened, -10 from Dulled.
         self.assertEqual(get_check_modifier(self.ally_sheet, self.check_type).total_modifier, 0)
 
-    def test_an_unsized_row_keeps_the_flat_value(self) -> None:
+    def test_an_unsized_row_counts_at_its_severity(self) -> None:
+        ModifierValue.objects.create(
+            lane=ModifierLane.CHECK, level=6, size=ModifierSize.MINOR, value=4
+        )
         self.row.modifier_size = None
         self.row.save()
         try:
             instance = self.cast(power=20)
-            self.assertIsNone(instance.modifier_level)
-            self.assertEqual(get_check_modifier(self.ally_sheet, self.check_type).total_modifier, 5)
+            self.assertEqual((instance.modifier_level, instance.modifier_size), (6, None))
+            self.assertEqual(get_check_modifier(self.ally_sheet, self.check_type).total_modifier, 4)
         finally:
             self.row.modifier_size = ModifierSize.LARGE
             self.row.save()

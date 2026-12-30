@@ -73,6 +73,7 @@ from world.magic.types.perks import (
     ThreadHeldPerks,
     ThreadPerkListing,
 )
+from world.scenes.level_services import level_of
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -1381,7 +1382,12 @@ def _reconcile_condition(
             remove_condition(character, template, include_suppressed=True)
     elif is_active:
         if instance is None:
-            apply_condition(character, template, source_description=row.perk.name)
+            apply_condition(
+                character,
+                template,
+                source_description=row.perk.name,
+                modifier_level=level_of(character),
+            )
         elif not is_active_at(instance, timezone.now()):
             unsuppress_condition(character, template)
     elif instance is not None and is_active_at(instance, timezone.now()):

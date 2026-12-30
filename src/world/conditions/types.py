@@ -282,9 +282,10 @@ class CheckModifierResult:
     """Total modifier for a check type."""
 
     total_modifier: int = 0
-    # (instance, value, vow_part): vow_part is the share of value the caster's vow size
-    # step supplies (#4747), 0 when the instance has no step.
-    breakdown: list[tuple["ConditionInstance", int, int]] = field(default_factory=list)
+    # (instance, value, vow_part, size): vow_part is the share of value the caster's vow size
+    # step supplies (#4747), 0 when the instance has no step. size is the one the value was
+    # read at, None for typed points.
+    breakdown: list[tuple["ConditionInstance", int, int, int | None]] = field(default_factory=list)
 
 
 @dataclass
@@ -337,6 +338,8 @@ class PendingInteractionResult:
     source_technique: "Technique | None" = None
     source_persona: "Persona | None" = None
     source_description: str = ""
+    modifier_level: int | None = None
+    modifier_size: int | None = None
 
 
 @dataclass

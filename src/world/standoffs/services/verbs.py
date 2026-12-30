@@ -64,6 +64,7 @@ from world.mechanics.meters import (
 from world.mechanics.meters.runtime import difficulty_adjustment
 from world.mechanics.models import Application
 from world.scenes.action_constants import DIFFICULTY_BAND_STEP
+from world.scenes.level_services import level_of
 from world.scenes.social_meters import STANDOFF
 from world.standoffs.constants import (
     FIGHT_BEGINS_MESSAGE,
@@ -930,15 +931,22 @@ def _lay_approach_conditions(
     breaks into round one.
     """
     applications = []
+    level = level_of(actor.character)
     if approach.target_condition is not None:
         applications += [
-            BulkConditionApplication(target=member.objectdb, template=approach.target_condition)
+            BulkConditionApplication(
+                target=member.objectdb,
+                template=approach.target_condition,
+                modifier_level=level,
+            )
             for member in members
             if member.objectdb is not None
         ]
     if approach.ally_condition is not None:
         applications += [
-            BulkConditionApplication(target=ally.character, template=approach.ally_condition)
+            BulkConditionApplication(
+                target=ally.character, template=approach.ally_condition, modifier_level=level
+            )
             for ally in allies
         ]
     bulk_apply_conditions(applications, source_character=actor.character)
@@ -991,7 +999,12 @@ def _apply_terms(
             member.status = OpponentStatus.FLED
             member.save(update_fields=["status"])
         elif condition is not None and member.objectdb is not None:
-            apply_condition(member.objectdb, condition, source_character=actor.character)
+            apply_condition(
+                member.objectdb,
+                condition,
+                source_character=actor.character,
+                modifier_level=level_of(actor.character),
+            )
 
 
 @flush_cache_on_error(lambda participant, *_, **__: participant.encounter)
