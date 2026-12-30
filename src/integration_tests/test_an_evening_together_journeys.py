@@ -199,9 +199,9 @@ class StartingASceneTogether(TransactionTestCase):
                 both_asked.wait(timeout=2)
             return create(*args, **kwargs)
 
-        def start(character: ObjectDB) -> bool:
+        def start(character: ObjectDB) -> str | None:
             try:
-                return StartSceneAction().run(character).success
+                return StartSceneAction().run(character).message
             finally:
                 connection.close()
 
@@ -209,5 +209,6 @@ class StartingASceneTogether(TransactionTestCase):
             patch.object(place_services, "create_scene_in_room", held),
             ThreadPoolExecutor(2) as pool,
         ):
-            self.assertEqual(list(pool.map(start, people)), [True, True])
+            answers = list(pool.map(start, people))
+        self.assertCountEqual(answers, ["A scene begins.", "A scene is already active here."])
         self.assertEqual(Scene.objects.active_for_room(heron).count(), 1)

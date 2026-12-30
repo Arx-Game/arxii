@@ -161,11 +161,8 @@ def _seed_fresh_pose_caches(
 
     On a genuine (non-replayed) creation this call path (``submit_pose`` never
     passes ``receivers=``/``place=``) guarantees a brand-new interaction has no
-    receivers, favorites, reactions, endorsements, dramatic-moment tags, or
-    dramatic-moment suggestions yet, so seeding ``[]`` is correct and avoids a
-    live query on serialization (dramatic-moment tags/suggestions require a
-    technique-entrance cast or the GM tag endpoint — an entirely separate
-    pipeline `_on_created` below never touches). ``cached_action_links`` is
+    receivers yet, so seeding ``[]`` is correct and avoids a
+    live query on serialization. ``cached_action_links`` is
     the one exception even here: ``_on_created`` already populated it via direct
     write-site mutation (#3816) with whatever ``InteractionAction`` rows were
     just linked — stomping it would silently drop them from the response even
@@ -181,41 +178,34 @@ def _seed_fresh_pose_caches(
     real read recomputes fresh from the DB (``PrunedCachedProperty.__delete__``
     pops the entry and is a no-op if it was never set).
 
-    ``cached_reaction_windows`` gets ``del`` in BOTH branches: an ENTRY pose has already
-    opened its ``ReactionWindow`` by now, and ``[]`` would drop it from the response.
+    The lists other players write get ``del`` in BOTH branches: the room already has the
+    pose, so a like may have been saved by now, and ``[]`` would hide it (#6106). So does
+    ``cached_reaction_windows``: an ENTRY pose has already opened its ``ReactionWindow``.
     """
+    del interaction.cached_favorites
+    del interaction.cached_reactions
+    del interaction.cached_endorsements
+    del interaction.cached_dramatic_moment_tags
+    del interaction.cached_reaction_windows
+    # A mark is paid after the pose is down (``record_pending_mark``, which clears this
+    # again), so a fresh pose reads its marks from the database when it is next asked.
+    del interaction.cached_act_marks
     if replayed:
         del interaction.cached_receivers
-        del interaction.cached_favorites
-        del interaction.cached_reactions
         del interaction.cached_action_links
-        del interaction.cached_endorsements
         del interaction.cached_resonance_reaches
-        del interaction.cached_act_marks
         del interaction.cached_tagged_checks
-        del interaction.cached_reaction_windows
-        del interaction.cached_dramatic_moment_tags
         del interaction.cached_prompt_narrations
         del interaction.cached_combat_check_outcomes
         del interaction.cached_action_check_outcomes
     else:
         interaction.cached_receivers = []
-        interaction.cached_favorites = []
-        interaction.cached_reactions = []
         # cached_action_links already populated by `_on_created` -- see above.
-        interaction.cached_endorsements = []
         # A reach recorded with this pose has already set its own cache (``record_pending_reach``);
         # a pose that reached for nothing has none.
         interaction.__dict__.setdefault("cached_resonance_reaches", [])
-        # A mark is paid after the pose is down (``record_pending_mark``, which clears this
-        # again), so a fresh pose reads its marks from the database when it is next asked.
-        del interaction.cached_act_marks
-        del interaction.cached_reaction_windows
-        # Neither dramatic-moment tags nor prompt narrations are ever created by
-        # `_on_created` above -- both require a technique-entrance cast / GM tag
-        # endpoint or a GM narrate dispatch, an entirely separate pipeline from
-        # plain pose submission -- so a brand-new interaction genuinely has none yet.
-        interaction.cached_dramatic_moment_tags = []
+        # Prompt narrations need a GM narrate dispatch, a separate pipeline from plain
+        # pose submission, so a brand-new interaction genuinely has none yet.
         interaction.cached_prompt_narrations = []
         # A pose records no roll against itself.
         interaction.cached_combat_check_outcomes = []

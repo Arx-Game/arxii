@@ -771,6 +771,33 @@ class PoseSubmitViewTests(APITestCase):
                 told.assert_not_called()
             told.assert_called()
 
+    @tag("regression")
+    def test_a_like_that_beats_the_response_is_kept(self) -> None:
+        """Regression for #6106. The room has a pose before its writer's request ends, and a
+        like sent in between was wiped from every page."""
+        fan = AccountFactory()
+
+        def like(*_args: object) -> None:
+            toggle_interaction_reaction(
+                interaction=Interaction.objects.get(content="is quick."),
+                account=fan,
+                emoji="\U0001f44d",
+            )
+
+        with patch("world.scenes.interaction_views._refresh_impulses_after_pose", like):
+            response = self.client.post(
+                self.url,
+                {
+                    "client_request_id": str(uuid.uuid4()),
+                    "persona_id": self.persona.pk,
+                    "scene_id": SceneFactory(room=self.room).pk,
+                    "content": "is quick.",
+                },
+                format="json",
+            )
+        assert response.status_code == status.HTTP_201_CREATED
+        assert len(Interaction.objects.get(pk=response.data["id"]).cached_reactions) == 1
+
     def test_submit_standard_pose_opens_no_window(self) -> None:
         from world.scenes.reaction_models import ReactionWindow
 
