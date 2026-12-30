@@ -630,10 +630,10 @@ class ARallyUnderCompulsion(_CompelledMiraInAPlace):
             self.resolve()
 
         self.assertRoomRow("Mira tries to rally against Berserk.")
-        self.assertRoomRow("Berserk drags at Mira: -4 to this action, Control -2.")
+        self.assertRoomRow("Berserk drags at Mira: -3 to this action, Control -2.")
         (rally_roll,) = self.rolled_on(spy, self.resist_check)
-        self.assertEqual(rally_roll.kwargs["extra_modifiers"], -4)
-        self.assertEqual(self.declared().compulsion_penalty, 4)
+        self.assertEqual(rally_roll.kwargs["extra_modifiers"], -3)  # 0.4 of one 8-point rank
+        self.assertEqual(self.declared().compulsion_penalty, 3)
 
     def test_a_failed_resist_attacks_instead_and_rallies_nobody(self) -> None:
         with force_check_outcome(self.failure):

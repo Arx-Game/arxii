@@ -5,10 +5,12 @@ interface BackgroundSectionProps {
 }
 
 export function BackgroundSection({ background }: BackgroundSectionProps) {
+  if (!background) return null;
+
   return (
     <section>
       <h3 className="text-xl font-semibold">Background</h3>
-      <p>{background || 'TBD'}</p>
+      <p>{background}</p>
     </section>
   );
 }

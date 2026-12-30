@@ -91,6 +91,14 @@ function DuelWithdrawToastBody({ toastId, challenge, characterId, characterName 
         >
           {isPending ? 'Withdrawing…' : 'Withdraw Challenge'}
         </button>
+        {/* On a phone this toast sits on the pose box and the pane buttons (#6109). */}
+        <button
+          type="button"
+          onClick={() => toast.dismiss(toastId)}
+          className="px-3 py-1 text-xs text-muted-foreground"
+        >
+          Hide
+        </button>
       </div>
       {error !== null && (
         <p

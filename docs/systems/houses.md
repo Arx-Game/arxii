@@ -672,7 +672,8 @@ telnet `wedding`, mirrors `CmdSeance`), and a DECLINE aborts the whole
 ceremony. `propose_betrothal` itself stays an unconsented house-leader
 proposal artifact. The **match dossier**
 (`societies/dossier_services.py` + `GET /api/societies/organizations/{id}/dossier/`
-+ `/orgs/:id/dossier`) is readable by ANY authenticated player: band/
++ `/orgs/:id/dossier`) is readable by ANY authenticated player
+(a covert organization's answers its members and staff only, 404 for others): band/
 perceived/ranks, standing instruments, betrothals, known troubles (covert
 crises only via the viewer org's `CrisisIntel`), recent shifts, consort
 capacity. Telnet: `CmdPact` (`pact propose/ratify/dissolve/betroth/breakvow/

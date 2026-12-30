@@ -37,7 +37,6 @@ from world.combat.models import CombatOpponent, OpponentTierTemplate
 from world.combat.services.damage_level import tier_toughness_levels, toughness_level
 from world.fatigue.constants import EffortLevel
 from world.fatigue.models import EffortCheckModifier
-from world.fatigue.services import effort_check_modifier
 from world.locations.constants import LocationParentType, StatKey
 from world.locations.models import LocationStatBound, LocationValueOverride
 from world.locations.services import effective_value, stat_bounds
@@ -52,7 +51,8 @@ from world.traits.models import (
 
 #: The seeded rows' values (``world.seeds.modifier_values.seed_value_rows``) these tests start from.
 OLD_BOSS_OFFSET = Decimal(2)
-OLD_EXTREME_EFFORT = 4
+#: 40 percent of the 20 points from level 1 to level 2 on the doubling ladder.
+OLD_EXTREME_EFFORT = 8
 
 
 def set_boss_offset(levels: Decimal) -> None:
@@ -138,14 +138,15 @@ class ValuesFromRowsTests(BossToughnessAssertions, TestCase):
         self.assertEqual(before.total_points - none.total_points, OLD_EXTREME_EFFORT)
 
         row = EffortCheckModifier.objects.get(effort_level=EffortLevel.EXTREME)
-        row.modifier_value = 7
+        row.modifier_value = 150
         row.save()
         after = perform_check(
             character, check_type, target_difficulty=0, effort_level=EffortLevel.EXTREME
         )
 
-        self.assertEqual(effort_check_modifier(EffortLevel.EXTREME), 7)
-        self.assertEqual(after.total_points - none.total_points, 7)
+        self.assertEqual(
+            after.total_points - none.total_points, 40
+        )  # a rank and a half: 20, and half of 40
 
     def test_an_effort_level_with_no_row_raises_instead_of_rolling_as_zero(self) -> None:
         from evennia.objects.models import ObjectDB

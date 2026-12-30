@@ -136,7 +136,7 @@ const dropdownGroups: NavDropdown[] = [
     label: 'World',
     children: [
       { to: '/codex', label: 'Codex' },
-      { to: '/tidings', label: 'Tidings' },
+      { to: '/tidings', label: 'Tidings', requires: 'auth' },
       { to: '/journals', label: 'Journals' },
       { to: '/realms', label: 'Realms' },
       { to: '/market', label: 'Market', requires: 'auth' },

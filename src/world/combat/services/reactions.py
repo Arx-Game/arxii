@@ -41,6 +41,7 @@ from world.checks.constants import ModifierSize, step_up
 from world.combat.constants import DEFENSE_AVOIDS_HIT_LEVEL
 from world.combat.models import MovementConfig
 from world.combat.types import Steadier, SteadyResult
+from world.progression.services.skill_development import get_character_path_level
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -139,8 +140,17 @@ def reaction_tuning() -> ReactionTuning:
 
 
 def reaction_penalty(participant: CombatParticipant) -> int:
-    """The roll penalty for her next reaction: one step per reaction made this round."""
-    return reaction_tuning().reaction_difficulty_step * participant.reactions_used
+    """The roll penalty for her next reaction, in points: one step per reaction made this round.
+
+    The step is in tenths of a rank, read at her own level (#6099).
+    """
+    from world.checks.services import own_level_points  # noqa: PLC0415
+
+    tenths = reaction_tuning().reaction_difficulty_step * participant.reactions_used
+    if not tenths:
+        return 0
+    level = get_character_path_level(participant.character_sheet.character)
+    return -own_level_points(-tenths, level)
 
 
 def ramp_surcharge(base_anima: int, dodges_before: int) -> int:

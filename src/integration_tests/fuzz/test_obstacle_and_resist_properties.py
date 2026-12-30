@@ -80,13 +80,21 @@ from world.skills.factories import CharacterSpecializationValueFactory, Speciali
 from world.traits.factories import CharacterTraitValueFactory, ensure_level_ladder
 from world.traits.models import PointConversionRange, Trait, TraitType
 
+#: What each effort adds at level 1, and at any level above it: -30, -10, 0, 20 and 40 percent of
+#: a rank (#6099). A rank is 8 points wide, except the one below level 1, which is 18.
 EFFORT_POINTS = {
-    EffortLevel.VERY_LOW: -3,
-    EffortLevel.LOW: -1,
-    EffortLevel.MEDIUM: 0,
-    EffortLevel.HIGH: 2,
-    EffortLevel.EXTREME: 4,
+    EffortLevel.VERY_LOW: (-5, -2),
+    EffortLevel.LOW: (-2, -1),
+    EffortLevel.MEDIUM: (0, 0),
+    EffortLevel.HIGH: (2, 2),
+    EffortLevel.EXTREME: (3, 3),
 }
+
+
+def effort_points(effort: str, level: int) -> int:
+    return EFFORT_POINTS[effort][min(level, 2) - 1]
+
+
 #: What a check at each effort teaches a character of level 1 (``calculate_check_dev_points``).
 EFFORT_TEACHES = {EffortLevel.MEDIUM: 10, EffortLevel.HIGH: 20, EffortLevel.EXTREME: 30}
 TIER_STARTS = (6, 11, 16, 21, 26)
@@ -294,7 +302,7 @@ class SomebodyInTheWay(HypothesisTestCase):
     @given(obstacle=obstacles, effort=st.sampled_from(tuple(EFFORT_POINTS)))
     @example(Obstacle(PLAYER, 1, 10, (), 0), EffortLevel.MEDIUM)  # 9 for her level and her 10
     @example(Obstacle(PLAYER, 1, 20, (), 0), EffortLevel.HIGH)  # two over her rating
-    @example(Obstacle(PLAYER, 1, 20, (), 0), EffortLevel.LOW)  # and one under it
+    @example(Obstacle(PLAYER, 1, 20, (), 0), EffortLevel.LOW)  # and two under it
     @example(Obstacle(PLAYER, 5, 0, (), 0), EffortLevel.MEDIUM)  # 25, and 53 a level later
     @example(Obstacle(PLAYER, 6, 0, (), 0), EffortLevel.MEDIUM)
     @example(Obstacle(PLAYER, 1, 10, (), 7), EffortLevel.MEDIUM)
@@ -304,9 +312,10 @@ class SomebodyInTheWay(HypothesisTestCase):
         self, obstacle: Obstacle, effort: str
     ) -> None:
         character = self._stand(obstacle)
+        level = 1 if obstacle.who == SHEETLESS else obstacle.level
         self.assertEqual(
             compute_resist_increment(character, effort),
-            max(0, self._worth(obstacle) + EFFORT_POINTS[effort]),
+            max(0, self._worth(obstacle) + effort_points(effort, level)),
         )
 
     def test_a_crushing_penalty_leaves_nothing_and_never_less(self) -> None:

@@ -138,7 +138,7 @@ class PerformCheckDevelopmentAwardTests(TestCase):
             self.character,
             self.check_type,
             target_difficulty=0,
-            extra_modifiers=effort_check_modifier(EffortLevel.HIGH),
+            extra_modifiers=effort_check_modifier(EffortLevel.HIGH, 1),
             effort_level=None,
         )
         post_3066_style = perform_check(

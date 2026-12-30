@@ -10,14 +10,12 @@ import type {
 } from './types';
 import type { PaginatedResponse } from '@/shared/types';
 import { apiFetch } from '@/evennia_replacements/api';
-import { readErrorDetail } from '@/lib/errors';
+import { readErrorDetail, throwApiError } from '@/lib/errors';
 import { fetchAllPages } from '@/lib/pagination';
 
 export async function fetchRosterEntry(id: RosterEntryData['id']): Promise<RosterEntryData> {
   const res = await apiFetch(`/api/roster/entries/${id}/`);
-  if (!res.ok) {
-    throw new Error('Failed to load roster entry');
-  }
+  if (!res.ok) await throwApiError(res, 'Failed to load roster entry');
   return res.json();
 }
 

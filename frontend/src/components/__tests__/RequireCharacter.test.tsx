@@ -5,12 +5,20 @@
  * and users with a character see the page content.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
+import { gameSlice, setBrowsingIdentity } from '@/store/gameSlice';
 import { RequireCharacter } from '../RequireCharacter';
+
+const select = vi.hoisted(() => vi.fn());
+vi.mock('@/roster/queries', () => ({
+  useMyRosterEntriesQuery: () => ({ data: [{ id: 5, name: 'Ysmay' }] }),
+  useSelectCharacterMutation: () => ({ mutate: select }),
+}));
 
 function createStore(account: unknown) {
   return configureStore({
@@ -19,13 +27,15 @@ function createStore(account: unknown) {
         if (action.type === 'INIT') return { account };
         return { account };
       },
+      game: gameSlice.reducer,
     },
     preloadedState: { auth: { account } },
   });
 }
 
-function renderWithStore(ui: React.ReactElement, account: unknown) {
+function renderWithStore(ui: React.ReactElement, account: unknown, chosen: number | null = null) {
   const store = createStore(account);
+  if (chosen !== null) store.dispatch(setBrowsingIdentity(chosen));
   return render(
     <Provider store={store}>
       <MemoryRouter>{ui}</MemoryRouter>
@@ -44,8 +54,25 @@ describe('RequireCharacter', () => {
       <RequireCharacter>
         <div>Page content</div>
       </RequireCharacter>,
-      account
+      account,
+      5
     );
+    expect(screen.getByText('Page content')).toBeInTheDocument();
+  });
+
+  // Regression for #6109: a player with characters and none picked got a broken page.
+  it('offers the characters when none is picked, then opens the page', async () => {
+    renderWithStore(
+      <RequireCharacter>
+        <div>Page content</div>
+      </RequireCharacter>,
+      { id: 1, username: 'testuser', available_characters: [{ id: 5, name: 'Ysmay' }] }
+    );
+    expect(screen.queryByText('Page content')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Ysmay' }));
+
+    expect(select).toHaveBeenCalledWith(5);
     expect(screen.getByText('Page content')).toBeInTheDocument();
   });
 

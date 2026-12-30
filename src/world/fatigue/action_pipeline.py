@@ -30,6 +30,7 @@ from world.fatigue.services import (
     should_check_collapse,
 )
 from world.fatigue.types import ActionResult
+from world.progression.services.skill_development import get_character_path_level
 
 
 def execute_action_with_fatigue(
@@ -86,7 +87,9 @@ def _execute_action_with_fatigue(
     fatigue_penalty = get_fatigue_penalty(character_sheet, fatigue_category)
 
     # 2. Effort modifier for the check
-    effort_modifier = effort_check_modifier(effort_level)
+    effort_modifier = effort_check_modifier(
+        effort_level, get_character_path_level(character_sheet.character)
+    )
 
     # 3. Apply fatigue cost
     fatigue_applied = apply_fatigue(

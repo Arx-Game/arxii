@@ -215,7 +215,6 @@ function MemberRow({
   const { refusal, send } = useRefusal();
 
   const role = membership.covenant_role;
-  const characterSheetId = membership.character_sheet;
   const isBlocked = membership.display_name === 'a member has blocked you';
   // can_kick is true when: viewer has the capability, target is not own row, target is active,
   // and target has a strictly higher tier number (lower authority) than the viewer.
@@ -354,7 +353,7 @@ function MemberRow({
       {canAssignRank && (
         <div className="flex max-w-full flex-col items-end gap-1">
           <label htmlFor={`assign-rank-${membership.id}`} className="sr-only">
-            Assign rank for member {characterSheetId ?? membership.display_name}
+            Assign rank for {membership.display_name}
           </label>
           <select
             id={`assign-rank-${membership.id}`}

@@ -242,7 +242,10 @@ export function PlayerBoundaryFormDialog({ open, onOpenChange, boundary, onSucce
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isPending}>
+            <Button
+              type="submit"
+              disabled={isPending || (!isHardLine && theme === '' && detail.trim() === '')}
+            >
               {isEdit ? 'Save' : 'Create'}
             </Button>
           </DialogFooter>

@@ -556,7 +556,7 @@ test.describe('target menus in the room (#4032)', () => {
           can_create_characters: false,
           is_staff: false,
           is_gm: false,
-          available_characters: [],
+          available_characters: [{ id: CHARACTER.character_id, name: CHARACTER.name }],
           pending_applications: [],
           selected_entry_id: 4,
           selected_entry: { ...CHARACTER, id: 4, character_id: CHARACTER.character_id },

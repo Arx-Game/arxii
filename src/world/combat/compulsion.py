@@ -40,7 +40,7 @@ import math
 from typing import TYPE_CHECKING
 
 from core.message_text import as_written
-from world.checks.services import DifficultyTables, load_difficulty_tables
+from world.checks.services import DifficultyTables, load_difficulty_tables, own_level_points
 from world.combat.constants import COMPULSION_PENALISED_MANEUVERS, CombatManeuver
 from world.combat.services.encounter.participant import fighting_seat
 from world.combat.types import CompulsionAttempt, CompulsionCost, CompulsionRoll, SteadyResult
@@ -58,6 +58,7 @@ from world.conditions.control_loss import (
     tell_roll_outside_round,
 )
 from world.conditions.types import CompulsionOption, CompulsionSummary
+from world.progression.services.skill_development import get_character_path_level
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -607,6 +608,9 @@ def _apply_band(
         takes = isinstance(action, CombatRoundAction) and takes_compulsion_penalty(action)
         penalty = band.action_penalty if takes else 0
         if penalty and isinstance(action, CombatRoundAction):
+            penalty = -own_level_points(
+                -penalty, get_character_path_level(participant.character_sheet.character)
+            )
             action.compulsion_penalty = penalty
             action.save(update_fields=["compulsion_penalty"])
         strain = _strain_line(compulsion, band, penalty=penalty, name=name)
