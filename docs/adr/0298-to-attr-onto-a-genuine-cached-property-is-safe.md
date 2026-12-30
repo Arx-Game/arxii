@@ -29,8 +29,8 @@ is the sanctioned primitive for a parent-owned list of rows fed via
 Django's own freshness-detection `isinstance` check (so a cold page load
 batches correctly), and re-filtering pk-nulled rows on every read. It does
 NOT by itself solve cross-write staleness — that remains owned explicitly
-per relation, by direct handler mutation (append/filter) where write sites
-are concentrated, or `related_cache_fields`/`RelatedCacheClearingMixin` as
+per relation, by direct handler mutation (append/filter) where only one player
+can write the rows (#6106), or `related_cache_fields`/`RelatedCacheClearingMixin` as
 the primary mechanism where they're scattered or admin-only.
 `CachedRowsHandler` is retired once its consumers migrate to this pattern.
 
