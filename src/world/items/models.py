@@ -2685,8 +2685,8 @@ class ItemCheckModifier(SharedMemoryModel):
         help_text=(
             "How big this bonus or penalty is for the item's level (#4628). The level "
             "comes from the worn item's quality tier, and the pair reads the modifier "
-            "value table; the flat value's sign says bonus or penalty. Blank keeps the "
-            "flat value. Sizes above Major are reached only through a vow and cannot be authored "
+            "value table; the typed value's sign says bonus or penalty. Blank reads "
+            "the typed value. Sizes above Major are reached only through a vow and cannot be authored "
             "here."
         ),
     )

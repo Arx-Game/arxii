@@ -2624,10 +2624,10 @@ def _scene_check_contributions(
     """SCENE contributions for a scene's authored surroundings (#4638).
 
     A row staff gave a level and a size reads the check lane's value table
-    (``ValueTable.signed_value``) at that authored level, signed like its flat value;
-    any other row (or one no table row covers) keeps its flat value. Both taper with
-    the SCENE pile. Nothing about the character rolling is read. The table loads only
-    when a row is sized.
+    (``ValueTable.signed_value``) at that authored level, signed like its typed value,
+    whoever rolls; any other row (or one no table row covers) is tenths of a rank at
+    ``character``'s level (``bonus_points``). Both taper with the SCENE pile. The table
+    loads only when a row is sized.
     """
     value_table = None
     if any(mod.modifier_size is not None and mod.modifier_level is not None for mod in scene_mods):
@@ -2659,10 +2659,10 @@ def _equipment_check_contributions(
 
     Each row carries the ``item_level`` its query annotated: the quality-tier level of
     the best worn instance of its template. A row with a size and a level reads the
-    check lane's value table (``ValueTable.signed_value``), signed like its flat value;
-    any other row (or one no table row covers) keeps its flat value. Both kinds still
-    taper with the EQUIPMENT pile. Nothing about the wearer is read. The table loads
-    only when a row is sized.
+    check lane's value table (``ValueTable.signed_value``), signed like its typed value;
+    any other row (or one no table row covers) is tenths of a rank at the wearer's level
+    (``bonus_points``). Both kinds taper with the EQUIPMENT pile. The table loads only when
+    a row is sized.
     """
     value_table = None
     if any(mod.modifier_size is not None and mod.item_level is not None for mod in item_mods):
@@ -2722,8 +2722,8 @@ def modifier_target_contributions(
     * CHARACTER: persistent CharacterModifier rows, one each (``get_modifier_breakdown``).
       A sized distinction effect is valued from ``lane``'s table at its holder's level
       and held-rank size (#4638, #4660); the other rows on this path (achievement
-      rewards, form profiles, unsized distinctions) keep their flat values. Rows
-      immunity blocks are left out.
+      rewards, form profiles, unsized distinctions) are tenths of a rank on lane CHECK
+      (``bonus_points``) and points on the stat lane. Rows immunity blocks are left out.
     * EQUIPMENT, crafted: one per worn piece (#1567, #4628), so several pieces taper
       against each other. On an allure or majesty target, what a card's gear percent
       adds to their sum (#5381, ``gear_percent_bonus``) is one more, under its lever's
@@ -2878,7 +2878,7 @@ def _aspect_contributions(
     check lane's taper treats a card's Aspect bonus as the same pile as its other bonuses;
     only the label names the Aspect. The path term (``_calculate_aspect_bonus``, check
     weight x path weight x one level's width) is a different thing and is untouched: this
-    needs no path and does not scale with level, the shape the rate card prices an Aspect at.
+    needs no path, and an unsized one is tenths of a rank at the holder's level (ADR-6099).
     """
     from world.mechanics.models import ModifierTarget  # noqa: PLC0415
 

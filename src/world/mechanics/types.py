@@ -57,7 +57,7 @@ class ModifierSourceDetail:
     from a lane's value table (``get_modifier_breakdown(value_lane=...)``): the holder's
     level and the ``ModifierSize`` the held rank names (#4660: rank steps the size, never
     multiplies the number). ``base_value`` is then the table's number. Every other source
-    leaves both None and keeps its flat value. ``is_derived`` says the number was read off the
+    leaves both None and keeps its typed value. ``is_derived`` says the number was read off the
     character (a derived amount, #4878) rather than typed on the row.
     """
 

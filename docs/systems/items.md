@@ -32,7 +32,7 @@ from world.items.constants import (
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `QualityTier` | Color-coded quality levels with stat scaling | `name`, `color_hex`, `numeric_min`, `numeric_max`, `stat_multiplier`, `sort_order`, `modifier_level` (#4628: the level a worn item of this tier counts at when its check modifier is sized; blank keeps flat values; editable in the tier list) |
+| `QualityTier` | Color-coded quality levels with stat scaling | `name`, `color_hex`, `numeric_min`, `numeric_max`, `stat_multiplier`, `sort_order`, `modifier_level` (#4628: the level a worn item of this tier counts at when its check modifier is sized; blank reads the typed value as tenths of a rank; editable in the tier list) |
 | `InteractionType` | Extensible item actions (eat, wield, study, etc.) | `name` (internal), `label` (player-facing), `description` |
 | `WeaponClass` (#2879) | Weighted strength/agility blend for a weapon archetype — replaces the #2858 small/medium/heavy override so an off-stat weapon still contributes a proportional slice of offense instead of being all-or-nothing | `name` (unique), `strength_tenths` (0-10; strength's share of the blend, agility gets the remainder), `gear_archetype` (advisory only — `ItemTemplate.gear_archetype` stays authoritative for physics gates), `default_damage` |
 

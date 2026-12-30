@@ -46,7 +46,7 @@ A broad character archetype (Warfare, Subterfuge, Diplomacy, Scholarship) that g
 _Avoid_: archetype tag, talent, domain, house aspect (a house's authored choice is a *charter question* and its answer a *facet*, #4532; "aspect" is this check-side archetype only)
 
 **Aspect lever** (#4827):
-A distinction's `+N` on an Aspect, an effect on the Aspect's own aspect-category `ModifierTarget` (`target_aspect`), added by the modifier seam to every check that weights the Aspect, times the check's aspect weight. Not the path aspect bonus (which is path weight x check weight x one level's width); it needs no path and does not scale with level.
+A distinction's `+N` on an Aspect, an effect on the Aspect's own aspect-category `ModifierTarget` (`target_aspect`), added by the modifier seam to every check that weights the Aspect, times the check's aspect weight. Not the path aspect bonus (which is path weight x check weight x one level's width); it needs no path, and with no size its N is tenths of a rank at the holder's level.
 _Avoid_: aspect bonus (that is the path term), aspect modifier category as a stat
 
 **Composure**:

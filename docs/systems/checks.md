@@ -74,7 +74,7 @@ maneuver effect lanes `damage`, `to_hit` and `partial_protection` since #4876, r
 readers in `world/mechanics/effect_targets.py`) so later lanes add rows, not models. The seed's
 to-hit lane is seeded with the same example Large ladder the stat lane uses, not the check lane's (see below). Models live in `modifier_models.py`, readers in `modifier_values.py`, admin
 pages in `admin.py`. Example rows are in `world/seeds/modifier_values.py` (cluster
-`modifier_values`); with no fraction rows a sized modifier keeps its flat authored value.
+`modifier_values`); with no fraction rows a sized modifier reads its typed value as tenths of a rank.
 
 A modifier's value is derived (#5093): its size's `ModifierSizeFraction` times one level's width
 (`ModifierLevelBaseline` step) at the level it applies at, rounded half up, never below 1 while the
@@ -292,8 +292,8 @@ Aspect; `mechanics.services.ensure_aspect_target`, called by the Aspect admin's 
 target, takes `modifier_target_contributions(sheet, target, lane=CHECK)` (distinction rows, crafted
 pieces, the equipment walk) with each value multiplied by the row's weight and truncated, labelled
 `"<source> (<Aspect>)"`, keeping its source kind so the check lane's taper treats a card's Aspect
-bonus as part of the same pile. It needs no path and does not scale with level: it is a different
-term from the path aspect bonus below (`check weight x path weight x one level's width`, #5093), which is untouched here;
+bonus as part of the same pile. It needs no path, and an unsized one is tenths of a rank at the
+holder's level (ADR-6099): it is a different term from the path aspect bonus below (`check weight x path weight x one level's width`, #5093), which is untouched here;
 #4775's rule for that term does not apply here. The rate card prices an Aspect at a roll modifier's
 rate (1.5 per point), which is this shape. Reaches every roll through the seam (`perform_check_with_modifiers`,
 scene actions, combat, challenges); the breakdown-only paths (`compute_resist_increment`,
