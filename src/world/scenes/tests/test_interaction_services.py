@@ -194,7 +194,10 @@ class TestEntrance(TestCase):
     def test_the_first_pose_is_the_entrance_and_the_second_is_not(self) -> None:
         from world.scenes.constants import ReactionWindowKind
 
-        with patch.object(self.room, "_broadcast_room_state") as refresh:
+        with (
+            patch.object(self.room, "_broadcast_room_state") as refresh,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
             first = record_interaction(
                 character=self.character, content="steps in.", mode=InteractionMode.POSE
             )
@@ -205,7 +208,10 @@ class TestEntrance(TestCase):
         # Everyone's Here panel loses the mark at once.
         refresh.assert_called_once_with()
 
-        with patch.object(self.room, "_broadcast_room_state") as refresh:
+        with (
+            patch.object(self.room, "_broadcast_room_state") as refresh,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
             second = record_interaction(
                 character=self.character,
                 content="sits.",
