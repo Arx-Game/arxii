@@ -182,6 +182,14 @@ class ThePlayersMissions(JourneyCase):
             room.room_profile.save()
         template = MissionTemplateFactory(name="A Cry", cooldown=timedelta(days=1))
         MissionNodeFactory(template=template, key="entry", is_entry=True)
+        mill = self.make_room("The Mill")
+        mill.room_profile.area = area
+        mill.room_profile.save()
+        other = MissionTemplateFactory(name="A Creak")
+        MissionNodeFactory(template=other, key="entry", is_entry=True)
+        MissionGiverFactory(
+            name="Mill Row", giver_kind=GiverKind.ROOM_TRIGGER, target=mill
+        ).templates.add(other)
         MissionGiverFactory(
             name="Staff Row", giver_kind=GiverKind.ROOM_TRIGGER, target=alley
         ).templates.add(template)
@@ -191,9 +199,10 @@ class ThePlayersMissions(JourneyCase):
             return page.json()["nearby"]
 
         rows = nearby()
-        self.assertEqual([row["pointer"] for row in rows], ["At: The Alley"])
+        self.assertCountEqual([row["pointer"] for row in rows], ["At: The Alley", "At: The Mill"])
         self.assertNotIn("Staff Row", str(rows))
 
+        # While she holds the alley's mission, no other place gives her one either.
         self.hobb.move_to(alley, quiet=True)
         self.assertEqual(nearby(), [])
 

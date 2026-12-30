@@ -25,6 +25,7 @@ from django.db.models import Q
 from world.missions.constants import GiverKind
 from world.missions.models import MissionGiver
 from world.missions.services.boards import postings_for_giver, waits_for_board
+from world.missions.services.trigger_dispatch import holds_active_trigger_mission
 from world.missions.services.visibility import template_visible_to
 from world.scenes.services import MissingPrimaryPersonaError, persona_for_character
 
@@ -133,6 +134,8 @@ def _nearby_givers(character: ObjectDB, room: ObjectDB | None) -> list[Opportuni
         | (~Q(giver_kind=GiverKind.BOARD) & Q(target_id__in=area_room_ids)),
         is_active=True,
     ).prefetch_related("templates")  # noqa: PREFETCH_STRING
+    if holds_active_trigger_mission(character):
+        givers = givers.filter(giver_kind=GiverKind.BOARD)
     try:
         persona = persona_for_character(cast("Character", character))
     except MissingPrimaryPersonaError:
