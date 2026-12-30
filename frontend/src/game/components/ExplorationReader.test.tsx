@@ -5,7 +5,13 @@ import { stubResizeObserver } from '@/test/utils/resizeObserver';
 import { Provider } from 'react-redux';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { store } from '@/store/store';
+import { fetchInteraction } from '@/scenes/queries';
 import { ExplorationReader } from './ExplorationReader';
+
+vi.mock('@/scenes/queries', async (original) => ({
+  ...(await original<typeof import('@/scenes/queries')>()),
+  fetchInteraction: vi.fn(),
+}));
 
 // Every ambient row's header is now wrapped in PersonaMenu (#4030), which
 // needs a Redux store (useAppSelector) and a query client (useQuery/useMutation)
@@ -48,6 +54,37 @@ describe('ExplorationReader', () => {
       />
     );
     expect(screen.getByRole('alert')).toHaveTextContent('Your location could not be confirmed.');
+  });
+
+  it('folds a pose by a muted face until the reader opens it (#6111)', async () => {
+    const line = 'Mara yawns.';
+    vi.mocked(fetchInteraction).mockResolvedValue({ id: 9, content: 'yawns.', line } as never);
+    render(
+      <Wrapper>
+        <ExplorationReader
+          room={room}
+          ambientInteractions={[
+            {
+              id: 9,
+              persona: { id: 4, name: 'Mara', thumbnail_url: '' },
+              content: '',
+              line: '',
+              is_muted: true,
+              mode: 'pose',
+              timestamp: '2026-01-01T00:00:00Z',
+              scene_id: null,
+              place_id: null,
+              place_name: null,
+              receiver_persona_ids: [],
+              target_persona_ids: [],
+            },
+          ]}
+        />
+      </Wrapper>
+    );
+    expect(screen.queryByTestId('ambient-line')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText('Show 1 hidden'));
+    expect(await screen.findByTestId('ambient-line')).toHaveTextContent(line);
   });
 
   it('renders confirmed room facts and ambient poses as separate entries', () => {

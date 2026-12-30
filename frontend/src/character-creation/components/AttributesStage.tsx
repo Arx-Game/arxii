@@ -46,8 +46,9 @@ export function AttributesStage({ draft }: AttributesStageProps) {
   const { data: statDefinitions, isLoading } = useStatDefinitions();
   const record = cgRecord(draft);
   const stats: Stats = draft.draft_data.stats ?? getDefaultStats();
-  const remaining = draft.stats_points_remaining;
   const budget = draft.stats_budget;
+  // Counted from the spread on screen: the server's own count waits for the save to answer.
+  const remaining = budget - Object.values(stats).reduce((sum, value) => sum + value, 0);
   const bonuses = draft.stat_bonuses ?? {};
   const [why, setWhy] = useState<string | null>(null);
   const [announce, setAnnounce] = useState('');

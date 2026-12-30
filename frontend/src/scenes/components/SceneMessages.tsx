@@ -24,13 +24,13 @@ interface Props {
 }
 
 /** What the feed leaves blank for a muted row: its words, and the line that names the speaker. */
-type Revealed = Pick<Interaction, 'content' | 'line'>;
+export type Revealed = Pick<Interaction, 'content' | 'line'>;
 
 /**
  * A thin divider shown for a run of consecutive muted interactions (#2087).
  * Click to expand — fetches the full content via the interaction detail endpoint.
  */
-function MutedDivider({
+export function MutedDivider({
   count,
   ids,
   onReveal,
@@ -40,6 +40,9 @@ function MutedDivider({
   onReveal: (rows: Record<number, Revealed>) => void;
 }) {
   const [loading, setLoading] = useState(false);
+  // A temporary scene keeps no poses (its live ids are negative), so there is nothing to fetch.
+  const canOpen = ids.every((id) => id > 0);
+  const label = canOpen ? `Show ${count} hidden` : `${count} hidden`;
 
   async function handleExpand() {
     setLoading(true);
@@ -59,9 +62,9 @@ function MutedDivider({
 
   return (
     <HiddenDivider
-      label={loading ? 'Loading…' : `Show ${count} hidden`}
+      label={loading ? 'Loading…' : label}
       onClick={handleExpand}
-      disabled={loading}
+      disabled={loading || !canOpen}
       testId="muted-divider"
     />
   );

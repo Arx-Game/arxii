@@ -35,6 +35,7 @@ export function wsPayloadToInteraction(
     dramatic_moment_tags: payload.dramatic_moment_tags,
     availability: payload.availability,
     is_favorited: false,
+    is_muted: payload.is_muted,
     place: payload.place_id,
     place_name: payload.place_name,
     receiver_persona_ids: payload.receiver_persona_ids ?? [],

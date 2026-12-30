@@ -784,18 +784,27 @@ def _send_to_objects(
     every row kind with no per-mode copy (decision 8) and no duplicated
     targeting logic in a command class.
 
-    A block leaves its other side out here, as the feed does on a reload (ADR-6074).
+    A block leaves its other side out here, as the feed does on a reload (ADR-6074). A player who
+    muted the face gets the frame without its words, as the feed gives them the row.
     """
+    from world.scenes.mute_services import ic_muter_account_ids  # noqa: PLC0415
+
     objects = list(objects)
     target_character_ids = _target_character_ids(payload.get("target_persona_ids"))
     # ``get`` by pk answers from the identity map.
-    kept_out = listeners_kept_from(Persona.objects.get(pk=payload["persona"]["id"]), objects)
+    persona = Persona.objects.get(pk=payload["persona"]["id"])
+    kept_out = listeners_kept_from(persona, objects)
+    muters = ic_muter_account_ids(persona=persona)
     for obj in objects:
         if obj.pk in kept_out:
             continue
         try:
             obj_payload = payload
-            if render_for is not None:
+            if obj.db_account_id in muters:
+                obj_payload = cast(
+                    InteractionPayload, {**payload, "content": "", "line": "", "is_muted": True}
+                )
+            elif render_for is not None:
                 content = render_for(obj)
                 obj_payload = cast(
                     InteractionPayload,

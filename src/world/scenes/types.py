@@ -138,7 +138,7 @@ class FeedFieldsPayload(TypedDict):
 
     Each is the value ``InteractionListSerializer`` gives it with NO viewer: the same for
     everyone in the room, so one frame serves them all. The per-viewer ones (``my_*``,
-    ``is_favorited``, ``is_muted``, ``is_unread``) stay REST-only. A push built without a
+    ``is_favorited``, ``is_unread``) stay REST-only. A push built without a
     row (ephemeral pushes) carries the defaults.
     """
 
@@ -191,6 +191,8 @@ class InteractionPayload(FeedFieldsPayload):
     # Empty for every other mode. Without it a live pose never named its action, so
     # a reader keyed on the link (the NPC response card) never found the pose.
     action_links: list[dict[str, Any]]
+    # Only on the frame of a listener who muted the face; ``content`` and ``line`` are blank.
+    is_muted: NotRequired[bool]
 
 
 class ReactionAggregation(TypedDict):

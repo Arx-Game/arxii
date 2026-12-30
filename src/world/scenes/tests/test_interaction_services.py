@@ -7,7 +7,7 @@ from evennia.accounts.models import AccountDB
 
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory, RoomProfileFactory
 from world.character_sheets.factories import CharacterSheetFactory
-from world.roster.factories import RosterEntryFactory, RosterTenureFactory
+from world.roster.factories import PlayerDataFactory, RosterEntryFactory, RosterTenureFactory
 from world.scenes.constants import (
     InteractionMode,
     InteractionVisibility,
@@ -24,7 +24,9 @@ from world.scenes.factories import (
     SceneFactory,
 )
 from world.scenes.interaction_services import (
+    _build_interaction_payload,
     _get_account_for_character,
+    _send_to_objects,
     can_view_interaction,
     create_interaction,
     delete_interaction,
@@ -42,6 +44,7 @@ from world.scenes.models import (
     SceneParticipation,
     SceneSummaryRevision,
 )
+from world.scenes.mute_services import set_mute, unmute
 from world.scenes.place_models import InteractionReceiver
 from world.scenes.reachability import UnreachableError
 from world.scenes.tests.test_target_reachability import _persona_in_room
@@ -736,8 +739,6 @@ class TestPerObjectLine(TestCase):
     """A comprehension renderer rewrites the content AND the line (#3858)."""
 
     def test_a_garbled_listener_reads_a_garbled_sentence(self) -> None:
-        from world.scenes.interaction_services import _build_interaction_payload, _send_to_objects
-
         sheet = CharacterSheetFactory()
         payload = _build_interaction_payload(
             interaction_id=1,
@@ -756,9 +757,41 @@ class TestPerObjectLine(TestCase):
         assert sent["content"] == "th- g-te, -t d-sk"
         assert sent["line"] == f'{name} says in Arvani, "th- g-te, -t d-sk"'
 
-    def test_a_companion_pose_reads_as_the_companion(self) -> None:
-        from world.scenes.interaction_services import _build_interaction_payload
+    @tag("regression")
+    def test_a_muted_speakers_live_pose_arrives_without_its_words(self) -> None:
+        """Regression for #6111.
 
+        Where no scene is running the frame is all a reader gets, so a mute did nothing there.
+        """
+        persona = CharacterSheetFactory().primary_persona
+        payload = _build_interaction_payload(
+            interaction_id=1,
+            persona=persona,
+            content="yawns.",
+            mode=InteractionMode.POSE,
+            timestamp="2026-12-30T00:00:00",
+            scene_id=None,
+        )
+        muter, other = (
+            Mock(account=player.account, db_account_id=player.account.pk)
+            for player in (PlayerDataFactory(), PlayerDataFactory())
+        )
+        _send_to_objects([muter, other], payload)  # the face's mutes are kept from here on
+        set_mute(owner=muter.account.player_data, muted_persona=persona)
+
+        _send_to_objects([muter, other], payload)
+
+        frame, others_frame = (
+            listener.msg.call_args.kwargs["interaction"][1] for listener in (muter, other)
+        )
+        self.assertEqual((frame["is_muted"], frame["content"], frame["line"]), (True, "", ""))
+        self.assertEqual(others_frame, payload)
+
+        unmute(owner=muter.account.player_data, muted_persona=persona)
+        _send_to_objects([muter], payload)
+        self.assertEqual(muter.msg.call_args.kwargs["interaction"][1], payload)
+
+    def test_a_companion_pose_reads_as_the_companion(self) -> None:
         sheet = CharacterSheetFactory()
         payload = _build_interaction_payload(
             interaction_id=1,

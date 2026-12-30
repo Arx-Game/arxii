@@ -1,9 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { FeedNote, InteractionWsPayload } from '@/hooks/types';
 import type { GameLifecycleState } from '@/store/gameSlice';
 import { PersonaAvatar } from '@/components/PersonaAvatar';
 import { PersonaMenu } from '@/scenes/components/PersonaMenu';
 import { ActorLine } from '@/scenes/components/ActorLine';
+import { MutedDivider, type Revealed } from '@/scenes/components/SceneMessages';
 import { FeedNoteBlock } from './FeedNoteBlock';
 import { FeedBlockFrame } from './FeedBlockFrame';
 import { feedItemKey } from '../feedChips';
@@ -42,12 +43,18 @@ export function ExplorationReader({
     lifecycleState === 'entering' || lifecycleState === 'entry-error'
       ? (entryError ?? notes.at(-1)?.content)
       : undefined;
+  // The muted rows the reader has expanded, by interaction id.
+  const [revealed, setRevealed] = useState<Record<number, Revealed>>({});
   // One column (#3856): the room's structured poses and the character's own
   // notes (a look, an error, an arrival) in the order they happened, never a
   // section of notes below a section of poses.
   const rows = useMemo(
-    () => interleaveNotes(ambientInteractions, notes),
-    [ambientInteractions, notes]
+    () =>
+      interleaveNotes(
+        ambientInteractions.map((item) => ({ ...item, ...revealed[item.id] })),
+        notes
+      ),
+    [ambientInteractions, notes, revealed]
   );
   // The sorting menu's "all from <name>" and "Minimize all" (#4128).
   const keysOf = (personaId: number) =>
@@ -149,12 +156,24 @@ export function ExplorationReader({
 
             {rows.length > 0 && (
               <ol aria-label="Activity" className="space-y-3">
-                {rows.map((row) =>
-                  row.type === 'note' ? (
-                    <li key={row.note.id} data-feed-row={`note:${row.note.id}`}>
-                      <FeedNoteBlock note={row.note} allKeys={allKeys} />
-                    </li>
-                  ) : (
+                {rows.map((row) => {
+                  if (row.type === 'note')
+                    return (
+                      <li key={row.note.id} data-feed-row={`note:${row.note.id}`}>
+                        <FeedNoteBlock note={row.note} allKeys={allKeys} />
+                      </li>
+                    );
+                  if (row.item.is_muted && !(row.item.id in revealed))
+                    return (
+                      <li key={`${row.item.id}:${row.item.timestamp}`}>
+                        <MutedDivider
+                          count={1}
+                          ids={[row.item.id]}
+                          onReveal={(shown) => setRevealed((before) => ({ ...before, ...shown }))}
+                        />
+                      </li>
+                    );
+                  return (
                     <li
                       key={`${row.item.id}:${row.item.timestamp}`}
                       data-feed-row={`interaction:${row.item.id}`}
@@ -232,8 +251,8 @@ export function ExplorationReader({
                         </article>
                       </FeedBlockFrame>
                     </li>
-                  )
-                )}
+                  );
+                })}
               </ol>
             )}
           </>

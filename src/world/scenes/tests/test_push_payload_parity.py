@@ -22,7 +22,6 @@ REST_ONLY: dict[str, str] = {
     "is_favorited": _VIEWER,
     "my_pose_endorsement": _VIEWER,
     "entry_endorsed_by_me": _VIEWER,
-    "is_muted": _VIEWER,
     "is_unread": _VIEWER,
     "check_context": (
         "the goal and the like or struggle are for their own player and staff, and a spent "

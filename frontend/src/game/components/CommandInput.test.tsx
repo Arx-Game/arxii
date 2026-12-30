@@ -594,6 +594,27 @@ describe('CommandInput', () => {
       await user.click(screen.getByRole('menuitem', { name: /say/i }));
       expect(onModeChange).toHaveBeenCalledWith({ command: 'say', targets: [], label: 'Say' });
     });
+
+    // Regression for #6111: a pose sent after a whisper was addressed to its listener.
+    it('drops the listener when a whisper is changed to a pose', async () => {
+      const user = userEvent.setup();
+      const onModeChange = vi.fn();
+      const whisper: ComposerMode = {
+        command: 'whisper',
+        targets: ['Bob'],
+        targetPersonaId: 501,
+        label: 'Whisper to Bob',
+      };
+      render(<CommandInput character="Alice" composerMode={whisper} onModeChange={onModeChange} />);
+      await user.click(screen.getByRole('button', { name: /whisper to bob/i }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Pose' }));
+      expect(onModeChange).toHaveBeenCalledWith({
+        command: 'pose',
+        targets: [],
+        targetPersonaId: undefined,
+        label: 'Pose',
+      });
+    });
   });
 
   it('keeps drafts editable while entry is unconfirmed and blocks button and keyboard sends', () => {

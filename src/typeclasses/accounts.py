@@ -175,10 +175,10 @@ class Account(DefaultAccount):
         from evennia_extensions.models import PlayerData
 
         # Use get_or_create to handle both existing and new accounts
-        player_data, created = PlayerData.objects.get_or_create(account=self)
-        if created:
-            # Set initial display name to username if creating new PlayerData
-            player_data.display_name = self.username
+        player_data, _ = PlayerData.objects.get_or_create(account=self)
+        if not player_data.display_name:
+            # Sign-up makes the row before anything reads it here, with no name.
+            player_data.display_name = self.username[:100]
             player_data.save()
         return player_data
 
