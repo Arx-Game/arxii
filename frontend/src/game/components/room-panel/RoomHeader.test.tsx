@@ -59,58 +59,43 @@ describe('RoomHeader combat/battle badges', () => {
   });
 });
 
+function renderScene(scene: Partial<SceneSummary> & { is_owner?: boolean }, roomIsPublic = false) {
+  const onSetPrivacy = vi.fn();
+  render(
+    <MemoryRouter>
+      <RoomHeader
+        name="The Hall"
+        scene={{ ...SCENE, ...scene }}
+        onStartScene={vi.fn()}
+        onEndScene={vi.fn()}
+        isStartPending={false}
+        isEndPending={false}
+        roomIsPublic={roomIsPublic}
+        onSetPrivacy={onSetPrivacy}
+        isPrivacyPending={false}
+      />
+    </MemoryRouter>
+  );
+  return onSetPrivacy;
+}
+
 describe('who sees the End button (#5778)', () => {
-  function renderScene(scene: Partial<SceneSummary> & { is_owner?: boolean }) {
-    render(
-      <MemoryRouter>
-        <RoomHeader
-          name="The Hall"
-          scene={{ ...SCENE, ...scene }}
-          onStartScene={vi.fn()}
-          onEndScene={vi.fn()}
-          isStartPending={false}
-          isEndPending={false}
-          roomIsPublic={false}
-          onSetPrivacy={vi.fn()}
-          isPrivacyPending={false}
-        />
-      </MemoryRouter>
-    );
-    return screen.queryByRole('button', { name: 'End' });
-  }
+  const endButton = () => screen.queryByRole('button', { name: 'End' });
 
   it('shows it to a GM who does not own the scene', () => {
-    expect(renderScene({ is_owner: false, viewer_can_gm: true })).toBeInTheDocument();
+    renderScene({ is_owner: false, viewer_can_gm: true });
+    expect(endButton()).toBeInTheDocument();
   });
 
   it('reads the server\u2019s flag and works nothing out from the owner', () => {
-    expect(renderScene({ is_owner: true, viewer_can_gm: false })).toBeNull();
+    renderScene({ is_owner: true, viewer_can_gm: false });
+    expect(endButton()).toBeNull();
   });
 });
 
 describe('who reads the scene', () => {
-  function renderPrivacy(scene: Partial<SceneSummary>, roomIsPublic = false) {
-    const onSetPrivacy = vi.fn();
-    render(
-      <MemoryRouter>
-        <RoomHeader
-          name="The Hall"
-          scene={{ ...SCENE, viewer_can_gm: true, ...scene }}
-          onStartScene={vi.fn()}
-          onEndScene={vi.fn()}
-          isStartPending={false}
-          isEndPending={false}
-          roomIsPublic={roomIsPublic}
-          onSetPrivacy={onSetPrivacy}
-          isPrivacyPending={false}
-        />
-      </MemoryRouter>
-    );
-    return onSetPrivacy;
-  }
-
   it('asks before a private scene goes public', async () => {
-    const onSetPrivacy = renderPrivacy({ privacy_mode: 'private' });
+    const onSetPrivacy = renderScene({ viewer_can_gm: true, privacy_mode: 'private' });
     expect(screen.getByTestId('scene-privacy-badge')).toHaveTextContent('Private');
 
     await userEvent.click(screen.getByRole('button', { name: 'Make public' }));
@@ -120,7 +105,7 @@ describe('who reads the scene', () => {
   });
 
   it('makes a public scene private at once', async () => {
-    const onSetPrivacy = renderPrivacy({ privacy_mode: 'public' });
+    const onSetPrivacy = renderScene({ viewer_can_gm: true, privacy_mode: 'public' });
     await userEvent.click(screen.getByRole('button', { name: 'Make private' }));
     expect(onSetPrivacy).toHaveBeenCalledWith('private');
   });
@@ -130,7 +115,7 @@ describe('who reads the scene', () => {
     ['to somebody who does not run it', { privacy_mode: 'private', viewer_can_gm: false }, false],
     ['for a scene that is not recorded', { privacy_mode: 'ephemeral' }, false],
   ] as const)('offers no change %s', (_when, scene, roomIsPublic) => {
-    renderPrivacy(scene, roomIsPublic);
+    renderScene({ viewer_can_gm: true, ...scene }, roomIsPublic);
     expect(screen.getByTestId('scene-privacy-badge')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Make/ })).toBeNull();
   });

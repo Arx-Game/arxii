@@ -64,7 +64,7 @@ function ScenePrivacyControl({
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Make this scene public?</AlertDialogTitle>
+            <AlertDialogTitle>Make this scene public</AlertDialogTitle>
             <AlertDialogDescription>
               Anyone can then read the whole scene. Earlier poses are included.
             </AlertDialogDescription>

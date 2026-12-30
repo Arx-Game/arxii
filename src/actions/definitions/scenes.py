@@ -195,8 +195,10 @@ class SetScenePrivacyAction(Action):
         **kwargs: Any,
     ) -> ActionResult:
         from evennia_extensions.models import room_is_publicly_listed  # noqa: PLC0415
+        from world.scenes.constants import SceneAction  # noqa: PLC0415
         from world.scenes.narrator import narrate_room_outcome  # noqa: PLC0415
         from world.scenes.scene_admin_services import actor_can_administer_scene  # noqa: PLC0415
+        from world.scenes.services import broadcast_scene_message  # noqa: PLC0415
 
         privacy = ScenePrivacyWord(kwargs["privacy"])
         room = actor.location
@@ -221,6 +223,8 @@ class SetScenePrivacyAction(Action):
         scene.privacy_mode = privacy.value
         scene.save(update_fields=["privacy_mode"])
         narrate_room_outcome(room, f"The scene is now {privacy.value}.")
+        # A GM who follows from elsewhere gets only the first; the second carries the whole room.
+        broadcast_scene_message(scene, SceneAction.UPDATE)
         room._broadcast_room_state()  # noqa: SLF001
         return ActionResult(success=True)
 
