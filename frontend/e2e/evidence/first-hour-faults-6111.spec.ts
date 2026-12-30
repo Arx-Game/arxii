@@ -30,7 +30,7 @@ test('the roster and the scene list fit a phone', async ({ page }, info) => {
   await page.setViewportSize(PHONE);
 
   await page.goto('/roster');
-  await expect(page.getByPlaceholder('Class')).toBeVisible();
+  await expect(page.getByPlaceholder('Name')).toBeVisible();
   await page.screenshot({ path: info.outputPath('roster.png') });
   await expectNoWiderThanThePhone(page);
 
