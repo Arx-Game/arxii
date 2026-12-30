@@ -33,6 +33,8 @@ interface ActionAttachmentProps {
   target?: AttachmentTarget | null;
   /** Correlation id for the send that owns this attachment. */
   actionRequestId?: string | null;
+  /** The persona who acts. Nobody asks an action of themselves, so the target list omits it. */
+  actingPersonaId?: number | null;
 }
 
 export function ActionAttachment({
@@ -42,6 +44,7 @@ export function ActionAttachment({
   onDetach,
   target = null,
   actionRequestId = null,
+  actingPersonaId = null,
 }: ActionAttachmentProps) {
   const [open, setOpen] = useState(false);
   // An action from the general list, waiting for the player to say who it is done to (#5777).
@@ -230,7 +233,9 @@ export function ActionAttachment({
           spec={targetingAction.target_spec}
           card={targetingAction.check_card}
           actionName={targetingAction.display_name}
-          candidates={peopleHere.map((p) => ({ id: p.persona_id, name: p.name }))}
+          candidates={peopleHere
+            .filter((p) => p.persona_id !== actingPersonaId)
+            .map((p) => ({ id: p.persona_id, name: p.name }))}
           onConfirm={handleTargetPicked}
           onCancel={() => setTargetingAction(null)}
         />

@@ -33,6 +33,8 @@ export const rouletteSlice = createSlice({
     enqueueRoulette: (state, action: PayloadAction<RoulettePayload>) => {
       const rollId = action.payload.roll_id;
       if (rollId) {
+        // A player with two characters in the room is sent one wheel for each of them.
+        if (state.seen.includes(rollId)) return;
         state.expected = state.expected.filter((wheel) => wheel.rollId !== rollId);
         state.seen = [...state.seen, rollId].slice(-SEEN_LIMIT);
       }

@@ -6,6 +6,7 @@ import {
   makeThread,
   makeThreadHubSummary,
 } from '../../src/test/utils/threadFixtures';
+import { CHARACTER, mockRestRoutes, NYX, reachReadySession } from '../support/gameHarness';
 import { listOf, open, SHEET_ID } from '../support/sheetHarness';
 
 /** Pictures for #6115, against made-up rows. Regression for #6115. */
@@ -81,4 +82,53 @@ test('03 the kudos dialog states the rate', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Convert to XP' }).click();
   await expect(page.getByText('10 kudos give 5 XP.')).toBeVisible();
   await page.screenshot({ path: info.outputPath('03-kudos-rate.png') });
+});
+
+test('04 a long target list stays on the screen, and the feed stays readable', async ({
+  page,
+}, info) => {
+  const crowd = Array.from({ length: 30 }, (_, i) => ({ persona_id: 200 + i, name: `Lorem ${i}` }));
+  const flirt = {
+    backend: 'registry',
+    display_name: 'Flirt',
+    description: '',
+    prerequisite_met: true,
+    prerequisite_reasons: [],
+    ref: { backend: 'registry', registry_key: 'flirt' },
+    target_spec: { kind: 'persona', cardinality: 'single' },
+    enhancements: [],
+    action_category: 'social',
+    check_card: null,
+  };
+  const actions = `**/api/actions/characters/${CHARACTER.character_id}`;
+  await mockRestRoutes(page);
+  await page.route(`${actions}/available/**`, (route) =>
+    route.fulfill({ json: { count: 1, next: null, previous: null, results: [flirt] } })
+  );
+  await page.route(`${actions}/people-here/`, (route) =>
+    route.fulfill({
+      json: [{ persona_id: CHARACTER.active_persona_id, name: CHARACTER.name }, NYX, ...crowd],
+    })
+  );
+  await page.setViewportSize({ width: 1362, height: 760 });
+  await reachReadySession(page);
+  await page.getByRole('button', { name: 'Attach action' }).click();
+  await page.getByRole('button', { name: 'Flirt', exact: true }).click();
+
+  const picker = page
+    .locator('[data-radix-popper-content-wrapper]')
+    .filter({ hasText: 'Select target' });
+  await expect(picker.getByRole('button', { name: NYX.name })).toBeVisible();
+  await expect(picker.getByRole('button', { name: CHARACTER.name })).toHaveCount(0);
+  const box = (await picker.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(760);
+  await page.screenshot({ path: info.outputPath('04-target-list.png'), animations: 'disabled' });
+
+  await picker.getByRole('button', { name: 'Lorem 29' }).click();
+  await expect(page.getByRole('button', { name: 'Detach action' })).toContainText('Lorem 29');
+  await expect(page.getByTestId('composer-footer').getByText('Effort').first()).toBeInViewport();
+  const feed = (await page.locator('.play-feed-body').boundingBox())!;
+  await page.screenshot({ path: info.outputPath('05-feed-stays.png'), animations: 'disabled' });
+  expect(feed.height).toBeGreaterThan(200);
 });
