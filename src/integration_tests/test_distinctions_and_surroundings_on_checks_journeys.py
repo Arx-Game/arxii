@@ -16,14 +16,14 @@ Exceptional 6, Paramount 8, at every level unless staff override a level's row.
 - Rank steps a sized effect up the size ladder through its authored rank sizes, and a
   rank with no size of its own keeps the nearest lower one (#4660); a sized effect with
   no rank sizes adds the same table number at every rank. An unsized effect still adds
-  its authored per-rank value. One distinction can step one effect and keep another as is.
+  its authored per-rank value. One distinction can step one effect and keep another flat.
 - Three distinctions on one check add the tapered total.
-- An unsized distinction, and an achievement reward on the same path, add their authored
+- An unsized distinction, and an achievement reward on the same path, keep their flat
   values and still taper with the others.
 - A sized penalty stays a penalty, in its own pile.
-- Without a level (no class) or a size fraction, a sized distinction adds its authored tenths.
+- Without a level (no class) or a size fraction, a sized distinction keeps its flat value.
 - The market's surroundings add their table value at their own level, whoever rolls;
-  unsized surroundings add their authored tenths of a rank.
+  unsized surroundings keep their flat value.
 - Staff set an effect's size and a scene's level and size on the admin pages; Paramount
   and a half-sized surroundings row are refused. Staff author an effect's rank sizes on
   the effect's page; rank 1, a rank past the maximum, Paramount and a rank size on an
@@ -70,10 +70,8 @@ from world.scenes.models import Scene, SceneCheckModifier
 from world.seeds.checks import seed_check_resolution_tables
 from world.traits.factories import StatTraitFactory
 
-# What each effect authors per rank, in tenths of a rank, and the points that makes at 8 points
-# a rank; a sized effect must NOT add it.
-AUTHORED_TENTHS = 6
-AUTHORED_POINTS = 5
+# The flat per-rank value each effect authors; a sized effect must NOT add it.
+FLAT_AUTHORED = 5
 
 
 class DistinctionsOnChecks(JourneyCase):
@@ -108,7 +106,7 @@ class DistinctionsOnChecks(JourneyCase):
         self,
         name: str,
         *,
-        per_rank: int = AUTHORED_TENTHS,
+        per_rank: int = FLAT_AUTHORED,
         size: int | None = ModifierSize.LARGE,
         max_rank: int = 1,
     ) -> Distinction:
@@ -144,7 +142,7 @@ class DistinctionsOnChecks(JourneyCase):
 
         self.grant(self.corvin, silver_tongue)
 
-        # The seed's Large modifier is half of an 8-point level, 4 at level 6, not the authored 5.
+        # The seed's Large modifier is half of an 8-point level, 4 at level 6, not the flat 5.
         self.assertEqual(self.table.value(6, ModifierSize.LARGE), 4)
         self.assertEqual(self.gain(self.corvin, before), 4)
         (row,) = self.contributions(self.corvin)
@@ -208,10 +206,9 @@ class DistinctionsOnChecks(JourneyCase):
     def test_an_unsized_effect_still_follows_its_per_rank_value(self) -> None:
         old_habits = self.distinction("Old Habits", size=None, max_rank=3)
 
-        # 6, 12 and 18 tenths of an 8-point rank.
-        self.assertEqual(self.gains_by_rank(old_habits), [5, 10, 14])
+        self.assertEqual(self.gains_by_rank(old_habits), [5, 10, 15])
 
-    def test_one_distinction_steps_one_effect_and_keeps_another_unsized(self) -> None:
+    def test_one_distinction_steps_one_effect_and_keeps_another_flat(self) -> None:
         appraisal = CheckTypeFactory(name="Appraisal")
         CheckTypeTraitFactory(check_type=appraisal, trait=self.stat, weight=1)
         appraisal_target = ModifierTargetFactory(
@@ -224,7 +221,7 @@ class DistinctionsOnChecks(JourneyCase):
         DistinctionEffectFactory(
             distinction=trader,
             target=appraisal_target,
-            value_per_rank=AUTHORED_TENTHS,
+            value_per_rank=FLAT_AUTHORED,
             modifier_size=ModifierSize.MODERATE,
         )
         haggle_before = self.haggle(self.corvin)
@@ -253,10 +250,10 @@ class DistinctionsOnChecks(JourneyCase):
         self.assertEqual(self.gain(self.corvin, before), 11)
         self.assertEqual(sorted(c.value for c in self.contributions(self.corvin)), [4, 4, 4])
 
-    def test_unsized_rows_are_a_share_of_a_rank_and_taper(self) -> None:
+    def test_unsized_rows_keep_their_flat_values_and_taper(self) -> None:
         before = self.haggle(self.corvin)
         self.grant(self.corvin, self.distinction("Old Habits", size=None))
-        self.assertEqual(self.gain(self.corvin, before), AUTHORED_POINTS)
+        self.assertEqual(self.gain(self.corvin, before), FLAT_AUTHORED)
 
         for name in ("Silver Tongue", "Ledger Mind", "Patient Eye"):
             self.grant(self.corvin, self.distinction(name))
@@ -268,14 +265,14 @@ class DistinctionsOnChecks(JourneyCase):
         )
         self.assertEqual((old_habits.value, old_habits.level, old_habits.size), (5, None, None))
 
-        # An achievement reward reaches checks on the same CharacterModifier path: unsized,
+        # An achievement reward reaches checks on the same CharacterModifier path: flat,
         # and second in the same CHARACTER pile (5, 5, 4, 4, 4 at 1, 7/8, (7/8)^2, (7/8)^3 and
         # the 2/3 floor): 5 + 4.375 + 3.06 + 2.68 + 2.67 = 17.78.
         CharacterModifier.objects.create(
             character=self.corvin.sheet_data,
             source=ModifierSource.objects.create(achievement_reward=True),
             target=self.target,
-            value=AUTHORED_TENTHS,
+            value=FLAT_AUTHORED,
         )
         self.assertEqual(self.gain(self.corvin, before), 18)
         reward = next(
@@ -296,20 +293,20 @@ class DistinctionsOnChecks(JourneyCase):
         self.assertEqual(self.gain(self.corvin, before), 0)
         self.assertEqual(sorted(c.value for c in self.contributions(self.corvin)), [-4, 4])
 
-    def test_without_a_level_or_a_size_fraction_the_authored_tenths_stay(self) -> None:
+    def test_without_a_level_or_a_size_fraction_the_flat_value_stays(self) -> None:
         silver_tongue = self.distinction("Silver Tongue")
         drifter = self.factor("Drifter", level=None)
         drifter_before = self.haggle(drifter)
         self.grant(drifter, silver_tongue)
         # No class level: no level to read the table at.
-        self.assertEqual(self.gain(drifter, drifter_before), AUTHORED_POINTS)
+        self.assertEqual(self.gain(drifter, drifter_before), FLAT_AUTHORED)
 
         ModifierSizeFraction.objects.filter(lane=ModifierLane.CHECK).delete()
         before = self.haggle(self.corvin)
         self.grant(self.corvin, silver_tongue)
-        self.assertEqual(self.gain(self.corvin, before), AUTHORED_POINTS)
+        self.assertEqual(self.gain(self.corvin, before), FLAT_AUTHORED)
         (row,) = self.contributions(self.corvin)
-        self.assertEqual((row.value, row.level, row.size), (AUTHORED_POINTS, None, None))
+        self.assertEqual((row.value, row.level, row.size), (FLAT_AUTHORED, None, None))
 
     def test_the_distinction_list_names_the_size_not_the_flat_number(self) -> None:
         for distinction in (
@@ -327,7 +324,7 @@ class DistinctionsOnChecks(JourneyCase):
         summaries = {row["name"]: row["effects_summary"] for row in response.json()}
         # A sized check effect is worth its holder's level, so the list names its size.
         self.assertEqual(summaries["Silver Tongue"], [{"text": "+Large haggling_check"}])
-        self.assertEqual(summaries["Old Habits"], [{"text": "+6 haggling_check"}])
+        self.assertEqual(summaries["Old Habits"], [{"text": "+5 haggling_check"}])
 
 
 class SurroundingsOnChecks(JourneyCase):
@@ -355,7 +352,7 @@ class SurroundingsOnChecks(JourneyCase):
         SceneCheckModifier.objects.create(
             scene=self.market,
             check_type=self.haggling,
-            modifier_value=AUTHORED_TENTHS,
+            modifier_value=FLAT_AUTHORED,
             modifier_level=11,
             modifier_size=ModifierSize.LARGE,
         )
@@ -376,9 +373,9 @@ class SurroundingsOnChecks(JourneyCase):
             ),
         )
 
-    def test_unsized_surroundings_are_a_share_of_a_rank(self) -> None:
+    def test_unsized_surroundings_keep_their_flat_value(self) -> None:
         SceneCheckModifier.objects.create(
-            scene=self.market, check_type=self.haggling, modifier_value=-5
+            scene=self.market, check_type=self.haggling, modifier_value=-4
         )
 
         self.assertEqual(self.haggle(self.market).total_points - self.haggle(None).total_points, -4)

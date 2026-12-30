@@ -24,8 +24,8 @@ class SoulfrayStagePenaltyCountedOnceTests(TestCase):
     @tag("regression")
     def test_the_stage_penalty_is_counted_once_on_a_draw_without_surplus(self) -> None:
         """Regression for #5347. A character at a Soulfray stage that carries a -10 resilience
-        penalty rolls her stage draw at -10, not -20: the penalty is read from her active
-        Soulfray condition and is not added a second time by the draw itself."""
+        penalty, a whole rank, rolls her stage draw at -8 and not -16: the penalty is read
+        from her active Soulfray condition and is not added a second time by the draw itself."""
         resilience = CheckTypeFactory(name="Magical Endurance")
         config = SoulfrayConfigFactory(resilience_check_type=resilience)
         template = SoulfrayTemplateFactory()
@@ -49,4 +49,4 @@ class SoulfrayStagePenaltyCountedOnceTests(TestCase):
                 technique_check_result=None,
             )
 
-        self.assertEqual(roll.call_args.kwargs["extra_modifiers"], -10)
+        self.assertEqual(roll.call_args.kwargs["extra_modifiers"], -8)

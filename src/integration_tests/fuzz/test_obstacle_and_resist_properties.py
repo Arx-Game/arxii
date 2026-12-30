@@ -45,7 +45,7 @@ from world.checks.services import (
     compute_resist_increment,
     level_opposition,
 )
-from world.checks.test_helpers import make_player_character
+from world.checks.test_helpers import make_player_character, seeded_rank_share
 from world.classes.factories import (
     AspectFactory,
     CharacterClassFactory,
@@ -221,7 +221,7 @@ class SomebodyInTheWay(HypothesisTestCase):
         """What the obstacle is worth on Composure, before any effort and the floor at 0."""
         own = 1 if obstacle.who == SHEETLESS else obstacle.level
         level = own if level is None else level
-        carried = sum(obstacle.conditions)
+        carried = sum(map(seeded_rank_share, obstacle.conditions))
         if obstacle.who == PLAYER:
             brought = obstacle.willpower + obstacle.poise + carried
             return _player_level_term(level, tiered=tiered) + brought
@@ -229,7 +229,7 @@ class SomebodyInTheWay(HypothesisTestCase):
 
     @settings(max_examples=30)
     @given(obstacle=_obstacles(PLAYER), tiered=st.booleans())
-    # Half of level 11's 98 is 49, and what she carries is counted once: 55.
+    # Half of level 11's 98 is 49, and what she carries is counted once: 54.
     @example(obstacle=Obstacle(PLAYER, 11, 0, (), 0), tiered=False)
     @example(obstacle=Obstacle(PLAYER, 11, 0, (6,), 0), tiered=False)
     # Level 5 is 25. Level 6 is 29 and the whole of its tier's 24.
@@ -323,8 +323,8 @@ class SomebodyInTheWay(HypothesisTestCase):
         path_weight=st.integers(min_value=0, max_value=3),
     )
     @example(level=5, obstacle=Obstacle(SHEETLESS, 1, 0, (-15,), 0), path_weight=0)
-    @example(level=5, obstacle=Obstacle(NAMED_NPC, 1, 0, (-15,), 0), path_weight=2)  # 50 + 16 - 15
-    def test_a_condition_on_whoever_is_faced_counts_as_staff_wrote_it(
+    @example(level=5, obstacle=Obstacle(NAMED_NPC, 1, 0, (-15,), 0), path_weight=2)  # 50 + 16 - 12
+    def test_a_condition_on_whoever_is_faced_counts_as_a_share_of_a_rank(
         self, level: int, obstacle: Obstacle, path_weight: int
     ) -> None:
         """Faced at a level, anybody is that level, their Path's match and the conditions on
@@ -337,7 +337,7 @@ class SomebodyInTheWay(HypothesisTestCase):
 
         self.assertEqual(
             level_opposition(self._composure(), level=level, character=character),
-            _npc_strength(level) + matched + sum(obstacle.conditions),
+            _npc_strength(level) + matched + sum(map(seeded_rank_share, obstacle.conditions)),
         )
 
     def _walk_a_path(self, sheet: CharacterSheet, weight: int) -> None:
@@ -402,8 +402,8 @@ class SomebodyInTheWay(HypothesisTestCase):
             defaults={"ratio": Decimal("0.8750"), "floor": Decimal("0.6667")},
         )
         character = self._stand(Obstacle(who, 1, 0, (10,) * blessings, 0))
-        # Tens of +10: 10, 8.75, 7.66 and 6.70, then 6.67 for each one more.
-        pile = (10, 19, 26, 33, 40, 46, 53, 60)[blessings - 1]
+        # A whole rank each: 8, 7, 6.13 and 5.36, then 5.33 for each one more.
+        pile = (8, 15, 21, 26, 32, 37, 42, 48)[blessings - 1]
 
         self.assertEqual(
             level_opposition(self._composure(), level=1, character=character), 18 + pile
@@ -419,7 +419,7 @@ class SomebodyInTheWay(HypothesisTestCase):
     ) -> None:
         character = self._stand(obstacle)
         held = self._condition(character, steeled, default_duration_type=DurationType.UNTIL_USED)
-        resist = max(0, self._worth(obstacle) + steeled)
+        resist = max(0, self._worth(obstacle) + seeded_rank_share(steeled))
 
         for _ in range(2):
             self.assertEqual(compute_resist_increment(character, EffortLevel.MEDIUM), resist)
@@ -467,7 +467,7 @@ class SomebodyInTheWay(HypothesisTestCase):
 
         own_level = 1 if caster.who == SHEETLESS else caster.level
         expected = (
-            _npc_strength(own_level, tiered=tiered) + sum(caster.conditions)
+            _npc_strength(own_level, tiered=tiered) + sum(map(seeded_rank_share, caster.conditions))
             if on_herself
             else max(0, self._worth(caster, tiered=tiered))
         )

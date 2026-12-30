@@ -274,7 +274,7 @@ block calls `get_modifier_breakdown(..., value_lane=ModifierLane.CHECK)`, which 
 `DistinctionEffect` at the holder's `CharacterSheet.current_level` and the size its held rank
 names (`DistinctionEffectRankSize`, #4660, ADR-4660-A; rank never multiplies it), before
 amplification and immunity; the rows stay in the CHARACTER kind (achievement rewards and form
-profiles on the same path have no size, so they are tenths of a rank: `bonus_points`, ADR-6099). `_scene_check_contributions` prices a sized
+profiles on the same path stay flat). `_scene_check_contributions` prices a sized
 `SceneCheckModifier` at its authored `modifier_level`. The CHARACTER, crafted and walk block is
 `modifier_target_contributions(sheet, target, lane=...)`, shared with the stat read (#4726,
 ADR-4726-A): `TraitHandler._get_stat_modifier` calls it with the stat lane, adds

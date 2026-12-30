@@ -277,7 +277,6 @@ def value_held_effects(
                 # claims the table priced a row it had no cell for.
                 level=level if sized is not None else None,
                 size=sized[1] if sized is not None else None,
-                is_derived=effect.has_amount_input,
             )
         )
     return HeldEffectsValuation(

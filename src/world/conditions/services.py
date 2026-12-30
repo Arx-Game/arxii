@@ -7830,10 +7830,7 @@ def _treatment_bond_bonus(
         return 0
     from world.relationships.services import bond_depth  # noqa: PLC0415
 
-    return bonus_points(
-        treatment.bonus_per_bond_depth * bond_depth(helper_sheet, target_sheet),
-        helper_sheet.character,
-    )
+    return treatment.bonus_per_bond_depth * bond_depth(helper_sheet, target_sheet)
 
 
 def perform_treatment(  # noqa: PLR0913

@@ -82,8 +82,7 @@ class GearPercentLeverTests(TestCase):
 
     def test_with_no_card_gear_gives_what_it_gave(self) -> None:
         self.assertEqual(get_modifier_total(self.sheet, self.allure), 5)
-        # The gown's 5 is half of an 8-point rank on a roll.
-        self.assertEqual(self._equipment_on_a_roll(self.allure), {"Crafted: Silk Gown": 4})
+        self.assertEqual(self._equipment_on_a_roll(self.allure), {"Crafted: Silk Gown": 5})
 
     def test_a_lever_at_zero_changes_nothing(self) -> None:
         self._card(percent=0)
@@ -155,7 +154,7 @@ class GearPercentLeverTests(TestCase):
 
         self.assertEqual(
             self._equipment_on_a_roll(self.majesty),
-            {"Crafted: Silk Gown": 4, "majesty from gear": 2},
+            {"Crafted: Silk Gown": 5, "majesty from gear": 2},
         )
 
     def test_a_target_that_is_not_a_quality_costs_no_query(self) -> None:

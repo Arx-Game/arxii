@@ -32,7 +32,7 @@ from world.items.constants import (
 
 | Model | Purpose | Key Fields |
 |-------|---------|------------|
-| `QualityTier` | Color-coded quality levels with stat scaling | `name`, `color_hex`, `numeric_min`, `numeric_max`, `stat_multiplier`, `sort_order`, `modifier_level` (#4628: the level a worn item of this tier counts at when its check modifier is sized; blank reads the typed value as tenths of a rank; editable in the tier list) |
+| `QualityTier` | Color-coded quality levels with stat scaling | `name`, `color_hex`, `numeric_min`, `numeric_max`, `stat_multiplier`, `sort_order`, `modifier_level` (#4628: the level a worn item of this tier counts at when its check modifier is sized; blank keeps flat values; editable in the tier list) |
 | `InteractionType` | Extensible item actions (eat, wield, study, etc.) | `name` (internal), `label` (player-facing), `description` |
 | `WeaponClass` (#2879) | Weighted strength/agility blend for a weapon archetype — replaces the #2858 small/medium/heavy override so an off-stat weapon still contributes a proportional slice of offense instead of being all-or-nothing | `name` (unique), `strength_tenths` (0-10; strength's share of the blend, agility gets the remainder), `gear_archetype` (advisory only — `ItemTemplate.gear_archetype` stays authoritative for physics gates), `default_damage` |
 
@@ -1055,11 +1055,10 @@ flagged template's mechanics are live for a given holder:
   value table: it counts at the `QualityTier.modifier_level` of the best worn instance of
   its template that lets it count (equipped, and attuned when flagged; a carried spare
   never raises it), and the flat `modifier_value` supplies only the sign. A blank size, an
-  instance with no tier, or a tier with no level reads it as tenths of a rank (ADR-6099). Every worn item
+  instance with no tier, or a tier with no level keeps the flat value. Every worn item
   contribution tapers with the EQUIPMENT pile (`ModifierTaper` rows, #4594). Crafted
-  recipe and accent modifiers have no size (they target a generic `ModifierTarget` read by
-  every lane): on a check they are tenths of a rank, one contribution per worn piece, so they
-  taper as a pile.
+  recipe and accent modifiers stay flat (they target a generic `ModifierTarget` read by
+  every lane) but are one contribution per worn piece, so they taper as a pile.
 - **Stacking.** With multiple equipped instances of the same flagged template, the
   modifier applies once iff at least one is attuned to the holder — attunement never
   multiplies a bonus (two rings, one attuned, is the same as one ring attuned).

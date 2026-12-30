@@ -9,14 +9,14 @@ example levels, the size fractions, level baselines and taper rows are the examp
 these journeys also prove the seed is coherent. On the check lane a Large modifier is half a
 level's width of 8 points: 4 at every level, unless staff override a level's row.
 
-- One Fine item adds the value table's Large number at Fine's level, not its authored one.
+- One Fine item adds the value table's Large number at Fine's level, not its flat value.
 - Three Fine items add the tapered total.
-- An item with no size adds its authored tenths of a rank and still tapers with the others.
+- An item with no size keeps its flat value and still tapers with the others.
 - A Superb item of the same size reads its own level, so a staff override of that level
   shows; a Superb spare she only carries does not raise her worn Fine boots.
 - A sized penalty (a plate cuirass) stays a penalty, in its own pile.
 - Her covenant's level bonus rides the equipment walk and is never tapered.
-- An item at a tier with no level adds its authored tenths of a rank.
+- An item at a tier with no level keeps its flat value.
 - Staff set a tier's level and an item's size on the admin pages; Paramount is refused.
 
 The player's own ``check <name>`` command rolls through ``perform_check`` without gathering
@@ -57,10 +57,8 @@ from world.seeds.checks import seed_check_resolution_tables
 from world.seeds.provisioning_checks import seed_provisioning_content
 from world.traits.factories import StatTraitFactory
 
-# What each item authors, in tenths of a rank, and the points that makes at 8 points a rank; a
-# sized item at a tier with a level must NOT add it.
-AUTHORED_TENTHS = 6
-AUTHORED_POINTS = 5
+# The flat value each item authors; a sized item at a tier with a level must NOT add it.
+FLAT_AUTHORED = 5
 
 
 class WornItemsOnChecks(JourneyCase):
@@ -83,7 +81,7 @@ class WornItemsOnChecks(JourneyCase):
     # -- setup helpers ----------------------------------------------------------
 
     def template(
-        self, name: str, region: str, *, value: int = AUTHORED_TENTHS, size: int | None = None
+        self, name: str, region: str, *, value: int = FLAT_AUTHORED, size: int | None = None
     ) -> ItemTemplate:
         """A wearable template whose check modifier staff authored at ``size``."""
         template = ItemTemplateFactory(name=name)
@@ -159,15 +157,15 @@ class WornItemsOnChecks(JourneyCase):
         # 4 + 4 x 7/8 + 4 x (7/8)^2 = 10.56, rounded once.
         self.assertEqual(self.gain(before), 11)
 
-    def test_an_unsized_item_is_a_share_of_a_rank_and_tapers(self) -> None:
+    def test_an_unsized_item_keeps_its_flat_value_and_tapers(self) -> None:
         hood = self.template("Old Hood", BodyRegion.HEAD)
         before = self.shadowing_check()
 
         self.dress(hood)
-        self.assertEqual(self.gain(before), AUTHORED_POINTS)
+        self.assertEqual(self.gain(before), FLAT_AUTHORED)
 
         self.dress(*self.boots_cloak_gloves())
-        # The hood's 5 outweighs each 4, so it leads the pile: 5 + 4 x (7/8 + (7/8)^2 +
+        # The hood's flat 5 outweighs each 4, so it leads the pile: 5 + 4 x (7/8 + (7/8)^2 +
         # (7/8)^3) = 14.24, not the plain 11 + 5.
         self.assertEqual(self.gain(before), 14)
         breakdown = collect_check_modifiers(self.ysmay.sheet_data, self.shadowing)
@@ -194,7 +192,7 @@ class WornItemsOnChecks(JourneyCase):
         self.assertEqual(self.superb.modifier_level, 16)
         self.assertEqual(self.gain(before), 6)
 
-    def test_a_tier_with_no_level_adds_the_authored_share(self) -> None:
+    def test_a_tier_with_no_level_keeps_the_flat_value(self) -> None:
         boots, _cloak, _gloves = self.boots_cloak_gloves()
         unranked = QualityTier.objects.get(name="Poor")
         unranked.modifier_level = None
@@ -203,20 +201,20 @@ class WornItemsOnChecks(JourneyCase):
 
         self.dress(boots, tier=unranked)
 
-        self.assertEqual(self.gain(before), AUTHORED_POINTS)
+        self.assertEqual(self.gain(before), FLAT_AUTHORED)
         (worn,) = collect_check_modifiers(self.ysmay.sheet_data, self.shadowing).contributions
-        self.assertEqual((worn.value, worn.level, worn.size), (AUTHORED_POINTS, None, None))
+        self.assertEqual((worn.value, worn.level, worn.size), (FLAT_AUTHORED, None, None))
 
-    def test_without_a_size_fraction_the_item_adds_its_authored_share(self) -> None:
+    def test_without_a_size_fraction_the_item_keeps_its_flat_value(self) -> None:
         boots, _cloak, _gloves = self.boots_cloak_gloves()
         ModifierSizeFraction.objects.filter(lane=ModifierLane.CHECK).delete()
         before = self.shadowing_check()
 
         self.dress(boots)
 
-        self.assertEqual(self.gain(before), AUTHORED_POINTS)
+        self.assertEqual(self.gain(before), FLAT_AUTHORED)
         (worn,) = collect_check_modifiers(self.ysmay.sheet_data, self.shadowing).contributions
-        self.assertEqual((worn.value, worn.level, worn.size), (AUTHORED_POINTS, None, None))
+        self.assertEqual((worn.value, worn.level, worn.size), (FLAT_AUTHORED, None, None))
 
     def test_a_sized_penalty_stays_a_penalty_in_its_own_pile(self) -> None:
         boots, _cloak, _gloves = self.boots_cloak_gloves()

@@ -38,6 +38,7 @@ from world.checks.services import (
     perform_check_with_modifiers,
     preview_check_difficulty,
 )
+from world.checks.test_helpers import seeded_rank_share
 from world.checks.types import ModifierBreakdown, ModifierContribution
 from world.classes.factories import AspectFactory
 from world.conditions.constants import DurationType
@@ -177,7 +178,7 @@ class EverythingSheCarriesCountsOnce(HypothesisTestCase):
 
         cards = 0 if carried.switched_off else 1
         named = {
-            "<Condition>": carried.condition,
+            "<Condition>": seeded_rank_share(carried.condition),
             "<Card>": carried.distinction * cards,
             "<Aspect card> (<Aspect>)": int(carried.aspect_bonus * carried.aspect_weight) * cards,
             "Scene surroundings: <The Hall>": carried.surroundings * carried.in_the_scene,
@@ -193,11 +194,11 @@ class EverythingSheCarriesCountsOnce(HypothesisTestCase):
         self.assertEqual(rolled.total_points, LEVEL_ONE_TERM + 2 + sum(named.values()))
 
     def test_a_condition_and_a_staff_roll_modifier_are_a_row_each(self) -> None:
-        condition = (ModifierSourceKind.CONDITION, "<Condition>", -3)
+        condition = (ModifierSourceKind.CONDITION, "<Condition>", -2)
         rollmod = (ModifierSourceKind.ROLLMOD, "Roll modifier", 2)
         for what, carried, expected, total in (
-            ("both", replace(NOTHING, condition=-3, rollmod=2), [condition, rollmod], -1),
-            ("no roll modifier", replace(NOTHING, condition=-3), [condition], -3),
+            ("both", replace(NOTHING, condition=-3, rollmod=2), [condition, rollmod], 0),
+            ("no roll modifier", replace(NOTHING, condition=-3), [condition], -2),
             ("no condition", replace(NOTHING, rollmod=2), [rollmod], 2),
             ("neither", replace(NOTHING, in_the_scene=False), [], 0),
         ):
@@ -248,7 +249,7 @@ class EverythingSheCarriesCountsOnce(HypothesisTestCase):
             ConditionInstanceFactory(target=sheet.character, condition=blessing)
 
         ModifierTaper.objects.all().delete()
-        self.assertEqual(collect_check_modifiers(sheet, check_type).total, 30)
+        self.assertEqual(collect_check_modifiers(sheet, check_type).total, 24)
 
         seven_eighths = Decimal("0.8750")
         ModifierTaper.objects.create(
@@ -259,8 +260,8 @@ class EverythingSheCarriesCountsOnce(HypothesisTestCase):
         )
         rules = {kind: rule.ratio for kind, rule in load_taper_rules().items()}
         self.assertEqual(rules, {ModifierSourceKind.CONDITION: seven_eighths})
-        # 10, 8.75 and 7.66.
-        self.assertEqual(collect_check_modifiers(sheet, check_type).total, 26)
+        # 8, 7 and 6.13.
+        self.assertEqual(collect_check_modifiers(sheet, check_type).total, 21)
 
     @settings(max_examples=30)
     @given(
@@ -358,5 +359,6 @@ class AOnceOnlyConditionIsSpentByTheRollItHelped(HypothesisTestCase):
         self.assertEqual(still_held(), lasting | spent, "a preview spends nothing")
 
         first = perform_check_with_modifiers(sheet.character, check_type, silent=silent)
-        self.assertEqual(first.total_points, LEVEL_ONE_TERM + sum(value for _, value in held))
+        added = sum(seeded_rank_share(value) for _, value in held)
+        self.assertEqual(first.total_points, LEVEL_ONE_TERM + added)
         self.assertEqual(still_held(), lasting)

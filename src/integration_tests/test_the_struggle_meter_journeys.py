@@ -443,7 +443,7 @@ class TheBondHelpsATreatment(JourneyCase):
         side.invested_depth = 4
         side.save()
 
-    def test_his_bond_adds_two_tenths_of_a_rank_per_point_of_depth(self) -> None:
+    def test_his_bond_adds_two_per_point_of_depth(self) -> None:
         self.telnet(self.hobb, "treat Ysmay=1")
         with force_check_outcome(outcome("Success")) as capture:
             self.telnet(self.ysmay, "accept")
@@ -451,4 +451,4 @@ class TheBondHelpsATreatment(JourneyCase):
         poultice_rolls = [
             call for call in capture.calls if call.check_type == self.poultice.check_type
         ]
-        self.assertEqual([call.extra_modifiers for call in poultice_rolls], [6])
+        self.assertEqual([call.extra_modifiers for call in poultice_rolls], [8])

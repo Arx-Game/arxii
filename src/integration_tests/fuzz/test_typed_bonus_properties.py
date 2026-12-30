@@ -2,7 +2,7 @@
 
 David, 2026-12-30: "We probably shouldn't have 'small fixed bonuses' at all, either things that
 are aggregated into a total as the base, or mods which are level-based percentage of a rank
-increases". So the number typed on a condition or a room is tenths of a rank: 4 is 40% of
+increases". So the number typed on a condition is tenths of a rank: 4 is 40% of
 whatever a rank costs at the level of the character who rolls.
 
 The ladder's steps double, so a bonus read at the wrong level, or as plain points, shows.
@@ -28,8 +28,6 @@ from world.conditions.factories import (
     ConditionInstanceFactory,
     ConditionTemplateFactory,
 )
-from world.scenes.factories import SceneFactory
-from world.scenes.models import SceneCheckModifier
 from world.traits.factories import CheckSystemSetupFactory
 
 FEWER = settings(max_examples=25, deadline=None)
@@ -66,7 +64,7 @@ class ATypedBonusIsAShareOfARank(HypothesisTestCase):
     @example(level=3, tenths=4)
     @example(level=6, tenths=4)
     @example(level=10, tenths=4)
-    def test_a_condition_and_a_room(self, level: int, tenths: int) -> None:
+    def test_a_condition_with_no_size(self, level: int, tenths: int) -> None:
         flush_cache()
         sheet, check = self._sheet(level), CheckTypeFactory()
         condition = ConditionTemplateFactory()
@@ -74,9 +72,3 @@ class ATypedBonusIsAShareOfARank(HypothesisTestCase):
         ConditionInstanceFactory(target=sheet.character, condition=condition)
 
         self.assertEqual(collect_check_modifiers(sheet, check).total, share(tenths, level))
-
-        room_check, scene = CheckTypeFactory(), SceneFactory()
-        SceneCheckModifier.objects.create(scene=scene, check_type=room_check, modifier_value=tenths)
-        self.assertEqual(
-            collect_check_modifiers(sheet, room_check, scene=scene).total, share(tenths, level)
-        )

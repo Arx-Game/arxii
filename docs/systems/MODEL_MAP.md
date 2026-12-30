@@ -2352,6 +2352,7 @@
 ### Service Functions
 - `award_check_development(character_sheet: 'CharacterSheet', check_type: 'CheckType', effort_level: 'str | None', path_level: 'int', *, extra_traits: 'Sequence[ExtraTraitTerm]' = ()) -> 'list[tuple[str, int, int]]' - Award dp to traits used in a check.`
 - `bonus_points(tenths: int | decimal.Decimal, character: 'ObjectDB', *, level: int | None = None) -> int - A typed bonus or penalty in tenths of a rank, as points for ``character`` (#6099).`
+- `bonus_points_at(tenths: int | decimal.Decimal, level: int) -> int - ``tenths`` of a rank at ``level``, as points (#6099).`
 - `botch_floor_level(levels: 'Iterable[int]') -> int | None - The success level a botch rises to on a chart with ``levels`` (#4386).`
 - `botch_immunity_sources(character_sheet: 'CharacterSheet', check_type: 'CheckType', active_conditions: 'Sequence[ConditionInstance] | None' = None) -> list[world.checks.types.ModifierContribution] - Every source the character holds on the botch_immunity targets for ``check_type``.`
 - `cap_check_outcome(result: world.checks.types.CheckResult, ceiling_success_level: int) -> world.checks.types.CheckResult - Lower a result above ``ceiling_success_level`` to the highest outcome at it (#5424).`

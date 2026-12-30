@@ -2618,8 +2618,8 @@ class TreatmentTemplate(SharedMemoryModel):
     bonus_per_bond_depth = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Bonus to the treatment roll, in tenths of a rank, per point of relationship "
-            "depth the helper has with the patient (#5354). 0 = the bond adds nothing."
+            "Bonus to the treatment roll per point of relationship depth the helper has "
+            "with the patient (#5354). 0 = the bond adds nothing."
         ),
     )
     reduction_on_crit = models.PositiveIntegerField(default=0)

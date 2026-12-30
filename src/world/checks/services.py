@@ -68,7 +68,6 @@ if TYPE_CHECKING:
     from world.items.models import ItemCheckModifier
     from world.mechanics.derived_amounts import DerivedInputs
     from world.mechanics.models import CharacterChallengeRecord, ModifierTarget
-    from world.mechanics.types import ModifierSourceDetail
     from world.scenes.models import Interaction, Persona, Scene, SceneCheckModifier
     from world.skills.models import Specialization
     from world.traits.handlers import TraitHandler
@@ -698,18 +697,22 @@ def bonus_points(
 
     A bonus is never a fixed number of points: +4 is 40% of a rank, whatever a rank costs
     at the character's level. ``level`` stands in for her own, and is given when nobody rolls.
-    The top level of the ladder has no step above it, so a rank there costs what the last step
-    cost. A database with no baseline rows has no rank to measure, so there a tenth is one point.
     """
     if tenths == 0:
         return 0
+    return bonus_points_at(tenths, get_character_path_level(character) if level is None else level)
+
+
+def bonus_points_at(tenths: int | Decimal, level: int) -> int:
+    """``tenths`` of a rank at ``level``, as points (#6099).
+
+    The top level of the ladder has no step above it, so a rank there costs what the last step
+    cost. A database with no baseline rows has no rank to measure, so there a tenth is one point.
+    """
     levels = load_baselines().levels
     if not levels:
         return int(tenths)
-    at_level = get_character_path_level(character) if level is None else level
-    if at_level == levels[-1]:
-        at_level -= 1
-    return difficulty_step_points(tenths, at_level)
+    return difficulty_step_points(tenths, level - 1 if level == levels[-1] else level)
 
 
 def difficulty_level_for_points(points: int) -> int:
@@ -2511,7 +2514,7 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
                 check_type=check_type,
             ).select_related("scene")
         )
-        contributions.extend(_scene_check_contributions(scene_mods, character_sheet.character))
+        contributions.extend(_scene_check_contributions(scene_mods))
 
     # --- EQUIPMENT contributions ---
     character = character_sheet.character
@@ -2521,7 +2524,7 @@ def collect_check_modifiers(  # noqa: PLR0913 - keyword-only check params mirror
             if item_modifiers is not None
             else equipped_item_check_modifiers(character_sheet, [check_type]).get(check_type.pk, [])
         )
-        contributions.extend(_equipment_check_contributions(item_mods, character))
+        contributions.extend(_equipment_check_contributions(item_mods))
 
     # --- CHARACTER + EQUIPMENT-WALK + FASHION contributions (#767, #512) ---
     # All keyed off the same scoped ModifierTarget (the check's reverse
@@ -2619,15 +2622,14 @@ def equipped_item_check_modifiers(
 
 def _scene_check_contributions(
     scene_mods: "list[SceneCheckModifier]",
-    character: "ObjectDB",
 ) -> list[ModifierContribution]:
     """SCENE contributions for a scene's authored surroundings (#4638).
 
     A row staff gave a level and a size reads the check lane's value table
-    (``ValueTable.signed_value``) at that authored level, signed like its typed value,
-    whoever rolls; any other row (or one no table row covers) is tenths of a rank at
-    ``character``'s level (``bonus_points``). Both taper with the SCENE pile. The table
-    loads only when a row is sized.
+    (``ValueTable.signed_value``) at that authored level, signed like its flat value;
+    any other row (or one no table row covers) keeps its flat value. Both taper with
+    the SCENE pile. Nothing about the character rolling is read. The table loads only
+    when a row is sized.
     """
     value_table = None
     if any(mod.modifier_size is not None and mod.modifier_level is not None for mod in scene_mods):
@@ -2643,7 +2645,7 @@ def _scene_check_contributions(
             ModifierContribution(
                 source_kind=ModifierSourceKind.SCENE,
                 source_label=f"Scene surroundings: {mod.scene.name}",
-                value=bonus_points(mod.modifier_value, character) if sized is None else sized,
+                value=mod.modifier_value if sized is None else sized,
                 level=mod.modifier_level if sized is not None else None,
                 size=mod.modifier_size if sized is not None else None,
             )
@@ -2653,16 +2655,15 @@ def _scene_check_contributions(
 
 def _equipment_check_contributions(
     item_mods: "list[ItemCheckModifier]",
-    character: "ObjectDB",
 ) -> list[ModifierContribution]:
     """EQUIPMENT contributions for a worn item's authored check modifiers (#4628).
 
     Each row carries the ``item_level`` its query annotated: the quality-tier level of
     the best worn instance of its template. A row with a size and a level reads the
-    check lane's value table (``ValueTable.signed_value``), signed like its typed value;
-    any other row (or one no table row covers) is tenths of a rank at the wearer's level
-    (``bonus_points``). Both kinds taper with the EQUIPMENT pile. The table loads only when
-    a row is sized.
+    check lane's value table (``ValueTable.signed_value``), signed like its flat value;
+    any other row (or one no table row covers) keeps its flat value. Both kinds still
+    taper with the EQUIPMENT pile. Nothing about the wearer is read. The table loads
+    only when a row is sized.
     """
     value_table = None
     if any(mod.modifier_size is not None and mod.item_level is not None for mod in item_mods):
@@ -2679,7 +2680,7 @@ def _equipment_check_contributions(
             ModifierContribution(
                 source_kind=ModifierSourceKind.EQUIPMENT,
                 source_label=f"Equipped: {mod.template.name}",
-                value=bonus_points(mod.modifier_value, character) if sized is None else sized,
+                value=mod.modifier_value if sized is None else sized,
                 # Level and size travel only with a table value, so provenance never
                 # claims the table priced a row it had no cell for.
                 level=level if sized is not None else None,
@@ -2687,20 +2688,6 @@ def _equipment_check_contributions(
             )
         )
     return contributions
-
-
-def _check_points_of(
-    detail: "ModifierSourceDetail",
-    character: "ObjectDB",  # noqa: OBJECTDB_PARAM - the card's holder, as in bonus_points
-) -> int:
-    """What one card adds to a check. A typed bonus is a share of a rank (#6099).
-
-    A sized base is priced already and a derived one is a number the character has, so
-    those stay in points; what another card adds to them is still a typed bonus.
-    """
-    if detail.size is None and not detail.is_derived:
-        return bonus_points(detail.final_value, character)
-    return detail.base_value + bonus_points(detail.amplification, character)
 
 
 def modifier_target_contributions(
@@ -2722,8 +2709,8 @@ def modifier_target_contributions(
     * CHARACTER: persistent CharacterModifier rows, one each (``get_modifier_breakdown``).
       A sized distinction effect is valued from ``lane``'s table at its holder's level
       and held-rank size (#4638, #4660); the other rows on this path (achievement
-      rewards, form profiles, unsized distinctions) are tenths of a rank on lane CHECK
-      (``bonus_points``) and points on the stat lane. Rows immunity blocks are left out.
+      rewards, form profiles, unsized distinctions) keep their flat values. Rows
+      immunity blocks are left out.
     * EQUIPMENT, crafted: one per worn piece (#1567, #4628), so several pieces taper
       against each other. On an allure or majesty target, what a card's gear percent
       adds to their sum (#5381, ``gear_percent_bonus``) is one more, under its lever's
@@ -2755,9 +2742,7 @@ def modifier_target_contributions(
         ModifierContribution(
             source_kind=ModifierSourceKind.CHARACTER,
             source_label=detail.source_name,
-            value=detail.final_value
-            if lane != ModifierLane.CHECK
-            else _check_points_of(detail, character_sheet.character),
+            value=detail.final_value,
             level=detail.level,
             size=detail.size,
         )
@@ -2773,10 +2758,6 @@ def modifier_target_contributions(
             crafted_pieces = character.equipped_items.crafted_modifier_by_piece(target)
         except AttributeError:
             crafted_pieces = []
-        if lane == ModifierLane.CHECK:
-            crafted_pieces = [
-                (piece, bonus_points(value, character)) for piece, value in crafted_pieces
-            ]
         contributions.extend(
             ModifierContribution(
                 source_kind=ModifierSourceKind.EQUIPMENT,
@@ -2878,7 +2859,7 @@ def _aspect_contributions(
     check lane's taper treats a card's Aspect bonus as the same pile as its other bonuses;
     only the label names the Aspect. The path term (``_calculate_aspect_bonus``, check
     weight x path weight x one level's width) is a different thing and is untouched: this
-    needs no path, and an unsized one is tenths of a rank at the holder's level (ADR-6099).
+    needs no path and does not scale with level, the shape the rate card prices an Aspect at.
     """
     from world.mechanics.models import ModifierTarget  # noqa: PLC0415
 

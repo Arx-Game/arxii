@@ -236,9 +236,8 @@ class TheCardGrantsAtFinalize(FinalizationTestMixin, JourneyCase):
         self.assertIn(("Capable Mentor", 5), band_sources)
 
     def _assert_the_mentor_bonus_counts_in_rolls(self, sheet) -> None:
-        # The bonus counts in a roll (#5316): a check weighting Warfare takes the +5
-        # as half of an 8-point rank, named for the card; a check weighting only Martial
-        # takes nothing from it.
+        # The bonus counts in a roll (#5316): a check weighting Warfare takes the +5,
+        # named for the card; a check weighting only Martial takes nothing from it.
         command = CheckTypeFactory(name="Grants Command")
         CheckTypeAspectFactory(check_type=command, aspect=self.warfare, weight=1)
         drill = CheckTypeFactory(name="Grants Drill")
@@ -248,7 +247,7 @@ class TheCardGrantsAtFinalize(FinalizationTestMixin, JourneyCase):
             for line in collect_check_modifiers(sheet, command).contributions
             if "Capable Mentor" in line.source_label
         ]
-        self.assertEqual(mentor_lines, [("Distinction: Capable Mentor (Warfare)", 4)])
+        self.assertEqual(mentor_lines, [("Distinction: Capable Mentor (Warfare)", 5)])
         self.assertFalse(
             [
                 line

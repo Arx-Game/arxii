@@ -2140,10 +2140,7 @@ class SceneCheckModifier(SharedMemoryModel):
         help_text="The check type this modifier applies to",
     )
     modifier_value = models.IntegerField(
-        help_text=(
-            "Bonus (positive) or penalty (negative) in tenths of a rank: 4 is 40% of a rank "
-            "at the level of whoever rolls."
-        ),
+        help_text="Flat modifier (positive = bonus, negative = penalty)",
     )
     modifier_level = models.PositiveSmallIntegerField(
         null=True,
@@ -2151,8 +2148,8 @@ class SceneCheckModifier(SharedMemoryModel):
         validators=[MinValueValidator(1)],
         help_text=(
             "The level these surroundings count at (#4638). With a size it reads the "
-            "modifier value table, whoever rolls. Blank reads the typed value at the "
-            "roller's level."
+            "modifier value table; nothing about the character rolling is read. Blank "
+            "keeps the flat value."
         ),
     )
     modifier_size = models.PositiveSmallIntegerField(
@@ -2160,8 +2157,8 @@ class SceneCheckModifier(SharedMemoryModel):
         null=True,
         blank=True,
         help_text=(
-            "How big this bonus or penalty is for its level (#4638). The typed value's "
-            "sign says bonus or penalty. Blank reads the typed value. Sizes above Major are reached "
+            "How big this bonus or penalty is for its level (#4638). The flat value's "
+            "sign says bonus or penalty. Blank keeps the flat value. Sizes above Major are reached "
             "only through a vow and cannot be authored here."
         ),
     )
@@ -2186,7 +2183,7 @@ class SceneCheckModifier(SharedMemoryModel):
         if (self.modifier_level is None) != (self.modifier_size is None):
             msg = (
                 "Surroundings need both a level and a size to read the value table; "
-                "leave both blank to use the typed value."
+                "leave both blank to keep the flat value."
             )
             raise ValidationError({"modifier_size": msg})
 

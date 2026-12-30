@@ -1,8 +1,8 @@
 """Journeys for rolls that gather every modifier (#4629).
 
-Ysmay climbs at the Old Quarry. She wears Chalked Gloves (an item check modifier) and Maren casts
-Sure Grip on her (a technique buff that lands as a condition). Each adds 6 tenths of an 8-point
-rank to Climbing, 5 points. Her own Climbing total is 9 points, her level term (half of level 1's
+Ysmay climbs at the Old Quarry. She wears Chalked Gloves (+5 to Climbing, an item check modifier)
+and Maren casts Sure Grip on her (a technique buff that lands as a condition, 6 tenths of an 8-point
+rank, 5 points). Her own Climbing total is 9 points, her level term (half of level 1's
 18-point baseline): Incompetent (rank 0), 50% toward Novice (rank 1), on the seeded rank ladder
 (rank N starts at 18 + 8 x (N - 1)). With the gloves and the buff it is 19: Novice (rank 1), 12%
 toward Rank 2.
@@ -71,8 +71,8 @@ from world.seeds.checks import seed_check_resolution_tables
 from world.traits.models import CheckOutcome, ResultChart
 from world.vitals.models import CharacterVitals
 
-# Her own total (her level term), and her total with the gloves and the buff (6 tenths of
-# an 8-point rank, 5 points each).
+# Her own total (her level term), and her total with the gloves and the buff (5 points
+# each; the buff is 6 tenths of an 8-point rank).
 OWN = 9
 GEARED = 19
 # The quarry face challenge is authored at level 1: its baseline, 18 points, where rank 1 starts.
@@ -120,14 +120,14 @@ class _TheOldQuarry(JourneyCase):
     # -- what she brings ----------------------------------------------------------
 
     def gloves(self) -> None:
-        """Chalked Gloves (5 points to Climbing), put on with the real ``wear`` command."""
+        """Chalked Gloves (+5 to Climbing), put on with the real ``wear`` command."""
         template = ItemTemplateFactory(name="Chalked Gloves")
         TemplateSlotFactory(
             template=template, body_region=BodyRegion.LEFT_HAND, equipment_layer=EquipmentLayer.BASE
         )
         template.__dict__.pop("cached_slots", None)
         ItemCheckModifier.objects.create(
-            template=template, check_type=self.climbing, modifier_value=6
+            template=template, check_type=self.climbing, modifier_value=5
         )
         obj = ObjectDBFactory(db_key="Chalked Gloves", location=self.ysmay)
         ItemInstanceFactory(

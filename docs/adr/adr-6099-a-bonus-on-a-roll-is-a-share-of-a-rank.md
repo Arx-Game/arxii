@@ -6,4 +6,4 @@ So a number in a roll is one of two kinds. What a character has as points (stats
 
 We rejected giving every row a size. A sized modifier is not multiplied by severity, stage or stacks, and many of these conditions are, so they need a number. Staff would also have to retype each row. We rejected new percent columns beside the old numbers, because two columns for one bonus can disagree. We also rejected scaling the typed points by the rank's cost at level 1, because a change to the level 1 row would then move every bonus in the game.
 
-> Status: accepted · Source: issue #6099 and the owner's ruling of 2026-12-30 · Amends ADR-4594-A, ADR-4628-A and ADR-4638-A, whose unsized rows kept flat values · Verify against `bonus_points` in `src/world/checks/services.py`
+> Status: accepted · Source: issue #6099 and the owner's ruling of 2026-12-30 · Amends ADR-4594-A, ADR-4628-A and ADR-4638-A, whose unsized rows kept flat values · Conditions follow it first; the other kinds follow in the pull requests listed on the issue · Verify against `bonus_points` in `src/world/checks/services.py`

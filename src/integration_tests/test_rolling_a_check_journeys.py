@@ -32,6 +32,7 @@ from integration_tests.harness import JourneyCase, Mailbox
 from world.checks.constants import ModifierSize
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckCall
+from world.checks.test_helpers import force_check_outcome, seed_doubling_ladder
 from world.classes.factories import CharacterClassLevelFactory
 from world.conditions.factories import (
     ConditionCheckModifierFactory,
@@ -277,6 +278,23 @@ class APlayerRollsACheckInAScene(_TheTable):
         if theirs.status_code == status.HTTP_200_OK:
             self.assertEqual(theirs.json()["modifiers"], [])
             self.assert_no_point_totals(theirs.json(), "Hobb's read of her roll")
+
+
+class ATypedBonusGrowsWithHerLevel(_TheTable):
+    """+5 on a condition is half a rank, at the level of whoever types ``check`` (ADR-6099)."""
+
+    def test_the_same_condition_is_half_a_rank_at_every_level(self) -> None:
+        seed_doubling_ladder()
+        # A rank costs 20 points at level 1 and 160 at level 4. Nothing is above level 10, so a
+        # rank there costs what the step from level 9 cost: 5120.
+        for level, points in ((1, 10), (4, 80), (10, 2560)):
+            roller = self.make_player(f"Level{level}", room=self.room)
+            CharacterClassLevelFactory(character=roller.sheet_data, level=level, is_primary=True)
+            self.add_points(roller, 5, f"<Blessing {level}>")
+            with force_check_outcome(CheckOutcome.objects.get(name="Success")) as rolls:
+                told = self.telnet(roller, "check <Test check>")
+            with self.subTest(level=level):
+                self.assertEqual([call.extra_modifiers for call in rolls.calls], [points], told)
 
 
 class AGmCallsForACheckInAStoryScene(_TheTable):

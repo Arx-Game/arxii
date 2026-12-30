@@ -35,7 +35,12 @@ from flows.emit import emit_event
 from flows.events.payloads import ConditionStageChangedPayload
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
-from world.checks.test_helpers import CheckCapture, SeededLevelLadderMixin, force_check_outcome
+from world.checks.test_helpers import (
+    CheckCapture,
+    SeededLevelLadderMixin,
+    force_check_outcome,
+    seeded_rank_share,
+)
 from world.conditions.constants import (
     BREAK_FREE_WORDS,
     BreakFreeMode,
@@ -477,7 +482,9 @@ class BreakingFree(SeededLevelLadderMixin, HypothesisTestCase):
 
         _result, roll = self._attempt(held, helper_bonus=helped, in_combat_tick=in_combat)
 
-        self.assertEqual(roll.extra_modifiers, rallied + helped)
+        self.assertEqual(
+            roll.extra_modifiers, seeded_rank_share(rallied) + seeded_rank_share(helped)
+        )
         left = ConditionInstance.objects.filter(pk=held.pk)
         self.assertEqual(left.values_list("pending_rally_bonus", flat=True)[0], 0)
 

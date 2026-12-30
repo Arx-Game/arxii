@@ -71,13 +71,12 @@ class EquipmentWalkInChecksTests(TestCase):
         from world.scenes.factories import SceneFactory
         from world.societies.factories import SocietyFactory
 
-        cls.eager_value = 11  # tenths of a rank
-        cls.eager_points = 9  # 110% of a rank, 8 points at level 1
+        cls.eager_value = 11
         cls.expected_facet = 60
         cls.expected_mantle = 21
         cls.expected_fashion = 2
         cls.expected_walk = cls.expected_facet + cls.expected_mantle  # 81
-        cls.expected_total = cls.eager_points + cls.expected_walk + cls.expected_fashion  # 92
+        cls.expected_total = cls.eager_value + cls.expected_walk + cls.expected_fashion  # 94
 
         # --- Character + sheet ---
         cls.character_obj = CharacterFactory(db_key="EquipWalkChecksChar")
@@ -235,7 +234,7 @@ class EquipmentWalkInChecksTests(TestCase):
 
         character_contribs = self._contribs(breakdown, ModifierSourceKind.CHARACTER)
         self.assertEqual(len(character_contribs), 1)
-        self.assertEqual(character_contribs[0].value, self.eager_points)
+        self.assertEqual(character_contribs[0].value, self.eager_value)
 
         equipment_contribs = self._contribs(breakdown, ModifierSourceKind.EQUIPMENT)
         labels = {c.source_label: c.value for c in equipment_contribs}
@@ -251,7 +250,7 @@ class EquipmentWalkInChecksTests(TestCase):
 
         breakdown = collect_check_modifiers(self.sheet, self.check_type, scene=None)
 
-        self.assertEqual(breakdown.total, self.eager_points + self.expected_walk)
+        self.assertEqual(breakdown.total, self.eager_value + self.expected_walk)
 
         equipment_contribs = self._contribs(breakdown, ModifierSourceKind.EQUIPMENT)
         labels = {c.source_label: c.value for c in equipment_contribs}
