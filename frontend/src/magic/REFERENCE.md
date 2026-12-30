@@ -465,10 +465,10 @@ across redraws, and draws one still frame under reduced motion.
 `auraPicture.ts` holds the server's shape (`AuraPicture`, `AuraColor`), `swirlColors` and `soulfrayLine`
 ("Soulfray: Sundering 4/5."). `AuraPicture` puts a card by the pointer with the name, affinity and strength
 of the colour under it; a touch leaves the card up until the next touch or a scroll. With `descriptions`
-(what staff wrote on each Affinity row, #5293) the card also carries them, and the picture is a button the
+(what staff wrote on each Resonance row) the card also carries them, and the picture is a button the
 keyboard reaches: focus opens a card that lists every resonance. `AuraColorName.tsx` has the dot, one named
-row and the list; `KindledChip` is the strength word, shared with "Resonances". `SheetAura` is mounted
-by `SpellbookTab`, whose Resonances list carries the same dots; `CharacterLookView` mounts the picture and
+row and the list; `KindledChip` is the strength word, shared with "Resonances". `SheetAura` opens
+an affinity's description from its name in the sentence. It is mounted by `SpellbookTab`, whose Resonances list carries the same dots; `CharacterLookView` mounts the picture and
 the list in the Aura part of a look.
 
 ### `components/CastResonancePicker.tsx` (#5231)
