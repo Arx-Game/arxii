@@ -1168,7 +1168,7 @@ class CharacterAuraAdmin(admin.ModelAdmin):
     list_display = ["character", "get_dominant"]
     inlines = [CharacterAuraShareInline]
     list_filter = ["updated_at"]
-    search_fields = ["character__db_key"]
+    search_fields = ["character__character__db_key"]
     readonly_fields = ["updated_at", "glimpse_state"]
 
     def get_queryset(self, request):
@@ -1947,7 +1947,7 @@ class CharacterAnimaAdmin(admin.ModelAdmin):
     autocomplete_fields = ["character"]
     list_display = ["character", "current", "maximum", "last_recovery"]
     list_filter = ["last_recovery"]
-    search_fields = ["character__db_key"]
+    search_fields = ["character__character__db_key"]
     readonly_fields = ["last_recovery"]
 
 
