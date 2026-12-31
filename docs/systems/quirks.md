@@ -289,6 +289,7 @@ reader of each lever is described in the document named in the last column.
 | `condition_penalty_percent` | one target for each condition, linked by `target_condition` | percent on the condition's check penalties | High Functioning Addict, smaller penalties on Intoxicated, Dusted and Hazed, once staff author those rows | `conditions.md` |
 | `condition_control_percent` | one target for each condition, linked by `target_condition` | percent | no card; no rule reads it yet | `conditions.md` |
 | `gear_percent` | `allure`, `majesty` | percent on what worn gear gives | Cleans Up Well +50 on each | `mechanics.md` |
+| `gear_percent` | `fine_materials` | percent on the prestige worth of worn materials and gems (#6158) | no card yet | `mechanics.md` |
 | `social_defense` | `tier` | difficulty tiers on a social check against the holder | Painfully Naive -1, Cynical +1 | `checks.md` |
 | `social_defense` | `subtle_tier` | difficulty tiers, subtle actions only | Oblivious +1 | `checks.md` |
 | `social_defense` | `trusted_tier` | difficulty tiers, when the holder has a relationship thread toward the actor | Trusting -2 | `checks.md` |

@@ -69,6 +69,7 @@ from world.mechanics.constants import (
     FATIGUE_COST_TARGET_NAME,
     FATIGUE_POOL_TARGET_NAMES,
     FATIGUE_REGAIN_CATEGORY_NAME,
+    FINE_MATERIALS_TARGET_NAME,
     GEAR_PERCENT_CATEGORY_NAME,
     GEAR_PERCENT_TARGET_NAMES,
     GOAL_POINTS_APPLICATIONS_PER_DAY_TARGET_NAME,
@@ -246,6 +247,9 @@ def _build_readings() -> dict[tuple[str, str], LeverReading]:
             )
             for quality in GEAR_PERCENT_TARGET_NAMES
         },
+        (GEAR_PERCENT_CATEGORY_NAME, FINE_MATERIALS_TARGET_NAME): LeverReading(
+            "prestige from fine materials worn", ReadsAs.PERCENT
+        ),
         (SOCIAL_DEFENSE_CATEGORY_NAME, SOCIAL_DEFENSE_TIER_TARGET_NAME): LeverReading(
             "difficulty tiers on social checks against this character", ReadsAs.NUMBER
         ),

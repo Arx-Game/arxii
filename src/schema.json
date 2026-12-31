@@ -21164,6 +21164,34 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/items/inventory/{id}/set-gem/:
+    post:
+      operationId: items_inventory_set_gem_create
+      description: Set a gem its holder carries into this piece (#6158); returns the
+        piece.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - items
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetGemRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemInstanceRead'
+          description: ''
   /api/items/inventory/{id}/use/:
     post:
       operationId: items_inventory_use_create
@@ -59517,6 +59545,20 @@ components:
       - max_quality_tier
       - minimum_quality_tier
       - station_status
+    CraftingQuoteChoice:
+      type: object
+      description: One held stack a crafter may pick for a requirement (#6158).
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        quantity:
+          type: integer
+      required:
+      - id
+      - name
+      - quantity
     CraftingQuoteCost:
       type: object
       description: Resource cost breakdown within a crafting quote.
@@ -59562,7 +59604,13 @@ components:
         min_quality_name:
           type: string
           description: The lowest quality that counts, such as Common; empty for any.
+        choices:
+          type: array
+          items:
+            $ref: '#/components/schemas/CraftingQuoteChoice'
+          description: The held stacks that count, plainest first.
       required:
+      - choices
       - have
       - is_optional
       - item_template_id
@@ -71313,6 +71361,14 @@ components:
           description: Names of the substances the piece carries (#5125); every viewer
             sees them.
           readOnly: true
+        is_gem:
+          type: boolean
+          description: Whether the item is a gem, which can be set into a piece (#6158).
+          readOnly: true
+        gem_room:
+          type: integer
+          description: How many more gems the piece has room for (#6158).
+          readOnly: true
       required:
       - accents
       - access_policy
@@ -71332,8 +71388,10 @@ components:
       - display_name
       - facet_workers
       - game_object_id
+      - gem_room
       - id
       - is_currency_instrument
+      - is_gem
       - is_open
       - is_usable
       - quality_tier
@@ -98565,6 +98623,18 @@ components:
           minimum: 1
       required:
       - persona_id
+    SetGemRequest:
+      type: object
+      description: 'Body of a set-gem request (#6158): the stone, and where it sits
+        in the piece.'
+      properties:
+        gem:
+          type: integer
+        narration:
+          type: string
+          maxLength: 300
+      required:
+      - gem
     SetNameDisplayRequestRequest:
       type: object
       description: 'POST body for the #3261 set-name-display endpoint (degree + titles).'

@@ -7,7 +7,7 @@ to Task 7 of the crafting framework PR.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 from django.db import models
 from django.db.models import Q
@@ -15,6 +15,7 @@ from django.utils.functional import cached_property
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
 from core.natural_keys import NaturalKeyManager, NaturalKeyMixin
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.items.crafting.constants import CostConsumption, CraftingRecipeKind
 from world.room_features.models import RoomFeatureInstance
 
@@ -486,6 +487,43 @@ class CraftedItemRecipe(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.item_instance} ← {self.recipe.name} ({self.quality_tier.name})"
+
+
+class ItemMaterial(PopsParentRowsMixin, SharedMemoryModel):
+    """One material a finished piece is made of, and how much of it (#6158).
+
+    Written once, when the piece is made, from the materials the craft drew on. Staff add
+    rows by hand for a piece that was never crafted. Its worth counts toward the prestige of
+    wearing the piece (``polish_services``); it gives no stats of its own.
+    """
+
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("item_instance", "cached_materials")]
+
+    item_instance = models.ForeignKey(
+        _ITEM_INSTANCE_FK,
+        on_delete=models.CASCADE,
+        related_name="materials",
+    )
+    template = models.ForeignKey(
+        "arxii.ItemTemplate",
+        on_delete=models.PROTECT,
+        related_name="made_into",
+        help_text="The material, such as Silk.",
+    )
+    quantity = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        app_label = "arxii"
+        ordering = ["pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["item_instance", "template"],
+                name="items_itemmaterial_unique_per_template",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.item_instance}: {self.quantity} {self.template.name}"
 
 
 class ItemAccent(SharedMemoryModel):

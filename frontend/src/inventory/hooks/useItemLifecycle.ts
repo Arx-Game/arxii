@@ -1,13 +1,13 @@
 /**
- * Item lifecycle mutations (#2886): accent removal + recycling.
+ * Item lifecycle mutations (#2886): accent removal, recycling and setting a gem (#6158).
  *
- * Both are irreversible — callers confirm via AlertDialog before firing.
+ * All are irreversible — callers confirm in a dialog before firing.
  * Invalidate the whole inventory key family: removal changes the item's
  * serialized accents; recycling removes the item and may add salvage rows.
  */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postRecycleItem, postRemoveAccent, postRequestRecycleApproval } from '../api';
+import { postRecycleItem, postRemoveAccent, postRequestRecycleApproval, postSetGem } from '../api';
 
 export function useRemoveAccent() {
   const qc = useQueryClient();
@@ -24,6 +24,17 @@ export function useRecycleItem() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ itemId }: { itemId: number }) => postRecycleItem(itemId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['inventory'] }).catch(() => {});
+    },
+  });
+}
+
+export function useSetGem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ itemId, gem, narration }: { itemId: number; gem: number; narration: string }) =>
+      postSetGem(itemId, gem, narration),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['inventory'] }).catch(() => {});
     },

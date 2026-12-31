@@ -19,6 +19,7 @@ from world.items.crafting.models import (
     CraftingRecipeModifier,
     CraftingSkillCap,
     ItemAccent,
+    ItemMaterial,
 )
 from world.items.models import (
     AccentLevel,
@@ -234,11 +235,13 @@ class ItemTemplateAdmin(ItemTemplateAdminBase):
         "size",
         "value",
         "toughness_size",
+        "adornment_capacity",
         "is_active",
         "is_container",
         "is_stackable",
     ]
-    list_editable = ["weapon_class"]
+    # How many gems a piece takes is 0 until staff say otherwise, for every template (#6158).
+    list_editable = ["weapon_class", "adornment_capacity"]
     list_filter = [
         "is_active",
         "is_container",
@@ -530,6 +533,17 @@ class ItemCapabilityGrantForItemInline(admin.TabularInline):
     verbose_name_plural = "Capabilities it gives"
 
 
+class ItemMaterialInline(admin.TabularInline):
+    """What the piece is made of (#6158): written at making, or by staff for a found piece."""
+
+    model = ItemMaterial
+    extra = 0
+    fields = ["template", "quantity"]
+    autocomplete_fields = ["template"]
+    verbose_name = "Material"
+    verbose_name_plural = "Made of"
+
+
 class ItemLineageInline(admin.TabularInline):
     """What the piece was worked from, read-only (#4512): written once, at making."""
 
@@ -741,6 +755,7 @@ class ItemInstanceAdmin(admin.ModelAdmin):
         ItemStyleInline,
         ItemWornConditionInline,
         ItemCapabilityGrantForItemInline,
+        ItemMaterialInline,
         ItemLineageInline,
     ]
 

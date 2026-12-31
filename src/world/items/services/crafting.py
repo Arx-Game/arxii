@@ -168,6 +168,7 @@ def craft_create_item(  # noqa: PLR0913 — orchestrator passthrough (#2878 acce
     dedicate_to: Persona | None = None,
     worked_from: ItemInstance | None = None,
     optional_requirements: Collection[int] = (),
+    materials: Collection[int] = (),
 ) -> ItemCreateResult:
     """Run the ITEM_CREATE recipe and map the result onto ``ItemCreateResult``.
 
@@ -186,6 +187,7 @@ def craft_create_item(  # noqa: PLR0913 — orchestrator passthrough (#2878 acce
             the piece's lineage (#4512). A making never fails to make, so it is always used.
         optional_requirements: Pks of the recipe's optional materials the crafter brings, such
             as a Primum item that gives the piece its substance (#5125).
+        materials: Pks of the held materials the crafter picked to make it from (#6158).
 
     Returns:
         ItemCreateResult with created=True and item_instance set on success,
@@ -225,6 +227,7 @@ def craft_create_item(  # noqa: PLR0913 — orchestrator passthrough (#2878 acce
         },
         accent_targets=accent_targets,
         optional_requirement_ids=optional_requirements,
+        material_ids=materials,
     )
     return ItemCreateResult(
         created=result.attached,

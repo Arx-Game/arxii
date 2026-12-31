@@ -46,7 +46,7 @@ def _assert_owner(item_instance: ItemInstance, actor_sheet: CharacterSheet) -> N
         raise NotItemOwner
 
 
-def _recompute_wearer_prestige(item_instance: ItemInstance) -> None:
+def recompute_wearer_prestige(item_instance: ItemInstance) -> None:
     """Invalidate the wearer's handler + recompute their presented persona."""
     from world.items.models import EquippedItem  # noqa: PLC0415
     from world.items.polish_services import (  # noqa: PLC0415
@@ -87,7 +87,7 @@ def remove_item_accent(
     # Drop the cached accents so display/prestige reads recompute.
     with contextlib.suppress(AttributeError):
         del item_instance.cached_item_accents
-    _recompute_wearer_prestige(item_instance)
+    recompute_wearer_prestige(item_instance)
     return accent
 
 
@@ -162,7 +162,7 @@ def recycle_item(*, item_instance: ItemInstance, actor_sheet: CharacterSheet) ->
         create_item_for_character(template, actor_sheet, quantity=amount)
         salvaged.append((template.name, amount))
 
-    _recompute_wearer_prestige(locked)
+    recompute_wearer_prestige(locked)
     # #4099: both branches go through the canonical destroy rule, so a recycled piece is
     # unequipped, spills its contents, and (when preserved) is held by nobody: it can't
     # be listed, traded or sold afterwards.

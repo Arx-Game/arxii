@@ -27,7 +27,7 @@ without change.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
@@ -91,6 +91,7 @@ def gather_consumable_pks(
     *,
     available: Iterable[ItemInstance],
     requirements: Iterable[object],
+    chosen_pks: Collection[int] = (),
 ) -> list[tuple[ItemInstance, int]]:
     """Validate that ``available`` satisfies ``requirements`` and return allocations.
 
@@ -108,6 +109,10 @@ def gather_consumable_pks(
         requirements: Iterable of requirement-like objects, each carrying
             ``item_template_id``, ``min_quality_tier_id``,
             ``min_quality_tier``, and ``quantity``.
+        chosen_pks: The instances the crafter picked (#6158). A requirement that any of
+            them can meet draws only on those, so a short choice is refused rather than
+            topped up from what the crafter meant to keep. ``available`` runs plainest
+            first; picked instances are used finest first, since picking means "use this".
 
     Returns:
         List of ``(ItemInstance, amount)`` tuples to pass to ``consume_materials``.
@@ -138,6 +143,10 @@ def gather_consumable_pks(
             and meets_quality_tier(inst, req)
             and inst.pk not in allocated_pks
         ]
+
+        chosen = [inst for inst in candidates if inst.pk in chosen_pks]
+        if chosen:
+            candidates = chosen[::-1]
 
         total_qty = sum(inst.quantity for inst in candidates)
         if total_qty < req.quantity:

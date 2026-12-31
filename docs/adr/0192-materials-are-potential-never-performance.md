@@ -1,6 +1,7 @@
 # ADR-0192: Materials are potential, never performance
 
-**Status:** Accepted (2026-08-01, #2878)
+**Status:** Accepted (2026-08-01, #2878); amended by ADR-6158, which counts a material's worth
+toward prestige. Written by an agent from a spec, not from an owner ruling.
 
 Arx 1 scaled item stats by material tier (rubicund → alaricite), and anchored
 craft difficulty per tier — so masters trivially made divine cheap goods while

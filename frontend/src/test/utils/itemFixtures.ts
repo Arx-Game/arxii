@@ -13,6 +13,8 @@ export function makeItemInstance(overrides: Partial<ItemInstance> = {}): ItemIns
     game_object_id: id + 1000,
     access_policy: 'open',
     carries: [],
+    is_gem: false,
+    gem_room: 0,
     is_currency_instrument: false,
     suggested_value: 0,
     can_steal: false,

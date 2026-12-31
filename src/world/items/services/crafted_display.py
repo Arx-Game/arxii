@@ -1,4 +1,4 @@
-"""Crafted-provenance display line (#2878).
+"""Crafted-provenance display line (#2878), with what a piece is made of and set with (#6158).
 
 The examine layer at the bottom of an item's description: the mechanical
 line rendered as prose ("Of divine quality, quite menacing and slightly
@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+from core.text import with_indefinite_article
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
@@ -126,6 +128,19 @@ def _facet_work_and_lineage(instance: ItemInstance) -> list[str]:
     return sentences
 
 
+def _materials_and_gems(instance: ItemInstance) -> list[str]:
+    """ "Made of Silk and Velvet." and a sentence for each set gem (#6158): the setter's own
+    words, or "Set with a Ruby." when they wrote none."""
+    materials = _join_prose([row.template.name for row in instance.cached_materials])
+    sentences = [f"Made of {materials}."] if materials else []
+    for adornment in instance.cached_adornments:
+        words = adornment.narration.strip()
+        if not words:
+            words = f"Set with {with_indefinite_article(adornment.gem_instance.display_name)}"
+        sentences.append(f"{words[0].upper()}{words[1:]}{'' if words[-1] in '.!?' else '.'}")
+    return sentences
+
+
 def _trophy_and_keepsake(instance: ItemInstance) -> list[str]:
     """ "Trophy of <deed>." for each active deed the piece is linked to, and the holder's
     keepsake words when they chose to show them (#4530). The words are the player's own and
@@ -208,6 +223,8 @@ def crafted_provenance_line(
         sentences.append(f"Of {quality.name.lower()} quality.")
     elif accents:
         sentences.append(f"{accent_prose[0].upper()}{accent_prose[1:]}.")
+
+    sentences.extend(_materials_and_gems(instance))
 
     # Form (#2907): prose skin by wear family — garments have a "cut",
     # jewelry a "setting", everything else a "silhouette".

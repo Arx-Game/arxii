@@ -5561,6 +5561,7 @@
   - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
+  - made_into <- items.ItemMaterial
   - gem_details <- items.GemDetails
   - stock_listings <- items.StockListing
   - distinction_grants <- items.DistinctionItemGrant
@@ -5790,6 +5791,7 @@
   - statement_showings <- items.FashionShowing
   - mantle <- items.Mantle
   - crafted_recipes <- items.CraftedItemRecipe
+  - materials <- items.ItemMaterial
   - accents <- items.ItemAccent
   - refinement_projects <- items.ItemRefinementDetails
   - gem_instance_details <- items.GemInstanceDetails
@@ -5814,6 +5816,11 @@
 **Foreign Keys:**
   - item -> items.ItemInstance [FK]
   - source_item -> items.ItemInstance [FK] (nullable)
+
+### ItemMaterial
+**Foreign Keys:**
+  - item_instance -> items.ItemInstance [FK]
+  - template -> items.ItemTemplate [FK]
 
 ### ItemRefinementDetails
 **Foreign Keys:**
@@ -5875,6 +5882,7 @@
   - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
+  - made_into <- items.ItemMaterial
   - gem_details <- items.GemDetails
   - stock_listings <- items.StockListing
   - distinction_grants <- items.DistinctionItemGrant
@@ -6097,6 +6105,7 @@
   - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
+  - made_into <- items.ItemMaterial
   - gem_details <- items.GemDetails
   - stock_listings <- items.StockListing
   - distinction_grants <- items.DistinctionItemGrant
@@ -6243,6 +6252,7 @@
   - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
+  - made_into <- items.ItemMaterial
   - gem_details <- items.GemDetails
   - stock_listings <- items.StockListing
   - distinction_grants <- items.DistinctionItemGrant
@@ -6290,6 +6300,7 @@
   - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
+  - made_into <- items.ItemMaterial
   - gem_details <- items.GemDetails
   - stock_listings <- items.StockListing
   - distinction_grants <- items.DistinctionItemGrant
@@ -11164,6 +11175,7 @@
 - `get_active_scene(location: 'ObjectDB | None') -> 'Scene | None' - The location → active-scene resolver, with in-memory caching (#1370).`
 - `invalidate_active_scene_cache(location: 'ObjectDB') -> 'None' - Clear the cached active scene for a location.`
 - `is_scene_gm_or_staff(account: 'AccountDB | None', scene: 'Scene | None') -> 'bool' - Whether ``account`` is staff or the GM of ``scene`` (#5327).`
+- `keeps_a_log(scene: 'Scene') -> 'bool' - Whether ``scene`` records its lines at all; an ephemeral scene has no entrances.`
 - `persona_discovery_between(persona: 'Persona | None', linked: 'Persona | None', discovered_by: 'CharacterSheet') -> 'PersonaDiscovery | None' - The existing ``PersonaDiscovery`` row for this (unordered) persona pair + discoverer, if`
 - `persona_for_character(character: 'Character') -> 'Persona' - Return the PC's PRIMARY persona; raise loud on missing sheet/persona.`
 - `persona_names_for_sheets(sheet_ids: 'Iterable[int]') -> 'dict[int, str]' - Batched ``active_persona_for_sheet`` name lookup, ONE round trip (two queries).`

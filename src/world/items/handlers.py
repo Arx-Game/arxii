@@ -276,6 +276,7 @@ class CharacterCarriedItemsHandler:
                 ItemLineage,
                 Keepsake,
                 disguise_kit_prefetch,
+                materials_and_gems_prefetch,
             )
             from world.societies.models import LegendEntry  # noqa: PLC0415
 
@@ -305,6 +306,8 @@ class CharacterCarriedItemsHandler:
                         queryset=ItemLineage.objects.select_related("source_item"),
                         to_attr="cached_lineage",
                     ),
+                    # What the piece is made of and set with (#6158).
+                    *materials_and_gems_prefetch(),
                     # Whether the item row offers Use for a disguise kit (#5403).
                     disguise_kit_prefetch("template"),
                     # What the piece carries (#5125), read by the item API row.

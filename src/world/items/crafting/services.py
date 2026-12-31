@@ -12,6 +12,7 @@ handler registry on ``CraftingRecipeKind``.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Collection
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
@@ -32,6 +33,7 @@ from world.items.crafting.models import (
     CraftedItemRecipe,
     CraftingRecipe,
     ItemAccent,
+    ItemMaterial,
 )
 from world.items.crafting.quality import best_reachable_tier, resolve_capped_tier
 from world.items.crafting.registry import get_handler
@@ -221,7 +223,9 @@ def _quote_material_rows(
     A row names a template or a material category (``name`` is the template's or the
     category's), the lowest quality that counts (``min_quality_name``, "" for any), how many
     are required, and how many the crafter holds that count: in
-    bulk mode (``required_value``) the required value and the value in her bucket. An
+    bulk mode (``required_value``) the required value and the value in her bucket.
+    ``choices`` are the held stacks that count, plainest first, for the crafter to pick from
+    (#6158); bulk mode has none. An
     optional row is quoted but never holds ``affordable`` back (#5125).
     """
     from world.items.gems.buckets import material_value  # noqa: PLC0415
@@ -244,20 +248,27 @@ def _quote_material_rows(
             )
         )
         .select_related("quality_tier", "template")
+        .order_by("template__material_grade", "template__value", "pk")
     )
     rows: list[dict] = []
     all_satisfied = True
     for req in requirements:
+        choices: list[dict] = []
         if req.required_value is not None:
             required = req.required_value
             have = material_value(crafter_character_sheet, req.material_category)
         else:
             required = req.quantity
-            have = sum(
-                inst.quantity
+            counting = [
+                inst
                 for inst in held
                 if _holding_matches(inst, req) and meets_quality_tier(inst, req)
-            )
+            ]
+            have = sum(inst.quantity for inst in counting)
+            choices = [
+                {"id": inst.pk, "name": inst.display_name, "quantity": inst.quantity}
+                for inst in counting
+            ]
         target = req.item_template if req.item_template_id else req.material_category
         rows.append(
             {
@@ -271,6 +282,7 @@ def _quote_material_rows(
                 "min_quality_name": (
                     req.min_quality_tier.name if req.min_quality_tier is not None else ""
                 ),
+                "choices": choices,
             }
         )
         if have < required and not req.is_optional:
@@ -870,6 +882,22 @@ def _material_grade_bonus(staged: StagedCost) -> int:
     return round(total / weight)
 
 
+def _record_materials(item: ItemInstance, staged: StagedCost) -> None:
+    """Write what the new piece is made of (#6158).
+
+    Reads what the craft drew on, as ``_material_grade_bonus`` does. A Primum is left out:
+    the piece already carries its substance.
+    """
+    totals: Counter[ItemTemplate] = Counter()
+    for inst, amount in staged.material_allocations:
+        if inst.template.primum_substance_id is None:
+            totals[inst.template] += amount
+    ItemMaterial.objects.bulk_create(
+        ItemMaterial(item_instance=item, template=template, quantity=quantity)
+        for template, quantity in totals.items()
+    )
+
+
 def _apply_station_wear(station: LabStationDetails | None) -> None:
     """Decrement the station's durability by 1, unconditionally (#1234)."""
     if station is None:
@@ -945,6 +973,7 @@ def run_crafting_recipe(  # noqa: PLR0913
     output_overrides: dict | None = None,
     accent_targets: list | None = None,
     optional_requirement_ids: Collection[int] = (),
+    material_ids: Collection[int] = (),
 ) -> CraftRunResult:
     """Run a crafting attempt where the crafter stands: ``prepare_craft``, then ``perform_craft``.
 
@@ -962,6 +991,7 @@ def run_crafting_recipe(  # noqa: PLR0913
             output_overrides=output_overrides,
             accent_targets=accent_targets,
             optional_requirement_ids=optional_requirement_ids,
+            material_ids=material_ids,
         )
     )
 
@@ -977,6 +1007,7 @@ def prepare_craft(  # noqa: PLR0913
     output_overrides: dict | None = None,
     accent_targets: list | None = None,
     optional_requirement_ids: Collection[int] = (),
+    material_ids: Collection[int] = (),
 ) -> PreparedCraft:
     """Check everything a crafting attempt can be refused for, and change nothing.
 
@@ -991,6 +1022,8 @@ def prepare_craft(  # noqa: PLR0913
     material requirements the crafter chose to bring. Only those are staged and consumed.
     When one is a Primum item, the finished item (or the item a facet or style is worked
     into) carries its substance, set by the Primum's quality.
+
+    ``material_ids`` (#6158) are the pks of the held materials the crafter picked.
 
     1. Resolve the recipe for ``kind``; raise ``CraftingNotConfigured`` if it is
        missing or has no ``check_type``. For ITEM_CREATE, resolve by
@@ -1071,6 +1104,7 @@ def prepare_craft(  # noqa: PLR0913
         item_instance=item_instance,
         cost_multiplier=accent_cost_multiplier,
         optional_requirement_ids=optional_requirement_ids,
+        material_ids=material_ids,
     )
     return PreparedCraft(
         kind=kind,
@@ -1199,6 +1233,8 @@ def perform_craft(craft: PreparedCraft, *, spare_crafter: bool = False) -> Craft
         # ``item_instance``.
         stamped_item = item_instance if item_instance is not None else cast("ItemInstance", row)
         stamp_primum_substances(target_item=stamped_item, staged=staged, consumption=consumption)
+        if craft.kind == CraftingRecipeKind.ITEM_CREATE:
+            _record_materials(stamped_item, staged)
     else:
         row = None
         attached = False

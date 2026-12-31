@@ -187,6 +187,15 @@ export async function postRecycleItem(itemId: number): Promise<RecycleResult> {
   return (await res.json()) as RecycleResult;
 }
 
+/** Set a gem the holder carries into a piece they carry (#6158). It stays there. */
+export async function postSetGem(itemId: number, gem: number, narration: string): Promise<void> {
+  const res = await apiFetch(`${BASE_URL}/inventory/${itemId}/set-gem/`, {
+    method: 'POST',
+    body: JSON.stringify({ gem, narration }),
+  });
+  if (!res.ok) throw new Error(await readError(res, 'Failed to set the gem'));
+}
+
 export async function postRequestRecycleApproval(itemId: number): Promise<{ status: string }> {
   const res = await apiFetch(`${BASE_URL}/inventory/${itemId}/request-recycle-approval/`, {
     method: 'POST',
@@ -367,6 +376,8 @@ export async function craftCreateItem(payload: {
   worked_from?: number;
   /** Pks of the recipe's optional materials the crafter brings (#5125). */
   optional_requirements?: number[];
+  /** Pks of the held stacks the crafter picked to make it from (#6158). */
+  materials?: number[];
 }): Promise<CreateItemResult> {
   const res = await apiFetch(`${BASE_URL}/crafting/create/`, {
     method: 'POST',

@@ -85,6 +85,7 @@ from world.items.serializers import (
     OutfitWriteSerializer,
     PresentationEndorsementSerializer,
     QualityTierSerializer,
+    SetGemSerializer,
     StyleCraftResultSerializer,
     StyleSerializer,
     UseItemResultSerializer,
@@ -761,6 +762,22 @@ class ItemInstanceViewSet(viewsets.ViewSet):
             raise serializers.ValidationError({"non_field_errors": [action_result.message]})
         return Response({"removed": target.name})
 
+    @extend_schema(request=SetGemSerializer, responses={200: ItemInstanceReadSerializer})
+    @action(detail=True, methods=[HTTPMethod.POST], url_path="set-gem")
+    def set_gem(self, request: Request, pk: str | None = None) -> Response:
+        """Set a gem its holder carries into this piece (#6158); returns the piece."""
+        from actions.definitions.crafting import SetGemAction  # noqa: PLC0415
+
+        item = self._owned_item_or_404(request, pk)
+        body = SetGemSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        result = SetGemAction().run(
+            actor=_live_holder_sheet(item).character, item_instance=item, **body.validated_data
+        )
+        if not result.success:
+            raise serializers.ValidationError({"non_field_errors": [result.message]})
+        return Response(ItemInstanceReadSerializer(item).data)
+
     @extend_schema(request=None, responses={200: None})
     @action(detail=True, methods=[HTTPMethod.POST], url_path="recycle")
     def recycle(self, request: Request, pk: str | None = None) -> Response:
@@ -1267,6 +1284,16 @@ def _parse_int_param(value: object) -> int | None:
         return int(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return None
+
+
+def _posted_pks(request: Request, field: str) -> list[int]:
+    """The list of ids posted as ``field``, empty when it is absent; 400 on anything else."""
+    pks = request.data.get(field) or []
+    if not isinstance(pks, list) or not all(
+        isinstance(pk, int) and not isinstance(pk, bool) for pk in pks
+    ):
+        raise serializers.ValidationError({field: "Send a list of ids."})
+    return pks
 
 
 def _fetch_objectdb(raw_pk: object) -> ObjectDB | None:
@@ -1900,13 +1927,8 @@ class ItemCreateCraftViewSet(ActingPersonaMixin, viewsets.ViewSet):
         silhouette_id = request.data.get("silhouette")
         made_for_pk = request.data.get("made_for")
         worked_from_pk = request.data.get("worked_from")
-        optional_requirements = request.data.get("optional_requirements") or []
-        if not isinstance(optional_requirements, list) or not all(
-            isinstance(pk, int) and not isinstance(pk, bool) for pk in optional_requirements
-        ):
-            raise serializers.ValidationError(
-                {"optional_requirements": "Send a list of ingredient ids."}
-            )
+        optional_requirements = _posted_pks(request, "optional_requirements")
+        materials = _posted_pks(request, "materials")
         if not template_pk:
             raise serializers.ValidationError({"template": "This field is required."})
         try:
@@ -1938,6 +1960,7 @@ class ItemCreateCraftViewSet(ActingPersonaMixin, viewsets.ViewSet):
             dedicate_to=dedicate_to,
             worked_from=worked_from,
             optional_requirements=optional_requirements,
+            materials=materials,
         )
         if not action_result.success:
             raise serializers.ValidationError({"non_field_errors": [action_result.message]})

@@ -64,6 +64,7 @@ def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one at
     item_instance: ItemInstance | None = None,
     cost_multiplier: int = 1,
     optional_requirement_ids: Collection[int] = (),
+    material_ids: Collection[int] = (),
 ) -> StagedCost:
     """Assert the crafter can afford ``recipe`` and return a ``StagedCost`` snapshot.
 
@@ -87,6 +88,9 @@ def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one at
             not staged, not consumed, not needed for affordability. A named one is staged like
             any other and must be affordable. A pk that is not one of the recipe's optional
             requirements has no effect.
+        material_ids: Pks of the held materials the crafter picked (#6158). With none
+            picked for a requirement, the plainest that qualify are used, so nobody loses a
+            fine cloth to a plain shirt.
 
     Returns:
         ``StagedCost`` snapshot — pass this to ``consume_cost``.
@@ -142,10 +146,11 @@ def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one at
         )
         .exclude(pk=item_instance.pk if item_instance is not None else None)
         .select_related("quality_tier", "template")
+        .order_by("template__material_grade", "template__value", "pk")
     )
     try:
         material_allocations = gather_consumable_pks(
-            available=available, requirements=instance_reqs
+            available=available, requirements=instance_reqs, chosen_pks=material_ids
         )
     except InsufficientMaterials as exc:
         msg = "You do not have the required materials."

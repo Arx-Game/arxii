@@ -15,10 +15,17 @@ from world.items.exceptions import (
     CraftingNotConfigured,
     GemAlreadyAdorned,
     NotAGem,
+    NotItemOwner,
 )
 from world.items.gems.constants import GemAxis
 from world.items.gems.models import Adornment, GemGrade
-from world.items.services.holding import hand_item_over
+from world.items.services.holding import (
+    carrier_of,
+    hand_item_over,
+    leave_container_and_body,
+    refresh_carried_items,
+    set_item_holder,
+)
 from world.items.services.usage import destroy_consumed_item_instance
 
 if TYPE_CHECKING:
@@ -80,10 +87,51 @@ def adorn_item(
             narration=narration,
             set_by_account=set_by_account,
         )
-        gem_instance.holder_character_sheet = None
-        gem_instance.save(update_fields=["holder_character_sheet"])
+        _take_out_of_play(gem_instance)
         host_instance.lore_value = (host_instance.lore_value or 0) + compute_gem_worth(gem)
         host_instance.save(update_fields=["lore_value"])
+    return adornment
+
+
+def _take_out_of_play(gem_instance: ItemInstance) -> None:
+    """The stone is part of the piece now: nobody holds it, and its object is nowhere, so it
+    is off its last holder's inventory (#6158). ``pry_adornment`` hands it back."""
+    carrier = carrier_of(gem_instance)
+    leave_container_and_body(gem_instance)
+    set_item_holder(gem_instance, None)
+    if gem_instance.game_object is not None:
+        gem_instance.game_object.location = None
+        gem_instance.game_object.save()
+    refresh_carried_items(carrier)
+
+
+def set_held_gem(
+    *,
+    sheet: CharacterSheet,
+    account: AccountDB | None,
+    host_instance: ItemInstance,
+    gem_instance: ItemInstance,
+    narration: str = "",
+) -> Adornment:
+    """``adorn_item`` for a character who holds both the piece and the stone (#6158).
+
+    Raises ``NotItemOwner`` when they hold only one of the two, and whatever ``adorn_item``
+    raises. A piece being worn has its wearer's prestige worked out again.
+    """
+    from world.items.services.recycle import recompute_wearer_prestige  # noqa: PLC0415
+
+    if {host_instance.holder_character_sheet_id, gem_instance.holder_character_sheet_id} != {
+        sheet.pk
+    }:
+        raise NotItemOwner
+    with transaction.atomic():
+        adornment = adorn_item(
+            host_instance=host_instance,
+            gem_instance=gem_instance,
+            narration=narration.strip(),
+            set_by_account=account,
+        )
+        recompute_wearer_prestige(host_instance)
     return adornment
 
 

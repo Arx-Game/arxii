@@ -147,9 +147,12 @@ _Avoid_: allowance (that's the automatic even split), donation, gem grant (super
   legendarily); the adverbs ARE the display grammar ("a quite menacing
   accent"). Separate from `QualityTier` by design — Accents have no "poor"
   end. _Avoid_: reusing QualityTier rows for accent levels.
+- **Made of** — `ItemMaterial`: one material a finished piece is made of, and how much
+  (#6158). Written at making; shown on examine; its worth counts toward prestige.
+  _Avoid_: ingredients, components, lineage (one item worked into another).
 - **Material grade** — `ItemTemplate.material_grade`: the quality-score head
   start a material contributes when consumed in crafting (#2878, ADR-0192).
-  Materials are potential, never performance — no material→stat table, ever.
+  A material gives no stats of its own, but its worth counts toward prestige (ADR-6158).
   _Avoid_: material tier multiplier, material stat scaling.
 - **Quality rung** — a `QualityTier.sort_order` position on the 12-rung ladder
   (1–9 mundane-reachable; 10 divine / 11 transcendent / 12 legendary are
