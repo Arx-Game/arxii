@@ -22,7 +22,7 @@ from world.items.models import (
     TemplateInteraction,
     TemplateSlot,
 )
-from world.items.services.outfit_acclaim import accent_bonus_for, slots_it_cannot_lose
+from world.items.services.outfit_acclaim import accent_bonus_for, pieces_last_shown
 from world.magic.models.endorsement import PresentationEndorsement
 from world.scenes.persona_display import sheet_id_for_viewer
 
@@ -811,7 +811,8 @@ class OutfitReadSerializer(serializers.ModelSerializer):
     accent_bonus = serializers.SerializerMethodField()
     is_worn = serializers.SerializerMethodField()
     is_showcased = serializers.SerializerMethodField()
-    guarded_slots = serializers.SerializerMethodField()
+    shown_pieces = serializers.SerializerMethodField()
+    shown_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Outfit
@@ -825,7 +826,8 @@ class OutfitReadSerializer(serializers.ModelSerializer):
             "accent_bonus",
             "is_worn",
             "is_showcased",
-            "guarded_slots",
+            "shown_pieces",
+            "shown_count",
             "slots",
             "created_at",
             "updated_at",
@@ -848,9 +850,13 @@ class OutfitReadSerializer(serializers.ModelSerializer):
             return False
         return state.is_active and state.outfit_id == obj.pk
 
-    def get_guarded_slots(self, obj: Outfit) -> list[int]:
-        """The slots whose change would be saved as a new outfit."""
-        return slots_it_cannot_lose(obj)
+    def get_shown_pieces(self, obj: Outfit) -> list[int]:
+        """The pieces it was last shown with that still exist. Half of them must stay (#6160)."""
+        return sorted(pieces_last_shown(obj)[0])
+
+    def get_shown_count(self, obj: Outfit) -> int:
+        """How many pieces it was last shown with; 0 when it was never shown."""
+        return len(obj.cached_shown_pieces)
 
 
 class OutfitWriteSerializer(serializers.ModelSerializer):

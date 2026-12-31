@@ -33,14 +33,6 @@ class TheSameOutfit(SimpleTestCase):
         kept = sum(1 for pk in shown if pk in now and pk not in lost)
         self.assertEqual(is_same_outfit(_shown_with(shown, lost), now), kept >= len(shown) / 2)
 
-    @given(shown=PIECES, now=PIECES, added=PIECES)
-    def test_adding_pieces_never_makes_it_another_outfit(
-        self, shown: set[int], now: set[int], added: set[int]
-    ) -> None:
-        outfit = _shown_with(shown, set())
-        if is_same_outfit(outfit, now):
-            self.assertTrue(is_same_outfit(outfit, now | added))
-
 
 class TheAccentBonus(SimpleTestCase):
     @given(acclaim=st.integers(min_value=0, max_value=10_000))

@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 
 @transaction.atomic
 def apply_outfit(character: CharacterState, outfit_state: OutfitState) -> list[ItemInstance]:
-    """Put on the pieces of ``outfit_state`` that are in reach; returns those that are not.
+    """Put on the pieces of ``outfit_state`` the character has with them; returns the rest.
 
     Slots not specified by the outfit are left as-is (no clean-strip). Items
     already equipped at the same (region, layer) are auto-swapped via the
@@ -48,7 +48,7 @@ def apply_outfit(character: CharacterState, outfit_state: OutfitState) -> list[I
     Validation order (raises on first failure):
         1. Outfit's character_sheet matches the actor → PermissionDenied
         2. Wardrobe is reachable by the actor → NotReachable
-        3. Too few pieces are in reach for it to be this outfit (#6160) → OutfitIncomplete
+        3. Too few pieces are with the character for it to be this outfit (#6160) → OutfitIncomplete
     """
     outfit = outfit_state.outfit
     if outfit.character_sheet.character != character.obj:
@@ -60,23 +60,23 @@ def apply_outfit(character: CharacterState, outfit_state: OutfitState) -> list[I
         (slot, ItemState(slot.item_instance, context=character.context))
         for slot in outfit.slots.all()
     ]
-    reachable = {
+    carried = {
         slot.item_instance_id: item_state
         for slot, item_state in slot_states
-        if item_state.is_reachable_by(character.obj)
+        if item_state.is_in_possession(character.obj)
     }
-    if not is_same_outfit(outfit, reachable):
+    if not is_same_outfit(outfit, carried):
         raise OutfitIncomplete
 
-    for item_state in reachable.values():
+    for item_state in carried.values():
         # equip() fills every slot of the piece, with auto-swap, inside the
-        # outer transaction. Reach was pre-validated above.
+        # outer transaction.
         equip(character, item_state)
     set_worn_outfit(outfit.character_sheet, outfit)
     missing = {
         slot.item_instance_id: slot.item_instance
         for slot, _state in slot_states
-        if slot.item_instance_id not in reachable
+        if slot.item_instance_id not in carried
     }
     return list(missing.values())
 
@@ -140,7 +140,10 @@ def save_outfit(
             name=name,
             description=description,
         )
-        rows = EquippedItem.objects.filter(character=character_sheet)
+        # A natural weapon (#4898) is part of the body, not of the look.
+        rows = EquippedItem.objects.filter(
+            character=character_sheet, item_instance__natural_weapon_gift__isnull=True
+        )
         OutfitSlot.objects.bulk_create(
             [
                 OutfitSlot(

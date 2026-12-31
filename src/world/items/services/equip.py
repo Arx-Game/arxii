@@ -72,12 +72,13 @@ def equip_item(
         equipment_layer=equipment_layer,
     )
     char_obj.equipped_items.invalidate()
-    recompute_worn_prestige(character_sheet)
     _reconcile_sun_exposure(char_obj)
     # A second slot of an item already worn is not putting it on: a condition dispelled
     # since stays off until the item comes off and goes back on (#5074 decision 4).
     _reconcile_worn_conditions(character_sheet, put_on=None if already_worn else item_instance)
     _close_opened_layers(character_sheet, body_region)
+    # After the layers close, because a piece out of sight gives an outfit's acclaim nothing.
+    recompute_worn_prestige(character_sheet)
     _settle_vows_for_armor(character_sheet, item_instance)
     return equipped
 

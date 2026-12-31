@@ -24,6 +24,7 @@ from world.events.models import Event
 from world.items.constants import BodyRegion
 from world.items.exceptions import FashionPresentationError
 from world.items.models import FashionPresentation
+from world.items.services.equip import recompute_worn_prestige
 from world.items.services.fashion_presentation import (
     judge_presentation as judge_presentation_service,
     present_outfit as present_outfit_service,
@@ -490,5 +491,6 @@ def _close_rows(rows: list) -> None:
 
 
 def _refresh_equipment(actor: ObjectDB) -> None:
-    """Invalidate the wearer's cached equipment handler after state changes."""
+    """Work out again what the wearer's clothes give, after a layer is shown or hidden."""
     actor.equipped_items.invalidate()
+    recompute_worn_prestige(actor.sheet_data)

@@ -32,6 +32,10 @@ from world.items.services.fashion_showcase import (
     settle_fashion_showings,
 )
 from world.items.services.outfit_acclaim import grant_outfit_acclaim
+from world.items.services.usage import (
+    destroy_consumed_item_instance,
+    hard_delete_item_instance,
+)
 from world.mechanics.factories import ModifierTargetFactory
 from world.scenes.services import create_persona, set_active_persona
 from world.societies.factories import SocietyFactory
@@ -144,9 +148,9 @@ class FuneralBest(_SerensOutfit):
     def test_half_may_change_and_one_more_makes_a_new_outfit(self) -> None:
         self._show_it_off(engaged=1)
         acclaim = self.outfit.acclaim
-        self.assertEqual(self._card(self.outfit)["guarded_slots"], [])
+        self.assertEqual(self._card(self.outfit)["shown_count"], 4)
         self.assertIn("Slot removed.", self._take_out("Gloves", "Boots"))
-        self.assertEqual(len(self._card(self.outfit)["guarded_slots"]), 2)
+        self.assertEqual(len(self._card(self.outfit)["shown_pieces"]), 4)
 
         said = self._take_out("Veil")
         self.assertIn("It is saved as a new outfit named Funeral Best (2).", said)
@@ -173,7 +177,7 @@ class FuneralBest(_SerensOutfit):
         for name in ("Gloves", "Boots"):
             self._lose(name)
         said = self.telnet(self.seren, "outfit wear Funeral Best")
-        self.assertIn("Not within reach: Gloves, Boots.", said)
+        self.assertIn("You are not carrying: Gloves, Boots.", said)
         self.telnet(self.seren, "outfit undress")
 
         self._lose("Veil")
@@ -193,12 +197,39 @@ class FuneralBest(_SerensOutfit):
         self.telnet(self.seren, "outfit undress")
         self.assertIsNone(record_showcase_showing(self.sheet, scene=None, roll_success=True))
 
+    def test_a_coat_over_it_hides_its_acclaim_until_she_opens_it(self) -> None:
+        self._show_it_off(engaged=3)
+        in_sight = self._prestige()
+        coat = held_item(self.seren, "Coat")
+        for region in PIECES.values():
+            TemplateSlotFactory(
+                template=coat.template, body_region=region, equipment_layer=EquipmentLayer.OUTER
+            )
+        coat.template.__dict__.pop("cached_slots", None)
+        self.telnet(self.seren, "wear Coat")
+        self.assertLessEqual(self._prestige(), in_sight - 2 * self.outfit.acclaim)
+        for name in PIECES:
+            self.telnet(self.seren, f"show {name}")
+        self.assertGreaterEqual(self._prestige(), in_sight)
+
+    def test_a_showcase_of_a_deleted_outfit_stakes_nothing(self) -> None:
+        self.web(self.seren, "showcase", outfit_id=self.outfit.pk)
+        self.telnet(self.seren, "outfit delete Funeral Best")
+        self.assertFalse(Outfit.objects.filter(name="Funeral Best").exists())
+        self.assertIsNone(record_showcase_showing(self.sheet, scene=None, roll_success=True))
+
+    def test_a_wardrobe_broken_up_leaves_its_outfits_wearable(self) -> None:
+        self.telnet(self.seren, "outfit undress")
+        destroy_consumed_item_instance(self.outfit.wardrobe, preserve=True, note="Broken up.")
+        self.telnet(self.seren, "outfit wear Funeral Best")
+        self.assertTrue(worn_by(self.seren, self.pieces["Gown"]))
+
     def test_an_outfit_outlives_its_wardrobe(self) -> None:
         self._show_it_off()
         self.telnet(self.seren, "outfit undress")
-        self.outfit.wardrobe.delete()
-        self.outfit.refresh_from_db()
-        self.assertIsNone(self.outfit.wardrobe_id)
+        hard_delete_item_instance(self.outfit.wardrobe)
+        self.outfit = Outfit.objects.get(pk=self.outfit.pk)
+        self.assertIsNone(self.outfit.wardrobe)
         self.telnet(self.seren, "outfit wear Funeral Best")
         self.assertTrue(worn_by(self.seren, self.pieces["Gown"]))
 

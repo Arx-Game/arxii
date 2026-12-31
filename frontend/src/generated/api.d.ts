@@ -44416,8 +44416,10 @@ export interface components {
       readonly is_worn: boolean;
       /** @description Whether its owner's entrances stake cachet on it (#2907). */
       readonly is_showcased: boolean;
-      /** @description The slots whose change would be saved as a new outfit. */
-      readonly guarded_slots: number[];
+      /** @description The pieces it was last shown with that still exist. Half of them must stay (#6160). */
+      readonly shown_pieces: number[];
+      /** @description How many pieces it was last shown with; 0 when it was never shown. */
+      readonly shown_count: number;
       readonly slots: components['schemas']['OutfitSlotRead'][];
       /** Format: date-time */
       readonly created_at: string;

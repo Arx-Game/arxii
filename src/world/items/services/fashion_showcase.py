@@ -125,6 +125,8 @@ def record_showcase_showing(
     state = ShowcaseState.objects.filter(character_sheet=sheet, is_active=True).first()
     if state is None or unworn_showcase(sheet) is not None:
         return None
+    if state.mode == ShowcaseMode.ENSEMBLE and state.outfit is None:
+        return None  # The outfit was deleted since.
     stake = SHOWCASE_STAKE_EVENT if at_event else SHOWCASE_STAKE_SCENE
     wallet = get_or_create_wallet(sheet)
     if wallet.balance < stake:

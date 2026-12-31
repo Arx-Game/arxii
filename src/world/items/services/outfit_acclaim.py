@@ -36,18 +36,23 @@ def saved_piece_pks(outfit: Outfit) -> set[int]:
     return {slot.item_instance_id for slot in outfit.cached_outfit_slots}
 
 
-def _measured_against(outfit: Outfit) -> tuple[set[int], int]:
-    """The pieces that make it this outfit and still exist, and how many there were."""
+def pieces_last_shown(outfit: Outfit) -> tuple[set[int], int]:
+    """The pieces of its last showing that still exist, and how many there were."""
     shown = outfit.cached_shown_pieces
-    if not shown:
-        pks = saved_piece_pks(outfit)
-        return pks, len(pks)
     alive = {
         row.item_instance_id
         for row in shown
         if row.item_instance is not None and row.item_instance.destroyed_at is None
     }
     return alive, len(shown)
+
+
+def _measured_against(outfit: Outfit) -> tuple[set[int], int]:
+    """The pieces that make it this outfit and still exist, and how many there were."""
+    if outfit.cached_shown_pieces:
+        return pieces_last_shown(outfit)
+    pks = saved_piece_pks(outfit)
+    return pks, len(pks)
 
 
 def is_same_outfit(outfit: Outfit, piece_pks: Collection[int]) -> bool:
@@ -62,16 +67,6 @@ def edit_splits_off(outfit: Outfit, piece_pks: Collection[int]) -> bool:
     Never for an outfit not yet shown: nobody has seen it, so any edit is free.
     """
     return bool(outfit.cached_shown_pieces) and not is_same_outfit(outfit, piece_pks)
-
-
-def slots_it_cannot_lose(outfit: Outfit) -> list[int]:
-    """The slots that cannot be emptied, or given to another piece, without a new outfit."""
-    slots = outfit.cached_outfit_slots
-    return [
-        slot.pk
-        for slot in slots
-        if edit_splits_off(outfit, {s.item_instance_id for s in slots if s.pk != slot.pk})
-    ]
 
 
 def outfit_in_effect(sheet_pk: int, visibility: WornVisibility) -> Outfit | None:
@@ -98,7 +93,8 @@ def set_worn_outfit(sheet: CharacterSheet, outfit: Outfit | None) -> None:
         if other != outfit:
             other.is_worn = False
             other.save(update_fields=["is_worn"])
-    if outfit is not None and not outfit.is_worn:
+    if outfit is not None:
+        # Saved even when the row in memory says it is worn: an earlier save may have been undone.
         outfit.is_worn = True
         outfit.save(update_fields=["is_worn"])
     refresh_worn_bonuses(sheet)
@@ -108,10 +104,12 @@ def set_worn_outfit(sheet: CharacterSheet, outfit: Outfit | None) -> None:
 def record_outfit_shown(outfit: Outfit) -> None:
     """Remember the outfit as it is now: later changes are measured against these pieces."""
     outfit.shown_pieces.all().delete()
+    # Read from the table: a piece deleted for good is still in the list held in memory.
+    saved = OutfitSlot.objects.filter(outfit=outfit).values_list("item_instance_id", flat=True)
     OutfitShownPiece.objects.bulk_create(
-        OutfitShownPiece(outfit=outfit, item_instance_id=pk) for pk in saved_piece_pks(outfit)
+        OutfitShownPiece(outfit=outfit, item_instance_id=pk) for pk in set(saved)
     )
-    outfit.character_sheet.character.equipped_items.invalidate()
+    refresh_worn_bonuses(outfit.character_sheet)
 
 
 def add_to_counter(row: Outfit | CachetWallet, field: str, amount: int) -> None:
@@ -130,6 +128,7 @@ def add_to_counter(row: Outfit | CachetWallet, field: str, amount: int) -> None:
 def grant_outfit_acclaim(outfit: Outfit, amount: int) -> None:
     """Add to the outfit's acclaim. The only writer of it."""
     add_to_counter(outfit, "acclaim", amount)
+    outfit.character_sheet.saved_outfits.invalidate()
     if outfit.is_worn:
         refresh_worn_bonuses(outfit.character_sheet)
 
@@ -156,7 +155,7 @@ def split_off_new_outfit(outfit: Outfit) -> Outfit:
         )
         for slot in outfit.cached_outfit_slots
     )
-    alive, _total = _measured_against(outfit)
+    alive, _total = pieces_last_shown(outfit)
     outfit.slots.all().delete()
     rows = OutfitShownPiece.objects.filter(outfit=outfit, item_instance_id__in=alive)
     OutfitSlot.objects.bulk_create(

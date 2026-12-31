@@ -242,6 +242,8 @@ class CharacterEquipmentHandler:
         outfit = self.outfit_in_effect()
         if outfit is None or piece.pk not in saved_piece_pks(outfit):
             return 0
+        if not self._worn_visibility().visible_slot_counts.get(piece.pk):
+            return 0
         return accent_bonus_for(outfit.acclaim)
 
     def crafted_modifier_target_ids(self) -> set[int]:

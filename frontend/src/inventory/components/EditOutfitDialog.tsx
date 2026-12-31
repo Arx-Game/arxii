@@ -83,6 +83,17 @@ const LAYER_LABEL: Record<EquipmentLayer, string> = Object.fromEntries(
   EQUIPMENT_LAYER_OPTIONS.map((opt) => [opt.value, opt.label])
 ) as Record<EquipmentLayer, string>;
 
+/**
+ * Whether saving these pieces makes a new outfit (`edit_splits_off` on the server): too few of
+ * the pieces it was last shown with are left. A change that keeps the same pieces never does.
+ */
+function splitsOff(outfit: Outfit, pieces: number[]): boolean {
+  const left = new Set(pieces);
+  const saved = new Set(outfit.slots.map((slot) => slot.item_instance.id));
+  if (left.size === saved.size && pieces.every((id) => saved.has(id))) return false;
+  return 2 * outfit.shown_pieces.filter((id) => left.has(id)).length < outfit.shown_count;
+}
+
 interface NewPiece {
   itemInstanceId: number;
   bodyRegion: BodyRegion;
@@ -156,22 +167,21 @@ export function EditOutfitDialog({
   }
 
   /** Make the change now, or ask first when it would be saved as a new outfit. */
-  function changeSlot(slot: OutfitSlot | undefined, change: (splits: boolean) => void) {
-    if (slot && outfit.guarded_slots.includes(slot.id)) {
-      setSplitting(() => () => change(true));
+  function changeSlot(emptied: OutfitSlot | undefined, added: number | null, change: () => void) {
+    const kept = outfit.slots.filter((s) => s !== emptied).map((s) => s.item_instance.id);
+    if (splitsOff(outfit, added === null ? kept : [...kept, added])) {
+      setSplitting(() => change);
     } else {
-      change(false);
+      change();
     }
   }
 
-  function removeSlot(slot: OutfitSlot, splits: boolean) {
+  function removeSlot(slot: OutfitSlot) {
     deleteSlotMutation.mutate(
       { id: slot.id, outfitId: outfit.id },
       {
         onSuccess: () => {
-          toast.success(
-            splits ? 'Saved as a new outfit.' : `Removed "${slot.item_instance.display_name}".`
-          );
+          toast.success(`Removed "${slot.item_instance.display_name}".`);
         },
         onError: (err) => {
           const message = err instanceof Error ? err.message : "Couldn't remove that piece.";
@@ -181,7 +191,7 @@ export function EditOutfitDialog({
     );
   }
 
-  function addSlot(payload: NewPiece, splits: boolean) {
+  function addSlot(payload: NewPiece) {
     createSlotMutation.mutate(
       {
         outfit: outfit.id,
@@ -191,7 +201,7 @@ export function EditOutfitDialog({
       },
       {
         onSuccess: () => {
-          toast.success(splits ? 'Saved as a new outfit.' : 'Piece added.');
+          toast.success('Piece added.');
         },
         onError: (err) => {
           const message = err instanceof Error ? err.message : "Couldn't add that piece.";
@@ -261,7 +271,7 @@ export function EditOutfitDialog({
                 <SlotRow
                   key={slot.id}
                   slot={slot}
-                  onRemove={() => changeSlot(slot, (splits) => removeSlot(slot, splits))}
+                  onRemove={() => changeSlot(slot, null, () => removeSlot(slot))}
                   isPending={deleteSlotMutation.isPending}
                 />
               ))}
@@ -277,7 +287,8 @@ export function EditOutfitDialog({
                     slot.body_region === piece.bodyRegion &&
                     slot.equipment_layer === piece.equipmentLayer
                 ),
-                (splits) => addSlot(piece, splits)
+                piece.itemInstanceId,
+                () => addSlot(piece)
               )
             }
             isPending={createSlotMutation.isPending}

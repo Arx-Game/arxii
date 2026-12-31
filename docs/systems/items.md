@@ -186,12 +186,12 @@ the 5 new CRUD Actions.
   against its saved pieces. A destroyed piece counts as lost.
 - **An edit past half** (`add_outfit_slot`, `remove_outfit_slot`) makes a new outfit with no
   acclaim, named "X (2)" (`split_off_new_outfit`), and the old one goes back to the pieces it
-  was shown with. An outfit never shown may be edited freely. The API's `guarded_slots` names
-  the slots whose change would do this, so the web asks first.
+  was shown with. An outfit never shown may be edited freely. The API's `shown_pieces` and
+  `shown_count` let the web ask first.
 - **Wearing it.** `Outfit.is_worn` marks the one outfit a character last changed into
   (`set_worn_outfit`). It is in effect while at least half its pieces are on and in sight
-  (`outfit_in_effect`). `apply_outfit` puts on what is within reach when that is at least half,
-  and names the rest.
+  (`outfit_in_effect`). `apply_outfit` puts on what the character carries when that is at least
+  half, and names the rest. A servant fetches on the same rule.
 - **What acclaim gives while it is in effect.** Each accent on the outfit's own pieces rises by
   1 at 5 acclaim, 2 at 15, 3 at 45, 4 at 100 and 5 at 200 (`OUTFIT_ACCENT_BONUS_STEPS`), once
   for each accent however many pieces carry it. Each acclaim is also worth

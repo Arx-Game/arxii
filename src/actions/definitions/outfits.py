@@ -86,7 +86,7 @@ class ApplyOutfitAction(Action):
         )
         if missing:
             names = ", ".join(item.display_name for item in missing)
-            return ActionResult(success=True, message=f"Not within reach: {names}.")
+            return ActionResult(success=True, message=f"You are not carrying: {names}.")
         return ActionResult(success=True)
 
 

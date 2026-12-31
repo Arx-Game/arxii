@@ -27,7 +27,9 @@ const WORN = makeOutfit({
   accent_bonus: 2,
   is_worn: true,
   is_showcased: true,
-  guarded_slots: [11],
+  // Shown with a third piece that is gone since, so neither of these two can go.
+  shown_pieces: [11, 12],
+  shown_count: 3,
   slots: [slot(11, 'Umbra Gown', 'torso'), slot(12, 'Jet Collar', 'neck')],
 });
 const PLAIN = makeOutfit({ id: 2, name: 'Riding Clothes' });

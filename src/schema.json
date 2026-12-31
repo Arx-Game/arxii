@@ -79559,11 +79559,17 @@ components:
           type: boolean
           description: Whether its owner's entrances stake cachet on it (#2907).
           readOnly: true
-        guarded_slots:
+        shown_pieces:
           type: array
           items:
             type: integer
-          description: The slots whose change would be saved as a new outfit.
+          description: The pieces it was last shown with that still exist. Half of
+            them must stay (#6160).
+          readOnly: true
+        shown_count:
+          type: integer
+          description: How many pieces it was last shown with; 0 when it was never
+            shown.
           readOnly: true
         slots:
           type: array
@@ -79584,11 +79590,12 @@ components:
       - character_sheet
       - created_at
       - description
-      - guarded_slots
       - id
       - is_showcased
       - is_worn
       - name
+      - shown_count
+      - shown_pieces
       - slots
       - updated_at
       - wardrobe
