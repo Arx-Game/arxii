@@ -95,9 +95,9 @@ from world.standoffs.serializers import (
 )
 from world.standoffs.services.gm_view import build_gm_standoff_view, build_standoff_summary
 from world.standoffs.services.view import build_standoff_view
-from world.stories.permissions import user_may_mark_beat
+from world.stories.permissions import user_leads_story
 from world.stories.services.beats import beat_for_scene_conclusion
-from world.stories.services.climax import climax_line, climax_shown_to
+from world.stories.services.climax import climax_line, climax_of
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -2336,20 +2336,22 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
     def get_gm_climax(self, obj: CombatEncounter) -> str | None:
         """Before round one, for the scene's GMs and staff: whether this fight decides anything.
 
-        It names beats and stakes of the story, so a scene GM who does not run the story's
-        beat gets None.
+        It names other beats and stakes of the story, so a scene GM who does not lead it gets
+        None.
         """
         if obj.round_number != 0:
             return None
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
             return None
-        if not (self.context.get("is_gm", False) or request.user.is_staff):
-            return None
+        user = request.user
         beat = beat_for_scene_conclusion(obj.scene, obj.story_beat)
-        if beat is not None and not user_may_mark_beat(request.user, beat):
+        if not user.is_staff and not (
+            self.context.get("is_gm", False)
+            and (beat is None or user_leads_story(user, beat.episode.chapter.story))
+        ):
             return None
-        return climax_line(climax_shown_to(request.user, beat))
+        return climax_line(climax_of(beat))
 
     @extend_schema_field(StandoffSummarySerializer(allow_null=True))
     def get_standoff_summary(self, obj: CombatEncounter) -> dict[str, Any] | None:

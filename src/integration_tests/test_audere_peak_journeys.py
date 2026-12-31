@@ -3,7 +3,7 @@
 Ysmay is always at her own limit here: at Ripping, casting at 20 intensity where the offer asks
 for 15. Whether the offer opens is then the fight's doing. The fight must reach 20: an ally's
 fall and a GM's dramatic beat are worth 6 each and a round 1. A fight that decides nothing
-stops at 15. The fight that decides the story climbs 3 more each round and never stops.
+stops at 19. The fight that decides the story climbs 3 more each round and never stops.
 """
 
 from __future__ import annotations
@@ -52,14 +52,12 @@ from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneParticipationFactory
 from world.societies.constants import RenownRisk, StakeSeverity
 from world.stories.constants import (
-    AssistantClaimStatus,
     BeatKind,
     BeatOutcome,
     BeatPredicateType,
     StakeResolutionColumn,
 )
 from world.stories.factories import (
-    AssistantGMClaimFactory,
     BeatFactory,
     EpisodeFactory,
     StakeFactory,
@@ -72,7 +70,7 @@ from world.vitals.peril_designations import bleed_out_condition_id
 from world.vitals.services import is_dead, tick_round_for_targets
 
 PEAK = 20
-CEILING = 15
+CEILING = PEAK - 1
 MOMENT = 6
 
 
@@ -88,7 +86,6 @@ class _AFightThatMayPeak(_HighControlOpensAudere):
             start_round=1,
             spike_intensity_amount=MOMENT,
             peril_spike_intensity_amount=0,
-            ordinary_intensity_ceiling=CEILING,
         )
         self.encounter.save(update_fields=["escalation_curve"])
         wire_escalation_content()
@@ -313,16 +310,7 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         readiness = f"/api/beats/{beat.pk}/readiness/"
         self.assertEqual(seen_by(leader), " ".join(ordinary))
         self.assertIn(seen_by(leader), self.api(leader).get(readiness).json()["advisories"])
-        self.assertIsNone(seen_by(helper), "a scene GM who does not run the story")
-        AssistantGMClaimFactory(
-            beat=beat,
-            assistant_gm=GMProfileFactory(account=helper),
-            status=AssistantClaimStatus.APPROVED,
-        )
-        self.assertEqual(
-            seen_by(helper),
-            "This counts as an ordinary fight. The story's Lead GM can see what is missing.",
-        )
+        self.assertIsNone(seen_by(helper), "a scene GM who does not lead the story")
         self.assertIsNone(seen_by(self.account_of(self.ysmay)), "a player")
 
         crypt.outcome = BeatOutcome.EXPIRED

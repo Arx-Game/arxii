@@ -145,7 +145,7 @@ class AudereThreshold(SharedMemoryModel):
         help_text=(
             "How intense the fight itself must be before it offers Audere or Audere Majora: "
             "the intensity everyone in it shares, which nothing a character does to herself "
-            "raises. Keep it above the ordinary ceiling of every escalation curve."
+            "raises. A fight that decides nothing in a story stops one short of it."
         ),
     )
     # Deprecated: no longer used by Soulfray severity calculation (Scope #3).

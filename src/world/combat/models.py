@@ -4692,20 +4692,6 @@ class EscalationCurve(SharedMemoryModel):
         default=0,
         help_text="Tick stops raising pressure past this level. 0 = uncapped.",
     )
-    ordinary_intensity_ceiling = models.PositiveIntegerField(
-        default=15,
-        help_text=(
-            "The most intensity a fight can reach while it decides nothing in a story. The "
-            "fight that decides an episode, a chapter or the story has no ceiling."
-        ),
-    )
-    climax_step = models.PositiveIntegerField(
-        default=1,
-        help_text=(
-            "Extra intensity per tick in the fight that decides an episode. Twice as much in "
-            "the one that decides a chapter, three times in the one that decides the story."
-        ),
-    )
     spike_intensity_amount = models.PositiveIntegerField(
         default=2,
         help_text="Intensity the whole fight gains when a character or companion in it falls.",

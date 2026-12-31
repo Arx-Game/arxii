@@ -226,7 +226,7 @@ The reserved combat primitive for a multi-round contest against one NPC (the "be
 _Avoid_: contest, struggle, beam struggle, push (colloquial in code for Clash's tug-of-war progress — see `clash.py` — but ambiguous with Strain and Knockback; prefer "clash"); backfire / rejection / dissonance for unrelated opposing-resonance effects
 
 **Fight intensity**:
-The one intensity everyone in a fight shares (`CombatEncounter.intensity`, ADR-6136). It climbs each round and with each fight-wide Dramatic Surge (`raise_intensity`), and adds to each fighter's own. A fight that decides nothing in its story (`climax_of`) stops at `EscalationCurve.ordinary_intensity_ceiling`; one that decides something climbs faster and has no ceiling. An Audere needs it at `AudereThreshold.minimum_fight_intensity`. Fury and rolled surges never raise it.
+The one intensity everyone in a fight shares (`CombatEncounter.intensity`, ADR-6136). It climbs each round and with each fight-wide Dramatic Surge (`raise_intensity`), and adds to each fighter's own. A fight that decides nothing in its story (`climax_of`) stops one short of `AudereThreshold.minimum_fight_intensity`, which an Audere needs; one that decides something climbs faster and has no ceiling. Fury and rolled surges never raise it.
 _Avoid_: escalation level (rounds counted on one character), encounter risk
 
 **Dramatic Surge**:

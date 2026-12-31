@@ -36461,8 +36461,8 @@ export interface components {
       /**
        * @description Before round one, for the scene's GMs and staff: whether this fight decides anything.
        *
-       *     It names beats and stakes of the story, so a scene GM who does not run the story's
-       *     beat gets None.
+       *     It names other beats and stakes of the story, so a scene GM who does not lead it gets
+       *     None.
        */
       readonly gm_climax: string | null;
       readonly standoff_summary: components['schemas']['StandoffSummary'] | null;

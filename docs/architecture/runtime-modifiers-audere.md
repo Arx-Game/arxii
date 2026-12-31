@@ -182,19 +182,18 @@ offer asks for enough of the sum, as before, and for enough of the fight's alone
 `raise_intensity` (`world/combat/escalation.py`) is the only writer of the fight's:
 
 - **Each round** (`apply_escalation_tick`) from the curve's `start_round`: `intensity_step`, plus
-  the stakes level's `intensity_step_bonus`, plus `climax_step` once for a fight that decides an
-  episode, twice for a chapter and three times for the story.
+  the stakes level's `intensity_step_bonus`. A fight that decides an episode takes the step
+  twice, one that decides a chapter three times and one that decides the story four times.
 - **Each dramatic moment** (`lift_the_fight`, `FIGHT_WIDE_KINDS`), once however many fight: an
   ally falling or in mortal peril, a hated foe, high stakes, a boss's phase, enrage or break,
   and a GM's dramatic beat.
 
-A fight that decides nothing stops at the curve's `ordinary_intensity_ceiling`, however long it
-lasts and whatever happens in it. Keep that below `minimum_fight_intensity` and no ordinary fight
-offers an Audere. `climax_of(beat)` (`world/stories/services/climax.py`) says what a fight
+A fight that decides nothing stops one short of `minimum_fight_intensity`, however long it lasts
+and whatever happens in it, so no ordinary fight offers an Audere. `climax_of(beat)` (`world/stories/services/climax.py`) says what a fight
 decides. It asks that the fight's beat is the last open one in its episode, carries a risk and
 stakes, and has a written summary for the loss of every stake, in a story where something
 serious can be lost. Before the fight the GM reads the same report, with what is missing: in the
-beat's readiness, on the fight's GM controls and in the answer to running the beat (#6145).
+beat's readiness and on the fight's GM controls (#6145).
 
 The engagement gate is a narrative guardrail. While it should be nearly
 impossible to accumulate the required intensity and Soulfray outside of dangerous

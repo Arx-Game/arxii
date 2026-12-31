@@ -13,7 +13,6 @@ from world.stories.constants import (
     StakeResolutionColumn,
 )
 from world.stories.models import Beat, Stake
-from world.stories.permissions import user_leads_story
 from world.stories.services.routing import beat_title
 from world.stories.services.stakes import stakes_with_authored_branches
 from world.stories.types import ClimaxReport
@@ -21,12 +20,9 @@ from world.stories.types import ClimaxReport
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-    from django.contrib.auth.base_user import AbstractBaseUser
-
     from world.stories.models import Story
 
 _NO_BEAT = "No open story beat is settled by how this fight ends."
-_ASK_THE_LEAD = "The story's Lead GM can see what is missing."
 _NO_REAL_STAKES = "This story has no beat with a risk and a written loss worse than a Setback."
 _NOT_SETTLED_BY_FIGHT = "The beat is not set to be settled by how its fight ends."
 
@@ -84,20 +80,6 @@ def loss_is_written(stake: Stake) -> bool:
 def is_fight_ahead(beat: Beat) -> bool:
     """Whether ``beat`` is a fight still to be settled."""
     return beat.kind == BeatKind.ENCOUNTER and beat.outcome == BeatOutcome.UNSATISFIED
-
-
-def climax_shown_to(user: AbstractBaseUser | None, beat: Beat | None) -> ClimaxReport:
-    """``climax_of`` as a GM who may run ``beat`` reads it.
-
-    What is missing names the story's other beats, SECRET ones included. An assistant who is
-    approved for this one beat learns only whether the fight decides anything.
-    """
-    report = climax_of(beat)
-    if beat is None or not report.missing:
-        return report
-    if user is not None and (user.is_staff or user_leads_story(user, beat.episode.chapter.story)):
-        return report
-    return ClimaxReport(scope=None, missing=(_ASK_THE_LEAD,))
 
 
 def climax_line(report: ClimaxReport) -> str:

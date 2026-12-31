@@ -450,8 +450,7 @@ class EscalationTickResult:
         pace_success_level: The pace check outcome's success_level, or None
             when the check could not run (unseeded chart — degrade gracefully)
             or when capped=True (no check is rolled at the ceiling).
-        capped: True when max_escalation_level or the ordinary fight's ceiling stopped
-            the ramp this tick.
+        capped: True when max_escalation_level stopped the ramp this tick.
     """
 
     participant: CombatParticipant

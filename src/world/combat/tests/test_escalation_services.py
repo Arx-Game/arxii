@@ -87,6 +87,7 @@ class EscalationTickTests(FightSetup, TestCase):
         self.curve.max_escalation_level = 1
         self.curve.save(update_fields=["max_escalation_level"])
         apply_escalation_tick(self.encounter, check_fn=_fake_check(1))
+        self.encounter.round_number += 1
         results = apply_escalation_tick(self.encounter, check_fn=_fake_check(1))
         eng = self._engagement()
         self.assertEqual(eng.escalation_level, 1)

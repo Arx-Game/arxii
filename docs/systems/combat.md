@@ -541,9 +541,9 @@ emotional condition, a GM, and the rolled causes below. A moment that belongs to
 (`FIGHT_WIDE_KINDS`: a fall, a mortal peril, a hated foe, high stakes, a boss's
 phase, enrage or break, a GM's beat) goes through `lift_the_fight`, which raises
 `CombatEncounter.intensity`, the number every fighter shares and an Audere asks for (ADR-6136). The
-other causes raise one character's own. A fight that decides nothing in its story stops at the
-curve's `ordinary_intensity_ceiling`; one that decides something climbs faster. Before
-round one the encounter's `gm_climax` tells a GM who runs the beat what the fight decides, or what is missing. A GM's
+other causes raise one character's own. A fight that decides nothing in its story stops
+one short of what an Audere asks for; one that decides something climbs faster. Before
+round one the encounter's `gm_climax` tells the story's Lead GM what the fight decides, or what is missing. A GM's
 stated reason is stored and never told to the room. `docs/architecture/runtime-modifiers-audere.md` covers escalation and surges.
 
 ### Rolled surges

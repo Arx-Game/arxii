@@ -234,8 +234,6 @@ class RunBeatActionEncounterJourneyTests(RunBeatActionTestBase):
         second = RunBeatAction().run(self.lead_gm_actor, beat_id=self.beat.pk)
         self.assertTrue(second.success, second.message)
         self.assertTrue(second.data.get("already_running"))
-        for told in (first, second):
-            self.assertIn("This counts as an ordinary fight. The beat is not set", told.message)
         self.assertEqual(CombatEncounter.objects.filter(scene=self.scene).count(), 1)
 
     def test_non_scene_gm_denied(self) -> None:

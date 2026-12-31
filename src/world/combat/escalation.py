@@ -78,9 +78,9 @@ def apply_escalation_tick(
     pipeline. No mishaps are rolled here.
 
     The fight's own intensity climbs once per tick, however many fight: by the curve's step,
-    plus ``StakesEscalationModifier.intensity_step_bonus`` for its stakes_level (#2013), plus
-    the curve's step for a fight that decides something in its story. When the climb is held at
-    the curve's ceiling, nobody rolls to keep pace. ``initial_surge`` fires once (ever, via
+    more of it in a fight that decides something in its story (``_climax_weight``), plus
+    ``StakesEscalationModifier.intensity_step_bonus`` for its stakes_level (#2013).
+    ``initial_surge`` fires once (ever, via
     ``apply_dramatic_surge``'s dedup) as a HIGH_STAKES beat on the first tick
     that actually runs — it shares the ``curve.start_round`` gate above, per
     the spec's "at the first tick round".
@@ -109,7 +109,15 @@ def apply_escalation_tick(
             status=ParticipantStatus.ACTIVE,
         ).select_related("character_sheet__character")
     )
-    ticking = []
+    if not curve.max_escalation_level or (
+        encounter.round_number - curve.start_round < curve.max_escalation_level
+    ):
+        raise_intensity(
+            encounter,
+            curve.intensity_step * (1 + _climax_weight(encounter))
+            + _stakes_intensity_step_bonus(encounter.stakes_level),
+        )
+
     for participant in participants:
         character = participant.character_sheet.character
         engagement = CharacterEngagement.objects.filter(character_id=character.pk).first()
@@ -131,20 +139,6 @@ def apply_escalation_tick(
             curve.max_escalation_level > 0
             and engagement.escalation_level >= curve.max_escalation_level
         )
-        ticking.append((participant, engagement, capped))
-
-    step = (
-        curve.intensity_step
-        + _stakes_intensity_step_bonus(encounter.stakes_level)
-        + curve.climax_step * _climax_weight(encounter)
-    )
-    held = False
-    if any(not capped for *_, capped in ticking):
-        held = raise_intensity(encounter, step) == 0 and step > 0
-
-    for participant, engagement, level_capped in ticking:
-        character = participant.character_sheet.character
-        capped = level_capped or held
         pace_success_level: int | None = None
         if not capped:
             engagement.escalation_level += 1
@@ -963,12 +957,15 @@ def _climax_weight(encounter: CombatEncounter) -> int:
 def raise_intensity(encounter: CombatEncounter, amount: int) -> int:
     """Raise the intensity every fighter in ``encounter`` shares; how far it rose.
 
-    A fight that decides an episode, a chapter or the story has no ceiling. An ordinary one
-    stops at its curve's, however long it lasts and whatever happens in it.
+    Only a fight that decides an episode, a chapter or the story reaches what an Audere asks
+    for. Any other stops one short of it, however long it lasts and whatever happens in it.
     """
-    curve = encounter.escalation_curve
-    if curve is not None and not _climax_weight(encounter):
-        amount = min(amount, max(0, curve.ordinary_intensity_ceiling - encounter.intensity))
+    from world.magic.audere import AudereThreshold  # noqa: PLC0415
+
+    threshold = AudereThreshold.objects.cached_singleton()
+    peak = threshold.minimum_fight_intensity if threshold is not None else 0
+    if peak and not _climax_weight(encounter):
+        amount = min(amount, max(0, peak - 1 - encounter.intensity))
     if amount > 0:
         encounter.intensity += amount
         encounter.save(update_fields=["intensity"])
