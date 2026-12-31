@@ -182,8 +182,9 @@ class APickIsHeldForItsApplication(PickHoldScenarioCase):
         first, second = self.barony_pks
         self.pick("ben", "claimed_title_id", first)
         self.pick("amy", "claimed_title_id", self.county_pk)
-        self.assertEqual(self.open_application("ben"), [])
-        self.assertEqual(self.open_application("amy"), [])
+        # Neither has lost a land (each still has to pick a place in Katta).
+        self.assertNotIn(HOUSE_BEING_DEFINED, self.open_application("ben"))
+        self.assertNotIn(HOUSE_BEING_DEFINED, self.open_application("amy"))
         self.assert_refused("staff", "claimed_title_id", first, HOUSE_BEING_DEFINED)
         self.assert_refused("staff", "claimed_title_id", second, HOUSE_BEING_DEFINED)
 
