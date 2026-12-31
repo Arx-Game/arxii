@@ -326,7 +326,7 @@ CG_EXPLANATION_COPY: dict[str, str] = {
     "gift_schooling_label": "How you came to {tradition}",
     # The Gift stage's "where your strength comes from" step (#5231): one Primal feeling,
     # and at most one Celestial or Abyssal resonance for what the character does to
-    # others. `{points}` in the skipped line is the creation points, filled by the stage.
+    # others.
     "gift_strength_heading": "Where your strength comes from",
     "gift_strength_intro": "Resonance is what powers your magic.",
     "gift_strength_feeling_question": "Which feeling gives you strength",
@@ -338,9 +338,6 @@ CG_EXPLANATION_COPY: dict[str, str] = {
     "gift_strength_answer_neither": "Neither",
     "gift_strength_slider_feeling": "What you feel",
     "gift_strength_slider_others": "What you do to others",
-    "gift_strength_skipped": (
-        "With no second pick there is nothing to balance. All {points} points go to the feeling."
-    ),
     "gift_strength_aura_all_feeling": "All your strength comes from what you feel.",
     "gift_strength_aura_mostly_feeling": "Most of your strength comes from what you feel.",
     "gift_strength_aura_mostly_others": "Most of your strength comes from what you do to others.",

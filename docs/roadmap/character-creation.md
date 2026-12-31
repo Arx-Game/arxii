@@ -362,8 +362,8 @@ feeling that gives the character strength, and at most one Celestial or Abyssal 
 than one ("Pick one feeling."), or a second pick that is not Celestial or Abyssal ("Pick one resonance for what
 you do to others, or none."); a draft saved under the old rule reads the stage incomplete. The step is
 `StrengthStep` (three questions, the cards with each resonance's `color_hex`, one slider that splits the creation
-points, and `AuraSwirl` drawing the aura as one swirling mass) and it renders whole from the start; fifteen
-`gift_strength_*` CG explanation keys hold its words. A stored list that breaks the rule shows nothing chosen. An even
+points, and `AuraSwirl` drawing the aura as one swirling mass); each question appears once the one before it is
+answered, the slider only with two picks to balance; fourteen `gift_strength_*` CG explanation keys hold its words. A stored list that breaks the rule shows nothing chosen. An even
 split is Primal. Staff's Grant magic is unchanged. Journey: `test_strength_in_creation_journeys.py`. Staff owe each
 resonance a colour (it starts grey).
 

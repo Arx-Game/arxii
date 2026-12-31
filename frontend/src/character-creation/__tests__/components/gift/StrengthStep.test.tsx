@@ -78,7 +78,7 @@ describe('StrengthStep', () => {
       { id: 2, name: 'Celestial', description: 'What you give to others.' },
       { id: 3, name: 'Abyssal', description: '' },
     ];
-    render(<Harness affinities={affinities} />);
+    render(<Harness affinities={affinities} start={[{ resonance_id: 1, weight: 8 }]} />);
     expect(
       screen.getAllByTestId('strength-affinity-description').map((p) => p.textContent)
     ).toEqual(['What you feel.']);
@@ -94,98 +94,38 @@ describe('StrengthStep', () => {
     ).toEqual(['What you feel.']);
   });
 
-  it('renders every question and the plate from the start, with nothing chosen', () => {
-    render(<Harness />);
-    expect(screen.getByText('Where strength comes from')).toBeInTheDocument();
-    expect(screen.getByText('Which feeling gives you strength')).toBeInTheDocument();
-    expect(
-      screen.getByText('Does what you do to other people give you strength')
-    ).toBeInTheDocument();
-    expect(screen.getByText('Which gives you more strength')).toBeInTheDocument();
-    // The question about the second pick waits for a side to be chosen.
-    expect(screen.queryByText('Which of these gives you strength')).not.toBeInTheDocument();
-    const arderi = screen.getByRole('button', { name: /Arderi/ });
-    expect(arderi).toHaveTextContent('Arderi describes itself.');
+  it('asks one question at a time, each once the one before it is answered', async () => {
+    render(<Harness affinities={[{ id: 1, name: 'Primal', description: 'What you feel.' }]} />);
+    const others = 'Does what you do to other people give you strength';
+    const outward = 'Which of these gives you strength';
+    const balance = 'Which gives you more strength';
+    const feeling = screen.getByText('Which feeling gives you strength');
+    // The write-up comes first, so the question sits right above the cards that answer it.
+    expect(feeling.previousElementSibling).toHaveTextContent('What you feel.');
+    expect(feeling.nextElementSibling).toHaveTextContent('Arderi describes itself.');
+    for (const later of [others, outward, balance]) {
+      expect(screen.queryByText(later)).not.toBeInTheDocument();
+    }
+    expect(document.querySelector('.strength-plate')).toBeNull();
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Arderi/ }));
+    expect(screen.getByText(others)).toBeInTheDocument();
+    expect(screen.getByText('All your strength comes from what you feel.')).toBeInTheDocument();
+    expect(screen.queryByText(balance)).not.toBeInTheDocument();
+    // Picking a feeling answers nothing about others.
     for (const name of ['Helping them', 'Hurting them', 'Neither']) {
       expect(screen.getByRole('button', { name, pressed: false })).toBeInTheDocument();
     }
-    expect(screen.queryByRole('button', { name: /Bene|Praedari/ })).not.toBeInTheDocument();
-    // The plate is there, in grey, naming nothing; the slider waits for both picks.
-    expect(document.querySelector('.strength-plate canvas')).not.toBeNull();
-    expect(document.querySelector('.strength-named')).toBeNull();
-    expect(document.querySelector('.strength-said')).toBeNull();
-    expect(screen.getByRole('slider')).toBeDisabled();
-    expect(screen.queryByText(/nothing to balance/)).not.toBeInTheDocument();
-  });
 
-  it('presses no card for her when a side is chosen, and saves nothing until she picks', async () => {
-    render(<Harness />);
     await userEvent.click(screen.getByRole('button', { name: 'Hurting them' }));
-    expect(saved).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Hurting them', pressed: true })).toBeInTheDocument();
-    // The side's eight cards are there, none pressed; the slider and the plate stay as they were.
-    for (const name of [/Praedari/, /Dominari/]) {
-      expect(screen.getByRole('button', { name, pressed: false })).toBeInTheDocument();
-    }
-    expect(screen.getByRole('slider')).toBeDisabled();
-    expect(document.querySelector('.strength-named')).toBeNull();
+    expect(screen.getByText(outward)).toBeInTheDocument();
+    // The aura waits for the pick: until then it would say the feeling is all of it.
+    expect(document.querySelector('.strength-plate')).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: /Dominari/ }));
-    expect(saved).toEqual([{ resonance_id: 6, weight: 8 }]);
-    expect(screen.getByRole('slider')).toBeDisabled();
-
-    // The feeling then joins it, the Primal pick first, and the slider wakes.
-    await userEvent.click(screen.getByRole('button', { name: /Arderi/ }));
-    expect(saved).toEqual([
-      { resonance_id: 1, weight: 6 },
-      { resonance_id: 6, weight: 2 },
-    ]);
+    expect(screen.getByText(balance)).toBeInTheDocument();
     expect(screen.getByRole('slider')).toBeEnabled();
-  });
-
-  const SKIPPED =
-    'With no second pick there is nothing to balance. All 8 points go to the feeling.';
-
-  it('leaves all three answers unpressed and shows no skipped line for a feeling on an empty draft', async () => {
-    render(<Harness />);
-    await userEvent.click(screen.getByRole('button', { name: /Arderi/ }));
-    for (const name of ['Helping them', 'Hurting them', 'Neither']) {
-      expect(screen.getByRole('button', { name, pressed: false })).toBeInTheDocument();
-    }
-    expect(screen.queryByText(SKIPPED)).not.toBeInTheDocument();
-    // The plate shows the feeling alone, with its caption; the slider stays off.
-    expect(screen.getByText('Primal')).toBeInTheDocument();
-    expect(screen.getByRole('slider')).toBeDisabled();
-    // A second feeling picked later changes no answer either.
-    await userEvent.click(screen.getByRole('button', { name: /Sereni/ }));
-    expect(screen.getByRole('button', { name: 'Neither', pressed: false })).toBeInTheDocument();
-    expect(screen.queryByText(SKIPPED)).not.toBeInTheDocument();
-  });
-
-  it('shows no skipped line while a side is pressed with no card picked', async () => {
-    render(<Harness start={[{ resonance_id: 1, weight: 8 }]} />);
-    // Arrived as a feeling alone: Neither is pressed and the line shows.
-    expect(screen.getByRole('button', { name: 'Neither', pressed: true })).toBeInTheDocument();
-    expect(screen.getByText(SKIPPED)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Hurting them' }));
-    expect(screen.getByRole('button', { name: 'Hurting them', pressed: true })).toBeInTheDocument();
-    expect(screen.queryByText(SKIPPED)).not.toBeInTheDocument();
-    expect(screen.getByRole('slider')).toBeDisabled();
-    expect(screen.getByText('Primal')).toBeInTheDocument();
-    // Pressing Neither again brings the line back and saves the feeling at the full budget.
-    await userEvent.click(screen.getByRole('button', { name: 'Neither' }));
-    expect(screen.getByText(SKIPPED)).toBeInTheDocument();
-    expect(saved).toEqual([{ resonance_id: 1, weight: 8 }]);
-  });
-
-  it('shows the skipped line when Neither is pressed with a feeling picked', async () => {
-    render(<Harness />);
-    await userEvent.click(screen.getByRole('button', { name: 'Neither' }));
-    // No feeling yet: the line waits for one.
-    expect(screen.queryByText(SKIPPED)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /Arderi/ }));
-    expect(screen.getByRole('button', { name: 'Neither', pressed: true })).toBeInTheDocument();
-    expect(screen.getByText(SKIPPED)).toBeInTheDocument();
   });
 
   it('reads its words from the copy keys', () => {
@@ -202,12 +142,11 @@ describe('StrengthStep', () => {
 
     saved = [];
     await userEvent.click(screen.getByRole('button', { name: 'Hurting them' }));
-    // Choosing the side writes nothing and picks nothing: the slider stays off, the plate stays.
+    // Choosing the side writes nothing and picks nothing.
     expect(saved).toEqual([]);
     expect(screen.getByRole('button', { name: 'Neither', pressed: false })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Praedari/, pressed: false })).toBeInTheDocument();
-    expect(screen.getByRole('slider')).toBeDisabled();
-    expect(screen.getByText('Primal')).toBeInTheDocument();
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /Praedari/ }));
     // The feeling gave up a share to her pick, in one write.
@@ -238,7 +177,7 @@ describe('StrengthStep', () => {
     expect(saved).toEqual([{ resonance_id: 1, weight: 8 }]);
     expect(screen.queryByRole('button', { name: /Praedari/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Bene/, pressed: false })).toBeInTheDocument();
-    expect(screen.getByRole('slider')).toBeDisabled();
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: /Bene/ }));
     expect(saved).toEqual([
@@ -285,7 +224,7 @@ describe('StrengthStep', () => {
     expect(screen.getByText('Most of your strength comes from what you feel.')).toBeInTheDocument();
   });
 
-  it('sends the feeling alone for Neither, hides the second cards and turns the slider off', async () => {
+  it('sends the feeling alone for Neither, hides the second cards and the slider', async () => {
     render(
       <Harness
         start={[
@@ -297,15 +236,9 @@ describe('StrengthStep', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Neither' }));
     expect(saved).toEqual([{ resonance_id: 1, weight: 8 }]);
     expect(screen.queryByRole('button', { name: /Bene/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('slider')).toBeDisabled();
-    expect(
-      screen.getByText(
-        'With no second pick there is nothing to balance. All 8 points go to the feeling.'
-      )
-    ).toBeInTheDocument();
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
     expect(screen.getByText('Primal')).toBeInTheDocument();
     expect(screen.getByText('All your strength comes from what you feel.')).toBeInTheDocument();
-    expect(screen.getByText('Arderi 8')).toBeInTheDocument();
   });
 
   it('shows nothing chosen for two Primal picks, or a Celestial and an Abyssal pick', () => {
