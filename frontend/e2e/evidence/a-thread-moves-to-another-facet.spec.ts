@@ -13,6 +13,9 @@ import { open, SHEET_ID } from '../support/sheetHarness';
  * real server answers is shown in `test_a_thread_moves_to_another_facet_journeys.py`.
  */
 
+/** The server's own line, as its journey reads it (`test_a_level_20_thread_costs_1000_gold_to_move`). */
+const REFUSAL = 'Moving this thread costs 1000g, more than you have.';
+
 test('a thread is moved to another facet for gold', async ({ page }, testInfo) => {
   await open(page, '/threads/1', {
     '/api/magic/threads/1/': makeThread({
@@ -42,7 +45,7 @@ test('a thread is moved to another facet for gold', async ({ page }, testInfo) =
     sent.push(route.request().postDataJSON());
     if (refuse) {
       refuse = false;
-      return route.fulfill({ status: 400, json: { detail: 'Lorem ipsum refusal.' } });
+      return route.fulfill({ status: 400, json: { detail: REFUSAL } });
     }
     return route.fulfill({ json: makeThread({ owner: SHEET_ID, target_kind: 'FACET' }) });
   });
@@ -55,8 +58,11 @@ test('a thread is moved to another facet for gold', async ({ page }, testInfo) =
   await page.screenshot({ path: testInfo.outputPath('move-thread.png'), animations: 'disabled' });
 
   await dialog.getByRole('button', { name: 'Move thread' }).click();
-  await expect(dialog.getByRole('alert')).toHaveText('Lorem ipsum refusal.');
+  await expect(dialog.getByRole('alert')).toHaveText(REFUSAL);
+  await page.screenshot({ path: testInfo.outputPath('refused.png'), animations: 'disabled' });
   await dialog.getByRole('button', { name: 'Move thread' }).click();
   await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('Thread moved to Wolf.')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('moved.png'), animations: 'disabled' });
   expect(sent).toEqual([{ facet: 8 }, { facet: 8 }]);
 });
