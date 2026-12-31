@@ -58,8 +58,6 @@ class LadderRowSerializer(serializers.Serializer):
     comes_with = serializers.CharField(allow_blank=True)
     chain_top_id = serializers.IntegerField()
     claimant_name = serializers.CharField(allow_blank=True)
-    # Another live application holds this land, on the definer cut only (#6162).
-    held = serializers.BooleanField()
 
     def get_name(self, obj) -> str:
         """The dataclass keeps the raw (possibly empty) name; the API

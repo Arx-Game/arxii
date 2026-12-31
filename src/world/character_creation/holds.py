@@ -248,3 +248,8 @@ def draft_for_account(account: AbstractBaseUser | AnonymousUser) -> CharacterDra
     if not account.is_authenticated:
         return None
     return CharacterDraft.objects.filter(account=account).first()
+
+
+def held_against(account: AbstractBaseUser | AnonymousUser) -> HeldPicks:
+    """What other live applications hold against the one ``account`` is writing."""
+    return held_by_others(draft_for_account(account))

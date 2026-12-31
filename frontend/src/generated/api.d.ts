@@ -40851,7 +40851,6 @@ export interface components {
       comes_with: string;
       chain_top_id: number;
       claimant_name: string;
-      held: boolean;
     };
     LandShape: {
       readonly id: number;

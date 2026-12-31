@@ -904,10 +904,9 @@ kingdom | potential
   `for_definer=True` hides any rung whose own house, or any held house above it, isn't published
   yet — an unclaimed rung stays visible as long as nothing unpublished sits above it.
   `held` (a `HeldPicks`, #6162) is read on the definer cut only: a row whose title is in
-  `held.title_ids` carries `held=True` (`LadderRow.held`, in `LadderRowSerializer`), and a held
-  top row is not counted in `unclaimed_by_tier`. The staff cut always reads `held=False`. The
-  ladder view passes the viewer's hold set (`holds.held_by_others(holds.draft_for_account(user))`)
-  on the definer cut.
+  `held.title_ids` is left out, and so is not counted in `unclaimed_by_tier`. The staff cut
+  always lists every land. The ladder view passes the viewer's hold set
+  (`holds.held_against(user)`) on the definer cut.
 - **`document_for_house(house, *, viewer, staff) -> HouseDocument`** — the whole Almanach house
   page in one read: `house` (the charter block), `family` (viewer-gated kinship tree, same
   visibility contract as every other kinship read), `household` (retainer Vacancies at the
@@ -976,7 +975,7 @@ and unavailable on the SQLite test tier. The graph also loads the realm's claims
   (`claimable_titles(realm=None, *, held=None)`) offers only seated titles below kingdom, never a
   chain-internal rung; no kingdom or empire is ever claimable in character creation (#4983).
   `held` leaves out a land another live application holds (#6162); with `None` it leaves out nothing
-  more. A rung's `Held` state is a house standing there and is a different thing from `LadderRow.held`.
+  more. A rung's `Held` state is a house standing there, which is a different thing from a held pick.
 - **Seat / demesne**: every rung's title carries a seat chain down to the barony at its bottom
   (`plant_rung`); "demesne" counts BARONY-tier titles a house holds anywhere in its own Area
   subtree — a barony seated inside a vassal's own county is still the house's own land (Decision
@@ -1106,7 +1105,7 @@ earlier is the picked land, which ADR-6162 amends the rule for: it is written to
 `CharacterDraft.claimed_title` at the pick, so the application holds it.
 
 **Held lands (#6162, ADR-6162).** A land another live application holds is not offered
-(`claimable_titles(held=...)`, the ladder's `held` flag on the definer cut), and a held county
+(`claimable_titles(held=...)`, and the definer cut of the ladder leaves its row out), and a held county
 holds its seat chain and the loose baronies `claim_grants` would give it, except a barony another
 live application picked itself. `submit_house_claim` writes `draft.claimed_title = title` in the
 same transaction as the `HouseClaim`, and `_validate_claim` refuses a second filing when the title

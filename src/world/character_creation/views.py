@@ -47,7 +47,7 @@ from world.character_creation.filters import (
     SpeciesFilter,
     TraditionFilter,
 )
-from world.character_creation.holds import draft_for_account, held_by_others, record_activity
+from world.character_creation.holds import draft_for_account, held_against, record_activity
 from world.character_creation.magic_training import reconcile_magic_training, taught_styles
 from world.character_creation.models import (
     Beginnings,
@@ -1950,7 +1950,7 @@ class ClaimableTitleViewSet(viewsets.ReadOnlyModelViewSet):
         # #4983: the one rule (``claimable_titles``): seated, below the crown, a chain
         # top, with a published liege. A flag forced by hand never lists a kingdom. A land
         # another live application holds is left out (#6162).
-        held = held_by_others(draft_for_account(self.request.user))
+        held = held_against(self.request.user)
         return (
             Title.objects.filter(pk__in=[t.pk for t in claimable_titles(held=held)])
             .select_related("realm", "seat_domain")

@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any, cast
+from typing import cast
 
 from django.db.models import Q, QuerySet
 import django_filters
@@ -14,9 +14,6 @@ from world.roster.models import (
 )
 from world.roster.models.choices import ApplicationStatus
 from world.roster.services.gallery import can_manage_gallery, gallery_q, hidden_ids
-
-if TYPE_CHECKING:
-    from world.character_creation.types import HeldPicks
 
 
 class RosterEntryFilterSet(django_filters.FilterSet):
@@ -67,26 +64,16 @@ class FamilyFilterSet(django_filters.FilterSet):
         model = Family
         fields = ["has_open_kin_slots", "area_id", "kind"]
 
-    def __init__(self, *args: Any, held: "HeldPicks | None" = None, **kwargs: Any) -> None:
-        """``held`` is the viewer's hold set when the view has already read it (#6162)."""
-        super().__init__(*args, **kwargs)
-        self.held = held
-
     def filter_has_open_kin_slots(
         self, queryset: QuerySet[Family], name: str, value: bool
     ) -> QuerySet[Family]:
         """Families with a seat the viewer may still take: the one seat rule, holds included."""
         if not value:
             return queryset
-        from world.character_creation.holds import (  # noqa: PLC0415
-            draft_for_account,
-            held_by_others,
-        )
+        from world.character_creation.holds import held_against  # noqa: PLC0415
         from world.roster.services.kinship import open_seat_family_ids  # noqa: PLC0415
 
-        held = self.held
-        if held is None:
-            held = held_by_others(draft_for_account(self.request.user))
+        held = held_against(self.request.user)
         return queryset.filter(
             pk__in=open_seat_family_ids(queryset.values_list("pk", flat=True), held=held)
         )

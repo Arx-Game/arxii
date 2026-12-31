@@ -205,8 +205,8 @@ class PickHoldScenarioCase(JourneyCase):
     def ladder(self, who: str, cut: str = "founder") -> dict[str, Any]:
         return self.read(who, f"/api/almanach/realms/{self.realm_pk}/ladder/?for={cut}")
 
-    def held_on_ladder(self, who: str, cut: str = "founder") -> dict[int, bool]:
-        return {row["title_id"]: row["held"] for row in self.ladder(who, cut)["rows"]}
+    def on_ladder(self, who: str, cut: str = "founder") -> set[int]:
+        return {row["title_id"] for row in self.ladder(who, cut)["rows"]}
 
     def file_house(self, who: str, **overrides: Any) -> Response:
         """``who`` sends a house on the county to staff, as the house builder does."""
@@ -420,7 +420,7 @@ class AHeldPlaceIsNotOffered(PickHoldScenarioCase):
 class AHeldLandIsNotOffered(PickHoldScenarioCase):
     """Walkthrough rows 1, 7 and 10 for lands, and verifications 6 and 7."""
 
-    def test_a_held_land_leaves_the_lands_and_reads_held_on_the_ladder(self) -> None:
+    def test_a_held_land_leaves_the_lands_and_the_ladder(self) -> None:
         county = self.county_pk
         before = self.ladder("ben")["unclaimed_by_tier"][TitleTier.COUNTY]
         self.pick("amy", "claimed_title_id", county)
@@ -429,10 +429,10 @@ class AHeldLandIsNotOffered(PickHoldScenarioCase):
         for barony_pk in self.barony_pks:
             self.assertNotIn(barony_pk, self.lands("ben"))
         self.assertIn(county, self.lands("amy"))
-        self.assertTrue(self.held_on_ladder("ben")[county])
+        self.assertNotIn(county, self.on_ladder("ben"))
         self.assertEqual(self.ladder("ben")["unclaimed_by_tier"][TitleTier.COUNTY], before - 1)
-        self.assertFalse(self.held_on_ladder("amy")[county])
-        self.assertFalse(self.held_on_ladder("staff", cut="staff")[county])
+        self.assertIn(county, self.on_ladder("amy"))
+        self.assertIn(county, self.on_ladder("staff", cut="staff"))
 
     def test_a_filed_house_holds_its_land(self) -> None:
         response = self.file_house("amy")
@@ -464,9 +464,9 @@ class AHeldLandIsNotOffered(PickHoldScenarioCase):
         self.pick("ben", "claimed_title_id", first)
         self.pick("amy", "claimed_title_id", self.county_pk)
 
-        amy_ladder = self.held_on_ladder("amy")
-        self.assertTrue(amy_ladder[first])
-        self.assertFalse(amy_ladder[second])
+        amy_ladder = self.on_ladder("amy")
+        self.assertNotIn(first, amy_ladder)
+        self.assertIn(second, amy_ladder)
         refused = self.file_house("amy", lands=[{"title": first, "land_name": "Eastmere"}])
         self.assertEqual(refused.json(), {"detail": "That land is not part of this claim."})
         filed = self.file_house("amy", lands=[{"title": second, "land_name": "Westmere"}])
@@ -474,5 +474,4 @@ class AHeldLandIsNotOffered(PickHoldScenarioCase):
 
         # A third account is offered no barony there, and no county.
         self.assertTrue({self.county_pk, first, second}.isdisjoint(self.lands("staff")))
-        staff_ladder = self.held_on_ladder("staff")
-        self.assertTrue(staff_ladder[first] and staff_ladder[second])
+        self.assertTrue({self.county_pk, first, second}.isdisjoint(self.on_ladder("staff")))

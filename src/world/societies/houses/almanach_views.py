@@ -125,13 +125,10 @@ class AlmanachRealmViewSet(viewsets.ReadOnlyModelViewSet):
         for_definer = cut == _LADDER_CUT_DEFINER
         held = None
         if for_definer:
-            from world.character_creation.holds import (  # noqa: PLC0415
-                draft_for_account,
-                held_by_others,
-            )
+            from world.character_creation.holds import held_against  # noqa: PLC0415
 
-            # A land another live application holds reads as held to a definer (#6162).
-            held = held_by_others(draft_for_account(request.user))
+            # A land another live application holds is left out for a definer (#6162).
+            held = held_against(request.user)
         payload = ladder_for_realm(realm, for_definer=for_definer, held=held)
         return Response(LadderPayloadSerializer(payload).data)
 

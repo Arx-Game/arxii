@@ -32,7 +32,6 @@ const rows = [
     chain_top_id: 1,
     population: 0,
     claimant_name: '',
-    held: false,
   },
   {
     title_id: 2,
@@ -56,7 +55,6 @@ const rows = [
     chain_top_id: 1,
     population: 0,
     claimant_name: '',
-    held: false,
   },
   {
     title_id: 3,
@@ -80,7 +78,6 @@ const rows = [
     chain_top_id: 3,
     population: 0,
     claimant_name: '',
-    held: false,
   },
 ] satisfies LadderRow[];
 
@@ -112,7 +109,6 @@ const undefinedTopRows = [
     chain_top_id: 10,
     population: 0,
     claimant_name: '',
-    held: false,
   },
   {
     title_id: 11,
@@ -136,7 +132,6 @@ const undefinedTopRows = [
     chain_top_id: 10,
     population: 0,
     claimant_name: '',
-    held: false,
   },
 ] satisfies LadderRow[];
 

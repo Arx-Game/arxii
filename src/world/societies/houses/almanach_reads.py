@@ -158,8 +158,6 @@ class LadderRow:
     chain_top_id: int
     claimant_name: str
     station: str
-    # Another live application holds this land (#6162); only ever true on the definer cut.
-    held: bool
 
 
 @dataclass
@@ -533,7 +531,7 @@ def unclaimed_counts_by_realm(realm_ids: list[int]) -> dict[int, dict[str, int]]
     return result
 
 
-def _row_for(t: Title, graph: _RealmGraph, *, held: bool = False) -> LadderRow:
+def _row_for(t: Title, graph: _RealmGraph) -> LadderRow:
     """One ``LadderRow`` for ``t``, per the module docstring's field rules."""
     top = graph.is_top(t)
     parent_id = graph.parent_title_by_title.get(t.pk)
@@ -565,7 +563,6 @@ def _row_for(t: Title, graph: _RealmGraph, *, held: bool = False) -> LadderRow:
         chain_top_id=graph.family_top_by_seat.get(t.seat_domain_id, t.pk),
         claimant_name=claimant_label(graph.first_claim_by_title.get(t.pk)),
         station=t.station,
-        held=held,
     )
 
 
@@ -595,8 +592,8 @@ def _build_rows(
     ``document_for_house``: one Title query, one Area query, everything else
     walked in memory. See the module docstring for the field rules.
 
-    A land in ``held_title_ids`` reads ``held`` and is not counted as unclaimed: another
-    live application is defining a house on it (#6162)."""
+    A land in ``held_title_ids`` is left out, row and count: another live application
+    is defining a house on it (#6162)."""
     graph = _realm_graph(realm_id)
     if graph is None:
         return [], {}
@@ -604,11 +601,10 @@ def _build_rows(
     rows: list[LadderRow] = []
     unclaimed_by_tier: dict[str, int] = defaultdict(int)
     for t in graph.titles_by_pk.values():
-        if for_definer and graph.definer_hidden(t.pk):
+        if t.pk in held_title_ids or (for_definer and graph.definer_hidden(t.pk)):
             continue
-        held = t.pk in held_title_ids
-        rows.append(_row_for(t, graph, held=held))
-        hit = None if held else _unclaimed_tier_hit(t, graph, top=graph.is_top(t))
+        rows.append(_row_for(t, graph))
+        hit = _unclaimed_tier_hit(t, graph, top=graph.is_top(t))
         if hit is not None:
             unclaimed_by_tier[hit] += 1
 
@@ -624,8 +620,8 @@ def ladder_for_realm(
     or any held house above it, isn't published yet.
 
     ``held`` is what other live applications hold against the viewer (#6162). It is
-    read on the definer cut only: there a held land reads ``held`` and leaves the
-    unclaimed counts. The staff cut always reads every land as not held."""
+    read on the definer cut only: there a held land is left out of the rows and the
+    unclaimed counts. The staff cut always lists every land."""
     held_title_ids = held.title_ids if held is not None and for_definer else frozenset()
     rows, unclaimed_by_tier = _build_rows(
         realm.pk, for_definer=for_definer, held_title_ids=held_title_ids

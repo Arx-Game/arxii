@@ -1705,6 +1705,8 @@ person pages are unchanged and still show every appable seat.
   at most once a day, and not while a pick is lost.
 - `draft_for_account(account) -> CharacterDraft | None`: the viewer's one application, for reads
   that only have a request.
+- `held_against(account) -> HeldPicks`: `held_by_others` for that account's application, the one
+  call a view makes.
 - `HeldPicks` (`types.py`, frozen): `slot_ids`, `pool_counts`, `pool_behind`, `vacancy_counts`,
   `vacancy_behind`, `title_ids` (every held land, grants included) and `direct_title_ids`
   (lands picked themselves). `pool_room(pool) -> int` is the places left in a pool and

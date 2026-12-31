@@ -72375,15 +72375,12 @@ components:
           type: integer
         claimant_name:
           type: string
-        held:
-          type: boolean
       required:
       - chain_top_id
       - claimable
       - claimant_name
       - comes_with
       - demesne
-      - held
       - house_id
       - house_name
       - is_defined

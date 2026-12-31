@@ -63,7 +63,6 @@ describe('useLadder', () => {
           chain_top_id: 1,
           population: 0,
           claimant_name: '',
-          held: false,
         },
       ],
       unclaimed_by_tier: { duchy: 1, county: 2, barony: 4 },

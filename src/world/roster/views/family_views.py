@@ -12,7 +12,6 @@ from typing import TYPE_CHECKING
 
 from django.db.models import QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
-from django_filters.utils import translate_validation
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import viewsets
 from rest_framework.decorators import action
@@ -174,24 +173,15 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         # Serialize with batched groupings, not one lookup per row. Mirrors
         # CGOriginTemplateViewSet.list() (this ViewSet also opts out of pagination,
         # so there is no page branch to preserve).
-        from world.character_creation.holds import (  # noqa: PLC0415
-            draft_for_account,
-            held_by_others,
-        )
+        from world.character_creation.holds import held_against  # noqa: PLC0415
         from world.societies.houses.services import (  # noqa: PLC0415
             particles_for_families,
             standings_for_families,
         )
 
-        # What other live applications hold against the viewer (#6162), read once and
-        # handed to both the open-seat filter and each row's ``has_open_seat``.
-        held = held_by_others(draft_for_account(request.user))
-        filterset = FamilyFilterSet(
-            request.query_params, queryset=self.get_queryset(), request=request, held=held
-        )
-        if not filterset.is_valid():
-            raise translate_validation(filterset.errors)
-        families = list(filterset.qs)
+        families = list(self.filter_queryset(self.get_queryset()))
+        # What other live applications hold against the viewer (#6162).
+        held = held_against(request.user)
         context = {
             **self.get_serializer_context(),
             "inherited_by_family": _inherited_by_family(families),
@@ -226,10 +216,7 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         are read off the public record: this is open to anyone in character
         creation, whoever they are.
         """
-        from world.character_creation.holds import (  # noqa: PLC0415
-            draft_for_account,
-            held_by_others,
-        )
+        from world.character_creation.holds import held_against  # noqa: PLC0415
         from world.societies.houses.services import (  # noqa: PLC0415
             head_of_family,
             tree_names_for,
@@ -238,7 +225,7 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         family = self.get_object()
         # A seat another live application holds is not offered, and a pool reads the
         # places left once theirs are counted (#6162).
-        held = held_by_others(draft_for_account(request.user))
+        held = held_against(request.user)
         nodes, pools = open_slots_for(family, held=held)
         head = head_of_family(family)
         head_name = tree_names_for([head], within=family)[head.pk].short if head else ""

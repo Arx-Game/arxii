@@ -243,8 +243,7 @@ person.
   `has_open_seat`, which is what character creation offers a family by). The seats, the
   `has_open_seat` flag, `has_open_kin_slots` (which calls `open_seat_family_ids`) and each
   pool's `count_remaining` on the `slots` read leave out what other live applications hold
-  against the viewer (#6162): the view reads `holds.held_by_others(holds.draft_for_account(user))`
-  once and passes it on, and `KinSlotPoolSerializer.count_remaining` reads
+  against the viewer (#6162): each reads `holds.held_against(user)`, and `KinSlotPoolSerializer.count_remaining` reads
   `held.pool_room(pool)` from serializer context, never writing to the pool row. The
   same `FamilyViewSet` is also
   mounted at `GET /api/character-creation/families/` (`character_creation/

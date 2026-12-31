@@ -140,14 +140,11 @@ class FamilySerializer(serializers.ModelSerializer):
         """
         open_ids = self.context.get("open_seat_family_ids")
         if open_ids is None:
-            from world.character_creation.holds import (  # noqa: PLC0415
-                draft_for_account,
-                held_by_others,
-            )
+            from world.character_creation.holds import held_against  # noqa: PLC0415
             from world.roster.services.kinship import open_seat_family_ids  # noqa: PLC0415
 
             request = self.context.get("request")
-            held = held_by_others(draft_for_account(request.user)) if request else None
+            held = held_against(request.user) if request else None
             open_ids = open_seat_family_ids([obj.id], held=held)
         return obj.id in open_ids
 
