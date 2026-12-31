@@ -217,6 +217,7 @@ for (const size of SIZES) {
       await page.goto('/scenes/1');
       await page.getByRole('button', { name: 'Open Speaker Line' }).click();
       await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
 
       const box = page.locator('.play-composer-safe textarea');
       await box.fill('pours the wine.');
@@ -228,6 +229,84 @@ for (const size of SIZES) {
       expect(await top('sits down.')).toBeLessThan(await top('pours the wine.'));
       await newest.scrollIntoViewIfNeeded();
       await shot(page, info, `scene-page-${size.name}`);
+    });
+
+    test('a scene page shows a roll, the lines of others, earlier poses and a refusal', async ({
+      page,
+    }, info) => {
+      const row = (id: number, content: string) => ({
+        ...makeInteraction({ id, content }),
+        timestamp: new Date(Date.UTC(2026, 11, 27, 17, id)).toISOString(),
+        persona: { id: 99, name: 'Nyx' },
+      });
+      const written = Array.from({ length: 55 }, (_, i) => row(i + 1, `Line ${i + 1}.`));
+      await page.clock.install();
+      await mockRestRoutes(page);
+      for (const [path, json] of Object.entries(SCENE_PAGE)) {
+        await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
+      }
+      // Fifty to a page and newest first, as the server sends them.
+      await page.route('**/api/interactions/?*', (route) => {
+        const url = new URL(route.request().url());
+        const feed = url.searchParams.get('mode') === 'action' ? [] : written.toReversed();
+        const older = url.searchParams.get('cursor') !== null;
+        const next = `${url.origin}/api/interactions/?scene=1&cursor=older`;
+        return route.fulfill({
+          json: {
+            results: older ? feed.slice(50) : feed.slice(0, 50),
+            next: older || feed.length <= 50 ? null : next,
+          },
+        });
+      });
+      await page.route('**/api/checks/player-check-types/?*', (route) =>
+        route.fulfill({
+          json: { ...empty, results: [{ id: 5, name: 'Listen', trait_summary: '' }] },
+        })
+      );
+      await page.route('**/api/actions/characters/*/dispatch/', (route) => {
+        written.push(row(59, 'Tehom rolls Listen.'));
+        return route.fulfill({
+          json: { backend: 'registry', deferred: false, success: true, message: 'Check rolled.' },
+        });
+      });
+      await page.route('**/api/speaker-queues/**', (route) =>
+        route.request().method() === 'POST'
+          ? route.fulfill({
+              status: 400,
+              json: { detail: 'A speaker queue is already open here.' },
+            })
+          : route.fulfill({ json: [] })
+      );
+      const text = (content: string) => page.getByText(content, { exact: true });
+      await page.goto('/scenes/1');
+      await expect(text('Line 55.')).toBeVisible();
+
+      // Another player writes. The page has no live connection, so the timer brings the pose.
+      written.push(row(57, 'Nyx sits down.'));
+      await expect(text('Nyx sits down.')).toHaveCount(0);
+      await page.clock.fastForward(16_000);
+      await expect(text('Nyx sits down.')).toBeVisible();
+
+      written.push(row(58, 'Nyx stands up.'));
+      await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+      await expect(text('Nyx stands up.')).toBeVisible();
+
+      await page.getByTestId('self-check-type-select').selectOption('5');
+      await page.getByTestId('self-check-submit').click();
+      await expect(text('Tehom rolls Listen.')).toBeVisible();
+
+      await page.getByRole('button', { name: 'Open Speaker Line' }).click();
+      await expect(text('A speaker queue is already open here.')).toBeVisible();
+      await shot(page, info, `scene-page-refusal-${size.name}`);
+
+      await expect(text('Line 1.')).toHaveCount(0);
+      const earlier = page.getByRole('button', { name: 'Load earlier poses' });
+      const oldestShown = page.getByText(/^Line \d+\.$/).first();
+      expect((await earlier.boundingBox())!.y).toBeLessThan((await oldestShown.boundingBox())!.y);
+      await earlier.click();
+      await expect(text('Line 1.')).toBeVisible();
+      await expect(oldestShown).toHaveText('Line 1.');
+      await expect(earlier).toHaveCount(0);
     });
 
     test('a long running scene keeps its newest pose above the composer', async ({
