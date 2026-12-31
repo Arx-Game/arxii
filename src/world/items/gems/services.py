@@ -118,21 +118,41 @@ def set_held_gem(
     Raises ``NotItemOwner`` when they hold only one of the two, and whatever ``adorn_item``
     raises. A piece being worn has its wearer's prestige worked out again.
     """
+    from world.items.models import ItemInstance  # noqa: PLC0415
     from world.items.services.recycle import recompute_wearer_prestige  # noqa: PLC0415
+    from world.items.trade.services import take_off_the_table  # noqa: PLC0415
 
-    if {host_instance.holder_character_sheet_id, gem_instance.holder_character_sheet_id} != {
-        sheet.pk
-    }:
-        raise NotItemOwner
     with transaction.atomic():
+        # Locked in the order a trade locks what is staked, so neither can be given away while
+        # it is set. The holders are read from the table, not from the rows in memory.
+        both = ItemInstance.objects.select_for_update().filter(
+            pk__in=(host_instance.pk, gem_instance.pk)
+        )
+        holders = list(both.order_by("pk").values_list("holder_character_sheet_id", flat=True))
+        if holders != [sheet.pk, sheet.pk]:
+            raise NotItemOwner
         adornment = adorn_item(
             host_instance=host_instance,
             gem_instance=gem_instance,
             narration=narration.strip(),
             set_by_account=account,
         )
+        take_off_the_table(gem_instance)
         recompute_wearer_prestige(host_instance)
     return adornment
+
+
+def unset_gem(adornment: Adornment) -> int:
+    """End the setting, and take the stone's worth off the piece. Returns that worth.
+
+    The caller says where the stone goes.
+    """
+    host = adornment.host_instance
+    worth = compute_gem_worth(adornment.gem_instance.gem_or_none)
+    host.lore_value = max(0, (host.lore_value or 0) - worth)
+    host.save(update_fields=["lore_value"])
+    adornment.delete()
+    return worth
 
 
 def adorned_materials(host_instance: ItemInstance) -> list[ItemTemplate]:
@@ -182,8 +202,6 @@ def pry_adornment(  # noqa: PLR0913 — keyword-only adornment + crafter + check
     from world.action_points.models import ActionPointPool  # noqa: PLC0415
 
     gem_instance = adornment.gem_instance
-    host = adornment.host_instance
-    worth = compute_gem_worth(gem_instance.gem_or_none)
 
     if ap_cost > 0:
         pool = ActionPointPool.get_or_create_for_character(crafter_character)
@@ -192,19 +210,15 @@ def pry_adornment(  # noqa: PLR0913 — keyword-only adornment + crafter + check
             raise CraftingCostUnaffordable(msg)
 
     with transaction.atomic():
-        host.lore_value = max(0, (host.lore_value or 0) - worth)
-        host.save(update_fields=["lore_value"])
-
+        worth = unset_gem(adornment)
         check_result = perform_check_with_modifiers(crafter_character, check_type, base_difficulty)
         if check_result.success_level < min_success_level:
             # #4099: the setting goes either way; the stone leaves play by the canonical
             # destroy rule (soft-delete if it has a history, else its whole footprint),
             # never a bare delete that would leave its game object behind.
-            adornment.delete()
             destroy_consumed_item_instance(gem_instance, note="Shattered while being pried.")
             return PryResult(shattered=True, freed_gem=None, worth_removed=worth)
 
-        adornment.delete()  # remove the setting; the stone survives
         hand_item_over(gem_instance, crafter_character_sheet, event=None)
         return PryResult(shattered=False, freed_gem=gem_instance, worth_removed=worth)
 

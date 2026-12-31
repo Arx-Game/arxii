@@ -142,6 +142,13 @@ def _item_worth_prestige(instance: ItemInstance, *, fine_percent: int = 0) -> in
     return worth + accents + instance.legend_value
 
 
+def _visible_piece_prestige(instance: ItemInstance, *, fine_percent: int) -> int:
+    """Prestige of a worn piece that is in sight: its polish and its worth."""
+    template = instance.template
+    polish = template.polish_value if template.polish_category_id is not None else 0
+    return max(0, polish) + _item_worth_prestige(instance, fine_percent=fine_percent)
+
+
 def recompute_persona_prestige_from_items(persona: Persona) -> int:
     """Sum what the persona's body wears, and its outfit's acclaim, into prestige_from_items.
 
@@ -196,10 +203,7 @@ def recompute_persona_prestige_from_items(persona: Persona) -> int:
             continue
         seen.add(instance.pk)
         if visibility.is_visible(instance.pk):
-            template = instance.template
-            if template.polish_value > 0 and template.polish_category_id is not None:
-                total += template.polish_value
-            total += _item_worth_prestige(instance, fine_percent=fine_percent)
+            total += _visible_piece_prestige(instance, fine_percent=fine_percent)
         else:
             total += instance.legend_value
     outfit = outfit_in_effect(sheet.pk, visibility) if equipped else None

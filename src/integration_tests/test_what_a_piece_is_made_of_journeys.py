@@ -16,7 +16,7 @@ from decimal import Decimal
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.checks.test_helpers import force_check_outcome
-from world.items.constants import BodyRegion, EquipmentLayer
+from world.items.constants import BodyRegion, EquipmentLayer, OwnershipEventType
 from world.items.crafting.constants import CraftingRecipeKind
 from world.items.crafting.models import CraftingRecipe, ItemMaterial
 from world.items.factories import (
@@ -26,12 +26,14 @@ from world.items.factories import (
     ItemInstanceFactory,
     ItemTemplateFactory,
     MaterialCategoryFactory,
+    QualityTierFactory,
     TemplateSlotFactory,
     install_full_lab_station,
     wire_enchanting_crafting,
 )
 from world.items.gems.constants import GemAxis
-from world.items.models import ItemInstance, ItemTemplate
+from world.items.models import ItemInstance, ItemTemplate, OwnershipEvent
+from world.items.trade.models import TradeItemStake, TradeSession
 from world.mechanics.constants import FINE_MATERIALS_TARGET_NAME, GEAR_PERCENT_CATEGORY_NAME
 from world.mechanics.test_helpers import grant_lever
 from world.traits.factories import CharacterTraitValueFactory, CheckOutcomeFactory
@@ -136,6 +138,15 @@ class TheGownRemembersItsSilk(JourneyCase):
         self.assertIn("Made of Umbra.", self.telnet(self.seren, "look Night"))
         self.assertIn("Made of Umbra.", self._row(fine)["crafted_provenance"])
 
+    def test_silk_with_no_quality_goes_before_the_same_silk_with_one(self) -> None:
+        self.plain.quality_tier = QualityTierFactory(name="Masterwork", sort_order=9)
+        self.plain.save()
+        untiered = self._carried(self.plain.template, quantity=2)
+        self._make("Plain")
+        self.assertEqual(
+            list(ItemInstance.objects.filter(pk__in=(self.plain.pk, untiered.pk))), [self.plain]
+        )
+
     def test_a_material_the_recipe_cannot_use_is_refused_and_nothing_is_spent(self) -> None:
         said = self.telnet(self.seren, f"craft create Gown name=Odd using=#{self.ruby.pk}")
         self.assertIn("This recipe has no use for that material.", said)
@@ -218,6 +229,41 @@ class TheGownRemembersItsSilk(JourneyCase):
         done = self.api_as(self.seren).post(url, body, format="json")
         self.assertEqual(done.status_code, 200, done.content)
         self.assertIn("Set with a Ruby.", done.json()["crafted_provenance"])
+
+    def test_a_stolen_ruby_taken_back_leaves_the_gown(self) -> None:
+        OwnershipEvent.objects.create(
+            item_instance=self.ruby,
+            event_type=OwnershipEventType.STOLEN,
+            from_character_sheet=self.stranger.sheet_data,
+            to_character_sheet=self.sheet,
+        )
+        gown = self._make("Night")
+        plain_worth = self._prestige_wearing(gown)
+        self.telnet(self.seren, f"craft set #{self.ruby.pk} into #{gown.pk}")
+        self.assertEqual(self._prestige_wearing(gown), plain_worth + 30)
+
+        claims, client = "/api/items/reclamation-claims/", self.api_as(self.stranger)
+        claim = client.post(f"{claims}file/", {"item": self.ruby.pk}, format="json").json()["id"]
+        client.post(f"{claims}{claim}/advance/", {}, format="json")
+        taken = client.post(f"{claims}{claim}/take-back/", {}, format="json")
+        self.assertEqual(taken.status_code, 200, taken.content)
+        self.assertIn("Ruby", self.telnet(self.stranger, "inventory"))
+        self.assertNotIn("Ruby", self.telnet(self.seren, "look Night"))
+        self.assertEqual(self._row(gown)["gem_room"], 1)
+        self.assertEqual(self._prestige_wearing(gown), plain_worth)
+
+    def test_a_ruby_set_into_a_gown_is_off_the_trading_table(self) -> None:
+        gown = self._make("Night")
+        session = TradeSession.objects.create(
+            initiator_sheet=self.sheet,
+            counterparty_sheet=self.stranger.sheet_data,
+            status=TradeSession.Status.ACTIVE,
+        )
+        TradeItemStake.objects.create(
+            session=session, item_instance=self.ruby, offered_by_sheet=self.sheet
+        )
+        self.telnet(self.seren, f"craft set #{self.ruby.pk} into #{gown.pk}")
+        self.assertFalse(TradeItemStake.objects.filter(item_instance=self.ruby).exists())
 
     def test_fine_silk_and_a_ruby_are_worth_prestige(self) -> None:
         plain = self._make("Plain")
