@@ -102,3 +102,22 @@ test('04 the Worn label leaves the name of the item readable', async ({ page }, 
   const badge = (await worn.boundingBox())!;
   expect(badge.x + badge.width).toBeLessThanOrEqual(name.x);
 });
+
+test('05 a page still waiting for the account does not look signed out', async ({ page }, info) => {
+  await mockRestRoutes(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route('**/api/user/', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto('/profile/mail');
+  await expect(page.getByRole('banner')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('05-waiting.png') });
+  await expect(page.getByRole('main').getByText('Loading…')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Register' })).toHaveCount(0);
+  answer();
+  await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
+});
