@@ -299,10 +299,10 @@ test('the realm is drawn from its crown down, and a house is joined', async ({
   // Join: the house's family and its places. Two characters: one named, one pool place.
   await card(page, 'Quill').getByRole('button', { name: 'Quill' }).click();
   await page.getByRole('button', { name: 'Join House Ashby' }).click();
-  const maren = page.getByRole('button', { name: /^Maren/ });
+  const maren = page.getByRole('button', { name: /^Maren Child of Orrin/ });
   await expect(maren).toBeVisible();
   await expect(page.getByRole('button', { name: /A cousin of the moor/ })).toBeVisible();
-  await expect(page.locator('svg').getByText('Tamsin')).toBeVisible();
+  await expect(page.getByTestId('kin-node').filter({ hasText: 'Tamsin' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pick a Family', exact: true })).toBeVisible();
   await maren.click();
   await expect(maren).toHaveAttribute('aria-pressed', 'true');
@@ -322,6 +322,8 @@ test('Customize on a free county opens the builder on that county', async ({ pag
   await expect(card(page, 'Corrow')).toContainText('Available');
   await expect(page.locator('.ho-panel')).toContainText('Quill / Fenmark / Brightwater');
   await expect(page.locator('.ho-reading')).toContainText('long memories');
+  await expect(card(page, 'Corrow')).toHaveCSS('box-shadow', /3px$/);
+  await page.mouse.move(0, 0);
   await page.screenshot({ path: testInfo.outputPath('5-a-free-county.png'), fullPage: true });
 
   await page.getByRole('button', { name: 'Customize' }).click();
@@ -343,6 +345,9 @@ test("a county's unnamed baronies share one card, and Customize takes one", asyn
   const barony = page.getByRole('button', { name: 'Barony', exact: true });
   await expect(barony).toHaveCount(1);
   await barony.click();
+  // The picked card wears the ring; it fades in, so the picture waits for it.
+  await expect(page.locator('.ho-card.picked')).toHaveCSS('box-shadow', /3px$/);
+  await page.mouse.move(0, 0);
   await page.screenshot({ path: testInfo.outputPath('7-the-barony-card.png'), fullPage: true });
 
   await page.getByRole('button', { name: 'Customize' }).click();
