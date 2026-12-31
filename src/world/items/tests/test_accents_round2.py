@@ -204,9 +204,9 @@ class ThreadCheckEdgeTests(TestCase):
         # A fifth of a rank at level 1, whose rank is 8 points on the seeded ladder (#6099).
         self.assertEqual(contribs[0].value, 2)
         self.assertEqual(contribs[0].source_label, "Woven threads")
-        # The contribution scales per thread when the caller already counted several.
-        counted = _thread_check_contributions(sheet.character, recipe, thread_count=2)
-        self.assertEqual(counted[0].value, 3)
+        # Each thread adds its own when the caller already read several.
+        counted = _thread_check_contributions(sheet.character, recipe, thread_levels=[0, 0])
+        self.assertEqual(counted[0].value, 4)
 
 
 class AccentArchetypeAllowanceTests(TestCase):

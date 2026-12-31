@@ -35,10 +35,10 @@ from world.items.constants import (
 from world.items.exceptions import FashionPresentationError
 from world.items.models import FashionPresentation
 from world.items.services.trendsetter import bump_vogue_momentum
+from world.items.services.worn_conditions import quality_level
 from world.magic.models.endorsement import PresentationEndorsement
 from world.magic.services.gain import account_for_sheet
 from world.mechanics.services import fashion_outfit_bonus
-from world.progression.services.skill_development import get_character_path_level
 from world.scenes.level_services import level_for_character_scene
 from world.scenes.models import Scene
 from world.scenes.name_search import worn_persona_of_sheet
@@ -63,16 +63,21 @@ def _score_from_outcome(check_result: CheckResult) -> int:
     return max(0, check_result.success_level)
 
 
-def _worn_accent_bonus(presenter: CharacterSheet) -> int:
-    """Sum of accent rungs across the presenter's worn pieces (#2878).
+def _worn_accent_bonus(presenter: CharacterSheet, scene_level: int) -> int:
+    """Points the accents on the presenter's worn pieces add (#2878).
+
+    Each accent rung is a tenth of a rank at the level of its piece's quality, never the
+    presenter's. A piece whose quality has no level counts at ``scene_level``.
 
     Reads the cached equipment handler (whose prefetch covers
     ``cached_item_accents``), so this is query-free in the presentation path.
     """
     total = 0
     for equipped in presenter.character.equipped_items:
-        for accent in equipped.item_instance.cached_item_accents:
-            total += accent.level.level
+        item = equipped.item_instance
+        rungs = sum(accent.level.level for accent in item.cached_item_accents)
+        if rungs:
+            total += own_level_points(rungs, quality_level(item) or scene_level)
     return total
 
 
@@ -118,7 +123,8 @@ def present_outfit(
         raise FashionPresentationError(msg)
 
     target = get_fashion_modifier_target()
-    difficulty = _difficulty_from_taste(society, level_for_character_scene(presenter.character))
+    scene_level = level_for_character_scene(presenter.character)
+    difficulty = _difficulty_from_taste(society, scene_level)
     check_type = CheckType.objects.get(name=FASHION_PRESENTATION_CHECK_TYPE_NAME)
     scene = Scene.objects.filter(event=event, is_active=True).first()
 
@@ -137,11 +143,8 @@ def present_outfit(
             )
         )
     # Accents worked into the worn pieces flatter the presentation (#2878):
-    # a very menacing gown SHOWS. Each worn accent rung is a tenth of a rank at the
-    # presenter's own level (#6099).
-    accent_bonus = own_level_points(
-        _worn_accent_bonus(presenter), get_character_path_level(presenter.character)
-    )
+    # a very menacing gown SHOWS.
+    accent_bonus = _worn_accent_bonus(presenter, scene_level)
     if accent_bonus:
         extra_contributions.append(
             ModifierContribution(
