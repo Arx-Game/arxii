@@ -40,6 +40,10 @@ realm, ordered by the Area's ancestry depth then name.
   name, or the house a carried contested-title claim came from), "" when
   nobody claims it: the contested-title row the plate draws as
   "Brasa · Cinderus · Luxen · claimed · Piropa" (ADR-0313, extended by #4983).
+- ``family_id`` is the holding house's family (null for no house or a house
+  rooted in none). ``land_line``/``land_text`` are the seat domain's area
+  description and the domain's own description, "" when empty or a
+  "PLACEHOLDER" text (#6163); both ride the Title query's ``select_related``.
 - ``state`` is Titular or Potential for a rung whose ``station`` says so,
   else Held/Unclaimed; ``station`` rides along raw (#4983).
 - ``is_seat_of`` fires only for a BARONY-tier, held, non-top row: it names
@@ -92,6 +96,7 @@ from typing import TYPE_CHECKING
 
 from django.core.exceptions import ObjectDoesNotExist
 
+from core.text import authored_text_or_blank
 from world.areas.constants import AreaLevel
 from world.areas.models import Area
 from world.game_clock.services import format_ic_month_day
@@ -158,6 +163,9 @@ class LadderRow:
     chain_top_id: int
     claimant_name: str
     station: str
+    family_id: int | None
+    land_line: str
+    land_text: str
 
 
 @dataclass
@@ -380,7 +388,7 @@ def _realm_graph(realm_id: int) -> _RealmGraph | None:
     ``None`` when the realm has no titles at all."""
     titles = list(
         Title.objects.filter(realm_id=realm_id).select_related(
-            "house", "seat_domain", "pledged_liege__house"
+            "house", "seat_domain__area", "pledged_liege__house"
         )
     )
     if not titles:
@@ -563,7 +571,24 @@ def _row_for(t: Title, graph: _RealmGraph) -> LadderRow:
         chain_top_id=graph.family_top_by_seat.get(t.seat_domain_id, t.pk),
         claimant_name=claimant_label(graph.first_claim_by_title.get(t.pk)),
         station=t.station,
+        family_id=t.house.family_id if t.house_id is not None else None,
+        land_line=_land_line(t),
+        land_text=_land_text(t),
     )
+
+
+def _land_line(t: Title) -> str:
+    """The land's short line, its seat area's description, as a player may read it."""
+    if t.seat_domain_id is None:
+        return ""
+    return authored_text_or_blank(t.seat_domain.area.description)
+
+
+def _land_text(t: Title) -> str:
+    """The land's long text, its seat domain's description, as a player may read it."""
+    if t.seat_domain_id is None:
+        return ""
+    return authored_text_or_blank(t.seat_domain.description)
 
 
 def _state_word(t: Title) -> str:

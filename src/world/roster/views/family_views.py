@@ -21,6 +21,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.text import authored_text_or_blank
 from web.api.mixins import ActingPersonaMixin
 from world.character_sheets.models import CharacterSheet
 from world.roster.filters import FamilyFilterSet
@@ -36,10 +37,10 @@ from world.roster.serializers import (
 from world.roster.services.kinship import (
     OMNISCIENT,
     FamilyTreePayload,
+    available_characters_by_family,
     derive_relationship,
     family_tree_for,
     kin_tree_for_sheet,
-    open_seat_family_ids,
     open_slots_for,
     relations_to,
 )
@@ -130,6 +131,30 @@ def _inherited_by_family(families: list[Family]) -> dict[int, dict]:
     return grouping
 
 
+def _house_descriptions_by_family(families: list[Family]) -> dict[int, str]:
+    """Each family's house text as a player may read it (#6163), in one flat query.
+
+    The lowest-pk house per family, as ``_inherited_by_family`` picks it. A family
+    with no house, or a house with no text or a placeholder, is absent.
+    """
+    from world.societies.models import Organization  # noqa: PLC0415
+
+    texts: dict[int, str] = {}
+    seen: set[int] = set()
+    for family_id, description in (
+        Organization.objects.filter(family_id__in=[family.pk for family in families])
+        .order_by("family_id", "pk")
+        .values_list("family_id", "description")
+    ):
+        if family_id in seen:
+            continue
+        seen.add(family_id)
+        text = authored_text_or_blank(description)
+        if text:
+            texts[family_id] = text
+    return texts
+
+
 def _tree_response(payload: FamilyTreePayload, request: Request) -> Response:
     """Serialize a tree payload the same way for both tree views."""
     serializer = FamilyTreeSerializer(
@@ -190,10 +215,13 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             "particles_by_family": particles_for_families(families),
             # #4060 slice 4: how each family is doing, two grouped queries for the list.
             "standing_by_family": standings_for_families(families),
-            # #5130: which families still have a seat to take, two flat queries.
-            "open_seat_family_ids": open_seat_family_ids(
+            # #5130, #6163: how many characters each family can still seat (its
+            # yes or no is read off the same count), two flat queries.
+            "available_by_family": available_characters_by_family(
                 (family.pk for family in families), held=held
             ),
+            # #6163: each house's long text, one flat query.
+            "house_description_by_family": _house_descriptions_by_family(families),
         }
         serializer = self.get_serializer_class()(families, many=True, context=context)
         return Response(serializer.data)
