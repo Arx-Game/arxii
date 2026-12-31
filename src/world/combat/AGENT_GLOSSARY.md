@@ -263,9 +263,11 @@ _Avoid_: taunt difficulty, taunt damage
 _Avoid_: reason (that is the staff-stated provenance of a GM_MANUAL surge), provenance
 
 **Escalation intensity**:
-`CharacterEngagement.intensity_modifier`. The one lever the escalation tick, every
-`SurgeTriggerKind` beat, and `AudereThreshold.intensity_bonus` write. Drives anima cost,
-Soulfray and the Audere gates.
+`CharacterEngagement.intensity`, the sum of two numbers. `CombatEncounter.intensity` is the
+fight's, shared by everyone in it: the escalation tick and the surges in `FIGHT_WIDE_KINDS`
+raise it through `raise_intensity`. `CharacterEngagement.intensity_modifier` is the fighter's
+own: Fury, digging deep, every other surge and `AudereThreshold.intensity_bonus`. The sum
+drives anima cost, Soulfray and Audere's personal gate; the fight's number alone is its other.
 _Avoid_: intensity bonus
 
 **Vulnerability power bonus**:

@@ -110,7 +110,7 @@ Currently returns base values. Becomes:
 ```
 runtime_intensity = technique.intensity
                   + get_modifier_total(character_sheet, intensity_target)  # identity
-                  + engagement.intensity_modifier                          # process
+                  + engagement.intensity                                   # process: her own and the fight's
 
 runtime_control = technique.control
                 + get_modifier_total(character_sheet, control_target)      # identity
@@ -425,7 +425,7 @@ One naming note: the depth signal these two triggers read is a bonded
 "Thread bonds" in the original wording overstated the mechanism. The intensity
 these surges add feeds the Audere gates exactly as described above: Audere's
 first gate reads the runtime intensity tier, which sums
-`engagement.intensity_modifier`.
+`engagement.intensity`: her own and the fight's.
 
 ### Escalation Tick Triggers
 
@@ -560,7 +560,7 @@ Scope #2 additions:
   use_technique() Step 1:
     technique.intensity
       + get_modifier_total(char_sheet, intensity_target)   # identity stream
-      + engagement.intensity_modifier                       # process stream
+      + engagement.intensity                                # process stream
 
     technique.control
       + get_modifier_total(char_sheet, control_target)     # identity stream
