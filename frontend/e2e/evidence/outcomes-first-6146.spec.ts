@@ -126,6 +126,7 @@ test('a GM writes the outcomes first and may mark a story as non-lethal', async 
   const choice = page.getByRole('switch', { name: /non-lethal/i });
   await choice.click();
   await expect(choice).toBeChecked();
+  await page.waitForTimeout(500); // the switch slides over
   await page.screenshot({ path: testInfo.outputPath('story-marked-non-lethal.png') });
 
   await page.goto('/stories/7');
