@@ -14,8 +14,10 @@ each land's own texts, and a text staff left as a placeholder is sent as no text
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
+from django.utils import timezone
 from evennia.accounts.models import AccountDB
 from evennia.utils.idmapper.models import flush_cache
 
@@ -23,15 +25,17 @@ from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.character_creation.constants import Parentage, Stage
 from world.character_creation.factories import OriginTemplateFactory
+from world.character_creation.models import CharacterDraft
 from world.character_creation.services import finalize_character
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
-from world.roster.constants import RelationshipType
-from world.roster.factories import FamilyFactory, KinSlotPoolFactory
+from world.roster.constants import NOBLE_KIND_NAME, RelationshipType
+from world.roster.factories import FamilyFactory, FamilyKindFactory, KinSlotPoolFactory
 from world.roster.models import Kinsperson, ParentageEdge
 from world.roster.services import kinship
 from world.societies.factories import OrganizationFactory
-from world.societies.houses.almanach import plant_rung, rung_area_for_title
+from world.societies.houses.almanach import batch_unclaimed, plant_rung, rung_area_for_title
 from world.societies.houses.constants import TitleTier
+from world.societies.houses.factories import HouseTemplateFactory
 from world.societies.houses.models import Domain, Title
 
 CHOOSE_A_PLACE = "Choose your place in the family"
@@ -231,14 +235,19 @@ class PickingAFamilyFromTheHousesOverview(JourneyCase):
         cls.account_pks = {
             "ada": AccountFactory(username="overview_ada").pk,
             "bo": AccountFactory(username="overview_bo").pk,
+            "staff": AccountFactory(username="overview_staff", is_staff=True).pk,
         }
-        base.account = AccountDB.objects.get(pk=cls.account_pks["ada"])
-        draft = base._create_base_draft(first_name="Ada")
-        draft.selected_origin_template = template
-        draft.family = thornwick
-        draft.draft_data.pop("tarot_card_name", None)
-        draft.save()
-        cls.draft_pk = draft.pk
+        cls.draft_pks = {}
+        for who in ("ada", "bo"):
+            base.account = AccountDB.objects.get(pk=cls.account_pks[who])
+            draft = base._create_base_draft(first_name=who.title())
+            draft.selected_origin_template = template
+            draft.family = thornwick
+            draft.draft_data.pop("tarot_card_name", None)
+            draft.save()
+            cls.draft_pks[who] = draft.pk
+        cls.draft_pk = cls.draft_pks["ada"]
+        HouseTemplateFactory(realm=base.realm, kind=FamilyKindFactory(name=NOBLE_KIND_NAME))
         # Two free counties: one written, one left as a placeholder.
         cls.land_pks = {}
         for name, line, text in (
@@ -253,6 +262,10 @@ class PickingAFamilyFromTheHousesOverview(JourneyCase):
             domain.description = text
             domain.save(update_fields=["description"])
             cls.land_pks[name] = county.pk
+        # Fenmarch has one barony nobody has named.
+        fenmarch = Title.objects.get(pk=cls.land_pks["Fenmarch"])
+        (barony,) = batch_unclaimed(parent_title=fenmarch, tier=TitleTier.BARONY, count=1)
+        cls.barony_pk = barony.pk
         flush_cache()
 
     def read(self, who: str, url: str) -> Any:
@@ -300,3 +313,65 @@ class PickingAFamilyFromTheHousesOverview(JourneyCase):
         unwritten = self.ladder_row("bo", self.land_pks["Greyholt"])
         self.assertEqual(unwritten["land_line"], "")
         self.assertEqual(unwritten["land_text"], "")
+
+    def customize(self, who: str, title_pk: int) -> Any:
+        """``who`` presses Customize on a land: the one save the overview sends."""
+        account = AccountDB.objects.get(pk=self.account_pks[who])
+        response = self.api(account).patch(
+            f"/api/character-creation/drafts/{self.draft_pks[who]}/",
+            {"family_id": None, "claimed_title_id": title_pk},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def lands_on_ladder(self, who: str) -> set[int]:
+        body = self.read(who, f"/api/almanach/realms/{self.realm_pk}/ladder/?for=founder")
+        return {row["title_id"] for row in body["rows"]}
+
+    def test_customize_holds_a_free_county_for_the_application(self) -> None:
+        county = self.land_pks["Fenmarch"]
+        saved = self.customize("ada", county)
+        self.assertEqual(saved["claimed_title"], county)
+        self.assertIsNone(saved["family"])
+        # A fresh read of the application still holds it, and nobody else is offered it.
+        reread = self.read("ada", "/api/character-creation/drafts/")[0]
+        self.assertEqual(reread["claimed_title"], county)
+        self.assertIn(county, self.lands_on_ladder("ada"))
+        self.assertNotIn(county, self.lands_on_ladder("bo"))
+
+    def test_customize_on_a_countys_barony_holds_that_barony(self) -> None:
+        saved = self.customize("ada", self.barony_pk)
+        self.assertEqual(saved["claimed_title"], self.barony_pk)
+        row = self.ladder_row("ada", self.barony_pk)
+        self.assertEqual(row["parent_title_id"], self.land_pks["Fenmarch"])
+        self.assertEqual(row["tier"], TitleTier.BARONY)
+        self.assertNotIn(self.barony_pk, self.lands_on_ladder("bo"))
+
+    def test_a_land_taken_during_a_week_away_is_gone_from_the_first_players_ladder(self) -> None:
+        """The page opens at the overview when the picked land is not on the ladder it reads."""
+        county = self.land_pks["Greyholt"]
+        self.customize("ada", county)
+        draft = CharacterDraft.objects.get(pk=self.draft_pks["ada"])
+        draft.last_active_on = timezone.localdate() - timedelta(days=8)
+        draft.save(update_fields=["last_active_on"])
+
+        self.customize("bo", county)
+        self.assertNotIn(county, self.lands_on_ladder("ada"))
+        self.assertIn(county, self.lands_on_ladder("bo"))
+
+    def test_staff_write_the_paragraph_and_a_player_reads_it(self) -> None:
+        words = "Noble houses may leave family members undefined for a new character."
+        url = "/api/character-creation/copy/family_overview_intro/"
+        staff = AccountDB.objects.get(pk=self.account_pks["staff"])
+        before = self.read("bo", "/api/character-creation/explanations/")
+        self.assertFalse(before.get("family_overview_intro"))
+
+        saved = self.api(staff).put(url, {"text": words}, format="json")
+        self.assertEqual(saved.status_code, 200, saved.content)
+        after = self.read("bo", "/api/character-creation/explanations/")
+        self.assertEqual(after["family_overview_intro"], words)
+        # A player cannot write it.
+        bo = AccountDB.objects.get(pk=self.account_pks["bo"])
+        refused = self.api(bo).put(url, {"text": "Mine."}, format="json")
+        self.assertEqual(refused.status_code, 403)

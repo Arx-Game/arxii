@@ -351,9 +351,9 @@ function ClaimedFamilyPath({
 
   return (
     <div className="space-y-4">
-      {/* The way back to the overview, or to the house the player defined (#6142). A
-          refused house leaves no way back: the panel would show its refusal only. */}
-      {draft.family && (definedHouse || canDefineHouse) && claim?.status !== 'rejected' && (
+      {/* The way back to the overview, or to the house the player defined (#6142). After
+          a refused house it reads "Pick a Family": the overview is drawn under the refusal. */}
+      {draft.family && (definedHouse || canDefineHouse) && (
         <Button
           variant="outline"
           onClick={() => updateDraft.mutate({ draftId: draft.id, data: { family_id: null } })}

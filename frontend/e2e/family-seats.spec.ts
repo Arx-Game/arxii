@@ -70,6 +70,11 @@ function draftSaved(page: Page) {
 /** Lineage is stage 3 (`Stage.LINEAGE`). */
 const lineageErrors = (draft: Draft) => draft.stage_errors['3'] ?? [];
 
+/** A place card under "Place in the family". The house's tree draws the same names as
+ * nodes (#6163), and those are buttons too, so a card is found by its pressed state. */
+const place = (page: Page, name: string) =>
+  page.locator('button[aria-pressed]').filter({ hasText: new RegExp(`^${name}`) });
+
 test.describe('joining an established family', () => {
   // The family page is a lazy page with a stylesheet of its own. The server serves the
   // build from /static/dist/, and a build that asked for that stylesheet at /assets/
@@ -125,8 +130,8 @@ test.describe('joining an established family', () => {
     expect(lineageErrors(await savedDraft(page, seed))).toContain(CHOOSE);
 
     // The seats, read from the real endpoint: what each is to the head, and the name mark.
-    const locked = page.getByRole('button', { name: new RegExp(`^${seed.locked_seat_name}`) });
-    const open = page.getByRole('button', { name: new RegExp(`^${seed.open_seat_name}`) });
+    const locked = place(page, seed.locked_seat_name);
+    const open = place(page, seed.open_seat_name);
     await expect(locked).toBeVisible({ timeout: 15000 });
     await expect(locked).toContainText(`Child of ${seed.head_name}`);
     await expect(locked).not.toContainText('*');
@@ -147,14 +152,14 @@ test.describe('joining an established family', () => {
 
     // A fresh load reads the pick back from the saved draft.
     await page.reload();
-    const reloaded = page.getByRole('button', { name: new RegExp(`^${seed.locked_seat_name}`) });
+    const reloaded = place(page, seed.locked_seat_name);
     await expect(reloaded).toHaveAttribute('aria-pressed', 'true', { timeout: 20000 });
     await page.waitForTimeout(500);
     await page.screenshot({ path: 'test-results/family-seats-5130-picked.png', fullPage: true });
 
     // Switching seats lets go of the first, on the page and on the server.
     const switched = draftSaved(page);
-    const other = page.getByRole('button', { name: new RegExp(`^${seed.open_seat_name}`) });
+    const other = place(page, seed.open_seat_name);
     await other.click();
     await expect(other).toHaveAttribute('aria-pressed', 'true');
     await expect(reloaded).toHaveAttribute('aria-pressed', 'false');

@@ -119,6 +119,7 @@ function Card({
   id,
   name,
   hover,
+  linked,
   kind,
   picked,
   onPick,
@@ -127,6 +128,8 @@ function Card({
   id: string;
   name: string;
   hover: string;
+  /** Whether a click opens a text to read: the name is then drawn as a link. */
+  linked: boolean;
   kind: 'house' | 'open' | 'plain';
   picked: boolean;
   onPick: () => void;
@@ -138,7 +141,7 @@ function Card({
       <HoverLine line={hover} shut={picked}>
         <button
           type="button"
-          className={cn('pick-name', hover && 'ho-link')}
+          className={cn('pick-name', linked && 'ho-link')}
           aria-pressed={picked}
           aria-describedby={linesId}
           onClick={onPick}
@@ -216,6 +219,7 @@ export function HousesOverview({
         id={String(row.title_id)}
         name={landName(row)}
         hover={row.land_line}
+        linked={!!(row.land_line || row.land_text)}
         kind={kind}
         picked={pickedRow?.title_id === row.title_id}
         onPick={() => pickRow(row)}
@@ -254,6 +258,7 @@ export function HousesOverview({
         id={key}
         name={capitalize('barony')}
         hover=""
+        linked={false}
         kind={open ? 'open' : 'plain'}
         picked={picked === key}
         onPick={() => {
@@ -288,8 +293,14 @@ export function HousesOverview({
   const top = roots.length === 1 ? roots[0] : null;
   const columns = top ? top.children : roots;
   const onLadder = new Set(rows.map((row) => row.family_id));
+  // A house that holds no land in this realm. The row waits for the ladder, and leaves out
+  // the houses of other realms that a starting area with no realm of its own is sent.
   const unlisted = houses.filter(
-    (family) => family.available_characters > 0 && !onLadder.has(family.id)
+    (family) =>
+      ladder != null &&
+      family.available_characters > 0 &&
+      !onLadder.has(family.id) &&
+      (family.origin_realm == null || family.origin_realm === realmId)
   );
 
   // The panel: the picked card (the top rung until one is picked), its chain, its buttons.
@@ -347,11 +358,6 @@ export function HousesOverview({
         )}
       </div>
       {copy?.family_overview_intro && <p className="ho-intro">{copy.family_overview_intro}</p>}
-      {refusal && (
-        <p role="alert" className="text-sm text-destructive">
-          {refusal}
-        </p>
-      )}
 
       <div className="ho-layout">
         <div className="ho-cards">
@@ -391,6 +397,12 @@ export function HousesOverview({
 
         {(panelRow || groupParent || reading) && (
           <div className="ho-panel">
+            {/* Beside the button that was pressed, and still there once the land is gone. */}
+            {refusal && (
+              <p role="alert" className="text-sm text-destructive">
+                {refusal}
+              </p>
+            )}
             {(panelRow || groupParent) && (
               <div className="ho-box">
                 {panelChain.length > 0 && (

@@ -385,10 +385,11 @@ describes.
   path has no staff review.
 - **The seat the page offers is one the server takes (#5773).** The Definer Almanach lists the
   realm of the starting area only. An area with no realm keeps the "Change realm" list, because
-  the server takes a house in any realm there. `canClaim` (`almanach/definer/steps.ts`) puts a
-  Claim button on a vacant chain top within the route's rank, of a kind of family the route offers.
-  When the seat on the browser's draft is no longer one of those, the page opens at the seat.
-  "The Seat" in the contents goes back to it at any time. What was written stays through a
+  the server takes a house in any realm there. `canClaim` (`almanach/definer/steps.ts`) marks a
+  vacant chain top "Available" on the Pick a Family overview (#6163) when it is within the route's
+  rank and of a kind of family the route offers, and "Customize" takes it.
+  When the seat on the browser's draft is no longer one of those, the page opens at the overview.
+  "Pick a Family" in the contents goes back to it at any time. What was written stays through a
   change of seat; lands, picks and principles that the new charter does not take are not filed.
 - **`build_family_org` is the shared builder (#3648).** `materialize_house_claim`
   no longer assembles Family + org + rank ladder + facets + features + fealty

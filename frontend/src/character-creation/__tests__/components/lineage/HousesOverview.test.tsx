@@ -93,6 +93,8 @@ const DUNMERE = land({
   house_id: 3,
   house_name: 'Vell',
   family_id: VELL.id,
+  // Long text and no short line: still a name with words to read.
+  land_text: 'Dunmere keeps its dykes in repair.',
 });
 const BARONY_A = land({
   title_id: 6,
@@ -123,7 +125,7 @@ beforeEach(() => {
   onCustomize.mockReset();
 });
 
-function show(houses: Family[] = [ASHBY, OLLANDER, VELL]) {
+function show(houses: Family[] = [ASHBY, OLLANDER, VELL], refusal: string | null = null) {
   return render(
     <HousesOverview
       realmId={1}
@@ -131,7 +133,7 @@ function show(houses: Family[] = [ASHBY, OLLANDER, VELL]) {
       isOpen={(row) => row.claimable}
       onJoin={onJoin}
       onCustomize={onCustomize}
-      refusal={null}
+      refusal={refusal}
     />
   );
 }
@@ -208,14 +210,26 @@ test('a name with words is a link to them, and a name without is plain', async (
   expect(screen.queryByRole('button', { name: 'House Vell' })).not.toBeInTheDocument();
   expect(within(cardOf('Dunmere')).getByText('House Vell')).toBeVisible();
 
+  // A land is a link when it has either text, and plain with neither.
+  expect(screen.getByRole('button', { name: 'Dunmere' })).toHaveClass('ho-link');
+  expect(screen.getByRole('button', { name: 'Brightwater' })).not.toHaveClass('ho-link');
+
   // A land's own words show on its pick, with no page to link to.
   await userEvent.click(screen.getByRole('button', { name: 'Corrow' }));
   const landReading = screen.getByText(/long memories/).closest('.ho-box') as HTMLElement;
   expect(within(landReading).queryByRole('link')).not.toBeInTheDocument();
 });
 
+test('a refused land is said in the panel, beside the button that was pressed', () => {
+  const { container } = show(undefined, 'That land is held by another application.');
+  expect(container.querySelector('.ho-panel')).toContainElement(screen.getByRole('alert'));
+});
+
 test('a house with a character and no land on the ladder is listed under the cards', async () => {
-  show([ASHBY, OLLANDER, VELL, WANDERING]);
+  // A house of another realm is not this realm's to list.
+  const elsewhere = house(15, 'Farhold', { available_characters: 1, origin_realm: 2 });
+  show([ASHBY, OLLANDER, VELL, WANDERING, elsewhere]);
+  expect(screen.queryByText('House Farhold')).not.toBeInTheDocument();
   const row = screen.getByText('House Thistlecombe').closest('li') as HTMLElement;
   expect(row).toHaveTextContent('Characters: 3 available');
   await userEvent.click(within(row).getByRole('button', { name: 'Join House Thistlecombe' }));

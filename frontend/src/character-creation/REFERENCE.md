@@ -129,7 +129,7 @@ character-creation/
     │                        #   family selection, the life grids (no spouse, child or
     │                        #   twin: those come after creation, ADR-5102-A); keeps
     │                        #   InventedParentsCard, FamilyNamePreview, KinSlotPicker,
-    │                        #   TarotNamingRitual, TarotCardItem, FamilyCard (exported
+    │                        #   TarotNamingRitual, TarotCardItem (exported
     │                        #   for lineage/). TarotNamingRitual keeps its 78 cards
     │                        #   folded behind "Choose a card" (#5201): the surname, the
     │                        #   draw and the orientation switch are all that show until

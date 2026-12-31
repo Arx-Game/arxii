@@ -67,6 +67,19 @@ vi.mock('../../api', () => ({
   getDraftOffers: vi.fn().mockResolvedValue({ offers: [] }),
 }));
 
+// Pick a Family (#6163) reads the realm's lands. One realm with no land: every house with a
+// character to take is then listed under the overview's cards.
+vi.mock('@/almanach/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/almanach/api')>()),
+  fetchRealms: vi.fn().mockResolvedValue({
+    count: 1,
+    next: null,
+    previous: null,
+    results: [{ id: 1, name: 'Arx', formal_name: '', unclaimed_by_tier: {} }],
+  }),
+  fetchLadder: vi.fn().mockResolvedValue({ rows: [], unclaimed_by_tier: {} }),
+}));
+
 describe('LineageStage', () => {
   const mockOnStageSelect = vi.fn();
 
@@ -302,7 +315,7 @@ describe('LineageStage', () => {
       expect(api.updateDraft).toHaveBeenCalledWith(expect.anything(), { family_id: null });
     });
 
-    it('offers no way back to the overview after staff refused the house (#6142)', async () => {
+    it('keeps the way back to the overview after staff refused the house', async () => {
       vi.mocked(api.getFamilies).mockResolvedValue([mockNobleFamily]);
       vi.mocked(api.getHouseClaim).mockResolvedValueOnce({
         house_name: 'Thornwood',
@@ -314,9 +327,9 @@ describe('LineageStage', () => {
       });
       expect(await screen.findByTestId('family-name-preview')).toHaveTextContent('Valardin');
       await waitFor(() => expect(api.getHouseClaim).toHaveBeenCalled());
-      await waitFor(() =>
-        expect(screen.queryByRole('button', { name: 'Pick a Family' })).not.toBeInTheDocument()
-      );
+      // The refused house's name is not offered: the button goes to the overview.
+      expect(await screen.findByRole('button', { name: 'Pick a Family' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'House Thornwood' })).not.toBeInTheDocument();
     });
 
     describe('the open seats of an established family (#5130)', () => {
@@ -452,7 +465,7 @@ describe('LineageStage', () => {
         <LineageStage draft={draft} onStageSelect={vi.fn()} />,
         { queryClient: createTestQueryClient() }
       );
-      // No ladder answers here, so the houses are listed under the overview's cards.
+      // The realm has no land here, so the houses are listed under the overview's cards.
       expect(await screen.findByRole('button', { name: 'Join House Valardin' })).toBeVisible();
       expect(screen.queryByText(/Velenosa/)).not.toBeInTheDocument();
       view.unmount();

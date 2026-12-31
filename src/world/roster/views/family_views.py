@@ -63,8 +63,11 @@ def acting_viewer_entry(request: Request, persona: "Persona | None") -> object:
     return persona.character_sheet.roster_entry_or_none
 
 
-def _inherited_by_family(families: list[Family]) -> dict[int, dict]:
+def _inherited_by_family(families: list[Family]) -> tuple[dict[int, dict], dict[int, str]]:
     """One fixed batch of flat queries for every family's inherited house facts.
+
+    Returns those facts, and each house's text as a player may read it (#6163): a
+    family with no house, or a house with no text or a placeholder, has no text.
 
     Mirrors ``character_creation.views._claimable_kind_ids_by_template`` -
     bounded to four queries regardless of how many families are being
@@ -82,21 +85,27 @@ def _inherited_by_family(families: list[Family]) -> dict[int, dict]:
     from world.societies.models import Organization  # noqa: PLC0415
 
     grouping: dict[int, dict] = {}
+    texts: dict[int, str] = {}
     if not families:
-        return grouping
+        return grouping, texts
     family_ids = [f.pk for f in families]
     # Lowest pk per family mirrors ``family.organizations.first()``'s
     # (unordered-by-default) result closely enough for a house lookup - a
     # family has at most one org in practice.
     org_by_family: dict[int, int] = {}
-    for org_id, family_id in (
+    for org_id, family_id, description in (
         Organization.objects.filter(family_id__in=family_ids)
         .order_by("family_id", "pk")
-        .values_list("pk", "family_id")
+        .values_list("pk", "family_id", "description")
     ):
-        org_by_family.setdefault(family_id, org_id)
+        if family_id in org_by_family:
+            continue
+        org_by_family[family_id] = org_id
+        text = authored_text_or_blank(description)
+        if text:
+            texts[family_id] = text
     if not org_by_family:
-        return grouping
+        return grouping, texts
     org_ids = list(org_by_family.values())
     family_id_by_org_id = {org_id: family_id for family_id, org_id in org_by_family.items()}
 
@@ -128,31 +137,7 @@ def _inherited_by_family(families: list[Family]) -> dict[int, dict]:
             "features": features_by_org.get(org_id, []),
             "liege_name": liege_name_by_org.get(org_id, ""),
         }
-    return grouping
-
-
-def _house_descriptions_by_family(families: list[Family]) -> dict[int, str]:
-    """Each family's house text as a player may read it (#6163), in one flat query.
-
-    The lowest-pk house per family, as ``_inherited_by_family`` picks it. A family
-    with no house, or a house with no text or a placeholder, is absent.
-    """
-    from world.societies.models import Organization  # noqa: PLC0415
-
-    texts: dict[int, str] = {}
-    seen: set[int] = set()
-    for family_id, description in (
-        Organization.objects.filter(family_id__in=[family.pk for family in families])
-        .order_by("family_id", "pk")
-        .values_list("family_id", "description")
-    ):
-        if family_id in seen:
-            continue
-        seen.add(family_id)
-        text = authored_text_or_blank(description)
-        if text:
-            texts[family_id] = text
-    return texts
+    return grouping, texts
 
 
 def _tree_response(payload: FamilyTreePayload, request: Request) -> Response:
@@ -207,9 +192,10 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         families = list(self.filter_queryset(self.get_queryset()))
         # What other live applications hold against the viewer (#6162).
         held = held_against(request.user)
+        inherited, house_texts = _inherited_by_family(families)
         context = {
             **self.get_serializer_context(),
-            "inherited_by_family": _inherited_by_family(families),
+            "inherited_by_family": inherited,
             # #3654: born/taken-in particles batched the same way, three flat
             # queries instead of ~six per housed family (resolve_particle).
             "particles_by_family": particles_for_families(families),
@@ -220,8 +206,8 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             "available_by_family": available_characters_by_family(
                 (family.pk for family in families), held=held
             ),
-            # #6163: each house's long text, one flat query.
-            "house_description_by_family": _house_descriptions_by_family(families),
+            # #6163: each house's long text, read off the same rows as its facts.
+            "house_description_by_family": house_texts,
         }
         serializer = self.get_serializer_class()(families, many=True, context=context)
         return Response(serializer.data)

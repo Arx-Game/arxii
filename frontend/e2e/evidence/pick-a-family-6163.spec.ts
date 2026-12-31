@@ -345,6 +345,19 @@ test('Customize on a free county opens the builder on that county', async ({ pag
   expect(lands).toEqual([{ family_id: null, claimed_title_id: CORROW }]);
   await page.screenshot({ path: testInfo.outputPath('6-customize-corrow.png'), fullPage: true });
 
+  // Another application takes Corrow while this one is away. The next load reads a ladder
+  // without it, and the page is back at the overview.
+  const held = ROWS.filter((row) => row.title_id !== CORROW && row.parent_title_id !== CORROW);
+  await page.route(new RegExp(`/api/almanach/realms/${REALM_ID}/ladder/`), (route) =>
+    route.fulfill({ json: { rows: held, unclaimed_by_tier: {} } })
+  );
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Pick a Family' })).toBeVisible();
+  await expect(page.locator('#definer-house-name')).toHaveCount(0);
+  await card(page, 'Brightwater').getByRole('button', { name: 'Brightwater' }).click();
+  await expect(page.getByRole('button', { name: 'Corrow', exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('6b-corrow-was-taken.png'), fullPage: true });
+
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
