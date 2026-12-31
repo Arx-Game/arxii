@@ -182,14 +182,16 @@ offer asks for enough of the sum, as before, and for enough of the fight's alone
 `raise_intensity` (`world/combat/escalation.py`) is the only writer of the fight's:
 
 - **Each round** (`apply_escalation_tick`) from the curve's `start_round`: `intensity_step`, plus
-  the stakes level's `intensity_step_bonus`. A fight that decides an episode takes the step
-  twice, one that decides a chapter three times and one that decides the story four times.
+  the stakes level's `intensity_step_bonus`. The curve is the one its GM picked, or the one
+  suggested for that kind of fight (`suggested_curve`, ADR-6175).
 - **Each dramatic moment** (`lift_the_fight`, `FIGHT_WIDE_KINDS`), once however many fight: an
   ally falling or in mortal peril, a hated foe, high stakes, a boss's phase, enrage or break,
   and a GM's dramatic beat.
 
-A fight that decides nothing stops one short of `minimum_fight_intensity`, however long it lasts
-and whatever happens in it, so no ordinary fight offers an Audere. `climax_of(beat)` (`world/stories/services/climax.py`) says what a fight
+A fight stops one short of `minimum_fight_intensity`, however long it lasts and whatever happens
+in it, unless its curve has `can_peak`. In a non-lethal story it always does. The curves for a
+fight that decides something can peak, so no ordinary fight offers an Audere until a GM gives it
+such a curve. `climax_of(beat)` (`world/stories/services/climax.py`) says what a fight
 decides. It asks that the fight's beat is the last open one in its episode, carries a risk and
 stakes, and has a written summary for the loss of every stake, in a story where something
 serious can be lost. Before the fight the GM reads the same report, with what is missing: in the

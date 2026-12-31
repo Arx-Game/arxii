@@ -125,7 +125,8 @@ def _resolve_npc_taunt_on_target(
     )
 
     encounter = opponent.encounter
-    if encounter.escalation_curve is None:
+    curve = encounter.curve
+    if curve is None:
         return
     tuning = surge_tuning_for(SurgeTriggerKind.TAUNT_RECEIVED)
     if tuning is None:
@@ -142,6 +143,7 @@ def _resolve_npc_taunt_on_target(
     )
     apply_rolled_surge(
         encounter=encounter,
+        curve=curve,
         participant=target_participant,
         trigger_kind=SurgeTriggerKind.TAUNT_RECEIVED,
         outcome=result.outcome,

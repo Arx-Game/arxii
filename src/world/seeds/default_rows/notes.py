@@ -54,6 +54,10 @@ GROUP_NOTES: dict[str, str] = {
         "reads PLACEHOLDER until it is renamed."
     ),
     "Calm": "Restore to Sense lifts Berserk and the conditions Taunt and Intimidate leave.",
+    "Escalation curves": (
+        "Boss fights and fights that decide a story climb faster, and those that decide one "
+        "can reach their peak."
+    ),
     "Surges": (
         "In a fight that has an escalation curve, characters can dig deep, a Rally raises the "
         "ally's intensity, and a taunt or a hurt ally can raise the character's own."

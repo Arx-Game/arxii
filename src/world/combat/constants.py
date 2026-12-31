@@ -68,6 +68,19 @@ class EncounterOutcome(models.TextChoices):
     ABANDONED = "abandoned", "Abandoned"
 
 
+class FightKind(models.TextChoices):
+    """The kinds of fight a curve can be the suggested one for.
+
+    The last three are ``world.stories.constants.ClimaxScope``: what the fight decides.
+    """
+
+    BOSS = "boss", "A fight with a boss"
+    DUEL = "duel", "A duel"
+    EPISODE = "episode", "A fight that decides an episode"
+    CHAPTER = "chapter", "A fight that decides a chapter"
+    STORY = "story", "A fight that decides a story"
+
+
 class RiskLevel(models.TextChoices):
     """How dangerous the encounter is for participants."""
 
@@ -377,6 +390,9 @@ SIGNIFICANT_NPC_TIERS: tuple[str, ...] = (
     OpponentTier.BOSS,
     OpponentTier.HERO_KILLER,
 )
+
+#: Opponent tiers that make a fight a boss fight.
+NOTABLE_FOE_TIERS: tuple[str, ...] = (OpponentTier.BOSS, OpponentTier.HERO_KILLER)
 
 
 class SelectionType(models.TextChoices):

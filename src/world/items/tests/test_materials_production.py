@@ -102,8 +102,8 @@ class AccrueHoldingMaterialsTests(TestCase):
             category=self.gem_category, quality=10, source_kind=MaterialSourceKind.GEM_MINE
         )
         holding = self._holding(sources=[source])
-        # occ 5 (<= 11 chance) → find; count 1; per-find type/size/purity 10 each.
-        haul = accrue_holding_materials(holding=holding, roll=_roll(5, 1, 10, 10, 10))
+        # occ 5 (<= 11 chance) → find; count 1; six rolls of 10 for the stone.
+        haul = accrue_holding_materials(holding=holding, roll=_roll(5, 1, *[10] * 6))
 
         self.assertEqual(len(haul.rare_finds), 1)
         self.assertEqual(

@@ -386,7 +386,8 @@ The enchant-and-attach flow for facets and styles is fully playable end-to-end.
 - **Gem mining engine (Build 0b, slice 4) — DONE.** `roll_gem_haul()` — the pure, deterministic
   haul generator: one mine cycle yields a common-gem **aggregate value** plus, rarely, a few
   **Rare-Find** gem instances (born uncut). Mine quality + minister bonus raise the Rare-Find
-  chance and shift every axis roll up; size/purity floored above common on a find. The multiplicative
+  chance and make better levels, sizes and purities less rare, though never likelier than the
+  rung below (#6172); size/purity floored above common on a find. The multiplicative
   axes give the fat "remarkable find" tail for free.
 
 - **Common-gem value buckets + bulk requirements (Build 0b, slice 5) — DONE.** `CommonGemBucket`
