@@ -166,6 +166,9 @@ test('a card counts its characters and the free lands under it', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Brightwater' }));
   expect(within(cardOf('Corrow')).getByText('Available')).toBeVisible();
   expect(within(cardOf('Corrow')).getByText('Vassal Houses: 2 available')).toBeVisible();
+  // A house with no character to take says nothing about characters.
+  expect(cardOf('Dunmere')).toHaveTextContent('House Vell');
+  expect(cardOf('Dunmere')).not.toHaveTextContent('Characters');
 });
 
 test('Join saves the house a character is available in', async () => {

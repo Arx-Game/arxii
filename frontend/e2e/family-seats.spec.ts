@@ -79,9 +79,11 @@ test.describe('joining an established family', () => {
     const seed = readSeed();
     await logIn(page);
     await page.goto('/characters/create');
-    await expect(page.getByText(seed.family_name, { exact: true }).first()).toBeVisible({
-      timeout: 20000,
-    });
+    // Pick a Family (#6163): the house's name opens its words, and the box under the cards
+    // links to the house's page.
+    const name = page.getByRole('button', { name: `House ${seed.family_name}`, exact: true });
+    await expect(name).toBeVisible({ timeout: 20000 });
+    await name.click();
 
     const opened = context.waitForEvent('page');
     await page.getByRole('link', { name: 'House page', exact: true }).click();
@@ -109,12 +111,15 @@ test.describe('joining an established family', () => {
     await page.goto('/characters/create');
 
     // Only the house with a seat to take is offered.
-    const house = page.getByText(seed.family_name, { exact: true }).first();
-    await expect(house).toBeVisible({ timeout: 20000 });
+    const join = page.getByRole('button', {
+      name: `Join House ${seed.family_name}`,
+      exact: true,
+    });
+    await expect(join).toBeVisible({ timeout: 20000 });
     await expect(page.getByText(seed.closed_family_name)).toHaveCount(0);
 
     const familySaved = draftSaved(page);
-    await house.click();
+    await join.click();
     expect((await familySaved).status()).toBe(200);
     // The family alone is not a place in it.
     expect(lineageErrors(await savedDraft(page, seed))).toContain(CHOOSE);

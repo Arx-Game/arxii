@@ -290,11 +290,13 @@ test('the realm is drawn from its crown down, and a house is joined', async ({
     'href',
     `/families/${ASHBY.id}`
   );
+  // The mouse-over shuts while the house's own text is open below.
+  await expect(page.locator('.help-hover')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('3-reading-a-house.png'), fullPage: true });
   // A name whose words are a placeholder is plain.
   await card(page, 'Brightwater').getByRole('button', { name: 'Brightwater' }).click();
   await expect(card(page, 'Dunmere')).toContainText('House Vell');
   await expect(page.getByRole('button', { name: 'House Vell' })).toHaveCount(0);
-  await page.screenshot({ path: testInfo.outputPath('3-reading-a-house.png'), fullPage: true });
 
   // Join: the house's family and its places. Two characters: one named, one pool place.
   await card(page, 'Quill').getByRole('button', { name: 'Quill' }).click();

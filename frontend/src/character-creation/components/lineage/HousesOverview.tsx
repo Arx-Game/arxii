@@ -88,11 +88,26 @@ function countOpen(
   return total;
 }
 
-/** The words wrapped in the help word's mouse-over, when there is a line to show. */
-function WithHover({ line, children }: { line: string; children: ReactElement }) {
+/** The words wrapped in the help word's mouse-over, when there is a line to show. The
+ * mouse-over stays shut while the name's own text is open below, as a help word's does. */
+function WithHover({
+  line,
+  shut,
+  children,
+}: {
+  line: string;
+  shut: boolean;
+  children: ReactElement;
+}) {
+  const [hovering, setHovering] = useState(false);
   if (!line) return children;
   return (
-    <HoverCard openDelay={HELP_HOVER_DELAY_MS} closeDelay={100}>
+    <HoverCard
+      open={hovering && !shut}
+      onOpenChange={setHovering}
+      openDelay={HELP_HOVER_DELAY_MS}
+      closeDelay={100}
+    >
       <HoverCardTrigger asChild>{children}</HoverCardTrigger>
       <HoverCardContent className={HELP_HOVER_CLASS} align="start">
         <HelpText text={line} />
@@ -105,17 +120,19 @@ function WithHover({ line, children }: { line: string; children: ReactElement })
 function HouseName({
   name,
   family,
+  reading,
   onRead,
 }: {
   name: string;
   family: Family | undefined;
+  reading: boolean;
   onRead: (reading: Reading) => void;
 }) {
   const line = readable(family?.description);
   const text = family?.house_description ?? '';
   if (!family || (!line && !text)) return <span className="ho-house">{name}</span>;
   return (
-    <WithHover line={line}>
+    <WithHover line={line} shut={reading}>
       <button
         type="button"
         className="effect ho-house ho-link"
@@ -147,7 +164,7 @@ function Card({
   const linesId = `ho-lines-${id}`;
   return (
     <div className={cn('stance pickable ho-card', kind, picked && 'picked')}>
-      <WithHover line={hover}>
+      <WithHover line={hover} shut={picked}>
         <button
           type="button"
           className={cn('pick-name', hover && 'ho-link')}
@@ -213,8 +230,7 @@ export function HousesOverview({
     setReading(text ? { title: landName(row), text, familyId: null } : null);
   };
 
-  const charactersLine = (family: Family | undefined) =>
-    `Characters: ${family?.available_characters ?? 0} available`;
+  const charactersLine = (family: Family) => `Characters: ${family.available_characters} available`;
   const vassalsLine = (count: number) => `Vassal Houses: ${count} available`;
 
   const renderCard = (row: LadderRow) => {
@@ -238,12 +254,15 @@ export function HousesOverview({
             <HouseName
               name={houseHeading(row.house_name)}
               family={family}
+              reading={family != null && reading?.familyId === family.id}
               onRead={(next) => {
                 setPicked(String(row.title_id));
                 setReading(next);
               }}
             />
-            <span className="ho-count">{charactersLine(family)}</span>
+            {family != null && family.available_characters > 0 && (
+              <span className="ho-count">{charactersLine(family)}</span>
+            )}
           </>
         ) : (
           <span className={open ? 'ho-open' : 'ho-none'}>
@@ -382,7 +401,12 @@ export function HousesOverview({
                 const name = houseHeading(family.name);
                 return (
                   <li key={family.id}>
-                    <HouseName name={name} family={family} onRead={setReading} />
+                    <HouseName
+                      name={name}
+                      family={family}
+                      reading={reading?.familyId === family.id}
+                      onRead={setReading}
+                    />
                     <span className="ho-count">{charactersLine(family)}</span>
                     <Button size="sm" onClick={() => onJoin(family.id)}>
                       Join {name}
