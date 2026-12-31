@@ -99,6 +99,17 @@ function charterAnswerOf(
   return { label, text };
 }
 
+/** Whether the seat on the browser's draft is gone: the server does not hold it for this
+ * application, or the lists have loaded and no longer offer it. */
+function isSeatLost(
+  writtenId: number | null,
+  heldId: number | null,
+  listsLoaded: boolean,
+  offered: boolean
+) {
+  return writtenId != null && (heldId !== writtenId || (listsLoaded && !offered));
+}
+
 interface DefinerAlmanachProps {
   draft: CharacterDraft;
   /** The houses the overview draws on their lands, and lists for joining. */
@@ -150,10 +161,9 @@ export function DefinerAlmanach({ draft, houses, onJoin }: DefinerAlmanachProps)
   // houses overview, and everything else they wrote waits for the next one. A seat the server does not
   // hold for this application is lost the same way (#6162): joining a family lets the land
   // go while the browser keeps it, and a house written before the hold never saved one.
-  const seatLost =
-    written.title_id != null &&
-    (draft.claimed_title !== written.title_id ||
-      (ladderPayload != null && titles != null && !(storedRow && isOpen(storedRow))));
+  const listsLoaded = ladderPayload != null && titles != null;
+  const offered = storedRow ? isOpen(storedRow) : false;
+  const seatLost = isSeatLost(written.title_id, draft.claimed_title, listsLoaded, offered);
   const step: DefinerStep = seatLost ? 'seat' : openStep;
   const seatId = seatLost ? null : written.title_id;
   const seatRow = seatId != null ? storedRow : undefined;

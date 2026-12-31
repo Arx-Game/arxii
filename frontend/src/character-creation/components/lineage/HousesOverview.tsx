@@ -71,6 +71,26 @@ function isUnnamedBarony(row: LadderRow): boolean {
 
 const GROUP_KEY = 'baronies-of-';
 
+/** A land and every land it is sworn up through, top first. */
+function chainOf(row: LadderRow | undefined, byId: Map<number, LadderRow>): LadderRow[] {
+  const chain: LadderRow[] = [];
+  for (let at = row; at && chain.length <= byId.size;) {
+    chain.unshift(at);
+    at = at.parent_title_id != null ? byId.get(at.parent_title_id) : undefined;
+  }
+  return chain;
+}
+
+/** A house with a character to take that holds no land in this realm. Houses of other realms
+ * are left out: a starting area with no realm of its own is sent every realm's houses. */
+function isUnlisted(family: Family, onLadder: Set<number | null>, realmId: number | null): boolean {
+  return (
+    family.available_characters > 0 &&
+    !onLadder.has(family.id) &&
+    (family.origin_realm == null || family.origin_realm === realmId)
+  );
+}
+
 /** Fills `into` with the count of lands the player may take under each land, and returns the
  * count among `nodes` and everything under them. */
 function countOpen(
@@ -182,21 +202,12 @@ export function HousesOverview({
   const openBelow = new Map<number, number>();
   countOpen(roots, isOpen, openBelow);
 
-  const chainOf = (row: LadderRow | undefined): LadderRow[] => {
-    const chain: LadderRow[] = [];
-    for (let at = row; at && chain.length <= rows.length;) {
-      chain.unshift(at);
-      at = at.parent_title_id != null ? byId.get(at.parent_title_id) : undefined;
-    }
-    return chain;
-  };
-
   const groupParent = picked?.startsWith(GROUP_KEY)
     ? byId.get(Number(picked.slice(GROUP_KEY.length)))
     : undefined;
   const pickedRow = picked != null && !groupParent ? byId.get(Number(picked)) : undefined;
   const panelRow = groupParent ? undefined : (pickedRow ?? roots[0]?.row);
-  const expanded = new Set(chainOf(groupParent ?? pickedRow).map((row) => row.title_id));
+  const expanded = new Set(chainOf(groupParent ?? pickedRow, byId).map((row) => row.title_id));
 
   const pickRow = (row: LadderRow) => {
     setPicked(String(row.title_id));
@@ -293,21 +304,16 @@ export function HousesOverview({
   const top = roots.length === 1 ? roots[0] : null;
   const columns = top ? top.children : roots;
   const onLadder = new Set(rows.map((row) => row.family_id));
-  // A house that holds no land in this realm. The row waits for the ladder, and leaves out
-  // the houses of other realms that a starting area with no realm of its own is sent.
-  const unlisted = houses.filter(
-    (family) =>
-      ladder != null &&
-      family.available_characters > 0 &&
-      !onLadder.has(family.id) &&
-      (family.origin_realm == null || family.origin_realm === realmId)
-  );
+  // The row of houses with no land waits for the ladder.
+  const unlisted = ladder ? houses.filter((family) => isUnlisted(family, onLadder, realmId)) : [];
 
   // The panel: the picked card (the top rung until one is picked), its chain, its buttons.
   const groupBaronies = groupParent
     ? rows.filter((row) => row.parent_title_id === groupParent.title_id && isUnnamedBarony(row))
     : [];
-  const panelChain = groupParent ? chainOf(groupParent) : chainOf(panelRow).slice(0, -1);
+  const panelChain = groupParent
+    ? chainOf(groupParent, byId)
+    : chainOf(panelRow, byId).slice(0, -1);
   const panelFamily = panelRow ? familyOf(panelRow) : undefined;
   const panelVassals = panelRow ? (openBelow.get(panelRow.title_id) ?? 0) : 0;
   const customizeRow = groupParent ? groupBaronies.find(isOpen) : panelRow;
