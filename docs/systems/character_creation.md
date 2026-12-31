@@ -1587,7 +1587,10 @@ family template has no `claimable_kind_ids` at all, or at least one open house f
 exists to claim, and the draft has no `family` yet, `FamilyPathSection.tsx` mounts
 `almanach/definer/DefinerAlmanach.tsx` inline alongside the ordinary family-claim list
 (`showHouseDefining`) — no separate "define a house" toggle, the panel is simply there
-whenever defining is eligible. `HouseDefiningPanel` (the pre-Plan-B, title-only version)
+whenever defining is eligible. A click on a house card sets `family` and so hides the panel.
+While defining is eligible, the page then draws a "Define a house" button under the chosen
+house; it clears `family` and the panel returns (#6142). A player who has already filed a
+house sees that house's name on the same button (#5773). `HouseDefiningPanel` (the pre-Plan-B, title-only version)
 is retired; the whole definer journey (pick a seat off the realm ladder, write the
 house's charter/kin/lands/estate, submit) is documented in
 [houses.md](houses.md)'s "Definer mode" section. The Upbringing's own

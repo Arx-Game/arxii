@@ -36,7 +36,8 @@ export const DISTRICT = 'district';
 
 /** Definer Almanach (#3983 Plan B) — the CG-mounted `.bar` crumb (plates
  * F-I onward) and the Seat's Claim button label. */
-export const DEFINER_CRUMB = ['Character creation', 'Lineage', 'Define a house'];
+export const DEFINE_A_HOUSE = 'Define a house';
+export const DEFINER_CRUMB = ['Character creation', 'Lineage', DEFINE_A_HOUSE];
 
 export const CLAIM = 'Claim';
 
