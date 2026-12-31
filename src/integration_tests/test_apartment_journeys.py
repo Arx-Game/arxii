@@ -26,6 +26,7 @@ from actions.definitions.world_builder import StaffSetExitDetailAction
 from evennia_extensions.factories import RoomProfileFactory
 from evennia_extensions.models import RoomProfile, RoomSizeTier
 from integration_tests.harness import JourneyCase, untouched_post
+from integration_tests.test_keeping_a_house_journeys import exit_between
 from world.apartments import services as apartment_services
 from world.apartments.constants import (
     DOOR_NOT_FORCEABLE_MESSAGE,
@@ -188,7 +189,14 @@ class TheDoorTests(ApartmentScenario):
         sheet.activity_state = ActivityState.INACTIVE
         sheet.save()
         by_menu = {"menu_target": {"kind": "exits", "target_id": door.pk}}
-        self.assertNotIn("locked", self.web(wren, "traverse_exit", **by_menu).detail.message)
+        refused = self.web(wren, "traverse_exit", **by_menu).detail.message
+        self.assertEqual(refused, "You cannot go that way.")
+
+        attic = self.make_room("Attic")
+        exit_between("north", self.hall(), attic)
+        attic.room_profile.published_at = None
+        attic.room_profile.save(update_fields=["published_at"])
+        self.assertIn("You cannot go that way.", self.telnet(wren, "north"))
 
     def _door_menu(self, character: ObjectDB, door: ObjectDB) -> dict[str, dict]:
         url = reverse("actions:target-menu", args=[character.pk, "exits", door.pk])
@@ -910,6 +918,15 @@ class VisitorsEntryTests(ApartmentScenario):
         self.assertIn("Hobb", self.telnet(hobb, "visit"))
         self.web(hobb, "visit", room_id=self.room_of(self.hobb_pk).pk)
         self.assertEqual(self.who(self.hobb_pk).location, self.bedroom(self.hobb_pk))
+
+    def test_a_visit_shows_the_room_once(self) -> None:
+        ysmay = self.stand_in(self.ysmay_pk, self.circle())
+        self.connect_telnet(ysmay)
+        box = self.mailbox(ysmay)
+        with patch.object(type(ysmay), "has_account", True):
+            self.web(ysmay, "visit", room_id=self.room_of(self.ysmay_pk).pk)
+        self.assertEqual(ysmay.location, self.bedroom(self.ysmay_pk))
+        self.assertEqual(box.text.count(BEDROOM_TEXT), 1)
 
     def test_without_a_key_the_refusal_does_not_say_who_lives_there(self) -> None:
         wren = self.stand_in(self.wren_pk, self.circle())
