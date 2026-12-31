@@ -30,6 +30,8 @@ interface Props {
   value: ReflectionDraft;
   onChange: (value: ReflectionDraft) => void;
   className?: string;
+  /** One line until the writer opens it, where the row takes room from the lines being read. */
+  folded?: boolean;
 }
 
 function Pill({
@@ -61,7 +63,13 @@ function Pill({
   );
 }
 
-export function ReflectingOnRow({ characterSheetId, value, onChange, className }: Props) {
+export function ReflectingOnRow({
+  characterSheetId,
+  value,
+  onChange,
+  className,
+  folded = false,
+}: Props) {
   const { data: options = [] } = useReflectionOptions(characterSheetId);
   if (options.length === 0) return null;
 
@@ -70,15 +78,38 @@ export function ReflectingOnRow({ characterSheetId, value, onChange, className }
     onChange({ ...value, choice: value.choice === choice ? null : choice });
   };
 
+  const choices = choicesFor(value.option);
+  const choiceLabel = choices.find((choice) => choice.value === value.choice)?.label;
+  const picked = [value.option?.label, choiceLabel].filter(Boolean).join(': ');
+
   return (
-    <div
+    <details
+      open={!folded}
       className={cn('space-y-2 rounded border border-border px-3 py-2', className)}
       data-testid="reflecting-on-row"
     >
-      <div className="flex items-baseline gap-2">
-        <span className="text-sm font-semibold">Reflecting on</span>
-        <span className="text-xs text-muted-foreground">optional</span>
-      </div>
+      <summary className="cursor-pointer">
+        <span className="text-sm font-semibold">Reflecting on</span>{' '}
+        <span className="text-xs text-muted-foreground">{picked || 'optional'}</span>
+        {isReflectionIncomplete(value) && (
+          <span
+            className="block text-xs text-destructive"
+            data-testid="reflect-incomplete"
+            role="status"
+          >
+            {reflectionIncompleteLine(value)}
+          </span>
+        )}
+        {value.option?.replaces_waiting && (
+          <span
+            className="block text-xs text-muted-foreground"
+            data-testid="reflect-replaces-warning"
+            role="status"
+          >
+            A reflection on this is already waiting. Posting this one replaces it.
+          </span>
+        )}
+      </summary>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Reflecting on">
         {options.map((option) => (
           <Pill
@@ -92,7 +123,7 @@ export function ReflectingOnRow({ characterSheetId, value, onChange, className }
         ))}
       </div>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Choice">
-        {choicesFor(value.option).map((choice) => (
+        {choices.map((choice) => (
           <Pill
             key={choice.value}
             pressed={value.choice === choice.value}
@@ -103,20 +134,6 @@ export function ReflectingOnRow({ characterSheetId, value, onChange, className }
           </Pill>
         ))}
       </div>
-      {isReflectionIncomplete(value) && (
-        <p className="text-xs text-destructive" data-testid="reflect-incomplete" role="status">
-          {reflectionIncompleteLine(value)}
-        </p>
-      )}
-      {value.option?.replaces_waiting && (
-        <p
-          className="text-xs text-muted-foreground"
-          data-testid="reflect-replaces-warning"
-          role="status"
-        >
-          A reflection on this is already waiting. Posting this one replaces it.
-        </p>
-      )}
-    </div>
+    </details>
   );
 }

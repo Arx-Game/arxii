@@ -226,7 +226,7 @@ The reserved combat primitive for a multi-round contest against one NPC (the "be
 _Avoid_: contest, struggle, beam struggle, push (colloquial in code for Clash's tug-of-war progress — see `clash.py` — but ambiguous with Strain and Knockback; prefer "clash"); backfire / rejection / dissonance for unrelated opposing-resonance effects
 
 **Fight intensity**:
-The one intensity everyone in a fight shares (`CombatEncounter.intensity`, ADR-6136). It climbs each round and with each fight-wide Dramatic Surge (`raise_intensity`), and adds to each fighter's own. A fight that decides nothing in its story (`climax_of`) stops one short of `AudereThreshold.minimum_fight_intensity`, which an Audere needs; one that decides something climbs faster and has no ceiling. Fury and rolled surges never raise it.
+The one intensity everyone in a fight shares (`CombatEncounter.intensity`, ADR-6136). It climbs each round and with each fight-wide Dramatic Surge (`raise_intensity`), and adds to each fighter's own. How much it climbs is its **Escalation curve**. Without `can_peak` on that curve, or in a non-lethal story, it stops one short of `AudereThreshold.minimum_fight_intensity`, which an Audere needs. Fury and rolled surges never raise it.
 _Avoid_: escalation level (rounds counted on one character), encounter risk
 
 **Dramatic Surge**:
@@ -261,6 +261,10 @@ _Avoid_: taunt difficulty, taunt damage
 **Surge Cause** (#4737):
 `DramaticSurgeRecord.cause`: the line the surged player, GMs and staff read for a rolled surge, written when it happened ("Mira taunts Tomas.", "Mira rallies Tomas.", the opponent's authored taunt line as the room is told it, or "Tomas, bonded to Mira, loses 60% of their health."). Third person with persona names, never the character sheet label, because GMs and staff read the same line for someone else's beat. Every other viewer reads only the generic curve line, so the cause never names a bond, a foe or a roll to them.
 _Avoid_: reason (that is the staff-stated provenance of a GM_MANUAL surge), provenance
+
+**Escalation curve**:
+How intense one kind of fight gets (`EscalationCurve`, ADR-6175): its climb each round, what each dramatic moment adds, and whether it can peak. `CombatEncounter.curve` is the GM's pick, or the **suggested curve** for what the fight is.
+_Avoid_: intensity setting (in code), difficulty
 
 **Escalation intensity**:
 `CharacterEngagement.intensity`, the sum of two numbers. `CombatEncounter.intensity` is the

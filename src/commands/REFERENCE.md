@@ -248,7 +248,7 @@ read it when working on a specific command. The traps that apply to every comman
   usual `<name>_id` key). Grammar: `encounter create|start <timed|ready|manual>`,
   `begin`, `resolve`, `pause`, `end`, `default <tier>`, `addpc <character>`, `removepc
   <participant>`, `removenpc <opponent>` (#3382), `spawn <template> [at <position>]` (#3424),
-  `stakes <level>`, `risk <level>`, `pace <mode>`, `timer <minutes>`, `curve <name|none>`
+  `stakes <level>`, `risk <level>`, `pace <mode>`, `timer <minutes>`, `curve <name|suggested>`
   (#3383, #3552; each is a thin action over `UpdateEncounterSettingsAction`:
   `set_encounter_stakes`, `set_encounter_risk`, `set_encounter_pace`, `set_encounter_timer`,
   `set_encounter_curve`), and the three that carry options, typed before the name:

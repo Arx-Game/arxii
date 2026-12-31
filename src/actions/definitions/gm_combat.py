@@ -823,7 +823,7 @@ def _resolve_encounter_curve(curve_arg: Any) -> EscalationCurve | None | object 
     if curve_arg is None:
         return _UNSET
     curve_name = str(curve_arg).strip()
-    if curve_name.lower() == "none":  # noqa: STRING_LITERAL - telnet keyword, not an enum
+    if curve_name.lower() == "suggested":  # noqa: STRING_LITERAL - telnet keyword, not an enum
         return None
     resolved_curve = EscalationCurve.objects.filter(name__iexact=curve_name).first()
     if resolved_curve is None:
@@ -978,7 +978,7 @@ class SetEncounterTimerAction(UpdateEncounterSettingsAction):
 
 @dataclass
 class SetEncounterCurveAction(UpdateEncounterSettingsAction):
-    """GM: set the live encounter's escalation curve, or clear it with ``none`` (#3552)."""
+    """GM: set the live encounter's escalation curve, or take the ``suggested`` one (#3552)."""
 
     key: str = "set_encounter_curve"
     name: str = "Set Encounter Curve"
@@ -1206,7 +1206,7 @@ class GMTriggerDramaticBeatAction(Action):
                 message=f"{target.key} is not a participant in this encounter.",
             )
 
-        curve = encounter.escalation_curve
+        curve = encounter.curve
         amount = curve.spike_intensity_amount if curve is not None else self._DEFAULT_SURGE_AMOUNT
         if amount <= 0:
             return ActionResult(
@@ -1216,6 +1216,7 @@ class GMTriggerDramaticBeatAction(Action):
 
         lifted = lift_the_fight(
             encounter,
+            curve,
             amount=amount,
             trigger_kind=SurgeTriggerKind.GM_MANUAL,
             subject_sheet=participant.character_sheet,

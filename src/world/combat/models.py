@@ -70,6 +70,7 @@ from world.combat.constants import (
     EncounterOutcome,
     EncounterType,
     EngagementLockStatus,
+    FightKind,
     LockBreakReason,
     LockInitiator,
     LockPcRole,
@@ -193,7 +194,7 @@ class CombatEncounter(AbstractRound):
         null=True,
         blank=True,
         related_name="encounters",
-        help_text="Authored escalation ramp; null = this encounter does not escalate (#872).",
+        help_text="The curve a GM picked for this fight; blank = the one suggested for it.",
     )
     duel_winner = models.ForeignKey(
         CHARACTER_SHEET_MODEL,
@@ -316,6 +317,15 @@ class CombatEncounter(AbstractRound):
             .select_related("companion")
             .order_by("companion_id", "id")
         )
+
+    @property
+    def curve(self) -> "EscalationCurve | None":
+        """The curve this fight climbs by: the GM's pick, else the one suggested for it."""
+        if self.escalation_curve_id is not None:
+            return self.escalation_curve
+        from world.combat.escalation import suggested_curve  # noqa: PLC0415
+
+        return suggested_curve(self)
 
     @property
     def companion_orders_cached(self) -> list["CompanionOrder"]:
@@ -4024,8 +4034,7 @@ class StakesEscalationModifier(SharedMemoryModel):
     """Authored stakes→escalation coupling (#2013).
 
     One row per StakesLevel (unique). Read by ``apply_escalation_tick`` (step
-    bonus + one-shot initial surge) and by ``assign_default_escalation_curve``
-    at encounter creation.
+    bonus + one-shot initial surge) and by ``suggested_curve``.
     """
 
     stakes_level = models.CharField(max_length=20, choices=StakesLevel.choices, unique=True)
@@ -4047,8 +4056,8 @@ class StakesEscalationModifier(SharedMemoryModel):
         blank=True,
         related_name="+",
         help_text=(
-            "Curve auto-assigned at encounter creation when the encounter's "
-            "escalation_curve is null and its stakes_level matches this row."
+            "Curve of a fight at these stakes while no GM picked one and no curve is "
+            "suggested for that kind of fight."
         ),
     )
 
@@ -4642,15 +4651,31 @@ class EncounterRiskAcknowledgement(SharedMemoryModel):
 
 
 class EscalationCurve(SharedMemoryModel):
-    """Authored escalation ramp for opted-in encounters (#872).
+    """How intense one kind of fight gets (#872): its climb each round and its moments.
 
-    Referenced by ``CombatEncounter.escalation_curve``; null FK = the
-    encounter does not escalate. Multiple curves are the authoring knob
-    (boss fight vs. skirmish), so this is authored rows, not a singleton.
+    ``CombatEncounter.curve`` is the one a fight has: the GM's pick, or the row whose
+    ``suggested_for`` is the kind of fight it is.
     """
 
     name = models.CharField(max_length=100, unique=True)
     description = models.TextField(blank=True)
+    suggested_for = models.CharField(
+        max_length=20,
+        choices=FightKind.choices,
+        blank=True,
+        default="",
+        help_text=(
+            "The kind of fight that uses this curve until its GM picks another. Blank: only "
+            "when a GM picks it, or as the default curve of a stakes level."
+        ),
+    )
+    can_peak = models.BooleanField(
+        default=False,
+        help_text=(
+            "Whether a fight on this curve can get as intense as a story's climax. Unticked, "
+            "it stops one short. A fight in a non-lethal story always does."
+        ),
+    )
     start_round = models.PositiveIntegerField(
         default=2,
         help_text="First round the escalation tick fires (>=2 keeps round one calm).",
@@ -4757,6 +4782,14 @@ class EscalationCurve(SharedMemoryModel):
         verbose_name = "Escalation Curve"
         verbose_name_plural = "Escalation Curves"
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["suggested_for"],
+                condition=~models.Q(suggested_for=""),
+                name="one_curve_per_fight_kind",
+                violation_error_message="Another curve is suggested for that kind of fight.",
+            )
+        ]
 
     def __str__(self) -> str:
         return self.name

@@ -495,7 +495,7 @@ class ClashConfigAdmin(admin.ModelAdmin):
 
 @admin.register(EscalationCurve)
 class EscalationCurveAdmin(admin.ModelAdmin):
-    list_display = ("name", "start_round", "intensity_step", "max_escalation_level")
+    list_display = ("name", "suggested_for", "can_peak", "start_round", "intensity_step")
     search_fields = ("name",)
 
 

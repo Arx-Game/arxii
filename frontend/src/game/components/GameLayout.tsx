@@ -119,7 +119,7 @@ export function GameLayout({ topBar, center, sidebar, rail, accountId }: GameLay
   );
   return (
     <div
-      className="flex min-h-0 min-h-[100dvh] min-w-0 flex-1 flex-col"
+      className="flex min-h-0 min-w-0 flex-1 flex-col"
       style={pageBackgroundStyle(backgrounds, 'game_client', 'Game Client')}
       data-sidebar-side={sidebarSide}
       data-sidebar-width={sidebarWidth}
