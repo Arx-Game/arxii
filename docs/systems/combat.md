@@ -244,7 +244,7 @@ Starting a round resets the per-round reaction and dodge counts, refills barrier
 the escalation curve and dissolves mentor bonds that the adjusted character has outgrown.
 
 The stakes of an encounter can feed it too. A `StakesEscalationModifier` row for a stakes level
-adds intensity on each escalation tick, surges once, and names a default curve that a new
+adds to the fight's intensity on each escalation tick, surges once, and names a default curve that a new
 encounter at that level takes when nobody chose one.
 
 When a round resolves, a compelled character's resist roll comes first, then boss windows are
@@ -539,10 +539,11 @@ escalation curve sets the amounts. Surges come from an ally falling or in mortal
 foe, high stakes, a boss's phases and break, a missed attack, a companion's fall, an
 emotional condition, a GM, and the rolled causes below. A moment that belongs to the whole fight
 (`FIGHT_WIDE_KINDS`: a fall, a mortal peril, a hated foe, high stakes, a boss's
-phase, enrage or break, a GM's beat) lifts every active fighter through `lift_the_fight`, and
-those moments add up to the fight's own intensity, which an Audere asks for (ADR-6136). A fight that
-decides nothing in its story counts only the falls and mortal perils (`DISASTER_KINDS`). Before
-round one the encounter's `gm_climax` tells a GM who runs the beat what the fight decides, or what is missing. A GM's
+phase, enrage or break, a GM's beat) goes through `lift_the_fight`, which raises
+`CombatEncounter.intensity`, the number every fighter shares and an Audere asks for (ADR-6136). The
+other causes raise one character's own. A fight that decides nothing in its story stops
+one short of what an Audere asks for; one that decides something climbs faster. Before
+round one the encounter's `gm_climax` tells the story's Lead GM what the fight decides, or what is missing. A GM's
 stated reason is stored and never told to the room. `docs/architecture/runtime-modifiers-audere.md` covers escalation and surges.
 
 ### Rolled surges

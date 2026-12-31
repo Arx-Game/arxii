@@ -12,7 +12,7 @@ def let_every_level_write_stakes(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0246_non_lethal_story"),
+        ("arxii", "0247_non_lethal_story"),
     ]
 
     operations = [

@@ -51629,11 +51629,6 @@ components:
           items:
             type: string
           readOnly: true
-        climax:
-          allOf:
-          - $ref: '#/components/schemas/ClimaxReport'
-          readOnly: true
-          nullable: true
         declared_risk:
           type: string
           readOnly: true
@@ -51650,7 +51645,6 @@ components:
           nullable: true
       required:
       - advisories
-      - climax
       - declared_risk
       - effective_risk
       - is_ready
@@ -57215,35 +57209,6 @@ components:
       description: |-
         * `ACTIVE` - Active
         * `RESOLVED` - Resolved
-    ClimaxReport:
-      type: object
-      description: What a fight decides in its story, and for its GM what keeps it
-        an ordinary one.
-      properties:
-        scope:
-          readOnly: true
-          nullable: true
-          oneOf:
-          - $ref: '#/components/schemas/ClimaxReportScopeEnum'
-          - $ref: '#/components/schemas/NullEnum'
-        missing:
-          type: array
-          items:
-            type: string
-          readOnly: true
-      required:
-      - missing
-      - scope
-    ClimaxReportScopeEnum:
-      enum:
-      - episode
-      - chapter
-      - story
-      type: string
-      description: |-
-        * `episode` - Episode
-        * `chapter` - Chapter
-        * `story` - Story
     ClockAdjustRequest:
       type: object
       description: Request serializer for staff clock adjustment.
@@ -62995,9 +62960,13 @@ components:
           nullable: true
           readOnly: true
         gm_climax:
-          allOf:
-          - $ref: '#/components/schemas/ClimaxReport'
+          type: string
           nullable: true
+          description: |-
+            Before round one, for the scene's GMs and staff: whether this fight decides anything.
+
+            It names other beats and stakes of the story, so a scene GM who does not lead it gets
+            None.
           readOnly: true
         standoff_summary:
           allOf:
@@ -86286,8 +86255,8 @@ components:
         intensity_modifier:
           type: integer
           nullable: true
-          description: Process-derived intensity bonus from her engagement, whatever
-            its type.
+          description: Her own process-derived intensity and the fight's, whatever
+            her engagement's type.
           readOnly: true
         control_modifier:
           type: integer

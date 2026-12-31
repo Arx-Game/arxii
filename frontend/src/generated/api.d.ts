@@ -31397,7 +31397,6 @@ export interface components {
       readonly is_ready: boolean;
       readonly problems: string[];
       readonly advisories: string[];
-      readonly climax: components['schemas']['ClimaxReport'] | null;
       readonly declared_risk: string;
       readonly effective_risk: string;
       readonly locked: boolean;
@@ -33907,19 +33906,6 @@ export interface components {
      * @enum {string}
      */
     ClashStateStatusEnum: 'ACTIVE' | 'RESOLVED';
-    /** @description What a fight decides in its story, and for its GM what keeps it an ordinary one. */
-    ClimaxReport: {
-      readonly scope:
-        (components['schemas']['ClimaxReportScopeEnum'] | components['schemas']['NullEnum']) | null;
-      readonly missing: string[];
-    };
-    /**
-     * @description * `episode` - Episode
-     *     * `chapter` - Chapter
-     *     * `story` - Story
-     * @enum {string}
-     */
-    ClimaxReportScopeEnum: 'episode' | 'chapter' | 'story';
     /** @description Request serializer for staff clock adjustment. */
     ClockAdjustRequest: {
       /** Format: date-time */
@@ -36491,7 +36477,13 @@ export interface components {
       readonly protection_commitments: components['schemas']['ProtectionCommitment'][];
       readonly standoff: components['schemas']['StandoffView'] | null;
       readonly gm_standoff: components['schemas']['GMStandoffView'] | null;
-      readonly gm_climax: components['schemas']['ClimaxReport'] | null;
+      /**
+       * @description Before round one, for the scene's GMs and staff: whether this fight decides anything.
+       *
+       *     It names other beats and stakes of the story, so a scene GM who does not lead it gets
+       *     None.
+       */
+      readonly gm_climax: string | null;
       readonly standoff_summary: components['schemas']['StandoffSummary'] | null;
       readonly is_lethal: boolean;
       readonly duel_winner: components['schemas']['DuelWinner'] | null;
@@ -48636,7 +48628,7 @@ export interface components {
       readonly thumbnail_media_url: string | null;
       /** @description Escalation pressure on this combatant — public dramatic state. */
       readonly escalation_level: number | null;
-      /** @description Process-derived intensity bonus from her engagement, whatever its type. */
+      /** @description Her own process-derived intensity and the fight's, whatever her engagement's type. */
       readonly intensity_modifier: number | null;
       /** @description Process-derived control bonus from her engagement, whatever its type. */
       readonly control_modifier: number | null;

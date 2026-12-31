@@ -9,7 +9,6 @@
  */
 
 import { useBeatReadiness, useOpenBeatActivation } from '../../queries';
-import { ClimaxNote } from './ClimaxNote';
 import { riskLabel } from './constants';
 
 interface ReadinessStripProps {
@@ -49,7 +48,6 @@ export function ReadinessStrip({ beatId }: ReadinessStripProps) {
               ))}
             </ul>
           )}
-          <ClimaxNote report={readiness.climax} />
           <p className="text-xs text-muted-foreground">
             Declared risk: {riskLabel(readiness.declared_risk)} · Effective risk:{' '}
             {riskLabel(readiness.effective_risk)}

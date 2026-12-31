@@ -958,12 +958,10 @@ write-up.
 | Function | Returns |
 |----------|---------|
 | `climax_of(beat)` | A `ClimaxReport`: `scope`, the `ClimaxScope` a fight on this beat decides (`EPISODE`, `CHAPTER` or `STORY`) or `None`, and `missing`, a sentence for the GM on each thing that keeps the fight ordinary. The beat must be settled by its fight's outcome in a story with real stakes, it must be the last open beat of its episode, carry a risk, and every stake must have a losing branch with its `narrative_summary` written. |
-| `has_real_stakes(story)` | Whether the story can cost anybody anything that lasts: one stake, on a beat with a risk, that is worse than a Setback and has its loss written. A fight without that never gains an intensity of its own. |
+| `has_real_stakes(story)` | Whether the story can cost anybody anything that lasts: one stake, on a beat with a risk, that is worse than a Setback and has its loss written. A fight without that decides nothing. |
 | `loss_is_written(stake)` | Whether every losing branch of the stake, and at least one, has its `narrative_summary` written. |
-| `climax_shown_to(user, beat)` | The same report as a GM reads it on the fight and in the answer to `run_beat`. Staff and the Lead GM read what is missing; an assistant approved for the beat reads only whether the fight decides anything, because the sentences name other beats. |
-| `severity_risked_before(beat)` | The summed stake severity of the story's other beats whose stakes have been resolved. |
 
-`climax_of` and `severity_risked_before` feed the fight's own intensity (`world/combat/escalation.py` `fight_intensity`).
+`climax_of` decides how fast and how far the fight's intensity climbs (`world/combat/escalation.py` `raise_intensity`).
 
 ### episodes.py
 
