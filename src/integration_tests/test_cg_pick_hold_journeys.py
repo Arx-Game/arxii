@@ -1,11 +1,14 @@
 """Journeys: a pick in character creation is held for its application (#6162).
 
-The scenario is House Katta, a family open to claim through two named slots, a pool with
-one place and a counted opening at a neighboring house, and an unclaimed county with two
-loose baronies in the same realm. Three applications sit in the Lineage stage of joining
-Katta, each otherwise complete: Amy's and Ben's on player accounts (Amy's made first, so
-it is the older) and one on a staff account. Every journey goes through the draft API
-the wizard uses.
+The scenario is House Katta, a family open to claim through two named slots and a pool
+with one place; House Vell, whose one seat is a named slot; House Orme, whose one seat is
+a pool with two places; a counted and a standing opening at a neighboring house; and an
+unclaimed county with two loose baronies in the same realm, with a Family Template to
+define a house on it. Three applications sit in the Lineage stage of joining Katta, each
+otherwise complete: Amy's and Ben's on player accounts (Amy's made first, so it is the
+older) and one on a staff account. Every journey goes through the API the wizard uses:
+the draft, the family list and its seats, the openings, the lands, the house claim and
+the Almanach ladder.
 
 The rule the journeys check, from the owner's rulings on the issue: another application
 is not offered a pick a live application holds, and saving one is refused with the line
@@ -14,8 +17,7 @@ withdrawn, and while its account is staff, staff have it, or its player was acti
 within the week. Of two live applications sharing a pick, the older keeps it.
 
 The class keeps primary keys only and the last line of ``setUpTestData`` flushes the
-idmapper, so every accessor reads its row afresh (``docs/testing/README.md``). A later
-part of #6162 extends this scenario with the family and Almanach reads.
+idmapper, so every accessor reads its row afresh (``docs/testing/README.md``).
 """
 
 from __future__ import annotations
@@ -35,11 +37,13 @@ from world.character_creation.factories import DraftApplicationFactory, OriginTe
 from world.character_creation.holds import is_live, live_drafts
 from world.character_creation.models import CharacterDraft
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
-from world.roster.factories import FamilyFactory, KinSlotPoolFactory
+from world.roster.constants import NOBLE_KIND_NAME
+from world.roster.factories import FamilyFactory, FamilyKindFactory, KinSlotPoolFactory
 from world.roster.services import kinship
 from world.societies.factories import OrganizationFactory, VacancyFactory
 from world.societies.houses.almanach import batch_unclaimed, plant_rung
 from world.societies.houses.constants import TitleTier
+from world.societies.houses.factories import HouseTemplateFactory
 
 #: The lines the game already reads when a place is gone (#6162 reuses each one).
 POSITION_CLAIMED = "That position was already claimed."
@@ -79,10 +83,24 @@ class PickHoldScenarioCase(JourneyCase):
             slot.save(update_fields=["is_appable"])
             cls.slot_pks[name] = slot.pk
         cls.pool_pk = KinSlotPoolFactory(family=katta, count_remaining=1).pk
-        # A counted opening at a neighboring house, offered on any path.
+        # Vell's one seat is a named slot; Orme's is a pool with two places.
+        vell = FamilyFactory(name="Vell", origin_realm=base.realm)
+        vesna = kinship.create_person(name="Vesna", family=vell)
+        vesna.is_appable = True
+        vesna.save(update_fields=["is_appable"])
+        cls.slot_pks["Vesna"] = vesna.pk
+        cls.family_pks = {"Katta": katta.pk, "Vell": vell.pk}
+        orme = FamilyFactory(name="Orme", origin_realm=base.realm)
+        cls.family_pks["Orme"] = orme.pk
+        cls.wide_pool_pk = KinSlotPoolFactory(family=orme, count_remaining=2).pk
+        # A counted opening and a standing one at a neighboring house, offered on any path.
         ashe = FamilyFactory(name="Ashe", origin_realm=base.realm)
-        cls.vacancy_pk = VacancyFactory(
-            organization=OrganizationFactory(name="House Ashe", family=ashe), count_remaining=1
+        house_ashe = OrganizationFactory(name="House Ashe", family=ashe)
+        cls.vacancy_pk = VacancyFactory(organization=house_ashe, count_remaining=1).pk
+        cls.standing_vacancy_pk = VacancyFactory(organization=house_ashe, count_remaining=None).pk
+        cls.realm_pk = base.realm.pk
+        cls.house_template_pk = HouseTemplateFactory(
+            realm=base.realm, kind=FamilyKindFactory(name=NOBLE_KIND_NAME)
         ).pk
         county = plant_rung(realm=base.realm, tier=TitleTier.COUNTY, name="Hold County")
         cls.county_pk = county.pk
@@ -151,6 +169,68 @@ class PickHoldScenarioCase(JourneyCase):
 
     def application(self, who: str, status: str) -> None:
         DraftApplicationFactory(draft=self.draft(who), status=status)
+
+    # -- what an account is offered ----------------------------------------------
+
+    def read(self, who: str, url: str) -> Any:
+        response = self.api(self.account(who)).get(url)
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()
+
+    def open_seat(self, who: str, family: str) -> bool:
+        """The family list's ``has_open_seat`` for ``family``, as ``who`` reads it."""
+        rows = self.read(who, "/api/roster/families/")
+        return next(row["has_open_seat"] for row in rows if row["name"] == family)
+
+    def families_with_a_seat(self, who: str) -> set[str]:
+        """The families the ``has_open_kin_slots`` filter offers ``who``."""
+        rows = self.read(who, "/api/roster/families/?has_open_kin_slots=true")
+        return {row["name"] for row in rows}
+
+    def seats(self, who: str, family: str) -> dict[str, Any]:
+        """``family``'s ``slots`` response for ``who``: slot pks and pool counts."""
+        pk = self.family_pks[family]
+        body = self.read(who, f"/api/roster/families/{pk}/slots/")
+        return {
+            "slots": {row["id"] for row in body["slots"]},
+            "pools": {row["id"]: row["count_remaining"] for row in body["pools"]},
+        }
+
+    def openings(self, who: str) -> set[int]:
+        rows = self.read(who, f"/api/character-creation/vacancies/?draft={self.draft_pks[who]}")
+        return {row["id"] for row in rows}
+
+    def lands(self, who: str) -> set[int]:
+        return {row["id"] for row in self.read(who, "/api/character-creation/house-titles/")}
+
+    def ladder(self, who: str, cut: str = "founder") -> dict[str, Any]:
+        return self.read(who, f"/api/almanach/realms/{self.realm_pk}/ladder/?for={cut}")
+
+    def held_on_ladder(self, who: str, cut: str = "founder") -> dict[int, bool]:
+        return {row["title_id"]: row["held"] for row in self.ladder(who, cut)["rows"]}
+
+    def file_house(self, who: str, **overrides: Any) -> Response:
+        """``who`` sends a house on the county to staff, as the house builder does."""
+        body = {
+            "title": self.county_pk,
+            "template": self.house_template_pk,
+            "house_name": f"{who.title()}wood",
+            "backstory": "An old line of the hold.",
+            "words": "We Hold",
+            "colors": "grey and gold",
+            "sigil_description": "A tower on a grey field.",
+            "facets": [],
+            "mercy": 0,
+            "method": 0,
+            "status": 0,
+            "change": 0,
+            "allegiance": 0,
+            "power": 0,
+            **overrides,
+        }
+        return self.api(self.account(who)).post(
+            f"{self._url(who)}house-claim/", body, format="json"
+        )
 
 
 class APickIsHeldForItsApplication(PickHoldScenarioCase):
@@ -309,3 +389,123 @@ class WhichHoldsAreLive(PickHoldScenarioCase):
         )
         DraftApplicationFactory(draft=draft, status=status)
         return draft
+
+
+class AHeldPlaceIsNotOffered(PickHoldScenarioCase):
+    """Walkthrough rows 1, 2 and 9 through the reads: a held place is absent, a count lower."""
+
+    def test_a_held_slot_leaves_the_family_list_and_its_seats(self) -> None:
+        vesna = self.slot_pks["Vesna"]
+        self.assertTrue(self.open_seat("ben", "Vell"))
+        self.pick("amy", "claimed_kin_slot_id", vesna)
+
+        self.assertFalse(self.open_seat("ben", "Vell"))
+        self.assertNotIn("Vell", self.families_with_a_seat("ben"))
+        self.assertEqual(self.seats("ben", "Vell")["slots"], set())
+        # Amy's own pick is not held against her.
+        self.assertTrue(self.open_seat("amy", "Vell"))
+        self.assertEqual(self.seats("amy", "Vell")["slots"], {vesna})
+
+        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.assertTrue(self.open_seat("ben", "Vell"))
+        self.assertIn("Vell", self.families_with_a_seat("ben"))
+        self.assertEqual(self.seats("ben", "Vell")["slots"], {vesna})
+
+    def test_a_pools_count_drops_by_one_for_each_other_application(self) -> None:
+        pool = self.wide_pool_pk
+        self.assertEqual(self.seats("ben", "Orme")["pools"], {pool: 2})
+        self.pick("amy", "claimed_kin_pool_id", pool)
+        self.assertEqual(self.seats("ben", "Orme")["pools"], {pool: 1})
+        self.assertEqual(self.seats("amy", "Orme")["pools"], {pool: 2})
+
+        self.pick("staff", "claimed_kin_pool_id", pool)
+        self.assertEqual(self.seats("ben", "Orme")["pools"], {})
+        self.assertFalse(self.open_seat("ben", "Orme"))
+        self.assertNotIn("Orme", self.families_with_a_seat("ben"))
+        # Amy's place is still hers: the pool stays on her own seat card.
+        self.assertIn(pool, self.seats("amy", "Orme")["pools"])
+
+    def test_a_counted_opening_leaves_the_openings_and_a_standing_one_stays(self) -> None:
+        self.assertTrue({self.vacancy_pk, self.standing_vacancy_pk} <= self.openings("ben"))
+        self.pick("amy", "selected_vacancy_id", self.vacancy_pk)
+        self.assertNotIn(self.vacancy_pk, self.openings("ben"))
+        self.assertIn(self.vacancy_pk, self.openings("amy"))
+
+        self.pick("amy", "selected_vacancy_id", self.standing_vacancy_pk)
+        self.pick("staff", "selected_vacancy_id", self.standing_vacancy_pk)
+        self.assertIn(self.standing_vacancy_pk, self.openings("ben"))
+        self.assertIn(self.vacancy_pk, self.openings("ben"))
+
+    def test_a_submitted_or_staff_slot_stays_absent_after_eight_idle_days(self) -> None:
+        """Verification 5, through the family reads."""
+        vesna = self.slot_pks["Vesna"]
+        self.pick("amy", "claimed_kin_slot_id", vesna)
+        self.application("amy", ApplicationStatus.SUBMITTED)
+        self.go_idle("amy")
+        self.assertFalse(self.open_seat("ben", "Vell"))
+        self.assertEqual(self.seats("ben", "Vell")["slots"], set())
+
+        self.pick("staff", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.go_idle("staff")
+        self.assertNotIn(self.slot_pks["Kathryn"], self.seats("ben", "Katta")["slots"])
+
+
+class AHeldLandIsNotOffered(PickHoldScenarioCase):
+    """Walkthrough rows 1, 7 and 10 for lands, and verifications 6 and 7."""
+
+    def test_a_held_land_leaves_the_lands_and_reads_held_on_the_ladder(self) -> None:
+        county = self.county_pk
+        before = self.ladder("ben")["unclaimed_by_tier"][TitleTier.COUNTY]
+        self.pick("amy", "claimed_title_id", county)
+
+        self.assertNotIn(county, self.lands("ben"))
+        for barony_pk in self.barony_pks:
+            self.assertNotIn(barony_pk, self.lands("ben"))
+        self.assertIn(county, self.lands("amy"))
+        self.assertTrue(self.held_on_ladder("ben")[county])
+        self.assertEqual(self.ladder("ben")["unclaimed_by_tier"][TitleTier.COUNTY], before - 1)
+        self.assertFalse(self.held_on_ladder("amy")[county])
+        self.assertFalse(self.held_on_ladder("staff", cut="staff")[county])
+
+    def test_a_filed_house_holds_its_land(self) -> None:
+        response = self.file_house("amy")
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(self.draft("amy").claimed_title_id, self.county_pk)
+        self.assertNotIn(self.county_pk, self.lands("ben"))
+        self.assertEqual(self.file_house("ben").json(), {"detail": HOUSE_BEING_DEFINED})
+
+    def test_a_denied_application_frees_its_land_for_a_second_filing(self) -> None:
+        """Verification 6: a denied house no longer blocks its land."""
+        self.assertEqual(self.file_house("amy").status_code, 201)
+        self.application("amy", ApplicationStatus.DENIED)
+        self.assertIn(self.county_pk, self.lands("ben"))
+        self.pick("ben", "claimed_title_id", self.county_pk)
+        response = self.file_house("ben")
+        self.assertEqual(response.status_code, 201, response.content)
+
+    def test_a_withdrawn_application_frees_its_land_for_a_second_filing(self) -> None:
+        """Verification 6, withdrawn."""
+        self.assertEqual(self.file_house("amy").status_code, 201)
+        self.application("amy", ApplicationStatus.WITHDRAWN)
+        self.pick("ben", "claimed_title_id", self.county_pk)
+        response = self.file_house("ben")
+        self.assertEqual(response.status_code, 201, response.content)
+
+    def test_a_county_leaves_out_a_barony_picked_first(self) -> None:
+        """Verification 7: Ben's barony stays his; Amy's county takes the other."""
+        first, second = self.barony_pks
+        self.pick("ben", "claimed_title_id", first)
+        self.pick("amy", "claimed_title_id", self.county_pk)
+
+        amy_ladder = self.held_on_ladder("amy")
+        self.assertTrue(amy_ladder[first])
+        self.assertFalse(amy_ladder[second])
+        refused = self.file_house("amy", lands=[{"title": first, "land_name": "Eastmere"}])
+        self.assertEqual(refused.json(), {"detail": "That land is not part of this claim."})
+        filed = self.file_house("amy", lands=[{"title": second, "land_name": "Westmere"}])
+        self.assertEqual(filed.status_code, 201, filed.content)
+
+        # A third account is offered no barony there, and no county.
+        self.assertTrue({self.county_pk, first, second}.isdisjoint(self.lands("staff")))
+        staff_ladder = self.held_on_ladder("staff")
+        self.assertTrue(staff_ladder[first] and staff_ladder[second])
