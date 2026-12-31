@@ -22,6 +22,7 @@ class Migration(migrations.Migration):
             name="title",
             field=models.CharField(
                 blank=True,
+                db_default="",
                 default="",
                 help_text='Goes before the name, for any gender (e.g. "Sinner").',
                 max_length=60,
@@ -32,6 +33,7 @@ class Migration(migrations.Migration):
             name="title_female",
             field=models.CharField(
                 blank=True,
+                db_default="",
                 default="",
                 help_text='Used instead of the title for a woman (e.g. "Princess").',
                 max_length=60,
@@ -42,6 +44,7 @@ class Migration(migrations.Migration):
             name="title_male",
             field=models.CharField(
                 blank=True,
+                db_default="",
                 default="",
                 help_text='Used instead of the title for a man (e.g. "Prince").',
                 max_length=60,

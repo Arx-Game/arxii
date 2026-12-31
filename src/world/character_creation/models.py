@@ -383,18 +383,21 @@ class Beginnings(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         max_length=60,
         blank=True,
         default="",
+        db_default="",
         help_text='Goes before the name, for any gender (e.g. "Sinner").',
     )
     title_male = models.CharField(
         max_length=60,
         blank=True,
         default="",
+        db_default="",
         help_text='Used instead of the title for a man (e.g. "Prince").',
     )
     title_female = models.CharField(
         max_length=60,
         blank=True,
         default="",
+        db_default="",
         help_text='Used instead of the title for a woman (e.g. "Princess").',
     )
     starting_items = models.ManyToManyField(
