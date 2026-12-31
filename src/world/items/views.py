@@ -57,6 +57,7 @@ from world.items.models import (
     Style,
     TemplateInteraction,
     TemplateSlot,
+    facets_prefetch,
     outfit_slots_prefetch,
 )
 from world.items.serializers import (
@@ -577,14 +578,7 @@ class ItemInstanceViewSet(viewsets.ViewSet):
                 )
                 .prefetch_related(
                     "item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
-                    Prefetch(
-                        "item_facets",
-                        queryset=ItemFacet.attached().select_related(
-                            "facet",
-                            "attachment_quality_tier",
-                        ),
-                        to_attr="cached_item_facets",
-                    ),
+                    facets_prefetch(),
                 )
                 .get(pk=item_pk)
             )
@@ -1488,14 +1482,7 @@ class VisibleItemDetailViewSet(ActingPersonaMixin, viewsets.ViewSet):
                 )
                 .prefetch_related(
                     "item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
-                    Prefetch(
-                        "item_facets",
-                        queryset=ItemFacet.attached().select_related(
-                            "facet",
-                            "attachment_quality_tier",
-                        ),
-                        to_attr="cached_item_facets",
-                    ),
+                    facets_prefetch(),
                 )
                 .get(pk=item_pk)
             )
