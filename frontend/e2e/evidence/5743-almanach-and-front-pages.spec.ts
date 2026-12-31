@@ -542,6 +542,10 @@ test('14 a house from seat to review: holdings, family, produce', async ({ page 
     '/api/almanach/land-shapes/': pageOf([]),
     '/api/almanach/houses/': pageOf([]),
   });
+  // The land is saved on the draft before the page treats it as taken (#6162).
+  await page.route('**/api/character-creation/drafts/501/', (route) =>
+    route.fulfill({ json: { ...draft, claimed_title: 201 } })
+  );
   // The house claim: none until it is sent.
   await page.route('**/api/character-creation/drafts/501/house-claim/', (route) =>
     route.fulfill({ status: 404, json: { detail: 'No house claim.' } })

@@ -243,7 +243,7 @@ test('selecting a rung whose parent is held shows the immediate liege ahead of t
 test('the Land rail entry nests the granted rungs in chain-then-extras order, .cur on the currently open one', async () => {
   ladderRows = fervorOpen;
   mockTitles = [fervorTitle];
-  const draft = createMockDraft({ id: 503 });
+  const draft = createMockDraft({ id: 503, claimed_title: 1 });
   // A claim on Fervor already on record — `useDefinerDraft` reads this
   // straight out of localStorage, so the rail's nested list (gated on
   // `fd.title_id != null`) is live from first render, no click-through-
@@ -284,7 +284,7 @@ test('the Land rail entry nests the granted rungs in chain-then-extras order, .c
 test(`a stored template_id: null falls back to the title's first template instead of "Loading…" forever (M8)`, () => {
   mockTitles = [fervorTitle];
   ladderRows = fervorOpen;
-  const draft = createMockDraft({ id: 504 });
+  const draft = createMockDraft({ id: 504, claimed_title: 1 });
   window.localStorage.setItem(
     'almanach-founder-504',
     JSON.stringify({ title_id: 1, realm_id: 1, template_id: null })
@@ -405,12 +405,14 @@ describe('a seat the character may take (#5773)', () => {
     lands: { 2: { title_id: 2, land_name: '', description: 'Ash and vines.' } },
   };
 
+  // The server holds the land the browser's draft names, unless ``held`` says otherwise.
   function show(
     id: number,
-    stored: object | null,
+    stored: Record<string, unknown> | null,
     kinds: number[] = [],
     ceiling = '',
-    area: { realm_id: number | null } = inferna
+    area: { realm_id: number | null } = inferna,
+    held = (stored?.title_id ?? null) as number | null
   ) {
     window.localStorage.clear();
     if (stored) window.localStorage.setItem(`almanach-founder-${id}`, JSON.stringify(stored));
@@ -418,6 +420,7 @@ describe('a seat the character may take (#5773)', () => {
       <DefinerAlmanach
         draft={createMockDraft({
           id,
+          claimed_title: held,
           selected_area: { ...mockStartingArea, ...area },
           selected_origin_template: upbringing(kinds, ceiling),
         })}
@@ -483,6 +486,15 @@ describe('a seat the character may take (#5773)', () => {
     expect(screen.getByLabelText('name')).toHaveValue('Thornwood');
     const stored = JSON.parse(window.localStorage.getItem('almanach-founder-604') ?? '{}');
     expect(stored.lands[2].description).toBe('Ash and vines.');
+  });
+
+  test('the page opens at the seat when the server holds no land for the application', () => {
+    // #6162: joining a family lets the land go while the browser keeps it.
+    show(608, written, [], '', inferna, null);
+    expect(claimSolfatara()).toBeInTheDocument();
+    expect(screen.queryByLabelText('name')).not.toBeInTheDocument();
+    const kept = JSON.parse(window.localStorage.getItem('almanach-founder-608') ?? '{}');
+    expect(kept.house_name).toBe('Thornwood');
   });
 
   test.each([
