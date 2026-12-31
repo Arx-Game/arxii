@@ -15,6 +15,7 @@ from world.items.factories import (
 )
 from world.items.gems.constants import COMMON_VALUE_PER_QUALITY, GemAxis
 from world.items.gems.mining import roll_gem_haul
+from world.items.gems.models import GemGrade
 
 
 def _roll(*values):
@@ -72,6 +73,11 @@ class RollGemHaulTests(TestCase):
         # mine_quality 0 alone → chance 1 (a 5 would miss); minister +20 → chance 21, 5 hits.
         haul = roll_gem_haul(mine_quality=0, minister_bonus=20, roll=_roll(5, 1, *[50] * 6))
         self.assertEqual(len(haul.rare_finds), 1)
+
+    def test_an_axis_with_one_grade_still_gives_it(self):
+        GemGrade.objects.filter(axis=GemAxis.SIZE, sort_order__gt=1).delete()
+        haul = roll_gem_haul(mine_quality=10, roll=_roll(5, 1, *[77] * 6))
+        self.assertEqual(haul.rare_finds[0].gem_or_none.size_grade.sort_order, 1)
 
     @tag("regression")
     def test_a_good_mine_does_not_find_the_rarest_stone_most(self):
