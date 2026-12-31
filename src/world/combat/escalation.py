@@ -18,6 +18,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
 
 from core.message_text import as_written
+from flows.events.payloads import CharacterKilledPayload
 from world.checks.services import difficulty_points, difficulty_step_points, load_difficulty_tables
 from world.combat.constants import (
     NOTABLE_FOE_TIERS,
@@ -448,8 +449,12 @@ def apply_relationship_escalation_spike(
     *,
     fallen_character: ObjectDB,  # noqa: OBJECTDB_PARAM — payload carries ObjectDB
     room: ObjectDB,  # noqa: OBJECTDB_PARAM — emit location is the room ObjectDB
+    trigger_kind: str,
 ) -> None:
     """Lift the whole fight when a character or a bonded companion falls (#872, #3575).
+
+    A knockout (``ALLY_FALLEN``) and a blow that could kill (``ALLY_STRUCK_DOWN``) are two
+    moments, so the second still counts for a character who was knocked out first.
 
     Processes every live escalating encounter in ``room`` that the fallen one is in, so a
     fall in another fight there lifts nobody (zero matches is a
@@ -490,7 +495,7 @@ def apply_relationship_escalation_spike(
             encounter,
             curve,
             amount=curve.spike_intensity_amount,
-            trigger_kind=SurgeTriggerKind.ALLY_FALLEN,
+            trigger_kind=trigger_kind,
             subject_sheet=fallen_sheet,
             subject_companion=fallen_companion,
             bystanders_of=fallen_sheet,
@@ -507,7 +512,14 @@ def relationship_spike_handler(*, payload: Any) -> None:
     room = character.location
     if room is None:
         return
-    apply_relationship_escalation_spike(fallen_character=character, room=room)
+    killing = isinstance(payload, CharacterKilledPayload)
+    apply_relationship_escalation_spike(
+        fallen_character=character,
+        room=room,
+        trigger_kind=(
+            SurgeTriggerKind.ALLY_STRUCK_DOWN if killing else SurgeTriggerKind.ALLY_FALLEN
+        ),
+    )
 
 
 def apply_peril_escalation_spike(
@@ -942,7 +954,7 @@ def lift_the_fight(  # noqa: PLR0913 - keyword-only surge fields, cohesive
         participants = participants.exclude(character_sheet=bystanders_of)
     if not participants:
         return False
-    gained = raise_intensity(encounter, amount, curve)
+    gained = raise_intensity(encounter, amount, curve, big=trigger_kind in BIG_KINDS)
     beats = [
         apply_dramatic_surge(
             encounter=encounter,
@@ -965,6 +977,7 @@ def lift_the_fight(  # noqa: PLR0913 - keyword-only surge fields, cohesive
 #: The moments that lift the whole fight. Every other kind is one character's own.
 FIGHT_WIDE_KINDS = (
     SurgeTriggerKind.ALLY_FALLEN,
+    SurgeTriggerKind.ALLY_STRUCK_DOWN,
     SurgeTriggerKind.ALLY_PERIL,
     SurgeTriggerKind.HATED_FOE,
     SurgeTriggerKind.HIGH_STAKES,
@@ -975,24 +988,51 @@ FIGHT_WIDE_KINDS = (
 )
 
 
-def raise_intensity(encounter: CombatEncounter, amount: int, curve: EscalationCurve | None) -> int:
+#: The moments that go past a curve's ceiling and lift it for the rest of the fight.
+BIG_KINDS = (
+    SurgeTriggerKind.ALLY_STRUCK_DOWN,
+    SurgeTriggerKind.ALLY_PERIL,
+    SurgeTriggerKind.GM_MANUAL,
+)
+
+
+def raise_intensity(
+    encounter: CombatEncounter, amount: int, curve: EscalationCurve | None, *, big: bool = False
+) -> int:
     """Raise the intensity every fighter in ``encounter`` shares; how far it rose.
 
-    Only a fight whose ``curve`` has ``can_peak`` reaches what an Audere asks for, and never in a
-    non-lethal story. Any other stops one short of it, however long it lasts.
+    A ``big`` moment always counts in full. Anything else stops at the curve's ``ceiling`` plus
+    what the big moments so far have added. A non-lethal story stops everything one short of what
+    an Audere asks for.
     """
     from world.magic.audere import AudereThreshold  # noqa: PLC0415
     from world.stories.services.lethality import fight_is_non_lethal  # noqa: PLC0415
 
+    if not big:
+        ceiling = (curve.ceiling if curve is not None else 0) + _lifted_by_big_moments(encounter)
+        amount = min(amount, ceiling - encounter.intensity)
     threshold = AudereThreshold.objects.cached_singleton()
     peak = threshold.minimum_fight_intensity if threshold is not None else 0
-    can_peak = curve is not None and curve.can_peak and not fight_is_non_lethal(encounter)
-    if peak and not can_peak:
-        amount = min(amount, max(0, peak - 1 - encounter.intensity))
-    if amount > 0:
+    if peak and fight_is_non_lethal(encounter):
+        amount = min(amount, peak - 1 - encounter.intensity)
+    amount = max(0, amount)
+    if amount:
         encounter.intensity += amount
         encounter.save(update_fields=["intensity"])
     return amount
+
+
+def _lifted_by_big_moments(encounter: CombatEncounter) -> int:
+    """What this fight's big moments have added. Each wrote one record per fighter who saw it."""
+    from world.combat.models import DramaticSurgeRecord  # noqa: PLC0415
+
+    moments = (
+        DramaticSurgeRecord.objects.filter(encounter=encounter, trigger_kind__in=BIG_KINDS)
+        .order_by()  # the default order would tell one moment's records apart
+        .values_list("trigger_kind", "subject_sheet", "amount")
+        .distinct()
+    )
+    return sum(amount for _kind, _subject, amount in moments)
 
 
 def apply_boss_phase_surge(*, opponent: CombatOpponent, enraged: bool) -> None:

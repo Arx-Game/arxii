@@ -185,13 +185,16 @@ offer asks for enough of the sum, as before, and for enough of the fight's alone
   the stakes level's `intensity_step_bonus`. The curve is the one its GM picked, or the one
   suggested for that kind of fight (`suggested_curve`, ADR-6175).
 - **Each dramatic moment** (`lift_the_fight`, `FIGHT_WIDE_KINDS`), once however many fight: an
-  ally falling or in mortal peril, a hated foe, high stakes, a boss's phase, enrage or break,
+  ally falling, struck down or in mortal peril, a hated foe, high stakes, a boss's phase, enrage or break,
   and a GM's dramatic beat.
 
-A fight stops one short of `minimum_fight_intensity`, however long it lasts and whatever happens
-in it, unless its curve has `can_peak`. In a non-lethal story it always does. The curves for a
-fight that decides something can peak, so no ordinary fight offers an Audere until a GM gives it
-such a curve. `climax_of(beat)` (`world/stories/services/climax.py`) says what a fight
+Rounds, knockouts and boss moments stop at the curve's `ceiling` (ADR-6186). Three big moments
+(`BIG_KINDS`) always count in full and raise the ceiling by as much for the rest of the fight: a
+blow that could kill a character (`CHARACTER_KILLED`, whether or not the death check spares them),
+a character starting to bleed out, and a GM's dramatic beat. What they have added is summed from
+their `DramaticSurgeRecord` rows. So a fight reaches `minimum_fight_intensity` when its curve's
+ceiling is that high, or when enough big moments happen in it. In a non-lethal story it always
+stops one short. `climax_of(beat)` (`world/stories/services/climax.py`) says what a fight
 decides. It asks that the fight's beat is the last open one in its episode, carries a risk and
 stakes, and has a written summary for the loss of every stake, in a story where something
 serious can be lost. Before the fight the GM reads the same report, with what is missing: in the

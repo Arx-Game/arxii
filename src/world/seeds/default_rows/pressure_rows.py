@@ -203,13 +203,13 @@ def _hurt_ally_trigger(group: str) -> list[DefaultSpec]:
     ]
 
 
-#: Each kind of fight's curve: its name, its climb a round and whether it can peak.
-_CURVES: dict[FightKind, tuple[str, int, bool]] = {
-    FightKind.BOSS: ("Boss Fight", 2, False),
-    FightKind.DUEL: ("Duel", 1, False),
-    FightKind.EPISODE: ("Episode Climax", 2, True),
-    FightKind.CHAPTER: ("Chapter Climax", 3, True),
-    FightKind.STORY: ("Story Climax", 4, True),
+#: Each kind of fight's curve: its name, its climb a round and its ceiling.
+_CURVES: dict[FightKind, tuple[str, int, int]] = {
+    FightKind.BOSS: ("Boss Fight", 2, 10),
+    FightKind.DUEL: ("Duel", 1, 10),
+    FightKind.EPISODE: ("Episode Climax", 2, 16),
+    FightKind.CHAPTER: ("Chapter Climax", 3, 17),
+    FightKind.STORY: ("Story Climax", 4, 20),
 }
 
 
@@ -219,14 +219,14 @@ def _curves() -> list[DefaultSpec]:
     return [
         RowSpec(
             group="Escalation curves",
-            label=f"{name}: +{step} a round, {'can' if can_peak else 'cannot'} peak",
+            label=f"{name}: +{step} a round, up to {ceiling}",
             model=EscalationCurve,
             lookup={"suggested_for": kind},
             fields={
                 "suggested_for": kind,
                 "name": name,
                 "intensity_step": step,
-                "can_peak": can_peak,
+                "ceiling": ceiling,
                 "spike_intensity_amount": 3,
                 "spike_minimum_track_points": 5,
                 "peril_spike_intensity_amount": 4,
@@ -234,7 +234,7 @@ def _curves() -> list[DefaultSpec]:
             },
             relations=(by_check(("Escalation Pace", "Combat"), "pace_check_type"),),
         )
-        for kind, (name, step, can_peak) in _CURVES.items()
+        for kind, (name, step, ceiling) in _CURVES.items()
     ]
 
 

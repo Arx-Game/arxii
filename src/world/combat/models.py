@@ -4669,11 +4669,12 @@ class EscalationCurve(SharedMemoryModel):
             "when a GM picks it, or as the default curve of a stakes level."
         ),
     )
-    can_peak = models.BooleanField(
-        default=False,
+    ceiling = models.PositiveIntegerField(
+        default=10,
         help_text=(
-            "Whether a fight on this curve can get as intense as a story's climax. Unticked, "
-            "it stops one short. A fight in a non-lethal story always does."
+            "How intense the fight gets from its rounds, knockouts and boss moments. Three "
+            "things go past it and raise it by as much: a blow that could kill a character, "
+            "a character starting to bleed out, and a GM's dramatic beat."
         ),
     )
     start_round = models.PositiveIntegerField(
@@ -4719,7 +4720,10 @@ class EscalationCurve(SharedMemoryModel):
     )
     spike_intensity_amount = models.PositiveIntegerField(
         default=2,
-        help_text="Intensity the whole fight gains when a character or companion in it falls.",
+        help_text=(
+            "Intensity the whole fight gains when a character or companion in it falls, when a "
+            "blow could kill a character, and when a GM calls a dramatic beat."
+        ),
     )
     spike_minimum_track_points = models.PositiveIntegerField(
         default=1,

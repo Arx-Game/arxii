@@ -226,7 +226,7 @@ The reserved combat primitive for a multi-round contest against one NPC (the "be
 _Avoid_: contest, struggle, beam struggle, push (colloquial in code for Clash's tug-of-war progress — see `clash.py` — but ambiguous with Strain and Knockback; prefer "clash"); backfire / rejection / dissonance for unrelated opposing-resonance effects
 
 **Fight intensity**:
-The one intensity everyone in a fight shares (`CombatEncounter.intensity`, ADR-6136). It climbs each round and with each fight-wide Dramatic Surge (`raise_intensity`), and adds to each fighter's own. How much it climbs is its **Escalation curve**. Without `can_peak` on that curve, or in a non-lethal story, it stops one short of `AudereThreshold.minimum_fight_intensity`, which an Audere needs. Fury and rolled surges never raise it.
+The one intensity everyone in a fight shares (`CombatEncounter.intensity`, ADR-6136). It climbs each round and with each fight-wide Dramatic Surge (`raise_intensity`), and adds to each fighter's own. How much it climbs is its **Escalation curve**. Rounds, knockouts and boss moments stop at that curve's **ceiling**. A big moment (`BIG_KINDS`: a blow that could kill, bleeding out, a GM's beat) goes past the ceiling and raises it (ADR-6186). In a non-lethal story it stops one short of `AudereThreshold.minimum_fight_intensity`, which an Audere needs. Fury and rolled surges never raise it.
 _Avoid_: escalation level (rounds counted on one character), encounter risk
 
 **Dramatic Surge**:
@@ -263,7 +263,7 @@ _Avoid_: taunt difficulty, taunt damage
 _Avoid_: reason (that is the staff-stated provenance of a GM_MANUAL surge), provenance
 
 **Escalation curve**:
-How intense one kind of fight gets (`EscalationCurve`, ADR-6175): its climb each round, what each dramatic moment adds, and whether it can peak. `CombatEncounter.curve` is the GM's pick, or the **suggested curve** for what the fight is.
+How intense one kind of fight gets (`EscalationCurve`, ADR-6175): its climb each round, what each dramatic moment adds, and its ceiling. `CombatEncounter.curve` is the GM's pick, or the **suggested curve** for what the fight is.
 _Avoid_: intensity setting (in code), difficulty
 
 **Escalation intensity**:
