@@ -21,11 +21,10 @@ free, and mine quality both raises the Rare-Find chance and makes better stones 
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from itertools import accumulate
 import random
-from typing import TYPE_CHECKING
 
 from world.items.gems.constants import (
     COMMON_VALUE_PER_QUALITY,
@@ -37,9 +36,6 @@ from world.items.gems.constants import (
 )
 from world.items.gems.models import GemGrade, GemInstanceDetails
 from world.items.models import ItemInstance, ItemTemplate
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
 
 # A roll returns a d100 (1-100). Injectable so the engine is deterministic in tests.
 Rng = Callable[[], int]
@@ -69,22 +65,18 @@ def rung_weights(ranks: Iterable[int], boost: int, odds: tuple[float, float]) ->
     return [share**rank for rank in ranks]
 
 
-def _pick_rung[Rung](
-    rungs: dict[int, Rung], *, boost: int, odds: tuple[float, float], roll: Rng
-) -> Rung:
-    """Pick one of ``rungs``, held by rank, on two d100s read as one roll of 10,000."""
-    totals = list(accumulate(rung_weights(rungs, boost, odds)))
+def _pick[Option](
+    options: Sequence[Option],
+    ranks: Iterable[int],
+    *,
+    boost: int,
+    odds: tuple[float, float],
+    roll: Rng,
+) -> Option:
+    """Pick one of ``options``, each with its rank, on two d100s read as one roll of 10,000."""
+    totals = list(accumulate(rung_weights(ranks, boost, odds)))
     point = ((roll() - 1) * 100 + roll() - 1) / 10_000 * totals[-1]
-    return list(rungs.values())[bisect_right(totals, point)]
-
-
-def _types_by_level(types: Iterable[ItemTemplate]) -> dict[int, list[ItemTemplate]]:
-    """The gem types at each quality level, so that adding a gem does not change how often
-    its level is found."""
-    by_level: dict[int, list[ItemTemplate]] = {}
-    for gem_type in types:
-        by_level.setdefault(gem_type.gem_details.quality_level, []).append(gem_type)
-    return by_level
+    return options[bisect_right(totals, point)]
 
 
 def _all_gem_types() -> list[ItemTemplate]:
@@ -140,17 +132,16 @@ def roll_gem_haul(
         # Not enough seeded content to mint a stone — yield the common bulk only.
         return GemHaul(common_value=common_value, rare_finds=[])
     uncut = cut_grades[0]
-    levels = _types_by_level(types)
+    levels = [gem_type.gem_details.quality_level for gem_type in types]
     # The lowest size and purity belong to the common bulk, unless the axis has no other.
-    sizes = dict(enumerate(size_grades[1:] or size_grades))
-    purities = dict(enumerate(purity_grades[1:] or purity_grades))
+    sizes = size_grades[1:] or size_grades
+    purities = purity_grades[1:] or purity_grades
 
     count = 1 + (roll() - 1) % RARE_FIND_MAX_COUNT  # 1..RARE_FIND_MAX_COUNT
     finds: list[ItemInstance] = []
     for _ in range(count):
-        of_level = _pick_rung(levels, boost=boost, odds=GEM_LEVEL_ODDS, roll=roll)
-        gem_type = of_level[(roll() - 1) * len(of_level) // 100]
-        size = _pick_rung(sizes, boost=boost, odds=GEM_GRADE_ODDS, roll=roll)
-        purity = _pick_rung(purities, boost=boost, odds=GEM_GRADE_ODDS, roll=roll)
+        gem_type = _pick(types, levels, boost=boost, odds=GEM_LEVEL_ODDS, roll=roll)
+        size = _pick(sizes, range(len(sizes)), boost=boost, odds=GEM_GRADE_ODDS, roll=roll)
+        purity = _pick(purities, range(len(purities)), boost=boost, odds=GEM_GRADE_ODDS, roll=roll)
         finds.append(_mint_raw_gem(gem_type, size, purity, uncut))
     return GemHaul(common_value=common_value, rare_finds=finds)
