@@ -43,8 +43,6 @@ export const DEFINER_CRUMB = ['Character creation', 'Lineage', DEFINE_A_HOUSE];
 /** The Lineage step that shows the realm's houses and free lands (#6163). */
 export const PICK_A_FAMILY = 'Pick a Family';
 
-export const CLAIM = 'Claim';
-
 /** "House <name>" for a heading, without doubling the word when the name
  * already carries it: the seed families are named "House Veyrane PLACEHOLDER"
  * and a staff member typed "House Katta" into Create Family (#4549). */
