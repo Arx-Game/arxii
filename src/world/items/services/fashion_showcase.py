@@ -45,7 +45,7 @@ from world.items.services.outfit_acclaim import (
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
-    from world.items.models import Outfit
+    from world.items.models import ItemInstance, Outfit, Style
     from world.scenes.models import Scene
 
 logger = logging.getLogger(__name__)
@@ -107,6 +107,15 @@ def unworn_showcase(sheet: CharacterSheet) -> Outfit | None:
     return state.outfit
 
 
+def _first_style(pieces: list[ItemInstance]) -> Style | None:
+    """The style of the first of these pieces that has one."""
+    for piece in pieces:
+        first_style = piece.item_styles.select_related("style").first()
+        if first_style is not None:
+            return first_style.style
+    return None
+
+
 def record_showcase_showing(
     sheet: CharacterSheet,
     *,
@@ -137,18 +146,14 @@ def record_showcase_showing(
     # The statement's vocabulary: a PIECE pushes its style AND silhouette; an
     # ENSEMBLE pushes the outfit's style (v1: the first styled piece's style —
     # outfit-level style aggregation is a flagged open item).
-    statement_style = None
     statement_silhouette = None
+    pieces: list[ItemInstance] = []
     if statement_item is not None:
         statement_silhouette = statement_item.effective_silhouette
-        first_style = statement_item.item_styles.select_related("style").first()
-        statement_style = first_style.style if first_style else None
+        pieces = [statement_item]
     elif statement_outfit is not None:
-        for slot in statement_outfit.slots.select_related("item_instance").all():
-            first_style = slot.item_instance.item_styles.select_related("style").first()
-            if first_style is not None:
-                statement_style = first_style.style
-                break
+        slots = statement_outfit.slots.select_related("item_instance")
+        pieces = [slot.item_instance for slot in slots]
 
     with transaction.atomic():
         add_to_counter(wallet, "balance", -stake)
@@ -160,7 +165,7 @@ def record_showcase_showing(
             mode=state.mode,
             statement_item=statement_item,
             statement_outfit=statement_outfit,
-            statement_style=statement_style,
+            statement_style=_first_style(pieces),
             statement_silhouette=statement_silhouette,
             stake=stake,
             roll_success=roll_success,
