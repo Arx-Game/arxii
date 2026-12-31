@@ -612,7 +612,7 @@ class InteractionViewSet(
             context["scene_entry_endorsements"] = scene_entry_endorsements_for(instance.scene_id)
         return Response(self.get_serializer_class()(instance, context=context).data)
 
-    def get_queryset(self, *, include_author_resonances: bool = True) -> QuerySet[Interaction]:
+    def get_queryset(self, *, include_feed_details: bool = True) -> QuerySet[Interaction]:
         # Deferred: world.combat imports world.scenes at module scope elsewhere;
         # importing CombatRoundAction lazily keeps this view free of an import cycle.
         from world.combat.models import CombatRoundAction  # noqa: PLC0415
@@ -637,136 +637,137 @@ class InteractionViewSet(
             "thread",
         ).prefetch_related(
             Prefetch(
-                "endorsements",
-                queryset=PoseEndorsement.objects.select_related(
-                    "endorser_sheet",
-                    "endorser_sheet__active_alternate_self__alternate_self",  # #4889
-                    "endorser_sheet__form_state__active_fake_overlay",
-                    # #5290: the face the endorser wore; persona_face_url reads its sheet's
-                    # presented face and worn alternate self.
-                    "endorser_persona__character_sheet__active_alternate_self__alternate_self",
-                    "endorser_persona__character_sheet__form_state__active_fake_overlay",
-                    "resonance",
-                ).prefetch_related(
-                    Prefetch(
-                        "endorser_sheet__personas",
-                        queryset=Persona.objects.filter(persona_type=PersonaType.PRIMARY),
-                        to_attr="cached_primary_persona",
-                    )
-                ),
-                to_attr="cached_endorsements",
-            ),
-            Prefetch(
-                "resonance_reaches",
-                queryset=PoseResonanceReach.objects.select_related("resonance"),
-                to_attr="cached_resonance_reaches",
-            ),
-            Prefetch(
-                "marked_acts",
-                queryset=RecordedAct.objects.select_related(
-                    "marked_grant__resonance", "marked_grant__nullified_by", "target_persona"
-                ),
-                to_attr="cached_act_marks",
-            ),
-            # #5381: the tagged checks recorded on each row, with the entries they name, so
-            # the per-viewer check context costs no query per row.
-            Prefetch(
-                "tagged_checks",
-                queryset=TaggedCheck.objects.select_related("goal", "quirk").order_by("pk"),
-                to_attr="cached_tagged_checks",
-            ),
-            Prefetch(
                 "interaction_targets",
                 queryset=InteractionTargetPersona.objects.select_related("persona"),
                 to_attr="cached_interaction_targets",
-            ),
-            Prefetch(
-                "favorites",
-                queryset=InteractionFavorite.objects.all(),
-                to_attr="cached_favorites",
             ),
             Prefetch(
                 "receivers",
                 queryset=InteractionReceiver.objects.select_related("persona"),
                 to_attr="cached_receivers",
             ),
-            Prefetch(
-                "reactions",
-                queryset=InteractionReaction.objects.all(),
-                to_attr="cached_reactions",
-            ),
-            Prefetch(
-                "action_links",
-                queryset=InteractionAction.objects.select_related("action_interaction"),
-                to_attr="cached_action_links",
-            ),
-            # has_critical_effect (#996): attach each linked ACTION's
-            # CombatRoundAction(s) + focused opponent to the action_interaction
-            # instances as `cached_round_actions`. A separate top-level path
-            # prefetch (not nested inside the to_attr queryset above, where a
-            # two-hop prefetch through the select_related forward FK fails to
-            # attach). SharedMemoryModel shares instances by pk, so this lands on
-            # the very same action_interaction objects cached_action_links exposes.
-            Prefetch(
-                "action_links__action_interaction__combat_round_actions",
-                queryset=CombatRoundAction.objects.select_related("focused_opponent_target"),
-                to_attr="cached_round_actions",
-            ),
-            Prefetch(
-                "reaction_windows",
-                queryset=ReactionWindow.objects.prefetch_related(
-                    Prefetch(
-                        "reactions",
-                        queryset=WindowReaction.objects.select_related("reactor_persona"),
-                        to_attr="cached_reaction_rows",
-                    )
-                ),
-                to_attr="cached_reaction_windows",
-            ),
-            # Recorded rolls linked to each row by either relation (combat outcome or scene
-            # action), with what the check line reads, so the field costs no query per row.
-            Prefetch(
-                "consequence_outcomes",
-                queryset=ConsequenceOutcome.objects.select_related(
-                    "check_type", "outcome", "selected_consequence"
-                ).order_by("pk"),
-                to_attr="cached_combat_check_outcomes",
-            ),
-            Prefetch(
-                "action_consequence_outcomes",
-                queryset=ConsequenceOutcome.objects.select_related(
-                    "check_type", "outcome", "selected_consequence"
-                ).order_by("pk"),
-                to_attr="cached_action_check_outcomes",
-            ),
-            Prefetch(
-                "dramatic_moment_tags",
-                queryset=DramaticMomentTag.objects.select_related("moment_type"),
-                to_attr="cached_dramatic_moment_tags",
-            ),
-            Prefetch(
-                "prompt_narrations",
-                # #4101: the per-pose dramatic-moment-suggestion embed is retired in
-                # favor of the GMPromptViewSet queue -- this feeds the feed's
-                # "part of X's Crossing" narration tag instead (see get_narrates).
-                # R9-3 (#4101 fix round 3): the subject's face is FROZEN at event
-                # time on GMPrompt.subject_persona itself now (never re-derived from
-                # the character's current active/primary face), so this just
-                # select_relateds it -- the serializer's own display-map lookup
-                # (_persona_display_map) handles per-viewer masking from there,
-                # with no further query.
-                queryset=GMPromptNarration.objects.select_related("prompt__subject_persona"),
-                to_attr="cached_prompt_narrations",
-            ),
         )
 
-        if include_author_resonances:
+        # A conversation summary (``play_views``) shows none of these, so it skips them.
+        if include_feed_details:
             base_qs = base_qs.prefetch_related(
                 Prefetch(
                     "persona__character_sheet__resonances",
                     queryset=CharacterResonance.objects.select_related("resonance"),
                     to_attr="cached_resonances",
-                )
+                ),
+                Prefetch(
+                    "endorsements",
+                    queryset=PoseEndorsement.objects.select_related(
+                        "endorser_sheet",
+                        "endorser_sheet__active_alternate_self__alternate_self",  # #4889
+                        "endorser_sheet__form_state__active_fake_overlay",
+                        # #5290: the face the endorser wore; persona_face_url reads its sheet's
+                        # presented face and worn alternate self.
+                        "endorser_persona__character_sheet__active_alternate_self__alternate_self",
+                        "endorser_persona__character_sheet__form_state__active_fake_overlay",
+                        "resonance",
+                    ).prefetch_related(
+                        Prefetch(
+                            "endorser_sheet__personas",
+                            queryset=Persona.objects.filter(persona_type=PersonaType.PRIMARY),
+                            to_attr="cached_primary_persona",
+                        )
+                    ),
+                    to_attr="cached_endorsements",
+                ),
+                Prefetch(
+                    "resonance_reaches",
+                    queryset=PoseResonanceReach.objects.select_related("resonance"),
+                    to_attr="cached_resonance_reaches",
+                ),
+                Prefetch(
+                    "marked_acts",
+                    queryset=RecordedAct.objects.select_related(
+                        "marked_grant__resonance", "marked_grant__nullified_by", "target_persona"
+                    ),
+                    to_attr="cached_act_marks",
+                ),
+                # #5381: the tagged checks recorded on each row, with the entries they name, so
+                # the per-viewer check context costs no query per row.
+                Prefetch(
+                    "tagged_checks",
+                    queryset=TaggedCheck.objects.select_related("goal", "quirk").order_by("pk"),
+                    to_attr="cached_tagged_checks",
+                ),
+                Prefetch(
+                    "favorites",
+                    queryset=InteractionFavorite.objects.all(),
+                    to_attr="cached_favorites",
+                ),
+                Prefetch(
+                    "reactions",
+                    queryset=InteractionReaction.objects.all(),
+                    to_attr="cached_reactions",
+                ),
+                Prefetch(
+                    "action_links",
+                    queryset=InteractionAction.objects.select_related("action_interaction"),
+                    to_attr="cached_action_links",
+                ),
+                # has_critical_effect (#996): attach each linked ACTION's
+                # CombatRoundAction(s) + focused opponent to the action_interaction
+                # instances as `cached_round_actions`. A separate top-level path
+                # prefetch (not nested inside the to_attr queryset above, where a
+                # two-hop prefetch through the select_related forward FK fails to
+                # attach). SharedMemoryModel shares instances by pk, so this lands on
+                # the very same action_interaction objects cached_action_links exposes.
+                Prefetch(
+                    "action_links__action_interaction__combat_round_actions",
+                    queryset=CombatRoundAction.objects.select_related("focused_opponent_target"),
+                    to_attr="cached_round_actions",
+                ),
+                Prefetch(
+                    "reaction_windows",
+                    queryset=ReactionWindow.objects.prefetch_related(
+                        Prefetch(
+                            "reactions",
+                            queryset=WindowReaction.objects.select_related("reactor_persona"),
+                            to_attr="cached_reaction_rows",
+                        )
+                    ),
+                    to_attr="cached_reaction_windows",
+                ),
+                # Recorded rolls linked to each row by either relation (combat outcome or scene
+                # action), with what the check line reads, so the field costs no query per row.
+                Prefetch(
+                    "consequence_outcomes",
+                    queryset=ConsequenceOutcome.objects.select_related(
+                        "check_type", "outcome", "selected_consequence"
+                    ).order_by("pk"),
+                    to_attr="cached_combat_check_outcomes",
+                ),
+                Prefetch(
+                    "action_consequence_outcomes",
+                    queryset=ConsequenceOutcome.objects.select_related(
+                        "check_type", "outcome", "selected_consequence"
+                    ).order_by("pk"),
+                    to_attr="cached_action_check_outcomes",
+                ),
+                Prefetch(
+                    "dramatic_moment_tags",
+                    queryset=DramaticMomentTag.objects.select_related("moment_type"),
+                    to_attr="cached_dramatic_moment_tags",
+                ),
+                Prefetch(
+                    "prompt_narrations",
+                    # #4101: the per-pose dramatic-moment-suggestion embed is retired in
+                    # favor of the GMPromptViewSet queue -- this feeds the feed's
+                    # "part of X's Crossing" narration tag instead (see get_narrates).
+                    # R9-3 (#4101 fix round 3): the subject's face is FROZEN at event
+                    # time on GMPrompt.subject_persona itself now (never re-derived from
+                    # the character's current active/primary face), so this just
+                    # select_relateds it -- the serializer's own display-map lookup
+                    # (_persona_display_map) handles per-viewer masking from there,
+                    # with no further query.
+                    queryset=GMPromptNarration.objects.select_related("prompt__subject_persona"),
+                    to_attr="cached_prompt_narrations",
+                ),
             )
 
         # Read-visibility lives on the Interaction queryset so the scene highlight reel

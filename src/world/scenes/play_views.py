@@ -244,7 +244,7 @@ def _queryset(
     request: Request,
     params: Mapping[str, str] | None = None,
     *,
-    include_author_resonances: bool = True,
+    include_feed_details: bool = True,
 ) -> tuple[QuerySet[Interaction], dict[str, Any]]:
     """Build the canonical visible interaction queryset and serializer context.
 
@@ -266,7 +266,7 @@ def _queryset(
     view.args = ()
     view.kwargs = {}
     view.format_kwarg = None
-    queryset = view.get_queryset(include_author_resonances=include_author_resonances)
+    queryset = view.get_queryset(include_feed_details=include_feed_details)
     query_params = request.query_params if params is None else params
     queryset = _apply_history_bounds(queryset, query_params)
     queryset = InteractionFilter(query_params, queryset=queryset).qs
@@ -444,9 +444,7 @@ def _paged_rows(
     The `(timestamp, id)` tie-breaker keeps equal timestamps and arrivals
     deterministic.
     """
-    queryset, context = _queryset(
-        request, params, include_author_resonances=not conversation_summary
-    )
+    queryset, context = _queryset(request, params, include_feed_details=not conversation_summary)
     token = request.query_params.get("before") or request.query_params.get("after")  # noqa: USE_FILTERSET
     decoded = (
         _decode_cursor(token, request=request, query_params=request.query_params) if token else None

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from django.core import signing
 from django.db import connection
+from django.test import tag
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
@@ -532,7 +533,9 @@ class PlayConversationsViewTests(APITestCase):
     `PlayConversationsView` was never revisited to match.
     """
 
-    def test_resonance_queries_are_bounded(self) -> None:
+    @tag("regression")
+    def test_summary_skips_pose_endorsement_reads(self) -> None:
+        """Regression for #6169. A summary reads no pose endorsement data."""
         self.client.force_authenticate(user=AccountFactory())
         scene = SceneFactory()
         for _ in range(4):
@@ -543,10 +546,10 @@ class PlayConversationsViewTests(APITestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["results"][0]["unread"], 4)
-        resonance_queries = [
-            query for query in queries if 'FROM "arxii_characterresonance"' in query["sql"]
-        ]
-        self.assertEqual(len(resonance_queries), 0)
+        for table in ("arxii_characterresonance", "arxii_poseendorsement"):
+            with self.subTest(table=table):
+                reads = [query["sql"] for query in queries if f'FROM "{table}"' in query["sql"]]
+                self.assertEqual(reads, [])
 
     def test_unread_counts_only_poses_this_account_has_not_read(self) -> None:
         from world.scenes.read_state_services import mark_poses_read
