@@ -17,12 +17,19 @@ from django.db.models import Prefetch
 from django.utils import timezone
 
 from world.societies.constants import (
+    ImpactTier,
     RenownRisk,
     StakeSeverity,
     higher_risk,
     impact_tier_rank,
 )
-from world.stories.constants import RISK_LADDER, BeatOutcome, StakeResolutionColumn, StoryMaturity
+from world.stories.constants import (
+    RISK_LADDER,
+    BeatOutcome,
+    StakeResolutionColumn,
+    StakeSubjectKind,
+    StoryMaturity,
+)
 from world.stories.models import (
     Beat,
     EpisodeScene,
@@ -36,7 +43,9 @@ from world.stories.models import (
 from world.stories.types import StakesReadinessReport
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
+
+    from django.db.models import QuerySet
 
     from actions.models.consequence_pools import ConsequencePool
     from world.character_sheets.models import CharacterSheet
@@ -50,6 +59,8 @@ logger = logging.getLogger(__name__)
 # deliberately (the ladder shift is an invariant, not content).
 LEVELS_PER_TIER = 2
 UNDER_LEVEL_MAX_UPGRADE = 1
+
+_OUTCOME_COLUMNS = (StakeResolutionColumn.WIN, StakeResolutionColumn.LOSS)
 
 
 def risk_index(risk: str) -> int:
@@ -223,16 +234,50 @@ def _follow_episode_transitions(episode_id: int) -> tuple[bool, str, set[int]]:
 
 
 def _stake_column_problems(stakes: list[Stake]) -> list[str]:
-    """Every stake must be authored for both the WIN and LOSS columns."""
-    problems: list[str] = []
-    for stake in stakes:
-        columns = {r.column for r in stake.prefetched_resolutions}
-        problems.extend(
-            f"stake {stake.pk} has no {required} resolution"
-            for required in (StakeResolutionColumn.WIN, StakeResolutionColumn.LOSS)
-            if required not in columns
-        )
-    return problems
+    """Every stake must say what happens for both the WIN and LOSS columns (#6146)."""
+    return [
+        f'stake "{stake.player_summary}" does not say what happens on a {column}'
+        for stake in stakes
+        for column in _OUTCOME_COLUMNS
+        if not outcome_is_written(stake, column)
+    ]
+
+
+def outcome_is_written(stake: Stake, column: str) -> bool:
+    """Whether the GM wrote what happens in every branch of ``column``. A blank one is not."""
+    branches = [branch for branch in stake.prefetched_resolutions if branch.column == column]
+    return bool(branches) and all(branch.narrative_summary.strip() for branch in branches)
+
+
+def beats_without_outcomes(beats: Iterable[Beat]) -> set[int]:
+    """The open beats that should say what a win and a loss lead to and do not (#6146).
+
+    The larger the reach, the sooner a beat has to: any risk, an episode that ends the story,
+    or a story wider than Local. A beat with none of these may stay unwritten.
+    """
+    asked = {
+        beat.pk
+        for beat in beats
+        if beat.outcome == BeatOutcome.UNSATISFIED and _should_have_outcomes(beat)
+    }
+    if not asked:
+        return set()
+    written: dict[int, bool] = {}
+    for stake in _with_authored_branches(Stake.objects.filter(beat__in=asked)):
+        complete = all(outcome_is_written(stake, column) for column in _OUTCOME_COLUMNS)
+        written[stake.beat_id] = written.get(stake.beat_id, True) and complete
+    return {pk for pk in asked if not written.get(pk, False)}
+
+
+def _should_have_outcomes(beat: Beat) -> bool:
+    story = beat.episode.chapter.story
+    if beat.risk != RenownRisk.NONE:
+        return True
+    if story.is_non_lethal:
+        return False
+    return beat.episode.is_ending or impact_tier_rank(story.scope) > impact_tier_rank(
+        ImpactTier.LOCAL
+    )
 
 
 def _named_branch_problems(beat: Beat, stakes: list[Stake]) -> list[str]:
@@ -294,11 +339,24 @@ def _calibration_band_problems(
             f"{beat.risk} ceiling {calibration.severity_ceiling}"
         )
     problems.extend(_reward_band_problems(beat, calibration, stakes))
-    if not _jeopardy_reachable(beat, calibration.max_fuse_hops):
+    if _must_reach_removal(beat, calibration) and not _jeopardy_reachable(
+        beat, calibration.max_fuse_hops
+    ):
         problems.append(
             f"removal-from-play is not reachable within {calibration.max_fuse_hops} failure hop(s)"
         )
     return problems
+
+
+def _must_reach_removal(beat: Beat, calibration: RiskCalibration) -> bool:
+    """Whether a removal from play has to be ahead for this beat's risk to be real.
+
+    Not in a non-lethal story. Nor in an ending at a risk too low to wager one: it has no
+    later episode to put the removal in, so it could never be ready (#6146).
+    """
+    if beat.episode.chapter.story.is_non_lethal:
+        return False
+    return not (beat.episode.is_ending and calibration.severity_ceiling < StakeSeverity.REMOVAL)
 
 
 def _reward_band_problems(
@@ -338,8 +396,12 @@ def _reward_band_problems(
 
 def stakes_with_authored_branches(beat: Beat) -> list[Stake]:
     """The beat's stakes with resolutions + reward lines prefetched (to_attr)."""
+    return _with_authored_branches(beat.stakes.all())
+
+
+def _with_authored_branches(stakes: QuerySet[Stake]) -> list[Stake]:
     return list(
-        beat.stakes.prefetch_related(
+        stakes.prefetch_related(
             Prefetch(
                 "resolutions",
                 queryset=StakeResolution.objects.prefetch_related(
@@ -393,6 +455,23 @@ def _pool_polarities(pool: ConsequencePool) -> tuple[bool, bool]:
     has_success = any(c.outcome_tier.success_level > 0 for c in consequences)
     has_failure = any(c.outcome_tier.success_level <= 0 for c in consequences)
     return has_success, has_failure
+
+
+def _lasting_loss_advisories(stakes: list[Stake]) -> list[str]:
+    """A note for each stake whose loss changes nothing in the game (#6146).
+
+    A stake on the characters' own lives needs none: what happens to them is the loss.
+    """
+    return [
+        f'losing the stake "{stake.player_summary}" changes nothing in the game yet'
+        for stake in stakes
+        if stake.subject_kind != StakeSubjectKind.PERSONAL_JEOPARDY
+        and not any(
+            branch.has_lasting_effect
+            for branch in stake.prefetched_resolutions
+            if branch.column == StakeResolutionColumn.LOSS
+        )
+    ]
 
 
 def _readiness_advisories(beat: Beat) -> tuple[str, ...]:
@@ -462,7 +541,7 @@ def validate_stakes_readiness(beat: Beat) -> StakesReadinessReport:
         is_staked=True,
         is_ready=not problems,
         problems=tuple(problems),
-        advisories=_readiness_advisories(beat),
+        advisories=(*_readiness_advisories(beat), *_lasting_loss_advisories(stakes)),
     )
 
 

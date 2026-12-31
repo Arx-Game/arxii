@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import Max, Prefetch, Q, QuerySet
 from drf_spectacular.utils import extend_schema_field
 from evennia.objects.models import ObjectDB
@@ -11,6 +12,7 @@ from rest_framework.exceptions import ErrorDetail
 from evennia_extensions.models import RoomProfile
 from web.api.permissions import account_may_play
 from world.character_sheets.models import CharacterSheet
+from world.character_sheets.types import LifecycleState
 from world.events.models import Event
 from world.events.services import may_hold_event_in, validate_location_gap
 from world.events.types import EventError
@@ -21,7 +23,7 @@ from world.gm.services import cap_for_profile, check_level_refusal, gm_max_risk
 from world.items.models import ItemInstance
 from world.missions.models import MissionOption, MissionTemplate
 from world.scenes.models import Persona
-from world.societies.constants import RenownRisk
+from world.societies.constants import ImpactTier, RenownRisk
 from world.societies.models import Organization, Society
 from world.standoffs.serializers import (
     PlacementFieldsMixin,
@@ -199,6 +201,7 @@ class StoryListSerializer(serializers.ModelSerializer):
             "privacy",
             "owner",
             "scope",
+            "is_non_lethal",
             "owners_count",
             "active_gms_count",
             "participants_count",
@@ -335,6 +338,7 @@ class StoryDetailSerializer(serializers.ModelSerializer):
             "privacy",
             "owner",
             "scope",
+            "is_non_lethal",
             "owners",
             "active_gms",
             "character_sheet",
@@ -353,6 +357,7 @@ class StoryDetailSerializer(serializers.ModelSerializer):
             "owners",
             "active_gms",
             "character_sheet",
+            "is_non_lethal",
             "tenure_id",
             "primary_table",
             "chapters_count",
@@ -414,6 +419,45 @@ class StoryDetailSerializer(serializers.ModelSerializer):
         """Gate GM-only authoring text for player-tier viewers (Task A3)."""
         data = super().to_representation(instance)
         return _gm_text_gate(self, data, instance, str(instance.maturity))
+
+
+class StoryNonLethalSerializer(serializers.ModelSerializer):
+    """Input for POST /api/stories/{id}/set-non-lethal/ (#6146)."""
+
+    is_non_lethal = serializers.BooleanField()
+
+    class Meta:
+        model = Story
+        fields = ["is_non_lethal"]
+
+    def validate_is_non_lethal(self, value: bool) -> bool:
+        """Whether this story can kill is settled before play, and fits the stakes it has."""
+        if value == self.instance.is_non_lethal:
+            return value
+        from world.scenes.models import Scene  # noqa: PLC0415
+
+        story_beats = Beat.objects.filter(episode__chapter__story=self.instance)
+        open_beats = story_beats.filter(outcome=BeatOutcome.UNSATISFIED)
+        if (
+            Scene.objects.filter(is_active=True, running_beat__in=story_beats).exists()
+            or open_beats.filter(
+                stake_activations__isnull=False, stake_activations__resolved_at__isnull=True
+            ).exists()
+        ):
+            msg = "This cannot change while the story is being played."
+            raise serializers.ValidationError(msg)
+        if value:
+            stakes = Stake.objects.filter(beat__in=open_beats)
+            if (
+                stakes.exclude(scope=ImpactTier.PERSONAL).exists()
+                or stakes.filter(resolutions__sets_subject_lifecycle=LifecycleState.DEAD).exists()
+            ):
+                msg = (
+                    "A non-lethal story has only Personal stakes, and nobody dies in it. "
+                    "Change the stakes of its open beats first."
+                )
+                raise serializers.ValidationError(msg)
+        return value
 
 
 class StoryCreateSerializer(serializers.ModelSerializer):
@@ -1302,6 +1346,9 @@ class BeatSerializer(serializers.ModelSerializer):
     # GM planning detail, not player-visible.
     scenario = serializers.SerializerMethodField(read_only=True)
 
+    # GM-only: this beat should say what a win and a loss lead to, and does not (#6146).
+    outcomes_unwritten = serializers.SerializerMethodField(read_only=True)
+
     # #3425 session prep: repeatable child rows. Both are nested read-write,
     # including the update path (see update() / _sync_children below) --
     # required=False so a Beat with no prep authored yet omits them entirely.
@@ -1365,6 +1412,7 @@ class BeatSerializer(serializers.ModelSerializer):
             "can_mark",
             # GM-only scenario-graph summary (#3565)
             "scenario",
+            "outcomes_unwritten",
             # #3425 session prep child rows
             "opponent_lines",
             "staged_templates",
@@ -1401,6 +1449,18 @@ class BeatSerializer(serializers.ModelSerializer):
         if request is None:
             return False
         return CanMarkBeat().has_object_permission(request, None, obj)  # type: ignore[arg-type]
+
+    def get_outcomes_unwritten(self, obj: Beat) -> bool:
+        """``beats_without_outcomes`` for the story's GMs; always false for everybody else.
+
+        ``BeatViewSet.list`` preloads the page's answers under ``context["unwritten_beats"]``.
+        """
+        from world.stories.services.stakes import beats_without_outcomes  # noqa: PLC0415
+
+        if not _viewer_may_see_gm_text(self, obj.episode.chapter.story):
+            return False
+        page = self.context.get("unwritten_beats")
+        return obj.pk in (page if page is not None else beats_without_outcomes([obj]))
 
     def get_scenario(self, obj: Beat) -> dict[str, Any] | None:
         """Read-only GM view of this beat's scenario graph (#3565).
@@ -3697,6 +3757,9 @@ class StakeSerializer(serializers.ModelSerializer):
 
     beat = SeenBeatField()
     outcomes = StakeOutcomeSerializer(many=True, read_only=True)
+    # What a new stake's win and loss lead to (#6146): each becomes its default branch.
+    win_summary = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    loss_summary = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
     class Meta:
         model = Stake
@@ -3714,6 +3777,8 @@ class StakeSerializer(serializers.ModelSerializer):
             "subject_asset",
             "subject_label",
             "player_summary",
+            "win_summary",
+            "loss_summary",
             "outcomes",
             "created_at",
             "updated_at",
@@ -3763,6 +3828,27 @@ class StakeSerializer(serializers.ModelSerializer):
 
         return attrs
 
+    def create(self, validated_data: dict[str, Any]) -> Stake:
+        """Create the stake, with a default branch for each outcome that was written."""
+        written = {
+            StakeResolutionColumn.WIN: validated_data.pop("win_summary", ""),
+            StakeResolutionColumn.LOSS: validated_data.pop("loss_summary", ""),
+        }
+        with transaction.atomic():
+            stake = super().create(validated_data)
+            for column, text in written.items():
+                if text:
+                    StakeResolution.objects.create(
+                        stake=stake, column=column, narrative_summary=text
+                    )
+        return stake
+
+    def update(self, instance: Stake, validated_data: dict[str, Any]) -> Stake:
+        """The outcomes of a stake that exists are edited on its branches, not here."""
+        validated_data.pop("win_summary", None)
+        validated_data.pop("loss_summary", None)
+        return super().update(instance, validated_data)
+
     def _check_scope(self, beat: Any, attrs: Any, user: Any, is_staff: bool) -> None:
         """A stake's scope: Personal for jeopardy, never wider than the story or the GM (#4599).
 
@@ -3786,7 +3872,7 @@ class StakeSerializer(serializers.ModelSerializer):
             return
         if beat is None:
             return
-        story_scope = beat.episode.chapter.story.scope
+        story_scope = beat.episode.chapter.story.widest_stake_scope
         cap = None if is_staff else gm_max_impact_tier(user)
         scope = attrs.get("scope")
         if scope is None:
@@ -3826,8 +3912,8 @@ class StakeSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {
                     "template": (
-                        "Only staff or Senior GMs may author custom stakes "
-                        "(template=null). Use a StakeTemplate instead."
+                        "Your GM level does not permit writing a stake from scratch. "
+                        "Pick one of the stake templates."
                     )
                 }
             )

@@ -178,7 +178,10 @@ class StakeCustomGateGMLevelCapTests(APITestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.data)
         self.assertEqual(resp.data["subject_kind"], StakeSubjectKind.CUSTOM)
 
-    def test_gm_level_cannot_author_custom_stake(self):
+    def test_a_level_staff_hold_to_templates_cannot_author_custom_stake(self):
+        cap = self.caps[GMLevel.GM]
+        cap.allow_custom_stakes = False
+        cap.save(update_fields=["allow_custom_stakes"])
         self.client.force_authenticate(user=self.gm_account)
         resp = self.client.post(reverse("stake-list"), self._payload(), format="json")
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)

@@ -175,6 +175,8 @@ describe('StakesPanel', () => {
 
     await user.selectOptions(select, '1');
     await user.type(screen.getByTestId('stakes-add-template-summary'), 'The town turns on them');
+    await user.type(screen.getByLabelText(/if the players win/i), 'It forgives them');
+    await user.type(screen.getByLabelText(/if the players lose/i), 'It drives them out');
     await user.click(screen.getByTestId('stakes-add-template-confirm'));
 
     expect(createMutate).toHaveBeenCalledWith(
@@ -183,6 +185,8 @@ describe('StakesPanel', () => {
         beat: 200,
         template: 1,
         player_summary: 'The town turns on them',
+        win_summary: 'It forgives them',
+        loss_summary: 'It drives them out',
       },
       expect.anything()
     );

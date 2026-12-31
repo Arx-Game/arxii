@@ -23,10 +23,14 @@ export type StoryDetailBase = components['schemas']['StoryDetail'];
 // is `null=True` and the API does return null for stories without a table.
 // `progress` is the same entry the my-active dashboard gives a player, for the story's
 // Lead GM and staff; null for everybody else and for a story with no run (#5764).
-export type StoryDetail = Omit<StoryDetailBase, 'primary_table' | 'progress' | 'can_send_ooc'> & {
+export type StoryDetail = Omit<
+  StoryDetailBase,
+  'primary_table' | 'progress' | 'can_send_ooc' | 'is_non_lethal'
+> & {
   readonly primary_table: number | null;
   readonly progress?: MyActiveStoryEntry | null;
   readonly can_send_ooc?: boolean;
+  readonly is_non_lethal?: boolean;
 };
 export type Story = StoryDetail;
 

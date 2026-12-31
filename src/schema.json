@@ -2638,10 +2638,7 @@ paths:
   /api/beats/:
     get:
       operationId: beats_list
-      description: |-
-        ViewSet for Beat — includes all Phase 2 predicate config fields.
-
-        Access delegated to episode story ownership (same as EpisodeViewSet).
+      description: Preload which beats of the page still lack their outcomes (#6146).
       parameters:
       - in: query
         name: agm_eligible
@@ -43262,6 +43259,35 @@ paths:
               schema:
                 $ref: '#/components/schemas/StoryDetail'
           description: ''
+  /api/stories/{id}/set-non-lethal/:
+    post:
+      operationId: stories_set_non_lethal_create
+      description: 'POST /api/stories/{id}/set-non-lethal/: the GM says whether this
+        story can kill.'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this story.
+        required: true
+      tags:
+      - stories
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoryNonLethalRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoryDetail'
+          description: ''
   /api/stories/{id}/surrender/:
     post:
       operationId: stories_surrender_create
@@ -51242,6 +51268,13 @@ components:
             gate as ``internal_description`` above) -- node/option keys are GM
             planning detail, not player-visible.
           readOnly: true
+        outcomes_unwritten:
+          type: boolean
+          description: |-
+            ``beats_without_outcomes`` for the story's GMs; always false for everybody else.
+
+            ``BeatViewSet.list`` preloads the page's answers under ``context["unwritten_beats"]``.
+          readOnly: true
         opponent_lines:
           type: array
           items:
@@ -51263,6 +51296,7 @@ components:
       - id
       - internal_description
       - outcome
+      - outcomes_unwritten
       - scenario
       - story_id
       - story_title
@@ -88816,6 +88850,12 @@ components:
           type: string
           minLength: 1
           description: 'Player-facing line shown at opt-in: what is wagered, how badly.'
+        win_summary:
+          type: string
+          writeOnly: true
+        loss_summary:
+          type: string
+          writeOnly: true
     PatchedStakeResolutionRequest:
       type: object
       description: |-
@@ -101197,6 +101237,12 @@ components:
           type: string
           minLength: 1
           description: 'Player-facing line shown at opt-in: what is wagered, how badly.'
+        win_summary:
+          type: string
+          writeOnly: true
+        loss_summary:
+          type: string
+          writeOnly: true
       required:
       - beat
       - player_summary
@@ -102701,6 +102747,13 @@ components:
             * `regional` - Regional
             * `nation` - Nation
             * `world` - World
+        is_non_lethal:
+          type: boolean
+          readOnly: true
+          title: Non-lethal
+          description: The GM's choice that nobody can die in this story (#6146).
+            It pays no Legend and its stakes stay at Personal scope, but characters
+            can still lose things. While this is off, death is possible.
         owners:
           type: array
           items:
@@ -102777,6 +102830,7 @@ components:
       - created_at
       - description
       - id
+      - is_non_lethal
       - owners
       - primary_table
       - progress
@@ -103074,6 +103128,12 @@ components:
             * `regional` - Regional
             * `nation` - Nation
             * `world` - World
+        is_non_lethal:
+          type: boolean
+          title: Non-lethal
+          description: The GM's choice that nobody can die in this story (#6146).
+            It pays no Legend and its stakes stay at Personal scope, but characters
+            can still lose things. While this is off, death is possible.
         owners_count:
           type: integer
           readOnly: true
@@ -103099,6 +103159,14 @@ components:
       - participants_count
       - title
       - updated_at
+    StoryNonLethalRequest:
+      type: object
+      description: Input for POST /api/stories/{id}/set-non-lethal/ (#6146).
+      properties:
+        is_non_lethal:
+          type: boolean
+      required:
+      - is_non_lethal
     StoryNote:
       type: object
       description: |-

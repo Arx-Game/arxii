@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from django.db.models import Sum
 
-from world.societies.constants import RenownRisk, StakeSeverity
+from world.societies.constants import RenownRisk
 from world.stories.constants import (
     BeatKind,
     BeatOutcome,
@@ -17,7 +17,7 @@ from world.stories.constants import (
 from world.stories.models import Beat, Stake
 from world.stories.permissions import user_leads_story
 from world.stories.services.routing import beat_title
-from world.stories.services.stakes import stakes_with_authored_branches
+from world.stories.services.stakes import outcome_is_written, stakes_with_authored_branches
 from world.stories.types import ClimaxReport
 
 if TYPE_CHECKING:
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 _NO_BEAT = "No open story beat is settled by how this fight ends."
 _ASK_THE_LEAD = "The story's Lead GM can see what is missing."
-_NO_REAL_STAKES = "This story has no beat with a risk and a written loss worse than a Setback."
+_NON_LETHAL = "This story is marked as non-lethal."
 _NOT_SETTLED_BY_FIGHT = "The beat is not set to be settled by how its fight ends."
 
 
@@ -37,7 +37,7 @@ def climax_of(beat: Beat | None) -> ClimaxReport:
     """What ``beat`` decides: its episode, its chapter, the whole story, or nothing.
 
     A beat decides something when its fight's outcome settles it, it is the last one open in
-    its episode, its story has real stakes (``has_real_stakes``), and its GM has written what
+    its episode, its story can kill (``has_real_stakes``), and its GM has written what
     happens when each stake is lost. Until then the fight counts as an ordinary one, and the
     report names what is missing.
     A fight that settles no beat (``beat_for_scene_conclusion`` found none) decides nothing.
@@ -56,31 +56,8 @@ def climax_of(beat: Beat | None) -> ClimaxReport:
 
 
 def has_real_stakes(story: Story) -> bool:
-    """Whether ``story`` can cost anybody anything that lasts.
-
-    One stake is enough, on any beat that carries a risk: worse than a Setback, with what
-    happens when it is lost written down.
-    """
-    return (
-        Stake.objects.filter(
-            beat__episode__chapter__story_id=story.pk,
-            severity__gt=StakeSeverity.SETBACK,
-            resolutions__column=StakeResolutionColumn.LOSS,
-            resolutions__narrative_summary__regex=r"\S",
-        )
-        .exclude(beat__risk=RenownRisk.NONE)
-        .exists()
-    )
-
-
-def loss_is_written(stake: Stake) -> bool:
-    """Whether the GM wrote what happens when ``stake`` is lost, in every losing branch."""
-    losses = [
-        branch
-        for branch in stake.prefetched_resolutions
-        if branch.column == StakeResolutionColumn.LOSS
-    ]
-    return bool(losses) and all(branch.narrative_summary.strip() for branch in losses)
+    """Whether the worst can happen in ``story``: true unless its GM marked it non-lethal."""
+    return not story.is_non_lethal
 
 
 def is_fight_ahead(beat: Beat) -> bool:
@@ -122,10 +99,10 @@ def _missing_for_climax(beat: Beat) -> Iterator[str]:
     if not stakes:
         yield "The beat has no stakes."
     for stake in stakes:
-        if not loss_is_written(stake):
+        if not outcome_is_written(stake, StakeResolutionColumn.LOSS):
             yield f'The stake "{stake.player_summary}" has no loss written.'
     if not has_real_stakes(beat.episode.chapter.story):
-        yield _NO_REAL_STAKES
+        yield _NON_LETHAL
 
 
 def severity_risked_before(beat: Beat) -> int:

@@ -72,8 +72,12 @@ def _grant_legend_points(row: MissionRewardQueue) -> None:
     from world.missions.services.rewards import link_mission_trophies  # noqa: PLC0415
     from world.scenes.services import active_persona_for_sheet  # noqa: PLC0415
     from world.societies.models import LegendSourceType  # noqa: PLC0415
+    from world.stories.services.lethality import beat_is_non_lethal  # noqa: PLC0415
 
     line = row.line
+    if beat_is_non_lethal(line.deed.instance.source_beat):
+        logger.info("Mission LP row %s: a non-lethal story pays no Legend.", row.pk)
+        return
     sheet = line.recipient
     template = line.deed.instance.template
     persona = (

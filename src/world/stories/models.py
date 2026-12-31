@@ -181,6 +181,15 @@ class Story(SharedMemoryModel):
             "never hard-block). A stake's scope may not exceed its story's scope."
         ),
     )
+    is_non_lethal = models.BooleanField(
+        "non-lethal",
+        default=False,
+        help_text=(
+            "The GM's choice that nobody can die in this story (#6146). It pays no Legend and "
+            "its stakes stay at Personal scope, but characters can still lose things. While "
+            "this is off, death is possible."
+        ),
+    )
     maturity = models.CharField(
         max_length=10,
         choices=StoryMaturity.choices,
@@ -258,6 +267,11 @@ class Story(SharedMemoryModel):
         (``world.societies.on_business``). Cleared by any ``StoryProtectedSubject`` save or
         delete (``PopsParentRowsMixin``)."""
         return list(self.protected_subjects.filter(is_active=True))
+
+    @property
+    def widest_stake_scope(self) -> str:
+        """The widest scope a stake may have here: Personal when non-lethal, else the story's."""
+        return ImpactTier.PERSONAL.value if self.is_non_lethal else self.scope
 
     @cached_property
     def owner_account_ids(self) -> frozenset[int]:
@@ -2716,6 +2730,19 @@ class StakeResolution(PopsParentRowsMixin, SharedMemoryModel):
             "Mirrors sets_subject_lifecycle for NPC_FATE stakes."
         ),
     )
+
+    @property
+    def has_lasting_effect(self) -> bool:
+        """Whether this branch changes anything in the game, beyond the text that tells it."""
+        return bool(
+            self.consequence_pool_id
+            or self.escalates_to_risk
+            or self.forfeits_subject_item
+            or self.subject_standing_delta
+            or self.npc_regard_delta
+            or self.sets_subject_lifecycle
+            or self.transitions_subject_asset
+        )
 
     class Meta:
         ordering = ["stake", "column", "outcome_key"]

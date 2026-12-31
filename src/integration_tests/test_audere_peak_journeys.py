@@ -155,27 +155,20 @@ class AnOrdinaryFight(_AFightThatMayPeak):
         """Regression for #6145. Two falls reached the peak in a brawl that no story hangs on."""
         self.gate.threshold.minimum_fight_intensity = 2 * MOMENT
         self.gate.threshold.save(update_fields=["minimum_fight_intensity"])
-        beat = self.encounter.story_beat
-        stake = beat.stakes.get()
-        loss = stake.resolutions.get(column=StakeResolutionColumn.LOSS)
+        story = self.encounter.story_beat.episode.chapter.story
         self.falls(self.hobb_fighting)
         self.falls(self.wren_fighting)
         self.assertEqual(self.fight(), 2 * MOMENT)
 
-        for row, field, harmless in (
-            (stake, "severity", StakeSeverity.SETBACK),
-            (beat, "risk", RenownRisk.NONE),
-            (loss, "narrative_summary", " "),
-            (self.encounter, "story_beat", None),
-        ):
-            with self.subTest(field):
-                serious = getattr(row, field)
-                setattr(row, field, harmless)
-                row.save(update_fields=[field])
-                self.assertEqual(self.fight(), 0)
-                if row is not self.encounter:
-                    setattr(row, field, serious)
-                    row.save(update_fields=[field])
+        story.is_non_lethal = True
+        story.save(update_fields=["is_non_lethal"])
+        self.assertEqual(self.fight(), 0)
+
+        story.is_non_lethal = False
+        story.save(update_fields=["is_non_lethal"])
+        self.encounter.story_beat = None
+        self.encounter.save(update_fields=["story_beat"])
+        self.assertEqual(self.fight(), 0)
         self.assert_not_offered()
 
     @tag("regression")
@@ -315,13 +308,16 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         beat.kind = BeatKind.ENCOUNTER
         beat.risk = RenownRisk.NONE
         beat.save(update_fields=["kind", "risk"])
+        story = beat.episode.chapter.story
+        story.is_non_lethal = True
+        story.save(update_fields=["is_non_lethal"])
         crypt = BeatFactory(episode=beat.episode, internal_description="Search the crypt")
         silent = StakeFactory(beat=beat, player_summary="The well runs dry")
         missing = [
             f'Beat #{crypt.pk} ("Search the crypt") is still open in this episode.',
             "The beat has no risk set.",
             'The stake "The well runs dry" has no loss written.',
-            "This story has no beat with a risk and a written loss worse than a Setback.",
+            "This story is marked as non-lethal.",
         ]
         self.encounter.round_number = 0
         self.encounter.save(update_fields=["round_number"])
@@ -356,6 +352,8 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         silent.delete()
         beat.risk = RenownRisk.HIGH
         beat.save(update_fields=["risk"])
+        story.is_non_lethal = False
+        story.save(update_fields=["is_non_lethal"])
         self.assertEqual(seen_by(leader), {"scope": "story", "missing": []})
 
     def test_a_story_that_has_already_cost_much_starts_higher(self) -> None:
