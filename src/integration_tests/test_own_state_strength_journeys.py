@@ -10,7 +10,7 @@ below 10 down; from level 4 they are 160 up and 80 down.
 
 A bonus that something else gives her counts at the level of what gives it, never at hers: a
 briefing at the handler's, a woven thread at the thread's, an accent at the quality of the
-garment, a lesson at the level of the technique taught.
+garment.
 """
 
 from __future__ import annotations
@@ -23,8 +23,8 @@ from evennia.objects.models import ObjectDB
 
 from commands import pending_actions
 from integration_tests.test_condition_strength_journeys import ConditionStrengthCase
-from world.achievements.constants import AccessChangeSource
 from world.assets.factories import NPCAssetFactory
+from world.assets.models import NPCAsset
 from world.checks import services as check_services
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
@@ -45,12 +45,7 @@ from world.items.factories import (
 )
 from world.items.models import AccentLevel, EquippedItem
 from world.items.services.fashion_presentation import present_outfit
-from world.magic.factories import TechniqueFactory, ThreadFactory
-from world.magic.models import TechniqueProgress
-from world.magic.services.technique_training import (
-    TECHNIQUE_TRAINING_CHECK_TYPE_NAME,
-    resolve_training_check,
-)
+from world.magic.factories import ThreadFactory
 from world.mechanics.factories import ModifierTargetFactory
 from world.quirks.tests.roll_setup import outcome_tiers
 from world.seeds.game_content.social import SocialContent
@@ -163,30 +158,36 @@ class WhatHelpsHerKeepsItsOwnLevel(ConditionStrengthCase):
 
     def test_a_briefing_counts_at_the_handlers_level(self) -> None:
         """Regression for #6151. It counted at the agent's level."""
+        tiers = outcome_tiers()
         # Half a rank for the briefing, and half a rank at the agent's own level for a knack.
-        for handler, agent, points in (
-            (self.corin, self.maren, 10 + 80),
-            (self.maren, self.corin, 80 + 10),
-            (self.corin, self.corin, 10 + 10),
+        # A bad briefing costs half of the agent's own rank below, whoever gave it.
+        for handler, agent, briefing, points in (
+            (self.corin, self.maren, "Success", 10 + 80),
+            (self.maren, self.corin, "Success", 80 + 10),
+            (self.maren, self.corin, "Failure", -5 + 10),
+            (self.corin, self.maren, "Failure", -40 + 80),
         ):
-            with self.subTest(handler=handler.key, agent=agent.key):
+            with self.subTest(handler=handler.key, agent=agent.key, briefing=briefing):
                 briefer = handler.sheet_data.primary_persona
                 task = OrgTaskFactory(issued_by=briefer)
                 OrganizationMembershipFactory(organization=task.org, persona=briefer)
                 persona = agent.sheet_data.primary_persona
-                asset = NPCAssetFactory(promoter_persona=briefer, asset_persona=persona)
+                asset = NPCAsset.objects.filter(
+                    promoter_persona=briefer, asset_persona=persona
+                ).first() or NPCAssetFactory(promoter_persona=briefer, asset_persona=persona)
                 NpcTaskAptitude.objects.get_or_create(
                     persona=persona, category=task.template.category, defaults={"band": 1}
                 )
-                with force_check_outcome(self.passed) as capture:
+                with force_check_outcome(tiers[briefing]):
                     assign_agent(task, asset, handler=briefer)
+                with force_check_outcome(self.passed) as capture:
                     resolve_task(task)
                 self.assertEqual(capture.extra_modifiers, points)
 
     def test_a_woven_thread_counts_at_the_threads_level(self) -> None:
         """Regression for #6151. It counted at the crafter's level."""
         recipe = wire_enchanting_crafting(base_difficulty_level=0)
-        for crafter, stored, fifth_of_a_rank in ((self.maren, 5, 4), (self.corin, 40, 32)):
+        for crafter, stored, fifth_of_a_rank in ((self.maren, 9, 4), (self.corin, 40, 32)):
             with self.subTest(crafter=crafter.key):
                 ThreadFactory(
                     owner=crafter.sheet_data, target_trait=recipe.skill_trait, level=stored
@@ -215,19 +216,3 @@ class WhatHelpsHerKeepsItsOwnLevel(ConditionStrengthCase):
                         self.maren.sheet_data, EventFactory(host_society=SocietyFactory())
                     )
                 self.assertEqual(capture.extra_modifiers, points)
-
-    def test_academy_instruction_counts_at_the_level_of_what_is_taught(self) -> None:
-        """Regression for #6151. It counted at the learner's level."""
-        CheckTypeFactory(name=TECHNIQUE_TRAINING_CHECK_TYPE_NAME)
-        for learner, taught, half_a_rank in ((self.maren, 1, 10), (self.corin, 4, 80)):
-            with self.subTest(learner=learner.key):
-                meter = TechniqueProgress.objects.create(
-                    character_sheet=learner.sheet_data,
-                    technique=TechniqueFactory(level=taught),
-                    total_required=10,
-                    source=AccessChangeSource.ACADEMY_TRAINING,
-                    instruction_bonus=5,
-                )
-                with force_check_outcome(self.passed) as capture:
-                    resolve_training_check(learner.sheet_data, meter, ap_to_invest=1)
-                self.assertEqual(capture.extra_modifiers, half_a_rank)

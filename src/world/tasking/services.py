@@ -6,7 +6,8 @@ and the game clock resolves the job at deadline with the agent's own check.
 
 Double-check semantics: the handler's dispatch check models briefing
 quality — its success level shifts the agent's roll by
-`DISPATCH_MARGIN_STEP` tenths of a rank at the handler's level, never replacing it.
+`DISPATCH_MARGIN_STEP` tenths of a rank (a gain at the handler's level, a loss at the agent's),
+never replacing it.
 The agent's resolution check is the tradecraft; its outcome tier selects the payout
 route and grades the risk pool (ADR-0092).
 """
@@ -513,14 +514,16 @@ def resolve_task(task: OrgTask) -> TaskFulfillment:
 
     agent_persona = fulfillment.npc_asset.asset_persona
     agent_character = agent_persona.character_sheet.character
+    # A good briefing counts at the handler's level. A bad one costs at the agent's, so a
+    # stronger handler's slip is no worse than a weaker one's.
+    handler_character = fulfillment.handler.character_sheet.character
+    briefer = handler_character if fulfillment.handler_margin > 0 else agent_character
     check_result = perform_check(
         agent_character,
         task.template.check_type,
         task_difficulty(task),
-        # The briefing is the handler's work, so it counts at the handler's level.
         extra_modifiers=own_level_points(
-            fulfillment.handler_margin,
-            get_character_path_level(fulfillment.handler.character_sheet.character),
+            fulfillment.handler_margin, get_character_path_level(briefer)
         )
         + own_level_points(
             APTITUDE_STEP * aptitude_band(agent_persona, task.template.category),

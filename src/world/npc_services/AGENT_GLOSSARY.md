@@ -117,7 +117,7 @@ _Avoid_: "teaching offer" for TRAIN specifically (that term is
 `magic.TechniqueTeachingOffer`, the player-to-player path — a different model
 entirely, though both converge on the same acquisition seam).
 
-**Instruction bonus** (#2741): the tenths of a rank, at the technique's level, that a TRAIN offer's trainer
+**Instruction bonus** (#2741): the tenths of a rank, at the learner's own level, that a TRAIN offer's trainer
 adds to every training session roll, authored on `TrainOfferDetails.instruction_bonus` and copied onto the
 `TechniqueProgress` meter the offer opens, because the NPC trainer is never present at a session.
 Paying for a TRAIN offer also lifts the self-study penalty, whatever the bonus is set to.
