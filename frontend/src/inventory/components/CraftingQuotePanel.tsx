@@ -70,7 +70,7 @@ function MaterialChoices({
               }
             />
             {choice.name}
-            <span className="text-muted-foreground">have {choice.quantity}</span>
+            <span className="text-muted-foreground">{choice.quantity}</span>
           </label>
         </li>
       ))}

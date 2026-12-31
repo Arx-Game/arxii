@@ -59,7 +59,6 @@ def adorn_item(
     *,
     host_instance: ItemInstance,
     gem_instance: ItemInstance,
-    narration: str = "",
     set_by_account: AccountDB | None = None,
 ) -> Adornment:
     """Set ``gem_instance`` into ``host_instance`` as adornment (Build 0b, safe path).
@@ -84,7 +83,6 @@ def adorn_item(
         adornment = Adornment.objects.create(
             host_instance=host_instance,
             gem_instance=gem_instance,
-            narration=narration,
             set_by_account=set_by_account,
         )
         _take_out_of_play(gem_instance)
@@ -111,7 +109,6 @@ def set_held_gem(
     account: AccountDB | None,
     host_instance: ItemInstance,
     gem_instance: ItemInstance,
-    narration: str = "",
 ) -> Adornment:
     """``adorn_item`` for a character who holds both the piece and the stone (#6158).
 
@@ -134,7 +131,6 @@ def set_held_gem(
         adornment = adorn_item(
             host_instance=host_instance,
             gem_instance=gem_instance,
-            narration=narration.strip(),
             set_by_account=account,
         )
         take_off_the_table(gem_instance)

@@ -299,10 +299,9 @@ class GemCutQuoteSerializer(serializers.Serializer):
 
 
 class SetGemSerializer(serializers.Serializer):
-    """Body of a set-gem request (#6158): the stone, and where it sits in the piece."""
+    """Body of a set-gem request (#6158)."""
 
     gem = serializers.PrimaryKeyRelatedField(queryset=ItemInstance.objects.in_play())
-    narration = serializers.CharField(required=False, allow_blank=True, max_length=300)
 
 
 class CraftingQuoteChoiceSerializer(serializers.Serializer):

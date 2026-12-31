@@ -129,15 +129,15 @@ def _facet_work_and_lineage(instance: ItemInstance) -> list[str]:
 
 
 def _materials_and_gems(instance: ItemInstance) -> list[str]:
-    """ "Made of Silk and Velvet." and a sentence for each set gem (#6158): the setter's own
-    words, or "Set with a Ruby." when they wrote none."""
+    """ "Silk and Velvet Gown." and "Adorned with a Ruby and a Pearl." (#6158)."""
     materials = _join_prose([row.template.name for row in instance.cached_materials])
-    sentences = [f"Made of {materials}."] if materials else []
-    for adornment in instance.cached_adornments:
-        words = adornment.narration.strip()
-        if not words:
-            words = f"Set with {with_indefinite_article(adornment.gem_instance.display_name)}"
-        sentences.append(f"{words[0].upper()}{words[1:]}{'' if words[-1] in '.!?' else '.'}")
+    sentences = [f"{materials} {instance.template.name}."] if materials else []
+    gems = [
+        with_indefinite_article(adornment.gem_instance.display_name)
+        for adornment in instance.cached_adornments
+    ]
+    if gems:
+        sentences.append(f"Adorned with {_join_prose(gems)}.")
     return sentences
 
 

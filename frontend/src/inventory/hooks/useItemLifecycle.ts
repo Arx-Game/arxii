@@ -33,9 +33,11 @@ export function useRecycleItem() {
 export function useSetGem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ itemId, gem, narration }: { itemId: number; gem: number; narration: string }) =>
-      postSetGem(itemId, gem, narration),
-    onSuccess: () => {
+    mutationFn: async ({ itemId, gems }: { itemId: number; gems: number[] }) => {
+      for (const gem of gems) await postSetGem(itemId, gem);
+    },
+    // Gems before one that is refused are already in the piece.
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['inventory'] }).catch(() => {});
     },
   });

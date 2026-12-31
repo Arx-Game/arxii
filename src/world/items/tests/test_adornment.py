@@ -45,7 +45,7 @@ class AdornItemTests(TestCase):
     def test_adorn_creates_record_and_raises_host_worth(self):
         host = self._host(value=50)
         gem = _make_gem(value=100, size="2.0", purity="2.0", cut="1.0")  # worth 400
-        adornment = adorn_item(host_instance=host, gem_instance=gem, narration="the pommel stone")
+        adornment = adorn_item(host_instance=host, gem_instance=gem)
 
         self.assertEqual(adornment.host_instance, host)
         self.assertIn(adornment, host.adornments.all())

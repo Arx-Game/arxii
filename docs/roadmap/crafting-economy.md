@@ -352,7 +352,7 @@ The enchant-and-attach flow for facets and styles is fully playable end-to-end.
   folded into the wired `appraise()`. Design capture + verify-against-code review in the lore repo.
 
 - **Gem adornment (Build 0b, slice 2) — DONE.** `Adornment` links a host `ItemInstance` to an
-  embedded gem instance (narration + provenance); `adorn_item()` gates on
+  embedded gem instance (with provenance); `adorn_item()` gates on
   `ItemTemplate.adornment_capacity`, embeds the gem, and adds its worth to the host's `lore_value`
   (so `appraise()` reflects it). `adorned_materials()` is the queryable "materials on this piece"
   seam the magic app reads. Safe craft-time path only.
