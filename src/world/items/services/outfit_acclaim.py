@@ -61,6 +61,15 @@ def is_same_outfit(outfit: Outfit, piece_pks: Collection[int]) -> bool:
     return total > 0 and 2 * len(alive.intersection(piece_pks)) >= total
 
 
+def can_be_put_on(outfit: Outfit, piece_pks: Collection[int]) -> bool:
+    """Whether these pieces are enough of the outfit to change into it.
+
+    An outfit with nothing saved in it has nothing missing, so it can always go on.
+    """
+    _alive, total = _measured_against(outfit)
+    return total == 0 or is_same_outfit(outfit, piece_pks)
+
+
 def edit_splits_off(outfit: Outfit, piece_pks: Collection[int]) -> bool:
     """Whether saving these pieces makes a new outfit instead of changing this one.
 

@@ -334,7 +334,7 @@ def _complete_outfit_fetch(
     )
     from flows.service_functions.inventory import equip  # noqa: PLC0415
     from world.items.exceptions import InventoryError  # noqa: PLC0415
-    from world.items.services.outfit_acclaim import is_same_outfit, set_worn_outfit  # noqa: PLC0415
+    from world.items.services.outfit_acclaim import can_be_put_on, set_worn_outfit  # noqa: PLC0415
 
     sdm = SceneDataManager()
     actor_state = sdm.initialize_state_for_object(actor)
@@ -347,7 +347,7 @@ def _complete_outfit_fetch(
         and slot.item_instance.destroyed_at is None
         and slot.item_instance.holder_character_sheet_id in {None, outfit.character_sheet_id}
     }
-    if not is_same_outfit(outfit, pieces):
+    if not can_be_put_on(outfit, pieces):
         actor.ndb.active_fetch_token = None
         actor.ndb.active_fetch_task = None
         actor.msg(f"{servant_name} finds too little of your {as_written(outfit.name)} to bring.")

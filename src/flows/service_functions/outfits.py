@@ -25,8 +25,8 @@ from world.items.exceptions import (
 )
 from world.items.models import EquippedItem, ItemInstance, Outfit, OutfitSlot
 from world.items.services.outfit_acclaim import (
+    can_be_put_on,
     edit_splits_off,
-    is_same_outfit,
     refresh_worn_bonuses,
     saved_piece_pks,
     set_worn_outfit,
@@ -65,7 +65,7 @@ def apply_outfit(character: CharacterState, outfit_state: OutfitState) -> list[I
         for slot, item_state in slot_states
         if item_state.is_in_possession(character.obj)
     }
-    if not is_same_outfit(outfit, carried):
+    if not can_be_put_on(outfit, carried):
         raise OutfitIncomplete
 
     for item_state in carried.values():
