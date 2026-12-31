@@ -1619,6 +1619,7 @@
   - claimed_kin_slot -> roster.Kinsperson [FK] (nullable)
   - claimed_kin_pool -> roster.KinSlotPool [FK] (nullable)
   - selected_vacancy -> societies.Vacancy [FK] (nullable)
+  - claimed_title -> societies.Title [FK] (nullable)
   - served_house -> societies.Organization [FK] (nullable)
   - second_parent_species -> species.Species [FK] (nullable)
   - second_parent_base_species -> species.Species [FK] (nullable)
@@ -12319,6 +12320,7 @@
 **Pointed to by:**
   - coronation_ceremonies <- ceremonies.Ceremony
   - coronations <- ceremonies.Coronation
+  - drafts <- character_creation.CharacterDraft
   - pledged_vassals <- societies.Title
   - charter <- societies.CharteredFief
   - chartered_by <- societies.CharteredFief

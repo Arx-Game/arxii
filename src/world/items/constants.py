@@ -230,6 +230,8 @@ class ShowcaseMode(models.TextChoices):
 SHOWCASE_STAKE_SCENE = 1
 SHOWCASE_STAKE_EVENT = 10
 CACHET_STARTING_BALANCE = 3
+# Given back each week to a wallet that holds less than the starting balance.
+CACHET_WEEKLY_RESTORED = 1
 # Settlement ladder (Apostate's spec numbers, verbatim): a good roll refunds
 # the stake; real player engagement pays +1; overwhelming engagement +1 more.
 SETTLEMENT_ENGAGEMENT_BONUS = 1

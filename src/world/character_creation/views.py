@@ -47,6 +47,7 @@ from world.character_creation.filters import (
     SpeciesFilter,
     TraditionFilter,
 )
+from world.character_creation.holds import draft_for_account, held_against, record_activity
 from world.character_creation.magic_training import reconcile_magic_training, taught_styles
 from world.character_creation.models import (
     Beginnings,
@@ -1144,6 +1145,17 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
             "selected_area__realm",
         )
 
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        """Every request a player makes here is activity that keeps their picks held (#6162).
+
+        Recorded before the action runs, so its response reads the draft as live. Staff read
+        applications through ``DraftApplicationViewSet``, which records nothing.
+        """
+        super().initial(request, *args, **kwargs)
+        draft = draft_for_account(request.user)
+        if draft is not None:
+            record_activity(draft)
+
     def get_serializer_class(self) -> type[Serializer]:
         """Use different serializer for create action."""
         if self.action == "create":
@@ -1163,6 +1175,9 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
         """Save the draft, then reconcile which offers its new state carries or drops."""
         super().perform_update(serializer)
         draft = cast("CharacterDraft", serializer.instance)
+        # A player back from a week away whose pick was taken records nothing until they
+        # pick again (``record_activity``); this save may be that new pick.
+        record_activity(draft)
         if draft.is_under_review:
             # Only a turn of the page reaches here (``DraftNotUnderReview``), and what
             # staff are reading does not change with it (#5773).
@@ -1933,9 +1948,11 @@ class ClaimableTitleViewSet(viewsets.ReadOnlyModelViewSet):
         from world.societies.houses.models import Title  # noqa: PLC0415
 
         # #4983: the one rule (``claimable_titles``): seated, below the crown, a chain
-        # top, with a published liege. A flag forced by hand never lists a kingdom.
+        # top, with a published liege. A flag forced by hand never lists a kingdom. A land
+        # another live application holds is left out (#6162).
+        held = held_against(self.request.user)
         return (
-            Title.objects.filter(pk__in=[t.pk for t in claimable_titles()])
+            Title.objects.filter(pk__in=[t.pk for t in claimable_titles(held=held)])
             .select_related("realm", "seat_domain")
             .order_by("realm", "tier", "name")
         )

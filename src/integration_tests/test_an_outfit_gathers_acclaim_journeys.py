@@ -297,6 +297,17 @@ class FuneralBest(_SerensOutfit):
         showing = record_showcase_showing(self.sheet, scene=None, roll_success=True)
         self.assertEqual(showing.statement_outfit, self.outfit)
 
+    def test_spent_cachet_comes_back_one_a_week(self) -> None:
+        for left in (2, 1, 0):
+            self.assertIsNotNone(
+                record_showcase_showing(self.sheet, scene=None, roll_success=False)
+            )
+            self.assertIn(f"Cachet: {left}.", self.telnet(self.seren, "showcase"))
+        self.assertIsNone(record_showcase_showing(self.sheet, scene=None, roll_success=False))
+        for restored in (1, 2, 3, 3):
+            settle_fashion_showings()
+            self.assertIn(f"Cachet: {restored}.", self.telnet(self.seren, "showcase"))
+
     def test_claws_are_not_saved_with_an_outfit(self) -> None:
         claws = claws_on(self.sheet)
         self.assertTrue(worn_by(self.seren, claws))

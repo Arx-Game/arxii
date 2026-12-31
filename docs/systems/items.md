@@ -1522,7 +1522,8 @@ gem, its grades), plus `lore_value`.
   creating a **`FashionShowing`** ledger row; never blocks the entrance.
 - **Weekly settlement** (`settle_fashion_showings`, registered in
   `weekly_rollover_task`) — NEVER immediate (anti-farm): a good roll refunds
-  the stake, peer engagement pays +1, overwhelming +1 more, capped. Acclaim
+  the stake, peer engagement pays +1, overwhelming +1 more, capped. A wallet below the starting 3 also
+  gets 1 back each week (#6160). Acclaim
   (`ItemInstance.acclaim` / `Outfit.acclaim` — prestige-side, never legend)
   and vogue momentum (`SilhouetteVogueMomentum` / `StyleVogueMomentum`,
   global v1, decayed BEFORE settlement) move only on the engagement legs.

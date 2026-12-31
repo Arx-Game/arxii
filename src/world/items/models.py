@@ -2897,7 +2897,8 @@ class CachetWallet(SharedMemoryModel):
     Cachet is REQUIRED to gain prestige from showcasing: it auto-spends when
     the character makes an entrance in an outfit
     (stake by venue), and the weekly settlement pays it back on the
-    roll/engagement ladder. Working name — Apostate may rename.
+    roll/engagement ladder and restores 1 a week up to the starting balance.
+    Working name — Apostate may rename.
     """
 
     character_sheet = models.OneToOneField(
