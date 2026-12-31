@@ -11,6 +11,8 @@ import { STAFF_HOME, detailPath, opensInAdmin } from '@/staff/utils';
 
 interface CategoryOption {
   label: string;
+  /** The tag on one item's row. */
+  singular: string;
   value: SubmissionCategory;
   color: string;
   /** The page listing every item of this kind, closed ones included. */
@@ -20,53 +22,62 @@ interface CategoryOption {
 const CATEGORY_OPTIONS: CategoryOption[] = [
   {
     label: 'Feedback',
+    singular: 'Feedback',
     value: 'player_feedback',
     color: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
     listPath: '/staff/feedback',
   },
   {
     label: 'Bug Reports',
+    singular: 'Bug Report',
     value: 'bug_report',
     color: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
     listPath: '/staff/bug-reports',
   },
   {
     label: 'Player Reports',
+    singular: 'Player Report',
     value: 'player_report',
     color: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
     listPath: '/staff/player-reports',
   },
   {
     label: 'Applications',
+    singular: 'Application',
     value: 'character_application',
     color: 'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200',
     listPath: '/staff/roster-applications',
   },
   {
     label: 'GM Applications',
+    singular: 'GM Application',
     value: 'gm_application',
     color: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
     listPath: '/staff/gm-applications',
   },
   {
     label: 'System Errors',
+    singular: 'System Error',
     value: 'system_error',
     color: 'bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200',
     listPath: '/staff/system-errors',
   },
   {
     label: 'Petitions',
+    singular: 'Petition',
     value: 'petition',
     color: 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200',
   },
   {
     label: 'Catalog Suggestions',
+    singular: 'Catalog Suggestion',
     value: 'catalog_suggestion',
     color: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200',
     listPath: '/admin/arxii/catalogsuggestion/',
   },
   {
     label: 'Check Proposals',
+    singular: 'Check Proposal',
     value: 'check_proposal',
     color: 'bg-lime-100 text-lime-800 dark:bg-lime-900 dark:text-lime-200',
   },
@@ -150,7 +161,7 @@ function InboxRow({ item }: { item: InboxItem }) {
           <span
             className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${category?.color ?? ''}`}
           >
-            {category?.label ?? item.source_type}
+            {category?.singular ?? item.source_type}
           </span>
           <div className="min-w-0">
             <p className="truncate font-medium">{item.title}</p>
