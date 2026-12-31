@@ -903,10 +903,6 @@ function App() {
             }
           />
           <Route
-            path="/staff/roster-applications"
-            element={<Navigate to="/staff/applications" replace />}
-          />
-          <Route
             path="/staff/roster-applications/:id"
             element={
               <StaffRoute>

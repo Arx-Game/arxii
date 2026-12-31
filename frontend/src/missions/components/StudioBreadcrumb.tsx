@@ -13,17 +13,11 @@ export interface BreadcrumbCrumb {
   to?: string;
 }
 
-export function StudioBreadcrumb({
-  crumbs,
-  className = '',
-}: {
-  crumbs: readonly BreadcrumbCrumb[];
-  className?: string;
-}) {
+export function StudioBreadcrumb({ crumbs }: { crumbs: readonly BreadcrumbCrumb[] }) {
   return (
     <nav
       aria-label="Breadcrumb"
-      className={`flex flex-wrap items-center gap-1 text-sm text-muted-foreground ${className}`}
+      className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground"
       data-testid="studio-breadcrumb"
     >
       {crumbs.map((c, i) => {

@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 
 import { useWaitingApplicationCount } from '@/staff/queries';
 
-export const APPLICATIONS_PATH = '/staff/applications';
+const APPLICATIONS_PATH = '/staff/applications';
 
 /** The red alert on every staff page while a character application waits for staff.
  *  Left off the applications list itself, which shows them. */

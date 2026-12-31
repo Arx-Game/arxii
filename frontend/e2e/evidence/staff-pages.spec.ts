@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { mockRestRoutes } from './support/gameHarness';
+import { mockRestRoutes } from '../support/gameHarness';
 
 /**
  * The staff pages: the inbox shows only the category clicked, with each one's open count;
@@ -86,7 +86,7 @@ const page1 = <T>(results: T[]) => ({ count: results.length, next: null, previou
 
 test('staff pages: the category clicked, Back, the applications alert and one list', async ({
   page,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await mockRestRoutes(page, { staff: true });
   await page.route('**/api/staff-inbox/**', async (route) => {
@@ -143,6 +143,25 @@ test('staff pages: the category clicked, Back, the applications alert and one li
   await expect(page.getByText('Bug: the door to the Lantern sticks')).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('3 character applications are waiting.');
   await expect(page.getByTestId('staff-applications-badge')).toHaveText('3');
+  // A catalog suggestion opens on its admin page; a check proposal has no review page.
+  await expect(page.getByRole('link', { name: /A flooded cellar/ })).toHaveAttribute(
+    'href',
+    '/admin/arxii/catalogsuggestion/9/change/'
+  );
+  await expect(page.getByText('Check Proposal: Riverside Tracking')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Riverside Tracking/ })).toHaveCount(0);
+  await page.screenshot({ animations: 'disabled', path: info.outputPath('inbox-all.png') });
+
+  // The profile menu's staff section reaches the dashboard, the inbox and the invites.
+  await page.getByText('Test player').click();
+  for (const [name, href] of [
+    ['Staff Dashboard', '/staff'],
+    ['Staff Inbox', '/staff/inbox'],
+    ['Invites', '/staff/invites'],
+  ]) {
+    await expect(page.getByRole('menuitem', { name })).toHaveAttribute('href', href);
+  }
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Bug Reports 2' }).click();
   await expect(page).toHaveURL(/\?category=bug_report$/);
@@ -162,6 +181,7 @@ test('staff pages: the category clicked, Back, the applications alert and one li
     '/staff/bug-reports'
   );
   await expect(trail.getByRole('link', { name: 'Staff' })).toHaveAttribute('href', '/staff');
+  await page.screenshot({ animations: 'disabled', path: info.outputPath('bug-report.png') });
 
   // The arrow beside the title returns to the inbox on the category chosen.
   await page.getByRole('button', { name: 'Back' }).click();
@@ -185,15 +205,11 @@ test('staff pages: the category clicked, Back, the applications alert and one li
     'href',
     '/staff/roster-applications/12'
   );
+  await page.screenshot({ animations: 'disabled', path: info.outputPath('applications.png') });
 
   // A roster application is never "in review", so that filter shows new characters only.
   await page.getByRole('button', { name: 'In Review' }).click();
   await expect(page).toHaveURL(/\?status=in_review$/);
   await expect(fresh.getByText('No applications.')).toBeVisible();
   await expect(roster).toHaveCount(0);
-
-  // The roster list's old address opens the same list.
-  await page.goto('/staff/roster-applications');
-  await expect(page).toHaveURL(/\/staff\/applications$/);
-  await expect(page.getByRole('heading', { name: 'Character Applications' })).toBeVisible();
 });

@@ -25,8 +25,8 @@ export function StaffPageHeader({ parents, title, className = 'mb-6' }: StaffPag
 
   return (
     <div className={className}>
-      <StudioBreadcrumb className="mb-2" crumbs={[...parents, { label: title }]} />
-      <div className="flex items-center gap-2">
+      <StudioBreadcrumb crumbs={[...parents, { label: title }]} />
+      <div className="mt-2 flex items-center gap-2">
         <Button variant="ghost" size="icon" aria-label="Back" title="Back" onClick={goBack}>
           <ArrowLeft className="h-5 w-5" />
         </Button>
