@@ -19,7 +19,7 @@ interface ApartmentBlockProps {
   characterId: number;
   entries: ForRoomResult['visitor_entries'];
   residentRoom: ForRoomResult['resident_room'];
-  /** Called after an act succeeds, to read the room again. */
+  /** Called after an act that changed this room, to read it again. */
   onDone: () => void;
 }
 
@@ -38,8 +38,9 @@ export function ApartmentBlock({
         toast.error(message);
         return;
       }
-      // A visit is shown by the room itself.
-      if (key !== 'visit') toast.success(message);
+      // A visit is a walk: the room arrived in shows itself, once.
+      if (key === 'visit') return;
+      toast.success(message);
       onDone();
     },
     onError: (error: Error) => toast.error(error.message),

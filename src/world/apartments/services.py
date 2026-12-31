@@ -528,6 +528,7 @@ def restore_template_text(room: ApartmentRoom) -> None:
     display.save(update_fields=["longname", "permanent_description", "updated_date"])
     room.has_own_text = False
     room.save(update_fields=["has_own_text"])
+    obj._broadcast_room_state()  # noqa: SLF001
 
 
 # An area with every area above it, loaded with the row that names it: the ladder is

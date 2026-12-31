@@ -456,6 +456,18 @@ class AHouseOfTheirOwn(CreationAnswersCase):
         self.assertEqual(self._errors(body, Stage.LINEAGE), [])
         self.assertEqual(body["surname"], "Thornwood")
 
+    def test_a_house_looked_at_is_put_down_again(self) -> None:
+        """A player with no house of their own clears a family they picked (#6142)."""
+        katta = FamilyFactory(name="Katta", origin_realm=self.realm)
+        draft = self._new_draft(self.claiming)
+        picked = self._patch(draft, {"family_id": katta.pk})
+        self.assertEqual(picked["family"]["name"], "Katta")
+        cleared = self._patch(draft, {"family_id": None})
+        self.assertIsNone(cleared["family"])
+        read_back = self.wren.get(self._url(draft))
+        self.assertEqual(read_back.status_code, 200, read_back.content)
+        self.assertIsNone(read_back.json()["family"])
+
     @tag("regression")
     def test_a_gm_cannot_finish_a_house_without_staff(self) -> None:
         """Regression for #5773. The GM's path to the roster skips the review a house needs."""

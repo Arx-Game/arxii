@@ -114,6 +114,9 @@ face holds is never read; the name of an unseen mask lists nothing.
 
 ## A resident's controls
 
+The room panel's Edit button shows for an owner and a tenant. The exit menu offers Lock or
+Unlock, whichever the door is not, to anyone the typed commands would obey.
+
 The room panel reads `resident_room` from `GET /api/buildings/manager/for-room/<room>/` and
 offers allow or forbid forcing the door, and Restore the room when they have written their own
 text.

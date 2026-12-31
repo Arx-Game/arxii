@@ -59,7 +59,7 @@ class ALockHasALevel(JourneyCase):
     def test_a_locked_gate_keeps_a_stranger_out_and_holds_no_attribute(self) -> None:
         self.assertIn("You lock gate.", self.telnet(self.hobb, "lock gate"))
 
-        self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
+        self.assertIn("That way is locked.", self.telnet(self.ysmay, "gate"))
         self.assertEqual(self.ysmay.location, self.lantern)
         self.telnet(self.hobb, "gate")
         self.assertEqual(self.hobb.location, self.yard)

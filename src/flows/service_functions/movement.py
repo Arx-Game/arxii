@@ -6,6 +6,7 @@ from evennia.objects.models import ObjectDB
 
 from commands.exceptions import CommandError
 from flows.object_states.base_state import BaseState
+from flows.object_states.exit_state import traversal_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -57,8 +58,7 @@ def check_exit_traversal(
         CommandError: If traversal is not permitted.
     """
     if not exit.can_traverse(caller):
-        msg = "You cannot go that way."
-        raise CommandError(msg)
+        raise CommandError(traversal_refusal(exit.obj, caller.obj))
 
     check_exit_traversal_after_permission(caller.obj, exit.obj)
 

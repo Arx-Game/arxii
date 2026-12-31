@@ -362,12 +362,12 @@ export function BeingEditPage() {
           </div>
         </EditorSection>
 
-        <EditorSection value="nicknames" title="Nicknames" incomplete={incomplete.nicknames}>
+        <EditorSection value="nicknames" title="Theonyms" incomplete={incomplete.nicknames}>
           {draft.nicknames.map((nickname, index) => (
             <div key={index} className="flex items-center gap-2">
               <Input
                 value={nickname}
-                aria-label={`Nickname ${index + 1}`}
+                aria-label={`Theonym ${index + 1}`}
                 onChange={(e) =>
                   set(
                     'nicknames',
@@ -379,7 +379,7 @@ export function BeingEditPage() {
                 type="button"
                 variant="ghost"
                 size="sm"
-                aria-label="Remove nickname"
+                aria-label="Remove theonym"
                 onClick={() =>
                   set(
                     'nicknames',
@@ -398,13 +398,13 @@ export function BeingEditPage() {
             title="An alternate name worshippers use."
             onClick={() => set('nicknames', [...draft.nicknames, ''])}
           >
-            + Add nickname
+            + Add theonym
           </Button>
         </EditorSection>
 
         <EditorSection value="portfolio" title="Portfolio" incomplete={incomplete.portfolio}>
           <div className="space-y-1">
-            <Label htmlFor="god-domains">Spheres / domains</Label>
+            <Label htmlFor="god-domains">Domains</Label>
             <Input
               id="god-domains"
               value={draft.domains}
@@ -574,7 +574,7 @@ export function BeingEditPage() {
           </Button>
         </EditorSection>
 
-        <EditorSection value="tarot" title="Tarot" incomplete={incomplete.tarot}>
+        <EditorSection value="tarot" title="Tarot Cards" incomplete={incomplete.tarot}>
           <div className="flex flex-wrap items-center gap-2">
             {draft.tarot_cards.map((line) => (
               <Badge key={line.card} variant="secondary">

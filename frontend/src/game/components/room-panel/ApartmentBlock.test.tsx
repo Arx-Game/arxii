@@ -15,7 +15,8 @@ vi.mock('@/buildings/api', () => ({
 describe('ApartmentBlock', () => {
   afterEach(() => vi.clearAllMocks());
 
-  it('takes the viewer to a listed room', async () => {
+  // Regression for #6125: the room was described twice, by the walk and by a second look.
+  it('takes the viewer to a listed room, which then shows itself', async () => {
     const onDone = vi.fn();
     renderWithProviders(
       <ApartmentBlock
@@ -28,8 +29,9 @@ describe('ApartmentBlock', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Ysmay' }));
 
-    await waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(mockDispatch).toHaveBeenCalledWith(7, 'visit', { room_id: 3 });
+    await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith(7, 'visit', { room_id: 3 }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ysmay' })).toBeEnabled());
+    expect(onDone).not.toHaveBeenCalled();
   });
 
   it('offers a resident the door and the restore controls', async () => {

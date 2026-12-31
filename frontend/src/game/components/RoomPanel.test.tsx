@@ -36,6 +36,21 @@ vi.mock('@/scenes/queries', async (importOriginal) => ({
   startScene: (...args: unknown[]) => mockStartScene(...args),
 }));
 
+const forRoom = vi.hoisted(() => ({ is_tenant: false }));
+vi.mock('@/buildings/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/buildings/api')>()),
+  fetchBuildingForRoom: () =>
+    Promise.resolve({
+      building_id: null,
+      is_owner: false,
+      is_tenant: forRoom.is_tenant,
+      can_manage: false,
+      is_primary_home_here: true,
+      visitor_entries: [],
+      resident_room: null,
+    }),
+}));
+
 vi.mock('@/scenes/components/HighlightReel', () => ({
   HighlightReel: ({ sceneId, canGm }: { sceneId: string; canGm?: boolean }) => (
     <p>{`highlights of ${sceneId}, gm ${String(canGm)}`}</p>
@@ -119,6 +134,19 @@ describe('RoomPanel Primum', () => {
     act(() => {
       store.dispatch(resetGame());
     });
+  });
+
+  // Regression for #6125: only an owner had the button, and the server took a tenant's edit.
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('with a tenancy %s, offers %i Edit buttons', async (isTenant, buttons) => {
+    forRoom.is_tenant = isTenant;
+    renderWithProviders(<RoomPanel character="Aria" characterId={7} room={room} scene={null} />);
+
+    if (isTenant) await screen.findByText('Room Aura');
+    expect(screen.queryAllByRole('button', { name: 'Edit' })).toHaveLength(buttons);
+    forRoom.is_tenant = false;
   });
 
   it('lists what the viewer senses under "Sensed"', () => {
