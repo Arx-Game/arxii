@@ -34,7 +34,7 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.models import CheckType
     from world.checks.types import CheckResult
-    from world.combat.models import CombatEncounter, CombatParticipant
+    from world.combat.models import CombatEncounter, CombatParticipant, EscalationCurve
     from world.combat.types import DramaticSurgeBeat
     from world.traits.models import CheckOutcome
 
@@ -221,6 +221,7 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     intensity_scale: float = 1.0,
     source_character: ObjectDB | None = None,  # noqa: OBJECTDB_PARAM - the taunter, any object
     tuning: SurgeTuning | None = None,
+    curve: EscalationCurve | None = None,
     cause: str = "",
     vow_scaled: bool = False,
     rank_gap: int | None = None,
@@ -243,6 +244,7 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
 
     A caller that already read the ``SurgeTuning`` passes it as ``tuning`` so it is not
     looked up again for each participant; omitted, it is looked up by ``trigger_kind``.
+    ``curve`` works the same way for the encounter's escalation curve.
 
     ``vow_scaled`` says ``intensity_scale`` carries scaling to show: the giver's Rally surge
     intensity (#4783, was #4739) or a kindled resonance (#5124). The extra over the band's
@@ -265,7 +267,8 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     The roll line, with the intensity, control and condition, goes to the surged player's
     character only, once the surrounding transaction commits.
     """
-    if encounter.curve is None:
+    curve = curve or encounter.curve
+    if curve is None:
         return None
     if tuning is None:
         tuning = surge_tuning_for(trigger_kind)
@@ -304,6 +307,7 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
             control_change=band.control_change,
             repeat_round=encounter.round_number,
             narrate=amount > 0,
+            curve=curve,
             cause=cause,
             vow_scaling=vow_scaling,
             rank_gap=rank_gap,

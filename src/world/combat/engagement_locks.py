@@ -225,6 +225,7 @@ def trigger_interference_drama(
     if curve is not None and curve.interference_spike_intensity_amount > 0:
         apply_dramatic_surge(
             encounter=encounter,
+            curve=curve,
             participant=lock.participant,
             amount=curve.interference_spike_intensity_amount,
             trigger_kind=SurgeTriggerKind.INTERFERENCE,

@@ -1216,6 +1216,7 @@ class GMTriggerDramaticBeatAction(Action):
 
         lifted = lift_the_fight(
             encounter,
+            curve,
             amount=amount,
             trigger_kind=SurgeTriggerKind.GM_MANUAL,
             subject_sheet=participant.character_sheet,

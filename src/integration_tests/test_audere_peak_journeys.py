@@ -386,6 +386,9 @@ class WhatKindOfFightItIs(_AFightThatMayPeak):
         boss.status = OpponentStatus.DEFEATED
         boss.save(update_fields=["status"])
         self.assertEqual(suggested(), "Boss", "a beaten boss was still the point of it")
+        boss.status = OpponentStatus.REMOVED
+        boss.save(update_fields=["status"])
+        self.assertEqual(suggested(), "Duel", "a boss the GM took out was never faced")
         self.finale()
         self.assertEqual(suggested(), "Story")
 

@@ -24,6 +24,7 @@ from world.combat.constants import (
     CombatAllegiance,
     EncounterType,
     FightKind,
+    OpponentStatus,
     ParticipantStatus,
     SurgeTriggerKind,
 )
@@ -165,7 +166,7 @@ def apply_escalation_tick(
             )
         )
 
-    _apply_initial_stakes_surge(encounter)
+    _apply_initial_stakes_surge(encounter, curve)
 
     return results
 
@@ -194,7 +195,7 @@ def _stakes_intensity_step_bonus(stakes_level: str) -> int:
     )
 
 
-def _apply_initial_stakes_surge(encounter: CombatEncounter) -> None:
+def _apply_initial_stakes_surge(encounter: CombatEncounter, curve: EscalationCurve) -> None:
     """Grant the one-shot HIGH_STAKES surge to every participant (#2013).
 
     Attempted on every tick — safe because ``apply_dramatic_surge``'s dedup
@@ -207,7 +208,7 @@ def _apply_initial_stakes_surge(encounter: CombatEncounter) -> None:
     if modifier is None:
         return
     lift_the_fight(
-        encounter, amount=modifier.initial_surge, trigger_kind=SurgeTriggerKind.HIGH_STAKES
+        encounter, curve, amount=modifier.initial_surge, trigger_kind=SurgeTriggerKind.HIGH_STAKES
     )
 
 
@@ -307,6 +308,7 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     control_change: int = 0,
     repeat_round: int | None = None,
     narrate: bool = True,
+    curve: EscalationCurve | None = None,
     cause: str = "",
     vow_scaling: int = 0,
     rank_gap: int | None = None,
@@ -341,8 +343,10 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     ``outcome`` and ``potency`` are the roll that picked the amount, kept on the record;
     ``control_change`` is added to the engagement's control modifier in the same save.
     ``narrate=False`` skips the room line (a surge whose intensity scaled to 0 would
-    announce a power surge that added none). ``cause`` is stored on the record for the
-    surged player, GMs and staff to read (#4737); it is never broadcast. ``vow_scaling``
+    announce a power surge that added none). ``curve`` words that line; a caller that has
+    already read the encounter's passes it, and omitted it is read here. ``cause`` is
+    stored on the record for the surged player, GMs and staff to read (#4737); it is never
+    broadcast. ``vow_scaling``
     is the part of ``amount`` the giver's Rally surge intensity added above 100% (#4783),
     written with the record. ``rank_gap`` is the whole rank gap of the roll's chart (#5373),
     written with the record so the roll line can name the difficulty word.
@@ -399,14 +403,12 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
         engagement.control_modifier += control_change
         engagement.save(update_fields=["intensity_modifier", "control_modifier"])
 
-    curve = encounter.curve
     from world.combat.surge_rolls import persona_name_of  # noqa: PLC0415
 
     # The room hears the face the fighter wears, never the key (#4802).
     character_name = persona_name_of(participant)
-    narration = (
-        _render_surge_narration(curve, character_name) if curve is not None and narrate else ""
-    )
+    curve = (curve or encounter.curve) if narrate else None
+    narration = _render_surge_narration(curve, character_name) if curve is not None else ""
     if narration and on_created is not None:
         from world.combat.interaction_services import (  # noqa: PLC0415
             broadcast_action_outcome,
@@ -486,6 +488,7 @@ def apply_relationship_escalation_spike(
             continue
         lift_the_fight(
             encounter,
+            curve,
             amount=curve.spike_intensity_amount,
             trigger_kind=SurgeTriggerKind.ALLY_FALLEN,
             subject_sheet=fallen_sheet,
@@ -540,6 +543,7 @@ def apply_peril_escalation_spike(
             continue
         lift_the_fight(
             encounter,
+            curve,
             amount=curve.peril_spike_intensity_amount,
             trigger_kind=SurgeTriggerKind.ALLY_PERIL,
             subject_sheet=victim_sheet,
@@ -567,20 +571,17 @@ def peril_spike_handler(*, payload: Any) -> None:
 def qualifying_bond_depths(
     sources: list[CharacterSheet],
     target_sheet: CharacterSheet,
-    encounter: CombatEncounter,
+    curve: EscalationCurve,
 ) -> dict[int, int]:
     """Each source sheet's deepest qualifying bond to ``target_sheet``, by sheet pk (#4737).
 
     The depth is the one bond measure (``world.relationships.services.bond_depths``, #5354).
     A bond qualifies when it is active, carries a live label whose type fuels escalation
-    spikes, and is at least the encounter's spike minimum deep. Sources with no qualifying
-    bond are absent, and an encounter with no escalation curve has none.
+    spikes, and is at least the curve's spike minimum deep. Sources with no qualifying
+    bond are absent.
     """
     from world.relationships.services import bond_depths  # noqa: PLC0415
 
-    curve = encounter.curve
-    if curve is None:
-        return {}
     depths = bond_depths(sources, target_sheet, fuels_escalation_only=True)
     return {
         sheet_id: depth
@@ -591,6 +592,7 @@ def qualifying_bond_depths(
 
 def _hurt_ally_rollers(
     encounter: CombatEncounter,
+    curve: EscalationCurve,
     victim_sheet: CharacterSheet,
 ) -> list[tuple[CombatParticipant, int]]:
     """The participants who roll for a hurt ``victim_sheet`` this round, with bond depth (#4737).
@@ -617,7 +619,7 @@ def _hurt_ally_rollers(
     if not participants:
         return []
     depth_by_sheet = qualifying_bond_depths(
-        [p.character_sheet for p in participants], victim_sheet, encounter
+        [p.character_sheet for p in participants], victim_sheet, curve
     )
     candidates = [p for p in participants if p.character_sheet_id in depth_by_sheet]
     if not candidates:
@@ -705,7 +707,10 @@ def apply_ally_hurt_surge(
     )
 
     for encounter in encounters:
-        rollers = _hurt_ally_rollers(encounter, victim_sheet)
+        curve = encounter.curve
+        if curve is None:
+            continue
+        rollers = _hurt_ally_rollers(encounter, curve, victim_sheet)
         # One persona lookup for the surged players of this encounter (never a query each).
         surged_names = persona_names_for_sheets(p.character_sheet_id for p, _ in rollers)
         for participant, depth in rollers:
@@ -717,6 +722,7 @@ def apply_ally_hurt_surge(
             result = surge_roll_for_participant(participant, tuning.check_type, potency)
             apply_rolled_surge(
                 encounter=encounter,
+                curve=curve,
                 participant=participant,
                 trigger_kind=SurgeTriggerKind.ALLY_HURT,
                 outcome=result.outcome,
@@ -795,6 +801,7 @@ def _maybe_surge_hated_foe(
         return
     lift_the_fight(
         encounter,
+        curve,
         amount=curve.hated_foe_spike_intensity_amount,
         trigger_kind=SurgeTriggerKind.HATED_FOE,
         subject_sheet=subject_sheet,
@@ -833,7 +840,6 @@ def check_hated_foe_surges_for_new_participant(participant: CombatParticipant) -
     Called from ``_create_participant`` (shared by ``add_participant`` and
     ``join_encounter``). No-op when the encounter has no curve.
     """
-    from world.combat.constants import OpponentStatus  # noqa: PLC0415
     from world.combat.models import CombatOpponent  # noqa: PLC0415
 
     encounter = participant.encounter
@@ -858,9 +864,9 @@ def check_hated_foe_surges_for_new_participant(participant: CombatParticipant) -
 def suggested_curve(encounter: CombatEncounter) -> EscalationCurve | None:
     """The curve this fight has while no GM picked one, worked out from what the fight is.
 
-    What it decides in its story comes first, then a boss in it (standing or beaten), then a
-    duel. A kind with no curve authored for it is passed over, and the stakes row's
-    ``default_curve`` is what is left.
+    What it decides in its story comes first, then a boss in it (standing or beaten, not one
+    the GM removed), then a duel. A kind with no curve authored for it is passed over, and
+    the stakes row's ``default_curve`` is what is left.
     """
     from world.combat.models import EscalationCurve, StakesEscalationModifier  # noqa: PLC0415
     from world.stories.services.beats import beat_for_scene_conclusion  # noqa: PLC0415
@@ -878,7 +884,9 @@ def suggested_curve(encounter: CombatEncounter) -> EscalationCurve | None:
             FightKind.BOSS in by_kind
             and encounter.opponents.filter(
                 allegiance=CombatAllegiance.ENEMY, tier__in=NOTABLE_FOE_TIERS
-            ).exists()
+            )
+            .exclude(status=OpponentStatus.REMOVED)
+            .exists()
         ):
             return by_kind[FightKind.BOSS]
         if encounter.encounter_type == EncounterType.DUEL and FightKind.DUEL in by_kind:
@@ -893,6 +901,7 @@ def suggested_curve(encounter: CombatEncounter) -> EscalationCurve | None:
 
 def lift_the_fight(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     encounter: CombatEncounter,
+    curve: EscalationCurve | None,
     *,
     amount: int,
     trigger_kind: str,
@@ -933,13 +942,14 @@ def lift_the_fight(  # noqa: PLR0913 - keyword-only surge fields, cohesive
         participants = participants.exclude(character_sheet=bystanders_of)
     if not participants:
         return False
-    gained = raise_intensity(encounter, amount, encounter.curve)
+    gained = raise_intensity(encounter, amount, curve)
     beats = [
         apply_dramatic_surge(
             encounter=encounter,
             participant=participant,
             amount=gained,
             narrate=gained > 0,
+            curve=curve,
             trigger_kind=trigger_kind,
             subject_sheet=subject_sheet,
             subject_companion=subject_companion,
@@ -1004,7 +1014,9 @@ def apply_boss_phase_surge(*, opponent: CombatOpponent, enraged: bool) -> None:
     else:
         amount = curve.boss_phase_spike_intensity_amount
         trigger_kind = SurgeTriggerKind.BOSS_PHASE
-    lift_the_fight(encounter, amount=amount, trigger_kind=trigger_kind, subject_boss=opponent)
+    lift_the_fight(
+        encounter, curve, amount=amount, trigger_kind=trigger_kind, subject_boss=opponent
+    )
 
 
 def apply_boss_break_surge(*, opponent: CombatOpponent) -> None:
@@ -1022,6 +1034,7 @@ def apply_boss_break_surge(*, opponent: CombatOpponent) -> None:
         return
     lift_the_fight(
         encounter,
+        curve,
         amount=curve.boss_break_spike_intensity_amount,
         trigger_kind=SurgeTriggerKind.BOSS_BREAK,
         subject_boss=opponent,

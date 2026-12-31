@@ -163,7 +163,8 @@ def dig_deep(participant: CombatParticipant, resonance: Resonance | None = None)
     engagement = combat_engagement_of(participant)
     if engagement is None:
         raise DigDeepRefusedError(NOT_IN_A_FIGHT_MESSAGE)
-    if encounter.curve is None:
+    curve = encounter.curve
+    if curve is None:
         raise DigDeepRefusedError(NO_PRESSURE_MESSAGE)
     tuning = surge_tuning_for(SurgeTriggerKind.DUG_DEEP)
     if tuning is None:
@@ -200,6 +201,7 @@ def dig_deep(participant: CombatParticipant, resonance: Resonance | None = None)
             result = surge_roll_for_participant(participant, tuning.check_type, tuning.potency_base)
             beat = apply_rolled_surge(
                 encounter=encounter,
+                curve=curve,
                 participant=participant,
                 trigger_kind=SurgeTriggerKind.DUG_DEEP,
                 outcome=result.outcome,

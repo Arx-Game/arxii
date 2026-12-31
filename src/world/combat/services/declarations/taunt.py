@@ -215,8 +215,9 @@ def _resolve_taunt_on_participant(
     from world.vitals.services import is_dead  # noqa: PLC0415
 
     encounter = participant.encounter
+    curve = encounter.curve
     if (
-        encounter.curve is None
+        curve is None
         or target.status != ParticipantStatus.ACTIVE
         or is_dead(target.character_sheet)
     ):
@@ -237,6 +238,7 @@ def _resolve_taunt_on_participant(
     result = surge_roll_for_participant(target, tuning.check_type, potency)
     apply_rolled_surge(
         encounter=encounter,
+        curve=curve,
         participant=target,
         trigger_kind=SurgeTriggerKind.TAUNT_RECEIVED,
         outcome=result.outcome,
