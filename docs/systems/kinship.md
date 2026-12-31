@@ -192,8 +192,11 @@ spouses/step-parents directly so a familyless character — Misbegotten,
 tarot-named — still gets an ego-centric kin graph; `FamilyTreePayload.family`
 is `None` in that branch), `open_slots_for(family, *, held=None)` (CG
 browser; nothing for a family with `is_playable=False`, since a seat CG cannot offer is not
-open) and `open_seat_family_ids(family_ids, *, held=None)` (the same two tests for a whole list,
-two flat queries). `held` is a `HeldPicks` (`character_creation.types`, #6162, ADR-6162): a slot
+open), `available_characters_by_family(family_ids, *, held=None)` (#6163: how many new
+characters each family of a list can still seat, the unclaimed appable nodes plus the places
+left in its pools, two flat queries; a family with nothing open is absent) and
+`open_seat_family_ids(family_ids, *, held=None)` (the families whose count is above zero, so the
+yes or no and the count never disagree). `held` is a `HeldPicks` (`character_creation.types`, #6162, ADR-6162): a slot
 in `held.slot_ids` is left out, and a pool is left out once `held.pool_room(pool)` reaches 0,
 because other live applications' picks count against its `count_remaining`. `None` (no viewer:
 admin checks, finalize) leaves out nothing more. The pick rule is in
@@ -240,7 +243,10 @@ person.
   `derive_relationship(a, b, viewer, record=...)` reads the record for whoever
   it covers and the database for anyone else, and answers the same either way.
   Each family row on the list carries
-  `has_open_seat`, which is what character creation offers a family by). The seats, the
+  `has_open_seat`, which is what character creation offers a family by, and since #6163
+  `available_characters` (the count behind it) and `house_description` (the description of
+  the house rooted in the family, "" for none or a "PLACEHOLDER" text; one query for the
+  whole list, `_house_descriptions_by_family`). The seats, the
   `has_open_seat` flag, `has_open_kin_slots` (which calls `open_seat_family_ids`) and each
   pool's `count_remaining` on the `slots` read leave out what other live applications hold
   against the viewer (#6162): each reads `holds.held_against(user)`, and `KinSlotPoolSerializer.count_remaining` reads

@@ -895,6 +895,11 @@ kingdom | potential
 
 - **`ladder_for_realm(realm, *, for_definer=False, held=None) -> LadderPayload`**: one `LadderRow` per
   `Title` in the realm (state, seat, demesne, vassals, sworn-to, per-tier unclaimed counts).
+  Since #6163 a row also carries `family_id` (the family of the house that holds it, null for
+  none), `land_line` (the description of the land's own `Area`) and `land_text` (the
+  description of the `Domain` on that area; a duchy and above have no domain, so no long
+  text). Both texts are "" when empty or a "PLACEHOLDER" text. Character creation's Pick a
+  Family screen reads all three.
   `chain_top_id` is the title_id of the chain top a row belongs to (itself, for a top; a title
   with no `seat_domain` is always its own top, #4237): that is what a client keys chain
   membership on, because `comes_with` carries the top's NAME and is
@@ -1095,8 +1100,9 @@ carries the plain, model-free draft shapes a serializer builds):
 
 ### Definer mode (#3983 Plan B Task 7)
 
-The CG-facing surface built on top of "Definer claims" above: a definer picks a seat off the
-realm's own feudal ladder, writes the house's charter/kin/lands/estate in the browser, and submits
+The CG-facing surface built on top of "Definer claims" above: a definer picks a land on the
+Pick a Family screen (#6163; see [character_creation.md](character_creation.md), "Pick a
+Family"), writes the house's charter/kin/lands/estate in the browser, and submits
 once. No `HouseClaim` exists before that submit; see ADR-0314 (the browser-draft rule): the
 house itself (charter, kin, lands, estate) lives in `localStorage`
 (`frontend/src/almanach/definer/definerDraft.ts`), and a definer who abandons the Lineage stage
