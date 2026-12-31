@@ -237,8 +237,14 @@ def settle_fashion_showings() -> int:
 
     # Spent cachet comes back up to what a character starts with, so nobody is left unable
     # to showcase (#6160). After the payouts, so a wallet they already filled gets nothing.
-    for wallet in CachetWallet.objects.filter(balance__lt=CACHET_STARTING_BALANCE):
-        add_to_counter(wallet, "balance", CACHET_WEEKLY_RESTORED)
+    low = CachetWallet.objects.filter(balance__lt=CACHET_STARTING_BALANCE)
+    wallets = list(low)
+    low.update_with_reason(
+        reason="one write for every wallet; the shared rows are given the new number below",
+        balance=F("balance") + CACHET_WEEKLY_RESTORED,
+    )
+    for wallet in wallets:
+        wallet.balance += CACHET_WEEKLY_RESTORED
 
     if settled:
         logger.info("Fashion settlement: %d showings settled.", settled)
