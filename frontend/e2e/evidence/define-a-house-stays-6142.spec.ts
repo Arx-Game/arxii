@@ -32,6 +32,8 @@ const KATTA: Family = {
   taken_in_particle: 'mal',
   inherited: { facets: [], features: [], liege_name: '' },
   has_open_seat: true,
+  available_characters: 1,
+  house_description: '',
 };
 /** A family that is no house: a beginning that claims only its kind cannot define one. */
 const MARLOW: Family = {

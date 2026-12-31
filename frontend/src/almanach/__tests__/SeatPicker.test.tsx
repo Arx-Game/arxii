@@ -32,6 +32,9 @@ const rows = [
     chain_top_id: 1,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: 2,
@@ -55,6 +58,9 @@ const rows = [
     chain_top_id: 1,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: 3,
@@ -78,6 +84,9 @@ const rows = [
     chain_top_id: 3,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
 ] satisfies LadderRow[];
 
@@ -109,6 +118,9 @@ const undefinedTopRows = [
     chain_top_id: 10,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: 11,
@@ -132,6 +144,9 @@ const undefinedTopRows = [
     chain_top_id: 10,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
 ] satisfies LadderRow[];
 

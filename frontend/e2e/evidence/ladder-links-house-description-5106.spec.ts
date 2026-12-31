@@ -76,6 +76,9 @@ const row = (fields: Record<string, unknown>) => ({
   seat_domain_id: null,
   comes_with: '',
   claimant_name: '',
+  family_id: null,
+  land_line: '',
+  land_text: '',
   station: 'seated',
   ...fields,
 });
@@ -235,6 +238,8 @@ const KATTA_FAMILY: Family = {
   taken_in_particle: 'mal',
   inherited: { facets: [], features: [], liege_name: '' },
   has_open_seat: true,
+  available_characters: 1,
+  house_description: '',
 };
 const VALEWEEP_FAMILY: Family = {
   ...KATTA_FAMILY,

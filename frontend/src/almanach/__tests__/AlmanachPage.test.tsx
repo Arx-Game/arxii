@@ -34,6 +34,9 @@ const rows = [
     chain_top_id: 3,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: 1,
@@ -57,6 +60,9 @@ const rows = [
     chain_top_id: 1,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
 ] satisfies LadderRow[];
 

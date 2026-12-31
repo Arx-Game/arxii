@@ -37,6 +37,8 @@ const KATTA: Family = {
   taken_in_particle: 'mal',
   inherited: { facets: [], features: [], liege_name: '' },
   has_open_seat: true,
+  available_characters: 1,
+  house_description: '',
 };
 /** A house with nobody to seat: it must not be offered. */
 const VALEWEEP: Family = {

@@ -164,6 +164,9 @@ function rung(title_id: number, name: string, tier: string, over: Record<string,
     chain_top_id: title_id,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
     ...over,
   };
 }

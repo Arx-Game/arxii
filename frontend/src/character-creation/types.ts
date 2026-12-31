@@ -162,6 +162,11 @@ export interface Family {
   /** A new character can still be seated here: an open seat or a counted opening
    * (#5130). A family without one is not offered in character creation. */
   has_open_seat: boolean;
+  /** How many characters can still be seated here: open seats plus the places left in
+   * its pools, less what other applications hold (#6163). */
+  available_characters: number;
+  /** The long text of the house rooted in this family; '' for none or a placeholder. */
+  house_description: string;
 }
 
 /**

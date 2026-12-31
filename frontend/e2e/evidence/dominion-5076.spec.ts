@@ -234,6 +234,9 @@ const LADDER_ROW = (
   comes_with: '',
   chain_top_id: KINGDOM_ID,
   claimant_name: '',
+  family_id: null,
+  land_line: '',
+  land_text: '',
   station: 'seated',
   ...extra,
 });

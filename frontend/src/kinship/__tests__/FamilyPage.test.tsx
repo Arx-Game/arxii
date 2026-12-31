@@ -68,6 +68,8 @@ function katta(): FamilyTree {
       standing: null,
       inherited: { facets: [], features: [], liege_name: '' },
       has_open_seat: true,
+      available_characters: 1,
+      house_description: '',
     },
     house: {
       id: 3,

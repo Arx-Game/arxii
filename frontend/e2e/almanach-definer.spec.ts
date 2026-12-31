@@ -73,6 +73,9 @@ const LADDER_ROWS = [
     comes_with: '',
     chain_top_id: OVERLORDSHIP_ID,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: DUCHY_ID,
@@ -95,6 +98,9 @@ const LADDER_ROWS = [
     comes_with: '',
     chain_top_id: DUCHY_ID,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: DUCHY_COUNTY_ID,
@@ -117,6 +123,9 @@ const LADDER_ROWS = [
     comes_with: DUCHY_NAME,
     chain_top_id: DUCHY_ID,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: DUCHY_BARONY_ID,
@@ -139,6 +148,9 @@ const LADDER_ROWS = [
     comes_with: DUCHY_NAME,
     chain_top_id: DUCHY_ID,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: LOOSE_BARONY_ID,
@@ -161,6 +173,9 @@ const LADDER_ROWS = [
     comes_with: '',
     chain_top_id: LOOSE_BARONY_ID,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: SECOND_COUNTY_ID,
@@ -183,6 +198,9 @@ const LADDER_ROWS = [
     comes_with: '',
     chain_top_id: SECOND_COUNTY_ID,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: SECOND_COUNTY_BARONY_ID,
@@ -205,6 +223,9 @@ const LADDER_ROWS = [
     comes_with: COUNTY_NAME,
     chain_top_id: SECOND_COUNTY_ID,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
 ];
 

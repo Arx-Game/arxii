@@ -39,6 +39,9 @@ const rows = [
     chain_top_id: 1,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: 2,
@@ -62,6 +65,9 @@ const rows = [
     chain_top_id: 2,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   // Fervor's own internal chain (its seat county Arsura, its seat barony
   // Ascua) plus a loose unclaimed barony under Arsura — the contents
@@ -89,6 +95,9 @@ const rows = [
     chain_top_id: 1,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: 4,
@@ -112,6 +121,9 @@ const rows = [
     chain_top_id: 1,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: 5,
@@ -135,6 +147,9 @@ const rows = [
     chain_top_id: 5,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
 ] satisfies LadderRow[];
 
