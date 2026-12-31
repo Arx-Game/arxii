@@ -14,6 +14,7 @@ import {
   listItemFacets,
   removeItemFacet,
 } from '../api';
+import { outfitKeys } from './useOutfits';
 
 export const itemFacetKeys = {
   all: ['item-facets'] as const,
@@ -41,6 +42,7 @@ export function useCraftAttachFacet(itemInstanceId: number) {
     mutationFn: craftAttachFacet,
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: itemFacetKeys.list(itemInstanceId) }).catch(() => {});
+      qc.invalidateQueries({ queryKey: outfitKeys.all }).catch(() => {});
     },
   });
 }
@@ -59,6 +61,7 @@ export function useRemoveItemFacet(itemInstanceId: number) {
     mutationFn: (id: number) => removeItemFacet(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: itemFacetKeys.list(itemInstanceId) }).catch(() => {});
+      qc.invalidateQueries({ queryKey: outfitKeys.all }).catch(() => {});
     },
   });
 }

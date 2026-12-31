@@ -135,8 +135,8 @@ class TheGownRemembersItsSilk(JourneyCase):
 
         fine = self._make("Night", f" using=#{self.umbra.pk}")
         self.assertEqual(self._made_of(fine), {"Umbra": 2})
-        self.assertIn("Made of Umbra.", self.telnet(self.seren, "look Night"))
-        self.assertIn("Made of Umbra.", self._row(fine)["crafted_provenance"])
+        self.assertIn("Umbra Gown.", self.telnet(self.seren, "look Night"))
+        self.assertIn("Umbra Gown.", self._row(fine)["crafted_provenance"])
 
     def test_silk_with_no_quality_goes_before_the_same_silk_with_one(self) -> None:
         self.plain.quality_tier = QualityTierFactory(name="Masterwork", sort_order=9)
@@ -149,7 +149,7 @@ class TheGownRemembersItsSilk(JourneyCase):
 
     def test_a_material_the_recipe_cannot_use_is_refused_and_nothing_is_spent(self) -> None:
         said = self.telnet(self.seren, f"craft create Gown name=Odd using=#{self.ruby.pk}")
-        self.assertIn("This recipe has no use for that material.", said)
+        self.assertIn("Invalid material for recipe.", said)
         self.assertFalse(ItemInstance.objects.filter(custom_name="Odd").exists())
         self.plain.refresh_from_db()
         self.assertEqual(self.plain.quantity, 2)
@@ -192,7 +192,7 @@ class TheGownRemembersItsSilk(JourneyCase):
             {"Umbra": 1, "Plain Silk": 1},
         )
 
-    def test_a_ruby_goes_into_the_hem_for_good(self) -> None:
+    def test_a_ruby_adorns_the_gown_for_good(self) -> None:
         gown = self._make("Night", f" using=#{self.umbra.pk}")
         self.assertEqual(self._row(gown)["gem_room"], 1)
         self.assertTrue(self._row(self.ruby)["is_gem"])
@@ -202,14 +202,10 @@ class TheGownRemembersItsSilk(JourneyCase):
         ):
             self.assertIn(reply, self.telnet(self.seren, line))
         self.assertIn(
-            "You set Ruby into Night.",
-            self.telnet(
-                self.seren,
-                f"craft set #{self.ruby.pk} into #{gown.pk}"
-                " description=small rubies are sewn into the hem",
-            ),
+            "You adorned Night with Ruby.",
+            self.telnet(self.seren, f"craft set #{self.ruby.pk} into #{gown.pk}"),
         )
-        self.assertIn("Small rubies are sewn into the hem.", self.telnet(self.seren, "look Night"))
+        self.assertIn("Adorned with a Ruby.", self.telnet(self.seren, "look Night"))
         self.assertEqual(self._row(gown)["gem_room"], 0)
         # The stone is in the gown, not still in her pack.
         page = self.api_as(self.seren).get("/api/items/inventory/", {"character": self.seren.pk})
@@ -228,7 +224,7 @@ class TheGownRemembersItsSilk(JourneyCase):
         self.ruby.save(update_fields=["holder_character_sheet"])
         done = self.api_as(self.seren).post(url, body, format="json")
         self.assertEqual(done.status_code, 200, done.content)
-        self.assertIn("Set with a Ruby.", done.json()["crafted_provenance"])
+        self.assertIn("Adorned with a Ruby.", done.json()["crafted_provenance"])
 
     def test_a_stolen_ruby_taken_back_leaves_the_gown(self) -> None:
         OwnershipEvent.objects.create(

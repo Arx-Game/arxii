@@ -10,9 +10,11 @@ The numbers are ApostateCD's from the issue: every accent on the outfit gains 1 
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 from django.test import tag
+from django.utils import timezone
 
 from actions.factories import ActionTemplateFactory
 from integration_tests.harness import JourneyCase
@@ -20,6 +22,7 @@ from integration_tests.test_handling_your_things_journeys import held_item, worn
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
 from world.events.factories import EventFactory
+from world.game_clock.factories import GameClockFactory
 from world.items.constants import (
     FASHION_PRESENTATION_CHECK_TYPE_NAME,
     FASHION_PRESENTATION_MODIFIER_TARGET_NAME,
@@ -30,6 +33,7 @@ from world.items.crafting.models import ItemAccent
 from world.items.factories import (
     CraftedItemRecipeFactory,
     CraftingRecipeModifierFactory,
+    ItemFacetFactory,
     TemplateSlotFactory,
 )
 from world.items.models import (
@@ -51,6 +55,8 @@ from world.items.services.usage import (
     hard_delete_item_instance,
 )
 from world.items.tests.test_natural_weapon_refusals import claws_on
+from world.magic.constants import TargetKind
+from world.magic.factories import FacetFactory, ThreadFactory
 from world.mechanics.factories import ModifierTargetFactory
 from world.scenes.models import Persona
 from world.seeds.modifier_values import seed_check_level_baselines
@@ -151,6 +157,42 @@ class FuneralBest(_SerensOutfit):
         self.assertEqual(self._prestige(), with_acclaim)
         self.telnet(self.seren, "outfit undress")
         self.assertEqual(self._prestige(), 0)
+
+    def test_its_card_tells_its_symbols_threads_and_last_showing(self) -> None:
+        card = self._card(self.outfit)
+        self.assertEqual((card["last_showcased"], card["symbols"], card["threads"]), (None, [], []))
+
+        raven = FacetFactory(name="Raven")
+        for name in ("Gown", "Veil"):
+            ItemFacetFactory(item_instance=self.pieces[name], facet=raven)
+            self.pieces[name].__dict__.pop("cached_item_facets", None)
+        rose = ItemFacetFactory(item_instance=self.pieces["Boots"], facet__name="Rose")
+        self.pieces["Boots"].__dict__.pop("cached_item_facets", None)
+        thread = ThreadFactory(
+            owner=self.sheet,
+            target_kind=TargetKind.FACET,
+            target_trait=None,
+            target_facet=raven,
+            name="Night's Wing",
+            level=12,
+        )
+        # Somebody else's thread to a symbol on it is theirs, not hers.
+        ThreadFactory(
+            owner=self.make_player("Corvo", room=self.hall).sheet_data,
+            target_kind=TargetKind.FACET,
+            target_trait=None,
+            target_facet=rose.facet,
+            level=3,
+        )
+        self.seren.threads.invalidate()
+        noon = datetime(1000, 12, 12, 12, tzinfo=UTC)
+        GameClockFactory(anchor_ic_time=noon, anchor_real_time=timezone.now(), paused=True)
+        self._show_it_off()
+
+        card = self._card(self.outfit)
+        self.assertEqual(card["last_showcased"], "Ending 12 (12/12/1000)")
+        self.assertEqual(card["symbols"], ["Raven", "Rose"])
+        self.assertEqual(card["threads"], [{"id": thread.pk, "name": "Night's Wing", "level": 12}])
 
     def test_acclaim_strengthens_the_accents_in_five_steps(self) -> None:
         bare = self._menace()

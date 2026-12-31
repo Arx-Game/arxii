@@ -579,7 +579,7 @@ class InsufficientMaterials(ItemError):
 class MaterialNotUsable(ItemError):
     """Raised when a crafter picks a material the recipe has no use for (#6158)."""
 
-    user_message = "This recipe has no use for that material."
+    user_message = "Invalid material for recipe."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
 
 

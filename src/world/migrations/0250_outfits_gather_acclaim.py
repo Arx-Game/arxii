@@ -36,6 +36,15 @@ class Migration(migrations.Migration):
                 help_text="The outfit its owner last changed into. Its acclaim counts while enough of it is on and in sight.",
             ),
         ),
+        migrations.AddField(
+            model_name="outfit",
+            name="last_shown_ic_at",
+            field=models.DateTimeField(
+                blank=True,
+                help_text="The in-game time it was last shown off. Empty when it never was.",
+                null=True,
+            ),
+        ),
         migrations.AlterField(
             model_name="outfit",
             name="wardrobe",

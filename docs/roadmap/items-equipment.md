@@ -430,11 +430,9 @@ What landed:
   - `ItemInstanceViewSet` — read-only inventory list/retrieve so the wardrobe page
     can paint the inventory grid without a websocket round-trip on first load
 - **Frontend wardrobe page** (`frontend/src/inventory/`):
-  - `WardrobePage` shell with paper doll, currently-worn list, inventory grid,
-    item detail side drawer, and an outfit cards row
-  - `OutfitCard` with placeholder regions for future Phase B fashion bonuses,
-    Phase C modeling stats, Phase D legendary level / mantle indicator — wired
-    but empty so we don't have to retrofit the layout later
+  - `WardrobePage` with three tabs (#6160): worn (paper doll and list), carried, and saved
+    outfits; and an item detail side drawer
+  - `OutfitCard` with acclaim, accents, last showing, symbols and threads (#6160)
   - Save / Edit / Delete outfit dialogs
 - **WebSocket plumbing** — new `execute_action` outbound message type and
   `action_result` inbound message type, plus a small action result bus the

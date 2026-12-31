@@ -8,6 +8,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postRecycleItem, postRemoveAccent, postRequestRecycleApproval, postSetGem } from '../api';
+import { outfitKeys } from './useOutfits';
 
 export function useRemoveAccent() {
   const qc = useQueryClient();
@@ -16,6 +17,7 @@ export function useRemoveAccent() {
       postRemoveAccent(itemId, accentTarget),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['inventory'] }).catch(() => {});
+      qc.invalidateQueries({ queryKey: outfitKeys.all }).catch(() => {});
     },
   });
 }
@@ -33,9 +35,11 @@ export function useRecycleItem() {
 export function useSetGem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ itemId, gem, narration }: { itemId: number; gem: number; narration: string }) =>
-      postSetGem(itemId, gem, narration),
-    onSuccess: () => {
+    mutationFn: async ({ itemId, gems }: { itemId: number; gems: number[] }) => {
+      for (const gem of gems) await postSetGem(itemId, gem);
+    },
+    // Gems before one that is refused are already in the piece.
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: ['inventory'] }).catch(() => {});
     },
   });

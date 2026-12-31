@@ -1740,6 +1740,15 @@ def accents_prefetch(prefix: str = "") -> models.Prefetch:
     )
 
 
+def facets_prefetch(prefix: str = "") -> models.Prefetch:
+    """The facets on items, into ``cached_item_facets``. ``prefix`` leads to the item."""
+    return models.Prefetch(
+        f"{prefix}item_facets",
+        queryset=ItemFacet.attached().select_related("facet", "attachment_quality_tier"),
+        to_attr="cached_item_facets",
+    )
+
+
 def disguise_kit_prefetch(template_path: str) -> models.Prefetch:
     """Loads ``ItemTemplate.cached_disguise_kit_effects`` with a list of rows.
 
@@ -1765,6 +1774,8 @@ def outfit_slots_prefetch() -> models.Prefetch:
             # What each piece carries (#5125).
             "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
             *materials_and_gems_prefetch("item_instance__"),
+            accents_prefetch("item_instance__"),
+            facets_prefetch("item_instance__"),
         ),
         to_attr="cached_outfit_slots",
     )
@@ -2558,6 +2569,11 @@ class Outfit(SharedMemoryModel):
         default=False,
         help_text="The outfit its owner last changed into. Its acclaim counts while enough of "
         "it is on and in sight.",
+    )
+    last_shown_ic_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="The in-game time it was last shown off. Empty when it never was.",
     )
     character_sheet = models.ForeignKey(
         _CHARACTER_SHEET_FK,

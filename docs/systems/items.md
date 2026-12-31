@@ -199,6 +199,11 @@ the 5 new CRUD Actions.
 - **Where acclaim comes from.** A settled showing, and an event: `judge_presentation` gives 1
   at the first judge and 1 more at the third, for the outfit's first presentation at that event.
   Only the outfit being worn can be shown or presented.
+- **On the web.** The wardrobe page has a tab for what the character wears, one for what they
+  carry and one for their outfits. An outfit's card shows its acclaim, the strongest of each
+  accent on its pieces, the in-game date it was last shown (`Outfit.last_shown_ic_at`), the
+  symbols (facets) on its pieces and its owner's threads to those symbols. A thread woven into a
+  mantle on one of the pieces is not listed.
 - Acclaim is never taken away. Losing the wardrobe (`Outfit.wardrobe` is `SET_NULL`) or the
   pieces never deletes an outfit; only its owner does.
 
@@ -1158,8 +1163,8 @@ a size, purity and cut `GemGrade`. Worth is template value times the three grade
   gem's worth to the piece's `lore_value`. `pry_adornment` takes it out: the stone leaves the
   piece whatever the roll, and a botch shatters it. `adorned_materials` is the read for magic.
   A player sets a gem they hold into a piece they hold (`set_held_gem`, `SetGemAction`, #6158):
-  `POST /api/items/inventory/<id>/set-gem/` with `gem` and an optional `narration`, or telnet
-  `craft set <gem> into <item> [description=<text>]`. There is no roll. The item row's `is_gem`
+  `POST /api/items/inventory/<id>/set-gem/` with `gem`, or telnet
+  `craft set <gem> into <item>`. There is no roll. The item row's `is_gem`
   and `gem_room` tell the page when to offer it. `adornment_capacity` is 0 on a template until
   staff raise it, in the template list or on the template's page. No player can pry a gem out
   yet, and recycling a piece loses the gems in it.
@@ -1442,8 +1447,8 @@ gem, its grades), plus `lore_value`.
   quantity) is written when a piece is made (`_record_materials`), from the held materials the
   craft drew on. A Primum is left out, because the piece already carries its substance, and
   bulk bucket value is not a named material. Staff add rows by hand on the item's admin page.
-  Examine and `crafted_provenance` say "Made of Silk and Velvet." and give each set gem a
-  sentence. The rows give no stats (ADR-6158).
+  Examine and `crafted_provenance` say "Silk and Velvet Gown." and "Adorned with a Ruby."
+  The rows give no stats (ADR-6158).
 - **Choosing materials** (#6158): the quote lists the held stacks that count for each
   requirement (`choices`, plainest first). `run_crafting_recipe(material_ids=...)`, `materials`
   on `POST /api/items/crafting/create/` and telnet `craft create ... using=<material>` say which

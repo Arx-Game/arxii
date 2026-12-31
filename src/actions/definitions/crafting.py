@@ -284,11 +284,7 @@ class CutGemAction(Action):
 
 @dataclass
 class SetGemAction(Action):
-    """Set a gem the actor holds into a piece the actor holds (#6158). There is no roll.
-
-    ``narration`` is the player's own words for where the stone sits ("small rubies sewn
-    into the hem"), shown on examine.
-    """
+    """Set a gem the actor holds into a piece the actor holds (#6158). There is no roll."""
 
     key: str = "set_gem"
     name: str = "Set Gem"
@@ -299,7 +295,6 @@ class SetGemAction(Action):
     inputs: ClassVar[dict[str, InputKind]] = {
         "gem": Target(HELD_ITEM),
         "item_instance": Target(HELD_ITEM, label="item"),
-        "narration": Text(optional=True, label="description"),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:
@@ -321,13 +316,12 @@ class SetGemAction(Action):
                 account=get_account_for_character(actor),
                 host_instance=item_instance,
                 gem_instance=gem,
-                narration=str(kwargs.get("narration") or ""),
             )
         except _CRAFT_EXCEPTIONS as exc:
             return ActionResult(success=False, message=exc.user_message)
         return ActionResult(
             success=True,
-            message=f"You set {gem.display_name} into {item_instance.display_name}.",
+            message=f"You adorned {item_instance.display_name} with {gem.display_name}.",
             data={"adornment": adornment},
         )
 

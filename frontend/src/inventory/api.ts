@@ -188,10 +188,10 @@ export async function postRecycleItem(itemId: number): Promise<RecycleResult> {
 }
 
 /** Set a gem the holder carries into a piece they carry (#6158). It stays there. */
-export async function postSetGem(itemId: number, gem: number, narration: string): Promise<void> {
+export async function postSetGem(itemId: number, gem: number): Promise<void> {
   const res = await apiFetch(`${BASE_URL}/inventory/${itemId}/set-gem/`, {
     method: 'POST',
-    body: JSON.stringify({ gem, narration }),
+    body: JSON.stringify({ gem }),
   });
   if (!res.ok) throw new Error(await readError(res, 'Failed to set the gem'));
 }

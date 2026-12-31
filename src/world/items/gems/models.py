@@ -150,7 +150,7 @@ class GemInstanceDetails(SharedMemoryModel):
 
 
 class Adornment(PopsParentRowsMixin, SharedMemoryModel):
-    """A gem set into a host item — worth + narration + a structured material record.
+    """A gem set into a host item — worth + a structured material record.
 
     Not a subclass of ``ItemAttachment``: that base requires a non-null
     ``attachment_quality_tier`` (a ``QualityTier``), which is meaningless for a gem
@@ -177,11 +177,6 @@ class Adornment(PopsParentRowsMixin, SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="adorned_on",
         help_text="The embedded gem (a gem ItemInstance). A gem is set in at most one host.",
-    )
-    narration = models.TextField(
-        blank=True,
-        default="",
-        help_text="Player-authored description of this stone's place in the piece.",
     )
     set_by_account = models.ForeignKey(
         "accounts.AccountDB",

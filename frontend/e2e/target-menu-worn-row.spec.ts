@@ -689,6 +689,7 @@ test.describe('target menus in the room (#4032)', () => {
       }
     );
     await page.goto('/wardrobe');
+    await page.getByRole('tab', { name: 'Carried' }).click();
     const card = page.getByRole('button', { name: /Silver brooch/ }).first();
     await expect(card).toBeVisible();
     const cardMenuRequest = page.waitForRequest((request) =>
@@ -705,6 +706,7 @@ test.describe('target menus in the room (#4032)', () => {
     await page.waitForTimeout(250);
     await page.screenshot({ path: 'test-results/target-menu-inventory-card.png', fullPage: false });
     await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Worn' }).click();
     const wornCard = page.getByRole('button', { name: /Plain cloak/i }).last();
     await expect(wornCard).toBeVisible();
     await wornCard.click({ button: 'right' });
@@ -718,6 +720,7 @@ test.describe('target menus in the room (#4032)', () => {
       fullPage: false,
     });
     await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Carried' }).click();
     await card.click();
     await expect(page.getByText('A small polished brooch.')).toBeVisible();
     const title = page.getByRole('button', { name: 'Item actions for Silver brooch', exact: true });

@@ -44507,6 +44507,11 @@ export interface components {
       readonly shown_pieces: number[];
       /** @description How many pieces it was last shown with; 0 when it was never shown. */
       readonly shown_count: number;
+      /** @description The in-game date of its last showing, or None when it was never shown. */
+      readonly last_showcased: string | null;
+      /** @description The symbols worked into its pieces, each once. */
+      readonly symbols: string[];
+      readonly threads: components['schemas']['OutfitThread'][];
       readonly slots: components['schemas']['OutfitSlotRead'][];
       /** Format: date-time */
       readonly created_at: string;
@@ -44548,6 +44553,12 @@ export interface components {
       item_instance: number;
       body_region: components['schemas']['BodyRegionEnum'];
       equipment_layer: components['schemas']['EquipmentLayerEnum'];
+    };
+    /** @description A thread its owner wove into a symbol on the outfit (#6160). */
+    OutfitThread: {
+      readonly id: number;
+      readonly name: string;
+      readonly level: number;
     };
     /**
      * @description Write serializer for Outfit — validates POST input for SaveOutfitAction.
@@ -54927,10 +54938,9 @@ export interface components {
       clear: boolean;
       persona_id: number;
     };
-    /** @description Body of a set-gem request (#6158): the stone, and where it sits in the piece. */
+    /** @description Body of a set-gem request (#6158). */
     SetGemRequest: {
       gem: number;
-      narration?: string;
     };
     /** @description POST body for the #3261 set-name-display endpoint (degree + titles). */
     SetNameDisplayRequestRequest: {
