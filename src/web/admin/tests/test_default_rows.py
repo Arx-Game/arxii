@@ -816,7 +816,7 @@ class TheSettingsBuiltFeaturesLacked(BeforeAnyPress):
                 )
             ),
             {
-                ("boss", "Boss Fight", 2, 10),
+                ("boss", "Boss Fight", 2, 12),
                 ("duel", "Duel", 1, 10),
                 ("episode", "Episode Climax", 2, 16),
                 ("chapter", "Chapter Climax", 3, 17),

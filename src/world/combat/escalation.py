@@ -927,24 +927,24 @@ def lift_the_fight(  # noqa: PLR0913 - keyword-only surge fields, cohesive
 
     Each moment raises it once, whoever it is about and however many fight. Surges that come
     of one player's own roll or choice (a taunt, a Rally, digging deep, giving in to a
-    resonance) are never lifted this way. The room reads each ACTIVE participant surge, but
-    for ``bystanders_of``, the character the moment happened to, and reads nothing when the
-    fight is at its ceiling. An amount of 0 switches the moment off for the curve.
+    resonance) are never lifted this way. A GM's beat comes once a fight, whoever it is about.
+    A character struck down who also bleeds out adds only the bigger of the two. The room reads
+    each ACTIVE participant surge, but for ``bystanders_of``, the character the moment happened
+    to, and reads nothing when the fight does not rise. An amount of 0 switches the moment off
+    for the curve.
     """
     from world.combat.models import CombatParticipant, DramaticSurgeRecord  # noqa: PLC0415
 
     phase = subject_boss.current_phase if subject_boss else None
-    if (
-        amount <= 0
-        or DramaticSurgeRecord.objects.filter(
-            encounter=encounter,
-            trigger_kind=trigger_kind,
+    earlier = DramaticSurgeRecord.objects.filter(encounter=encounter, trigger_kind=trigger_kind)
+    if trigger_kind != SurgeTriggerKind.GM_MANUAL:  # a GM's beat comes once a fight
+        earlier = earlier.filter(
             subject_sheet=subject_sheet,
             subject_companion=subject_companion,
             subject_opponent=subject_boss,
             subject_phase_number=phase,
-        ).exists()
-    ):
+        )
+    if amount <= 0 or earlier.exists():
         return False
     participants = CombatParticipant.objects.filter(
         encounter=encounter,
@@ -954,6 +954,8 @@ def lift_the_fight(  # noqa: PLR0913 - keyword-only surge fields, cohesive
         participants = participants.exclude(character_sheet=bystanders_of)
     if not participants:
         return False
+    if trigger_kind in DYING_KINDS:
+        amount -= _added_by(encounter, DYING_KINDS, subject_sheet=subject_sheet)
     gained = raise_intensity(encounter, amount, curve, big=trigger_kind in BIG_KINDS)
     beats = [
         apply_dramatic_surge(
@@ -988,12 +990,11 @@ FIGHT_WIDE_KINDS = (
 )
 
 
+#: One character's dying. The bigger of the two counts, whichever comes first.
+DYING_KINDS = (SurgeTriggerKind.ALLY_STRUCK_DOWN, SurgeTriggerKind.ALLY_PERIL)
+
 #: The moments that go past a curve's ceiling and lift it for the rest of the fight.
-BIG_KINDS = (
-    SurgeTriggerKind.ALLY_STRUCK_DOWN,
-    SurgeTriggerKind.ALLY_PERIL,
-    SurgeTriggerKind.GM_MANUAL,
-)
+BIG_KINDS = (*DYING_KINDS, SurgeTriggerKind.GM_MANUAL)
 
 
 def raise_intensity(
@@ -1009,7 +1010,7 @@ def raise_intensity(
     from world.stories.services.lethality import fight_is_non_lethal  # noqa: PLC0415
 
     if not big:
-        ceiling = (curve.ceiling if curve is not None else 0) + _lifted_by_big_moments(encounter)
+        ceiling = (curve.ceiling if curve is not None else 0) + _added_by(encounter, BIG_KINDS)
         amount = min(amount, ceiling - encounter.intensity)
     threshold = AudereThreshold.objects.cached_singleton()
     peak = threshold.minimum_fight_intensity if threshold is not None else 0
@@ -1022,12 +1023,12 @@ def raise_intensity(
     return amount
 
 
-def _lifted_by_big_moments(encounter: CombatEncounter) -> int:
-    """What this fight's big moments have added. Each wrote one record per fighter who saw it."""
+def _added_by(encounter: CombatEncounter, kinds: tuple[str, ...], **about: Any) -> int:
+    """What moments of ``kinds`` have added. Each wrote one record per fighter who saw it."""
     from world.combat.models import DramaticSurgeRecord  # noqa: PLC0415
 
     moments = (
-        DramaticSurgeRecord.objects.filter(encounter=encounter, trigger_kind__in=BIG_KINDS)
+        DramaticSurgeRecord.objects.filter(encounter=encounter, trigger_kind__in=kinds, **about)
         .order_by()  # the default order would tell one moment's records apart
         .values_list("trigger_kind", "subject_sheet", "amount")
         .distinct()

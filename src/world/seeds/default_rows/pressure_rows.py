@@ -205,7 +205,7 @@ def _hurt_ally_trigger(group: str) -> list[DefaultSpec]:
 
 #: Each kind of fight's curve: its name, its climb a round and its ceiling.
 _CURVES: dict[FightKind, tuple[str, int, int]] = {
-    FightKind.BOSS: ("Boss Fight", 2, 10),
+    FightKind.BOSS: ("Boss Fight", 2, 12),
     FightKind.DUEL: ("Duel", 1, 10),
     FightKind.EPISODE: ("Episode Climax", 2, 16),
     FightKind.CHAPTER: ("Chapter Climax", 3, 17),

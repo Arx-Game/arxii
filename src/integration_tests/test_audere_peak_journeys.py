@@ -217,13 +217,30 @@ class AnOrdinaryFight(_AFightThatMayPeak):
         self.climbs(40)
         self.assertEqual(self.fight(), CEILING + MOMENT)
 
-    def test_an_ally_who_starts_bleeding_out_goes_past_the_ceiling(self) -> None:
+    def test_one_death_counts_the_bigger_of_its_two_moments_in_either_order(self) -> None:
         seed_dying()
-        self.ordinary.peril_spike_intensity_amount = 3
+        self.ordinary.peril_spike_intensity_amount = MOMENT + 2
         self.ordinary.save(update_fields=["peril_spike_intensity_amount"])
+        bleeding_out = ConditionTemplate.objects.get(pk=bleed_out_condition_id())
         self.climbs(40)
-        apply_condition(self.hobb, ConditionTemplate.objects.get(pk=bleed_out_condition_id()))
-        self.assertEqual(self.fight(), CEILING + 3)
+
+        lift_the_fight(
+            self.encounter,
+            self.encounter.curve,
+            amount=MOMENT,
+            trigger_kind=SurgeTriggerKind.ALLY_STRUCK_DOWN,
+            subject_sheet=self.hobb.sheet_data,
+            bystanders_of=self.hobb.sheet_data,
+        )
+        self.assertEqual(self.fight(), CEILING + MOMENT)
+        apply_condition(self.hobb, bleeding_out)
+        self.assertEqual(self.fight(), CEILING + MOMENT + 2)
+
+        apply_condition(self.wren, bleeding_out)
+        self.assertEqual(self.fight(), CEILING + 2 * (MOMENT + 2))
+        self.struck_down(self.wren_fighting)
+        self.climbs(1)
+        self.assertEqual(self.fight(), CEILING + 2 * (MOMENT + 2))
 
     def test_her_own_limit_is_not_enough(self) -> None:
         self.assert_not_offered()
@@ -537,6 +554,13 @@ class AGameMasterAtTheTable(_AFightThatMayPeak):
         self.assertTrue(beat.detail.success, beat.detail.message)
         for character in (self.ysmay, self.hobb, self.wren):
             self.assertEqual(self.intensity_of(character), 4 * 4 + MOMENT)
+
+        again = self.web(
+            self.ravenna, "gm_trigger_dramatic_beat", target=self.wren.pk, reason="So does hers."
+        )
+        self.assertFalse(again.detail.success)
+        self.assertEqual(again.detail.message, "This fight has already had its dramatic beat.")
+        self.assertEqual(self.fight(), 4 * 4 + MOMENT)
         self.assert_offered()
 
 

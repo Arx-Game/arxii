@@ -192,7 +192,8 @@ Rounds, knockouts and boss moments stop at the curve's `ceiling` (ADR-6186). Thr
 (`BIG_KINDS`) always count in full and raise the ceiling by as much for the rest of the fight: a
 blow that could kill a character (`CHARACTER_KILLED`, whether or not the death check spares them),
 a character starting to bleed out, and a GM's dramatic beat. What they have added is summed from
-their `DramaticSurgeRecord` rows. So a fight reaches `minimum_fight_intensity` when its curve's
+their `DramaticSurgeRecord` rows. One character's killing blow and bleeding out (`DYING_KINDS`)
+count for the bigger of the two, whichever comes first, and a fight has one GM's beat. So a fight reaches `minimum_fight_intensity` when its curve's
 ceiling is that high, or when enough big moments happen in it. In a non-lethal story it always
 stops one short. `climax_of(beat)` (`world/stories/services/climax.py`) says what a fight
 decides. It asks that the fight's beat is the last open one in its episode, carries a risk and

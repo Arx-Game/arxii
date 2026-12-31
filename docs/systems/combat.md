@@ -548,7 +548,8 @@ each time it is read. What the fight decides in its story comes first, then a bo
 duel (`EscalationCurve.suggested_for`), then the default curve of its stakes level. Rounds,
 knockouts and boss moments stop at the curve's `ceiling`. A blow that could kill, a character
 starting to bleed out and a GM's beat (`BIG_KINDS`) always count in full, and raise the ceiling by
-as much for the rest of the fight (ADR-6186). A non-lethal story never reaches what an Audere asks
+as much for the rest of the fight (ADR-6186). A character who is struck down and bleeds out counts
+once, for the bigger of the two, and a fight has one GM's beat. A non-lethal story never reaches what an Audere asks
 for. Only GMs and staff are sent the curve's name, because it can say what the fight decides. Before
 round one the encounter's `gm_climax` tells the story's Lead GM what the fight decides, or what is missing, unless a GM picked its curve. A GM's
 stated reason is stored and never told to the room. `docs/architecture/runtime-modifiers-audere.md` covers escalation and surges.
