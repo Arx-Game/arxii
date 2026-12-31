@@ -99,6 +99,7 @@ from world.character_creation.services import (
     clear_family_selection,
     drop_unfitting_family_answers,
     get_accessible_starting_areas,
+    let_go_of_unfiled_land,
     select_origin_template,
     set_family_path,
 )
@@ -2736,11 +2737,11 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             validated_data["claimed_kin_slot"] = None
             validated_data["claimed_kin_pool"] = None
         family = validated_data.get("family", _UNSET)
-        joins_family = family is not _UNSET and family is not None
-        if joins_family and not HouseClaim.objects.filter(draft=instance).exists():
+        if family is not _UNSET and family is not None:
             # A family joined is not a house defined (#6162): the land picked for one is
-            # let go, unless the house is already filed.
-            validated_data.setdefault("claimed_title", None)
+            # let go, unless the house is already filed. A land sent in this same save
+            # still wins, because the save writes ``validated_data`` over the draft.
+            let_go_of_unfiled_land(instance)
         if family is _UNSET or family == instance.family:
             return
         if instance.selected_vacancy_id:
