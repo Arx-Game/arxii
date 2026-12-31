@@ -152,7 +152,7 @@ class LockingTheDoor(_TheLanternsGate):
         self.assertIn("You lock gate.", self.telnet(self.hobb, "lock gate"))
         self.assertTrue(is_locked(self.gate))
 
-        self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
+        self.assertIn("That way is locked.", self.telnet(self.ysmay, "gate"))
         self.assertEqual(self.ysmay.location, self.lantern)
         self.telnet(self.hobb, "gate")
         self.assertEqual(self.hobb.location, self.yard)
@@ -301,7 +301,7 @@ class LockingTheDoor(_TheLanternsGate):
         self.assertTrue(is_locked(self.gate))
         self.building.refresh_from_db()
         self.assertEqual(self.building.condition_tier, ConditionTier.GOOD)
-        self.assertIn("You cannot go that way.", self.telnet(self.ysmay, "gate"))
+        self.assertIn("That way is locked.", self.telnet(self.ysmay, "gate"))
 
         # The next strikes work on the door behind, and breaking its lock lets her through.
         self.break_through()

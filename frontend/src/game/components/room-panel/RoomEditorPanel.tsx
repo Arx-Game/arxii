@@ -20,9 +20,9 @@ interface RoomEditorPanelProps {
 }
 
 /**
- * Owner-facing room editor (#1470): edit the current room's name, description,
+ * Room editor for an owner or tenant (#1470): edit the current room's name, description,
  * and public/private listing. Renders inside a dialog hosted by RoomPanel, shown
- * only when the viewer's active persona owns the room. Submits via the `edit_room`
+ * only when the viewer owns the room or is its tenant. Submits via the `edit_room`
  * action dispatch; ownership + the public-toggle guard are enforced server-side.
  */
 export function RoomEditorPanel({
@@ -33,13 +33,24 @@ export function RoomEditorPanel({
   onSaved,
   onCancel,
 }: RoomEditorPanelProps) {
+  const [opened] = useState({
+    name: initialName,
+    description: initialDescription,
+    isPublic: initialIsPublic,
+  });
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [isPublic, setIsPublic] = useState(initialIsPublic);
 
+  // Only what changed: the description shown may be an event's or a template's, and saving
+  // it untouched would replace the room's own.
   const mutation = useMutation({
     mutationFn: () =>
-      editRoom(characterId, { name: name.trim(), description, is_public: isPublic }),
+      editRoom(characterId, {
+        ...(name !== opened.name && { name: name.trim() }),
+        ...(description !== opened.description && { description }),
+        ...(isPublic !== opened.isPublic && { is_public: isPublic }),
+      }),
     onSuccess: (message) => {
       toast.success(message);
       onSaved();

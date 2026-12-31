@@ -322,7 +322,7 @@ class PlaceExitMenuActionTests(TestCase):
         values = self.wire("exits", self.exit)
         set_locked(self.exit, True)
         assert self.go.is_applicable(self.actor, kwargs=values)
-        self.deny_current(self.go, self.go.key, values, "You cannot go that way.")
+        self.deny_current(self.go, self.go.key, values, "That way is locked.")
         set_locked(self.exit, False)
         self.exit.destination = None
         self.deny_current(self.go, self.go.key, values, "That exit doesn't lead anywhere.")
@@ -514,7 +514,7 @@ class PlaceExitMenuActionTests(TestCase):
         set_locked(second, True)
         for service in (False, True):
             trigger = self.target_change(self.go.key, second, service=service)
-            assert self.post(self.go.key, values)["message"] == "You cannot go that way."
+            assert self.post(self.go.key, values)["message"] == "That way is locked."
             self.remove_trigger(trigger)
         for target in (self.obj, second):
             target.location = self.remote

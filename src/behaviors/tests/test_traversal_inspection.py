@@ -438,9 +438,9 @@ class TraversalInspectionTests(TestCase):
         self.read()
         check_exit_traversal(caller, exit_state)
         set_locked(self.exit, True)
-        self.refuse("You cannot go that way.")
+        self.refuse("That way is locked.")
         self.assertIs(exit_state.can_traverse(caller), False)
-        with self.assertRaisesMessage(CommandError, "You cannot go that way."):
+        with self.assertRaisesMessage(CommandError, "That way is locked."):
             check_exit_traversal(caller, exit_state)
         set_locked(self.exit, False)
         self.exit.destination = None
