@@ -33,8 +33,8 @@ from world.societies.houses.services import HousesServiceError
 from world.societies.vacancy_services import OPENING_FILLED_MESSAGE
 
 if TYPE_CHECKING:
+    from django.contrib.auth.base_user import AbstractBaseUser
     from django.contrib.auth.models import AnonymousUser
-    from evennia.accounts.models import AccountDB
 
     from world.roster.models import KinSlotPool, Kinsperson
     from world.societies.models import Vacancy
@@ -243,7 +243,7 @@ def record_activity(draft: CharacterDraft) -> None:
     draft.save(update_fields=["last_active_on"])
 
 
-def draft_for_account(account: AccountDB | AnonymousUser) -> CharacterDraft | None:
+def draft_for_account(account: AbstractBaseUser | AnonymousUser) -> CharacterDraft | None:
     """The viewer's application, for reads that only have a request; one per account."""
     if not account.is_authenticated:
         return None
