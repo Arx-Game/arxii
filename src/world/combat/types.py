@@ -445,17 +445,18 @@ class EscalationTickResult:
     Fields:
         participant: The CombatParticipant ticked.
         escalation_level: The engagement's level after this tick.
-        intensity_modifier: Engagement intensity modifier after this tick.
+        intensity: The participant's intensity after this tick, the fight's included.
         control_modifier: Engagement control modifier after this tick.
         pace_success_level: The pace check outcome's success_level, or None
             when the check could not run (unseeded chart — degrade gracefully)
             or when capped=True (no check is rolled at the ceiling).
-        capped: True when max_escalation_level stopped the ramp this tick.
+        capped: True when max_escalation_level or the ordinary fight's ceiling stopped
+            the ramp this tick.
     """
 
     participant: CombatParticipant
     escalation_level: int
-    intensity_modifier: int
+    intensity: int
     control_modifier: int
     pace_success_level: int | None
     capped: bool

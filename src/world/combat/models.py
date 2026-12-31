@@ -156,6 +156,11 @@ class CombatEncounter(AbstractRound):
         choices=StakesLevel.choices,
         default=StakesLevel.LOCAL,
     )
+    intensity = models.PositiveIntegerField(
+        default=0,
+        editable=False,
+        help_text="How intense the fight is for everyone in it (escalation.raise_intensity).",
+    )
     pace_mode = models.CharField(
         max_length=20,
         choices=PaceMode.choices,
@@ -4652,7 +4657,7 @@ class EscalationCurve(SharedMemoryModel):
     )
     intensity_step = models.PositiveIntegerField(
         default=1,
-        help_text="Intensity modifier added to each participant's engagement per tick.",
+        help_text="Intensity the whole fight gains per tick.",
     )
     pace_check_type = models.ForeignKey(
         CHECK_TYPE_MODEL,
@@ -4686,6 +4691,20 @@ class EscalationCurve(SharedMemoryModel):
     max_escalation_level = models.PositiveIntegerField(
         default=0,
         help_text="Tick stops raising pressure past this level. 0 = uncapped.",
+    )
+    ordinary_intensity_ceiling = models.PositiveIntegerField(
+        default=15,
+        help_text=(
+            "The most intensity a fight can reach while it decides nothing in a story. The "
+            "fight that decides an episode, a chapter or the story has no ceiling."
+        ),
+    )
+    climax_step = models.PositiveIntegerField(
+        default=1,
+        help_text=(
+            "Extra intensity per tick in the fight that decides an episode. Twice as much in "
+            "the one that decides a chapter, three times in the one that decides the story."
+        ),
     )
     spike_intensity_amount = models.PositiveIntegerField(
         default=2,

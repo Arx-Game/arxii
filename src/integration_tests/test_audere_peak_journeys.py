@@ -2,14 +2,13 @@
 
 Ysmay is always at her own limit here: at Ripping, casting at 20 intensity where the offer asks
 for 15. Whether the offer opens is then the fight's doing. The fight must reach 20: an ally's
-fall and a GM's dramatic beat are worth 6 each, and the fight that decides the story starts
-from 14.
+fall and a GM's dramatic beat are worth 6 each and a round 1. A fight that decides nothing
+stops at 15. The fight that decides the story climbs 3 more each round and never stops.
 """
 
 from __future__ import annotations
 
 from django.test import override_settings, tag
-from django.utils import timezone
 
 from integration_tests.test_any_damage_can_kill_journeys import every_roll_fails
 from integration_tests.test_audere_control_journeys import (
@@ -17,12 +16,11 @@ from integration_tests.test_audere_control_journeys import (
     _HighControlOpensAudere,
 )
 from integration_tests.test_player_harm_never_kills_players_journeys import connect, seed_dying
-from world.battles.factories import BattleFactory
 from world.combat.constants import EncounterOutcome, StakesLevel, SurgeTriggerKind
 from world.combat.duels import create_pvp_duel
 from world.combat.escalation import (
     apply_dramatic_surge,
-    fight_intensity,
+    apply_escalation_tick,
     install_escalation_room_triggers,
 )
 from world.combat.factories import (
@@ -50,7 +48,6 @@ from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.magic.constants import AUDERE_MAJORA_SEED_TEMPLATE_NAME, AUDERE_SEED_TEMPLATE_NAME
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import PropertyFactory
-from world.missions.factories import MissionDeedRecordFactory
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneParticipationFactory
 from world.societies.constants import RenownRisk, StakeSeverity
@@ -68,13 +65,14 @@ from world.stories.factories import (
     StakeFactory,
     StakeResolutionFactory,
 )
-from world.stories.models import Beat, StakeContractActivation, StakeResolution
+from world.stories.models import Beat, StakeResolution
 from world.traits.models import CheckOutcome
 from world.vitals.models import CharacterVitals
 from world.vitals.peril_designations import bleed_out_condition_id
 from world.vitals.services import is_dead, tick_round_for_targets
 
 PEAK = 20
+CEILING = 15
 MOMENT = 6
 
 
@@ -87,7 +85,10 @@ class _AFightThatMayPeak(_HighControlOpensAudere):
         self.gate.threshold.minimum_fight_intensity = PEAK
         self.gate.threshold.save(update_fields=["minimum_fight_intensity"])
         self.encounter.escalation_curve = EscalationCurveFactory(
-            start_round=50, spike_intensity_amount=MOMENT, peril_spike_intensity_amount=0
+            start_round=1,
+            spike_intensity_amount=MOMENT,
+            peril_spike_intensity_amount=0,
+            ordinary_intensity_ceiling=CEILING,
         )
         self.encounter.save(update_fields=["escalation_curve"])
         wire_escalation_content()
@@ -109,7 +110,7 @@ class _AFightThatMayPeak(_HighControlOpensAudere):
         apply_damage_to_participant(participant, 85)
 
     def intensity_of(self, character) -> int:
-        return CharacterEngagement.objects.get(character=character.sheet_data).intensity_modifier
+        return CharacterEngagement.objects.get(character=character.sheet_data).intensity
 
     def finale(self) -> Beat:
         """The fight becomes the last beat of the story's ending, stakes written both ways."""
@@ -131,7 +132,12 @@ class _AFightThatMayPeak(_HighControlOpensAudere):
         return beat
 
     def fight(self) -> int:
-        return fight_intensity(self.encounter, self.gate.threshold)
+        self.encounter.refresh_from_db()
+        return self.encounter.intensity
+
+    def climbs(self, rounds: int) -> None:
+        for _ in range(rounds):
+            apply_escalation_tick(self.encounter)
 
     def assert_offered(self) -> None:
         self.cast_in_the_round(self.spark)
@@ -150,59 +156,30 @@ class AnOrdinaryFight(_AFightThatMayPeak):
         super().setUp()
         BeatFactory(episode=self.finale().episode)
 
-    @tag("regression")
-    def test_disasters_mean_nothing_where_nothing_serious_can_be_lost(self) -> None:
-        """Regression for #6145. Two falls reached the peak in a brawl that no story hangs on."""
-        self.gate.threshold.minimum_fight_intensity = 2 * MOMENT
-        self.gate.threshold.save(update_fields=["minimum_fight_intensity"])
-        beat = self.encounter.story_beat
-        stake = beat.stakes.get()
-        loss = stake.resolutions.get(column=StakeResolutionColumn.LOSS)
-        self.falls(self.hobb_fighting)
-        self.falls(self.wren_fighting)
-        self.assertEqual(self.fight(), 2 * MOMENT)
-
-        for row, field, harmless in (
-            (stake, "severity", StakeSeverity.SETBACK),
-            (beat, "risk", RenownRisk.NONE),
-            (loss, "narrative_summary", " "),
-            (self.encounter, "story_beat", None),
-        ):
-            with self.subTest(field):
-                serious = getattr(row, field)
-                setattr(row, field, harmless)
-                row.save(update_fields=[field])
-                self.assertEqual(self.fight(), 0)
-                if row is not self.encounter:
-                    setattr(row, field, serious)
-                    row.save(update_fields=[field])
+    def test_every_round_lifts_everyone_alike_until_the_ceiling(self) -> None:
+        self.climbs(3)
+        for character in (self.ysmay, self.hobb, self.wren):
+            self.assertEqual(self.intensity_of(character), 3)
+        self.climbs(40)
+        self.assertEqual(self.fight(), CEILING)
         self.assert_not_offered()
 
-    @tag("regression")
-    def test_a_battle_or_a_mission_can_hold_the_story_of_its_fights(self) -> None:
-        """Regression for #6145. Only the battle or the mission's run names the beat there."""
-        beat = self.encounter.story_beat
-        self.falls(self.hobb_fighting)
-        self.encounter.story_beat = None
-        self.assertEqual(self.fight(), 0)
+    def test_whoever_comes_late_shares_what_the_fight_has_reached(self) -> None:
+        self.climbs(5)
+        tam, _ = self.joins("Tam")
+        self.assertEqual(self.intensity_of(tam), 5)
 
-        self.encounter.scenario_deed = MissionDeedRecordFactory(instance__source_beat=beat)
-        self.assertEqual(self.fight(), MOMENT)
-
-        self.encounter.scenario_deed = None
-        battle = BattleFactory(story_beat=beat)
-        self.encounter.scene = battle.scene
-        self.assertEqual(self.fight(), MOMENT)
-
-        battle.story_beat = None
-        battle.campaign_story = beat.episode.chapter.story
-        battle.save(update_fields=["story_beat", "campaign_story"])
-        self.assertEqual(self.fight(), MOMENT)
+    def test_no_run_of_disasters_takes_it_to_the_peak(self) -> None:
+        for participant in (self.hobb_fighting, self.wren_fighting):
+            self.falls(participant)
+        self.climbs(10)
+        self.assertEqual(self.fight(), CEILING)
+        self.assert_not_offered()
 
     def test_her_own_limit_is_not_enough(self) -> None:
         self.assert_not_offered()
 
-    def test_what_a_player_does_to_themselves_never_counts(self) -> None:
+    def test_what_a_player_does_to_themselves_is_theirs_alone(self) -> None:
         apply_dramatic_surge(
             encounter=self.encounter,
             participant=self.encounter.participants.get(character_sheet=self.sheet),
@@ -212,14 +189,16 @@ class AnOrdinaryFight(_AFightThatMayPeak):
             outcome=CheckOutcome.objects.first(),
             potency=1,
         )
+        self.assertEqual(self.intensity_of(self.ysmay), 100)
+        self.assertEqual(self.intensity_of(self.hobb), 0)
+        self.assertEqual(self.fight(), 0)
         self.assert_not_offered()
 
-    def test_a_fall_lifts_everyone_still_standing_and_one_fall_is_not_enough(self) -> None:
+    def test_a_fall_lifts_everyone_in_the_fight(self) -> None:
         self.falls(self.hobb_fighting)
 
         self.assertEqual(self.intensity_of(self.ysmay), MOMENT)
         self.assertEqual(self.intensity_of(self.wren), MOMENT)
-        self.assertEqual(self.intensity_of(self.hobb), 0)
         self.assert_not_offered()
 
     @tag("regression")
@@ -247,15 +226,8 @@ class AnOrdinaryFight(_AFightThatMayPeak):
         update_encounter_settings(self.encounter, stakes_level=StakesLevel.REGIONAL)
         self.assertIsNotNone(self.encounter.escalation_curve)
 
-    def test_a_run_of_disasters_gets_there(self) -> None:
-        self.gate.threshold.minimum_fight_intensity = 2 * MOMENT
-        self.gate.threshold.save(update_fields=["minimum_fight_intensity"])
-        self.falls(self.hobb_fighting)
-        self.falls(self.wren_fighting)
-        self.assert_offered()
-
     @tag("regression")
-    def test_beating_a_boss_down_is_no_disaster(self) -> None:
+    def test_beating_a_boss_down_is_no_climax(self) -> None:
         """Regression for #6145. The party is winning: two phases gone, and nobody hurt."""
         curve = self.encounter.escalation_curve
         curve.boss_phase_spike_intensity_amount = PEAK
@@ -276,23 +248,20 @@ class AnOrdinaryFight(_AFightThatMayPeak):
         check_and_advance_boss_phase(boss)
         check_and_advance_boss_phase(boss)
 
-        self.assertEqual(self.intensity_of(self.ysmay), 2 * PEAK)
-        self.assertEqual(self.fight(), 0)
+        self.assertEqual(self.intensity_of(self.ysmay), CEILING)
         self.assert_not_offered()
-
-        self.finale()
-        self.assertGreaterEqual(self.fight(), 2 * PEAK)
 
 
 class TheFightThatDecidesTheStory(_AFightThatMayPeak):
-    def test_one_disaster_opens_the_offer(self) -> None:
+    def test_it_climbs_faster_and_a_disaster_takes_it_to_the_peak(self) -> None:
         self.finale()
-        self.falls(self.hobb_fighting)
-        self.assert_offered()
+        self.climbs(4)
+        self.assertEqual(self.fight(), 4 * (1 + 3))
+        self.assertLess(self.fight(), PEAK)
 
-    def test_it_still_has_to_go_badly(self) -> None:
-        self.finale()
-        self.assert_not_offered()
+        self.falls(self.hobb_fighting)
+        self.assertEqual(self.fight(), 4 * (1 + 3) + MOMENT)
+        self.assert_offered()
 
     def test_a_loss_nobody_wrote_makes_it_an_ordinary_fight(self) -> None:
         beat = self.finale()
@@ -300,12 +269,16 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         loss.narrative_summary = "  "
         loss.save(update_fields=["narrative_summary"])
         self.falls(self.hobb_fighting)
+        self.climbs(20)
+        self.assertEqual(self.fight(), CEILING)
         self.assert_not_offered()
 
     def test_it_decides_nothing_while_the_episode_has_more_to_play(self) -> None:
         beat = self.finale()
         BeatFactory(episode=beat.episode)
         self.falls(self.hobb_fighting)
+        self.climbs(20)
+        self.assertEqual(self.fight(), CEILING)
         self.assert_not_offered()
 
     @tag("regression")
@@ -317,7 +290,8 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         beat.save(update_fields=["kind", "risk"])
         crypt = BeatFactory(episode=beat.episode, internal_description="Search the crypt")
         silent = StakeFactory(beat=beat, player_summary="The well runs dry")
-        missing = [
+        ordinary = [
+            "This counts as an ordinary fight.",
             f'Beat #{crypt.pk} ("Search the crypt") is still open in this episode.',
             "The beat has no risk set.",
             'The stake "The well runs dry" has no loss written.',
@@ -333,12 +307,12 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         for account in (leader, helper):
             SceneParticipationFactory(scene=self.encounter.scene, account=account, is_gm=True)
 
-        def seen_by(account) -> dict | None:
+        def seen_by(account) -> str | None:
             return self.api(account).get(f"/api/combat/{self.encounter.pk}/").json()["gm_climax"]
 
         readiness = f"/api/beats/{beat.pk}/readiness/"
-        self.assertEqual(seen_by(leader), {"scope": None, "missing": missing})
-        self.assertEqual(self.api(leader).get(readiness).json()["climax"], seen_by(leader))
+        self.assertEqual(seen_by(leader), " ".join(ordinary))
+        self.assertIn(seen_by(leader), self.api(leader).get(readiness).json()["advisories"])
         self.assertIsNone(seen_by(helper), "a scene GM who does not run the story")
         AssistantGMClaimFactory(
             beat=beat,
@@ -347,7 +321,7 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         )
         self.assertEqual(
             seen_by(helper),
-            {"scope": None, "missing": ["The story's Lead GM can see what is missing."]},
+            "This counts as an ordinary fight. The story's Lead GM can see what is missing.",
         )
         self.assertIsNone(seen_by(self.account_of(self.ysmay)), "a player")
 
@@ -356,35 +330,19 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         silent.delete()
         beat.risk = RenownRisk.HIGH
         beat.save(update_fields=["risk"])
-        self.assertEqual(seen_by(leader), {"scope": "story", "missing": []})
+        self.assertEqual(seen_by(leader), "This fight decides the story.")
 
-    def test_a_story_that_has_already_cost_much_starts_higher(self) -> None:
-        beat = self.finale()
-        lost = BeatFactory(episode=beat.episode, outcome=BeatOutcome.FAILURE)
-        StakeFactory(beat=lost, severity=PEAK - 14)
-        StakeContractActivation.objects.create(
-            beat=lost,
-            party_average_level=1,
-            is_ready=True,
-            declared_risk=RenownRisk.HIGH,
-            effective_risk=RenownRisk.HIGH,
-            resolved_at=timezone.now(),
-        )
-        self.assert_offered()
-
-    def test_a_chapter_ending_is_worth_more_than_an_episodes(self) -> None:
-        self.gate.threshold.minimum_fight_intensity = 10 + MOMENT
-        self.gate.threshold.save(update_fields=["minimum_fight_intensity"])
+    def test_a_chapter_ending_climbs_faster_than_an_episodes(self) -> None:
         episode = self.finale().episode
         episode.is_ending = False
         episode.save(update_fields=["is_ending"])
         later = EpisodeFactory(chapter=episode.chapter, order=episode.order + 1)
-        self.falls(self.hobb_fighting)
-        self.assertEqual(self.fight(), 5 + MOMENT)
+        self.climbs(1)
+        self.assertEqual(self.fight(), 1 + 1)
 
         later.delete()
-        self.assertEqual(self.fight(), 10 + MOMENT)
-        self.assert_offered()
+        self.climbs(1)
+        self.assertEqual(self.fight(), 2 + (1 + 2))
 
 
 class AGameMasterAtTheTable(_AFightThatMayPeak):
@@ -415,6 +373,7 @@ class AGameMasterAtTheTable(_AFightThatMayPeak):
 
     def test_a_dramatic_beat_lifts_everyone_and_brings_the_finale_to_its_peak(self) -> None:
         self.finale()
+        self.climbs(4)
         beat = self.web(
             self.ravenna,
             "gm_trigger_dramatic_beat",
@@ -423,7 +382,7 @@ class AGameMasterAtTheTable(_AFightThatMayPeak):
         )
         self.assertTrue(beat.detail.success, beat.detail.message)
         for character in (self.ysmay, self.hobb, self.wren):
-            self.assertEqual(self.intensity_of(character), MOMENT)
+            self.assertEqual(self.intensity_of(character), 4 * (1 + 3) + MOMENT)
         self.assert_offered()
 
 

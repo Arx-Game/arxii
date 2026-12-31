@@ -63,7 +63,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { usePersonaSearch } from '@/roster/usePersonaSearch';
 import { ApiError } from '@/lib/errors';
 import { cn } from '@/lib/utils';
-import { ClimaxNote } from '@/stories/components/stakes/ClimaxNote';
 import type { LethalDuelTier, OpponentTier, PaceMode, RiskLevel, StakesLevel } from '../api';
 import {
   useAddOpponent,
@@ -300,7 +299,11 @@ function ActiveGMControls({ encounter }: { encounter: EncounterDetail }) {
 
       <EncounterSettingsRow encounter={encounter} />
 
-      <ClimaxNote report={encounter.gm_climax} />
+      {encounter.gm_climax && (
+        <p className="text-xs text-muted-foreground" data-testid="gm-climax">
+          {encounter.gm_climax}
+        </p>
+      )}
 
       {(canBegin || canResolve) && (
         <div className="flex gap-2">

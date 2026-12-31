@@ -1,10 +1,8 @@
-"""Which fights decide something in a story, and how much it has already put at risk."""
+"""Which fights decide something in a story."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-
-from django.db.models import Sum
 
 from world.societies.constants import RenownRisk, StakeSeverity
 from world.stories.constants import (
@@ -126,12 +124,3 @@ def _missing_for_climax(beat: Beat) -> Iterator[str]:
             yield f'The stake "{stake.player_summary}" has no loss written.'
     if not has_real_stakes(beat.episode.chapter.story):
         yield _NO_REAL_STAKES
-
-
-def severity_risked_before(beat: Beat) -> int:
-    """The summed severity of the stakes this story has already played out."""
-    played_out = Beat.objects.filter(
-        episode__chapter__story_id=beat.episode.chapter.story_id,
-        stake_activations__resolved_at__isnull=False,
-    ).exclude(pk=beat.pk)
-    return Stake.objects.filter(beat__in=played_out).aggregate(total=Sum("severity"))["total"] or 0

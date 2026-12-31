@@ -128,7 +128,7 @@ class BuildToClimaxTests(TestCase):
         begin_declaration_phase(self.encounter)
         engagement = CharacterEngagement.objects.get(character=self.character.sheet_data)
         engagement.refresh_from_db()
-        self.assertEqual(engagement.intensity_modifier, modifier)
+        self.assertEqual(engagement.intensity, modifier)
         stats = get_runtime_technique_stats(self.technique, self.character)
         self.assertEqual(stats.intensity, intensity)
         return stats
@@ -278,7 +278,7 @@ class BondedSpikeRealDamagePathTests(TestCase):
 
         engagement_a = CharacterEngagement.objects.get(character=self.char_a.sheet_data)
         self.assertEqual(engagement_a.engagement_type, EngagementType.COMBAT)
-        self.assertEqual(engagement_a.intensity_modifier, 0)
+        self.assertEqual(engagement_a.intensity, 0)
 
         # The real escalating round start installs the room spike triggers.
         # The handler invalidates on commit (#964), so run the on_commit
@@ -295,7 +295,7 @@ class BondedSpikeRealDamagePathTests(TestCase):
         # Round 1 is below start_round (2): no tick — the spike will be the
         # only intensity source, so the final assert is exact.
         engagement_a.refresh_from_db()
-        self.assertEqual(engagement_a.intensity_modifier, 0)
+        self.assertEqual(engagement_a.intensity, 0)
 
         # 100 -> 15 (15% <= 20% knockout band, above death): the real damage
         # entry emits CHARACTER_INCAPACITATED at the room, the installed
@@ -304,6 +304,6 @@ class BondedSpikeRealDamagePathTests(TestCase):
         apply_damage_to_participant(self.participant_b, 85)
 
         engagement_a.refresh_from_db()
-        self.assertEqual(engagement_a.intensity_modifier, self.curve.spike_intensity_amount)
+        self.assertEqual(engagement_a.intensity, self.curve.spike_intensity_amount)
         engagement_b = CharacterEngagement.objects.get(character=self.char_b.sheet_data)
-        self.assertEqual(engagement_b.intensity_modifier, 0)
+        self.assertEqual(engagement_b.intensity, self.curve.spike_intensity_amount)

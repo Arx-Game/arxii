@@ -235,19 +235,14 @@ for (const [name, size] of [
   });
 }
 
-for (const [name, gm_climax, shown] of [
+for (const [name, gm_climax] of [
   [
     'ordinary',
-    {
-      scope: null,
-      missing: [
-        'Beat #12 ("Search the crypt") is still open in this episode.',
-        'The stake "The well runs dry" has no loss written.',
-      ],
-    },
-    'Counts as an ordinary fight',
+    'This counts as an ordinary fight. ' +
+      'Beat #12 ("Search the crypt") is still open in this episode. ' +
+      'The stake "The well runs dry" has no loss written.',
   ],
-  ['deciding', { scope: 'story', missing: [] }, 'Decides the story'],
+  ['deciding', 'This fight decides the story.'],
 ] as const) {
   // Issue #6145: before the fight starts, its GM reads whether it counts as deciding and
   // what is missing. The server's own answer is in test_audere_peak_journeys.py.
@@ -259,9 +254,8 @@ for (const [name, gm_climax, shown] of [
       .click();
     await page.getByTestId('rail-tab-gm').click();
 
-    const note = page.getByTestId('gm-encounter-controls').getByTestId('climax-note');
-    await expect(note).toContainText(shown);
-    await expect(note.getByRole('listitem')).toHaveText([...gm_climax.missing]);
+    const note = page.getByTestId('gm-encounter-controls').getByTestId('gm-climax');
+    await expect(note).toHaveText(gm_climax);
     await note.scrollIntoViewIfNeeded();
     await expect(note).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: testInfo.outputPath(`before-round-one-${name}.png`) });

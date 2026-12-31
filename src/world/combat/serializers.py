@@ -96,9 +96,8 @@ from world.standoffs.serializers import (
 from world.standoffs.services.gm_view import build_gm_standoff_view, build_standoff_summary
 from world.standoffs.services.view import build_standoff_view
 from world.stories.permissions import user_may_mark_beat
-from world.stories.serializers import ClimaxReportSerializer
 from world.stories.services.beats import beat_for_scene_conclusion
-from world.stories.services.climax import climax_shown_to
+from world.stories.services.climax import climax_line, climax_shown_to
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -1315,9 +1314,9 @@ class ParticipantSerializer(serializers.ModelSerializer):
         return engagement_of_any_type_for(character)
 
     def get_intensity_modifier(self, obj: CombatParticipant) -> int | None:
-        """Process-derived intensity bonus from her engagement, whatever its type."""
+        """Her own process-derived intensity and the fight's, whatever her engagement's type."""
         engagement = self._any_engagement(obj)
-        return engagement.intensity_modifier if engagement else None
+        return engagement.intensity if engagement else None
 
     def get_control_modifier(self, obj: CombatParticipant) -> int | None:
         """Process-derived control bonus from her engagement, whatever its type."""
@@ -2334,8 +2333,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         view = build_gm_standoff_view(obj)
         return None if view is None else GMStandoffViewSerializer(view).data
 
-    @extend_schema_field(ClimaxReportSerializer(allow_null=True))
-    def get_gm_climax(self, obj: CombatEncounter) -> dict[str, Any] | None:
+    def get_gm_climax(self, obj: CombatEncounter) -> str | None:
         """Before round one, for the scene's GMs and staff: whether this fight decides anything.
 
         It names beats and stakes of the story, so a scene GM who does not run the story's
@@ -2351,7 +2349,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         beat = beat_for_scene_conclusion(obj.scene, obj.story_beat)
         if beat is not None and not user_may_mark_beat(request.user, beat):
             return None
-        return ClimaxReportSerializer(climax_shown_to(request.user, beat)).data
+        return climax_line(climax_shown_to(request.user, beat))
 
     @extend_schema_field(StandoffSummarySerializer(allow_null=True))
     def get_standoff_summary(self, obj: CombatEncounter) -> dict[str, Any] | None:

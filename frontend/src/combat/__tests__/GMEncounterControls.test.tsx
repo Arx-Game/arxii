@@ -326,13 +326,13 @@ describe('GMEncounterControls — active-encounter GM gate', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={gmEncounter({ gm_climax: { scope: 'story', missing: [] } })}
+        encounter={gmEncounter({ gm_climax: 'This fight decides the story.' })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
     );
 
-    expect(screen.getByTestId('climax-note')).toHaveTextContent('Decides the story');
+    expect(screen.getByTestId('gm-climax')).toHaveTextContent('This fight decides the story.');
   });
 
   it('renders nothing when the viewer is not the encounter GM', () => {
