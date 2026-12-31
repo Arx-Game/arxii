@@ -91992,10 +91992,6 @@ components:
           oneOf:
           - $ref: '#/components/schemas/CreationStageEnum'
           - $ref: '#/components/schemas/NullEnum'
-        creation_stage_label:
-          type: string
-          readOnly: true
-          nullable: true
         location:
           type: integer
           nullable: true
@@ -92009,7 +92005,6 @@ components:
       required:
       - created_at
       - creation_stage
-      - creation_stage_label
       - description
       - id
       - reporter_account

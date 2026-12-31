@@ -44,7 +44,8 @@ export function StaffFeedbackPage() {
                     </p>
                     <p className="text-sm text-muted-foreground">
                       {feedbackSender(item)}
-                      {item.creation_stage_label && ` · ${item.creation_stage_label}`} &middot;{' '}
+                      {item.creation_stage &&
+                        ` · ${STAGE_LABELS[item.creation_stage]}`} &middot;{' '}
                       {new Date(item.created_at).toLocaleDateString()}
                     </p>
                   </div>

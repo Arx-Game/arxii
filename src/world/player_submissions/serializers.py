@@ -102,11 +102,6 @@ class PlayerFeedbackDetailSerializer(serializers.ModelSerializer):
         read_only=True,
         allow_null=True,
     )
-    creation_stage_label = serializers.CharField(
-        source="get_creation_stage_display",
-        read_only=True,
-        allow_null=True,
-    )
 
     class Meta:
         model = PlayerFeedback
@@ -118,7 +113,6 @@ class PlayerFeedbackDetailSerializer(serializers.ModelSerializer):
             "reporter_persona_name",
             "description",
             "creation_stage",
-            "creation_stage_label",
             "location",
             "created_at",
             "status",

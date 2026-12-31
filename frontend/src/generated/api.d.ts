@@ -51687,7 +51687,6 @@ export interface components {
        */
       readonly creation_stage:
         (components['schemas']['CreationStageEnum'] | components['schemas']['NullEnum']) | null;
-      readonly creation_stage_label: string | null;
       /** @description Room the submitter was in at the time, if any. */
       location?: number | null;
       /** Format: date-time */

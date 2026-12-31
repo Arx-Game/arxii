@@ -141,8 +141,8 @@ class APlayerWritesToStaff(StaffContactCase):
         picked = self.api(self.wren).get(f"{SUBMIT}feedback/", {"creation_stage": 6}).json()
         (row,) = picked["results"]
         self.assertEqual(
-            (row["id"], row["creation_stage_label"], row["reporter_persona_name"]),
-            (on_gift["source_pk"], "Gift", None),
+            (row["id"], row["creation_stage"], row["reporter_persona_name"]),
+            (on_gift["source_pk"], 6, None),
         )
 
     def test_feedback_reaches_the_inbox_and_leaves_it_when_read(self) -> None:

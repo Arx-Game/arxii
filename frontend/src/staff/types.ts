@@ -1,3 +1,5 @@
+import type { Stage } from '@/character-creation/types';
+
 // Inbox item from /api/staff_inbox/
 export interface InboxItem {
   source_type:
@@ -45,8 +47,7 @@ export interface PlayerFeedback {
   reporter_persona: number | null;
   reporter_persona_name: string | null;
   description: string;
-  creation_stage: number | null;
-  creation_stage_label: string | null;
+  creation_stage: Stage | null;
   location: number | null;
   created_at: string;
   status: string;
