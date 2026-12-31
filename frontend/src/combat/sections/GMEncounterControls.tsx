@@ -18,8 +18,8 @@
  * add_opponent, add/remove_participant, begin_round, resolve_round, pause).
  *
  * The settings row also carries an Escalation select (#3552), GM-only, backed
- * by the authored escalation-curve catalog; choosing "None" clears the
- * encounter's curve.
+ * by the authored escalation-curve catalog; "Suggested" follows the curve
+ * the game picks for that kind of fight.
  *
  * Lethal duel proposal (#3068): "Start Lethal Duel" is a THIRD, independent
  * affordance shown whenever the viewer has GM standing — regardless of
@@ -116,9 +116,9 @@ const PACE_OPTIONS: { value: PaceMode; label: string }[] = [
   { value: 'manual', label: 'Manual (GM ends the round)' },
 ];
 
-/** Sentinel Select value for "clear the escalation curve" (#3552): a curve id is
+/** Sentinel Select value for "take the suggested escalation curve" (#3552): a curve id is
  * never a valid Select value on its own since Radix Select values are strings. */
-const NONE_CURVE = 'none';
+const SUGGESTED_CURVE = 'suggested';
 
 const STAKES_OPTIONS: { value: StakesLevel; label: string }[] = [
   { value: 'local', label: 'Local' },
@@ -393,7 +393,10 @@ function EncounterSettingsRow({ encounter }: { encounter: EncounterDetail }) {
   const curves = useEscalationCurves(encounter.is_gm);
   const [timerDraft, setTimerDraft] = useState(String(encounter.pace_timer_minutes));
   const curveValue =
-    encounter.escalation_curve == null ? NONE_CURVE : String(encounter.escalation_curve);
+    encounter.escalation_curve == null ? SUGGESTED_CURVE : String(encounter.escalation_curve);
+  const suggestedLabel = encounter.escalation_curve_name
+    ? `Suggested: ${encounter.escalation_curve_name}`
+    : 'Suggested';
 
   // Keep the draft in sync when the server value changes from elsewhere
   // (another GM's edit, or our own mutation's refetch) — cheap and avoids a
@@ -419,7 +422,7 @@ function EncounterSettingsRow({ encounter }: { encounter: EncounterDetail }) {
   }
 
   function handleCurveChange(value: string) {
-    const escalationCurve = value === NONE_CURVE ? null : Number(value);
+    const escalationCurve = value === SUGGESTED_CURVE ? null : Number(value);
     updateSettings.mutate({ escalationCurve }, { onError: handleError });
   }
 
@@ -491,13 +494,13 @@ function EncounterSettingsRow({ encounter }: { encounter: EncounterDetail }) {
             <SelectTrigger data-testid="encounter-curve-select" className="h-8 w-40 text-xs">
               <SelectValue>
                 {encounter.escalation_curve == null
-                  ? 'None'
+                  ? suggestedLabel
                   : (encounter.escalation_curve_name ?? 'Curve')}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={NONE_CURVE} className="text-xs">
-                None
+              <SelectItem value={SUGGESTED_CURVE} className="text-xs">
+                Suggested
               </SelectItem>
               {(curves.data ?? []).map((curve) => (
                 <SelectItem key={curve.id} value={String(curve.id)} className="text-xs">

@@ -216,7 +216,7 @@ def _resolve_taunt_on_participant(
 
     encounter = participant.encounter
     if (
-        encounter.escalation_curve is None
+        encounter.curve is None
         or target.status != ParticipantStatus.ACTIVE
         or is_dead(target.character_sheet)
     ):

@@ -265,7 +265,7 @@ def apply_rolled_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     The roll line, with the intensity, control and condition, goes to the surged player's
     character only, once the surrounding transaction commits.
     """
-    if encounter.escalation_curve is None:
+    if encounter.curve is None:
         return None
     if tuning is None:
         tuning = surge_tuning_for(trigger_kind)

@@ -17,7 +17,6 @@ from world.checks.test_helpers import make_check_result
 from world.combat.constants import ParticipantStatus, StakesLevel
 from world.combat.escalation import (
     apply_escalation_tick,
-    assign_default_escalation_curve,
     install_escalation_room_triggers,
 )
 from world.combat.factories import (
@@ -177,7 +176,6 @@ class DramaticSurgeE2ETests(FightSetup, TestCase):
         local_encounter = CombatEncounterFactory(
             escalation_curve=self.curve, stakes_level=StakesLevel.LOCAL, round_number=2
         )
-        assign_default_escalation_curve(national_encounter)
         national_pc = CombatParticipantFactory(
             encounter=national_encounter, status=ParticipantStatus.ACTIVE
         )

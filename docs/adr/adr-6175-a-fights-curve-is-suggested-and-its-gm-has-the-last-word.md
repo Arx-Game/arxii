@@ -1,0 +1,9 @@
+# ADR-6175: A fight's curve is suggested by what it is, and its GM has the last word
+
+ADR-6136 made a fight that decides an episode, a chapter or a story climb two, three or four times as fast. The multiplier and the ceiling of every other fight were written in the code. The owner ruled on 2026-12-31 for "different intensity settings for fights", which are "suggested/used by default for different fight types based on the situation", and which a GM can change because "they know their scene best". They gave a duel "that's been building up for years" as a fight the game cannot recognise.
+
+`EscalationCurve` is that setting, since GMs could already pick one for a fight. A curve can name the kind of fight it is suggested for (`suggested_for`) and says whether a fight on it can reach what an Audere asks for (`can_peak`). `CombatEncounter.escalation_curve` now holds only a GM's pick. `CombatEncounter.curve` is that pick, or the curve `suggested_curve` works out from the fight at that moment. A GM's pick can peak a fight that decides nothing. It cannot in a non-lethal story.
+
+We rejected storing the suggestion on the fight when it starts. A boss added later or a loss written later would then need a second write, and a flag to tell a suggestion from a GM's pick. We rejected a table of its own for kinds of fight, because it would repeat what a curve holds. We rejected a ceiling number on each curve, because it would have to follow the Audere threshold by hand. A fight without any curve can no longer be asked for, since "every fight should be increasing intensity every round".
+
+> Status: accepted · Source: issue #6175 and the owner's rulings of 2026-12-31 · Amends ADR-6136 on how fast a fight climbs and which fights can peak · Verify against `suggested_curve` and `raise_intensity` in `src/world/combat/escalation.py`

@@ -993,16 +993,16 @@ describe('GMEncounterControls — settings row', () => {
     expect(screen.getByTestId('encounter-curve-select')).toHaveTextContent('Slow Burn');
   });
 
-  it('shows None when the encounter does not escalate', () => {
+  it('shows the curve the game suggests when the GM picked none', () => {
     render(
       <GMEncounterControls
         sceneId={5}
-        encounter={gmEncounter({ escalation_curve: null, escalation_curve_name: null })}
+        encounter={gmEncounter({ escalation_curve: null, escalation_curve_name: 'Boss Fight' })}
         viewerCanGm={false}
       />,
       { wrapper: createWrapper() }
     );
-    expect(screen.getByTestId('encounter-curve-select')).toHaveTextContent(/None/);
+    expect(screen.getByTestId('encounter-curve-select')).toHaveTextContent('Suggested: Boss Fight');
   });
 
   it('fires the settings mutation with the curve id when a curve is chosen', async () => {
@@ -1018,7 +1018,7 @@ describe('GMEncounterControls — settings row', () => {
     );
   });
 
-  it('fires the settings mutation with null when None is chosen', async () => {
+  it('fires the settings mutation with null when Suggested is chosen', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(
       <GMEncounterControls
@@ -1029,7 +1029,7 @@ describe('GMEncounterControls — settings row', () => {
       { wrapper: createWrapper() }
     );
     await user.click(screen.getByTestId('encounter-curve-select'));
-    await user.click(await screen.findByRole('option', { name: /None/ }));
+    await user.click(await screen.findByRole('option', { name: 'Suggested' }));
     expect(mockUpdateSettingsMutate).toHaveBeenCalledWith(
       { escalationCurve: null },
       expect.objectContaining({ onError: expect.any(Function) })

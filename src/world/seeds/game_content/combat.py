@@ -12,6 +12,8 @@ from dataclasses import dataclass
 import logging
 from typing import TYPE_CHECKING
 
+from django.db.models import Q
+
 if TYPE_CHECKING:
     from world.checks.models import CheckType
     from world.combat.models import FleeConfig
@@ -87,13 +89,14 @@ def seed_dramatic_surge_content() -> None:
       staff-authored content (#3957) seeded by the ``relationship_scale``
       cluster (which runs earlier — see ``CLUSTER_SEEDERS``); this function
       never invents them, only warns if one is missing.
-    - a default "Standard Dramatic Escalation" EscalationCurve.
+    - a default "Standard Dramatic Escalation" EscalationCurve, and one for each kind of
+      fight that has a curve of its own (``FightKind``).
     - StakesEscalationModifier rows for all five StakesLevel values, each with
       the default curve; REGIONAL and above add increasing bonuses
       (staff-tunable from here via admin).
     - the escalation spike TriggerDefinitions (wire_escalation_content).
     """
-    from world.combat.constants import StakesLevel  # noqa: PLC0415
+    from world.combat.constants import FightKind, StakesLevel  # noqa: PLC0415
     from world.combat.factories import (  # noqa: PLC0415
         ensure_escalation_pace_check_type,
         wire_escalation_content,
@@ -141,6 +144,29 @@ def seed_dramatic_surge_content() -> None:
                 "surge_narration": "{character}'s power surges with sudden, dramatic force.",
             },
         )
+
+        for kind, name, step, can_peak in (
+            (FightKind.BOSS, "Boss Fight", 2, False),
+            (FightKind.DUEL, "Duel", 1, False),
+            (FightKind.EPISODE, "Episode Climax", 2, True),
+            (FightKind.CHAPTER, "Chapter Climax", 3, True),
+            (FightKind.STORY, "Story Climax", 4, True),
+        ):
+            # A kind staff already gave a curve of their own keeps it.
+            if EscalationCurve.objects.filter(Q(suggested_for=kind) | Q(name=name)).exists():
+                continue
+            EscalationCurve.objects.create(
+                suggested_for=kind,
+                name=name,
+                description=f"PLACEHOLDER {kind.label}.",
+                intensity_step=step,
+                can_peak=can_peak,
+                pace_check_type=pace_check_type,
+                spike_intensity_amount=3,
+                spike_minimum_track_points=5,
+                peril_spike_intensity_amount=4,
+                hated_foe_spike_intensity_amount=4,
+            )
 
     StakesEscalationModifier.objects.get_or_create(
         stakes_level=StakesLevel.LOCAL,

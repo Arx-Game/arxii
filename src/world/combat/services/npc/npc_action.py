@@ -125,7 +125,7 @@ def _resolve_npc_taunt_on_target(
     )
 
     encounter = opponent.encounter
-    if encounter.escalation_curve is None:
+    if encounter.curve is None:
         return
     tuning = surge_tuning_for(SurgeTriggerKind.TAUNT_RECEIVED)
     if tuning is None:

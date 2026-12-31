@@ -163,7 +163,7 @@ def dig_deep(participant: CombatParticipant, resonance: Resonance | None = None)
     engagement = combat_engagement_of(participant)
     if engagement is None:
         raise DigDeepRefusedError(NOT_IN_A_FIGHT_MESSAGE)
-    if encounter.escalation_curve is None:
+    if encounter.curve is None:
         raise DigDeepRefusedError(NO_PRESSURE_MESSAGE)
     tuning = surge_tuning_for(SurgeTriggerKind.DUG_DEEP)
     if tuning is None:
