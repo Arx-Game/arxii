@@ -114,7 +114,9 @@ for (const size of SIZES) {
     });
 
     test('Wear after a reload says to enter the world first', async ({ page }, info) => {
-      await mockRestRoutes(page);
+      await mockRestRoutes(page, {
+        availableCharacters: [{ ...CHARACTER, roster_entry_id: CHARACTER.id }],
+      });
       await page.route('**/api/items/outfits/**', (route) =>
         route.fulfill({
           json: {
@@ -226,6 +228,45 @@ for (const size of SIZES) {
       expect(await top('sits down.')).toBeLessThan(await top('pours the wine.'));
       await newest.scrollIntoViewIfNeeded();
       await shot(page, info, `scene-page-${size.name}`);
+    });
+
+    test('a long running scene keeps its newest pose above the composer', async ({
+      page,
+    }, info) => {
+      const poses = Array.from({ length: 40 }, (_, i) => ({
+        ...makeInteraction({
+          id: 40 - i,
+          content: `Line ${40 - i} of the evening.`,
+          timestamp: `2026-12-27T17:${String(40 - i).padStart(2, '0')}:00Z`,
+        }),
+      }));
+      let running = true;
+      await mockRestRoutes(page);
+      for (const [path, json] of Object.entries(SCENE_PAGE)) {
+        await page.route(`**/api/${path}`, (route) => route.fulfill({ json }));
+      }
+      await page.route('**/api/scenes/1/', (route) =>
+        route.fulfill({ json: { ...SCENE_PAGE['scenes/1/'], is_active: running } })
+      );
+      await page.route('**/api/interactions/?*', (route) =>
+        route.fulfill({
+          json: { results: route.request().url().includes('mode=action') ? [] : poses, next: null },
+        })
+      );
+      const first = page.getByText('Line 1 of the evening.', { exact: true });
+      const newest = page.getByText('Line 40 of the evening.', { exact: true });
+      const composer = page.locator('.play-composer-safe textarea');
+      await page.goto('/scenes/1');
+      await composer.scrollIntoViewIfNeeded();
+      await expect(newest).toBeInViewport();
+      await expect(first).not.toBeInViewport();
+      await shot(page, info, `long-running-scene-${size.name}`);
+
+      // A finished scene is read from its first pose.
+      running = false;
+      await page.reload();
+      await expect(first).toBeInViewport();
+      await expect(newest).not.toBeInViewport();
     });
 
     test('an open Items panel shows what a GM gave', async ({ page }, info) => {

@@ -13,6 +13,8 @@ import type { Interaction } from '../types';
 import { useViewerPersonaIds } from '@/checks/useViewerPersonaIds';
 import { usePlayPreferences } from '@/game/playPreferences';
 import { visibleRolls } from '@/game/feedRows';
+import { useStickToBottom } from '@/game/hooks/useStickToBottom';
+import { cn } from '@/lib/utils';
 import { useAccount } from '@/store/hooks';
 
 interface SceneInteractionPanelProps {
@@ -27,6 +29,8 @@ interface SceneInteractionPanelProps {
   onAvatarClick?: (persona: PoseUnitAvatarClickPersona) => void;
   /** Ask for new poses on a timer: a running scene whose page has no live connection. */
   poll?: boolean;
+  /** Keep the newest pose in view, right above the composer. A finished scene opens at its start. */
+  running?: boolean;
 }
 
 /** The feed loads newest first; a scene reads from its first pose down. */
@@ -43,12 +47,14 @@ export function SceneInteractionPanel({
   canGm,
   onAvatarClick,
   poll = false,
+  running = false,
 }: SceneInteractionPanelProps) {
   const {
     allInteractions: loadedInteractions,
     hasNextPage,
     fetchNextPage,
   } = useSceneInteractions(sceneId, null, poll);
+  const { containerRef, contentRef } = useStickToBottom(running);
   const account = useAccount();
   const { preferences } = usePlayPreferences(account?.id);
   const viewerPersonaIds = useViewerPersonaIds();
@@ -117,20 +123,25 @@ export function SceneInteractionPanel({
       />
 
       {/* Scene Feed */}
-      <div className="min-w-0 flex-1 overflow-y-auto">
-        {hasNextPage && (
-          <button onClick={() => fetchNextPage()} className="mb-4 px-4">
-            Load earlier poses
-          </button>
-        )}
-        <SceneMessages
-          sceneId={sceneId}
-          filteredInteractions={filteredInteractions}
-          onAddTarget={onAddTarget}
-          onAttachAction={onAttachAction}
-          canGm={canGm}
-          onAvatarClick={onAvatarClick}
-        />
+      <div
+        ref={containerRef}
+        className={cn('min-w-0 flex-1 overflow-y-auto', running && 'max-h-[60vh]')}
+      >
+        <div ref={contentRef}>
+          {hasNextPage && (
+            <button onClick={() => fetchNextPage()} className="mb-4 px-4">
+              Load earlier poses
+            </button>
+          )}
+          <SceneMessages
+            sceneId={sceneId}
+            filteredInteractions={filteredInteractions}
+            onAddTarget={onAddTarget}
+            onAttachAction={onAttachAction}
+            canGm={canGm}
+            onAvatarClick={onAvatarClick}
+          />
+        </div>
       </div>
 
       {/* Filter Modal */}

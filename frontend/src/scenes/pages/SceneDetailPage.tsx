@@ -597,7 +597,8 @@ export function SceneDetailPage() {
                 onAttachAction={handleActionAttach}
                 canGm={scene?.viewer_can_gm}
                 onAvatarClick={setCardPersona}
-                poll={Boolean(scene?.is_active) && !session?.isConnected}
+                running={scene?.is_active}
+                poll={Boolean(scene?.is_active) && !(isInSceneRoom && isConnected)}
               />
 
               {/* GM prompt queue: mechanical events awaiting narration (#4101) */}
