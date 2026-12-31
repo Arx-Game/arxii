@@ -514,6 +514,8 @@ def beat_readiness_payload(beat: Beat) -> dict:
     ``stakes_summary_for_beat`` (player-safe, pillar 9), ``problems`` here is
     GM planning detail and is never surfaced to players.
     """
+    from world.stories.services.climax import climax_ahead  # noqa: PLC0415
+
     report = validate_stakes_readiness(beat)
     activation = get_open_activation(beat)
     return {
@@ -521,6 +523,7 @@ def beat_readiness_payload(beat: Beat) -> dict:
         "is_ready": report.is_ready,
         "problems": list(report.problems),
         "advisories": list(report.advisories),
+        "climax": climax_ahead(beat),
         "declared_risk": beat.risk,
         "effective_risk": effective_risk_for_beat(beat),
         "locked": activation is not None,

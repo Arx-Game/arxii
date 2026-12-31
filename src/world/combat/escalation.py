@@ -928,23 +928,30 @@ FIGHT_WIDE_KINDS = (
     SurgeTriggerKind.GM_MANUAL,
 )
 
+#: The moments that go badly for the party. Only these count in a fight that decides nothing.
+DISASTER_KINDS = (SurgeTriggerKind.ALLY_FALLEN, SurgeTriggerKind.ALLY_PERIL)
+
 
 def fight_intensity(encounter: CombatEncounter, threshold: AudereThreshold) -> int:
     """How intense the fight itself is: its dramatic moments plus how much it decides.
 
     Each moment counts once however many it lifted, and nothing a character does to their
     own intensity counts. The rounds that pass do not count either, so a long quiet fight
-    stays quiet. A fight that decides an episode, a chapter or the story starts from the
+    stays quiet. An ordinary fight counts only what goes badly for the party. A fight that
+    decides an episode, a chapter or the story counts every moment, and starts from the
     threshold's number for it, plus what the story has already put at risk.
     """
     from world.combat.models import DramaticSurgeRecord  # noqa: PLC0415
     from world.stories.services.beats import beat_for_scene_conclusion  # noqa: PLC0415
     from world.stories.services.climax import climax_of, severity_risked_before  # noqa: PLC0415
 
+    beat = beat_for_scene_conclusion(encounter.scene, encounter.story_beat)
+    climax = climax_of(beat).scope
+    counted = DISASTER_KINDS if climax is None else FIGHT_WIDE_KINDS
     moments = {
         tuple(subject): amount
         for *subject, amount in DramaticSurgeRecord.objects.filter(
-            encounter=encounter, trigger_kind__in=FIGHT_WIDE_KINDS
+            encounter=encounter, trigger_kind__in=counted
         ).values_list(
             "trigger_kind",
             "subject_sheet",
@@ -955,8 +962,6 @@ def fight_intensity(encounter: CombatEncounter, threshold: AudereThreshold) -> i
         )
     }
     total = sum(moments.values())
-    beat = beat_for_scene_conclusion(encounter.scene, encounter.story_beat)
-    climax = climax_of(beat) if beat is not None else None
     if beat is None or climax is None:
         return total
     return (

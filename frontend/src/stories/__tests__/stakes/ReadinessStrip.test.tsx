@@ -80,6 +80,27 @@ describe('ReadinessStrip', () => {
     );
   });
 
+  it('says a fight is ordinary and what is missing', () => {
+    mockReadiness({
+      is_staked: true,
+      is_ready: true,
+      problems: [],
+      advisories: [],
+      climax: { scope: null, missing: ['Beat #12 ("Search the crypt") is still open.'] },
+      declared_risk: 'high',
+      effective_risk: 'high',
+      locked: false,
+      locked_at: null,
+    });
+    mockActivation(undefined);
+
+    renderWithProviders(<ReadinessStrip beatId={200} />);
+
+    expect(screen.getByTestId('climax-note')).toHaveTextContent(
+      'Counts as an ordinary fightBeat #12 ("Search the crypt") is still open.'
+    );
+  });
+
   it('shows the lock banner when an open activation exists', () => {
     mockReadiness({
       is_staked: true,

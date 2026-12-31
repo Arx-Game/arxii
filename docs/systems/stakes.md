@@ -708,13 +708,14 @@ Exposed at:
 
 `beat_readiness_payload(beat)` (`world.stories.services.stakes`) builds the
 GM counterpart to `stakes_summary_for_beat`: `{is_staked, is_ready, problems:
-[str], advisories: [str], declared_risk, effective_risk, locked, locked_at}`
+[str], advisories: [str], climax, declared_risk, effective_risk, locked, locked_at}`
 via `BeatReadinessSerializer`. Unlike the player-safe stakes-summary payload,
 `problems` (the raw `validate_stakes_readiness` reasons) is GM planning
 detail - mirroring `internal_description` - so this is exposed only at
 **`GET /api/beats/{id}/readiness/`** (`BeatViewSet.readiness`, permission
 `CanAssignMissionToBeat`: Lead GM or staff, object-level). `locked`/
-`locked_at` read `get_open_activation(beat)` directly.
+`locked_at` read `get_open_activation(beat)` directly. `climax` says what a fight
+beat decides in its story and what is missing (`climax_ahead`, [stories.md](stories.md)).
 
 ### Boundary seam (`world.stories.services.boundaries`)
 

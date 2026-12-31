@@ -957,10 +957,11 @@ write-up.
 
 | Function | Returns |
 |----------|---------|
-| `climax_of(beat)` | The `ClimaxScope` a fight on this beat decides (`EPISODE`, `CHAPTER` or `STORY`), or `None`. It must be the last open beat of its episode, carry a risk, and every stake must have a losing branch with its `narrative_summary` written. |
+| `climax_of(beat)` | A `ClimaxReport`: `scope`, the `ClimaxScope` a fight on this beat decides (`EPISODE`, `CHAPTER` or `STORY`) or `None`, and `missing`, a sentence for the GM on each thing that keeps the fight ordinary. The beat must be settled by its fight's outcome, it must be the last open beat of its episode, carry a risk, and every stake must have a losing branch with its `narrative_summary` written. |
+| `climax_ahead(beat)` | The same report for a fight still to be settled, `None` for any other beat. The readiness payload's `climax` and the message of `run_beat` show it. |
 | `severity_risked_before(beat)` | The summed stake severity of the story's other beats whose stakes have been resolved. |
 
-Both feed the fight's own intensity (`world/combat/escalation.py` `fight_intensity`).
+`climax_of` and `severity_risked_before` feed the fight's own intensity (`world/combat/escalation.py` `fight_intensity`).
 
 ### episodes.py
 
