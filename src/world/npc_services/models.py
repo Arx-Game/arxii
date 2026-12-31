@@ -1058,7 +1058,7 @@ class TrainOfferDetails(SharedMemoryModel):
     instruction_bonus = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Tenths of a rank, at the learner's own level, that the trainer's instruction adds "
+            "Tenths of a rank, at the technique's level, that the trainer's instruction adds "
             "to every training session on the "
             "meter this offer opens (#2741). The trainer is never present at a session, so "
             "the bonus is copied onto the meter when the offer is accepted and later edits "

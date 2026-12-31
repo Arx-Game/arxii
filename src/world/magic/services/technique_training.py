@@ -118,7 +118,7 @@ def resolve_training_check(
                 ModifierContribution(
                     source_kind=ModifierSourceKind.CHARACTER,
                     source_label=ACADEMY_INSTRUCTION_LABEL,
-                    value=own_level_points(progress.instruction_bonus, learner_level),
+                    value=own_level_points(progress.instruction_bonus, technique.level),
                 )
             )
     else:

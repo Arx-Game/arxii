@@ -590,34 +590,34 @@ def _accent_rung_for_score(score: int, *, cap: int) -> object | None:
 
 
 def _thread_check_contributions(
-    crafter_character: ObjectDB, recipe: CraftingRecipe, thread_count: int | None = None
+    crafter_character: ObjectDB, recipe: CraftingRecipe, thread_levels: list[int] | None = None
 ) -> list:
     """Woven threads are an edge on the roll, not just the ceiling (#2886).
 
     ``THREAD_CRAFT_CHECK_BONUS`` per active TRAIT thread on the recipe's
     skill, delivered as a CHARACTER contribution on the craft AND accent
     checks — the Gifted artisan's hands are simply better, exactly as the
-    thread caps already say their ceiling is higher. Pass ``thread_count``
-    when already known (query discipline — one count per craft).
+    thread caps already say their ceiling is higher. Each thread counts at its own
+    level, never the crafter's; one under 10 counts at level 1. Pass ``thread_levels``
+    when already known (query discipline — one read per craft).
     """
     from world.checks.constants import ModifierSourceKind  # noqa: PLC0415
     from world.checks.types import ModifierContribution  # noqa: PLC0415
     from world.items.crafting.constants import THREAD_CRAFT_CHECK_BONUS  # noqa: PLC0415
-    from world.items.crafting.quality import thread_count_for_skill  # noqa: PLC0415
+    from world.items.crafting.quality import thread_levels_for_skill  # noqa: PLC0415
+    from world.magic.services.threads import thread_rung  # noqa: PLC0415
 
-    threads = (
-        thread_count
-        if thread_count is not None
-        else thread_count_for_skill(crafter_character, recipe.skill_trait)
-    )
-    if threads <= 0:
+    if thread_levels is None:
+        thread_levels = thread_levels_for_skill(crafter_character, recipe.skill_trait)
+    if not thread_levels:
         return []
     return [
         ModifierContribution(
             source_kind=ModifierSourceKind.CHARACTER,
             source_label="Woven threads",
-            value=own_level_points(
-                threads * THREAD_CRAFT_CHECK_BONUS, get_character_path_level(crafter_character)
+            value=sum(
+                own_level_points(THREAD_CRAFT_CHECK_BONUS, max(1, thread_rung(level)))
+                for level in thread_levels
             ),
         )
     ]
@@ -1116,11 +1116,11 @@ def perform_craft(craft: PreparedCraft, *, spare_crafter: bool = False) -> Craft
     difficulty = difficulty_points(recipe.base_difficulty_level)
 
     # --- 5. Roll (thread edge + accent ambition penalty, #2886) ---
-    from world.items.crafting.quality import thread_count_for_skill  # noqa: PLC0415
+    from world.items.crafting.quality import thread_levels_for_skill  # noqa: PLC0415
 
-    craft_thread_count = thread_count_for_skill(crafter_character, recipe.skill_trait)
+    thread_levels = thread_levels_for_skill(crafter_character, recipe.skill_trait)
     craft_contribs = _thread_check_contributions(
-        crafter_character, recipe, thread_count=craft_thread_count
+        crafter_character, recipe, thread_levels=thread_levels
     )
     craft_contribs += _accent_penalty_contributions(crafter_character, ambition_count)
     check_result = perform_check_with_modifiers(
@@ -1179,7 +1179,7 @@ def perform_craft(craft: PreparedCraft, *, spare_crafter: bool = False) -> Craft
         crafter_character=crafter_character,
         check_result=check_result,
         staged=staged,
-        thread_count=craft_thread_count,
+        thread_count=len(thread_levels),
     )
     if tier is not None:
         # Thread the crafter_character into output_overrides so ItemCreateHandler

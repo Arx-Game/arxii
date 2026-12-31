@@ -640,7 +640,7 @@ class TaskFulfillment(SharedMemoryModel):
     )
     handler_margin = models.IntegerField(
         default=0,
-        help_text="Tenths of a rank, at the agent's own level, that the dispatch check adds to "
+        help_text="Tenths of a rank, at the handler's level, that the dispatch check adds to "
         "the agent's resolution roll.",
     )
     resolved_outcome = models.ForeignKey(

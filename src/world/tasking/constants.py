@@ -45,7 +45,7 @@ class TaskTargetKind(models.TextChoices):
     PREDATOR = "predator", "Predator Band"
 
 
-# Tenths of a rank, at the agent's own level (#6099), the resolution roll gains (or loses) per
+# Tenths of a rank, at the handler's level, the resolution roll gains (or loses) per
 # success level of the handler's dispatch check. The handler's briefing
 # quality shifts the agent's odds without ever replacing the agent's roll.
 DISPATCH_MARGIN_STEP = 5
