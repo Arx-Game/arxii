@@ -363,7 +363,22 @@ function ClaimedFamilyPath({
       )}
 
       {!draft.family && canDefineHouse && (
-        <DefinerAlmanach draft={draft} houses={houses} onJoin={handleFamilySelect} />
+        <DefinerAlmanach
+          draft={draft}
+          houses={houses}
+          onJoin={(familyId) =>
+            updateDraft.mutate(
+              { draftId: draft.id, data: { family_id: familyId } },
+              {
+                // Join sits under the cards; the house's family opens at its top.
+                onSuccess: () => {
+                  document.documentElement.scrollTop = 0;
+                  document.body.scrollTop = 0;
+                },
+              }
+            )
+          }
+        />
       )}
 
       {familiesLoading ? (

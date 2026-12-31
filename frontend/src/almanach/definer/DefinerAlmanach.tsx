@@ -224,6 +224,9 @@ export function DefinerAlmanach({ draft, houses, onJoin }: DefinerAlmanachProps)
           set('template_id', templateId);
           setOpenBaronyId(null);
           setStep('house');
+          // Customize sits under the cards; the builder opens at its top.
+          document.documentElement.scrollTop = 0;
+          document.body.scrollTop = 0;
         },
         onError: (error) => {
           setClaimRefusal(extractErrorMessage(error));

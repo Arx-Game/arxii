@@ -303,6 +303,7 @@ test('the realm is drawn from its crown down, and a house is joined', async ({
   await page.getByRole('button', { name: 'Join House Ashby' }).click();
   const maren = page.getByRole('button', { name: /^Maren Child of Orrin/ });
   await expect(maren).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   await expect(page.getByRole('button', { name: /A cousin of the moor/ })).toBeVisible();
   await expect(page.getByTestId('kin-node').filter({ hasText: 'Tamsin' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pick a Family', exact: true })).toBeVisible();
@@ -331,6 +332,8 @@ test('Customize on a free county opens the builder on that county', async ({ pag
   await page.getByRole('button', { name: 'Customize' }).click();
   await expect(page.locator('#definer-house-name')).toBeVisible();
   await expect(page.locator('.almanach')).toContainText('Corrow');
+  // Customize sits under the cards; the builder opens at its top.
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   expect(lands).toEqual([{ family_id: null, claimed_title_id: CORROW }]);
   await page.screenshot({ path: testInfo.outputPath('6-customize-corrow.png'), fullPage: true });
 
