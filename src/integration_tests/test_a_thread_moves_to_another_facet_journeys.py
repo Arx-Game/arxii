@@ -83,6 +83,23 @@ class AThreadMovesForGold(JourneyCase):
         self.thread.refresh_from_db()
         self.assertEqual((self.thread.target_facet, self._purse()), (self.wolf, 2000))
 
+    def test_the_price_follows_the_level_and_the_resonances_stay(self) -> None:
+        self._gold(2000)
+        client = self.api_as(self.seren)
+        for facet, level, gold in ((self.crow, 9, 500), (self.wolf, 30, 1500)):
+            self.thread.level = level
+            self.thread.save(update_fields=["level"])
+            before = client.get(f"/api/magic/threads/{self.thread.pk}/").json()["resonances"]
+            self.assertTrue(before)
+            purse = self._purse()
+            said = self.telnet(self.seren, f"threads move {self.thread.pk} to {facet.name}")
+            self.assertIn(f"to {facet.name} for {gold}g.", said)
+            after = client.get(f"/api/magic/threads/{self.thread.pk}/").json()["resonances"]
+            self.assertEqual(after, before)
+            self.thread.refresh_from_db()
+            self.assertEqual(self.thread.target_facet, facet)
+            self.assertEqual(purse - self._purse(), gold)
+
     def test_a_thread_woven_a_moment_ago_holds_its_facet(self) -> None:
         self._gold(3000)
         self.assertTrue(self.seren.threads.threads_of_kind(TargetKind.FACET))
@@ -116,6 +133,7 @@ class AThreadMovesForGold(JourneyCase):
         self.thread.retired_at = timezone.now()
         self.thread.save(update_fields=["retired_at"])
         self.seren.threads.invalidate()
-        self.api_as(self.seren).post(url, {"facet": self.wolf.pk}, format="json")
+        retired = self.api_as(self.seren).post(url, {"facet": self.wolf.pk}, format="json")
+        self.assertIn(retired.status_code, (400, 404))
         self.thread.refresh_from_db()
         self.assertEqual((self.thread.target_facet, self._purse()), (self.spider, 3000))

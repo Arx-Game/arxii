@@ -20,11 +20,11 @@ from commands.syntax.forms import Form
 
 
 class CmdThreads(ArxCommand):
-    """Manage your threads.
+    """List your threads, buy or refund their perks, or move one to another facet.
 
     A thread is named by its own name, its anchor's name or its number. A perk is named by
     its name or its number, as the perk list prints them. A refund is never allowed during a
-    scene. A thread on a facet can be moved to another facet for gold.
+    scene. Moving a thread to another facet costs gold.
     """
 
     key = "threads"

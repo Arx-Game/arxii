@@ -1105,7 +1105,7 @@ def weave_creation_technique_thread(
 
 def thread_move_cost(thread: Thread) -> int:
     """What moving the thread to another facet costs, in coppers (#6164)."""
-    return THREAD_MOVE_GOLD_PER_TEN_LEVELS * max(1, thread.level // 10) * COPPERS_PER_GOLD
+    return THREAD_MOVE_GOLD_PER_TEN_LEVELS * max(1, thread_rung(thread.level)) * COPPERS_PER_GOLD
 
 
 @transaction.atomic
