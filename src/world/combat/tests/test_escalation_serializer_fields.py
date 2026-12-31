@@ -172,7 +172,7 @@ class EncounterEscalationCurveFieldTests(TestCase):
         data = self._get_detail()
 
         self.assertEqual(data["escalation_curve"], curve.pk)
-        self.assertEqual(data["escalation_curve_name"], curve.name)
+        self.assertIsNone(data["escalation_curve_name"], "a player")
         self.assertEqual(data["escalation_start_round"], 3)
         self.assertEqual(
             data["escalation_tick_narration"],

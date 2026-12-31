@@ -25,7 +25,7 @@ export function ConversionOfferBanner() {
     <div
       data-testid="conversion-offer-banner"
       role="alert"
-      className="border-b border-amber-500/40 bg-amber-950/30 px-4 py-2 text-center text-sm text-amber-200"
+      className="border-b border-amber-500/40 bg-amber-100 px-4 py-2 text-center text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-200"
     >
       {offers.map((offer) => (
         <button

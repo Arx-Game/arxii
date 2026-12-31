@@ -776,8 +776,20 @@ export function ThreadedNarrativeReader({
     },
     [attachChronoContainer]
   );
+  // A measured height belongs to its row, not to the row's place in the list: a note or a
+  // late pose takes a place above rows that are already measured.
+  const chronoRowKey = useCallback(
+    (index: number) => {
+      const row = chronoRows[index];
+      return row.type === 'note'
+        ? feedItemKey('note', row.note.id)
+        : feedItemKey('interaction', row.item.id);
+    },
+    [chronoRows]
+  );
   const chronoVirtualizer = useVirtualizer({
     count: chronoRows.length,
+    getItemKey: chronoRowKey,
     getScrollElement: () => chronoParentRef.current,
     estimateSize: () => 160,
     overscan: 8,

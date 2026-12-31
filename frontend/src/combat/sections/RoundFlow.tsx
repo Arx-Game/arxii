@@ -60,7 +60,7 @@ function escalationLevel(participants: Participant[]): number {
 }
 
 function EscalationStrip({ encounter }: { encounter: EncounterDetail }) {
-  if (!encounter.escalation_curve_name) {
+  if (encounter.escalation_start_round == null) {
     return null;
   }
   const level = escalationLevel(encounter.participants);
