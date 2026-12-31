@@ -961,7 +961,7 @@ write-up.
 |----------|---------|
 | `climax_of(beat)` | A `ClimaxReport`: `scope`, the `ClimaxScope` a fight on this beat decides (`EPISODE`, `CHAPTER` or `STORY`) or `None`, and `missing`, a sentence for the GM on each thing that keeps the fight ordinary. The beat must be settled by its fight's outcome in a story that is not marked as non-lethal, it must be the last open beat of its episode, carry a risk, and every stake must have a losing branch with its `narrative_summary` written. |
 
-`climax_of` decides how fast and how far the fight's intensity climbs (`world/combat/escalation.py` `raise_intensity`).
+`climax_of` decides which curve is suggested for the fight, and so how fast and how far its intensity climbs (`world/combat/escalation.py` `suggested_curve`). A GM can pick another curve.
 
 ### episodes.py
 

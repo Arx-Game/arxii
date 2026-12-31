@@ -178,6 +178,7 @@ def _lift_for_the_round(encounter: CombatEncounter, curve: EscalationCurve) -> N
     raise_intensity(
         encounter,
         curve.intensity_step + _stakes_intensity_step_bonus(encounter.stakes_level),
+        curve,
     )
 
 
@@ -932,7 +933,7 @@ def lift_the_fight(  # noqa: PLR0913 - keyword-only surge fields, cohesive
         participants = participants.exclude(character_sheet=bystanders_of)
     if not participants:
         return False
-    gained = raise_intensity(encounter, amount)
+    gained = raise_intensity(encounter, amount, encounter.curve)
     beats = [
         apply_dramatic_surge(
             encounter=encounter,
@@ -964,10 +965,10 @@ FIGHT_WIDE_KINDS = (
 )
 
 
-def raise_intensity(encounter: CombatEncounter, amount: int) -> int:
+def raise_intensity(encounter: CombatEncounter, amount: int, curve: EscalationCurve | None) -> int:
     """Raise the intensity every fighter in ``encounter`` shares; how far it rose.
 
-    Only a fight whose curve ``can_peak`` reaches what an Audere asks for, and never in a
+    Only a fight whose ``curve`` has ``can_peak`` reaches what an Audere asks for, and never in a
     non-lethal story. Any other stops one short of it, however long it lasts.
     """
     from world.magic.audere import AudereThreshold  # noqa: PLC0415
@@ -975,7 +976,6 @@ def raise_intensity(encounter: CombatEncounter, amount: int) -> int:
 
     threshold = AudereThreshold.objects.cached_singleton()
     peak = threshold.minimum_fight_intensity if threshold is not None else 0
-    curve = encounter.curve
     can_peak = curve is not None and curve.can_peak and not fight_is_non_lethal(encounter)
     if peak and not can_peak:
         amount = min(amount, max(0, peak - 1 - encounter.intensity))
