@@ -39,7 +39,6 @@ interface OutfitCardProps {
   onWear?: (outfitId: number) => void;
   onEdit?: (outfitId: number) => void;
   onDelete?: (outfitId: number) => void;
-  /** Start staking cachet on this outfit at each entrance, or stop. */
   onItemClick?: (itemId: number) => void;
   className?: string;
 }

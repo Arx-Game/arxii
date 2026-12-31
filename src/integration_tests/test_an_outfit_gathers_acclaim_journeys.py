@@ -290,6 +290,13 @@ class FuneralBest(_SerensOutfit):
         showing = record_showcase_showing(self.sheet, scene=None, roll_success=True)
         self.assertEqual(showing.statement_outfit, self.outfit)
 
+    def test_a_chosen_piece_she_no_longer_has_gives_way_to_her_outfit(self) -> None:
+        self.telnet(self.seren, "showcase Gown")
+        self._lose("Gown")
+        self.assertIn("the Funeral Best ensemble", self.telnet(self.seren, "showcase"))
+        showing = record_showcase_showing(self.sheet, scene=None, roll_success=True)
+        self.assertEqual(showing.statement_outfit, self.outfit)
+
     def test_claws_are_not_saved_with_an_outfit(self) -> None:
         claws = claws_on(self.sheet)
         self.assertTrue(worn_by(self.seren, claws))

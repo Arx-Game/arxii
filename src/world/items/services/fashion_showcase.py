@@ -77,8 +77,9 @@ def clear_showcase(sheet: CharacterSheet) -> None:
 def showcased(sheet: CharacterSheet) -> tuple[ItemInstance | None, Outfit | None]:
     """What an entrance shows: the piece the character chose, or else the outfit they wear."""
     state = ShowcaseState.objects.filter(character_sheet=sheet).first()
-    if state is not None and state.item is not None:
-        return state.item, None
+    piece = state.item if state is not None else None
+    if piece is not None and piece.holder_character_sheet_id == sheet.pk:
+        return piece, None
     return None, sheet.character.equipped_items.outfit_in_effect()
 
 
