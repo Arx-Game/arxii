@@ -49,7 +49,7 @@ from world.societies.constants import RenownRisk
 from world.stories.constants import BeatKind, BeatOutcome
 from world.stories.models import Beat, BeatStagedBattle
 from world.stories.permissions import beat_is_hidden_from, user_may_mark_beat
-from world.stories.services.climax import climax_ahead, climax_line
+from world.stories.services.climax import climax_line, climax_shown_to, is_fight_ahead
 
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
@@ -198,10 +198,11 @@ class RunBeatAction(Action):
             return resolved
         beat, scene, account = resolved
 
+        note = self._climax_note(beat, account)
         if scene.running_beat_id == beat.pk:
             return ActionResult(
                 success=True,
-                message=f"Scene is already running Beat #{beat.pk}.{self._climax_note(beat)}",
+                message=f"Scene is already running Beat #{beat.pk}.{note}",
                 data={"beat_id": beat.pk, "already_running": True},
             )
 
@@ -247,15 +248,16 @@ class RunBeatAction(Action):
 
         return ActionResult(
             success=True,
-            message=f"Beat #{beat.pk} is now running in this scene.{self._climax_note(beat)}",
+            message=f"Beat #{beat.pk} is now running in this scene.{note}",
             data=data,
         )
 
     @staticmethod
-    def _climax_note(beat: Beat) -> str:
+    def _climax_note(beat: Beat, account: AccountDB | None) -> str:
         """Whether a fight counts as deciding, and what is missing, before its first round."""
-        report = climax_ahead(beat)
-        return "" if report is None else f" {climax_line(report)}"
+        if not is_fight_ahead(beat):
+            return ""
+        return f" {climax_line(climax_shown_to(account, beat))}"
 
     @staticmethod
     def _run_participant_sheets(scene: Scene) -> list[Any]:

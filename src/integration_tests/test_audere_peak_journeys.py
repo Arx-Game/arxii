@@ -52,8 +52,15 @@ from world.mechanics.factories import PropertyFactory
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneParticipationFactory
 from world.societies.constants import RenownRisk, StakeSeverity
-from world.stories.constants import BeatKind, BeatOutcome, BeatPredicateType, StakeResolutionColumn
+from world.stories.constants import (
+    AssistantClaimStatus,
+    BeatKind,
+    BeatOutcome,
+    BeatPredicateType,
+    StakeResolutionColumn,
+)
 from world.stories.factories import (
+    AssistantGMClaimFactory,
     BeatFactory,
     EpisodeFactory,
     StakeFactory,
@@ -135,6 +142,40 @@ class _AFightThatMayPeak(_HighControlOpensAudere):
 
 
 class AnOrdinaryFight(_AFightThatMayPeak):
+    """A fight in the middle of a story with much to lose."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        BeatFactory(episode=self.finale().episode)
+
+    @tag("regression")
+    def test_disasters_mean_nothing_where_nothing_serious_can_be_lost(self) -> None:
+        """Regression for #6145. Two falls reached the peak in a brawl that no story hangs on."""
+        self.gate.threshold.minimum_fight_intensity = 2 * MOMENT
+        self.gate.threshold.save(update_fields=["minimum_fight_intensity"])
+        beat = self.encounter.story_beat
+        stake = beat.stakes.get()
+        loss = stake.resolutions.get(column=StakeResolutionColumn.LOSS)
+        self.falls(self.hobb_fighting)
+        self.falls(self.wren_fighting)
+        self.assertEqual(self.fight(), 2 * MOMENT)
+
+        for row, field, harmless in (
+            (stake, "severity", StakeSeverity.SETBACK),
+            (beat, "risk", RenownRisk.NONE),
+            (loss, "narrative_summary", " "),
+            (self.encounter, "story_beat", None),
+        ):
+            with self.subTest(field):
+                serious = getattr(row, field)
+                setattr(row, field, harmless)
+                row.save(update_fields=[field])
+                self.assertEqual(self.fight(), 0)
+                if row is not self.encounter:
+                    setattr(row, field, serious)
+                    row.save(update_fields=[field])
+        self.assert_not_offered()
+
     def test_her_own_limit_is_not_enough(self) -> None:
         self.assert_not_offered()
 
@@ -257,6 +298,7 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
             f'Beat #{crypt.pk} ("Search the crypt") is still open in this episode.',
             "The beat has no risk set.",
             'The stake "The well runs dry" has no loss written.',
+            "This story has no beat with a risk and a written loss worse than a Setback.",
         ]
         self.encounter.round_number = 0
         self.encounter.save(update_fields=["round_number"])
@@ -275,6 +317,15 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         self.assertEqual(seen_by(leader), {"scope": None, "missing": missing})
         self.assertEqual(self.api(leader).get(readiness).json()["climax"], seen_by(leader))
         self.assertIsNone(seen_by(helper), "a scene GM who does not run the story")
+        AssistantGMClaimFactory(
+            beat=beat,
+            assistant_gm=GMProfileFactory(account=helper),
+            status=AssistantClaimStatus.APPROVED,
+        )
+        self.assertEqual(
+            seen_by(helper),
+            {"scope": None, "missing": ["The story's Lead GM can see what is missing."]},
+        )
         self.assertIsNone(seen_by(self.account_of(self.ysmay)), "a player")
 
         crypt.outcome = BeatOutcome.EXPIRED

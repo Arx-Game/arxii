@@ -937,14 +937,22 @@ def fight_intensity(encounter: CombatEncounter, threshold: AudereThreshold) -> i
 
     Each moment counts once however many it lifted, and nothing a character does to their
     own intensity counts. The rounds that pass do not count either, so a long quiet fight
-    stays quiet. An ordinary fight counts only what goes badly for the party. A fight that
+    stays quiet. A fight outside a story, or in one where nothing serious can be lost, has
+    none. An ordinary fight counts only what goes badly for the party. A fight that
     decides an episode, a chapter or the story counts every moment, and starts from the
     threshold's number for it, plus what the story has already put at risk.
     """
     from world.combat.models import DramaticSurgeRecord  # noqa: PLC0415
     from world.stories.services.beats import beat_for_scene_conclusion  # noqa: PLC0415
-    from world.stories.services.climax import climax_of, severity_risked_before  # noqa: PLC0415
+    from world.stories.services.climax import (  # noqa: PLC0415
+        climax_of,
+        has_real_stakes,
+        severity_risked_before,
+    )
 
+    told_by = encounter.story_beat or (encounter.scene and encounter.scene.running_beat)
+    if not told_by or not has_real_stakes(told_by.episode.chapter.story):
+        return 0
     beat = beat_for_scene_conclusion(encounter.scene, encounter.story_beat)
     climax = climax_of(beat).scope
     counted = DISASTER_KINDS if climax is None else FIGHT_WIDE_KINDS

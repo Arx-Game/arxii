@@ -715,7 +715,7 @@ detail - mirroring `internal_description` - so this is exposed only at
 **`GET /api/beats/{id}/readiness/`** (`BeatViewSet.readiness`, permission
 `CanAssignMissionToBeat`: Lead GM or staff, object-level). `locked`/
 `locked_at` read `get_open_activation(beat)` directly. `climax` says what a fight
-beat decides in its story and what is missing (`climax_ahead`, [stories.md](stories.md)).
+beat decides in its story and what is missing (`climax_of`, [stories.md](stories.md)).
 
 ### Boundary seam (`world.stories.services.boundaries`)
 

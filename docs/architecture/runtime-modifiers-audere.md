@@ -178,7 +178,9 @@ All four must be met simultaneously:
 #### The fight's own intensity (ADR-6136)
 
 `fight_intensity` (`world/combat/escalation.py`) is worked out from the records each time and
-stored nowhere. It adds up:
+stored nowhere. A fight outside a story, or in a story where nothing serious can be lost
+(`has_real_stakes`: one risky beat with a written loss worse than a Setback), counts 0 (#6145).
+Otherwise it adds up:
 
 - **Dramatic moments**, each counted once however many fighters it lifted. Only
   `FIGHT_WIDE_KINDS` count: an ally falling or in mortal peril, a hated foe, high stakes,

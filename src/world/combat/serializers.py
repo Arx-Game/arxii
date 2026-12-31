@@ -98,7 +98,7 @@ from world.standoffs.services.view import build_standoff_view
 from world.stories.permissions import user_may_mark_beat
 from world.stories.serializers import ClimaxReportSerializer
 from world.stories.services.beats import beat_for_scene_conclusion
-from world.stories.services.climax import climax_of
+from world.stories.services.climax import climax_shown_to
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -2351,7 +2351,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         beat = beat_for_scene_conclusion(obj.scene, obj.story_beat)
         if beat is not None and not user_may_mark_beat(request.user, beat):
             return None
-        return ClimaxReportSerializer(climax_of(beat)).data
+        return ClimaxReportSerializer(climax_shown_to(request.user, beat)).data
 
     @extend_schema_field(StandoffSummarySerializer(allow_null=True))
     def get_standoff_summary(self, obj: CombatEncounter) -> dict[str, Any] | None:

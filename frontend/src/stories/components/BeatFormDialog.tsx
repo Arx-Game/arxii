@@ -50,7 +50,6 @@ import {
   battlePrepDraftToPayload,
 } from './BattlePrepEditor';
 import { ConsequencePoolPicker } from './ConsequencePoolPicker';
-import { ClimaxNote } from './stakes/ClimaxNote';
 import { StakesPanel } from './stakes/StakesPanel';
 import {
   useCreateBeat,
@@ -1558,7 +1557,6 @@ export function BeatFormDialog({
                     ))}
                   </ul>
                 )}
-                <ClimaxNote report={readinessQuery.data.climax} />
                 <p className="text-xs text-muted-foreground">
                   Effective risk for the table: {riskLabel(readinessQuery.data.effective_risk)}
                 </p>

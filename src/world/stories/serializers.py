@@ -4460,7 +4460,7 @@ def stakes_summary_for_beat(beat: Beat) -> dict:
     sourced. Leaks only player_summary/severity/reward_kinds by design
     (#1770 pillar 9). ``resolutions__reward_lines`` is prefetched onto
     ``prefetched_resolutions``/``prefetched_reward_lines`` (mirrors
-    ``stakes.py::_stakes_with_authored_branches``) so ``StakeSummarySerializer
+    ``stakes.py::stakes_with_authored_branches``) so ``StakeSummarySerializer
     .get_reward_kinds`` never queries per stake (#3566).
     """
     from world.stories.services.stakes import (  # noqa: PLC0415
