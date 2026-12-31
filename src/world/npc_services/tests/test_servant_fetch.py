@@ -493,7 +493,9 @@ class ServantFetchOutfitTests(TestCase):
             ).exists()
         )
 
+    @tag("regression")
     def test_outfit_fetch_leaves_a_piece_given_away_with_its_new_owner(self):
+        """Regression for #6160. A servant took a piece back from its new owner."""
         from world.character_sheets.factories import CharacterSheetFactory
         from world.npc_services.servant_fetch import _complete_outfit_fetch
 

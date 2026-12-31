@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from django.test import tag
 
+from actions.factories import ActionTemplateFactory
 from integration_tests.harness import JourneyCase
 from integration_tests.test_handling_your_things_journeys import held_item, worn_by
 from world.checks.factories import CheckTypeFactory
@@ -25,7 +26,13 @@ from world.items.constants import (
 )
 from world.items.crafting.models import ItemAccent
 from world.items.factories import TemplateSlotFactory
-from world.items.models import AccentLevel, FashionPresentation, ItemInstance, Outfit
+from world.items.models import (
+    AccentLevel,
+    FashionPresentation,
+    FashionShowing,
+    ItemInstance,
+    Outfit,
+)
 from world.items.services.fashion_showcase import (
     record_showcase_showing,
     record_showing_engagement,
@@ -36,10 +43,14 @@ from world.items.services.usage import (
     destroy_consumed_item_instance,
     hard_delete_item_instance,
 )
+from world.items.tests.test_natural_weapon_refusals import claws_on
 from world.mechanics.factories import ModifierTargetFactory
-from world.scenes.services import create_persona, set_active_persona
+from world.scenes.models import Persona
 from world.societies.factories import SocietyFactory
 from world.traits.factories import CheckOutcomeFactory
+
+#: What a player reads of their own prestige.
+RENOWN = "/api/personas/{}/renown/"
 
 PIECES = {
     "Gown": BodyRegion.TORSO,
@@ -193,11 +204,28 @@ class FuneralBest(_SerensOutfit):
         piece.game_object.location = self.make_room(f"Far from the {name}")
 
     def test_an_outfit_she_is_not_wearing_cannot_be_shown(self) -> None:
+        ActionTemplateFactory(name="Entrance", check_type=CheckTypeFactory())
         self.web(self.seren, "showcase", outfit_id=self.outfit.pk)
+        with force_check_outcome(CheckOutcomeFactory(name="Ok", success_level=1)):
+            worn = self.telnet(self.seren, "entry")
+        self.assertIn("You staked 1 cachet on a showcase.", worn)
         self.telnet(self.seren, "outfit undress")
-        self.assertIsNone(record_showcase_showing(self.sheet, scene=None, roll_success=True))
+        with force_check_outcome(CheckOutcomeFactory(name="Ok", success_level=1)):
+            unworn = self.telnet(self.seren, "entry")
+        self.assertIn(
+            "You are showcasing Funeral Best but not wearing it. No cachet was staked.", unworn
+        )
+        self.assertEqual(FashionShowing.objects.count(), 1)
 
+    def test_claws_are_not_saved_with_an_outfit(self) -> None:
+        claws = claws_on(self.sheet)
+        self.assertTrue(worn_by(self.seren, claws))
+        self.telnet(self.seren, "outfit save Cedar Wardrobe as Clawed")
+        self.assertEqual(self._pieces_of(Outfit.objects.get(name="Clawed")), set(PIECES))
+
+    @tag("regression")
     def test_a_coat_over_it_hides_its_acclaim_until_she_opens_it(self) -> None:
+        """Regression for #6160. Opening the coat left her prestige as it was with it closed."""
         self._show_it_off(engaged=3)
         in_sight = self._prestige()
         coat = held_item(self.seren, "Coat")
@@ -224,7 +252,9 @@ class FuneralBest(_SerensOutfit):
         self.telnet(self.seren, "outfit wear Funeral Best")
         self.assertTrue(worn_by(self.seren, self.pieces["Gown"]))
 
+    @tag("regression")
     def test_an_outfit_outlives_its_wardrobe(self) -> None:
+        """Regression for #6160. Its outfits were deleted along with a wardrobe."""
         self._show_it_off()
         self.telnet(self.seren, "outfit undress")
         hard_delete_item_instance(self.outfit.wardrobe)
@@ -237,12 +267,19 @@ class FuneralBest(_SerensOutfit):
         grant_outfit_acclaim(self.outfit, 10)
         worn = self._prestige()
         self.assertGreater(worn, 0)
-        mask = create_persona(self.sheet, name="The Grey Widow", persona_type="established")
-        set_active_persona(self.sheet, mask)
-        self.assertEqual((self._prestige(), mask.prestige_from_items), (0, worn))
-        set_active_persona(self.sheet, self.sheet.primary_persona)
-        mask.refresh_from_db()
-        self.assertEqual((self._prestige(), mask.prestige_from_items), (worn, 0))
+        self.telnet(self.seren, "persona create The Grey Widow")
+        mask = Persona.objects.get(name="The Grey Widow")
+
+        def shown() -> tuple[int, int]:
+            """The prestige from clothes that the renown page gives each of her faces."""
+            faces = (self.sheet.primary_persona, mask)
+            pages = [self.api_as(self.seren).get(RENOWN.format(face.pk)) for face in faces]
+            return tuple(page.json()["prestige"]["items"] for page in pages)
+
+        self.telnet(self.seren, "persona The Grey Widow")
+        self.assertEqual(shown(), (0, worn))
+        self.telnet(self.seren, "persona Seren")
+        self.assertEqual(shown(), (worn, 0))
 
 
 class TheGalleryJudgesHer(_SerensOutfit):
