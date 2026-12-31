@@ -33,7 +33,7 @@ from typing import Any
 
 from django.db.models import Q
 from evennia.utils.idmapper.models import flush_cache
-from hypothesis import HealthCheck, given, settings, strategies as st
+from hypothesis import HealthCheck, example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
 
 from integration_tests.test_cg_pick_hold_journeys import (
@@ -66,9 +66,22 @@ STATUSES = (
 )
 _ENDED = (ApplicationStatus.DENIED, ApplicationStatus.WITHDRAWN)
 _WITH_STAFF = (ApplicationStatus.SUBMITTED, ApplicationStatus.IN_REVIEW)
-ACTIONS = (*PICKS, "idle", "open", *STATUSES)
-
-steps = st.lists(st.tuples(st.sampled_from(WHO), st.sampled_from(ACTIONS)), min_size=1, max_size=7)
+#: A pick, an idle week or a return, and a status change are drawn equally often, so runs
+#: reach a player coming back to a taken place, and a lost place sent to staff.
+ACTIONS = st.one_of(
+    st.sampled_from(PICKS), st.sampled_from(("idle", "open")), st.sampled_from(STATUSES)
+)
+steps = st.lists(st.tuples(st.sampled_from(WHO), ACTIONS), min_size=1, max_size=8)
+#: Amy's place is taken while she is idle, then staff get her application: two live
+#: applications now share a place, and the older keeps it.
+TAKEN_THEN_SUBMITTED = [
+    ("amy", "pool of one"),
+    ("amy", "idle"),
+    ("ben", "pool of one"),
+    ("amy", "open"),
+    ("amy", ApplicationStatus.SUBMITTED),
+    ("staff", "pool of one"),
+]
 
 
 @dataclass(frozen=True)
@@ -298,11 +311,12 @@ class NoHeldPlaceIsOffered(HypothesisTestCase, PickHoldScenarioCase):
             )
 
     @settings(
-        max_examples=20,
+        max_examples=30,
         deadline=None,
         suppress_health_check=[HealthCheck.too_slow, HealthCheck.data_too_large],
     )
     @given(steps)
+    @example(TAKEN_THEN_SUBMITTED)
     def test_no_held_place_is_offered_and_no_pool_overfills(
         self, run: list[tuple[str, str]]
     ) -> None:
