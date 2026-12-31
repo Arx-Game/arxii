@@ -52,14 +52,21 @@ player can also list and read their own petitions.
 
 `get_staff_inbox(categories, include_ignored)` gathers the open items of every source into
 `InboxItem` rows: the submissions above, pending character and GM applications and GM catalog
-suggestions. Petitions from an ignored sender are left out unless `include_ignored` is set.
-Only petitions are filtered that way. `accounts/<id>/history/`
+suggestions, and players' check proposals. Petitions from an ignored sender are left out unless `include_ignored` is set.
+Only petitions are filtered that way. The reply's `category_counts` holds the open count of
+every category across the whole inbox, whichever `categories` were asked for, so each filter
+on the page can show its count. `accounts/<id>/history/`
 (`get_account_submission_history`) is the per-account drill-down.
 
 ## Web and telnet
 
 - Players file a petition at `/petition` (`PetitionPage`), linked from the Profile menu.
 - Staff resolve one at `/staff/petitions/:id` (`StaffPetitionDetailPage`). `StaffInboxPage`
-  shows the sender's kudos and track record, sorts by kudos and can reveal ignored senders.
+  shows the sender's kudos and track record, sorts by kudos and can reveal ignored senders;
+  those two controls show only while petitions are in view.
+- `StaffInboxPage` (`/staff/inbox`) shows one category at a time, or All, chosen by clicking
+  it and kept in the address as `?category=<value>`. A catalog suggestion opens on its Django
+  admin page; a check proposal has no review page yet, so its row opens nothing.
+  `InboxItemLink` picks the link and `StaffCrumbs` is the trail back up on every staff page.
 - Telnet `petition` only points at the web page and shows the status of the player's own
   petition (`commands/account/staff_contact.py`).

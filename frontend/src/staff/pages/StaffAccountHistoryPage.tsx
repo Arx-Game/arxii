@@ -1,9 +1,11 @@
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAccountHistory } from '@/staff/queries';
 import type { AccountHistoryCategory } from '@/staff/types';
-import { detailPath } from '@/staff/utils';
+import { InboxItemLink } from '@/staff/components/InboxItemLink';
+import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
+import { STAFF_HOME, STAFF_INBOX } from '@/staff/utils';
 
 function HistorySection({ title, category }: { title: string; category: AccountHistoryCategory }) {
   if (category.total === 0) return null;
@@ -18,9 +20,9 @@ function HistorySection({ title, category }: { title: string; category: AccountH
       </CardHeader>
       <CardContent className="space-y-2">
         {category.items.map((item) => (
-          <Link
+          <InboxItemLink
             key={`${item.source_type}-${item.source_pk}`}
-            to={detailPath(item)}
+            item={item}
             className="block rounded-md p-2 transition-colors hover:bg-muted/50"
           >
             <div className="flex items-center justify-between">
@@ -30,7 +32,7 @@ function HistorySection({ title, category }: { title: string; category: AccountH
             <p className="text-xs text-muted-foreground">
               {new Date(item.created_at).toLocaleDateString()}
             </p>
-          </Link>
+          </InboxItemLink>
         ))}
         {category.truncated && (
           <p className="text-xs text-muted-foreground">
@@ -60,7 +62,10 @@ export function StaffAccountHistoryPage() {
 
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
-      <h1 className="text-2xl font-bold">Account History</h1>
+      <div>
+        <StaffCrumbs trail={[STAFF_HOME, STAFF_INBOX]} current="Account History" />
+        <h1 className="text-2xl font-bold">Account History</h1>
+      </div>
 
       {totalItems === 0 ? (
         <p className="text-muted-foreground">No submission history for this account.</p>

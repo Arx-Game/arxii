@@ -134,7 +134,8 @@ For the first PR, everything is **staff-only**. Delegation tiers come later.
 
 ### Phase 5a — Staff frontend ✅
 - Staff hub cards with inbox count badge and per-type navigation
-- Inbox triage page with toggleable category filters (localStorage-persisted)
+- Inbox triage page: click a category to see only that kind (or All), each with its open count; the choice is kept in the address (`?category=bug_report`), and a chosen kind links its full list
+- A breadcrumb (Staff / section / page) over every staff triage page, and Staff Dashboard, Staff Inbox and Invites in the profile menu's staff section
 - Per-type list views with status filters and pagination (feedback, bug reports, player reports)
 - Per-type detail views with status management (mark reviewed, dismiss)
 - Player report detail with reported player info, flags, and account history link

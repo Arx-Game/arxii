@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useGMApplicationDetail, useUpdateGMApplication } from '@/staff/queries';
+import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
+import { STAFF_HOME } from '@/staff/utils';
 
 const TERMINAL_STATUSES: ReadonlySet<string> = new Set(['approved', 'denied', 'withdrawn']);
 
@@ -53,7 +55,13 @@ export function StaffGMApplicationDetailPage() {
 
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
-      <h1 className="text-2xl font-bold">GM Application Detail</h1>
+      <div>
+        <StaffCrumbs
+          trail={[STAFF_HOME, { label: 'GM Applications', to: '/staff/gm-applications' }]}
+          current="GM Application Detail"
+        />
+        <h1 className="text-2xl font-bold">GM Application Detail</h1>
+      </div>
 
       <Card>
         <CardHeader>

@@ -45,6 +45,17 @@ describe('ProfileDropdown', () => {
     );
   });
 
+  it('links the staff dashboard, the inbox and the invites for staff users', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<ProfileDropdown account={mockStaffAccount} />);
+
+    await user.click(screen.getByText(mockStaffAccount.display_name));
+
+    expect(screen.getByText('Staff Dashboard').closest('a')).toHaveAttribute('href', '/staff');
+    expect(screen.getByText('Staff Inbox').closest('a')).toHaveAttribute('href', '/staff/inbox');
+    expect(screen.getByText('Invites').closest('a')).toHaveAttribute('href', '/staff/invites');
+  });
+
   it('does not show the Almanach for non-staff users', async () => {
     const user = userEvent.setup();
     renderWithProviders(<ProfileDropdown account={mockAccount} />);

@@ -17,6 +17,8 @@ import {
   useDenyApplication,
   useRequestRevisions,
 } from '@/staff/queries';
+import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
+import { STAFF_HOME } from '@/staff/utils';
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   return (
@@ -65,7 +67,13 @@ export function StaffApplicationDetailPage() {
 
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
-      <h1 className="text-2xl font-bold">Application Review</h1>
+      <div>
+        <StaffCrumbs
+          trail={[STAFF_HOME, { label: 'Character Applications', to: '/staff/applications' }]}
+          current="Application Review"
+        />
+        <h1 className="text-2xl font-bold">Application Review</h1>
+      </div>
 
       {/* Draft Summary */}
       <Card>

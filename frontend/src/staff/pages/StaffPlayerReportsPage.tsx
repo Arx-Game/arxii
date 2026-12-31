@@ -6,7 +6,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { NextPrevPagination, StatusFilterBar } from '@/staff/components/listControls';
 import { usePlayerReportList } from '@/staff/queries';
 import type { SubmissionStatus } from '@/staff/types';
-import { STATUS_OPTIONS, statusVariant } from '@/staff/utils';
+import { STAFF_HOME, STATUS_OPTIONS, statusVariant } from '@/staff/utils';
+import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
 
 export function StaffPlayerReportsPage() {
   const [statusFilter, setStatusFilter] = useState<SubmissionStatus | undefined>(undefined);
@@ -61,6 +62,7 @@ export function StaffPlayerReportsPage() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
+      <StaffCrumbs trail={[STAFF_HOME]} current="Player Reports" />
       <h1 className="mb-6 text-2xl font-bold">Player Reports</h1>
 
       <StatusFilterBar

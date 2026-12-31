@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { statusLabel, statusVariant } from '@/character-creation/utils';
 import { useApplications } from '@/staff/queries';
+import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
+import { STAFF_HOME } from '@/staff/utils';
 
 const STATUS_OPTIONS: { label: string; value: string | undefined }[] = [
   { label: 'All', value: undefined },
@@ -57,6 +59,7 @@ export function StaffApplicationsPage() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
+      <StaffCrumbs trail={[STAFF_HOME]} current="Character Applications" />
       <h1 className="mb-6 text-2xl font-bold">Character Applications</h1>
 
       {/* Status filter tabs */}

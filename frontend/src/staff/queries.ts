@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { PaginatedResponse } from '@/shared/types';
 import type { DraftApplication } from '@/character-creation/types';
 import {
@@ -187,6 +187,9 @@ export function useStaffInbox(
   return useQuery<InboxResponse>({
     queryKey: staffKeys.inbox(categories, page, includeIgnored),
     queryFn: () => getStaffInbox(categories, page, undefined, includeIgnored),
+    // Switching category keeps the last reply on screen (and its counts) until the
+    // new one arrives, so the filter row does not blank out.
+    placeholderData: keepPreviousData,
   });
 }
 

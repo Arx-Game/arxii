@@ -1,72 +1,81 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { InboxItemLink } from '@/staff/components/InboxItemLink';
+import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
 import { useStaffInbox } from '@/staff/queries';
-import type { SubmissionCategory } from '@/staff/types';
-import { detailPath } from '@/staff/utils';
+import type { InboxItem, SubmissionCategory } from '@/staff/types';
+import { STAFF_HOME, detailPath, opensInAdmin } from '@/staff/utils';
 
-const CATEGORY_OPTIONS: { label: string; value: SubmissionCategory; color: string }[] = [
+interface CategoryOption {
+  label: string;
+  value: SubmissionCategory;
+  color: string;
+  /** The page listing every item of this kind, closed ones included. */
+  listPath?: string;
+}
+
+const CATEGORY_OPTIONS: CategoryOption[] = [
   {
     label: 'Feedback',
     value: 'player_feedback',
     color: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
+    listPath: '/staff/feedback',
   },
   {
     label: 'Bug Reports',
     value: 'bug_report',
     color: 'bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200',
+    listPath: '/staff/bug-reports',
   },
   {
     label: 'Player Reports',
     value: 'player_report',
     color: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200',
+    listPath: '/staff/player-reports',
   },
   {
     label: 'Applications',
     value: 'character_application',
     color: 'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200',
+    listPath: '/staff/roster-applications',
   },
   {
     label: 'GM Applications',
     value: 'gm_application',
     color: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
+    listPath: '/staff/gm-applications',
   },
   {
     label: 'System Errors',
     value: 'system_error',
     color: 'bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200',
+    listPath: '/staff/system-errors',
   },
   {
     label: 'Petitions',
     value: 'petition',
     color: 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200',
   },
+  {
+    label: 'Catalog Suggestions',
+    value: 'catalog_suggestion',
+    color: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200',
+    listPath: '/admin/arxii/catalogsuggestion/',
+  },
+  {
+    label: 'Check Proposals',
+    value: 'check_proposal',
+    color: 'bg-lime-100 text-lime-800 dark:bg-lime-900 dark:text-lime-200',
+  },
 ];
 
-const STORAGE_KEY = 'staff-inbox-muted-categories';
+const CATEGORY_PARAM = 'category';
 
-function loadMutedCategories(): Set<SubmissionCategory> {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) return new Set(JSON.parse(stored));
-  } catch {
-    // ignore
-  }
-  return new Set();
-}
-
-function saveMutedCategories(muted: Set<SubmissionCategory>) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify([...muted]));
-}
-
-function categoryLabel(sourceType: string): string {
-  return CATEGORY_OPTIONS.find((c) => c.value === sourceType)?.label ?? sourceType;
-}
-
-function categoryColor(sourceType: string): string {
-  return CATEGORY_OPTIONS.find((c) => c.value === sourceType)?.color ?? '';
+function findCategory(value: string | null): CategoryOption | undefined {
+  return CATEGORY_OPTIONS.find((c) => c.value === value);
 }
 
 function timeAgo(dateString: string): string {
@@ -82,42 +91,129 @@ function timeAgo(dateString: string): string {
   return `${days}d ago`;
 }
 
+function countTone(selected: boolean, count: number): string {
+  if (selected) return '';
+  return count === 0 ? 'text-muted-foreground/60' : 'text-muted-foreground';
+}
+
+function CategoryButton({
+  label,
+  count,
+  selected,
+  onClick,
+}: {
+  label: string;
+  count: number | undefined;
+  selected: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      variant={selected ? 'default' : 'outline'}
+      size="sm"
+      aria-pressed={selected}
+      onClick={onClick}
+      className="gap-1.5"
+    >
+      {label}
+      {count !== undefined && ' '}
+      {count !== undefined && (
+        <span className={`tabular-nums ${countTone(selected, count)}`}>{count}</span>
+      )}
+    </Button>
+  );
+}
+
+function FullListLink({ path }: { path: string }) {
+  const className = 'text-sm text-muted-foreground hover:text-foreground hover:underline';
+  if (opensInAdmin(path)) {
+    return (
+      <a href={path} className={className}>
+        Full list →
+      </a>
+    );
+  }
+  return (
+    <Link to={path} className={className}>
+      Full list →
+    </Link>
+  );
+}
+
+function InboxRow({ item }: { item: InboxItem }) {
+  const category = findCategory(item.source_type);
+  const opens = detailPath(item) !== null;
+  return (
+    <InboxItemLink item={item} className="block">
+      <Card className={opens ? 'cursor-pointer transition-colors hover:bg-muted/50' : ''}>
+        <CardContent className="flex items-center gap-3 py-4">
+          <span
+            className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${category?.color ?? ''}`}
+          >
+            {category?.label ?? item.source_type}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate font-medium">{item.title}</p>
+            <p className="text-sm text-muted-foreground">
+              {item.reporter_summary} &middot; {timeAgo(item.created_at)}
+              {item.sender_context && (
+                <span className="ml-2 text-xs">
+                  kudos {item.sender_context.kudos_total} &middot; actioned{' '}
+                  {item.sender_context.actioned_count} &middot; dismissed{' '}
+                  {item.sender_context.dismissed_count}
+                  {item.sender_context.is_ignored && (
+                    <span className="ml-1 font-semibold text-destructive">ignored</span>
+                  )}
+                </span>
+              )}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    </InboxItemLink>
+  );
+}
+
 export function StaffInboxPage() {
-  const [mutedCategories, setMutedCategories] =
-    useState<Set<SubmissionCategory>>(loadMutedCategories);
+  // The chosen category lives in the address, so Back from an item returns to it
+  // and a link to the inbox can open on one kind.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selected = findCategory(searchParams.get(CATEGORY_PARAM));
   const [page, setPage] = useState(1);
   const [includeIgnored, setIncludeIgnored] = useState(false);
   const [kudosSort, setKudosSort] = useState(false);
 
-  const activeCategories = CATEGORY_OPTIONS.map((c) => c.value).filter(
-    (c) => !mutedCategories.has(c)
-  );
-
-  const { data, isLoading } = useStaffInbox(
-    activeCategories.length < CATEGORY_OPTIONS.length ? activeCategories : undefined,
+  const { data, isLoading, isPlaceholderData } = useStaffInbox(
+    selected ? [selected.value] : undefined,
     page,
     includeIgnored
   );
+  const counts = data?.category_counts;
+  const total = counts ? Object.values(counts).reduce((sum, n) => sum + n, 0) : undefined;
+
+  // Only petitions carry a sender's record, so the sender controls show only
+  // while petitions are in view.
+  const petitionsInView = !selected || selected.value === 'petition';
 
   // Kudos sort (#2288): senders with a real contribution record float to the
   // top of the current page; items without sender context keep recency order.
-  const items = kudosSort
-    ? [...(data?.results ?? [])].sort(
-        (a, b) => (b.sender_context?.kudos_total ?? -1) - (a.sender_context?.kudos_total ?? -1)
-      )
-    : (data?.results ?? []);
+  const items =
+    kudosSort && petitionsInView
+      ? [...(data?.results ?? [])].sort(
+          (a, b) => (b.sender_context?.kudos_total ?? -1) - (a.sender_context?.kudos_total ?? -1)
+        )
+      : (data?.results ?? []);
 
-  function toggleCategory(category: SubmissionCategory) {
-    setMutedCategories((prev) => {
-      const next = new Set(prev);
-      if (next.has(category)) {
-        next.delete(category);
-      } else {
-        next.add(category);
-      }
-      saveMutedCategories(next);
-      return next;
-    });
+  function choose(category: SubmissionCategory | null) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (category) next.set(CATEGORY_PARAM, category);
+        else next.delete(CATEGORY_PARAM);
+        return next;
+      },
+      { replace: true }
+    );
     setPage(1);
   }
 
@@ -126,45 +222,20 @@ export function StaffInboxPage() {
       return <p className="text-muted-foreground">Loading...</p>;
     }
     if (!items.length) {
-      return <p className="text-muted-foreground">No open items.</p>;
+      return (
+        <p className="text-muted-foreground">
+          {selected ? `No open ${selected.label.toLowerCase()}.` : 'No open items.'}
+        </p>
+      );
     }
     return (
       <>
-        <div className="space-y-3">
+        <div className={`space-y-3 ${isPlaceholderData ? 'opacity-60' : ''}`}>
           {items.map((item) => (
-            <Link key={`${item.source_type}-${item.source_pk}`} to={detailPath(item)}>
-              <Card className="cursor-pointer transition-colors hover:bg-muted/50">
-                <CardContent className="flex items-center justify-between py-4">
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${categoryColor(item.source_type)}`}
-                    >
-                      {categoryLabel(item.source_type)}
-                    </span>
-                    <div>
-                      <p className="font-medium">{item.title}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {item.reporter_summary} &middot; {timeAgo(item.created_at)}
-                        {item.sender_context && (
-                          <span className="ml-2 text-xs">
-                            kudos {item.sender_context.kudos_total} &middot; actioned{' '}
-                            {item.sender_context.actioned_count} &middot; dismissed{' '}
-                            {item.sender_context.dismissed_count}
-                            {item.sender_context.is_ignored && (
-                              <span className="ml-1 font-semibold text-destructive">ignored</span>
-                            )}
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
+            <InboxRow key={`${item.source_type}-${item.source_pk}`} item={item} />
           ))}
         </div>
 
-        {/* Pagination */}
         {data && data.num_pages > 1 && (
           <div className="mt-6 flex items-center justify-center gap-4">
             <Button
@@ -194,41 +265,58 @@ export function StaffInboxPage() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
+      <StaffCrumbs trail={[STAFF_HOME]} current="Inbox" />
       <h1 className="mb-6 text-2xl font-bold">Staff Inbox</h1>
 
-      {/* Category toggles */}
-      <div className="mb-6 flex flex-wrap gap-2">
+      <div role="group" aria-label="Category" className="mb-3 flex flex-wrap gap-2">
+        <CategoryButton
+          label="All"
+          count={total}
+          selected={!selected}
+          onClick={() => choose(null)}
+        />
         {CATEGORY_OPTIONS.map((opt) => (
-          <Button
+          <CategoryButton
             key={opt.value}
-            variant={mutedCategories.has(opt.value) ? 'outline' : 'default'}
-            size="sm"
-            onClick={() => toggleCategory(opt.value)}
-          >
-            {opt.label}
-          </Button>
+            label={opt.label}
+            count={counts?.[opt.value]}
+            selected={selected?.value === opt.value}
+            onClick={() => choose(opt.value)}
+          />
         ))}
-        <Button
-          variant={kudosSort ? 'default' : 'outline'}
-          size="sm"
-          onClick={() => setKudosSort((v) => !v)}
-        >
-          Sort by sender kudos
-        </Button>
-        <Button
-          variant={includeIgnored ? 'default' : 'outline'}
-          size="sm"
-          onClick={() => {
-            setIncludeIgnored((v) => !v);
-            setPage(1);
-          }}
-          title="Reveal petitions from perma-ignored senders (hidden by default)."
-        >
-          Show ignored senders
-        </Button>
       </div>
 
-      {/* Items list */}
+      <div className="mb-6 flex min-h-8 flex-wrap items-center gap-2">
+        {petitionsInView && (
+          <>
+            <Button
+              variant={kudosSort ? 'secondary' : 'ghost'}
+              size="sm"
+              aria-pressed={kudosSort}
+              onClick={() => setKudosSort((v) => !v)}
+            >
+              Sort by sender kudos
+            </Button>
+            <Button
+              variant={includeIgnored ? 'secondary' : 'ghost'}
+              size="sm"
+              aria-pressed={includeIgnored}
+              onClick={() => {
+                setIncludeIgnored((v) => !v);
+                setPage(1);
+              }}
+            >
+              Show ignored senders
+            </Button>
+          </>
+        )}
+        {selected?.listPath && (
+          <span className="ml-auto">
+            <FullListLink path={selected.listPath} />
+          </span>
+        )}
+      </div>
+
       {renderItems()}
     </div>
   );
