@@ -173,12 +173,15 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         # Serialize with batched groupings, not one lookup per row. Mirrors
         # CGOriginTemplateViewSet.list() (this ViewSet also opts out of pagination,
         # so there is no page branch to preserve).
+        from world.character_creation.holds import held_against  # noqa: PLC0415
         from world.societies.houses.services import (  # noqa: PLC0415
             particles_for_families,
             standings_for_families,
         )
 
         families = list(self.filter_queryset(self.get_queryset()))
+        # What other live applications hold against the viewer (#6162).
+        held = held_against(request.user)
         context = {
             **self.get_serializer_context(),
             "inherited_by_family": _inherited_by_family(families),
@@ -188,7 +191,9 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             # #4060 slice 4: how each family is doing, two grouped queries for the list.
             "standing_by_family": standings_for_families(families),
             # #5130: which families still have a seat to take, two flat queries.
-            "open_seat_family_ids": open_seat_family_ids(family.pk for family in families),
+            "open_seat_family_ids": open_seat_family_ids(
+                (family.pk for family in families), held=held
+            ),
         }
         serializer = self.get_serializer_class()(families, many=True, context=context)
         return Response(serializer.data)
@@ -211,13 +216,17 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
         are read off the public record: this is open to anyone in character
         creation, whoever they are.
         """
+        from world.character_creation.holds import held_against  # noqa: PLC0415
         from world.societies.houses.services import (  # noqa: PLC0415
             head_of_family,
             tree_names_for,
         )
 
         family = self.get_object()
-        nodes, pools = open_slots_for(family)
+        # A seat another live application holds is not offered, and a pool reads the
+        # places left once theirs are counted (#6162).
+        held = held_against(request.user)
+        nodes, pools = open_slots_for(family, held=held)
         head = head_of_family(family)
         head_name = tree_names_for([head], within=family)[head.pk].short if head else ""
         seats = OpenSeatSerializer(
@@ -227,7 +236,7 @@ class FamilyViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
             {
                 "head_name": head_name,
                 "slots": seats.data,
-                "pools": KinSlotPoolSerializer(pools, many=True).data,
+                "pools": KinSlotPoolSerializer(pools, many=True, context={"held": held}).data,
             }
         )
 

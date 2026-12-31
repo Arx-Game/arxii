@@ -233,6 +233,8 @@ def get_lineage_errors(draft: CharacterDraft) -> list[str]:
     Upbringing chosen and accessible -> family path resolved -> path-specific
     completion -> every required prompt on that path answered.
     """
+    from world.character_creation.holds import lost_pick_errors  # noqa: PLC0415
+
     errors: list[str] = []
     if (
         draft.second_parent_species is not None
@@ -272,6 +274,9 @@ def get_lineage_errors(draft: CharacterDraft) -> list[str]:
     if not path_errors:
         # A family the draft may not join has no seat worth asking for.
         errors.extend(error for error in _get_seat_errors(draft, path) if error not in errors)
+    # A pick another live application holds, or one that is plainly gone, is asked again
+    # here, which also blocks submit and resubmit (#6162).
+    errors.extend(error for error in lost_pick_errors(draft) if error not in errors)
     errors.extend(_get_prompt_errors(draft, template))
     return errors
 
@@ -282,8 +287,10 @@ def _get_seat_errors(draft: CharacterDraft, path: str) -> list[str]:
     Owner ruling 2026-11-15: a named seat or one of a counted pool of openings,
     with no free entry. The seat is the claimed kin slot, the claimed pool, or
     the kin Vacancy that supplies one (ADR-0273); each has to be of the family
-    being joined. Whether the seat is still open is finalize's question, as it
-    is for a Vacancy.
+    being joined. Whether the seat is still open, or held by another live
+    application, is ``holds.lost_pick_errors``'s question (#6162), which
+    ``get_lineage_errors`` asks beside this one; finalize keeps its own check as
+    the last guard.
     """
     from world.societies.constants import VACANCY_BASIS_KIN  # noqa: PLC0415
 
