@@ -2372,6 +2372,7 @@ If an agent is asked about any of these topics, this is the system:
 ### Key Files
 
 - `services.py` - `analyze_fixture()` dry-run analysis and `execute_import()` atomic pipeline
+  (a merge onto an existing row writes only the columns the file names, #6185)
 - `views.py` - `export_preview()`, `export_data()`, `import_upload()`, `import_execute()` views
 - `models.py` - `AdminExcludedModel` and `AdminPinnedModel`
 - `templates/admin/export_preview.html` - Model inventory with include/exclude checkboxes

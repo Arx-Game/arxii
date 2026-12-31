@@ -3,7 +3,7 @@
 import json
 
 from django.core import serializers
-from django.test import TestCase
+from django.test import TestCase, tag
 
 from core.natural_keys import count_natural_key_args
 from web.admin.constants import ImportAction
@@ -14,6 +14,8 @@ from web.admin.services import (
 )
 from world.codex.factories import CodexCategoryFactory, CodexSubjectFactory
 from world.codex.models import CodexSubject
+from world.items.factories import ItemTemplateFactory, MaterialCategoryFactory
+from world.items.models import ItemTemplate
 from world.magic.factories import FacetFactory
 from world.magic.models import Facet
 from world.mechanics.factories import ModifierCategoryFactory, ModifierTargetFactory
@@ -203,15 +205,7 @@ class MergeExecutionTests(TestCase):
         self.assertGreaterEqual(result.total_created, 1)
 
     def test_merge_updates_existing_records(self):
-        """Merge reports an update when a record matches by natural key.
-
-        Note: SharedMemoryModel's idmapper cache means the deserialized
-        instance shares the same Python object as the existing record.
-        Field-level updates are therefore a no-op for cached models.
-        Use the ``replace`` action for models where field changes must
-        actually be persisted. This test verifies the merge pipeline
-        runs without error and reports the update.
-        """
+        """The row takes the file's value."""
         cat = ModifierCategoryFactory(name="MergeUpdateCat", description="Original")
         fixture_data = _serialize_objects([cat])
         # Modify the DB record so it differs from fixture
@@ -229,9 +223,33 @@ class MergeExecutionTests(TestCase):
             if mr.app_label == "arxii" and mr.model_name == "modifiercategory"
         )
         self.assertEqual(merge_result.errors, [])
-        # The pipeline reports an update even though SharedMemoryModel
-        # caching may prevent the field values from actually changing.
-        self.assertGreaterEqual(merge_result.updated, 1)
+        self.assertEqual(merge_result.updated, 1)
+        stored = ModifierCategory.objects.filter(name="MergeUpdateCat")
+        self.assertEqual(stored.values_list("description", flat=True).get(), "Original")
+
+    @tag("regression")
+    def test_merge_writes_the_columns_the_file_names_and_no_others(self):
+        """Regression for #6185. The upload does what its preview says."""
+        ornaments = MaterialCategoryFactory(name="Ornaments")
+        lace = ItemTemplateFactory(name="Lace", description="Fine work.", value=50)
+        fields = {"name": "Lace", "adornment_capacity": 3, "material_category": ["Ornaments"]}
+        fixture_data = json.dumps([{"model": "arxii.itemtemplate", "fields": fields}])
+
+        (preview,) = analyze_fixture(fixture_data).models
+        (changed,) = preview.changed_records
+        self.assertEqual(
+            {change["field"] for change in changed["changes"]},
+            {"adornment_capacity", "material_category"},
+        )
+        result = execute_import(fixture_data, {"arxii.itemtemplate": ImportAction.MERGE})
+
+        self.assertTrue(result.success, result.error_message)
+        columns = ("adornment_capacity", "material_category_id", "description", "value")
+        expected = (3, ornaments.pk, "Fine work.", 50)
+        self.assertEqual(
+            ItemTemplate.objects.filter(pk=lace.pk).values_list(*columns).get(), expected
+        )
+        self.assertEqual(tuple(getattr(lace, column) for column in columns), expected)
 
     def test_merge_preserves_local_only(self):
         """Records in DB but not fixture are preserved during merge."""

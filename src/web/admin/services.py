@@ -17,7 +17,8 @@ import logging
 from typing import Any
 
 from django.core import serializers
-from django.db import models, transaction
+from django.core.serializers.base import deserialize_fk_value
+from django.db import DEFAULT_DB_ALIAS, models, transaction
 from django.db.models.fields.related import ForeignKey
 
 from core.app_domains import resolve_model_by_name
@@ -600,9 +601,13 @@ def _order_keys_by_deps(keys: Any) -> list[str]:
 def _process_model_action(
     model_key: str,
     objects: list,
+    raw_records: list[dict[str, Any]],
     action: str,
 ) -> ModelImportResult:
-    """Dispatch a single model to the correct import strategy."""
+    """Dispatch a single model to the correct import strategy.
+
+    ``raw_records`` are the file's own records, one per object and in the same order.
+    """
     app_label, model_name = model_key.split(".")
     model_class = objects[0].object.__class__
 
@@ -617,7 +622,7 @@ def _process_model_action(
     elif action == ImportAction.REPLACE:
         _execute_replace(model_class, objects, mr)
     elif action == ImportAction.MERGE:
-        _execute_merge(model_class, objects, mr)
+        _execute_merge(model_class, objects, raw_records, mr)
     else:
         mr.errors.append(f"Unknown action '{action}'; skipping.")
         mr.skipped = len(objects)
@@ -662,16 +667,17 @@ def save_deserialized(obj: Any) -> None:
 def _execute_merge(
     model_class: type[models.Model],
     objects: list,
+    raw_records: list[dict[str, Any]],
     mr: ModelImportResult,
 ) -> None:
     """Merge: update existing, create new, preserve local-only."""
     has_nk = _has_natural_key(model_class)
 
-    for obj in objects:
+    for obj, record in zip(objects, raw_records, strict=True):
         if not has_nk:
             _merge_without_nk(obj, mr)
         else:
-            _merge_with_nk(model_class, obj, mr)
+            _merge_with_nk(model_class, obj, record.get("fields", {}), mr)
 
 
 def _merge_without_nk(obj: Any, mr: ModelImportResult) -> None:
@@ -686,6 +692,7 @@ def _merge_without_nk(obj: Any, mr: ModelImportResult) -> None:
 def _merge_with_nk(
     model_class: type[models.Model],
     obj: Any,
+    fixture_fields: dict[str, Any],
     mr: ModelImportResult,
 ) -> None:
     """Merge a single record using natural key lookup."""
@@ -701,7 +708,7 @@ def _merge_with_nk(
         mr.errors.append(f"Error looking up {nk}: {exc}")
         return
 
-    _merge_update_existing(model_class, obj, existing, nk, mr)
+    _merge_update_existing(obj, existing, fixture_fields, nk, mr)
 
 
 def _merge_create_new(
@@ -719,26 +726,34 @@ def _merge_create_new(
 
 
 def _merge_update_existing(
-    model_class: type[models.Model],
     obj: Any,
     existing: models.Model,
+    fixture_fields: dict[str, Any],
     nk: tuple[Any, ...],
     mr: ModelImportResult,
 ) -> None:
-    """Update an existing record's fields and M2M relations during merge."""
-    instance = obj.object
+    """Write the columns the file names onto an existing record, then its M2M relations.
+
+    The values come from the file and not from ``obj.object``: a row already in memory is
+    handed back by the identity map in place of the deserialized one, with its old values.
+    """
     try:
         update_fields = []
-        for model_field in model_class._meta.fields:  # noqa: SLF001
-            if model_field.primary_key:
-                continue
+        for name, value in fixture_fields.items():
+            model_field = existing._meta.get_field(name)  # noqa: SLF001
+            if model_field.primary_key or model_field.many_to_many:
+                continue  # M2M relations are set below.
             # Skip auto-managed timestamp fields to preserve local audit data
             auto_now_fields = ("auto_now", "auto_now_add")
             if any(getattr(model_field, f, False) for f in auto_now_fields):
                 continue
-            attname = model_field.attname
-            setattr(existing, attname, getattr(instance, attname))
-            update_fields.append(attname)
+            stored = (
+                deserialize_fk_value(model_field, value, DEFAULT_DB_ALIAS, False)
+                if isinstance(model_field, ForeignKey)
+                else model_field.to_python(value)
+            )
+            setattr(existing, model_field.attname, stored)
+            update_fields.append(model_field.attname)
         existing.save(update_fields=update_fields)
         mr.updated += 1
     except Exception as exc:  # noqa: BLE001
@@ -893,7 +908,7 @@ def execute_import(
                     result.models.append(mr)
                     continue
 
-                mr = _process_model_action(model_key, objects, action)
+                mr = _process_model_action(model_key, objects, grouped_raw[model_key], action)
                 result.models.append(mr)
 
             # Check for errors and raise to trigger rollback
