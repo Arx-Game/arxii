@@ -21,6 +21,8 @@ from django.db import transaction
 from django.db.models import F
 
 from world.items.constants import (
+    CACHET_STARTING_BALANCE,
+    CACHET_WEEKLY_RESTORED,
     SETTLEMENT_ENGAGEMENT_BONUS,
     SETTLEMENT_MAX_PAYOUT_SCENE,
     SETTLEMENT_OVERWHELMING_THRESHOLD,
@@ -212,7 +214,7 @@ def _settle_one(showing: FashionShowing) -> int:
 
 
 def settle_fashion_showings() -> int:
-    """Weekly settlement processor: settle every unsettled showing, decay vogue.
+    """Weekly settlement processor: settle every showing, restore cachet, decay vogue.
 
     Registered in ``weekly_rollover_task``. Returns the number settled.
     """
@@ -232,6 +234,11 @@ def settle_fashion_showings() -> int:
     ):
         _settle_one(showing)
         settled += 1
+
+    # Spent cachet comes back up to what a character starts with, so nobody is left unable
+    # to showcase (#6160). After the payouts, so a wallet they already filled gets nothing.
+    for wallet in CachetWallet.objects.filter(balance__lt=CACHET_STARTING_BALANCE):
+        add_to_counter(wallet, "balance", CACHET_WEEKLY_RESTORED)
 
     if settled:
         logger.info("Fashion settlement: %d showings settled.", settled)
