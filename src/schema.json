@@ -71522,17 +71522,19 @@ components:
           description: Names of the substances the piece carries (#5125); every viewer
             sees them.
           readOnly: true
-        is_gem:
+        can_adorn:
           type: boolean
-          description: Whether the item is a gem, which can be set into a piece (#6158).
+          description: 'Whether this can adorn a piece: one gem, or one of a material
+            staff ticked (#6189).'
           readOnly: true
         gem_room:
           type: integer
-          description: How many more gems the piece has room for (#6158).
+          description: How many more adornments the piece has room for (#6158).
           readOnly: true
       required:
       - accents
       - access_policy
+      - can_adorn
       - can_steal
       - carries
       - charges
@@ -71552,7 +71554,6 @@ components:
       - gem_room
       - id
       - is_currency_instrument
-      - is_gem
       - is_open
       - is_usable
       - quality_tier
@@ -98880,7 +98881,8 @@ components:
       - persona_id
     SetGemRequest:
       type: object
-      description: Body of a set-gem request (#6158).
+      description: 'Body of a set-gem request: a gem or another item that can adorn
+        (#6158, #6189).'
       properties:
         gem:
           type: integer

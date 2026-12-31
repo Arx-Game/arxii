@@ -159,7 +159,9 @@ def recycle_item(*, item_instance: ItemInstance, actor_sheet: CharacterSheet) ->
 
     salvaged: list[tuple[str, int]] = []
     for template, amount in _salvage_returns(locked):
-        create_item_for_character(template, actor_sheet, quantity=amount)
+        # One item per unit unless the material stacks, so each can adorn a piece (#6189).
+        for count in [amount] if template.is_stackable else [1] * amount:
+            create_item_for_character(template, actor_sheet, quantity=count)
         salvaged.append((template.name, amount))
 
     recompute_wearer_prestige(locked)

@@ -239,13 +239,15 @@ class ItemTemplateAdmin(ItemTemplateAdminBase):
         "value",
         "toughness_size",
         "adornment_capacity",
+        "can_adorn",
         "is_active",
         "is_container",
         "is_stackable",
     ]
-    # How many gems a piece takes is 0 until staff say otherwise, for every template (#6158).
-    list_editable = ["weapon_class", "adornment_capacity"]
+    # A piece takes no adornment, and no material but a gem is one, until staff say so (#6158).
+    list_editable = ["weapon_class", "adornment_capacity", "can_adorn"]
     list_filter = [
+        "can_adorn",
         "is_active",
         "is_container",
         "is_stackable",

@@ -209,9 +209,9 @@ class TheGownRemembersItsSilk(JourneyCase):
     def test_a_ruby_adorns_the_gown_for_good(self) -> None:
         gown = self._make("Night", f" using=#{self.umbra.pk}")
         self.assertEqual(self._row(gown)["gem_room"], 1)
-        self.assertTrue(self._row(self.ruby)["is_gem"])
+        self.assertTrue(self._row(self.ruby)["can_adorn"])
         for line, reply in (
-            (f"craft set #{self.plain.pk} into #{gown.pk}", "That is not a gem."),
+            (f"craft set #{self.plain.pk} into #{gown.pk}", "That cannot adorn a piece."),
             (f"craft set #{self.ruby.pk} into #{self.plain.pk}", "There is no room"),
         ):
             self.assertIn(reply, self.telnet(self.seren, line))
@@ -225,6 +225,28 @@ class TheGownRemembersItsSilk(JourneyCase):
         page = self.api_as(self.seren).get("/api/items/inventory/", {"character": self.seren.pk})
         self.assertNotIn(self.ruby.pk, [row["id"] for row in page.json()["results"]])
         self.assertNotIn("Ruby", self.telnet(self.seren, "inventory"))
+
+    def test_lace_adorns_the_gown_beside_a_ruby(self) -> None:
+        self.gown.adornment_capacity = 2
+        self.gown.save()
+        lace = self._carried(ItemTemplateFactory(name="Lace", value=500), quantity=1)
+        lace.quality_tier = QualityTierFactory(name="Twice as fine", stat_multiplier=Decimal(2))
+        lace.save()
+        gown = self._make("Plain")
+        line, url = f"craft set #{lace.pk} into #{gown.pk}", f"/api/items/inventory/{gown.pk}/"
+        self.assertFalse(self._row(lace)["can_adorn"])
+        self.assertIn("That cannot adorn a piece.", self.telnet(self.seren, line))
+
+        lace.template.can_adorn = True  # staff tick it
+        lace.template.save()
+        self.assertTrue(self._row(lace)["can_adorn"])
+        self.assertIn("You adorned Plain with Lace.", self.telnet(self.seren, line))
+        done = self.api_as(self.seren).post(f"{url}set-gem/", {"gem": self.ruby.pk}, format="json")
+        self.assertEqual(done.status_code, 200, done.content)
+        self.assertEqual(done.json()["gem_room"], 0)
+        self.assertIn("Adorned with Lace and a Ruby.", self.telnet(self.seren, "look Plain"))
+        # 2 bolts at 100, lace at 500 doubled by its quality, a ruby at 1000 tripled by its size.
+        self.assertEqual(self._prestige_wearing(gown), 42)
 
     def test_the_web_sets_a_gem_only_for_the_one_holding_both(self) -> None:
         gown = self._make("Night")

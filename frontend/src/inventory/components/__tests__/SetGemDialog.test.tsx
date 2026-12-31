@@ -11,8 +11,8 @@ vi.mock('../../api');
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const gown = makeItemInstance({ id: 1, display_name: 'Night Gown', gem_room: 2 });
-const ruby = makeItemInstance({ id: 2, display_name: 'a Ruby', is_gem: true });
-const pearl = makeItemInstance({ id: 3, display_name: 'a Pearl', is_gem: true });
+const ruby = makeItemInstance({ id: 2, display_name: 'a Ruby', can_adorn: true });
+const pearl = makeItemInstance({ id: 3, display_name: 'a Pearl', can_adorn: true });
 
 beforeEach(() => vi.clearAllMocks());
 

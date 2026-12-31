@@ -124,11 +124,8 @@ class RecycleTests(TestCase):
         CraftedItemRecipe.objects.create(item_instance=self.item, recipe=recipe, quality_tier=tier)
         result = recycle_item(item_instance=self.item, actor_sheet=self.sheet)
         self.assertEqual(result.salvaged, (("Standard Steel Test", 2),))  # 4 × 0.5
-        salvage = ItemInstance.objects.filter(
-            template=material, holder_character_sheet=self.sheet
-        ).first()
-        assert salvage is not None
-        self.assertEqual(salvage.quantity, 2)
+        salvage = ItemInstance.objects.filter(template=material, holder_character_sheet=self.sheet)
+        self.assertEqual(list(salvage.values_list("quantity", flat=True)), [1, 1])
 
     def test_non_owner_rejected(self) -> None:
         stranger = CharacterSheetFactory()

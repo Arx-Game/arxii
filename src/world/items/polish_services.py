@@ -29,7 +29,6 @@ from django.db.models import Prefetch
 
 from evennia_extensions.models import RoomProfile
 from world.buildings.polish_services import apply_room_polish_delta
-from world.items.gems.services import compute_gem_worth
 from world.items.models import (
     EquippedItem,
     ItemInstance,
@@ -37,6 +36,7 @@ from world.items.models import (
     accents_prefetch,
     materials_and_gems_prefetch,
 )
+from world.items.services.pricing import appraise
 from world.mechanics.constants import FINE_MATERIALS_TARGET_NAME, GEAR_PERCENT_CATEGORY_NAME
 from world.mechanics.levers import lever_total, scale_by_percent
 from world.scenes.models import Persona
@@ -107,15 +107,12 @@ def _flow_item_polish(item_instance: ItemInstance, room: RoomProfile, *, delta_s
 
 
 def fine_materials_value(instance: ItemInstance, *, percent: int = 0) -> int:
-    """What the piece's materials and set gems are worth, in coppers (#6158).
+    """What the piece's materials and adornments are worth, in coppers (#6158).
 
     ``percent`` is the wearer's ``fine_materials`` card lever, on the sum and rounded down.
     """
     worth = sum(row.template.value * row.quantity for row in instance.cached_materials)
-    for adornment in instance.cached_adornments:
-        gem = adornment.gem_instance.gem_or_none
-        if gem is not None:
-            worth += compute_gem_worth(gem)
+    worth += sum(appraise(adornment.gem_instance) for adornment in instance.cached_adornments)
     return scale_by_percent(worth, percent)
 
 

@@ -1159,15 +1159,18 @@ a size, purity and cut `GemGrade`. Worth is template value times the three grade
 - **Cutting** (`cut_gem`, `CutGemAction`, telnet `craft cut item=<id>`) rolls the `GEM_CUT`
   recipe's check and spends its action points first. A success moves the cut up the grade ladder
   by the success level. A botch shatters the stone.
-- **Setting** (`adorn_item`) puts a gem into a piece, up to `adornment_capacity`, and adds the
-  gem's worth to the piece's `lore_value`. `pry_adornment` takes it out: the stone leaves the
-  piece whatever the roll, and a botch shatters it. `adorned_materials` is the read for magic.
+- **Adorning** (`adorn_item`) puts a gem into a piece, up to `adornment_capacity`, and adds its
+  worth (`appraise`) to the piece's `lore_value`. Staff tick `can_adorn` on the template of any
+  other material that may adorn, such as lace, bone or a feather (#6189). There is no rule on
+  which material suits which piece. `ItemInstance.can_adorn` answers for one item, and is false
+  for a stack. `pry_adornment` takes an adornment out: it leaves the
+  piece whatever the roll, and a botch destroys it. `adorned_materials` is the read for magic.
   A player sets a gem they hold into a piece they hold (`set_held_gem`, `SetGemAction`, #6158):
   `POST /api/items/inventory/<id>/set-gem/` with `gem`, or telnet
-  `craft set <gem> into <item>`. There is no roll. The item row's `is_gem`
+  `craft set <gem> into <item>`. There is no roll. The item row's `can_adorn`
   and `gem_room` tell the page when to offer it. `adornment_capacity` is 0 on a template until
-  staff raise it, in the template list or on the template's page. No player can pry a gem out
-  yet, and recycling a piece loses the gems in it.
+  staff raise it, in the template list or on the template's page. No player can pry an adornment
+  out yet, and recycling a piece loses what adorns it.
 
 Bulk material from holdings is never made into items. It is a value per `MaterialCategory`: a character's
 `MaterialBucket` or an org's `OrgMaterialStock`.
@@ -1443,7 +1446,7 @@ gem, its grades), plus `lore_value`.
 - **Prestige**: `recompute_persona_prestige_from_items` prices worn instances
   ((value × quality multiplier + `fine_materials_value`) ÷ `PRESTIGE_VALUE_DIVISOR` +
   accent rungs × `ACCENT_PRESTIGE_WEIGHT` + `legend_value`) on the same equip-event
-  recompute. `fine_materials_value` (#6158) is what the piece's materials and set gems are
+  recompute. `fine_materials_value` (#6158) is what the piece's materials and adornments are
   worth, raised by the wearer's `gear_percent` / `fine_materials` card lever. Gaining, raising or
   losing such a card re-credits what is worn (`refresh_fine_materials_lever`).
 - **What a piece is made of** (#6158): `ItemMaterial` (instance × material template, with a
@@ -1586,7 +1589,7 @@ gem, its grades), plus `lore_value`.
   prestige recomputes if worn. `RemoveAccentAction` +
   `POST /api/items/inventory/<id>/remove-accent/`; the frontend confirms.
 - **`recycle_item`**: owner-only salvage (`SALVAGE_FRACTION` of recipe
-  material quantities) + destruction via the #1025 footprint rules.
+  material quantities, one item per unit unless the material stacks) + destruction via the #1025 footprint rules.
   **Story-protected**: legend-bearing items need an APPROVED
   `RecycleRequest` (GM sign-off; admin-surfaced until a GM panel lands).
   `RecycleItemAction` + `POST .../recycle/` +
