@@ -88,8 +88,9 @@ function countOpen(
   return total;
 }
 
-/** The words wrapped in the help word's mouse-over, when there is a line to show. The
- * mouse-over stays shut while the name's own text is open below, as a help word's does. */
+/** The words wrapped in the help word's mouse-over, when there is a line to show. The line is
+ * not drawn while the name's own text is open below, as a help word's is not. The card always
+ * follows the mouse, so it cannot come back later with no mouse on the name. */
 function WithHover({
   line,
   shut,
@@ -103,15 +104,17 @@ function WithHover({
   if (!line) return children;
   return (
     <HoverCard
-      open={hovering && !shut}
+      open={hovering}
       onOpenChange={setHovering}
       openDelay={HELP_HOVER_DELAY_MS}
       closeDelay={100}
     >
       <HoverCardTrigger asChild>{children}</HoverCardTrigger>
-      <HoverCardContent className={HELP_HOVER_CLASS} align="start">
-        <HelpText text={line} />
-      </HoverCardContent>
+      {!shut && (
+        <HoverCardContent className={HELP_HOVER_CLASS} align="start">
+          <HelpText text={line} />
+        </HoverCardContent>
+      )}
     </HoverCard>
   );
 }

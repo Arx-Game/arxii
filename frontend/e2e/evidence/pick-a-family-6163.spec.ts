@@ -297,6 +297,10 @@ test('the realm is drawn from its crown down, and a house is joined', async ({
   await card(page, 'Brightwater').getByRole('button', { name: 'Brightwater' }).click();
   await expect(card(page, 'Dunmere')).toContainText('House Vell');
   await expect(page.getByRole('button', { name: 'House Vell' })).toHaveCount(0);
+  // The house's text is shut now, and its mouse-over does not come back with no mouse on it.
+  await expect(page.locator('.ho-reading')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(page.locator('.help-hover')).toHaveCount(0);
 
   // Join: the house's family and its places. Two characters: one named, one pool place.
   await card(page, 'Quill').getByRole('button', { name: 'Quill' }).click();
