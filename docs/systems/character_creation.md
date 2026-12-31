@@ -1663,12 +1663,19 @@ use: `POSITION_CLAIMED_MESSAGE` ("That position was already claimed.", for a slo
 pool, `kinship.py`), `OPENING_FILLED_MESSAGE` ("That opening has been filled.",
 `vacancy_services.py`) and `HOUSE_BEING_DEFINED_MESSAGE` ("Another application is defining
 that house.", `creator.py`). Setting a `family` clears `claimed_title` unless the draft has a
-filed `HouseClaim`.
+filed `HouseClaim`. Leaving the Upbringing or the family path does the same
+(`services.let_go_of_unfiled_land`, called by `clear_family_selection` and `set_family_path`):
+a route with no house builder has no control to drop the land from. The house builder opens
+at the lands when the browser's copy of the house names a land that is not the draft's
+`claimed_title`, so the page never shows a land the server does not hold.
 
 **A lost pick.** When two live applications share a pick, the older (`created_at`, then
 `pk`) keeps it and the other has lost it. Two ways reach this: a player returns after a week
 and another player took the pick, or two applications held it on the day the columns were
-added. "Lost" is computed on every read and never stored, and the pick column is never
+added. Approval marks the application approved before it finalizes the character, so
+`held_by_others` still counts a draft whose application is approved as the keeper of what
+it held, and staff can approve the older of two. Migration 0250 copies the land of every
+pending or approved `HouseClaim` filed before the columns existed onto its draft. "Lost" is computed on every read and never stored, and the pick column is never
 cleared by the system. `get_lineage_errors` appends `holds.lost_pick_errors(draft)`, so a lost
 pick shows as a Lineage stage error and blocks submit and resubmit like any other.
 `record_activity` writes nothing while the draft has a lost pick, so a returning draft stays
