@@ -8295,6 +8295,17 @@ Telnet parity: `train technique <technique> [=<ap>]` / bare `train technique` fo
 | `/mage-scars/{id}/look/` | POST | Change a scar's `body_region` and `sight_text`; a field left out is kept (#5403) |
 | `/pending-alterations/{id}/library/` | GET | Tier-matched library template list |
 
+### Moving a thread to another facet (#6164)
+
+A facet thread moves to another facet for gold, and its level and resonances go with it. The
+cost is `THREAD_MOVE_GOLD_PER_TEN_LEVELS` for each ten levels or part of ten
+(`thread_move_cost`, in coppers), paid from the purse and consumed. `move_thread_to_facet`
+(`services/threads.py`) refuses a retired thread, a thread on anything but a facet, a facet that
+another of the character's threads holds, a thread with a perk made for its facet (refund the
+perk first), and a short purse. `MoveThreadAction` (`move_thread`) is behind telnet
+`threads move <thread> to <facet>` and `POST /api/magic/threads/<id>/move/ {facet}`;
+`ThreadSerializer.move_cost` carries the price, null for a thread on anything else.
+
 ### Threads, Pull Preview, Rituals, ThreadWeaving (Spec A §4.5)
 
 | Endpoint | Method | Description |

@@ -18185,6 +18185,28 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/magic/threads/{id}/move/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * @description Move a facet thread to another facet for gold (#6164).
+     *
+     *     POST /api/magic/threads/{id}/move/ with ``{facet}``. The thread's ``move_cost`` says
+     *     the price in coppers.
+     */
+    post: operations['magic_threads_move_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/magic/threads/{id}/resonance-options/': {
     parameters: {
       query?: never;
@@ -42627,6 +42649,10 @@ export interface components {
       /** @description Mood name (e.g., 'Angry', 'Content', 'Flirty') */
       readonly name: string;
     };
+    /** @description Input for ThreadViewSet.move: the facet to move the thread to (#6164). */
+    MoveThreadRequest: {
+      facet: number;
+    };
     /** @description A mute the requesting player owns. */
     Mute: {
       readonly id: number;
@@ -58138,6 +58164,8 @@ export interface components {
       readonly anchor_cap: number;
       /** @description Return min(level_cap, anchor_cap). */
       readonly effective_cap: number;
+      /** @description Coppers to move it to another facet (#6164); null for a thread on anything else. */
+      readonly move_cost: number | null;
       /**
        * Format: date-time
        * @description Set when owner soft-retires this thread; retired threads are excluded from list/detail views and from all pull / passive paths.
@@ -58202,6 +58230,8 @@ export interface components {
       readonly anchor_cap: number;
       /** @description Return min(level_cap, anchor_cap). */
       readonly effective_cap: number;
+      /** @description Coppers to move it to another facet (#6164); null for a thread on anything else. */
+      readonly move_cost: number | null;
       /**
        * Format: date-time
        * @description Set when owner soft-retires this thread; retired threads are excluded from list/detail views and from all pull / passive paths.
@@ -83576,6 +83606,31 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['CrossXPLockResponse'];
+        };
+      };
+    };
+  };
+  magic_threads_move_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['MoveThreadRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Thread'];
         };
       };
     };

@@ -1439,3 +1439,7 @@ SCAR_ENTRY_LINE_MAX_LENGTH = 500
 #: How long a Mage Scar's entry line, and its bearer, wait in a room after the line fires there
 #: (#5422, PR #5505). A placeholder number; the wait is kept in the room's memory.
 SCAR_ENTRY_LINE_WAIT_MINUTES = 60
+
+# Gold to move a thread from one facet to another, for every ten levels it has (#6164).
+# PLACEHOLDER tuning.
+THREAD_MOVE_GOLD_PER_TEN_LEVELS = 500

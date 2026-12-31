@@ -1292,6 +1292,7 @@ class ThreadSerializer(serializers.ModelSerializer):
     level_cap = serializers.SerializerMethodField()
     anchor_cap = serializers.SerializerMethodField()
     effective_cap = serializers.SerializerMethodField()
+    move_cost = serializers.SerializerMethodField()
 
     class Meta:
         model = Thread
@@ -1314,6 +1315,7 @@ class ThreadSerializer(serializers.ModelSerializer):
             "level_cap",
             "anchor_cap",
             "effective_cap",
+            "move_cost",
             "retired_at",
             "created_at",
             "updated_at",
@@ -1331,6 +1333,12 @@ class ThreadSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
+    def get_move_cost(self, obj: Thread) -> int | None:
+        """Coppers to move it to another facet (#6164); null for a thread on anything else."""
+        from world.magic.services.threads import thread_move_cost  # noqa: PLC0415
+
+        return thread_move_cost(obj) if obj.target_kind == TargetKind.FACET else None
 
     @extend_schema_field(serializers.CharField())
     def get_display_name(self, obj: Thread) -> str:
@@ -3412,6 +3420,12 @@ class AudereMajoraCrossingResultSerializer(serializers.Serializer):
     declaration_interaction_id = serializers.IntegerField(allow_null=True)
     faith_coupling_applied = serializers.BooleanField(default=False)
     faith_being_name = serializers.CharField(allow_blank=True, default="")
+
+
+class MoveThreadSerializer(serializers.Serializer):
+    """Input for ThreadViewSet.move: the facet to move the thread to (#6164)."""
+
+    facet = serializers.PrimaryKeyRelatedField(queryset=Facet.objects.all())
 
 
 class CrossXPLockSerializer(serializers.Serializer):
