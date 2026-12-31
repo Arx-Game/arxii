@@ -38,5 +38,5 @@ class CmdOutfit(ArxCommand):
         Form("<outfit>", RemoveOutfitSlotAction, sub_verb="removeslot"),
         Form("<outfit>", ApplyOutfitAction, sub_verb="wear"),
         Form("", UndressAction, sub_verb="undress"),
-        Form("<outfit> at <event>", PresentOutfitAction, sub_verb="present"),
+        Form("<event>", PresentOutfitAction, sub_verb="present"),
     )

@@ -42,7 +42,6 @@ const WORN = makeOutfit({
   acclaim: 15,
   accent_bonus: 2,
   is_worn: true,
-  is_showcased: true,
   // Shown with a third piece that is gone since, so neither of these two can go.
   shown_pieces: [11, 12],
   shown_count: 3,
@@ -91,17 +90,12 @@ test('an outfit shows its acclaim, and asks before it becomes another outfit', a
 
   await page.getByRole('tab', { name: 'Outfits' }).click();
   await expect(page.getByTestId('outfit-standing')).toHaveText(
-    'Worn Showcased Acclaim 15 +2 to each accent Last showcased Ending 12 (12/12/1000)'
+    'Worn Acclaim 15 +2 to each accent Last showcased Ending 12 (12/12/1000)'
   );
   await expect(page.getByText('quite menacing')).toBeVisible();
   await expect(page.getByText('slightly menacing')).toHaveCount(0);
   await expect(page.getByText("Night's Wing 12")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('acclaim.png'), animations: 'disabled' });
-
-  await page.getByRole('button', { name: 'More options' }).last().click();
-  await expect(page.getByRole('menuitem', { name: 'Showcase', exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('menu.png'), animations: 'disabled' });
-  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
   const dialog = page.getByRole('dialog');

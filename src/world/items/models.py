@@ -2889,7 +2889,7 @@ class CachetWallet(SharedMemoryModel):
     """A character's fashion-attention currency (#2907).
 
     Cachet is REQUIRED to gain prestige from showcasing: it auto-spends when
-    the character makes an entrance while their showcase toggle is active
+    the character makes an entrance in an outfit
     (stake by venue), and the weekly settlement pays it back on the
     roll/engagement ladder. Working name — Apostate may rename.
     """
@@ -2907,11 +2907,10 @@ class CachetWallet(SharedMemoryModel):
 
 
 class ShowcaseState(SharedMemoryModel):
-    """The persistent showcase toggle (#2907): what this character is presenting.
+    """The one piece a character shows off at entrances instead of their outfit (#2907).
 
-    ENSEMBLE highlights a saved Outfit (acclaim to the outfit, pushes its
-    Style); PIECE highlights one item (heavy acclaim, pushes its Style AND
-    Silhouette). Entrances read this; mere movement never spends.
+    No row, or a piece that is gone, means the outfit being worn (#6160). A piece takes
+    heavy acclaim and pushes its Style AND Silhouette.
     """
 
     character_sheet = models.OneToOneField(
@@ -2919,15 +2918,6 @@ class ShowcaseState(SharedMemoryModel):
         on_delete=models.CASCADE,
         primary_key=True,
         related_name="showcase_state",
-    )
-    is_active = models.BooleanField(default=False)
-    mode = models.CharField(max_length=20, choices=ShowcaseMode.choices)
-    outfit = models.ForeignKey(
-        OUTFIT_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="showcases",
     )
     item = models.ForeignKey(
         _ITEM_INSTANCE_FK,
@@ -2938,7 +2928,7 @@ class ShowcaseState(SharedMemoryModel):
     )
 
     def __str__(self) -> str:
-        return f"ShowcaseState({self.character_sheet_id}, {self.mode}, active={self.is_active})"
+        return f"ShowcaseState({self.character_sheet_id}, item={self.item_id})"
 
 
 class FashionShowing(SharedMemoryModel):

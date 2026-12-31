@@ -110,7 +110,6 @@ class _SerensOutfit(JourneyCase):
         return self.seren.equipped_items.crafted_modifier_total(self.menace)
 
     def _show_it_off(self, *, engaged: int = 0) -> None:
-        self.web(self.seren, "showcase", outfit_id=self.outfit.pk)
         showing = record_showcase_showing(self.sheet, scene=None, roll_success=True)
         self.assertIsNotNone(showing)
         for _ in range(engaged):
@@ -267,19 +266,29 @@ class FuneralBest(_SerensOutfit):
         piece = self.pieces[name]
         piece.game_object.location = self.make_room(f"Far from the {name}")
 
-    def test_an_outfit_she_is_not_wearing_cannot_be_shown(self) -> None:
+    def test_an_entrance_shows_the_outfit_she_is_wearing(self) -> None:
         ActionTemplateFactory(name="Entrance", check_type=CheckTypeFactory())
-        self.web(self.seren, "showcase", outfit_id=self.outfit.pk)
+        self.assertIn("the Funeral Best ensemble", self.telnet(self.seren, "showcase"))
         with force_check_outcome(CheckOutcomeFactory(name="Ok", success_level=1)):
             worn = self.telnet(self.seren, "entry")
         self.assertIn("You staked 1 cachet on a showcase.", worn)
         self.telnet(self.seren, "outfit undress")
         with force_check_outcome(CheckOutcomeFactory(name="Ok", success_level=1)):
             unworn = self.telnet(self.seren, "entry")
-        self.assertIn(
-            "You are showcasing Funeral Best but not wearing it. No cachet was staked.", unworn
+        self.assertNotIn("cachet", unworn)
+        self.assertIn("You are not showcasing anything.", self.telnet(self.seren, "showcase"))
+        self.assertEqual(FashionShowing.objects.get().statement_outfit, self.outfit)
+
+    def test_a_piece_she_chose_is_shown_until_she_says_off(self) -> None:
+        self.assertIn("You begin showcasing", self.telnet(self.seren, "showcase Gown"))
+        self.assertIn("the piece", self.telnet(self.seren, "showcase"))
+        showing = record_showcase_showing(self.sheet, scene=None, roll_success=True)
+        self.assertEqual(
+            (showing.statement_item, showing.statement_outfit), (self.pieces["Gown"], None)
         )
-        self.assertEqual(FashionShowing.objects.count(), 1)
+        self.assertIn("the Funeral Best ensemble", self.telnet(self.seren, "showcase/off"))
+        showing = record_showcase_showing(self.sheet, scene=None, roll_success=True)
+        self.assertEqual(showing.statement_outfit, self.outfit)
 
     def test_claws_are_not_saved_with_an_outfit(self) -> None:
         claws = claws_on(self.sheet)
@@ -304,8 +313,7 @@ class FuneralBest(_SerensOutfit):
             self.telnet(self.seren, f"show {name}")
         self.assertGreaterEqual(self._prestige(), in_sight)
 
-    def test_a_showcase_of_a_deleted_outfit_stakes_nothing(self) -> None:
-        self.web(self.seren, "showcase", outfit_id=self.outfit.pk)
+    def test_a_deleted_outfit_stakes_nothing(self) -> None:
         self.telnet(self.seren, "outfit delete Funeral Best")
         self.assertFalse(Outfit.objects.filter(name="Funeral Best").exists())
         self.assertIsNone(record_showcase_showing(self.sheet, scene=None, roll_success=True))
@@ -359,7 +367,7 @@ class TheGalleryJudgesHer(_SerensOutfit):
 
     def _present(self) -> FashionPresentation:
         with force_check_outcome(self.ok):
-            self.telnet(self.seren, "outfit present Funeral Best at The Ashen Ball")
+            self.telnet(self.seren, "outfit present The Ashen Ball")
         return FashionPresentation.objects.latest("pk")
 
     def _judged_by(self, names: list[str], presentation: FashionPresentation) -> int:
@@ -400,8 +408,7 @@ class TheGalleryJudgesHer(_SerensOutfit):
         self.assertEqual(self._judged_by(["Dov"], first), 2)
         self.assertEqual(self._judged_by(["Eda", "Finn", "Gale"], self._present()), 2)
 
-    def test_an_outfit_she_is_not_wearing_cannot_be_presented(self) -> None:
+    def test_she_presents_the_outfit_she_is_wearing(self) -> None:
+        self.assertEqual(self._present().outfit, self.outfit)
         self.telnet(self.seren, "outfit undress")
-        said = self.telnet(self.seren, "outfit present Funeral Best at The Ashen Ball")
-        self.assertIn("You are not wearing that outfit.", said)
-        self.assertFalse(FashionPresentation.objects.exists())
+        self.assertIsNone(self._present().outfit)

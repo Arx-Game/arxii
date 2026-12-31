@@ -751,15 +751,12 @@ def _apply_entrance_flourish_offer(
 
 
 def _apply_entrance_showcase_stake(actor: ObjectDB, result: ActionResult) -> None:
-    # Showcase stake (#2907): an entrance made while showcasing spends
-    # cachet automatically — settlement waits for the weekly cron. Never
-    # blocks the entrance; no toggle, no sheet, or an empty wallet =
+    # Showcase stake (#2907): an entrance shows off the outfit being worn and
+    # spends cachet on it — settlement waits for the weekly cron. Never
+    # blocks the entrance; nothing to show, no sheet, or an empty wallet =
     # nothing recorded.
     from actions.prerequisites import resolve_actor_sheet  # noqa: PLC0415
-    from world.items.services.fashion_showcase import (  # noqa: PLC0415
-        record_showcase_showing,
-        unworn_showcase,
-    )
+    from world.items.services.fashion_showcase import record_showcase_showing  # noqa: PLC0415
 
     sheet = resolve_actor_sheet(actor)
     if sheet is None:
@@ -768,14 +765,9 @@ def _apply_entrance_showcase_stake(actor: ObjectDB, result: ActionResult) -> Non
     loc = actor.location
     scene = loc.active_scene if loc is not None and hasattr(loc, "active_scene") else None
     showing = record_showcase_showing(sheet, scene=scene, roll_success=result.success)
-    if showing is not None:
-        note = (
-            f"(You staked {showing.stake} cachet on a showcase. It settles at the end of the week.)"
-        )
-    elif (outfit := unworn_showcase(sheet)) is not None:
-        note = f"(You are showcasing {outfit.name} but not wearing it. No cachet was staked.)"
-    else:
+    if showing is None:
         return
+    note = f"(You staked {showing.stake} cachet on a showcase. It settles at the end of the week.)"
     result.message = f"{result.message}\n{note}" if result.message else note
 
 

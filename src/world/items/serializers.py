@@ -18,7 +18,6 @@ from world.items.models import (
     Outfit,
     OutfitSlot,
     QualityTier,
-    ShowcaseState,
     Style,
     TemplateInteraction,
     TemplateSlot,
@@ -824,7 +823,6 @@ class OutfitReadSerializer(serializers.ModelSerializer):
     slots = OutfitSlotReadSerializer(source="cached_outfit_slots", many=True, read_only=True)
     accent_bonus = serializers.SerializerMethodField()
     is_worn = serializers.SerializerMethodField()
-    is_showcased = serializers.SerializerMethodField()
     shown_pieces = serializers.SerializerMethodField()
     shown_count = serializers.SerializerMethodField()
     last_showcased = serializers.SerializerMethodField()
@@ -842,7 +840,6 @@ class OutfitReadSerializer(serializers.ModelSerializer):
             "acclaim",
             "accent_bonus",
             "is_worn",
-            "is_showcased",
             "shown_pieces",
             "shown_count",
             "last_showcased",
@@ -861,14 +858,6 @@ class OutfitReadSerializer(serializers.ModelSerializer):
     def get_is_worn(self, obj: Outfit) -> bool:
         """Whether its owner has it on now, with enough of it in sight for its acclaim to count."""
         return obj.character_sheet.character.equipped_items.outfit_in_effect() == obj
-
-    def get_is_showcased(self, obj: Outfit) -> bool:
-        """Whether its owner's entrances stake cachet on it (#2907)."""
-        try:
-            state = obj.character_sheet.showcase_state
-        except ShowcaseState.DoesNotExist:
-            return False
-        return state.is_active and state.outfit_id == obj.pk
 
     def get_shown_pieces(self, obj: Outfit) -> list[int]:
         """The pieces it was last shown with that still exist. Half of them must stay (#6160)."""
@@ -939,8 +928,8 @@ class OutfitRenameSerializer(serializers.ModelSerializer):
 class FashionPresentationSerializer(serializers.ModelSerializer):
     """Serializer for FashionPresentation create + read (#514).
 
-    Write: validates ``event`` (required) + optional ``outfit`` PKs from the request
-    body. The orchestration runs through ``PresentOutfitAction`` in
+    Write: validates ``event`` (required) from the request body; the outfit is the one
+    worn. The orchestration runs through ``PresentOutfitAction`` in
     ``FashionPresentationViewSet.create`` (ADR-0001 — telnet + web share the registered
     Action seam, #1508); this serializer only validates input and serializes the result.
     The ``presenter`` is resolved from the requesting account in the view, never supplied
@@ -968,6 +957,7 @@ class FashionPresentationSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = [
+            "outfit",
             "perceiving_society",
             "base_score",
             "acclaim",

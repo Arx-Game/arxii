@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from django.db.models import Prefetch
 
 from actions.base import Action
-from actions.definitions.item_helpers import HELD_ITEM, OWN_MARKING, OWN_OUTFIT, WORN_ITEM
+from actions.definitions.item_helpers import HELD_ITEM, OWN_MARKING, WORN_ITEM
 from actions.errors import (
     NOT_ABLE_MESSAGE,
     TARGET_MISSING_MESSAGE,
@@ -50,7 +50,7 @@ class PresentOutfitAction(Action):
 
     The host society's current fashion-style taste shapes the check difficulty.
     The graded outcome sets the presentation's base_score (and initial acclaim).
-    The outfit is the one worn; naming another is refused (#6160).
+    The outfit presented is the one worn (#6160).
     """
 
     key: str = "present_outfit"
@@ -60,7 +60,6 @@ class PresentOutfitAction(Action):
     target_type: TargetType = TargetType.SINGLE
 
     inputs: ClassVar[dict[str, InputKind]] = {
-        "outfit": Target(OWN_OUTFIT, optional=True),
         "event": Record(EVENT),
     }
 
@@ -73,12 +72,10 @@ class PresentOutfitAction(Action):
         event = kwargs.get("event")
         if event is None:
             return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
-        outfit = kwargs.get("outfit")
-
         presenter = actor.sheet_data
 
         try:
-            presentation = present_outfit_service(presenter, event, outfit)
+            presentation = present_outfit_service(presenter, event)
         except FashionPresentationError as exc:
             return ActionResult(success=False, message=exc.user_message)
 
@@ -133,13 +130,11 @@ class JudgePresentationAction(Action):
 
 @dataclass
 class ShowcaseAction(Action):
-    """Set or clear the persistent showcase toggle (#2907).
+    """Show off one piece at entrances instead of the outfit, or say what is shown (#2907).
 
-    ``mode`` selects what the character is presenting: ``piece`` (one owned
-    item — heavy acclaim, pushes its style AND silhouette), ``ensemble`` (a
-    saved outfit — acclaim to the outfit, pushes its style), or ``off``.
-    Cachet then auto-spends whenever the character makes an entrance while
-    the toggle is active; settlement is at the weekly cron.
+    An entrance shows the outfit being worn, with nothing to choose (#6160). Naming an owned
+    item shows that instead (acclaim to the item, pushes its style AND silhouette), until
+    ``off``. Settlement is at the weekly cron.
     """
 
     key: str = "showcase"
@@ -148,11 +143,9 @@ class ShowcaseAction(Action):
     category: str = "items"
     target_type: TargetType = TargetType.SELF
 
-    # A piece, an outfit, or neither: ``off`` clears the toggle, and with nothing named the
-    # action says what is showcased now.
+    # ``off`` forgets the piece. With nothing named the action says what is showcased now.
     inputs: ClassVar[dict[str, InputKind]] = {
         "item": Target(HELD_ITEM, optional=True),
-        "outfit": Target(OWN_OUTFIT, optional=True),
         "off": Flag(),
     }
 
@@ -164,15 +157,13 @@ class ShowcaseAction(Action):
     ) -> ActionResult:
         from world.items.services.fashion_showcase import (  # noqa: PLC0415
             clear_showcase,
-            set_showcase_ensemble,
             set_showcase_piece,
         )
 
         sheet = actor.sheet_data
         if kwargs.get("off"):
-            was_on = clear_showcase(sheet)
-            msg = "You stop showcasing." if was_on else "You weren't showcasing anything."
-            return ActionResult(success=True, message=msg)
+            clear_showcase(sheet)
+            return ActionResult(success=True, message=_showcase_status(sheet))
         item = kwargs.get("item")
         if item is not None:
             set_showcase_piece(sheet, item)
@@ -181,32 +172,24 @@ class ShowcaseAction(Action):
                 message=f"You begin showcasing {item.display_name}. Each entrance "
                 "you make now stakes cachet on it.",
             )
-        outfit = kwargs.get("outfit")
-        if outfit is not None:
-            set_showcase_ensemble(sheet, outfit)
-            return ActionResult(
-                success=True,
-                message=f"You begin showcasing the {outfit.name} ensemble. Each "
-                "entrance you make now stakes cachet on it.",
-            )
         return ActionResult(success=True, message=_showcase_status(sheet))
 
 
 def _showcase_status(sheet: Any) -> str:
     """What the character is showcasing now, with her cachet."""
-    from world.items.models import ShowcaseState  # noqa: PLC0415
-    from world.items.services.fashion_showcase import get_or_create_wallet  # noqa: PLC0415
+    from world.items.services.fashion_showcase import (  # noqa: PLC0415
+        get_or_create_wallet,
+        showcased,
+    )
 
     wallet = get_or_create_wallet(sheet)
-    state = ShowcaseState.objects.filter(character_sheet=sheet, is_active=True).first()
-    if state is None:
-        return f"You are not showcasing anything. Cachet: {wallet.balance}."
-    if state.item is not None:
-        subject = f"the piece {state.item.display_name}"
-    elif state.outfit is not None:
-        subject = f"the {state.outfit.name} ensemble"
+    item, outfit = showcased(sheet)
+    if item is not None:
+        subject = f"the piece {item.display_name}"
+    elif outfit is not None:
+        subject = f"the {outfit.name} ensemble"
     else:
-        subject = "nothing in particular"
+        return f"You are not showcasing anything. Cachet: {wallet.balance}."
     return f"You are showcasing {subject}. Cachet: {wallet.balance}."
 
 

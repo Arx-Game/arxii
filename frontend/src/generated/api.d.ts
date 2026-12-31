@@ -13243,9 +13243,9 @@ export interface paths {
     get: operations['items_fashion_presentations_list'];
     put?: never;
     /**
-     * @description Record the requesting account's acting character presenting an outfit at an event.
+     * @description Record the requesting account's acting character presenting what they wear.
      *
-     *     Body: ``event`` (required) + optional ``outfit`` PKs. Returns the created
+     *     Body: ``event`` (required). Returns the created
      *     presentation (201), or 400 when the event has no host society / other rule failure.
      */
     post: operations['items_fashion_presentations_create'];
@@ -37429,8 +37429,8 @@ export interface components {
     /**
      * @description Serializer for FashionPresentation create + read (#514).
      *
-     *     Write: validates ``event`` (required) + optional ``outfit`` PKs from the request
-     *     body. The orchestration runs through ``PresentOutfitAction`` in
+     *     Write: validates ``event`` (required) from the request body; the outfit is the one
+     *     worn. The orchestration runs through ``PresentOutfitAction`` in
      *     ``FashionPresentationViewSet.create`` (ADR-0001 — telnet + web share the registered
      *     Action seam, #1508); this serializer only validates input and serializes the result.
      *     The ``presenter`` is resolved from the requesting account in the view, never supplied
@@ -37448,7 +37448,7 @@ export interface components {
       /** @description The presenting face's name; empty once that face has been removed. */
       readonly presenter_name: string;
       /** @description The outfit presented (record-keeping; the check reads equipped items). */
-      outfit?: number | null;
+      readonly outfit: number | null;
       readonly perceiving_society: number;
       /** @description Floor from the society-taste-shaped presentation check. */
       readonly base_score: number;
@@ -37460,8 +37460,8 @@ export interface components {
     /**
      * @description Serializer for FashionPresentation create + read (#514).
      *
-     *     Write: validates ``event`` (required) + optional ``outfit`` PKs from the request
-     *     body. The orchestration runs through ``PresentOutfitAction`` in
+     *     Write: validates ``event`` (required) from the request body; the outfit is the one
+     *     worn. The orchestration runs through ``PresentOutfitAction`` in
      *     ``FashionPresentationViewSet.create`` (ADR-0001 — telnet + web share the registered
      *     Action seam, #1508); this serializer only validates input and serializes the result.
      *     The ``presenter`` is resolved from the requesting account in the view, never supplied
@@ -37473,8 +37473,6 @@ export interface components {
      */
     FashionPresentationRequest: {
       event: number;
-      /** @description The outfit presented (record-keeping; the check reads equipped items). */
-      outfit?: number | null;
     };
     /** @description One fatigue pool's status (shape produced by fatigue.services.get_full_status). */
     FatiguePoolStatus: {
@@ -44442,8 +44440,6 @@ export interface components {
       readonly accent_bonus: number;
       /** @description Whether its owner has it on now, with enough of it in sight for its acclaim to count. */
       readonly is_worn: boolean;
-      /** @description Whether its owner's entrances stake cachet on it (#2907). */
-      readonly is_showcased: boolean;
       /** @description The pieces it was last shown with that still exist. Half of them must stay (#6160). */
       readonly shown_pieces: number[];
       /** @description How many pieces it was last shown with; 0 when it was never shown. */

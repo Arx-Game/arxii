@@ -91,4 +91,7 @@ class Migration(migrations.Migration):
                 name="items_outfitshownpiece_unique_per_outfit",
             ),
         ),
+        migrations.RemoveField(model_name="showcasestate", name="is_active"),
+        migrations.RemoveField(model_name="showcasestate", name="mode"),
+        migrations.RemoveField(model_name="showcasestate", name="outfit"),
     ]

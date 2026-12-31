@@ -437,7 +437,7 @@ class CharacterSheetOutfitsHandler:
             qs = (
                 Outfit.objects.filter(character_sheet=self._sheet)
                 .select_related(
-                    "character_sheet__showcase_state",
+                    "character_sheet",
                     "wardrobe",
                     "wardrobe__template",
                 )
