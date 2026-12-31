@@ -454,6 +454,7 @@ from world.roster.models import RosterEntry, RosterApplication, RosterTenure
 
 # RosterEntry manager
 RosterEntry.objects.active_rosters()                        # In active rosters
+RosterEntry.objects.on_public_active_roster()               # On the Active roster, when players may see it
 RosterEntry.objects.available_characters()                  # Accepting applications, no current player
 RosterEntry.objects.exclude_dormant()                       # Active and alive characters only
 RosterEntry.objects.by_roster_type(RosterType.ACTIVE)       # Filter by the roster's typed key

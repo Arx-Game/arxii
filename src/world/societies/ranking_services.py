@@ -12,6 +12,7 @@ Read-side queries and rendering for the in-world ranking displays
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -22,11 +23,11 @@ from world.societies.models import (
     PersonaLegendSummary,
     RankingBandLabel,
     RankingDisplay,
-    Society,
 )
 
 if TYPE_CHECKING:
     from world.scenes.models import Persona
+    from world.societies.models import Society
 
 
 @dataclass(frozen=True)
@@ -148,9 +149,8 @@ def standing_steps(persona: Persona) -> int:
     person, so only their own face, never a mask, has the standing of one. A dormant title gives
     none.
     """
-    from world.roster.models.choices import RosterType  # noqa: PLC0415
+    from world.roster.models import RosterEntry  # noqa: PLC0415
     from world.scenes.constants import PersonaType  # noqa: PLC0415
-    from world.scenes.models import Persona  # noqa: PLC0415
     from world.societies.houses.models import Title  # noqa: PLC0415
 
     best = 0
@@ -163,19 +163,18 @@ def standing_steps(persona: Persona) -> int:
             default=0,
         )
     memberships = OrganizationMembership.objects.active()
-    for society in Society.objects.filter(
-        organizations__in=memberships.filter(persona=persona).values("organization")
-    ).distinct():
-        in_society = memberships.filter(organization__society=society)
-        ranked = Persona.objects.filter(
-            pk__in=in_society.values("persona"),
-            character_sheet__roster_entry__roster__roster_type=RosterType.ACTIVE,
-            character_sheet__roster_entry__roster__is_public=True,
+    scores_by_society: dict[Society, dict[int, int]] = defaultdict(dict)
+    for row in memberships.filter(
+        organization__society__in=memberships.filter(persona=persona).values(
+            "organization__society"
+        ),
+        persona__character_sheet__roster_entry__in=RosterEntry.objects.on_public_active_roster(),
+    ).select_related("persona", "organization__society"):
+        society, member = row.organization.society, row.persona
+        scores_by_society[society][member.pk] = member.total_prestige * _perceived_multiplier(
+            member.fame_tier, society
         )
-        scores = {
-            member.pk: member.total_prestige * _perceived_multiplier(member.fame_tier, society)
-            for member in ranked
-        }
+    for scores in scores_by_society.values():
         if len(scores) < MIN_MEMBERS_FOR_STANDING or scores.get(persona.pk, 0) <= 0:
             continue
         place = 1 + sum(score > scores[persona.pk] for score in scores.values())
@@ -250,15 +249,14 @@ def realm_notable_personas(realm):
     the public Active roster. Read-time only: nothing is stored, so a character moved
     off the Active shelf leaves the boards on the next read.
     """
-    from world.roster.models.choices import RosterType  # noqa: PLC0415
+    from world.roster.models import RosterEntry  # noqa: PLC0415
     from world.scenes.constants import PersonaType  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
 
     return Persona.objects.filter(
         persona_type=PersonaType.PRIMARY,
         character_sheet__true_profile__origin_realm=realm,
-        character_sheet__roster_entry__roster__roster_type=RosterType.ACTIVE,
-        character_sheet__roster_entry__roster__is_public=True,
+        character_sheet__roster_entry__in=RosterEntry.objects.on_public_active_roster(),
     )
 
 

@@ -61,7 +61,7 @@ test('a year of the Fashion Review', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1100, height: 760 });
   let review = NOMINATING;
   const sent: { ref: { registry_key: string }; kwargs: object }[] = [];
-  await open(page, '/fashion-review', { '/api/items/fashion-review/': NOMINATING });
+  await open(page, '/realms', { '/api/items/fashion-review/': NOMINATING });
   await page.route('**/api/items/fashion-review/', (route) => route.fulfill({ json: review }));
   await page.route('**/api/actions/characters/*/dispatch/', (route) => {
     sent.push(route.request().postDataJSON());
@@ -70,6 +70,13 @@ test('a year of the Fashion Review', async ({ page }, testInfo) => {
   const picture = (name: string) =>
     page.screenshot({ path: testInfo.outputPath(name), animations: 'disabled' });
 
+  await page.getByRole('button', { name: 'World', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Fashion Review' })).toBeVisible();
+  await picture('menu.png');
+  await page.getByRole('link', { name: 'Fashion Review' }).click();
+  await expect(page).toHaveURL(/\/fashion-review$/);
+  await page.mouse.move(5, 500); // The menu closes once the mouse leaves it.
+  await expect(page.getByRole('link', { name: 'Fashion Review' })).toHaveCount(0);
   await expect(page.getByText(NOMINATING.summary)).toBeVisible();
   await picture('nominating.png');
   review = VOTING;
