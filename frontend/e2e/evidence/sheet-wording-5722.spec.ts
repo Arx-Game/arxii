@@ -299,8 +299,10 @@ test('the wardrobe, the item panel and the facet dialog', async ({ page }, testI
       check_name: '',
     },
   });
+  await page.getByRole('tab', { name: 'Outfits' }).click();
   await expect(page.getByText('No saved outfits yet.', { exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('wardrobe.png'), fullPage: true });
+  await page.getByRole('tab', { name: 'Worn' }).click();
 
   await page.getByRole('button', { name: 'Undress' }).click();
   await expect(page.getByText('All 4 worn items go back to your inventory.')).toBeVisible();

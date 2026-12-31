@@ -79615,6 +79615,23 @@ components:
           description: How many pieces it was last shown with; 0 when it was never
             shown.
           readOnly: true
+        last_showcased:
+          type: string
+          nullable: true
+          description: The in-game date of its last showing, or None when it was never
+            shown.
+          readOnly: true
+        symbols:
+          type: array
+          items:
+            type: string
+          description: The symbols worked into its pieces, each once.
+          readOnly: true
+        threads:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutfitThread'
+          readOnly: true
         slots:
           type: array
           items:
@@ -79637,10 +79654,13 @@ components:
       - id
       - is_showcased
       - is_worn
+      - last_showcased
       - name
       - shown_count
       - shown_pieces
       - slots
+      - symbols
+      - threads
       - updated_at
       - wardrobe
     OutfitRenameRequest:
@@ -79714,6 +79734,23 @@ components:
       - equipment_layer
       - item_instance
       - outfit
+    OutfitThread:
+      type: object
+      description: A thread its owner wove into a symbol on the outfit (#6160).
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+        level:
+          type: integer
+          readOnly: true
+      required:
+      - id
+      - level
+      - name
     OutfitWriteRequest:
       type: object
       description: |-

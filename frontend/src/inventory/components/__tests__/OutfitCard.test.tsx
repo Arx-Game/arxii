@@ -84,6 +84,35 @@ describe('OutfitCard', () => {
     expect(onShowcase).toHaveBeenCalledWith(1, on);
   });
 
+  it('lists the strongest of each accent, the symbols and the threads', () => {
+    const accent = (level: number, adverb: string) => ({
+      target: 1,
+      name: 'menace',
+      adjective: 'menacing',
+      level,
+      adverb,
+    });
+    render(
+      <OutfitCard
+        outfit={makeOutfit({
+          last_showcased: 'Ending 12 (12/12/1000)',
+          symbols: ['Raven', 'Rose'],
+          threads: [{ id: 3, name: "Night's Wing", level: 12 }],
+          slots: [
+            makeSlot(1, makeItemInstance({ id: 1, accents: [accent(1, 'slightly')] })),
+            makeSlot(2, makeItemInstance({ id: 2, accents: [accent(2, 'quite')] })),
+          ],
+        })}
+      />
+    );
+    expect(screen.getByText('quite menacing')).toBeInTheDocument();
+    expect(screen.queryByText('slightly menacing')).not.toBeInTheDocument();
+    expect(screen.getByText('Raven')).toBeInTheDocument();
+    expect(screen.getByText('Rose')).toBeInTheDocument();
+    expect(screen.getByText("Night's Wing 12")).toBeInTheDocument();
+    expect(screen.getByText('Last showcased Ending 12 (12/12/1000)')).toBeInTheDocument();
+  });
+
   it('renders without crashing when no callbacks are provided', () => {
     const slots = [
       makeSlot(

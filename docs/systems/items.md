@@ -199,6 +199,11 @@ the 5 new CRUD Actions.
 - **Where acclaim comes from.** A settled showing, and an event: `judge_presentation` gives 1
   at the first judge and 1 more at the third, for the outfit's first presentation at that event.
   Only the outfit being worn can be shown or presented.
+- **On the web.** The wardrobe page has a tab for what the character wears, one for what they
+  carry and one for their outfits. An outfit's card shows its acclaim, the strongest of each
+  accent on its pieces, the in-game date it was last shown (`Outfit.last_shown_ic_at`), the
+  symbols (facets) on its pieces and its owner's threads to those symbols. A thread woven into a
+  mantle on one of the pieces is not listed.
 - Acclaim is never taken away. Losing the wardrobe (`Outfit.wardrobe` is `SET_NULL`) or the
   pieces never deletes an outfit; only its owner does.
 

@@ -1,7 +1,7 @@
 /**
  * OutfitCard — saved-outfit summary tile.
  *
- * Layout (Phase A):
+ * Layout:
  *
  *   ┌──────────────────────────────────────┐
  *   │  Name                            ⋯   │   font-bold + kebab DropdownMenu
@@ -9,10 +9,9 @@
  *   │  ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐  +N        │   up to 5 thumbs + overflow chip
  *   │  └──┘ └──┘ └──┘ └──┘ └──┘            │
  *   │                                      │
- *   │  Acclaim 15 · +2 to each accent      │
- *   │  (Phase B: fashion style chip)       │
- *   │  (Phase C: legendary / mantle badges)│
- *   │  (Phase D: bonus list)               │
+ *   │  Accents   quite menacing            │
+ *   │  Symbols   Raven                     │
+ *   │  Threads   Night's Wing 12           │
  *   │                                      │
  *   │  [   Wear   ]    [ Edit ]            │
  *   └──────────────────────────────────────┘
@@ -20,6 +19,7 @@
  * Hover lifts via framer-motion (1.0 → 1.01 scale + shadow ramp, 200ms).
  */
 
+import { Fragment } from 'react';
 import { motion } from 'framer-motion';
 import { MoreVertical, Pencil, Shirt, Star, Trash2 } from 'lucide-react';
 import { LabelParts } from '@/components/LabelParts';
@@ -123,15 +123,7 @@ export function OutfitCard({
             )}
           </div>
         )}
-
-        {/*
-          Phase B–D placeholders. Future tickets render content here:
-            <div data-placeholder="fashion-style"> ... </div>
-            <div data-placeholder="legendary-badge"> ... </div>
-            <div data-placeholder="mantle-badge"> ... </div>
-            <div data-placeholder="bonus-list"> ... </div>
-          Empty placeholders are intentionally not rendered to keep the DOM clean.
-        */}
+        <OutfitDetails outfit={outfit} />
       </div>
 
       <div className="flex items-center justify-end gap-2 px-4 pb-4">
@@ -154,12 +146,41 @@ function OutfitStanding({ outfit }: { outfit: Outfit }) {
     outfit.is_showcased ? 'Showcased' : null,
     outfit.acclaim > 0 ? `Acclaim ${outfit.acclaim}` : null,
     outfit.accent_bonus > 0 ? `+${outfit.accent_bonus} to each accent` : null,
+    outfit.last_showcased ? `Last showcased ${outfit.last_showcased}` : null,
   ].filter(Boolean);
   if (facts.length === 0) return null;
   return (
     <p className="text-xs text-muted-foreground" data-testid="outfit-standing">
       <LabelParts>{facts}</LabelParts>
     </p>
+  );
+}
+
+/** The strongest of each accent on its pieces, the symbols on them, and the threads to those. */
+function OutfitDetails({ outfit }: { outfit: Outfit }) {
+  const accents = new Map<number, Outfit['slots'][number]['item_instance']['accents'][number]>();
+  for (const accent of outfit.slots.flatMap((slot) => slot.item_instance.accents)) {
+    const best = accents.get(accent.target);
+    if (!best || accent.level > best.level) accents.set(accent.target, accent);
+  }
+  const rows: [string, string[]][] = [
+    ['Accents', [...accents.values()].map((each) => `${each.adverb} ${each.adjective}`)],
+    ['Symbols', outfit.symbols],
+    ['Threads', outfit.threads.map((thread) => `${thread.name} ${thread.level}`)],
+  ];
+  const filled = rows.filter(([, values]) => values.length > 0);
+  if (filled.length === 0) return null;
+  return (
+    <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      {filled.map(([label, values]) => (
+        <Fragment key={label}>
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd>
+            <LabelParts>{values}</LabelParts>
+          </dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 }
 

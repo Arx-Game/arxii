@@ -160,6 +160,7 @@ test('the gown is adorned with a ruby', async ({ page }, testInfo) => {
     }
   );
 
+  await page.getByRole('tab', { name: 'Carried' }).click();
   await page.getByText('Gown of Night').last().click();
   const panel = page.getByRole('dialog');
   await expect(panel.getByText('Umbra Gown.')).toBeVisible();

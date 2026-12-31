@@ -79,10 +79,10 @@ class CharacterEquipmentHandler:
             )
             from world.items.models import (  # noqa: PLC0415
                 EquippedItem,
-                ItemFacet,
                 ItemStyle,
                 TemplateSlot,
                 accents_prefetch,
+                facets_prefetch,
             )
 
             qs = (
@@ -98,14 +98,7 @@ class CharacterEquipmentHandler:
                     "item_instance__gem_instance_details",
                 )
                 .prefetch_related(
-                    Prefetch(
-                        "item_instance__item_facets",
-                        queryset=ItemFacet.attached().select_related(
-                            "facet",
-                            "attachment_quality_tier",
-                        ),
-                        to_attr="cached_item_facets",
-                    ),
+                    facets_prefetch("item_instance__"),
                     Prefetch(
                         "item_instance__item_styles",
                         queryset=ItemStyle.objects.select_related(
@@ -305,11 +298,11 @@ class CharacterCarriedItemsHandler:
         if self._cached is None:
             from world.items.market.models import MarketSale  # noqa: PLC0415
             from world.items.models import (  # noqa: PLC0415
-                ItemFacet,
                 ItemInstance,
                 ItemLineage,
                 Keepsake,
                 disguise_kit_prefetch,
+                facets_prefetch,
                 materials_and_gems_prefetch,
             )
             from world.societies.models import LegendEntry  # noqa: PLC0415
@@ -347,14 +340,7 @@ class CharacterCarriedItemsHandler:
                     disguise_kit_prefetch("template"),
                     # What the piece carries (#5125), read by the item API row.
                     "item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
-                    Prefetch(
-                        "item_facets",
-                        queryset=ItemFacet.attached().select_related(
-                            "facet",
-                            "attachment_quality_tier",
-                        ),
-                        to_attr="cached_item_facets",
-                    ),
+                    facets_prefetch(),
                     # Examine's trophy line and a shown keepsake (#4530).
                     Prefetch(
                         "legend_deeds",

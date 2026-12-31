@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, cast
 from django.db import transaction
 from django.db.models import F
 
+from world.game_clock.services import get_ic_now
 from world.items.constants import OUTFIT_ACCENT_BONUS_STEPS
 from world.items.models import Outfit, OutfitShownPiece, OutfitSlot
 
@@ -111,7 +112,10 @@ def set_worn_outfit(sheet: CharacterSheet, outfit: Outfit | None) -> None:
 
 @transaction.atomic
 def record_outfit_shown(outfit: Outfit) -> None:
-    """Remember the outfit as it is now: later changes are measured against these pieces."""
+    """Remember the outfit as it is now, and when: later changes are measured against these
+    pieces."""
+    outfit.last_shown_ic_at = get_ic_now()
+    outfit.save(update_fields=["last_shown_ic_at"])
     outfit.shown_pieces.all().delete()
     # Read from the table: a piece deleted for good is still in the list held in memory.
     saved = OutfitSlot.objects.filter(outfit=outfit).values_list("item_instance_id", flat=True)

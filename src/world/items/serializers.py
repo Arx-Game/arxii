@@ -6,6 +6,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from world.checks.serializers import CheckLineSerializer
+from world.game_clock.services import format_ic_date
 from world.items.models import (
     EquippedItem,
     FashionPresentation,
@@ -23,6 +24,7 @@ from world.items.models import (
     TemplateSlot,
 )
 from world.items.services.outfit_acclaim import accent_bonus_for, pieces_last_shown
+from world.magic.models import Facet, Thread
 from world.magic.models.endorsement import PresentationEndorsement
 from world.scenes.persona_display import sheet_id_for_viewer
 
@@ -803,6 +805,19 @@ class OutfitSlotWriteSerializer(serializers.ModelSerializer):
         validators: list = []
 
 
+class OutfitThreadSerializer(serializers.Serializer):
+    """A thread its owner wove into a symbol on the outfit (#6160)."""
+
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.SerializerMethodField()
+    level = serializers.IntegerField(read_only=True)
+
+    def get_name(self, obj: Thread) -> str:
+        from world.magic.crossing.handlers import thread_display_name  # noqa: PLC0415
+
+        return thread_display_name(obj)
+
+
 class OutfitReadSerializer(serializers.ModelSerializer):
     """Read serializer for Outfit — nests slot rows."""
 
@@ -812,6 +827,9 @@ class OutfitReadSerializer(serializers.ModelSerializer):
     is_showcased = serializers.SerializerMethodField()
     shown_pieces = serializers.SerializerMethodField()
     shown_count = serializers.SerializerMethodField()
+    last_showcased = serializers.SerializerMethodField()
+    symbols = serializers.SerializerMethodField()
+    threads = serializers.SerializerMethodField()
 
     class Meta:
         model = Outfit
@@ -827,6 +845,9 @@ class OutfitReadSerializer(serializers.ModelSerializer):
             "is_showcased",
             "shown_pieces",
             "shown_count",
+            "last_showcased",
+            "symbols",
+            "threads",
             "slots",
             "created_at",
             "updated_at",
@@ -856,6 +877,31 @@ class OutfitReadSerializer(serializers.ModelSerializer):
     def get_shown_count(self, obj: Outfit) -> int:
         """How many pieces it was last shown with; 0 when it was never shown."""
         return len(obj.cached_shown_pieces)
+
+    def get_last_showcased(self, obj: Outfit) -> str | None:
+        """The in-game date of its last showing, or None when it was never shown."""
+        shown = obj.last_shown_ic_at
+        return format_ic_date(shown) if shown is not None else None
+
+    def get_symbols(self, obj: Outfit) -> list[str]:
+        """The symbols worked into its pieces, each once."""
+        return [facet.name for facet in self._facets(obj)]
+
+    @extend_schema_field(OutfitThreadSerializer(many=True))
+    def get_threads(self, obj: Outfit) -> list[dict]:
+        """Its owner's threads to those symbols."""
+        owned = obj.character_sheet.character.threads
+        threads = [owned.thread_for_facet(facet) for facet in self._facets(obj)]
+        return OutfitThreadSerializer([row for row in threads if row], many=True).data
+
+    @staticmethod
+    def _facets(obj: Outfit) -> list[Facet]:
+        facets = {
+            row.facet_id: row.facet
+            for slot in obj.cached_outfit_slots
+            for row in slot.item_instance.cached_item_facets
+        }
+        return sorted(facets.values(), key=lambda facet: facet.name)
 
 
 class OutfitWriteSerializer(serializers.ModelSerializer):
