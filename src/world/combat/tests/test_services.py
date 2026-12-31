@@ -1106,12 +1106,10 @@ class UpdateEncounterSettingsTests(TestCase):
         self.encounter.refresh_from_db()
         self.assertEqual(self.encounter.escalation_curve_id, curve.pk)
 
-    def test_clearing_curve_removes_room_triggers(self) -> None:
+    def test_none_gives_the_curve_back_to_the_suggestion(self) -> None:
         curve = EscalationCurveFactory()
         self.encounter.escalation_curve = curve
         self.encounter.save(update_fields=["escalation_curve"])
-        with patch("world.combat.escalation.remove_escalation_room_triggers") as mock_remove:
-            update_encounter_settings(self.encounter, escalation_curve=None)
+        update_encounter_settings(self.encounter, escalation_curve=None)
         self.encounter.refresh_from_db()
         self.assertIsNone(self.encounter.escalation_curve_id)
-        mock_remove.assert_called_once_with(self.encounter)

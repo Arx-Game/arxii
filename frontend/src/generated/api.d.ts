@@ -36388,7 +36388,7 @@ export interface components {
       risk_level?: components['schemas']['RiskLevelEnum'];
       pace_mode?: components['schemas']['PaceModeEnum'];
       pace_timer_minutes?: number;
-      /** @description Set the escalation curve; null clears it (#3552). */
+      /** @description Pick the escalation curve; null takes the suggested one (#3552). */
       escalation_curve?: number | null;
       scene: number;
       encounter_type?: components['schemas']['EncounterTypeEnum'];
@@ -36461,6 +36461,7 @@ export interface components {
        */
       readonly resolution_order: number[];
       escalation_curve?: number | null;
+      /** @description The fight's curve, for its GMs and staff: the name can say what the fight decides. */
       readonly escalation_curve_name: string | null;
       readonly escalation_start_round: number | null;
       readonly escalation_tick_narration: string | null;
@@ -36480,6 +36481,7 @@ export interface components {
       /**
        * @description Before round one, for the scene's GMs and staff: whether this fight decides anything.
        *
+       *     It explains the suggested curve, so a fight whose GM picked one has no line.
        *     It names other beats and stakes of the story, so a scene GM who does not lead it gets
        *     None.
        */

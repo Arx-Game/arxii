@@ -88,8 +88,7 @@ Timed pace a sweep resolves it on a clock, and switching to Timed during declara
 that clock. "How a fight goes from round to round" in `combat-resolution-loop.md` has the flow.
 
 Changing risk or stakes does not rescale opponents already on the field. The GM sets the pace,
-the escalation curve and the other settings through `update_encounter_settings`; clearing the
-curve also removes its room triggers. The curve catalog is readable only by GMs and staff.
+the escalation curve and the other settings through `update_encounter_settings`. The curve catalog is readable only by GMs and staff.
 
 ### How a fight ends
 
@@ -244,8 +243,8 @@ Starting a round resets the per-round reaction and dodge counts, refills barrier
 the escalation curve and dissolves mentor bonds that the adjusted character has outgrown.
 
 The stakes of an encounter can feed it too. A `StakesEscalationModifier` row for a stakes level
-adds to the fight's intensity on each escalation tick, surges once, and names a default curve that a new
-encounter at that level takes when nobody chose one.
+adds to the fight's intensity on each escalation tick, surges once, and names the curve of a fight
+at that level when nobody chose one and none is suggested for its kind.
 
 When a round resolves, a compelled character's resist roll comes first, then boss windows are
 held, then NPCs choose their actions. The round then starts (upkeep is paid and combos are
@@ -541,9 +540,15 @@ emotional condition, a GM, and the rolled causes below. A moment that belongs to
 (`FIGHT_WIDE_KINDS`: a fall, a mortal peril, a hated foe, high stakes, a boss's
 phase, enrage or break, a GM's beat) goes through `lift_the_fight`, which raises
 `CombatEncounter.intensity`, the number every fighter shares and an Audere asks for (ADR-6136). The
-other causes raise one character's own. A fight that decides nothing in its story stops
-one short of what an Audere asks for; one that decides something climbs faster. Before
-round one the encounter's `gm_climax` tells the story's Lead GM what the fight decides, or what is missing. A GM's
+other causes raise one character's own.
+
+How fast a fight climbs, and how much each moment adds, is its curve: `CombatEncounter.curve`
+(ADR-6175). That is the `EscalationCurve` its GM picked, or the one `suggested_curve` works out
+each time it is read. What the fight decides in its story comes first, then a boss in it, then a
+duel (`EscalationCurve.suggested_for`), then the default curve of its stakes level. Only a curve
+with `can_peak` lets a fight reach what an Audere asks for, and never in a non-lethal story. Only
+GMs and staff are sent the curve's name, because it can say what the fight decides. Before
+round one the encounter's `gm_climax` tells the story's Lead GM what the fight decides, or what is missing, unless a GM picked its curve. A GM's
 stated reason is stored and never told to the room. `docs/architecture/runtime-modifiers-audere.md` covers escalation and surges.
 
 ### Rolled surges

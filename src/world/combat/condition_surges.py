@@ -99,7 +99,7 @@ def apply_condition_intensity_surges(encounter: CombatEncounter) -> list[Dramati
     from world.combat.escalation import apply_dramatic_surge  # noqa: PLC0415
     from world.combat.models import CombatParticipant  # noqa: PLC0415
 
-    if encounter.escalation_curve is None:
+    if encounter.curve is None:
         return []
     participants = list(
         CombatParticipant.objects.filter(
