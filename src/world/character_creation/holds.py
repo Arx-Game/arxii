@@ -117,6 +117,13 @@ def held_by_others(draft: CharacterDraft | None) -> HeldPicks:
     """
     rows = list(live_drafts().filter(_HAS_A_PICK).values_list(*_PICK_COLUMNS, named=True))
     viewer = next((row for row in rows if draft is not None and row.pk == draft.pk), None)
+    if viewer is None and draft is not None and _has_a_pick(draft):
+        # Approval marks the application approved before it finalizes the character, and
+        # that takes the draft out of the live set. It keeps what it held as a live one.
+        being_approved = CharacterDraft.objects.filter(
+            pk=draft.pk, application__status=ApplicationStatus.APPROVED
+        )
+        viewer = being_approved.values_list(*_PICK_COLUMNS, named=True).first()
     viewer_picks = _picks_of(viewer) if viewer is not None else _NO_PICKS
     slot_ids: set[int] = set()
     pool_counts: Counter[int] = Counter()
@@ -147,6 +154,15 @@ def held_by_others(draft: CharacterDraft | None) -> HeldPicks:
         vacancy_behind=dict(vacancy_behind),
         title_ids=frozenset(_with_grants(direct_title_ids, rows)),
         direct_title_ids=frozenset(direct_title_ids),
+    )
+
+
+def _has_a_pick(draft: CharacterDraft) -> bool:
+    return bool(
+        draft.claimed_kin_slot_id
+        or draft.claimed_kin_pool_id
+        or draft.selected_vacancy_id
+        or draft.claimed_title_id
     )
 
 

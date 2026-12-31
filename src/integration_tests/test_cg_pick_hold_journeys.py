@@ -34,7 +34,7 @@ from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.character_creation.constants import ApplicationStatus, Parentage, Stage
 from world.character_creation.factories import DraftApplicationFactory, OriginTemplateFactory
-from world.character_creation.models import CharacterDraft
+from world.character_creation.models import CharacterDraft, DraftApplication
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.roster.constants import NOBLE_KIND_NAME
 from world.roster.factories import FamilyFactory, FamilyKindFactory, KinSlotPoolFactory
@@ -271,6 +271,17 @@ class APickIsHeldForItsApplication(PickHoldScenarioCase):
         self.pick("ben", "claimed_kin_slot_id", self.slot_pks["Maren"])
         self.assert_refused("ben", "claimed_kin_slot_id", self.slot_pks["Kael"], POSITION_CLAIMED)
 
+    def test_dropping_the_upbringing_lets_go_of_a_land(self) -> None:
+        """Walkthrough row 2: the land goes with the other picks when the route is dropped."""
+        self.pick("amy", "claimed_title_id", self.county_pk)
+        self.assertNotIn(self.county_pk, self.lands("ben"))
+
+        response = self.patch("amy", {"selected_origin_template_id": None})
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIsNone(self.draft("amy").claimed_title_id)
+        self.assertIn(self.county_pk, self.lands("ben"))
+
 
 class AHoldEndsOrLasts(PickHoldScenarioCase):
     """Walkthrough rows 3 to 8: an idle week ends a hold; staff and a submission keep it."""
@@ -356,6 +367,23 @@ class TwoApplicationsShareAPick(PickHoldScenarioCase):
         self.assertEqual(self.open_application("ben"), [POSITION_CLAIMED])
         self.assertEqual(self.submit("ben").status_code, 400)
         self.assertEqual(self.submit("amy").status_code, 201)
+
+    def test_staff_can_approve_the_older_application(self) -> None:
+        """The younger application's pick does not count against the one being approved."""
+        for who in ("amy", "ben"):
+            draft = self.draft(who)
+            draft.claimed_kin_slot_id = self.slot_pks["Maren"]
+            draft.save(update_fields=["claimed_kin_slot"])
+        self.assertEqual(self.submit("amy").status_code, 201)
+        application = DraftApplication.objects.get(draft_id=self.draft_pks["amy"])
+        staff = self.api(self.account("staff"))
+        url = f"/api/character-creation/applications/{application.pk}/"
+
+        claimed = staff.post(f"{url}claim/", {}, format="json")
+        self.assertEqual(claimed.status_code, 200, claimed.content)
+        approved = staff.post(f"{url}approve/", {}, format="json")
+
+        self.assertEqual(approved.status_code, 200, approved.content)
 
 
 class AHeldPlaceIsNotOffered(PickHoldScenarioCase):
