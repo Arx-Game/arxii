@@ -1589,7 +1589,7 @@ gem, its grades), plus `lore_value`.
   prestige recomputes if worn. `RemoveAccentAction` +
   `POST /api/items/inventory/<id>/remove-accent/`; the frontend confirms.
 - **`recycle_item`**: owner-only salvage (`SALVAGE_FRACTION` of recipe
-  material quantities, one item per unit unless the material stacks) + destruction via the #1025 footprint rules.
+  material quantities, one item per unit when the material can adorn or does not stack) + destruction via the #1025 footprint rules.
   **Story-protected**: legend-bearing items need an APPROVED
   `RecycleRequest` (GM sign-off; admin-surfaced until a GM panel lands).
   `RecycleItemAction` + `POST .../recycle/` +
