@@ -38,7 +38,7 @@ This gives us:
 - **Staff derivation** — from any submission, staff can derive "Account X, Player N of Character Y, wearing Persona Z"
 - **Accumulated history queries** — "all reports against Account X" walks persona → character → tenures → account
 
-There is no account-level submission path. All player actions happen through a Persona; the model never has an account-only mode.
+Feedback is the one exception (#6180): a player still making a first character has no Persona, so `PlayerFeedback` may hold the account alone. Every other submission needs a Persona.
 
 ### Identity summary helper
 Staff context often needs "who did this?" as a one-line summary. A helper method (probably on Persona) produces:

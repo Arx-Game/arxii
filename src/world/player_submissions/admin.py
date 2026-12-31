@@ -25,8 +25,15 @@ class SystemErrorReportAdmin(admin.ModelAdmin):
 @admin.register(PlayerFeedback)
 class PlayerFeedbackAdmin(admin.ModelAdmin):
     autocomplete_fields = ["location", "reporter_account", "reporter_persona"]
-    list_display = ["id", "reporter_account", "reporter_persona", "status", "created_at"]
-    list_filter = ["status", "created_at"]
+    list_display = [
+        "id",
+        "reporter_account",
+        "reporter_persona",
+        "creation_stage",
+        "status",
+        "created_at",
+    ]
+    list_filter = ["status", "creation_stage", "created_at"]
     search_fields = ["description"]
     readonly_fields = ["created_at"]
 

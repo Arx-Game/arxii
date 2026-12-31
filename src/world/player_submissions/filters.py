@@ -2,6 +2,7 @@
 
 import django_filters
 
+from world.character_creation.constants import Stage
 from world.player_submissions.constants import SubmissionStatus
 from world.player_submissions.models import (
     BugReport,
@@ -16,6 +17,7 @@ class PlayerFeedbackFilter(django_filters.FilterSet):
         field_name="status",
         choices=SubmissionStatus.choices,
     )
+    creation_stage = django_filters.ChoiceFilter(choices=Stage.choices)
     created_after = django_filters.DateTimeFilter(
         field_name="created_at",
         lookup_expr="gte",
@@ -27,7 +29,7 @@ class PlayerFeedbackFilter(django_filters.FilterSet):
 
     class Meta:
         model = PlayerFeedback
-        fields = ["status"]
+        fields = ["status", "creation_stage"]
 
 
 class BugReportFilter(django_filters.FilterSet):

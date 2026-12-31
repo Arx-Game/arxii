@@ -73,17 +73,19 @@ def _account_for_persona(persona: Persona) -> int:
 class PlayerFeedbackCreateSerializer(serializers.ModelSerializer):
     """Write serializer - player creates feedback.
 
-    Frontend supplies ``reporter_persona``; the serializer validates
-    that the requesting account currently plays that persona.
+    A supplied ``reporter_persona`` must be one the requesting account
+    currently plays. A player with no character sends none (#6180).
     ``location`` is auto-populated server-side and is not accepted as
     input.
     """
 
     class Meta:
         model = PlayerFeedback
-        fields = ["reporter_persona", "description"]
+        fields = ["reporter_persona", "description", "creation_stage"]
 
-    def validate_reporter_persona(self, value: Persona) -> Persona:
+    def validate_reporter_persona(self, value: Persona | None) -> Persona | None:
+        if value is None:
+            return None
         account = self.context["account"]
         return _validate_owned_persona(value, account.pk)
 
@@ -98,6 +100,12 @@ class PlayerFeedbackDetailSerializer(serializers.ModelSerializer):
     reporter_persona_name = serializers.CharField(
         source=_REPORTER_PERSONA_NAME,
         read_only=True,
+        allow_null=True,
+    )
+    creation_stage_label = serializers.CharField(
+        source="get_creation_stage_display",
+        read_only=True,
+        allow_null=True,
     )
 
     class Meta:
@@ -109,11 +117,13 @@ class PlayerFeedbackDetailSerializer(serializers.ModelSerializer):
             "reporter_persona",
             "reporter_persona_name",
             "description",
+            "creation_stage",
+            "creation_stage_label",
             "location",
             "created_at",
             "status",
         ]
-        read_only_fields = ["id", "reporter_account", "created_at"]
+        read_only_fields = ["id", "reporter_account", "creation_stage", "created_at"]
 
 
 class BugReportCreateSerializer(serializers.ModelSerializer):

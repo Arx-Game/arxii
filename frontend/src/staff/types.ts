@@ -42,9 +42,11 @@ export interface PlayerFeedback {
   id: number;
   reporter_account: number;
   reporter_account_username: string;
-  reporter_persona: number;
-  reporter_persona_name: string;
+  reporter_persona: number | null;
+  reporter_persona_name: string | null;
   description: string;
+  creation_stage: number | null;
+  creation_stage_label: string | null;
   location: number | null;
   created_at: string;
   status: string;

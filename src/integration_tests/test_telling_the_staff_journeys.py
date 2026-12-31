@@ -119,6 +119,32 @@ class APlayerWritesToStaff(StaffContactCase):
         )
         self.assertEqual(feedback.location_id, self.room.pk)
 
+    def test_a_player_making_a_first_character_says_which_step_is_unclear(self) -> None:
+        """No face yet (#6180): staff read the account and the step, and can pick a step."""
+        newcomer = AccountFactory(username="newcomer")
+        sent = self._send(
+            "feedback",
+            {"description": "What is a resonance?", "creation_stage": 6},
+            account=newcomer,
+        )
+        self.assertEqual(sent.status_code, 201, sent.content)
+        self._send("feedback", {"description": "Love it."}, account=newcomer)
+        no_such_step = {"description": "Hm.", "creation_stage": 4}
+        self.assertEqual(self._send("feedback", no_such_step, account=newcomer).status_code, 400)
+
+        general, on_gift = self._open("player_feedback")
+        self.assertEqual(
+            (on_gift["title"], on_gift["reporter_summary"]),
+            ("Feedback on Gift: What is a resonance?", "Account newcomer"),
+        )
+        self.assertEqual(general["title"], "Feedback: Love it.")
+        picked = self.api(self.wren).get(f"{SUBMIT}feedback/", {"creation_stage": 6}).json()
+        (row,) = picked["results"]
+        self.assertEqual(
+            (row["id"], row["creation_stage_label"], row["reporter_persona_name"]),
+            (on_gift["source_pk"], "Gift", None),
+        )
+
     def test_feedback_reaches_the_inbox_and_leaves_it_when_read(self) -> None:
         self._send(
             "feedback", {"reporter_persona": self.face.pk, "description": "Love the new combat!"}

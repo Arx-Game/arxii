@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useFeedbackDetail, useUpdateFeedbackStatus } from '@/staff/queries';
+import { feedbackSender } from '@/staff/utils';
 
 export function StaffFeedbackDetailPage() {
   const navigate = useNavigate();
@@ -42,10 +43,14 @@ export function StaffFeedbackDetailPage() {
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
               <p className="font-medium text-muted-foreground">Reporter</p>
-              <p>
-                {feedback.reporter_persona_name} ({feedback.reporter_account_username})
-              </p>
+              <p>{feedbackSender(feedback)}</p>
             </div>
+            {feedback.creation_stage_label && (
+              <div>
+                <p className="font-medium text-muted-foreground">Creation step</p>
+                <p>{feedback.creation_stage_label}</p>
+              </div>
+            )}
             <div>
               <p className="font-medium text-muted-foreground">Submitted</p>
               <p>{new Date(feedback.created_at).toLocaleString()}</p>
