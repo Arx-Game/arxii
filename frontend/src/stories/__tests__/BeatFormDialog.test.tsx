@@ -27,6 +27,7 @@ vi.mock('../queries', () => ({
   useCreateBeat: vi.fn(),
   useUpdateBeat: vi.fn(),
   useCreateBeatScenario: vi.fn(),
+  useCreateStake: vi.fn(),
   useStoryList: vi.fn(),
   useChapterList: vi.fn(),
   useEpisodeList: vi.fn(),
@@ -207,7 +208,9 @@ import { makeBeat } from '@/test/utils/storyFixtures';
 // Helpers
 // ---------------------------------------------------------------------------
 
-function makeMutationMock(hookName: 'useCreateBeat' | 'useUpdateBeat' | 'useCreateBeatScenario') {
+function makeMutationMock(
+  hookName: 'useCreateBeat' | 'useUpdateBeat' | 'useCreateBeatScenario' | 'useCreateStake'
+) {
   const mutateMock = vi.fn();
   vi.mocked(queries[hookName]).mockReturnValue({
     mutate: mutateMock,
@@ -235,6 +238,7 @@ function setupMocks() {
   const createMock = makeMutationMock('useCreateBeat');
   makeMutationMock('useUpdateBeat');
   makeMutationMock('useCreateBeatScenario');
+  makeMutationMock('useCreateStake');
 
   vi.mocked(queries.useStoryList).mockReturnValue({
     data: { count: 0, results: [], next: null, previous: null },
@@ -585,6 +589,70 @@ describe('BeatFormDialog', () => {
 
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith('Beat created');
+    });
+  });
+
+  // #6146 - a new beat asks what a win and a loss lead to.
+  describe('the outcomes of a new beat', () => {
+    type Callbacks = { onSuccess?: (data: unknown) => void; onError?: (err: unknown) => void };
+
+    async function writeBeatWithOutcomes() {
+      const user = userEvent.setup();
+      accountState.is_staff = true;
+      const createBeat = setupMocks();
+      createBeat.mockImplementation((_body: unknown, cb: Callbacks) => cb.onSuccess?.({ id: 99 }));
+      const updateBeat = makeMutationMock('useUpdateBeat');
+      updateBeat.mockImplementation((_body: unknown, cb: Callbacks) => cb.onSuccess?.({ id: 99 }));
+      const createStake = makeMutationMock('useCreateStake');
+      const onSuccess = vi.fn();
+
+      renderWithProviders(<BeatFormDialog {...defaultProps} onSuccess={onSuccess} />);
+      await user.type(screen.getByLabelText(/internal description/i), 'The last fight');
+      await user.type(screen.getByLabelText(/what is at stake/i), 'The mill');
+      await user.type(screen.getByLabelText(/if the players win/i), 'It stands.');
+      await user.type(screen.getByLabelText(/if the players lose/i), 'It burns.');
+      const save = () => user.click(screen.getByRole('button', { name: /create beat/i }));
+      return { save, createBeat, updateBeat, createStake, onSuccess };
+    }
+
+    afterEach(() => {
+      accountState.is_staff = false;
+    });
+
+    it('go with the beat as its first stake', async () => {
+      const { save, createStake, onSuccess } = await writeBeatWithOutcomes();
+      createStake.mockImplementation((_body: unknown, cb: Callbacks) => cb.onSuccess?.({}));
+
+      await save();
+
+      expect(createStake.mock.calls[0][0]).toMatchObject({
+        beat: 99,
+        player_summary: 'The mill',
+        win_summary: 'It stands.',
+        loss_summary: 'It burns.',
+      });
+      expect(onSuccess).toHaveBeenCalledWith({ id: 99 });
+    });
+
+    it('stay in the form when they are refused, and the beat is not made twice', async () => {
+      const { save, createBeat, updateBeat, createStake, onSuccess } =
+        await writeBeatWithOutcomes();
+      createStake.mockImplementationOnce((_body: unknown, cb: Callbacks) =>
+        cb.onError?.(new Error('That is too severe.'))
+      );
+
+      await save();
+      expect(screen.getByText(/the beat is saved, but not its outcomes/i)).toHaveTextContent(
+        'That is too severe.'
+      );
+      expect(screen.getByLabelText(/if the players lose/i)).toHaveValue('It burns.');
+      expect(onSuccess).not.toHaveBeenCalled();
+
+      createStake.mockImplementationOnce((_body: unknown, cb: Callbacks) => cb.onSuccess?.({}));
+      await save();
+      expect(createBeat).toHaveBeenCalledTimes(1);
+      expect(updateBeat).toHaveBeenCalledTimes(1);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
     });
   });
 

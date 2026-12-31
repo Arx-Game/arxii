@@ -72,7 +72,7 @@ QUALITY_LUCK_OFFSET: int = 45
 QUALITY_LUCK_DIVISOR: int = 5
 
 #: Each thread woven into the crafting skill adds this many tenths of a rank at the
-#: crafter's own level (#6099) to the craft AND accent checks (#2886) — threads are an
+#: thread's own level to the craft AND accent checks (#2886) — threads are an
 #: edge on the roll, not just the ceiling. PLACEHOLDER tuning.
 THREAD_CRAFT_CHECK_BONUS: int = 2
 

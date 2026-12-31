@@ -36,7 +36,8 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { useAccount } from '@/store/hooks';
 import { listStories, getStory } from '../api';
-import { storiesKeys, useDeleteStory } from '../queries';
+import { extractErrorMessage } from '@/lib/errors';
+import { storiesKeys, useDeleteStory, useSetStoryNonLethal } from '../queries';
 import type { Story, StoryList } from '../types';
 import { OwnerBadge } from '../components/OwnerBadge';
 import { OwnerAssignDialog } from '../components/OwnerAssignDialog';
@@ -134,6 +135,7 @@ function StoryMainPane({ story, onEdited, onDeleted }: StoryMainPaneProps) {
     targetId: number;
   } | null>(null);
   const deleteMutation = useDeleteStory();
+  const nonLethalMutation = useSetStoryNonLethal();
   const isStaff = useAccount()?.is_staff ?? false;
 
   function handleDelete() {
@@ -144,6 +146,13 @@ function StoryMainPane({ story, onEdited, onDeleted }: StoryMainPaneProps) {
       },
       onError: () => toast.error('Failed to delete story'),
     });
+  }
+
+  function handleNonLethal(isNonLethal: boolean) {
+    nonLethalMutation.mutate(
+      { id: story.id, isNonLethal },
+      { onError: (err: unknown) => toast.error(extractErrorMessage(err)) }
+    );
   }
 
   function handleDagEpisodeClick(episode: EpisodeLike) {
@@ -179,6 +188,15 @@ function StoryMainPane({ story, onEdited, onDeleted }: StoryMainPaneProps) {
           {story.description && (
             <p className="mt-1 text-sm text-muted-foreground">{story.description}</p>
           )}
+          <div className="mt-2 flex items-center gap-2">
+            <Switch
+              id="story-non-lethal"
+              checked={story.is_non_lethal ?? false}
+              onCheckedChange={handleNonLethal}
+              disabled={nonLethalMutation.isPending}
+            />
+            <Label htmlFor="story-non-lethal">Non-lethal: no deaths and no Legend</Label>
+          </div>
         </div>
         {isStaff && (
           <div className="flex shrink-0 items-center gap-2">

@@ -22,6 +22,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { useStory, useMyActiveStories } from '../queries';
+import { Badge } from '@/components/ui/badge';
 import { OwnerBadge } from '../components/OwnerBadge';
 import { StatusBadge } from '../components/StatusBadge';
 import { CurrentEpisodePanel } from '../components/CurrentEpisodePanel';
@@ -154,6 +155,7 @@ function StoryDetailInner({ storyId }: StoryDetailInnerProps) {
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold">{story.title}</h1>
           <OwnerBadge owner={story.owner ?? 'character'} />
+          {story.is_non_lethal && <Badge variant="outline">Non-lethal</Badge>}
           <SideSection>
             <MuteStoryToggle storyId={storyId} />
           </SideSection>

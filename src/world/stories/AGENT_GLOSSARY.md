@@ -112,6 +112,10 @@ _Avoid_: ending, pause text.
 An append-only, never-player-visible OOC authorial note attached to a Story — general notes and future-idea seeds for the next author. Distinct from per-node pitch/`description` text; not promotable and not editable through the API.
 _Avoid_: GM note, comment, pitch.
 
+**Non-lethal story** (#6146):
+A story its GM marked `is_non_lethal`: nobody dies in it, its stakes stay Personal and nothing in it pays Legend. Characters can still be beaten, captured or lose belongings. Every other story can kill.
+_Avoid_: no stakes, low stakes, safe story.
+
 **Story Owner**:
 `Story.owner` (`StoryOwner`, renamed from `StoryScope`): which kind of subject a Story progresses for — UNASSIGNED (the default, not yet placed), CHARACTER (personal), GROUP, or GLOBAL. It selects the progress-pointer type, and an UNASSIGNED story rejects progress creation until it is assigned an owner. "Scope" is not this axis: scope means size (see Scope).
 _Avoid_: story scope, level, reach, audience.

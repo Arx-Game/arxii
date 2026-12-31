@@ -630,6 +630,17 @@ export async function resolveEpisode(
   return res.json() as Promise<EpisodeResolution>;
 }
 
+/** POST /api/stories/{id}/set-non-lethal/: the Lead GM or staff say whether it can kill. */
+export async function setStoryNonLethal(id: number, isNonLethal: boolean): Promise<Story> {
+  const res = await apiFetch(`/api/stories/${id}/set-non-lethal/`, {
+    method: 'POST',
+    headers: jsonHeaders(),
+    body: JSON.stringify({ is_non_lethal: isNonLethal }),
+  });
+  if (!res.ok) await throwApiError(res, 'Failed to change the story');
+  return res.json() as Promise<Story>;
+}
+
 /**
  * POST /api/episodes/{id}/start/
  * Places a story that stands on no episode on this one (Lead GM or staff, #5764).

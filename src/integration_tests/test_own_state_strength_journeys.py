@@ -7,6 +7,10 @@ same to everyone.
 
 The ladder is ``seed_doubling_ladder``: from level 1 the next rank is 20 points up and the one
 below 10 down; from level 4 they are 160 up and 80 down.
+
+A bonus that something else gives her counts at the level of what gives it, never at hers: a
+briefing at the handler's, a woven thread at the thread's, an accent at the quality of the
+garment.
 """
 
 from __future__ import annotations
@@ -14,19 +18,46 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import patch
 
+from django.test import tag
 from evennia.objects.models import ObjectDB
 
 from commands import pending_actions
 from integration_tests.test_condition_strength_journeys import ConditionStrengthCase
+from world.assets.factories import NPCAssetFactory
+from world.assets.models import NPCAsset
 from world.checks import services as check_services
+from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import force_check_outcome
+from world.events.factories import EventFactory
 from world.fatigue.constants import EffortLevel
 from world.fatigue.services import get_fatigue_capacity, get_or_create_fatigue_pool
 from world.goals.factories import CharacterGoalFactory
+from world.items.constants import (
+    FASHION_PRESENTATION_CHECK_TYPE_NAME,
+    FASHION_PRESENTATION_MODIFIER_TARGET_NAME,
+)
+from world.items.crafting.models import ItemAccent
+from world.items.crafting.services import _thread_check_contributions
+from world.items.factories import (
+    ItemInstanceFactory,
+    QualityTierFactory,
+    wire_enchanting_crafting,
+)
+from world.items.models import AccentLevel, EquippedItem
+from world.items.services.fashion_presentation import present_outfit
+from world.magic.factories import ThreadFactory
+from world.mechanics.factories import ModifierTargetFactory
 from world.quirks.tests.roll_setup import outcome_tiers
 from world.seeds.game_content.social import SocialContent
 from world.seeds.modifier_values import seed_effort_check_modifiers
-from world.societies.factories import LegendEntryFactory
+from world.societies.factories import (
+    LegendEntryFactory,
+    OrganizationMembershipFactory,
+    SocietyFactory,
+)
+from world.tasking.factories import OrgTaskFactory
+from world.tasking.models import NpcTaskAptitude
+from world.tasking.services import assign_agent, resolve_task
 from world.traits.factories import CharacterTraitValueFactory, StatTraitFactory
 
 
@@ -114,3 +145,74 @@ class HowHardAndHowTired(ConditionStrengthCase):
                     self.assertTrue(result.detail.success, result.detail.message)
                     added.append(capture.extra_modifiers)
                 self.assertEqual(added[1] - added[0], points)
+
+
+@tag("regression")
+class WhatHelpsHerKeepsItsOwnLevel(ConditionStrengthCase):
+    """Corin (level 1) and Maren (level 4) are each helped by a level 1 and a level 4 source."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.maren = self.player("Maren", level=4)
+        self.passed = outcome_tiers()["Success"]
+
+    def test_a_briefing_counts_at_the_handlers_level(self) -> None:
+        """Regression for #6151. It counted at the agent's level."""
+        tiers = outcome_tiers()
+        # Half a rank for the briefing, and half a rank at the agent's own level for a knack.
+        # A bad briefing costs half of the agent's own rank below, whoever gave it.
+        for handler, agent, briefing, points in (
+            (self.corin, self.maren, "Success", 10 + 80),
+            (self.maren, self.corin, "Success", 80 + 10),
+            (self.maren, self.corin, "Failure", -5 + 10),
+            (self.corin, self.maren, "Failure", -40 + 80),
+        ):
+            with self.subTest(handler=handler.key, agent=agent.key, briefing=briefing):
+                briefer = handler.sheet_data.primary_persona
+                task = OrgTaskFactory(issued_by=briefer)
+                OrganizationMembershipFactory(organization=task.org, persona=briefer)
+                persona = agent.sheet_data.primary_persona
+                asset = NPCAsset.objects.filter(
+                    promoter_persona=briefer, asset_persona=persona
+                ).first() or NPCAssetFactory(promoter_persona=briefer, asset_persona=persona)
+                NpcTaskAptitude.objects.get_or_create(
+                    persona=persona, category=task.template.category, defaults={"band": 1}
+                )
+                with force_check_outcome(tiers[briefing]):
+                    assign_agent(task, asset, handler=briefer)
+                with force_check_outcome(self.passed) as capture:
+                    resolve_task(task)
+                self.assertEqual(capture.extra_modifiers, points)
+
+    def test_a_woven_thread_counts_at_the_threads_level(self) -> None:
+        """Regression for #6151. It counted at the crafter's level."""
+        recipe = wire_enchanting_crafting(base_difficulty_level=0)
+        for crafter, stored, fifth_of_a_rank in ((self.maren, 9, 4), (self.corin, 40, 32)):
+            with self.subTest(crafter=crafter.key):
+                ThreadFactory(
+                    owner=crafter.sheet_data, target_trait=recipe.skill_trait, level=stored
+                )
+                (edge,) = _thread_check_contributions(crafter, recipe)
+                self.assertEqual(edge.value, fifth_of_a_rank)
+
+    def test_an_accent_counts_at_the_level_of_the_garments_quality(self) -> None:
+        """Regression for #6151. It counted at the wearer's level."""
+        CheckTypeFactory(name=FASHION_PRESENTATION_CHECK_TYPE_NAME)
+        ModifierTargetFactory(name=FASHION_PRESENTATION_MODIFIER_TARGET_NAME)
+        menace = ModifierTargetFactory(name="menace", is_styleable=True)
+        rung, _ = AccentLevel.objects.get_or_create(level=3, defaults={"name": "quite"})
+        gown = ItemInstanceFactory(holder_character_sheet=self.maren.sheet_data)
+        EquippedItem.objects.create(character=self.maren.sheet_data, item_instance=gown)
+        ItemAccent.objects.create(item_instance=gown, target=menace, level=rung)
+        self.set_scene_level(2)
+        # Three tenths of a rank. A quality with no level counts at the scene's.
+        for quality_level, points in ((1, 6), (4, 48), (None, 12)):
+            with self.subTest(quality_level=quality_level):
+                gown.quality_tier = QualityTierFactory(modifier_level=quality_level)
+                gown.save(update_fields=["quality_tier"])
+                self.maren.equipped_items.invalidate()
+                with force_check_outcome(self.passed) as capture:
+                    present_outfit(
+                        self.maren.sheet_data, EventFactory(host_society=SocietyFactory())
+                    )
+                self.assertEqual(capture.extra_modifiers, points)

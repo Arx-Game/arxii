@@ -652,7 +652,7 @@ def _is_terminal_stage(instance: ConditionInstance) -> bool:
 def defer_or_apply_certain_death(character_sheet: CharacterSheet) -> bool:
     """Soulfray made this death certain (#4098 decision 9). True when deferred.
 
-    Story protection (``is_death_prevented_by_story``) is checked FIRST (#4098 fix
+    Story protection (``story_forbids_death``) is checked FIRST (#4098 fix
     round 3): a protected character gets neither ``death_certain_pending`` set nor
     the deferred-death line sent — protection means this death never happens at all,
     not merely "wait and ask again later." Only once that's clear does an active
@@ -661,11 +661,11 @@ def defer_or_apply_certain_death(character_sheet: CharacterSheet) -> bool:
     and the authored ``AudereThreshold.deferred_death_text`` is sent to them.
     Otherwise the death applies now through ``_mark_dead``, the single death writer.
 
-    Story protection is checked directly via ``is_death_prevented_by_story``, not
+    Story protection is checked directly via ``story_forbids_death``, not
     ``death_is_permitted`` (``world.vitals.peril_resolution``): that function refuses a
     deferred death, which here is set as pending instead, and a death with no attacker
     while the player is away, and a Soulfray death comes of the player's own casting.
-    ``is_death_prevented_by_story`` already defines ``attacker=None`` semantics for
+    ``story_forbids_death`` already defines ``attacker=None`` semantics for
     exactly this shape (a story-critical character is protected from a sourceless
     death too). The check is repeated at resolution (``apply_pending_certain_death``)
     rather than trusted from this call, because protection can be granted or lifted
@@ -673,13 +673,13 @@ def defer_or_apply_certain_death(character_sheet: CharacterSheet) -> bool:
     """
     from world.conditions.services import has_death_deferred  # noqa: PLC0415
     from world.magic.audere import AudereThreshold  # noqa: PLC0415
-    from world.stories.npc_protection import is_death_prevented_by_story  # noqa: PLC0415
+    from world.stories.services.lethality import story_forbids_death  # noqa: PLC0415
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
 
     vitals, _created = CharacterVitals.objects.get_or_create(character_sheet=character_sheet)
     if vitals.life_state == CharacterLifeState.DEAD:
         return False
-    if is_death_prevented_by_story(character_sheet, None):
+    if story_forbids_death(character_sheet, None):
         if vitals.death_certain_pending:
             vitals.death_certain_pending = False
             vitals.save(update_fields=["death_certain_pending"])
@@ -709,7 +709,7 @@ def apply_pending_certain_death(character_sheet: CharacterSheet) -> bool:
 
     Honors story protection the same way the immediate-death branch of
     ``defer_or_apply_certain_death`` does — see that docstring for why
-    ``is_death_prevented_by_story`` is called directly rather than
+    ``story_forbids_death`` is called directly rather than
     ``death_is_permitted``. Clears ``death_certain_pending`` either way (the pending
     flag answers "is a death still owed," not "was one actually applied"), so a
     protected character doesn't stay permanently armed to die on the next unrelated
@@ -720,7 +720,7 @@ def apply_pending_certain_death(character_sheet: CharacterSheet) -> bool:
     character.
     """
     from world.conditions.services import has_death_deferred  # noqa: PLC0415
-    from world.stories.npc_protection import is_death_prevented_by_story  # noqa: PLC0415
+    from world.stories.services.lethality import story_forbids_death  # noqa: PLC0415
     from world.vitals.models import CharacterVitals  # noqa: PLC0415
 
     vitals = CharacterVitals.objects.filter(character_sheet=character_sheet).first()
@@ -729,9 +729,7 @@ def apply_pending_certain_death(character_sheet: CharacterSheet) -> bool:
     if has_death_deferred(character_sheet.character):
         return False
     vitals.death_certain_pending = False
-    if vitals.life_state == CharacterLifeState.DEAD or is_death_prevented_by_story(
-        character_sheet, None
-    ):
+    if vitals.life_state == CharacterLifeState.DEAD or story_forbids_death(character_sheet, None):
         vitals.save(update_fields=["death_certain_pending"])
         return False
     move_health(vitals, "terminal")
@@ -776,7 +774,7 @@ def mark_fed_to_death(victim_sheet: CharacterSheet) -> bool:
     a vitals row exists (instantiated NPCs are provisioned lazily), zeroes
     health, then routes through the same ``_mark_dead`` finalization aging
     deaths use — estate settlement, kinship flags, lifecycle propagation. Story
-    protection is the caller's gate (``is_death_prevented_by_story``); PC
+    protection is the caller's gate (``story_forbids_death``); PC
     victims (online or offline) are refused here as a second line of defense.
     """
     character = victim_sheet.character

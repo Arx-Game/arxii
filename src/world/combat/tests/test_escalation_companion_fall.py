@@ -67,7 +67,7 @@ class CompanionFallSurgeTests(FightSetup, TestCase):
         install_escalation_room_triggers(self.encounter)
 
     def _intensity(self, sheet) -> int:
-        return CharacterEngagement.objects.get(character=sheet).intensity_modifier
+        return CharacterEngagement.objects.get(character=sheet).intensity
 
     def _fell(self):
         apply_damage_to_opponent(self.opponent, 100)

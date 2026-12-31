@@ -1006,6 +1006,8 @@ def _settle_authored_legend(
                 )
             ]
 
+        from world.stories.services.lethality import fight_is_non_lethal  # noqa: PLC0415
+
         participants, units, fight_size = encounter_claim_parts(encounter, sheets)
         return settle_legend_for(
             LegendClaim(
@@ -1013,13 +1015,20 @@ def _settle_authored_legend(
                 participants=participants,
                 units=units,
                 fight_size=fight_size,
+                is_non_lethal=fight_is_non_lethal(encounter),
                 **common,
             )
         )
     if context.mission_instance is not None:
         from world.missions.services.legend_pricing import settle_mission_claim  # noqa: PLC0415
+        from world.stories.services.lethality import beat_is_non_lethal  # noqa: PLC0415
 
-        return settle_mission_claim(context.mission_instance.template, sheets, **common)
+        return settle_mission_claim(
+            context.mission_instance.template,
+            sheets,
+            is_non_lethal=beat_is_non_lethal(context.mission_instance.source_beat),
+            **common,
+        )
     return None
 
 

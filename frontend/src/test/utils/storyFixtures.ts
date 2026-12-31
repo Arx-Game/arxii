@@ -22,6 +22,7 @@ export function makeBeat(overrides: Partial<Beat> = {}): Beat {
     updated_at: '2026-04-19T00:00:00Z',
     can_mark: false,
     scenario: null,
+    outcomes_unwritten: false,
     opponent_lines: [],
     staged_templates: [],
     ...overrides,

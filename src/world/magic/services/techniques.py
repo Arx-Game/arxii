@@ -846,7 +846,7 @@ def _caster_stream_stats(
     social_safety = 0
     try:
         engagement = CharacterEngagement.objects.get(character_id=character.pk)
-        process_intensity = engagement.intensity_modifier
+        process_intensity = engagement.intensity
         process_control = engagement.control_modifier
     except CharacterEngagement.DoesNotExist:
         social_safety = _get_social_safety_bonus()

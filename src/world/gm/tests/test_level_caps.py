@@ -34,9 +34,7 @@ class SeedDefaultGmLevelCapsTest(TestCase):
         assert caps[GMLevel.EXPERIENCED].max_beat_risk == RenownRisk.EXTREME
         assert caps[GMLevel.SENIOR].max_beat_risk == RenownRisk.EXTREME
 
-        for level in (GMLevel.STARTING, GMLevel.JUNIOR, GMLevel.GM, GMLevel.EXPERIENCED):
-            assert caps[level].allow_custom_stakes is False
-        assert caps[GMLevel.SENIOR].allow_custom_stakes is True
+        assert all(caps[level].allow_custom_stakes for level in GMLevel.values)
 
         for level in GMLevel.values:
             assert caps[level].allow_global_scope_authoring is False

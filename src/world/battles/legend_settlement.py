@@ -145,6 +145,7 @@ def settle_legend_for_battle(
         authored_risk_awards,
         held_stakes_for_activation,
     )
+    from world.stories.services.lethality import beat_is_non_lethal  # noqa: PLC0415
 
     activation = activation_for_battle(battle)
     if activation is None:
@@ -154,6 +155,9 @@ def settle_legend_for_battle(
             battle.pk,
         )
         return SettlementReport(minted=False, reason="battle has no staked beat")
+
+    if beat_is_non_lethal(activation.beat):
+        return SettlementReport(minted=False, reason="a non-lethal story pays no Legend")
 
     held = held_stakes_for_activation(activation)
     story = battle.campaign_story

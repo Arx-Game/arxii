@@ -299,6 +299,12 @@ function ActiveGMControls({ encounter }: { encounter: EncounterDetail }) {
 
       <EncounterSettingsRow encounter={encounter} />
 
+      {encounter.gm_climax && (
+        <p className="text-xs text-muted-foreground" data-testid="gm-climax">
+          {encounter.gm_climax}
+        </p>
+      )}
+
       {(canBegin || canResolve) && (
         <div className="flex gap-2">
           {canBegin && (
