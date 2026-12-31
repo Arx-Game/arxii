@@ -329,24 +329,18 @@ class PickingAFamilyFromTheHousesOverview(JourneyCase):
         body = self.read(who, f"/api/almanach/realms/{self.realm_pk}/ladder/?for=founder")
         return {row["title_id"] for row in body["rows"]}
 
-    def test_customize_holds_a_free_county_for_the_application(self) -> None:
+    def test_the_application_reads_back_the_land_customize_took(self) -> None:
+        """What the hold journeys leave unread: the draft's own land, and whose barony it is."""
         county = self.land_pks["Fenmarch"]
-        saved = self.customize("ada", county)
-        self.assertEqual(saved["claimed_title"], county)
-        self.assertIsNone(saved["family"])
-        # A fresh read of the application still holds it, and nobody else is offered it.
+        self.assertEqual(self.customize("ada", county)["claimed_title"], county)
         reread = self.read("ada", "/api/character-creation/drafts/")[0]
         self.assertEqual(reread["claimed_title"], county)
-        self.assertIn(county, self.lands_on_ladder("ada"))
-        self.assertNotIn(county, self.lands_on_ladder("bo"))
-
-    def test_customize_on_a_countys_barony_holds_that_barony(self) -> None:
-        saved = self.customize("ada", self.barony_pk)
-        self.assertEqual(saved["claimed_title"], self.barony_pk)
+        self.assertIsNone(reread["family"])
+        # The barony card's Customize: one of that county's unnamed baronies.
+        self.assertEqual(self.customize("ada", self.barony_pk)["claimed_title"], self.barony_pk)
         row = self.ladder_row("ada", self.barony_pk)
-        self.assertEqual(row["parent_title_id"], self.land_pks["Fenmarch"])
+        self.assertEqual(row["parent_title_id"], county)
         self.assertEqual(row["tier"], TitleTier.BARONY)
-        self.assertNotIn(self.barony_pk, self.lands_on_ladder("bo"))
 
     def test_a_land_taken_during_a_week_away_is_gone_from_the_first_players_ladder(self) -> None:
         """The page opens at the overview when the picked land is not on the ladder it reads."""
