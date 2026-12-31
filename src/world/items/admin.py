@@ -537,6 +537,7 @@ class ItemMaterialInline(admin.TabularInline):
     """What the piece is made of (#6158): written at making, or by staff for a found piece."""
 
     model = ItemMaterial
+    formset = OneRowPerFormSet
     extra = 0
     fields = ["template", "quantity"]
     autocomplete_fields = ["template"]

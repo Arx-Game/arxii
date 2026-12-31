@@ -281,6 +281,7 @@ class ActionRegistryTests(TestCase):
             "craft_create_item",
             "craft_quote",
             "cut_gem",
+            "set_gem",
             "move_to_position",
             "pass_held_ground",
             "perform_stunt",

@@ -787,7 +787,7 @@ class CraftCreateKeepsEveryCapabilityOfItsOldLine(unittest.TestCase):
     def test_the_form_prints_the_clauses_the_old_line_had(self) -> None:
         self.assertIn(
             "craft create <template> [name=<name>] [description=<description>]"
-            " [for=<person>] [from=<source>]",
+            " [for=<person>] [from=<source>] [using=<material>]",
             usage_lines(CmdCraft),
         )
 
