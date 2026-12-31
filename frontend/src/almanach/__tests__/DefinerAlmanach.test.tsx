@@ -7,6 +7,7 @@ import {
   mockUpbringingClaim,
   mockStartingArea,
 } from '@/character-creation/__tests__/fixtures';
+import { ApiError } from '@/lib/errors';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { DefinerAlmanach } from '../definer/DefinerAlmanach';
 import type { LadderRow } from '../types';
@@ -185,12 +186,24 @@ afterEach(() => {
   mockRealms = [infernaRealm];
 });
 
+// The draft save a claim makes first: by default the server accepts it.
+const mockUpdateDraft = vi.fn();
+const serverAccepts = (_vars: unknown, options?: { onSuccess?: () => void }) =>
+  options?.onSuccess?.();
+beforeEach(() => {
+  mockUpdateDraft.mockReset();
+  mockUpdateDraft.mockImplementation(serverAccepts);
+});
+
 vi.mock('@/character-creation/queries', () => ({
   useClaimableTitles: () => ({ data: mockTitles }),
   useHouseClaim: () => ({ data: null }),
+  useUpdateDraft: () => ({ mutate: mockUpdateDraft }),
 }));
 
-vi.mock('../queries', () => ({
+vi.mock('../queries', async (importOriginal) => ({
+  // The keys are the real ones, so a refused claim refreshes the same lists the page reads.
+  ...(await importOriginal<typeof import('../queries')>()),
   useRealms: () => ({ data: { results: mockRealms } }),
   // Every row here stands in realm 1.
   useLadder: (realmId: number) => ({
@@ -230,7 +243,7 @@ test('selecting a rung whose parent is held shows the immediate liege ahead of t
 test('the Land rail entry nests the granted rungs in chain-then-extras order, .cur on the currently open one', async () => {
   ladderRows = fervorOpen;
   mockTitles = [fervorTitle];
-  const draft = createMockDraft({ id: 503 });
+  const draft = createMockDraft({ id: 503, claimed_title: 1 });
   // A claim on Fervor already on record — `useDefinerDraft` reads this
   // straight out of localStorage, so the rail's nested list (gated on
   // `fd.title_id != null`) is live from first render, no click-through-
@@ -271,7 +284,7 @@ test('the Land rail entry nests the granted rungs in chain-then-extras order, .c
 test(`a stored template_id: null falls back to the title's first template instead of "Loading…" forever (M8)`, () => {
   mockTitles = [fervorTitle];
   ladderRows = fervorOpen;
-  const draft = createMockDraft({ id: 504 });
+  const draft = createMockDraft({ id: 504, claimed_title: 1 });
   window.localStorage.setItem(
     'almanach-founder-504',
     JSON.stringify({ title_id: 1, realm_id: 1, template_id: null })
@@ -318,6 +331,51 @@ test('claiming a rung persists the title, the realm and the template together', 
   expect(stored.title_id).toBe(2);
   expect(stored.realm_id).not.toBeNull();
   expect(stored.template_id).toBe(950);
+  // The land goes to the server too, so the application holds it (#6162).
+  expect(mockUpdateDraft).toHaveBeenCalledWith(
+    { draftId: 505, data: { claimed_title_id: 2 } },
+    expect.anything()
+  );
+});
+
+test('a land the server refuses stays on the seat step and shows the server line', async () => {
+  const line = 'Another application is defining that house.';
+  mockUpdateDraft.mockImplementation(
+    (_vars: unknown, options?: { onError?: (error: Error) => void }) =>
+      options?.onError?.(
+        new ApiError(line, { status: 400, fieldErrors: { claimed_title_id: [line] } })
+      )
+  );
+  mockTitles = [
+    {
+      id: 2,
+      name: 'Solfatara',
+      tier: 'county',
+      realm_name: 'Inferna',
+      seat_domain_name: '',
+      templates: [
+        {
+          id: 950,
+          name: 'Ducal Charter',
+          kind: 1,
+          charter_questions: [],
+          features: [],
+          holdings: [],
+          default_succession_law: null,
+          starting_kin_slots: 3,
+        },
+      ],
+    },
+  ];
+  window.localStorage.removeItem('almanach-founder-506');
+  renderWithProviders(<DefinerAlmanach draft={createMockDraft({ id: 506 })} />);
+  await userEvent.click(await screen.findByRole('button', { name: /Claim Solfatara/ }));
+
+  expect(await screen.findByText(line)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Claim Solfatara/ })).toBeInTheDocument();
+  expect(screen.queryByLabelText('name')).not.toBeInTheDocument();
+  const stored = JSON.parse(window.localStorage.getItem('almanach-founder-506') ?? '{}');
+  expect(stored.title_id ?? null).toBeNull();
 });
 
 describe('a seat the character may take (#5773)', () => {
@@ -347,12 +405,14 @@ describe('a seat the character may take (#5773)', () => {
     lands: { 2: { title_id: 2, land_name: '', description: 'Ash and vines.' } },
   };
 
+  // The server holds the land the browser's draft names, unless ``held`` says otherwise.
   function show(
     id: number,
-    stored: object | null,
+    stored: Record<string, unknown> | null,
     kinds: number[] = [],
     ceiling = '',
-    area: { realm_id: number | null } = inferna
+    area: { realm_id: number | null } = inferna,
+    held = (stored?.title_id ?? null) as number | null
   ) {
     window.localStorage.clear();
     if (stored) window.localStorage.setItem(`almanach-founder-${id}`, JSON.stringify(stored));
@@ -360,6 +420,7 @@ describe('a seat the character may take (#5773)', () => {
       <DefinerAlmanach
         draft={createMockDraft({
           id,
+          claimed_title: held,
           selected_area: { ...mockStartingArea, ...area },
           selected_origin_template: upbringing(kinds, ceiling),
         })}
@@ -425,6 +486,15 @@ describe('a seat the character may take (#5773)', () => {
     expect(screen.getByLabelText('name')).toHaveValue('Thornwood');
     const stored = JSON.parse(window.localStorage.getItem('almanach-founder-604') ?? '{}');
     expect(stored.lands[2].description).toBe('Ash and vines.');
+  });
+
+  test('the page opens at the seat when the server holds no land for the application', () => {
+    // #6162: joining a family lets the land go while the browser keeps it.
+    show(608, written, [], '', inferna, null);
+    expect(claimSolfatara()).toBeInTheDocument();
+    expect(screen.queryByLabelText('name')).not.toBeInTheDocument();
+    const kept = JSON.parse(window.localStorage.getItem('almanach-founder-608') ?? '{}');
+    expect(kept.house_name).toBe('Thornwood');
   });
 
   test.each([

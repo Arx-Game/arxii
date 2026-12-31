@@ -33285,6 +33285,7 @@ export interface components {
       readonly claimed_kin_slot: number;
       readonly claimed_kin_pool: number;
       readonly selected_vacancy: number;
+      readonly claimed_title: number;
       readonly served_house: number;
       defer_parents?: boolean;
       readonly second_parent_species: number;
@@ -33424,6 +33425,7 @@ export interface components {
       claimed_kin_slot_id?: number | null;
       claimed_kin_pool_id?: number | null;
       selected_vacancy_id?: number | null;
+      claimed_title_id?: number | null;
       served_house_id?: number | null;
       defer_parents?: boolean;
       second_parent_species_id?: number | null;
@@ -40664,7 +40666,6 @@ export interface components {
       readonly family: number;
       /** @description Player-facing pool blurb, e.g. "children of the current nobles". */
       readonly description: string;
-      /** @description Slots left in this pool; claiming decrements. */
       readonly count_remaining: number;
       readonly age_min: number | null;
       readonly age_max: number | null;
@@ -48935,6 +48936,7 @@ export interface components {
       claimed_kin_slot_id?: number | null;
       claimed_kin_pool_id?: number | null;
       selected_vacancy_id?: number | null;
+      claimed_title_id?: number | null;
       served_house_id?: number | null;
       defer_parents?: boolean;
       second_parent_species_id?: number | null;

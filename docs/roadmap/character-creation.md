@@ -1,5 +1,24 @@
 # Character Creation & Identity
 
+## Built (2026-12-31, #6162: a pick in the Lineage stage is held for its application)
+
+Before this, two players could each write a whole application for the same named slot or the
+same land, and the loser learned at approval. Now a pick (`claimed_kin_slot`, `claimed_kin_pool`,
+`selected_vacancy`, or the new `claimed_title`) is held for the application that made it.
+Other players are not offered it, and counts read lower for a pool or a counted opening. There
+is no "Reserved" marker. A player's hold ends after seven days without activity.
+The player's own requests write `CharacterDraft.last_active_on`, and a staff save never does.
+A staff account's hold never ends by time, and the week does not run while staff have the
+application. A denied or withdrawn application frees its pick, a filed house's land included. A player who comes back
+to a taken pick reads the game's existing line on the Lineage stage, which also blocks submit.
+The rule lives in `world/character_creation/holds.py`; the Lineage step section of
+[character_creation.md](../systems/character_creation.md) has the functions and the reads that
+use it. See ADR-6162, which amends ADR-0314, ADR-0273 and ADR-5130. Finalize's checks stay as
+the last guard.
+
+**Left out:** a staff button that releases another player's hold, a message to a player whose
+hold ended, a waiting list for a held place, and any marker that names who holds a pick.
+
 ## Built (2026-12-12, #5317: a card that changes a statistic or a skill is counted once)
 
 Previously a card's effect on a statistic or a skill counted twice. Character creation added
