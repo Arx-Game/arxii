@@ -148,7 +148,8 @@ export function ItemLifecycleControls({
           <AlertDialogHeader>
             <AlertDialogTitle>Recycle {item.display_name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The item is destroyed. You recover some of its materials.
+              The item is destroyed, along with anything adorning it. You recover some of its
+              materials.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

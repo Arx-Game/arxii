@@ -1390,11 +1390,12 @@ gem, its grades), plus `lore_value`.
   ((value × quality multiplier + `fine_materials_value`) ÷ `PRESTIGE_VALUE_DIVISOR` +
   accent rungs × `ACCENT_PRESTIGE_WEIGHT` + `legend_value`) on the same equip-event
   recompute. `fine_materials_value` (#6158) is what the piece's materials and set gems are
-  worth, raised by the wearer's `gear_percent` / `fine_materials` card lever.
+  worth, raised by the wearer's `gear_percent` / `fine_materials` card lever. Gaining, raising or
+  losing such a card re-credits what is worn (`refresh_fine_materials_lever`).
 - **What a piece is made of** (#6158): `ItemMaterial` (instance × material template, with a
   quantity) is written when a piece is made (`_record_materials`), from the held materials the
   craft drew on. A Primum is left out, because the piece already carries its substance, and
-  bulk bucket value is not a named material. Staff add rows by hand on the item's admin page.
+  bulk bucket value is not a named material. A result that uses nothing up records nothing. Staff add rows by hand on the item's admin page.
   Examine and `crafted_provenance` say "Silk and Velvet Gown." and "Adorned with a Ruby."
   The rows give no stats (ADR-6158).
 - **Choosing materials** (#6158): the quote lists the held stacks that count for each
