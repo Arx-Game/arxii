@@ -7,7 +7,7 @@ import { NextPrevPagination, StatusFilterBar } from '@/staff/components/listCont
 import { useBugReportList } from '@/staff/queries';
 import type { SubmissionStatus } from '@/staff/types';
 import { STAFF_HOME, STATUS_OPTIONS, statusVariant } from '@/staff/utils';
-import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
 
 export function StaffBugReportsPage() {
   const [statusFilter, setStatusFilter] = useState<SubmissionStatus | undefined>(undefined);
@@ -59,8 +59,7 @@ export function StaffBugReportsPage() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
-      <StudioBreadcrumb className="mb-2" crumbs={[STAFF_HOME, { label: 'Bug Reports' }]} />
-      <h1 className="mb-6 text-2xl font-bold">Bug Reports</h1>
+      <StaffPageHeader parents={[STAFF_HOME]} title="Bug Reports" />
 
       <StatusFilterBar
         options={STATUS_OPTIONS}

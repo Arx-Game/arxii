@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { InboxItemLink, StaffPathLink } from '@/staff/components/InboxItemLink';
-import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
 import { useStaffInbox } from '@/staff/queries';
 import type { InboxItem, SubmissionCategory } from '@/staff/types';
 import { STAFF_HOME, detailPath } from '@/staff/utils';
@@ -46,7 +46,7 @@ const CATEGORY_OPTIONS: CategoryOption[] = [
     singular: 'Application',
     value: 'character_application',
     color: 'bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200',
-    listPath: '/staff/roster-applications',
+    listPath: '/staff/applications',
   },
   {
     label: 'GM Applications',
@@ -260,8 +260,7 @@ export function StaffInboxPage() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
-      <StudioBreadcrumb className="mb-2" crumbs={[STAFF_HOME, { label: 'Inbox' }]} />
-      <h1 className="mb-6 text-2xl font-bold">Staff Inbox</h1>
+      <StaffPageHeader parents={[STAFF_HOME]} title="Staff Inbox" />
 
       <div role="group" aria-label="Category" className="mb-3 flex flex-wrap gap-2">
         <CategoryButton

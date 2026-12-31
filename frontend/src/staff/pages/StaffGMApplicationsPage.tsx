@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { NextPrevPagination, StatusFilterBar } from '@/staff/components/listControls';
 import { useGMApplicationList } from '@/staff/queries';
 import type { GMApplicationStatus } from '@/staff/types';
-import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
 import { STAFF_HOME } from '@/staff/utils';
 
 const GM_STATUS_OPTIONS: { label: string; value: GMApplicationStatus | undefined }[] = [
@@ -82,8 +82,7 @@ export function StaffGMApplicationsPage() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
-      <StudioBreadcrumb className="mb-2" crumbs={[STAFF_HOME, { label: 'GM Applications' }]} />
-      <h1 className="mb-6 text-2xl font-bold">GM Applications</h1>
+      <StaffPageHeader parents={[STAFF_HOME]} title="GM Applications" />
 
       <StatusFilterBar
         options={GM_STATUS_OPTIONS}

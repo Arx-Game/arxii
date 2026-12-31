@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useReviewRosterApplication, useRosterApplicationDetail } from '@/staff/queries';
 import { toDisplayString } from '@/lib/displayValue';
-import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
 import { STAFF_HOME } from '@/staff/utils';
 
 interface InfoRowProps {
@@ -59,7 +59,7 @@ export function StaffRosterApplicationDetailPage() {
     setDenyNotesMissing(false);
     review.mutate(
       { id: appId, action: 'approve', reviewNotes },
-      { onSuccess: () => navigate('/staff/roster-applications') }
+      { onSuccess: () => navigate('/staff/applications') }
     );
   }
 
@@ -72,23 +72,17 @@ export function StaffRosterApplicationDetailPage() {
     setDenyNotesMissing(false);
     review.mutate(
       { id: appId, action: 'deny', reviewNotes },
-      { onSuccess: () => navigate('/staff/roster-applications') }
+      { onSuccess: () => navigate('/staff/applications') }
     );
   }
 
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
-      <div>
-        <StudioBreadcrumb
-          className="mb-2"
-          crumbs={[
-            STAFF_HOME,
-            { label: 'Roster Applications', to: '/staff/roster-applications' },
-            { label: 'Roster Application Review' },
-          ]}
-        />
-        <h1 className="text-2xl font-bold">Roster Application Review</h1>
-      </div>
+      <StaffPageHeader
+        className=""
+        parents={[STAFF_HOME, { label: 'Character Applications', to: '/staff/applications' }]}
+        title="Roster Application Review"
+      />
 
       <Card>
         <CardHeader>

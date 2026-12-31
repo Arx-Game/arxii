@@ -8,7 +8,7 @@ import {
   useSystemErrorDetail,
   useUpdateSystemErrorStatus,
 } from '@/staff/queries';
-import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
 import { STAFF_HOME } from '@/staff/utils';
 
 export function StaffSystemErrorDetailPage() {
@@ -23,17 +23,11 @@ export function StaffSystemErrorDetailPage() {
 
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
-      <div>
-        <StudioBreadcrumb
-          className="mb-2"
-          crumbs={[
-            STAFF_HOME,
-            { label: 'System Errors', to: '/staff/system-errors' },
-            { label: 'System Error Detail' },
-          ]}
-        />
-        <h1 className="text-2xl font-bold">System Error Detail</h1>
-      </div>
+      <StaffPageHeader
+        className=""
+        parents={[STAFF_HOME, { label: 'System Errors', to: '/staff/system-errors' }]}
+        title="System Error Detail"
+      />
 
       <Card>
         <CardHeader>

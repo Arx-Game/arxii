@@ -15,7 +15,7 @@ import {
   useResendAccountInvite,
   useRevokeAccountInvite,
 } from '@/staff/queries';
-import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
 import { STAFF_HOME } from '@/staff/utils';
 
 const STATUS_OPTIONS: { label: string; value: AccountInviteStatus | undefined }[] = [
@@ -245,8 +245,7 @@ export function StaffInvitesPage() {
 
   return (
     <div className="container mx-auto max-w-4xl px-4 py-8">
-      <StudioBreadcrumb className="mb-2" crumbs={[STAFF_HOME, { label: 'Account Invites' }]} />
-      <h1 className="mb-6 text-2xl font-bold">Account Invites</h1>
+      <StaffPageHeader parents={[STAFF_HOME]} title="Account Invites" />
 
       <IssueInviteForm />
       <VerificationLinkForm />

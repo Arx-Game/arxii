@@ -472,6 +472,14 @@ export function usePendingRosterApplicationCount(enabled = true) {
   });
 }
 
+/** Every character application no staff member has picked up yet: new characters
+ *  waiting for a claim, and roster characters waiting for a decision. */
+export function useWaitingApplicationCount(enabled = true): number {
+  const { data: fresh } = usePendingApplicationCount(enabled);
+  const { data: roster } = usePendingRosterApplicationCount(enabled);
+  return (fresh ?? 0) + (roster ?? 0);
+}
+
 // =============================================================================
 // Account History Hook
 // =============================================================================

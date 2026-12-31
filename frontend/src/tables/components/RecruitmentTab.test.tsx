@@ -289,7 +289,7 @@ describe('Non-GM staff viewer', () => {
     expect(screen.queryByRole('button', { name: /^deny$/i })).not.toBeInTheDocument();
 
     const link = screen.getByRole('link', { name: /review roster applications/i });
-    expect(link).toHaveAttribute('href', '/staff/roster-applications');
+    expect(link).toHaveAttribute('href', '/staff/applications');
   });
 
   it('hides Mint invite but still shows Revoke for a staff viewer (mint requires a GMProfile; revoke staff-bypasses)', () => {

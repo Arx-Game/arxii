@@ -50,6 +50,7 @@ vi.mock('@/staff/queries', () => {
   const mutation = () => ({ mutate: vi.fn(), isPending: false, isError: false, submittedAt: 0 });
   return {
     useApplicationDetail: () => ({ data: application, isLoading: false }),
+    useWaitingApplicationCount: () => 0,
     useAddStaffComment: mutation,
     useApproveApplication: () => ({
       ...mutation(),
@@ -101,6 +102,10 @@ describe('StaffApplicationDetailPage', () => {
       { initialEntries: ['/staff/applications/1'] }
     );
 
+    expect(screen.getByRole('link', { name: 'Aldric' })).toHaveAttribute(
+      'href',
+      '/characters/create/sheet?draft=2'
+    );
     for (const text of [
       'Path of Steel',
       'The Old Way',

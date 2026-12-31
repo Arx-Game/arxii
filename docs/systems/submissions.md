@@ -67,6 +67,16 @@ inbox, so each filter on the page can show its count. `accounts/<id>/history/`
 - `StaffInboxPage` (`/staff/inbox`) shows one category at a time, or All, chosen by clicking
   it and kept in the address as `?category=<value>`. A catalog suggestion opens on its Django
   admin page; a check proposal has no review page yet, so its row opens nothing.
-  `InboxItemLink` picks the link, and every staff page opens with a `StudioBreadcrumb` trail back up.
+  `InboxItemLink` picks the link.
+- Every staff page opens with `StaffPageHeader`: a `StudioBreadcrumb` trail up, a Back arrow
+  beside the title (the previous page in the tab, or the trail's last step when the page was
+  opened directly), and `ApplicationsAlert`, a red alert while any character application
+  waits (`useWaitingApplicationCount`: new characters submitted and unclaimed, plus pending
+  roster applications). The header's Staff link carries the same count in red.
+- `/staff/applications` (`StaffApplicationsPage`) lists new characters' and roster characters'
+  applications together under one status filter kept as `?status=`; the old
+  `/staff/roster-applications` list address redirects there. A roster application has no
+  in-review or revisions state, so those filters show new characters only. On a review, the
+  character's name opens the waiting sheet (`/characters/create/sheet?draft=<id>`).
 - Telnet `petition` only points at the web page and shows the status of the player's own
   petition (`commands/account/staff_contact.py`).
