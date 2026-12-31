@@ -57,8 +57,13 @@ class AThreadMovesForGold(JourneyCase):
 
     def test_a_level_20_thread_costs_1000_gold_to_move(self) -> None:
         self._gold(999)
-        said = self.telnet(self.seren, "threads move Spider to Wolf")
-        self.assertIn("Moving this thread costs 1000g, more than you have.", said)
+        short = "Moving this thread costs 1000g, more than you have."
+        self.assertIn(short, self.telnet(self.seren, "threads move Spider to Wolf"))
+        refused = self.api_as(self.seren).post(
+            f"/api/magic/threads/{self.thread.pk}/move/", {"facet": self.wolf.pk}, format="json"
+        )
+        self.assertEqual((refused.status_code, refused.json()["detail"]), (400, short))
+        self.assertEqual(self._purse(), 999)
         self._gold(501)
         said = self.telnet(self.seren, "threads move Spider to Wolf")
         self.assertIn("Your thread moves from Spider to Wolf for 1000g.", said)
