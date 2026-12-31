@@ -4670,7 +4670,7 @@ class EscalationCurve(SharedMemoryModel):
         ),
     )
     ceiling = models.PositiveIntegerField(
-        default=10,
+        default=5,
         help_text=(
             "How intense the fight gets from its rounds, knockouts and boss moments. Three "
             "things go past it and raise it by as much: a blow that could kill a character, "
