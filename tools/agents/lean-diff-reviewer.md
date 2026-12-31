@@ -56,7 +56,18 @@ without it, or quote the repo rule, permission check or data safeguard that requ
 it), or **not asked**. Convenience, completeness, "while I was
 there" and a later case nobody raised are all "not asked". A diff over 50 files needs
 cuts that bring it under, or the words in the ask that make it impossible. Never
-propose splitting it into more PRs (ADR-5804). Then check these by name:
+propose splitting it into more PRs (ADR-5804).
+
+Next, for every diff, ask the five questions under "Is this the simplest design" in
+`tools/skills/scope-simplicity-critic/SKILL.md` about each value, rule and setting it
+adds or changes, stored or worked out, one already on `main` included. List the readers
+of each in the report. An approved spec does not answer them: it says what was promised,
+not how it had to be built. A simpler form of what this diff adds goes under **Fix before
+the PR opens**. When the simpler design changes something already on `main`, or the
+design in an approved spec, it goes under **Questions for the author**, with the file
+count for each choice.
+
+Then check these by name:
 
 1. **New field, table or migration operation.** Show how the same thing can be done
    with the fields and rows that exist: a many-to-many list with every row ticked

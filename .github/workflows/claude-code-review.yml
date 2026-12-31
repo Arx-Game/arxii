@@ -316,7 +316,10 @@ jobs:
             ## 1. Is this the right change
             - Is the issue true, on the default branch as it is now? Is it still worth doing?
             - Does the change repair the cause, or hide one sign of it?
-            - Is there a clearly simpler solution with what the game already has?
+            - Is there a simpler solution with what the game already has? Answer the five
+              questions under "Is this the simplest design" in
+              `tools/skills/scope-simplicity-critic/SKILL.md`, and name in the summary the
+              simplest design you found and what it would lose.
             - Does it add a rule or a feature that neither the issue nor the body names, or go
               against a decision in `docs/adr/`?
 
