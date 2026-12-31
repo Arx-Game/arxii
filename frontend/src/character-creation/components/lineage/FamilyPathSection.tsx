@@ -410,8 +410,9 @@ function ClaimedFamilyPath({
       )}
 
       {/* A click on a house card hides the defining panel, so the way back to it
-          stays on the page for a player who has filed no house either (#6142). */}
-      {draft.family && (definedHouse || canDefineHouse) && (
+          stays on the page for a player who has filed no house either (#6142). A
+          refused house leaves no way back: the panel would show its refusal only. */}
+      {draft.family && (definedHouse || canDefineHouse) && claim?.status !== 'rejected' && (
         <Button
           variant="outline"
           onClick={() => updateDraft.mutate({ draftId: draft.id, data: { family_id: null } })}
