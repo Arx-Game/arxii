@@ -119,6 +119,7 @@ test('a GM writes the outcomes first and may mark a story as non-lethal', async 
   await page.getByLabel(/what is at stake/i).fill('The Lantern itself');
   await page.getByLabel('If the players win').fill('The collector leaves town.');
   await page.getByLabel('If the players lose').fill('The Lantern changes hands.');
+  await page.waitForTimeout(500); // the dialog fades in
   await page.screenshot({ path: testInfo.outputPath('outcomes-in-a-new-beat.png') });
   await page.keyboard.press('Escape');
 
