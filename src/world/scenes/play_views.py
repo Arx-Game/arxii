@@ -241,7 +241,10 @@ def _decode_cursor(
 
 
 def _queryset(
-    request: Request, params: Mapping[str, str] | None = None
+    request: Request,
+    params: Mapping[str, str] | None = None,
+    *,
+    include_author_resonances: bool = True,
 ) -> tuple[QuerySet[Interaction], dict[str, Any]]:
     """Build the canonical visible interaction queryset and serializer context.
 
@@ -263,7 +266,7 @@ def _queryset(
     view.args = ()
     view.kwargs = {}
     view.format_kwarg = None
-    queryset = view.get_queryset()
+    queryset = view.get_queryset(include_author_resonances=include_author_resonances)
     query_params = request.query_params if params is None else params
     queryset = _apply_history_bounds(queryset, query_params)
     queryset = InteractionFilter(query_params, queryset=queryset).qs
@@ -408,12 +411,31 @@ def _page_cursor_links(
     return links
 
 
+class ConversationRowSerializer(InteractionListSerializer):
+    """Keep the feed's name and content rules for conversation summaries."""
+
+    class Meta(InteractionListSerializer.Meta):
+        fields = [
+            "id",
+            "timestamp",
+            "persona",
+            "mode",
+            "scene",
+            "place",
+            "room",
+            "content",
+            "receiver_persona_ids",
+            "target_persona_ids",
+        ]
+
+
 def _paged_rows(
     request: Request,
     *,
     limit: int,
     params: Mapping[str, str] | None = None,
     newest_first: bool = False,
+    conversation_summary: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, str | None]]:
     """Fetch and enrich only one database-bounded keyset page.
 
@@ -422,7 +444,9 @@ def _paged_rows(
     The `(timestamp, id)` tie-breaker keeps equal timestamps and arrivals
     deterministic.
     """
-    queryset, context = _queryset(request, params)
+    queryset, context = _queryset(
+        request, params, include_author_resonances=not conversation_summary
+    )
     token = request.query_params.get("before") or request.query_params.get("after")  # noqa: USE_FILTERSET
     decoded = (
         _decode_cursor(token, request=request, query_params=request.query_params) if token else None
@@ -436,7 +460,8 @@ def _paged_rows(
         rows = rows[:limit]
     if not after:
         rows.reverse()
-    serialized = list(InteractionListSerializer(rows, many=True, context=context).data)
+    serializer = ConversationRowSerializer if conversation_summary else InteractionListSerializer
+    serialized = list(serializer(rows, many=True, context=context).data)
     has_before = bool(decoded) or not request.query_params.get("before")
     has_after = has_more
     if newest_first and not request.query_params.get("after"):
@@ -626,7 +651,9 @@ class PlayConversationsView(ActingPersonaMixin, APIView):
         try:
             # Grouping is done only over a bounded interaction window. The
             # authorized/keyset query is sliced before serializer enrichment.
-            rows, page = _paged_rows(request, limit=CONVERSATION_PAGE_ROWS, newest_first=True)
+            rows, page = _paged_rows(
+                request, limit=CONVERSATION_PAGE_ROWS, newest_first=True, conversation_summary=True
+            )
         except PlayDateError as exc:
             return Response(
                 {"code": exc.code, "field": exc.field, "detail": exc.detail}, status=400

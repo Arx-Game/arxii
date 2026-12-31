@@ -612,7 +612,7 @@ class InteractionViewSet(
             context["scene_entry_endorsements"] = scene_entry_endorsements_for(instance.scene_id)
         return Response(self.get_serializer_class()(instance, context=context).data)
 
-    def get_queryset(self) -> QuerySet[Interaction]:
+    def get_queryset(self, *, include_author_resonances: bool = True) -> QuerySet[Interaction]:
         # Deferred: world.combat imports world.scenes at module scope elsewhere;
         # importing CombatRoundAction lazily keeps this view free of an import cycle.
         from world.combat.models import CombatRoundAction  # noqa: PLC0415
@@ -636,11 +636,6 @@ class InteractionViewSet(
             # no extra query and no per-row handler.
             "thread",
         ).prefetch_related(
-            Prefetch(
-                "persona__character_sheet__resonances",
-                queryset=CharacterResonance.objects.select_related("resonance"),
-                to_attr="cached_resonances",
-            ),
             Prefetch(
                 "endorsements",
                 queryset=PoseEndorsement.objects.select_related(
@@ -764,6 +759,15 @@ class InteractionViewSet(
                 to_attr="cached_prompt_narrations",
             ),
         )
+
+        if include_author_resonances:
+            base_qs = base_qs.prefetch_related(
+                Prefetch(
+                    "persona__character_sheet__resonances",
+                    queryset=CharacterResonance.objects.select_related("resonance"),
+                    to_attr="cached_resonances",
+                )
+            )
 
         # Read-visibility lives on the Interaction queryset so the scene highlight reel
         # (#1241) and a reply's parent chip share the exact same gate -- no parallel privacy

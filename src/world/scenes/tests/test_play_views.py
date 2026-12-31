@@ -6,6 +6,8 @@ import json
 from unittest.mock import patch
 
 from django.core import signing
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.request import Request
@@ -529,6 +531,22 @@ class PlayConversationsViewTests(APITestCase):
     and `PlayThreadsView` already computes a real `unread` via `has_read`;
     `PlayConversationsView` was never revisited to match.
     """
+
+    def test_resonance_queries_are_bounded(self) -> None:
+        self.client.force_authenticate(user=AccountFactory())
+        scene = SceneFactory()
+        for _ in range(4):
+            InteractionFactory(scene=scene)
+
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get("/api/play/conversations/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["results"][0]["unread"], 4)
+        resonance_queries = [
+            query for query in queries if 'FROM "arxii_characterresonance"' in query["sql"]
+        ]
+        self.assertEqual(len(resonance_queries), 0)
 
     def test_unread_counts_only_poses_this_account_has_not_read(self) -> None:
         from world.scenes.read_state_services import mark_poses_read
