@@ -893,7 +893,7 @@ kingdom | potential
 
 ### Reads
 
-- **`ladder_for_realm(realm, *, for_definer=False, held=None) -> LadderPayload`** — one `LadderRow` per
+- **`ladder_for_realm(realm, *, for_definer=False, held=None) -> LadderPayload`**: one `LadderRow` per
   `Title` in the realm (state, seat, demesne, vassals, sworn-to, per-tier unclaimed counts).
   `chain_top_id` is the title_id of the chain top a row belongs to (itself, for a top; a title
   with no `seat_domain` is always its own top, #4237): that is what a client keys chain
@@ -1032,7 +1032,7 @@ carries the plain, model-free draft shapes a serializer builds):
   takes and stores as `HouseClaimKin`/`HouseClaimLand` rows (`sort_order` on
   the kin rows preserves authoring order; `HouseClaimLand` is one row per
   claimed title, unique on `(claim, title)`).
-- **`claim_grants(title, *, withheld=frozenset()) -> list[Title]`** — everything a claim on `title`
+- **`claim_grants(title, *, withheld=frozenset()) -> list[Title]`**: everything a claim on `title`
   seats the house on: the title's own seat chain (`_require_chain_top`,
   sorted top-first by `TITLE_TIER_RANK` — the chain's own DB order is
   alphabetical by tier name, not rank) plus every houseless barony lying
@@ -1098,7 +1098,7 @@ carries the plain, model-free draft shapes a serializer builds):
 
 The CG-facing surface built on top of "Definer claims" above: a definer picks a seat off the
 realm's own feudal ladder, writes the house's charter/kin/lands/estate in the browser, and submits
-once. No `HouseClaim` exists before that submit — see ADR-0314 (the browser-draft rule): the
+once. No `HouseClaim` exists before that submit; see ADR-0314 (the browser-draft rule): the
 house itself (charter, kin, lands, estate) lives in `localStorage`
 (`frontend/src/almanach/definer/definerDraft.ts`), and a definer who abandons the Lineage stage
 leaves no `HouseClaim` row behind, only the `CharacterDraft`. The one thing that reaches the server
