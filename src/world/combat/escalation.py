@@ -109,14 +109,7 @@ def apply_escalation_tick(
             status=ParticipantStatus.ACTIVE,
         ).select_related("character_sheet__character")
     )
-    if not curve.max_escalation_level or (
-        encounter.round_number - curve.start_round < curve.max_escalation_level
-    ):
-        raise_intensity(
-            encounter,
-            curve.intensity_step * (1 + _climax_weight(encounter))
-            + _stakes_intensity_step_bonus(encounter.stakes_level),
-        )
+    _lift_for_the_round(encounter, curve)
 
     for participant in participants:
         character = participant.character_sheet.character
@@ -168,6 +161,18 @@ def apply_escalation_tick(
     _apply_initial_stakes_surge(encounter)
 
     return results
+
+
+def _lift_for_the_round(encounter: CombatEncounter, curve: EscalationCurve) -> None:
+    """Raise the fight by one round's climb, unless the curve's rounds of climbing are over."""
+    rounds_climbed = encounter.round_number - curve.start_round
+    if curve.max_escalation_level and rounds_climbed >= curve.max_escalation_level:
+        return
+    raise_intensity(
+        encounter,
+        curve.intensity_step * (1 + _climax_weight(encounter))
+        + _stakes_intensity_step_bonus(encounter.stakes_level),
+    )
 
 
 def _stakes_intensity_step_bonus(stakes_level: str) -> int:
