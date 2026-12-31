@@ -26,7 +26,16 @@ from world.combat.services import add_participant
 from world.combat.services.damage.damage import apply_damage_to_participant
 from world.gm.constants import GMLevel
 from world.gm.factories import GMProfileFactory, GMTableFactory, seed_default_gm_level_caps
-from world.missions.factories import MissionInstanceFactory, MissionParticipantFactory
+from world.missions.constants import DeedRewardKind, DeedRewardSink, MissionStatus
+from world.missions.factories import (
+    MissionDeedRecordFactory,
+    MissionDeedRewardLineFactory,
+    MissionInstanceFactory,
+    MissionParticipantFactory,
+    MissionRewardQueueFactory,
+    MissionTemplateFactory,
+)
+from world.missions.services.cron import apply_mission_reward_batch
 from world.scenes.factories import SceneFactory
 from world.societies.constants import ImpactTier, RenownRisk, StakeSeverity
 from world.societies.models import LegendEntry
@@ -35,6 +44,7 @@ from world.stories.factories import (
     BeatFactory,
     ChapterFactory,
     EpisodeFactory,
+    EpisodeSceneFactory,
     RiskCalibrationFactory,
     StakeFactory,
     StoryFactory,
@@ -166,6 +176,59 @@ class WhetherAStoryCanKill(_RavennasStory):
         self.assertEqual(refused.status_code, 400)
         self.assertIn("while the story is being played", str(refused.json()))
         self.assertFalse(self.is_non_lethal())
+
+    @tag("regression")
+    def test_a_foe_of_a_non_lethal_fight_pays_nobody_who_left_it(self) -> None:
+        """Regression for #6146. Whoever had left the room was judged by the next one."""
+        CharacterClassLevelFactory(character=self.sheet, level=3)
+        self.mark(non_lethal=True)
+        encounter, _ = self.fight()
+        BossOpponentFactory(encounter=encounter, level=5, health=0, max_health=50)
+
+        self.ysmay.move_to(self.make_room("The Quiet Lane"), quiet=True)
+        settle_notable_foes(encounter)
+
+        self.assertFalse(LegendEntry.objects.filter(persona__character_sheet=self.sheet).exists())
+
+    @tag("regression")
+    def test_a_deadly_missions_legend_is_kept_wherever_she_is_when_it_pays(self) -> None:
+        """Regression for #6146. It was lost for good if she stood in a non-lethal scene."""
+        CharacterClassLevelFactory(character=self.sheet, level=3)
+        run = MissionInstanceFactory(
+            template=MissionTemplateFactory(risk_tier=5, level_band_min=3, level_band_max=20),
+            status=MissionStatus.COMPLETE,
+        )
+        line = MissionDeedRewardLineFactory(
+            deed=MissionDeedRecordFactory(instance=run, actor=self.sheet),
+            recipient=self.sheet,
+            sink=DeedRewardSink.LEGEND_POINTS,
+            kind=DeedRewardKind.POST_CRON,
+            amount=5_000,
+        )
+        MissionRewardQueueFactory(line=line)
+        self.mark(non_lethal=True)
+        self.scene_running(self.beat)
+
+        apply_mission_reward_batch()
+
+        self.assertTrue(LegendEntry.objects.filter(persona__character_sheet=self.sheet).exists())
+
+    @tag("regression")
+    def test_it_stays_settled_during_its_missions_and_every_scene_that_tells_it(self) -> None:
+        """Regression for #6146. Only a running beat and an open contract locked it."""
+        run = MissionInstanceFactory(source_beat=self.beat)
+        MissionParticipantFactory(instance=run, character=self.sheet)
+        self.assertEqual(self.mark(non_lethal=True).status_code, 400, "a mission of it is running")
+        run.status = MissionStatus.COMPLETE
+        run.save(update_fields=["status"])
+
+        scene = EpisodeSceneFactory(
+            episode=self.episode, scene=SceneFactory(room=self.room, is_active=True)
+        ).scene
+        self.assertEqual(self.mark(non_lethal=True).status_code, 400, "a scene of it is running")
+
+        scene.finish_scene()
+        self.assertEqual(self.mark(non_lethal=True).status_code, 200)
 
 
 class WhatAStoryPutsAtStake(_RavennasStory):

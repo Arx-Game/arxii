@@ -107,6 +107,7 @@ def settle_mission_legend(  # noqa: PLR0913 - mirrors the seam's inputs
     persona: Persona,
     title: str,
     source_type: LegendSourceType,
+    is_non_lethal: bool,
     amount_ceiling: int | None = None,
 ) -> SettlementReport:
     """Pay one earner's mission-end Legend through the seam (#4599).
@@ -131,6 +132,7 @@ def settle_mission_legend(  # noqa: PLR0913 - mirrors the seam's inputs
         amount_ceiling=amount_ceiling or None,
         source_type=source_type,
         title=title,
+        is_non_lethal=is_non_lethal,
     )
     return settle_legend_for(claim)
 

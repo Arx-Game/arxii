@@ -188,6 +188,8 @@ class LegendClaim:
     description: str = ""
     scene: Scene | None = None
     story: Story | None = None
+    #: Whether the deed was done in a non-lethal story, which pays none. None when nothing says.
+    is_non_lethal: bool | None = None
     concealed: bool = False
     interaction: object | None = None
     crime_kinds: Sequence | None = None
@@ -323,13 +325,16 @@ def _stations_and_values(
 def _without_non_lethal_deeds(claim: LegendClaim) -> LegendClaim:
     """The claim without anyone who earned it in a non-lethal story (#6146).
 
-    The claim's own story decides. A claim that names none (a notable foe, a standoff) goes by
-    the story each earner is playing.
+    The place the deed was done decides, or the claim's story. A claim with neither (a fight
+    of a mission, a crossing) goes by the story each earner is playing.
     """
     from world.stories.services.lethality import is_in_non_lethal_story  # noqa: PLC0415
 
-    if claim.story is not None:
-        return replace(claim, participants=()) if claim.story.is_non_lethal else claim
+    non_lethal = claim.is_non_lethal
+    if non_lethal is None and claim.story is not None:
+        non_lethal = claim.story.is_non_lethal
+    if non_lethal is not None:
+        return replace(claim, participants=()) if non_lethal else claim
     return replace(
         claim,
         participants=[

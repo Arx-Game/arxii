@@ -432,20 +432,15 @@ class StoryNonLethalSerializer(serializers.ModelSerializer):
         """Whether this story can kill is settled before play, and fits the stakes it has."""
         if value == self.instance.is_non_lethal:
             return value
-        from world.scenes.models import Scene  # noqa: PLC0415
+        from world.stories.services.lethality import story_is_being_played  # noqa: PLC0415
 
-        story_beats = Beat.objects.filter(episode__chapter__story=self.instance)
-        open_beats = story_beats.filter(outcome=BeatOutcome.UNSATISFIED)
-        if (
-            Scene.objects.filter(is_active=True, running_beat__in=story_beats).exists()
-            or open_beats.filter(
-                stake_activations__isnull=False, stake_activations__resolved_at__isnull=True
-            ).exists()
-        ):
+        if story_is_being_played(self.instance):
             msg = "This cannot change while the story is being played."
             raise serializers.ValidationError(msg)
         if value:
-            stakes = Stake.objects.filter(beat__in=open_beats)
+            stakes = Stake.objects.filter(
+                beat__episode__chapter__story=self.instance, beat__outcome=BeatOutcome.UNSATISFIED
+            )
             if (
                 stakes.exclude(scope=ImpactTier.PERSONAL).exists()
                 or stakes.filter(resolutions__sets_subject_lifecycle=LifecycleState.DEAD).exists()

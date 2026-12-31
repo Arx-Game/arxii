@@ -195,7 +195,7 @@ function StoryMainPane({ story, onEdited, onDeleted }: StoryMainPaneProps) {
               onCheckedChange={handleNonLethal}
               disabled={nonLethalMutation.isPending}
             />
-            <Label htmlFor="story-non-lethal">Non-lethal: nobody can die, no Legend</Label>
+            <Label htmlFor="story-non-lethal">Non-lethal: no deaths and no Legend</Label>
           </div>
         </div>
         {isStaff && (

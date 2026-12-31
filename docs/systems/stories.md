@@ -1227,12 +1227,15 @@ The story's own row stays staff-only to change or delete, except whether it is n
 
 **Non-lethal stories (#6146, ADR-6146).** A story can kill unless `Story.is_non_lethal` is on.
 `POST /api/stories/{id}/set-non-lethal/` sets it, for the Lead GM and staff; the author page has
-the switch and players see a badge. It is refused while a scene or an open contract plays one of
-the story's beats, and while an open beat has a stake wider than Personal or a branch that kills.
+the switch and players see a badge. It is refused while the story is being played
+(`story_is_being_played`: an active scene that runs or is linked to it, an active mission of it, or a
+locked contract on an open beat), and while an open beat has a stake wider than Personal or a branch that kills.
 `services/lethality.py` answers for play: `is_in_non_lethal_story(sheet)` reads the battle the
 character fights in, then the scene in their room, then their missions, and
 `story_forbids_death(sheet, attacker)` adds story protection. There a blow stops at 1 health, no
-death check kills, stakes stay Personal and nothing pays Legend.
+death check kills, stakes stay Personal and nothing pays Legend. `LegendClaim.is_non_lethal`
+carries the answer of the place a deed was done, so Legend never depends on where its earner is when
+it pays; only a claim with no place and no story asks about the earner.
 
 **Outcomes written beforehand (#6146).** `beats_without_outcomes(beats)` names the open beats that
 should say what a win and a loss lead to and do not: any beat with a risk, and in a story that can

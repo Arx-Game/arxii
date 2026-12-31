@@ -75,9 +75,6 @@ def _grant_legend_points(row: MissionRewardQueue) -> None:
     from world.stories.services.lethality import beat_is_non_lethal  # noqa: PLC0415
 
     line = row.line
-    if beat_is_non_lethal(line.deed.instance.source_beat):
-        logger.info("Mission LP row %s: a non-lethal story pays no Legend.", row.pk)
-        return
     sheet = line.recipient
     template = line.deed.instance.template
     persona = (
@@ -95,6 +92,7 @@ def _grant_legend_points(row: MissionRewardQueue) -> None:
         persona=persona,
         title=f"Mission deed: {template.name}",
         source_type=source_type,
+        is_non_lethal=beat_is_non_lethal(line.deed.instance.source_beat),
         amount_ceiling=line.amount or None,
     )
     if not report.minted:
