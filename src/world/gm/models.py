@@ -438,12 +438,8 @@ class GMLevelCap(SharedMemoryModel):
         validators=[MinValueValidator(1), MaxValueValidator(MAX_CHALLENGE_LEVEL)],
     )
     allow_custom_stakes = models.BooleanField(
-        default=True,
-        help_text=(
-            "Whether a GM at this level may write a stake from scratch, up to their highest "
-            "risk and widest scope. On for every level, so every GM can say what a win and a "
-            "loss lead to (#6146). Turn it off to hold a level to the stake templates."
-        ),
+        default=False,
+        help_text="Whether a GM at this level may author custom (template=null) stakes.",
     )
     allow_global_scope_authoring = models.BooleanField(
         default=False,

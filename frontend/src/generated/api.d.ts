@@ -56891,11 +56891,6 @@ export interface components {
        *     * `world` - World
        */
       scope?: components['schemas']['ImpactTierEnum'];
-      /**
-       * Non-lethal
-       * @description The GM's choice that nobody can die in this story (#6146). It pays no Legend and its stakes stay at Personal scope, but characters can still lose things. While this is off, death is possible.
-       */
-      is_non_lethal?: boolean;
       readonly owners_count: number;
       readonly active_gms_count: number;
       readonly participants_count: number;

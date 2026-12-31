@@ -268,11 +268,6 @@ class Story(SharedMemoryModel):
         delete (``PopsParentRowsMixin``)."""
         return list(self.protected_subjects.filter(is_active=True))
 
-    @property
-    def widest_stake_scope(self) -> str:
-        """The widest scope a stake may have here: Personal when non-lethal, else the story's."""
-        return ImpactTier.PERSONAL.value if self.is_non_lethal else self.scope
-
     @cached_property
     def owner_account_ids(self) -> frozenset[int]:
         """Cached set of owning AccountDB pks.

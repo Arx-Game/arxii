@@ -200,7 +200,6 @@ class StoryListSerializer(serializers.ModelSerializer):
             "privacy",
             "owner",
             "scope",
-            "is_non_lethal",
             "owners_count",
             "active_gms_count",
             "participants_count",
@@ -3871,7 +3870,8 @@ class StakeSerializer(serializers.ModelSerializer):
             return
         if beat is None:
             return
-        story_scope = beat.episode.chapter.story.widest_stake_scope
+        story = beat.episode.chapter.story
+        story_scope = ImpactTier.PERSONAL if story.is_non_lethal else story.scope
         cap = None if is_staff else gm_max_impact_tier(user)
         scope = attrs.get("scope")
         if scope is None:

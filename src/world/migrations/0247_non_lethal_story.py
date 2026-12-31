@@ -19,12 +19,4 @@ class Migration(migrations.Migration):
                 verbose_name="non-lethal",
             ),
         ),
-        migrations.AlterField(
-            model_name="gmlevelcap",
-            name="allow_custom_stakes",
-            field=models.BooleanField(
-                default=True,
-                help_text="Whether a GM at this level may write a stake from scratch, up to their highest risk and widest scope. On for every level, so every GM can say what a win and a loss lead to (#6146). Turn it off to hold a level to the stake templates.",
-            ),
-        ),
     ]
