@@ -25,7 +25,11 @@ from world.items.constants import (
     EquipmentLayer,
 )
 from world.items.crafting.models import ItemAccent
-from world.items.factories import TemplateSlotFactory
+from world.items.factories import (
+    CraftedItemRecipeFactory,
+    CraftingRecipeModifierFactory,
+    TemplateSlotFactory,
+)
 from world.items.models import (
     AccentLevel,
     FashionPresentation,
@@ -155,6 +159,20 @@ class FuneralBest(_SerensOutfit):
             self.assertEqual(self._card(self.outfit)["accent_bonus"], bonus, acclaim)
         self.telnet(self.seren, "remove Gown")
         self.assertEqual(self._menace(), 0)
+
+    @tag("regression")
+    def test_a_recipe_that_cancels_the_accent_still_takes_the_bonus(self) -> None:
+        """Regression for #6160. A piece whose recipe took away what its accent gave was
+        left out of the list, and adding the bonus to it raised an error."""
+        gown = self.pieces["Gown"]
+        crafted = CraftedItemRecipeFactory(item_instance=gown)
+        CraftingRecipeModifierFactory(
+            recipe=crafted.recipe, target=self.menace, base_value=-1, quality_scale_factor=0
+        )
+        gown.__dict__.pop("cached_crafted_recipes", None)
+        self.assertEqual(self._menace(), 0)
+        grant_outfit_acclaim(self.outfit, 15)
+        self.assertEqual(self._menace(), 2)
 
     def test_half_may_change_and_one_more_makes_a_new_outfit(self) -> None:
         self._show_it_off(engaged=1)

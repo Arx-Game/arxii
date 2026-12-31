@@ -216,12 +216,11 @@ class CharacterEquipmentHandler:
             value += accent
             if accent > best_accent and self.outfit_accent_bonus_on(instance):
                 best_accent, best_index = accent, len(pieces)
-            if value:
-                pieces.append((instance, value))
+            pieces.append((instance, value))
         if best_accent:
             instance, value = pieces[best_index]
             pieces[best_index] = (instance, value + self.outfit_accent_bonus_on(instance))
-        return pieces
+        return [(instance, value) for instance, value in pieces if value]
 
     def outfit_in_effect(self) -> Outfit | None:
         """The outfit the character is wearing, if enough of it is on and in sight (#6160)."""
