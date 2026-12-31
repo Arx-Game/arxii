@@ -16,6 +16,10 @@ from world.societies.models import Vacancy
 if TYPE_CHECKING:
     from world.character_creation.models import CharacterDraft
 
+#: Read when an opening has no room left: at finalize here, and while an application is
+#: written (``character_creation.holds``, #6162).
+OPENING_FILLED_MESSAGE = "That opening has been filled."
+
 
 class VacancyExhaustedError(HousesServiceError):
     """The vacancy closed between the pick and finalize (or was deactivated)."""
@@ -69,7 +73,7 @@ def take_vacancy(vacancy_id: int) -> Vacancy:
     locked = Vacancy.objects.select_for_update().get(pk=vacancy_id)
     if not locked.is_open:
         msg = f"vacancy {vacancy_id} is closed"
-        raise VacancyExhaustedError(msg, user_message="That opening has been filled.")
+        raise VacancyExhaustedError(msg, user_message=OPENING_FILLED_MESSAGE)
     if locked.count_remaining is not None:
         locked.count_remaining -= 1
         locked.save(update_fields=["count_remaining"])

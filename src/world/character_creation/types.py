@@ -38,6 +38,8 @@ if TYPE_CHECKING:
         WornEntry,
     )
     from world.magic.types.teaching_fit import TeachingFit
+    from world.roster.models import KinSlotPool
+    from world.societies.models import Vacancy
 
 # Stage number → list of human-readable error messages.
 # Empty list means the stage is complete.
@@ -254,6 +256,35 @@ class FinalTouchesCard:
     prompt: str
     detail: str
     choices: tuple[OrganizationChoice, ...] = ()
+
+
+@dataclass(frozen=True)
+class HeldPicks:
+    """The Lineage picks live applications other than the viewer's hold (#6162).
+
+    Built by ``holds.held_by_others``. A slot or land is held outright; a pool or a
+    counted opening is held one place per application, so the counts are how many other
+    live applications picked it. ``title_ids`` is every land held, the lands a county
+    pick takes included; ``direct_title_ids`` only the lands picked themselves.
+    """
+
+    slot_ids: frozenset[int]
+    pool_counts: dict[int, int]
+    vacancy_counts: dict[int, int]
+    title_ids: frozenset[int]
+    direct_title_ids: frozenset[int]
+
+    def pool_room(self, pool: KinSlotPool) -> int:
+        """The places left in ``pool`` once the other live applications have theirs."""
+        return max(pool.count_remaining - self.pool_counts.get(pool.pk, 0), 0)
+
+    def vacancy_open(self, vacancy: Vacancy) -> bool:
+        """Whether ``vacancy`` is open with a place left; a standing opening is never held."""
+        if not vacancy.is_open:
+            return False
+        if vacancy.count_remaining is None:
+            return True
+        return vacancy.count_remaining > self.vacancy_counts.get(vacancy.pk, 0)
 
 
 # --- The waiting sheet (#5206) ---------------------------------------------------------

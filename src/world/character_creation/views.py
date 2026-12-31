@@ -47,6 +47,7 @@ from world.character_creation.filters import (
     SpeciesFilter,
     TraditionFilter,
 )
+from world.character_creation.holds import draft_for_account, record_activity
 from world.character_creation.magic_training import reconcile_magic_training, taught_styles
 from world.character_creation.models import (
     Beginnings,
@@ -1144,6 +1145,23 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
             "selected_area__realm",
         )
 
+    # Every request a player makes to their own draft is activity that keeps its picks
+    # held (#6162): the list is how the wizard loads the draft, and every detail action
+    # goes through ``get_object``, which only ever finds the caller's own draft. Staff
+    # read applications through ``DraftApplicationViewSet``, which records nothing.
+    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        """The caller's draft, recording the visit first so the response reads it live."""
+        draft = draft_for_account(request.user)
+        if draft is not None:
+            record_activity(draft)
+        return super().list(request, *args, **kwargs)
+
+    def get_object(self) -> CharacterDraft:
+        """The caller's own draft, recording the visit (#6162)."""
+        draft = super().get_object()
+        record_activity(draft)
+        return draft
+
     def get_serializer_class(self) -> type[Serializer]:
         """Use different serializer for create action."""
         if self.action == "create":
@@ -1163,6 +1181,9 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
         """Save the draft, then reconcile which offers its new state carries or drops."""
         super().perform_update(serializer)
         draft = cast("CharacterDraft", serializer.instance)
+        # A player back from a week away whose pick was taken records nothing until they
+        # pick again (``record_activity``); this save may be that new pick.
+        record_activity(draft)
         if draft.is_under_review:
             # Only a turn of the page reaches here (``DraftNotUnderReview``), and what
             # staff are reading does not change with it (#5773).

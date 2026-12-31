@@ -85,6 +85,10 @@ if TYPE_CHECKING:
 #: patron question offers, resolved once per response.
 PATRON_ROWS_BY_TRADITION = "patron_rows_by_tradition"
 
+#: Read when another application holds a land: on filing here, and while an application
+#: is written (``character_creation.holds``, #6162).
+HOUSE_BEING_DEFINED_MESSAGE = "Another application is defining that house."
+
 _PRINCIPLE_AXES = ("mercy", "method", "status", "change", "allegiance", "power")
 # HouseClaim stores the status axis as ``status_principle`` (``status`` is the
 # claim lifecycle); this maps axis name → claim field name.
@@ -173,13 +177,15 @@ def _validate_seat_gates(*, title: Title, draft: CharacterDraft) -> None:
 
 
 def validate_claim_fits_draft(
-    *, draft: CharacterDraft, title: Title, template: HouseTemplate
+    *, draft: CharacterDraft, title: Title, template: HouseTemplate | None
 ) -> None:
     """Refuse a house the draft's own choices do not allow: a taken seat, a rank above the
     route, another realm, or a kind of family the route does not offer.
 
     Asked when the claim is filed and again by the Lineage stage, because the player may
-    change the beginning and staff may seat the title in between (#5773).
+    change the beginning and staff may seat the title in between (#5773). The draft
+    serializer asks it with no ``template`` when the land is picked, before a template is
+    chosen (#6162), so the kind of family is not asked then.
     """
     if not (title.is_claimable and title.house is None and title.holder is None):
         msg = f"title {title.pk} is not claimable"
@@ -192,7 +198,9 @@ def validate_claim_fits_draft(
         msg = f"title {title.pk} outside the draft's realm {area_realm_id}"
         raise HousesServiceError(msg, user_message="That family is not from your starting area")
     route = draft.selected_origin_template
-    kinds = list(route.claimable_kinds.all()) if route is not None else []
+    if template is None or route is None:
+        return
+    kinds = list(route.claimable_kinds.all())
     if kinds and template.kind not in kinds:
         msg = f"kind {template.kind_id} not offered by route {route.pk}"
         raise HousesServiceError(msg, user_message="That family is not open to this upbringing")
@@ -269,7 +277,7 @@ def _validate_claim(  # noqa: PLR0913 — keyword-only; one arg per gate input
         title=title, status__in=[HouseClaimStatus.PENDING, HouseClaimStatus.APPROVED]
     ).exists():
         msg = f"title {title.pk} already has a live claim"
-        raise HousesServiceError(msg, user_message="Another application is defining that house.")
+        raise HousesServiceError(msg, user_message=HOUSE_BEING_DEFINED_MESSAGE)
     if not re.fullmatch(template.name_pattern, house_name):
         msg = f"house name {house_name!r} fails pattern {template.name_pattern!r}"
         raise HousesServiceError(

@@ -624,6 +624,11 @@ def _check_slot_constraints(node: Kinsperson, sheet: CharacterSheet) -> None:
         )
 
 
+#: Read when a slot is taken: at finalize here, and while an application is written
+#: (``character_creation.holds``, #6162).
+POSITION_CLAIMED_MESSAGE = "That position was already claimed."
+
+
 @transaction.atomic
 def claim_appable_node(*, node: Kinsperson, sheet: CharacterSheet) -> Kinsperson:
     """Bind a finalizing OC's sheet to an appable node (CG claim).
@@ -636,7 +641,7 @@ def claim_appable_node(*, node: Kinsperson, sheet: CharacterSheet) -> Kinsperson
         raise KinshipServiceError(msg, user_message="That position is not open for claiming.")
     if node.sheet_id is not None:
         msg = f"node {node.pk} already claimed"
-        raise KinshipServiceError(msg, user_message="That position was already claimed.")
+        raise KinshipServiceError(msg, user_message=POSITION_CLAIMED_MESSAGE)
     _check_slot_constraints(node, sheet)
     node.sheet = sheet
     node.definition_tier = DefinitionTier.PC
