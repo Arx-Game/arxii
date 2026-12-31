@@ -738,7 +738,6 @@ def _merge_update_existing(
     handed back by the identity map in place of the deserialized one, with its old values.
     """
     try:
-        update_fields = []
         for name, value in fixture_fields.items():
             model_field = existing._meta.get_field(name)  # noqa: SLF001
             if model_field.primary_key or model_field.many_to_many:
@@ -753,8 +752,7 @@ def _merge_update_existing(
                 else model_field.to_python(value)
             )
             setattr(existing, model_field.attname, stored)
-            update_fields.append(model_field.attname)
-        existing.save(update_fields=update_fields)
+        existing.save()
         mr.updated += 1
     except Exception as exc:  # noqa: BLE001
         mr.errors.append(f"Error updating {nk}: {exc}")
@@ -785,6 +783,7 @@ def _merge_m2m(
 def _deserialize_model_records(
     model_key: str,
     raw_records: list[dict[str, Any]],
+    action: str,
 ) -> tuple[list | None, str | None]:
     """Resolve *model_key* and deserialize its raw records; return ``(objects, error)``.
 
@@ -806,6 +805,15 @@ def _deserialize_model_records(
 
     real_label = model_class._meta.label_lower  # noqa: SLF001
     relabeled_records = [{**record, "model": real_label} for record in raw_records]
+    if (
+        action == ImportAction.MERGE
+        and _has_natural_key(model_class)
+        and isinstance(model_class._meta.pk, models.AutoField)  # noqa: SLF001
+    ):
+        # A merge goes by natural key. With a pk, the identity map would hand back whatever
+        # row has that number here in place of the one the file describes.
+        for record in relabeled_records:
+            record.pop("pk", None)
     model_json = json.dumps(relabeled_records)
     try:
         return list(serializers.deserialize("json", model_json)), None
@@ -896,7 +904,9 @@ def execute_import(
                     continue
 
                 # Resolve + deserialize this model's records now (after deps imported)
-                objects, error = _deserialize_model_records(model_key, grouped_raw[model_key])
+                objects, error = _deserialize_model_records(
+                    model_key, grouped_raw[model_key], action
+                )
                 if error is not None:
                     parts = model_key.split(".")
                     mr = ModelImportResult(

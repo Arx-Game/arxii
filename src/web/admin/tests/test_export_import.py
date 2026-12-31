@@ -251,6 +251,24 @@ class MergeExecutionTests(TestCase):
         )
         self.assertEqual(tuple(getattr(lace, column) for column in columns), expected)
 
+    def test_merge_finds_the_row_by_its_name_and_not_by_the_number_in_the_file(self):
+        lace = ItemTemplateFactory(name="Lace", value=50)
+        silk = ItemTemplateFactory(name="Silk", value=625)
+        fixture_data = json.dumps(
+            [
+                {"model": "arxii.itemtemplate", "pk": lace.pk, "fields": {"name": name, "value": 9}}
+                for name in ("Silk", "Velvet")
+            ]
+        )
+
+        result = execute_import(fixture_data, {"arxii.itemtemplate": ImportAction.MERGE})
+
+        self.assertTrue(result.success, result.error_message)
+        self.assertEqual((result.total_updated, result.total_created), (1, 1))
+        self.assertEqual((lace.name, lace.value, silk.value), ("Lace", 50, 9))
+        stored = dict(ItemTemplate.objects.values_list("name", "value"))
+        self.assertEqual(stored, {"Lace": 50, "Silk": 9, "Velvet": 9})
+
     def test_merge_preserves_local_only(self):
         """Records in DB but not fixture are preserved during merge."""
         cat_in_fixture = ModifierCategoryFactory(name="MergeFixtureCat")
