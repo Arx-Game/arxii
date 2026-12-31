@@ -130,8 +130,7 @@ read it when working on a specific command. The traps that apply to every comman
   `outfit list` shows a status hub. The lines are `outfit save <wardrobe> as <name>`,
   `outfit rename <outfit>=<name>`, `outfit delete <outfit>`, `outfit addslot <item> to
   <outfit> region=<region> layer=<layer>`, `outfit removeslot <outfit> region=<region>
-  layer=<layer>`, `outfit wear <outfit>`, `outfit undress` and `outfit present <outfit> at
-  <event>`. Every subverb, the hub and the usages are
+  layer=<layer>`, `outfit wear <outfit>`, `outfit undress` and `outfit present <event>`. Every subverb, the hub and the usages are
   typed through the handler in `integration_tests/test_handling_your_things_journeys.py`
   (`KeepingAWardrobe`); the hand-built `tests/test_outfit.py`, which mocked every action's
   `run`, is gone.
@@ -1979,7 +1978,7 @@ Each entry gives the key, any alias, a lock other than `cmd:all()`, and the line
 - **`boards.py`**: `CmdBoard` (`board`): `board read`, `board remove`
 - **`quirks.py`**: `CmdLike` (`like`, also `likes`): `like list`, `like set`, `like drop`, `like inactive`, `like hide`, `like active`, `like private`, `like rumor`, `like wellknown`, `like record`, `like note`
 - **`organizations.py`**: `CmdOrg` (`org`): `org invite`, `org apply`, `org join`, `org leave`, `org promote`, `org demote`, `org expel`, `org favor`, `org disfavor`
-- **`showcase.py`**: `CmdShowcase` (`showcase`): `showcase outfit`
+- **`showcase.py`**: `CmdShowcase` (`showcase`): `showcase <item>`, `showcase/off`
 - **`quirks.py`**: `CmdStruggle` (`struggle`, also `struggles`): `struggle list`, `struggle add`, `struggle set`, `struggle drop`, `struggle inactive`, `struggle hide`, `struggle active`, `struggle private`, `struggle rumor`, `struggle wellknown`, `struggle record`, `struggle note`
 - **`account/sheet.py`**: `CmdSheet` (`@sheet`, also `sheet`): `@sheet secrets`, `@sheet relationships`, `@sheet standings`, `@sheet crime`, `@sheet crimes`, `@sheet distinctions`, `@sheet family`, `@sheet kin`, `@sheet house`, `@sheet request`
 

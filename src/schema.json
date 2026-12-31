@@ -20802,9 +20802,9 @@ paths:
     post:
       operationId: items_fashion_presentations_create
       description: |-
-        Record the requesting account's acting character presenting an outfit at an event.
+        Record the requesting account's acting character presenting what they wear.
 
-        Body: ``event`` (required) + optional ``outfit`` PKs. Returns the created
+        Body: ``event`` (required). Returns the created
         presentation (201), or 400 when the event has no host society / other rule failure.
       tags:
       - items
@@ -64946,8 +64946,8 @@ components:
       description: |-
         Serializer for FashionPresentation create + read (#514).
 
-        Write: validates ``event`` (required) + optional ``outfit`` PKs from the request
-        body. The orchestration runs through ``PresentOutfitAction`` in
+        Write: validates ``event`` (required) from the request body; the outfit is the one
+        worn. The orchestration runs through ``PresentOutfitAction`` in
         ``FashionPresentationViewSet.create`` (ADR-0001 — telnet + web share the registered
         Action seam, #1508); this serializer only validates input and serializes the result.
         The ``presenter`` is resolved from the requesting account in the view, never supplied
@@ -64974,6 +64974,7 @@ components:
           readOnly: true
         outfit:
           type: integer
+          readOnly: true
           nullable: true
           description: The outfit presented (record-keeping; the check reads equipped
             items).
@@ -64998,6 +64999,7 @@ components:
       - created_at
       - event
       - id
+      - outfit
       - perceiving_society
       - presenter
       - presenter_name
@@ -65006,8 +65008,8 @@ components:
       description: |-
         Serializer for FashionPresentation create + read (#514).
 
-        Write: validates ``event`` (required) + optional ``outfit`` PKs from the request
-        body. The orchestration runs through ``PresentOutfitAction`` in
+        Write: validates ``event`` (required) from the request body; the outfit is the one
+        worn. The orchestration runs through ``PresentOutfitAction`` in
         ``FashionPresentationViewSet.create`` (ADR-0001 — telnet + web share the registered
         Action seam, #1508); this serializer only validates input and serializes the result.
         The ``presenter`` is resolved from the requesting account in the view, never supplied
@@ -65019,11 +65021,6 @@ components:
       properties:
         event:
           type: integer
-        outfit:
-          type: integer
-          nullable: true
-          description: The outfit presented (record-keeping; the check reads equipped
-            items).
       required:
       - event
     FashionReview:
@@ -79724,10 +79721,6 @@ components:
           description: Whether its owner has it on now, with enough of it in sight
             for its acclaim to count.
           readOnly: true
-        is_showcased:
-          type: boolean
-          description: Whether its owner's entrances stake cachet on it (#2907).
-          readOnly: true
         shown_pieces:
           type: array
           items:
@@ -79777,7 +79770,6 @@ components:
       - created_at
       - description
       - id
-      - is_showcased
       - is_worn
       - last_showcased
       - name

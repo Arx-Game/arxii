@@ -30,8 +30,6 @@ class ShowcaseStakeTests(TestCase):
         )
         ShowcaseState.objects.create(
             character_sheet=cls.sheet,
-            is_active=True,
-            mode=ShowcaseMode.PIECE,
             item=cls.item,
         )
 
@@ -52,7 +50,7 @@ class ShowcaseStakeTests(TestCase):
         )
         assert stored == 2
 
-    def test_no_toggle_records_nothing(self):
+    def test_wearing_no_outfit_records_nothing(self):
         other = CharacterSheetFactory()
         assert record_showcase_showing(other, scene=None, roll_success=True) is None
 
@@ -165,13 +163,11 @@ class ShowcaseActionTests(TestCase):
         result = self.action_cls().run(actor=self.character, item_id=self.item.pk)
         assert result.success, result.message
         state = ShowcaseState.objects.get(character_sheet=self.sheet)
-        assert state.is_active
         assert state.item == self.item
 
         result = self.action_cls().run(actor=self.character, off=True)
         assert result.success
-        state.refresh_from_db()
-        assert not state.is_active
+        assert not ShowcaseState.objects.filter(character_sheet=self.sheet).exists()
 
     def test_unowned_item_rejected(self):
         stranger_item = ItemInstanceFactory()

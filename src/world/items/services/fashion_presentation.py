@@ -51,7 +51,6 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.checks.types import CheckResult
     from world.events.models import Event
-    from world.items.models import Outfit
     from world.scenes.models import Persona
     from world.societies.models import Society
 
@@ -111,9 +110,8 @@ def _difficulty_from_taste(society: Society, level: int) -> int:
 def present_outfit(
     presenter: CharacterSheet,
     event: Event,
-    outfit: Outfit | None = None,
 ) -> FashionPresentation:
-    """Record ``presenter`` modelling an outfit at ``event``, judged by its host.
+    """Record ``presenter`` modelling what they wear at ``event``, judged by its host.
 
     The host society's taste shapes the difficulty; the presenter's worn items
     feed a perception-relative fashion bonus into the graded presentation check.
@@ -122,24 +120,20 @@ def present_outfit(
     Args:
         presenter: The CharacterSheet presenting.
         event: The Event being presented at; its ``host_society`` judges.
-        outfit: The outfit presented, which must be the one worn. The one worn when
-            left out. It is remembered as shown with its pieces of now (#6160).
+
+    The outfit worn, if any, is remembered as shown with its pieces of now (#6160).
 
     Returns:
         The created FashionPresentation row.
 
     Raises:
-        FashionPresentationError: The event has no host society to judge, or the
-            outfit is not worn.
+        FashionPresentationError: The event has no host society to judge.
     """
     society = event.host_society
     if society is None:
         msg = "This event has no host society to judge fashion."
         raise FashionPresentationError(msg)
     worn = presenter.character.equipped_items.outfit_in_effect()
-    if outfit is not None and outfit != worn:
-        msg = "You are not wearing that outfit."
-        raise FashionPresentationError(msg)
 
     target = get_fashion_modifier_target()
     scene_level = level_for_character_scene(presenter.character)

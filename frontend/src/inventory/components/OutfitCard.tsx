@@ -21,7 +21,7 @@
 
 import { Fragment } from 'react';
 import { motion } from 'framer-motion';
-import { MoreVertical, Pencil, Shirt, Star, Trash2 } from 'lucide-react';
+import { MoreVertical, Pencil, Shirt, Trash2 } from 'lucide-react';
 import { LabelParts } from '@/components/LabelParts';
 import { Button } from '@/components/ui/button';
 import {
@@ -39,8 +39,6 @@ interface OutfitCardProps {
   onWear?: (outfitId: number) => void;
   onEdit?: (outfitId: number) => void;
   onDelete?: (outfitId: number) => void;
-  /** Start staking cachet on this outfit at each entrance, or stop. */
-  onShowcase?: (outfitId: number, on: boolean) => void;
   onItemClick?: (itemId: number) => void;
   className?: string;
 }
@@ -52,7 +50,6 @@ export function OutfitCard({
   onWear,
   onEdit,
   onDelete,
-  onShowcase,
   onItemClick,
   className,
 }: OutfitCardProps) {
@@ -87,10 +84,6 @@ export function OutfitCard({
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => onEdit?.(outfit.id)}>
               <Pencil className="mr-2 h-4 w-4" /> Edit
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onShowcase?.(outfit.id, !outfit.is_showcased)}>
-              <Star className="mr-2 h-4 w-4" />
-              {outfit.is_showcased ? 'Stop showcasing' : 'Showcase'}
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => onDelete?.(outfit.id)}
@@ -139,11 +132,10 @@ export function OutfitCard({
   );
 }
 
-/** What the outfit has gathered, and whether it is on or being showcased (#6160). */
+/** What the outfit has gathered, and whether it is on (#6160). */
 function OutfitStanding({ outfit }: { outfit: Outfit }) {
   const facts = [
     outfit.is_worn ? 'Worn' : null,
-    outfit.is_showcased ? 'Showcased' : null,
     outfit.acclaim > 0 ? `Acclaim ${outfit.acclaim}` : null,
     outfit.accent_bonus > 0 ? `+${outfit.accent_bonus} to each accent` : null,
     outfit.last_showcased ? `Last showcased ${outfit.last_showcased}` : null,

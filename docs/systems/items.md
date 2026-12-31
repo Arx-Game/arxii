@@ -181,7 +181,7 @@ the 5 new CRUD Actions.
 `services/outfit_acclaim.py` holds every rule here.
 
 - **The same outfit.** `OutfitShownPiece` rows are the pieces the outfit had when it was last
-  shown (a showcased entrance or a presentation; `record_outfit_shown`). It is the same outfit
+  shown (an entrance or a presentation; `record_outfit_shown`). It is the same outfit
   while at least half of them are kept (`is_same_outfit`). An outfit never shown is measured
   against its saved pieces. A destroyed piece counts as lost.
 - **An edit past half** (`add_outfit_slot`, `remove_outfit_slot`) makes a new outfit with no
@@ -198,7 +198,7 @@ the 5 new CRUD Actions.
   `OUTFIT_ACCLAIM_PRESTIGE` item prestige to the face worn.
 - **Where acclaim comes from.** A settled showing, and an event: `judge_presentation` gives 1
   at the first judge and 1 more at the third, for the outfit's first presentation at that event.
-  Only the outfit being worn can be shown or presented.
+  An entrance and a presentation always show the outfit being worn; neither takes a choice.
 - **On the web.** The wardrobe page has a tab for what the character wears, one for what they
   carry and one for their outfits. An outfit's card shows its acclaim, the strongest of each
   accent on its pieces, the in-game date it was last shown (`Outfit.last_shown_ic_at`), the
@@ -1510,12 +1510,13 @@ gem, its grades), plus `lore_value`.
 ### Modeling economy: cachet + showcase + weekly settlement (#2907)
 
 - **`CachetWallet`** (sheet O2O) — cachet is REQUIRED to gain prestige from
-  showcasing. **`ShowcaseState`** (sheet O2O) — the persistent toggle:
-  ENSEMBLE (a saved Outfit; acclaim to the outfit, pushes its Style) or PIECE
-  (one item; heavy acclaim, pushes its Style AND Silhouette). Set via
+  showcasing. An entrance shows the outfit being worn (ENSEMBLE: acclaim to the
+  outfit, pushes its Style), and there is nothing to choose (#6160).
+  **`ShowcaseState`** (sheet O2O) holds one item to show instead (PIECE: heavy
+  acclaim, pushes its Style AND Silhouette), until it is cleared. Set via
   `ShowcaseAction` (key `showcase`, registry) / telnet `CmdShowcase`
-  (`showcase <item>` / `showcase outfit <name>` / `showcase off`; bare =
-  status + balance).
+  (`showcase <item>` / `showcase/off`; bare = status + balance). `showcased(sheet)`
+  answers what an entrance would show.
 - **Entrance auto-spend** — `EntranceAction` calls `record_showcase_showing`
   after the social check: stake deducts immediately (scene 1 / event 10),
   creating a **`FashionShowing`** ledger row; never blocks the entrance.

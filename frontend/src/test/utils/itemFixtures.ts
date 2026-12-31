@@ -72,7 +72,6 @@ export function makeOutfit(overrides: Partial<Outfit> = {}): Outfit {
     acclaim: 0,
     accent_bonus: 0,
     is_worn: false,
-    is_showcased: false,
     shown_pieces: [],
     shown_count: 0,
     last_showcased: null,

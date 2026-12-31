@@ -223,7 +223,7 @@ class ShowcaseMode(models.TextChoices):
 
 # --- Cachet + weekly showcase settlement (#2907; PLACEHOLDER tuning) ---------
 # Cachet is REQUIRED to gain prestige from showcasing; it auto-spends when the
-# character makes an entrance while their showcase toggle is active. Cost
+# character makes an entrance in an outfit or showing a chosen piece. Cost
 # scales with the venue: a random scene stakes 1; a proper event stakes more
 # (an authored per-event degree ladder is an open design question — flat
 # event cost is the v1 guess).

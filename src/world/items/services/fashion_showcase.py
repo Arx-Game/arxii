@@ -1,7 +1,7 @@
 """Showcase + cachet + weekly settlement (#2907).
 
-The modeling economy's spine: a persistent showcase toggle, cachet staked
-automatically when a showcasing character makes an entrance, and a
+The modeling economy's spine: every entrance shows off the outfit being worn
+(#6160) and stakes cachet on it, and a
 weekly-cron settlement (NEVER immediate — the anti-farm keystone: the week is
 evaluated, not the entrance; empty-room farming settles to break-even
 forever). Apostate's ladder, verbatim: a good roll refunds the stake; real
@@ -58,53 +58,29 @@ def get_or_create_wallet(sheet: CharacterSheet) -> CachetWallet:
 
 
 def set_showcase_piece(sheet: CharacterSheet, item: object) -> ShowcaseState:
-    """Toggle the showcase onto one held/worn piece (#2907).
+    """Show off one held/worn piece instead of the outfit (#2907).
 
     The item must belong to the sheet; ownership is asserted by the caller
     (the Action resolves the item among the actor's own inventory).
     """
-    state, _ = ShowcaseState.objects.get_or_create(
-        character_sheet=sheet, defaults={"mode": ShowcaseMode.PIECE}
+    state, _ = ShowcaseState.objects.update_or_create(
+        character_sheet=sheet, defaults={"item": item}
     )
-    state.mode = ShowcaseMode.PIECE
-    state.item = item
-    state.outfit = None
-    state.is_active = True
-    state.save()
     return state
 
 
-def set_showcase_ensemble(sheet: CharacterSheet, outfit: object) -> ShowcaseState:
-    """Toggle the showcase onto a saved outfit as the ensemble statement (#2907)."""
-    state, _ = ShowcaseState.objects.get_or_create(
-        character_sheet=sheet, defaults={"mode": ShowcaseMode.ENSEMBLE}
-    )
-    state.mode = ShowcaseMode.ENSEMBLE
-    state.outfit = outfit
-    state.item = None
-    state.is_active = True
-    state.save()
-    return state
+def clear_showcase(sheet: CharacterSheet) -> None:
+    """Forget the chosen piece: entrances show the outfit being worn again."""
+    ShowcaseState.objects.filter(character_sheet=sheet).delete()
 
 
-def clear_showcase(sheet: CharacterSheet) -> bool:
-    """Turn the showcase toggle off; returns whether it was on."""
-    state = ShowcaseState.objects.filter(character_sheet=sheet, is_active=True).first()
-    if state is None:
-        return False
-    state.is_active = False
-    state.save(update_fields=["is_active"])
-    return True
-
-
-def unworn_showcase(sheet: CharacterSheet) -> Outfit | None:
-    """The outfit the character is showcasing without wearing it (#6160)."""
-    state = ShowcaseState.objects.filter(
-        character_sheet=sheet, is_active=True, mode=ShowcaseMode.ENSEMBLE
-    ).first()
-    if state is None or state.outfit == sheet.character.equipped_items.outfit_in_effect():
-        return None
-    return state.outfit
+def showcased(sheet: CharacterSheet) -> tuple[ItemInstance | None, Outfit | None]:
+    """What an entrance shows: the piece the character chose, or else the outfit they wear."""
+    state = ShowcaseState.objects.filter(character_sheet=sheet).first()
+    piece = state.item if state is not None else None
+    if piece is not None and piece.holder_character_sheet_id == sheet.pk:
+        return piece, None
+    return None, sheet.character.equipped_items.outfit_in_effect()
 
 
 def _first_style(pieces: list[ItemInstance]) -> Style | None:
@@ -123,26 +99,21 @@ def record_showcase_showing(
     roll_success: bool,
     at_event: bool = False,
 ) -> FashionShowing | None:
-    """Stake cachet for an entrance made while showcasing, or None.
+    """Stake cachet on what an entrance shows, or None.
 
     Called from the entrance path AFTER the social check resolves. Never
-    blocks or fails the entrance itself: no active showcase, or an
-    unaffordable stake, simply records nothing, and neither does an outfit
-    that is not being worn (#6160). The stake deducts
+    blocks or fails the entrance itself: with nothing to show, or an
+    unaffordable stake, it simply records nothing. The stake deducts
     immediately; every payout waits for the weekly settlement.
     """
-    state = ShowcaseState.objects.filter(character_sheet=sheet, is_active=True).first()
-    if state is None or unworn_showcase(sheet) is not None:
+    statement_item, statement_outfit = showcased(sheet)
+    if statement_item is None and statement_outfit is None:
         return None
-    if state.mode == ShowcaseMode.ENSEMBLE and state.outfit is None:
-        return None  # The outfit was deleted since.
     stake = SHOWCASE_STAKE_EVENT if at_event else SHOWCASE_STAKE_SCENE
     wallet = get_or_create_wallet(sheet)
     if wallet.balance < stake:
         return None
 
-    statement_item = state.item if state.mode == ShowcaseMode.PIECE else None
-    statement_outfit = state.outfit if state.mode == ShowcaseMode.ENSEMBLE else None
     # The statement's vocabulary: a PIECE pushes its style AND silhouette; an
     # ENSEMBLE pushes the outfit's style (v1: the first styled piece's style —
     # outfit-level style aggregation is a flagged open item).
@@ -162,7 +133,7 @@ def record_showcase_showing(
         return FashionShowing.objects.create(
             character_sheet=sheet,
             scene=scene,
-            mode=state.mode,
+            mode=ShowcaseMode.PIECE if statement_item else ShowcaseMode.ENSEMBLE,
             statement_item=statement_item,
             statement_outfit=statement_outfit,
             statement_style=_first_style(pieces),

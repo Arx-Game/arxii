@@ -6038,7 +6038,6 @@
   - slots <- items.OutfitSlot
   - shown_pieces <- items.OutfitShownPiece
   - presentations <- items.FashionPresentation
-  - showcases <- items.ShowcaseState
   - statement_showings <- items.FashionShowing
   - nominations <- items.FashionNomination
 
@@ -6149,7 +6148,6 @@
 ### ShowcaseState
 **Foreign Keys:**
   - character_sheet -> character_sheets.CharacterSheet [OneToOne]
-  - outfit -> items.Outfit [FK] (nullable)
   - item -> items.ItemInstance [FK] (nullable)
 
 ### Silhouette
