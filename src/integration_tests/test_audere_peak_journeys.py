@@ -17,6 +17,7 @@ from integration_tests.test_audere_control_journeys import (
     _HighControlOpensAudere,
 )
 from integration_tests.test_player_harm_never_kills_players_journeys import connect, seed_dying
+from world.battles.factories import BattleFactory
 from world.combat.constants import EncounterOutcome, StakesLevel, SurgeTriggerKind
 from world.combat.duels import create_pvp_duel
 from world.combat.escalation import (
@@ -49,6 +50,7 @@ from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.magic.constants import AUDERE_MAJORA_SEED_TEMPLATE_NAME, AUDERE_SEED_TEMPLATE_NAME
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import PropertyFactory
+from world.missions.factories import MissionDeedRecordFactory
 from world.scenes.constants import RoundStatus
 from world.scenes.factories import SceneParticipationFactory
 from world.societies.constants import RenownRisk, StakeSeverity
@@ -175,6 +177,27 @@ class AnOrdinaryFight(_AFightThatMayPeak):
                     setattr(row, field, serious)
                     row.save(update_fields=[field])
         self.assert_not_offered()
+
+    @tag("regression")
+    def test_a_battle_or_a_mission_can_hold_the_story_of_its_fights(self) -> None:
+        """Regression for #6145. Only the battle or the mission's run names the beat there."""
+        beat = self.encounter.story_beat
+        self.falls(self.hobb_fighting)
+        self.encounter.story_beat = None
+        self.assertEqual(self.fight(), 0)
+
+        self.encounter.scenario_deed = MissionDeedRecordFactory(instance__source_beat=beat)
+        self.assertEqual(self.fight(), MOMENT)
+
+        self.encounter.scenario_deed = None
+        battle = BattleFactory(story_beat=beat)
+        self.encounter.scene = battle.scene
+        self.assertEqual(self.fight(), MOMENT)
+
+        battle.story_beat = None
+        battle.campaign_story = beat.episode.chapter.story
+        battle.save(update_fields=["story_beat", "campaign_story"])
+        self.assertEqual(self.fight(), MOMENT)
 
     def test_her_own_limit_is_not_enough(self) -> None:
         self.assert_not_offered()

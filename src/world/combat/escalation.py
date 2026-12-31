@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from world.companions.models import Companion
     from world.magic.audere import AudereThreshold
     from world.scenes.models import Interaction, Persona
+    from world.stories.models import Story
     from world.traits.models import CheckOutcome
 
 logger = logging.getLogger(__name__)
@@ -932,6 +933,23 @@ FIGHT_WIDE_KINDS = (
 DISASTER_KINDS = (SurgeTriggerKind.ALLY_FALLEN, SurgeTriggerKind.ALLY_PERIL)
 
 
+def _story_of(encounter: CombatEncounter) -> Story | None:
+    """The story ``encounter`` belongs to: its own, its mission's, its scene's or its battle's."""
+    from world.battles.models import Battle  # noqa: PLC0415
+
+    deed, scene = encounter.scenario_deed, encounter.scene
+    battle = Battle.objects.filter(scene=scene).first() if scene is not None else None
+    beat = (
+        encounter.story_beat
+        or (deed and deed.instance.source_beat)
+        or (scene and scene.running_beat)
+        or (battle and battle.story_beat)
+    )
+    if beat:
+        return beat.episode.chapter.story
+    return battle.campaign_story if battle is not None else None
+
+
 def fight_intensity(encounter: CombatEncounter, threshold: AudereThreshold) -> int:
     """How intense the fight itself is: its dramatic moments plus how much it decides.
 
@@ -950,8 +968,8 @@ def fight_intensity(encounter: CombatEncounter, threshold: AudereThreshold) -> i
         severity_risked_before,
     )
 
-    told_by = encounter.story_beat or (encounter.scene and encounter.scene.running_beat)
-    if not told_by or not has_real_stakes(told_by.episode.chapter.story):
+    story = _story_of(encounter)
+    if story is None or not has_real_stakes(story):
         return 0
     beat = beat_for_scene_conclusion(encounter.scene, encounter.story_beat)
     climax = climax_of(beat).scope

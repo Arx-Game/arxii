@@ -178,7 +178,8 @@ All four must be met simultaneously:
 #### The fight's own intensity (ADR-6136)
 
 `fight_intensity` (`world/combat/escalation.py`) is worked out from the records each time and
-stored nowhere. A fight outside a story, or in a story where nothing serious can be lost
+stored nowhere. A fight's story is its own beat's, its mission's, its scene's or its battle's. A fight
+outside a story, or in a story where nothing serious can be lost
 (`has_real_stakes`: one risky beat with a written loss worse than a Setback), counts 0 (#6145).
 Otherwise it adds up:
 
