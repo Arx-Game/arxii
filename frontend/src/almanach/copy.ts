@@ -40,6 +40,8 @@ export const DISTRICT = 'district';
  * keeps the word. */
 export const DEFINE_A_HOUSE = 'Customize';
 export const DEFINER_CRUMB = ['Character creation', 'Lineage', DEFINE_A_HOUSE];
+/** The Lineage step that shows the realm's houses and free lands (#6163). */
+export const PICK_A_FAMILY = 'Pick a Family';
 
 export const CLAIM = 'Claim';
 

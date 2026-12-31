@@ -12,7 +12,7 @@
 import type { ClaimableTitle, HouseTemplateOption } from '@/character-creation/api';
 import type { OriginTemplate } from '@/character-creation/types';
 
-import { STATES } from '../copy';
+import { PICK_A_FAMILY, STATES } from '../copy';
 import type { LadderRow } from '../types';
 
 export type DefinerStep = 'seat' | 'house' | 'family' | 'land' | 'estate' | 'record';
@@ -98,7 +98,8 @@ export interface DefinerContentsGroup {
 }
 
 export const DEFINER_CONTENTS: DefinerContentsGroup[] = [
-  { label: 'Holdings', entries: [{ step: 'seat', label: 'The Seat' }] },
+  // The land is picked on the houses overview (#6163), which the 'seat' step now is.
+  { label: 'Lineage', entries: [{ step: 'seat', label: PICK_A_FAMILY }] },
   {
     label: 'House',
     entries: [

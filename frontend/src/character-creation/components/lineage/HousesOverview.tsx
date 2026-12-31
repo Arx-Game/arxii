@@ -16,7 +16,7 @@
  */
 import { useState, type ReactElement, type ReactNode } from 'react';
 
-import { DEFINE_A_HOUSE, houseHeading } from '@/almanach/copy';
+import { DEFINE_A_HOUSE, PICK_A_FAMILY, houseHeading } from '@/almanach/copy';
 import { buildLadderTree, type LadderTreeNode } from '@/almanach/ladder/tree';
 import { useLadder, useRealms } from '@/almanach/queries';
 import { DEFINER_LADDER_MODE, type LadderRow } from '@/almanach/types';
@@ -30,8 +30,6 @@ import { urls } from '@/utils/urls';
 import { useCGExplanations } from '../../queries';
 import type { Family } from '../../types';
 import { capitalize } from '../../utils';
-
-export const PICK_A_FAMILY = 'Pick a Family';
 
 export interface HousesOverviewProps {
   realmId: number | null;
