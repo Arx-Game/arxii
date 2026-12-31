@@ -7,6 +7,7 @@ import {
   mockUpbringingClaim,
   mockStartingArea,
 } from '@/character-creation/__tests__/fixtures';
+import { ApiError } from '@/lib/errors';
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { DefinerAlmanach } from '../definer/DefinerAlmanach';
 import type { LadderRow } from '../types';
@@ -190,12 +191,24 @@ afterEach(() => {
   mockRealms = [infernaRealm];
 });
 
+// The draft save a claim makes first: by default the server accepts it.
+const mockUpdateDraft = vi.fn();
+const serverAccepts = (_vars: unknown, options?: { onSuccess?: () => void }) =>
+  options?.onSuccess?.();
+beforeEach(() => {
+  mockUpdateDraft.mockReset();
+  mockUpdateDraft.mockImplementation(serverAccepts);
+});
+
 vi.mock('@/character-creation/queries', () => ({
   useClaimableTitles: () => ({ data: mockTitles }),
   useHouseClaim: () => ({ data: null }),
+  useUpdateDraft: () => ({ mutate: mockUpdateDraft }),
 }));
 
-vi.mock('../queries', () => ({
+vi.mock('../queries', async (importOriginal) => ({
+  // The keys are the real ones, so a refused claim refreshes the same lists the page reads.
+  ...(await importOriginal<typeof import('../queries')>()),
   useRealms: () => ({ data: { results: mockRealms } }),
   // Every row here stands in realm 1.
   useLadder: (realmId: number) => ({
@@ -323,6 +336,51 @@ test('claiming a rung persists the title, the realm and the template together', 
   expect(stored.title_id).toBe(2);
   expect(stored.realm_id).not.toBeNull();
   expect(stored.template_id).toBe(950);
+  // The land goes to the server too, so the application holds it (#6162).
+  expect(mockUpdateDraft).toHaveBeenCalledWith(
+    { draftId: 505, data: { claimed_title_id: 2 } },
+    expect.anything()
+  );
+});
+
+test('a land the server refuses stays on the seat step and shows the server line', async () => {
+  const line = 'Another application is defining that house.';
+  mockUpdateDraft.mockImplementation(
+    (_vars: unknown, options?: { onError?: (error: Error) => void }) =>
+      options?.onError?.(
+        new ApiError(line, { status: 400, fieldErrors: { claimed_title_id: [line] } })
+      )
+  );
+  mockTitles = [
+    {
+      id: 2,
+      name: 'Solfatara',
+      tier: 'county',
+      realm_name: 'Inferna',
+      seat_domain_name: '',
+      templates: [
+        {
+          id: 950,
+          name: 'Ducal Charter',
+          kind: 1,
+          charter_questions: [],
+          features: [],
+          holdings: [],
+          default_succession_law: null,
+          starting_kin_slots: 3,
+        },
+      ],
+    },
+  ];
+  window.localStorage.removeItem('almanach-founder-506');
+  renderWithProviders(<DefinerAlmanach draft={createMockDraft({ id: 506 })} />);
+  await userEvent.click(await screen.findByRole('button', { name: /Claim Solfatara/ }));
+
+  expect(await screen.findByText(line)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Claim Solfatara/ })).toBeInTheDocument();
+  expect(screen.queryByLabelText('name')).not.toBeInTheDocument();
+  const stored = JSON.parse(window.localStorage.getItem('almanach-founder-506') ?? '{}');
+  expect(stored.title_id ?? null).toBeNull();
 });
 
 describe('a seat the character may take (#5773)', () => {
