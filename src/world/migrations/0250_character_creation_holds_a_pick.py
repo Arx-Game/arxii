@@ -7,7 +7,7 @@ import django.utils.timezone
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0248_every_gm_writes_stakes"),
+        ("arxii", "0249_curves_for_kinds_of_fight"),
     ]
 
     operations = [

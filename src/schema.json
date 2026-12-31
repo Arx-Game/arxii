@@ -62736,7 +62736,7 @@ components:
         escalation_curve:
           type: integer
           nullable: true
-          description: Set the escalation curve; null clears it (#3552).
+          description: Pick the escalation curve; null takes the suggested one (#3552).
         scene:
           type: integer
         encounter_type:
@@ -62894,16 +62894,18 @@ components:
           nullable: true
         escalation_curve_name:
           type: string
-          readOnly: true
           nullable: true
+          description: 'The fight''s curve, for its GMs and staff: the name can say
+            what the fight decides.'
+          readOnly: true
         escalation_start_round:
           type: integer
-          readOnly: true
           nullable: true
+          readOnly: true
         escalation_tick_narration:
           type: string
-          readOnly: true
           nullable: true
+          readOnly: true
         forced_escape:
           type: boolean
           readOnly: true
@@ -62973,6 +62975,7 @@ components:
           description: |-
             Before round one, for the scene's GMs and staff: whether this fight decides anything.
 
+            It explains the suggested curve, so a fight whose GM picked one has no line.
             It names other beats and stakes of the story, so a scene GM who does not lead it gets
             None.
           readOnly: true

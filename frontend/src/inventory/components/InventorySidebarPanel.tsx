@@ -73,7 +73,7 @@ export function InventorySidebarPanel({ characterId }: InventorySidebarPanelProp
               {equippedItemIds.has(item.id) && (
                 <Badge
                   variant="outline"
-                  className="absolute right-2 top-2 text-[10px]"
+                  className="absolute bottom-2 left-4 bg-background text-[10px]"
                   data-testid={`worn-badge-${item.id}`}
                 >
                   Worn

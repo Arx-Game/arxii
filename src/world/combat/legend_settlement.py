@@ -21,7 +21,7 @@ from __future__ import annotations
 from statistics import mean
 from typing import TYPE_CHECKING
 
-from world.combat.constants import COMBAT_RISK_TO_LEGEND, OpponentStatus, OpponentTier
+from world.combat.constants import COMBAT_RISK_TO_LEGEND, NOTABLE_FOE_TIERS, OpponentStatus
 from world.societies.constants import FoeResult, ImpactTier, StakeSeverity
 from world.societies.legend_settlement import (
     ClaimUnit,
@@ -39,8 +39,6 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.combat.models import CombatEncounter, CombatOpponent
     from world.societies.models import LegendSourceType
-
-NOTABLE_FOE_TIERS: tuple[str, ...] = (OpponentTier.BOSS, OpponentTier.HERO_KILLER)
 
 #: The foe was beaten, or talked down, which ends the fight as surely.
 _BEATEN_STATUSES = (OpponentStatus.DEFEATED, OpponentStatus.WON_OVER)

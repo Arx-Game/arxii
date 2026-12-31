@@ -1937,6 +1937,7 @@ export function CommandInput({
               value={reflection}
               onChange={changeReflection}
               className="m-2"
+              folded
             />
             {/* The Context of the pose (#5381, call 95): the resonance mark, a goal, a
                 like or a struggle and, with an action attached, the reverie for its roll.

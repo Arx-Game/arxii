@@ -274,12 +274,13 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
   const storedRow = rows.find((row) => row.title_id === written.title_id);
   // The seat on the browser's draft may be one the definer can no longer take: they changed
   // the starting area or the beginning, or somebody else has it. The page then opens at the
-  // seat, and everything else they wrote waits for the next one.
+  // seat, and everything else they wrote waits for the next one. A seat the server does not
+  // hold for this application is lost the same way (#6162): joining a family lets the land
+  // go while the browser keeps it, and a house written before the hold never saved one.
   const seatLost =
     written.title_id != null &&
-    ladderPayload != null &&
-    titles != null &&
-    !(storedRow && isOpen(storedRow));
+    (draft.claimed_title !== written.title_id ||
+      (ladderPayload != null && titles != null && !(storedRow && isOpen(storedRow))));
   const step: DefinerStep = seatLost ? 'seat' : openStep;
   const seatId = seatLost ? null : written.title_id;
   const seatRow = seatId != null ? storedRow : undefined;

@@ -632,6 +632,12 @@ def reject_house_claim(claim: HouseClaim, *, reviewer: AccountDB, note: str = ""
     claim.reviewed_at = timezone.now()
     claim.review_note = note
     claim.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+    # A refused house holds no land (#6162): nobody can define a house on it through this
+    # claim, so other applications are offered it again.
+    draft = claim.draft
+    if draft.claimed_title_id is not None:
+        draft.claimed_title = None
+        draft.save(update_fields=["claimed_title"])
     return claim
 
 

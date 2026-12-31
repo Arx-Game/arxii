@@ -1650,7 +1650,12 @@ a counted `Vacancy` works the same, and a Vacancy with no count (a standing open
 held. A pick made through a Vacancy also holds the slot (`vacancy.kin_node`) or pool place
 (`vacancy.kin_pool`) behind it. A land holds the title and everything `claim_grants` gives it,
 except a barony another live application picked directly, which stays with that application
-(`claim_grants(title, withheld=...)`, see [houses.md](houses.md)).
+(`claim_grants(title, withheld=...)`, see [houses.md](houses.md)). A land counts only while
+its house is in use, which is while the draft has no family joined
+(`CharacterDraft.house_claim_in_use` has the same rule). A player who files a house and then
+joins a family stops holding the land, and holds it again on leaving the family if nobody
+took it. `reject_house_claim` clears the draft's `claimed_title`, so a house staff refused
+frees its land while the application stays live.
 
 **Who is refused, and with which line.** The draft serializer's `_refuse_held_picks`, run from
 `validate`, refuses a pick being changed to a new value that another live application holds
@@ -1663,12 +1668,19 @@ use: `POSITION_CLAIMED_MESSAGE` ("That position was already claimed.", for a slo
 pool, `kinship.py`), `OPENING_FILLED_MESSAGE` ("That opening has been filled.",
 `vacancy_services.py`) and `HOUSE_BEING_DEFINED_MESSAGE` ("Another application is defining
 that house.", `creator.py`). Setting a `family` clears `claimed_title` unless the draft has a
-filed `HouseClaim`.
+filed `HouseClaim`. Leaving the Upbringing or the family path does the same
+(`services.let_go_of_unfiled_land`, called by `clear_family_selection` and `set_family_path`):
+a route with no house builder has no control to drop the land from. The house builder opens
+at the lands when the browser's copy of the house names a land that is not the draft's
+`claimed_title`, so the page never shows a land the server does not hold.
 
 **A lost pick.** When two live applications share a pick, the older (`created_at`, then
 `pk`) keeps it and the other has lost it. Two ways reach this: a player returns after a week
 and another player took the pick, or two applications held it on the day the columns were
-added. "Lost" is computed on every read and never stored, and the pick column is never
+added. Approval marks the application approved before it finalizes the character, so
+`held_by_others` still counts a draft whose application is approved as the keeper of what
+it held, and staff can approve the older of two. The `filed_houses_hold_their_land` migration copies the land of every
+pending or approved `HouseClaim` filed before the columns existed onto its draft. "Lost" is computed on every read and never stored, and the pick column is never
 cleared by the system. `get_lineage_errors` appends `holds.lost_pick_errors(draft)`, so a lost
 pick shows as a Lineage stage error and blocks submit and resubmit like any other.
 `record_activity` writes nothing while the draft has a lost pick, so a returning draft stays

@@ -34,7 +34,7 @@ from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.character_creation.constants import ApplicationStatus, Parentage, Stage
 from world.character_creation.factories import DraftApplicationFactory, OriginTemplateFactory
-from world.character_creation.models import CharacterDraft
+from world.character_creation.models import CharacterDraft, DraftApplication
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.roster.constants import NOBLE_KIND_NAME
 from world.roster.factories import FamilyFactory, FamilyKindFactory, KinSlotPoolFactory
@@ -42,7 +42,9 @@ from world.roster.services import kinship
 from world.societies.factories import OrganizationFactory, VacancyFactory
 from world.societies.houses.almanach import batch_unclaimed, plant_rung
 from world.societies.houses.constants import TitleTier
+from world.societies.houses.creator import reject_house_claim
 from world.societies.houses.factories import HouseTemplateFactory
+from world.societies.houses.models import HouseClaim
 
 #: The lines the game already reads when a place is gone (#6162 reuses each one).
 POSITION_CLAIMED = "That position was already claimed."
@@ -145,6 +147,16 @@ class PickHoldScenarioCase(JourneyCase):
         response = self.patch(who, {field: pk})
         self.assertEqual(response.status_code, 200, response.content)
 
+    def leave_family(self, who: str) -> None:
+        """``who`` presses "Define a house": the builder shows only with no family joined."""
+        response = self.patch(who, {"family_id": None})
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def claim_land(self, who: str, pk: int) -> None:
+        """``who`` leaves the family and claims the land ``pk`` in the house builder."""
+        self.leave_family(who)
+        self.pick(who, "claimed_title_id", pk)
+
     def assert_refused(self, who: str, field: str, pk: int, line: str) -> None:
         """``who``'s pick is refused with ``line`` on that field."""
         response = self.patch(who, {field: pk})
@@ -227,6 +239,7 @@ class PickHoldScenarioCase(JourneyCase):
             "power": 0,
             **overrides,
         }
+        self.leave_family(who)
         return self.api(self.account(who)).post(
             f"{self._url(who)}house-claim/", body, format="json"
         )
@@ -249,7 +262,7 @@ class APickIsHeldForItsApplication(PickHoldScenarioCase):
         self.assert_refused("ben", "selected_vacancy_id", self.vacancy_pk, OPENING_FILLED)
 
     def test_a_held_land_and_the_baronies_it_takes_are_refused(self) -> None:
-        self.pick("amy", "claimed_title_id", self.county_pk)
+        self.claim_land("amy", self.county_pk)
         self.assert_refused("ben", "claimed_title_id", self.county_pk, HOUSE_BEING_DEFINED)
         for barony_pk in self.barony_pks:
             self.assert_refused("ben", "claimed_title_id", barony_pk, HOUSE_BEING_DEFINED)
@@ -257,8 +270,8 @@ class APickIsHeldForItsApplication(PickHoldScenarioCase):
     def test_a_barony_picked_first_stays_with_its_own_application(self) -> None:
         """Ruling 5: the county takes only the baronies nobody has taken."""
         first, second = self.barony_pks
-        self.pick("ben", "claimed_title_id", first)
-        self.pick("amy", "claimed_title_id", self.county_pk)
+        self.claim_land("ben", first)
+        self.claim_land("amy", self.county_pk)
         # Neither has lost a land (each still has to pick a place in Brask).
         self.assertNotIn(HOUSE_BEING_DEFINED, self.open_application("ben"))
         self.assertNotIn(HOUSE_BEING_DEFINED, self.open_application("amy"))
@@ -270,6 +283,17 @@ class APickIsHeldForItsApplication(PickHoldScenarioCase):
         self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Kael"])
         self.pick("ben", "claimed_kin_slot_id", self.slot_pks["Maren"])
         self.assert_refused("ben", "claimed_kin_slot_id", self.slot_pks["Kael"], POSITION_CLAIMED)
+
+    def test_dropping_the_upbringing_lets_go_of_a_land(self) -> None:
+        """Walkthrough row 2: the land goes with the other picks when the route is dropped."""
+        self.claim_land("amy", self.county_pk)
+        self.assertNotIn(self.county_pk, self.lands("ben"))
+
+        response = self.patch("amy", {"selected_origin_template_id": None})
+
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertIsNone(self.draft("amy").claimed_title_id)
+        self.assertIn(self.county_pk, self.lands("ben"))
 
 
 class AHoldEndsOrLasts(PickHoldScenarioCase):
@@ -320,16 +344,16 @@ class AHoldEndsOrLasts(PickHoldScenarioCase):
         self.pick("ben", "claimed_kin_slot_id", self.slot_pks["Maren"])
 
     def test_a_withdrawn_application_frees_its_land(self) -> None:
-        self.pick("amy", "claimed_title_id", self.county_pk)
+        self.claim_land("amy", self.county_pk)
         self.application("amy", ApplicationStatus.WITHDRAWN)
-        self.pick("ben", "claimed_title_id", self.county_pk)
+        self.claim_land("ben", self.county_pk)
 
     def test_joining_a_family_lets_go_of_a_land_not_yet_filed(self) -> None:
-        self.pick("amy", "claimed_title_id", self.county_pk)
+        self.claim_land("amy", self.county_pk)
         self.assert_refused("ben", "claimed_title_id", self.county_pk, HOUSE_BEING_DEFINED)
 
         self.pick("amy", "family_id", self.family_pks["Vell"])
-        self.pick("ben", "claimed_title_id", self.county_pk)
+        self.claim_land("ben", self.county_pk)
 
 
 class TwoApplicationsShareAPick(PickHoldScenarioCase):
@@ -356,6 +380,23 @@ class TwoApplicationsShareAPick(PickHoldScenarioCase):
         self.assertEqual(self.open_application("ben"), [POSITION_CLAIMED])
         self.assertEqual(self.submit("ben").status_code, 400)
         self.assertEqual(self.submit("amy").status_code, 201)
+
+    def test_staff_can_approve_the_older_application(self) -> None:
+        """The younger application's pick does not count against the one being approved."""
+        for who in ("amy", "ben"):
+            draft = self.draft(who)
+            draft.claimed_kin_slot_id = self.slot_pks["Maren"]
+            draft.save(update_fields=["claimed_kin_slot"])
+        self.assertEqual(self.submit("amy").status_code, 201)
+        application = DraftApplication.objects.get(draft_id=self.draft_pks["amy"])
+        staff = self.api(self.account("staff"))
+        url = f"/api/character-creation/applications/{application.pk}/"
+
+        claimed = staff.post(f"{url}claim/", {}, format="json")
+        self.assertEqual(claimed.status_code, 200, claimed.content)
+        approved = staff.post(f"{url}approve/", {}, format="json")
+
+        self.assertEqual(approved.status_code, 200, approved.content)
 
 
 class AHeldPlaceIsNotOffered(PickHoldScenarioCase):
@@ -423,7 +464,7 @@ class AHeldLandIsNotOffered(PickHoldScenarioCase):
     def test_a_held_land_leaves_the_lands_and_the_ladder(self) -> None:
         county = self.county_pk
         before = self.ladder("ben")["unclaimed_by_tier"][TitleTier.COUNTY]
-        self.pick("amy", "claimed_title_id", county)
+        self.claim_land("amy", county)
 
         self.assertNotIn(county, self.lands("ben"))
         for barony_pk in self.barony_pks:
@@ -441,12 +482,40 @@ class AHeldLandIsNotOffered(PickHoldScenarioCase):
         self.assertNotIn(self.county_pk, self.lands("ben"))
         self.assertEqual(self.file_house("ben").json(), {"detail": HOUSE_BEING_DEFINED})
 
+    def test_a_refused_house_frees_its_land(self) -> None:
+        """Staff refuse the house, the application stays live, and the land is offered again."""
+        self.assertEqual(self.file_house("amy").status_code, 201)
+        claim = HouseClaim.objects.get(draft_id=self.draft_pks["amy"])
+        reject_house_claim(claim, reviewer=self.account("staff"))
+
+        self.assertIn(self.county_pk, self.lands("ben"))
+        self.assertIsNone(self.draft("amy").claimed_title_id)
+
+    def test_a_filed_house_left_for_a_family_stops_holding_its_land(self) -> None:
+        """The land counts only while the house is in use; leaving the family takes it back."""
+        self.assertEqual(self.file_house("amy").status_code, 201)
+        self.pick("amy", "family_id", self.family_pks["Vell"])
+        self.assertIn(self.county_pk, self.lands("ben"))
+
+        self.leave_family("amy")
+        self.assertNotIn(self.county_pk, self.lands("ben"))
+
+    def test_a_filed_house_whose_land_was_taken_does_not_block_joining_a_family(self) -> None:
+        self.assertEqual(self.file_house("amy").status_code, 201)
+        self.application("amy", ApplicationStatus.REVISIONS_REQUESTED)
+        self.go_idle("amy")
+        self.claim_land("ben", self.county_pk)
+
+        self.assertEqual(self.open_application("amy"), [HOUSE_BEING_DEFINED])
+        self.pick("amy", "family_id", self.family_pks["Vell"])
+        self.assertNotIn(HOUSE_BEING_DEFINED, self.open_application("amy"))
+
     def test_a_denied_application_frees_its_land_for_a_second_filing(self) -> None:
         """Verification 6: a denied house no longer blocks its land."""
         self.assertEqual(self.file_house("amy").status_code, 201)
         self.application("amy", ApplicationStatus.DENIED)
         self.assertIn(self.county_pk, self.lands("ben"))
-        self.pick("ben", "claimed_title_id", self.county_pk)
+        self.claim_land("ben", self.county_pk)
         response = self.file_house("ben")
         self.assertEqual(response.status_code, 201, response.content)
 
@@ -454,15 +523,15 @@ class AHeldLandIsNotOffered(PickHoldScenarioCase):
         """Verification 6, withdrawn."""
         self.assertEqual(self.file_house("amy").status_code, 201)
         self.application("amy", ApplicationStatus.WITHDRAWN)
-        self.pick("ben", "claimed_title_id", self.county_pk)
+        self.claim_land("ben", self.county_pk)
         response = self.file_house("ben")
         self.assertEqual(response.status_code, 201, response.content)
 
     def test_a_county_leaves_out_a_barony_picked_first(self) -> None:
         """Verification 7: Ben's barony stays his; Amy's county takes the other."""
         first, second = self.barony_pks
-        self.pick("ben", "claimed_title_id", first)
-        self.pick("amy", "claimed_title_id", self.county_pk)
+        self.claim_land("ben", first)
+        self.claim_land("amy", self.county_pk)
 
         amy_ladder = self.on_ladder("amy")
         self.assertNotIn(first, amy_ladder)

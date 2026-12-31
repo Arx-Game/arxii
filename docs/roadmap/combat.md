@@ -309,7 +309,7 @@ outcome** (a closed issue or a "SHIPPED" line is not proof). See the ledger's go
   not curve-gated, unlike the ADR-0098 surge which never names the boss), a
   "holds back" OUTCOME line for a silent PC under TIMED/MANUAL, and the escalation curve
   as a GM write on `update_encounter_settings` (web settings select fed by
-  `GET /api/combat/escalation-curves/`; telnet `encounter curve <name|none>`). Open:
+  `GET /api/combat/escalation-curves/`; telnet `encounter curve <name|suggested>`). Open:
   an encounter-wide momentum indicator, and what "morale" should mean for a boss
   (Tehom, 2026-09-04: reductive, inherited from battles; revisit).
 - **Ready-mode early resolution (#2120).** In `PaceMode.READY`, the round resolves the

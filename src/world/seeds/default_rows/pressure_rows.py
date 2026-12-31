@@ -1,4 +1,4 @@
-"""Surges, Berserk's compulsion, unsettled auras and two rites (#5660).
+"""Surges, escalation curves, Berserk's compulsion, unsettled auras and two rites (#5660).
 
 The game reads every table here. Production held no row in them, or a blank where the code
 looks for a condition or a check, so none of these did anything in play. Every number is a
@@ -16,8 +16,8 @@ from flows.consts import FlowActionChoices
 from flows.models.flows import FlowDefinition, FlowStepDefinition
 from flows.models.triggers import TriggerDefinition
 from world.checks.models import Consequence
-from world.combat.constants import SurgeTriggerKind
-from world.combat.models import SurgeDegreeBand, SurgeTuning
+from world.combat.constants import FightKind, SurgeTriggerKind
+from world.combat.models import EscalationCurve, SurgeDegreeBand, SurgeTuning
 from world.conditions.berserk_content import (
     BERSERK_COMPULSION,
     BERSERK_FORBIDS,
@@ -200,6 +200,41 @@ def _hurt_ally_trigger(group: str) -> list[DefaultSpec]:
             fields={"name": trigger, "event_name": EventName.DAMAGE_APPLIED, "priority": 50},
             relations=(Relation("flow_definition", FlowDefinition, {"name": flow}),),
         ),
+    ]
+
+
+#: Each kind of fight's curve: its name, its climb a round and whether it can peak.
+_CURVES: dict[FightKind, tuple[str, int, bool]] = {
+    FightKind.BOSS: ("Boss Fight", 2, False),
+    FightKind.DUEL: ("Duel", 1, False),
+    FightKind.EPISODE: ("Episode Climax", 2, True),
+    FightKind.CHAPTER: ("Chapter Climax", 3, True),
+    FightKind.STORY: ("Story Climax", 4, True),
+}
+
+
+def _curves() -> list[DefaultSpec]:
+    """The curve suggested for each kind of fight (#6175). A kind staff gave a curve of their
+    own already has its row."""
+    return [
+        RowSpec(
+            group="Escalation curves",
+            label=f"{name}: +{step} a round, {'can' if can_peak else 'cannot'} peak",
+            model=EscalationCurve,
+            lookup={"suggested_for": kind},
+            fields={
+                "suggested_for": kind,
+                "name": name,
+                "intensity_step": step,
+                "can_peak": can_peak,
+                "spike_intensity_amount": 3,
+                "spike_minimum_track_points": 5,
+                "peril_spike_intensity_amount": 4,
+                "hated_foe_spike_intensity_amount": 4,
+            },
+            relations=(by_check(("Escalation Pace", "Combat"), "pace_check_type"),),
+        )
+        for kind, (name, step, can_peak) in _CURVES.items()
     ]
 
 
@@ -386,6 +421,7 @@ def pressure_rows() -> list[DefaultSpec]:
     """The settings of surges, Berserk, unsettled auras and the two rites."""
     return [
         *_surges(),
+        *_curves(),
         *_berserk(),
         *_unsettled_auras(),
         *_rites(),

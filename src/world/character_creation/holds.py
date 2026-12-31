@@ -57,6 +57,7 @@ _PICK_COLUMNS = (
     "selected_vacancy__kin_node_id",
     "selected_vacancy__kin_pool_id",
     "claimed_title_id",
+    "family_id",
 )
 _HAS_A_PICK = (
     Q(claimed_kin_slot__isnull=False)
@@ -85,6 +86,10 @@ def _picks_of(row: Any) -> _Picks:
     counted = (
         row.selected_vacancy_id is not None and row.selected_vacancy__count_remaining is not None
     )
+    # A land counts only while its house is in use: a player who joins a family has left
+    # the house (``CharacterDraft.house_claim_in_use``), and holds the land again on leaving
+    # the family if nobody took it.
+    land = row.claimed_title_id if row.family_id is None else None
     return _Picks(
         slots=frozenset(
             pk for pk in (row.claimed_kin_slot_id, row.selected_vacancy__kin_node_id) if pk
@@ -93,7 +98,7 @@ def _picks_of(row: Any) -> _Picks:
             pk for pk in (row.claimed_kin_pool_id, row.selected_vacancy__kin_pool_id) if pk
         ),
         vacancies=frozenset({row.selected_vacancy_id}) if counted else frozenset(),
-        titles=frozenset({row.claimed_title_id}) if row.claimed_title_id else frozenset(),
+        titles=frozenset({land}) if land else frozenset(),
     )
 
 
@@ -117,6 +122,13 @@ def held_by_others(draft: CharacterDraft | None) -> HeldPicks:
     """
     rows = list(live_drafts().filter(_HAS_A_PICK).values_list(*_PICK_COLUMNS, named=True))
     viewer = next((row for row in rows if draft is not None and row.pk == draft.pk), None)
+    if viewer is None and draft is not None and _has_a_pick(draft):
+        # Approval marks the application approved before it finalizes the character, and
+        # that takes the draft out of the live set. It keeps what it held as a live one.
+        being_approved = CharacterDraft.objects.filter(
+            pk=draft.pk, application__status=ApplicationStatus.APPROVED
+        )
+        viewer = being_approved.values_list(*_PICK_COLUMNS, named=True).first()
     viewer_picks = _picks_of(viewer) if viewer is not None else _NO_PICKS
     slot_ids: set[int] = set()
     pool_counts: Counter[int] = Counter()
@@ -150,13 +162,22 @@ def held_by_others(draft: CharacterDraft | None) -> HeldPicks:
     )
 
 
+def _has_a_pick(draft: CharacterDraft) -> bool:
+    return bool(
+        draft.claimed_kin_slot_id
+        or draft.claimed_kin_pool_id
+        or draft.selected_vacancy_id
+        or draft.claimed_title_id
+    )
+
+
 def _with_grants(direct_title_ids: set[int], rows: list[Any]) -> set[int]:
     """The held lands with what each one's claim would seat the house on.
 
     A barony a live application picked directly stays with that application, so it is
     never taken by another application's county.
     """
-    picked_directly = frozenset(row.claimed_title_id for row in rows if row.claimed_title_id)
+    picked_directly = frozenset(pk for row in rows for pk in _picks_of(row).titles)
     held = set(direct_title_ids)
     titles = Title.objects.select_related("realm", "seat_domain__area").in_bulk(direct_title_ids)
     # One grant read per land another live application has picked: bounded by how many
@@ -213,19 +234,15 @@ def unavailable_picks(
 
 def lost_pick_errors(draft: CharacterDraft) -> list[str]:
     """The lines for the picks ``draft`` has lost, for the Lineage stage (#6162)."""
-    if not (
-        draft.claimed_kin_slot_id
-        or draft.claimed_kin_pool_id
-        or draft.selected_vacancy_id
-        or draft.claimed_title_id
-    ):
+    if not _has_a_pick(draft):
         return []
     lines = unavailable_picks(
         held_by_others(draft),
         claimed_kin_slot=draft.claimed_kin_slot,
         claimed_kin_pool=draft.claimed_kin_pool,
         selected_vacancy=draft.selected_vacancy,
-        claimed_title=draft.claimed_title,
+        # As in ``_picks_of``: the land counts only while no family is joined.
+        claimed_title=draft.claimed_title if draft.family_id is None else None,
     ).values()
     return list(dict.fromkeys(lines))
 

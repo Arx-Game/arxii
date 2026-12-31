@@ -159,7 +159,7 @@ class RunningAnEncounter(_TheHall):
             "risk high",
             "pace manual",
             "timer 5",
-            "curve none",
+            "curve suggested",
         ):
             with self.subTest(line=line):
                 self.assertIn(
@@ -172,7 +172,7 @@ class RunningAnEncounter(_TheHall):
         )
         self.assertIn("Tier: ", self.telnet(self.orla, "encounter default boss"))
 
-    def test_a_curve_is_named_with_spaces_and_cleared_with_none(self) -> None:
+    def test_a_curve_is_named_with_spaces_and_given_back(self) -> None:
         curve = EscalationCurveFactory(name="Slow Burn Of Dread")
 
         told = self.telnet(self.orla, "encounter curve slow burn of dread")
@@ -184,7 +184,7 @@ class RunningAnEncounter(_TheHall):
             self.telnet(self.orla, "encounter curve Slow Burn"),
         )
         self.assertEqual(self.encounter_now().escalation_curve, curve)
-        self.telnet(self.orla, "encounter curve none")
+        self.telnet(self.orla, "encounter curve suggested")
         self.assertIsNone(self.encounter_now().escalation_curve)
 
     def test_a_new_opponent_takes_its_options_first_and_its_name_the_rest_of_the_line(self) -> None:

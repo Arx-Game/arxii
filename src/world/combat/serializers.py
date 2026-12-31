@@ -2177,16 +2177,11 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         required=False,
         allow_null=True,
     )
-    # null = encounter has no curve; tick_narration "" = curve set, no narration authored.
-    escalation_curve_name = serializers.CharField(
-        source="escalation_curve.name", read_only=True, default=None, allow_null=True
-    )
-    escalation_start_round = serializers.IntegerField(
-        source="escalation_curve.start_round", read_only=True, default=None, allow_null=True
-    )
-    escalation_tick_narration = serializers.CharField(
-        source="escalation_curve.tick_narration", read_only=True, default=None, allow_null=True
-    )
+    # The GM's pick or the suggested curve. null = the fight has neither; tick_narration "" =
+    # a curve with no narration authored.
+    escalation_curve_name = serializers.SerializerMethodField()
+    escalation_start_round = serializers.SerializerMethodField()
+    escalation_tick_narration = serializers.SerializerMethodField()
     forced_escape = serializers.BooleanField(read_only=True)
     # Declared explicitly so the generated OpenAPI type admits the pre-completion
     # blank value the API serves until the encounter completes (#959).
@@ -2267,6 +2262,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         for list views.
         """
         self.context["is_gm"] = self._compute_is_gm(instance)
+        self.context["curve"] = instance.curve
         return super().to_representation(instance)
 
     def get_waiting_for(self, obj: CombatEncounter) -> list[str]:
@@ -2333,13 +2329,31 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         view = build_gm_standoff_view(obj)
         return None if view is None else GMStandoffViewSerializer(view).data
 
+    def get_escalation_curve_name(self, _obj: CombatEncounter) -> str | None:
+        """The fight's curve, for its GMs and staff: the name can say what the fight decides."""
+        request = self.context.get("request")
+        is_staff = request is not None and request.user.is_staff
+        curve = self.context.get("curve")
+        if curve is None or not (is_staff or self.context.get("is_gm", False)):
+            return None
+        return curve.name
+
+    def get_escalation_start_round(self, _obj: CombatEncounter) -> int | None:
+        curve = self.context.get("curve")
+        return curve.start_round if curve is not None else None
+
+    def get_escalation_tick_narration(self, _obj: CombatEncounter) -> str | None:
+        curve = self.context.get("curve")
+        return curve.tick_narration if curve is not None else None
+
     def get_gm_climax(self, obj: CombatEncounter) -> str | None:
         """Before round one, for the scene's GMs and staff: whether this fight decides anything.
 
+        It explains the suggested curve, so a fight whose GM picked one has no line.
         It names other beats and stakes of the story, so a scene GM who does not lead it gets
         None.
         """
-        if obj.round_number != 0:
+        if obj.round_number != 0 or obj.escalation_curve_id is not None:
             return None
         request = self.context.get("request")
         if request is None or not request.user.is_authenticated:
@@ -2534,7 +2548,6 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
                 round_number=obj.round_number,
             ).select_related(
                 "participant__character_sheet__character",
-                "encounter__escalation_curve",
                 "outcome",
                 "condition",
             )
@@ -2578,8 +2591,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             beats.append(beat)
         return beats
 
-    @staticmethod
-    def _render_surge_beat_narration(record: DramaticSurgeRecord, character_name: str) -> str:
+    def _render_surge_beat_narration(self, record: DramaticSurgeRecord, character_name: str) -> str:
         """Re-render the generic narration line from the curve template.
 
         The record itself stores only trigger_kind/amount/subject (audit
@@ -2591,7 +2603,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
         """
         from world.combat.escalation import _render_surge_narration  # noqa: PLC0415
 
-        curve = record.encounter.escalation_curve
+        curve = self.context.get("curve")
         if curve is None or record.amount == 0 or record.trigger_kind in _UNANNOUNCED_SURGE_KINDS:
             return ""
         return _render_surge_narration(curve, character_name)
@@ -3240,7 +3252,7 @@ class EncounterSettingsSerializer(serializers.Serializer):
     ``stakes_level``/``risk_level``/``pace_mode``/``pace_timer_minutes``/
     ``escalation_curve`` - mirrors ``update_encounter_settings``'s
     all-optional-kwargs shape. ``escalation_curve`` is tri-state: omitted
-    leaves it unchanged, ``null`` clears it, a pk sets it (#3552).
+    leaves it unchanged, ``null`` takes the suggested one, a pk picks it (#3552).
     """
 
     stakes_level = serializers.ChoiceField(choices=StakesLevel.choices, required=False)
@@ -3251,7 +3263,7 @@ class EncounterSettingsSerializer(serializers.Serializer):
         queryset=EscalationCurve.objects.all(),
         required=False,
         allow_null=True,
-        help_text="Set the escalation curve; null clears it (#3552).",
+        help_text="Pick the escalation curve; null takes the suggested one (#3552).",
     )
 
     def validate_risk_level(self, value: str) -> str:
@@ -3284,6 +3296,15 @@ class EncounterCreateSerializer(EncounterSettingsSerializer):
 
     def validate_scene(self, value: Scene) -> Scene:
         return _running_scene(value)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """A scene's owner may start a fight, but only its GM or staff pick the curve (#6175)."""
+        user = self.context["request"].user
+        if attrs.get("escalation_curve") and not (user.is_staff or attrs["scene"].is_gm(user)):
+            raise serializers.ValidationError(
+                {"escalation_curve": "The scene's GM picks the escalation curve."}
+            )
+        return attrs
 
     def create(self, validated_data: dict[str, Any]) -> CombatEncounter:
         return CombatEncounter.objects.create(**validated_data)

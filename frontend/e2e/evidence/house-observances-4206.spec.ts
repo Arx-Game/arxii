@@ -144,7 +144,7 @@ async function installOrgRoutes(page: Page): Promise<void> {
       vassal_names: [],
       titles: [],
       domains: [],
-      aspects: [{ definition: 'Quiddity', option: 'Glamour', description: 'Grandeur is due.' }],
+      facets: [{ definition: 'Quiddity', option: 'Glamour', description: 'Grandeur is due.' }],
       features: [],
       open_crises: [],
       stature: null,
@@ -187,7 +187,11 @@ async function installDefinerRoutes(page: Page): Promise<void> {
     } else if (p === '/api/character-creation/drafts/' && method === 'GET') {
       await route.fulfill({ json: [draft] });
     } else if (p === `/api/character-creation/drafts/${DRAFT_ID}/` && method === 'PATCH') {
-      Object.assign(draft, route.request().postDataJSON() as Record<string, unknown>);
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      Object.assign(draft, body);
+      // The server answers a saved land as the draft's ``claimed_title`` (#6162).
+      if ('claimed_title_id' in body)
+        Object.assign(draft, { claimed_title: body.claimed_title_id });
       await route.fulfill({ json: draft });
     } else if (p === '/api/character-creation/origin-templates/') {
       await route.fulfill({ json: [draft.selected_origin_template] });
