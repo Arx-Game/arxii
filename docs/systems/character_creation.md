@@ -1650,7 +1650,12 @@ a counted `Vacancy` works the same, and a Vacancy with no count (a standing open
 held. A pick made through a Vacancy also holds the slot (`vacancy.kin_node`) or pool place
 (`vacancy.kin_pool`) behind it. A land holds the title and everything `claim_grants` gives it,
 except a barony another live application picked directly, which stays with that application
-(`claim_grants(title, withheld=...)`, see [houses.md](houses.md)).
+(`claim_grants(title, withheld=...)`, see [houses.md](houses.md)). A land counts only while
+its house is in use, which is while the draft has no family joined
+(`CharacterDraft.house_claim_in_use` has the same rule). A player who files a house and then
+joins a family stops holding the land, and holds it again on leaving the family if nobody
+took it. `reject_house_claim` clears the draft's `claimed_title`, so a house staff refused
+frees its land while the application stays live.
 
 **Who is refused, and with which line.** The draft serializer's `_refuse_held_picks`, run from
 `validate`, refuses a pick being changed to a new value that another live application holds

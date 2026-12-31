@@ -113,20 +113,27 @@ class NoHeldPlaceIsOffered(HypothesisTestCase, PickHoldScenarioCase):
     # -- the places, by name ------------------------------------------------------
 
     def body(self, pick: str) -> tuple[str, int, dict[str, Any]]:
-        """The column a pick changes, its value, and the body the wizard sends."""
+        """The column a pick changes, its value, and the body the wizard sends.
+
+        A place in a family is picked on that family's card, and a land in the house
+        builder, which the page shows only with no family joined.
+        """
         if pick.startswith("slot "):
-            pk = self.slot_pks[pick.removeprefix("slot ")]
+            name = pick.removeprefix("slot ")
+            pk = self.slot_pks[name]
+            family = self.family_pks["Vell" if name == "Vesna" else "Brask"]
             return (
                 "claimed_kin_slot_id",
                 pk,
-                {"claimed_kin_slot_id": pk, "claimed_kin_pool_id": None},
+                {"family_id": family, "claimed_kin_slot_id": pk, "claimed_kin_pool_id": None},
             )
         if pick.startswith("pool "):
             pk = self.pool_pk if pick == "pool of one" else self.wide_pool_pk
+            family = self.family_pks["Brask" if pick == "pool of one" else "Orme"]
             return (
                 "claimed_kin_pool_id",
                 pk,
-                {"claimed_kin_pool_id": pk, "claimed_kin_slot_id": None},
+                {"family_id": family, "claimed_kin_pool_id": pk, "claimed_kin_slot_id": None},
             )
         if pick == "counted opening":
             return "selected_vacancy_id", self.vacancy_pk, {"selected_vacancy_id": self.vacancy_pk}
@@ -135,7 +142,7 @@ class NoHeldPlaceIsOffered(HypothesisTestCase, PickHoldScenarioCase):
             "first barony": self.barony_pks[0],
             "second barony": self.barony_pks[1],
         }[pick]
-        return "claimed_title_id", pk, {"claimed_title_id": pk}
+        return "claimed_title_id", pk, {"family_id": None, "claimed_title_id": pk}
 
     def capacities(self) -> dict[tuple[str, int], int]:
         """Every place held one application at a time, with its number of openings."""
@@ -151,8 +158,10 @@ class NoHeldPlaceIsOffered(HypothesisTestCase, PickHoldScenarioCase):
         """Every application's picks, and which of them are live today."""
         pks = list(self.draft_pks.values())
         rows = {
-            pk: _Row(pk, (created, pk), slot, pool, vacancy, title)
-            for pk, created, slot, pool, vacancy, title in CharacterDraft.objects.filter(
+            # A land counts only while no family is joined: "a player who joins another
+            # family ... has left the house" (``CharacterDraft.house_claim_in_use``, #5773).
+            pk: _Row(pk, (created, pk), slot, pool, vacancy, title if family is None else None)
+            for pk, created, slot, pool, vacancy, title, family in CharacterDraft.objects.filter(
                 pk__in=pks
             ).values_list(
                 "pk",
@@ -161,6 +170,7 @@ class NoHeldPlaceIsOffered(HypothesisTestCase, PickHoldScenarioCase):
                 "claimed_kin_pool_id",
                 "selected_vacancy_id",
                 "claimed_title_id",
+                "family_id",
             )
         }
         live = set(holds.live_drafts().filter(pk__in=pks).values_list("pk", flat=True))
