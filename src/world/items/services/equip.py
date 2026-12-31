@@ -187,4 +187,4 @@ def refresh_fine_materials_lever(character_distinction: CharacterDistinction) ->
     if character_distinction.distinction.effects.filter(
         target__category__name=GEAR_PERCENT_CATEGORY_NAME, target__name=FINE_MATERIALS_TARGET_NAME
     ).exists():
-        _recompute_body_persona_items_prestige(character_distinction.character)
+        recompute_worn_prestige(character_distinction.character)
