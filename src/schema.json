@@ -62967,6 +62967,7 @@ components:
           description: |-
             Before round one, for the scene's GMs and staff: whether this fight decides anything.
 
+            It explains the suggested curve, so a fight whose GM picked one has no line.
             It names other beats and stakes of the story, so a scene GM who does not lead it gets
             None.
           readOnly: true
