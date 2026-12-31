@@ -376,6 +376,32 @@ class Beginnings(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         default="",
         help_text="The station this beginning starts a character at, in a few words.",
     )
+    #: The word before the name of everyone who began here, derived on read and never
+    #: stored on the character (``societies.houses.services.name_prefix``).
+    title = models.CharField(
+        max_length=60,
+        blank=True,
+        default="",
+        help_text='Goes before the name, for any gender (e.g. "Sinner").',
+    )
+    title_male = models.CharField(
+        max_length=60,
+        blank=True,
+        default="",
+        help_text='Used instead of the title for a man (e.g. "Prince").',
+    )
+    title_female = models.CharField(
+        max_length=60,
+        blank=True,
+        default="",
+        help_text='Used instead of the title for a woman (e.g. "Princess").',
+    )
+    starting_items = models.ManyToManyField(
+        "arxii.ItemTemplate",
+        blank=True,
+        related_name="beginnings",
+        help_text="Items a new character from this path starts with in their inventory.",
+    )
     strikes_childhood = models.BooleanField(
         default=False,
         db_default=False,
@@ -534,6 +560,11 @@ class Beginnings(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     # No ``is_accessible_by``: ``is_active`` is the only thing that gates a
     # Beginnings now, and every consumer already filters on it (#3726).
+
+    def title_for(self, gender_key: str) -> str:
+        """The title this beginning puts before a name, for a gender key; "" for none."""
+        gendered = {"male": self.title_male, "female": self.title_female}.get(gender_key, "")
+        return gendered or self.title
 
     def struck_stages(self) -> set[str]:
         """The ``LifeStage`` values this beginning strikes out of the life grids (#4395)."""

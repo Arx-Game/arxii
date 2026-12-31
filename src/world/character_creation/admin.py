@@ -143,7 +143,7 @@ class SuggestedLifeInline(admin.TabularInline):
 class BeginningsAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
     """Admin for Beginnings - worldbuilding paths in character creation."""
 
-    autocomplete_fields = ["starting_room_override", "art", "prelude_mission"]
+    autocomplete_fields = ["starting_room_override", "art", "prelude_mission", "starting_items"]
 
     list_display = [
         "name",
@@ -203,6 +203,18 @@ class BeginningsAdmin(GrantReachOnSaveMixin, admin.ModelAdmin):
                 # stays for the next mode a beginning may need.
                 "fields": ["allowed_species", "allowed_base_species", "cg_point_cost"],
                 "description": "Select species (parent species include all subtypes)",
+            },
+        ),
+        (
+            "Title and starting gear",
+            {
+                "fields": ["title", "title_male", "title_female", "starting_items"],
+                "description": (
+                    "The title shows at once for everyone who began here, except a holder of "
+                    "a landed title, whose own style comes first. Left blank, a member of a "
+                    "noble family outside Arx is Lord or Lady. The items go to new characters "
+                    "only."
+                ),
             },
         ),
         (
