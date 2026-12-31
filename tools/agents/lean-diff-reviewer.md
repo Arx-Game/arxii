@@ -64,6 +64,12 @@ propose splitting it into more PRs (ADR-5804). Then check these by name:
    though the diff reads it, and the finding states the cost: what happens to a row
    added later, and what else is lost.
    If it cannot, say what breaks. Judge each operation in a migration separately.
+   Then ask the five questions under "Is this the simplest design" in
+   `tools/skills/scope-simplicity-critic/SKILL.md` about every value, rule and setting
+   the diff adds or changes, stored or worked out, one already on `main` included. List
+   the readers of each in the report. An approved spec does not answer them: it says
+   what was promised, not how it had to be built. A simpler design found this way goes
+   under **Fix before the PR opens**, so the verdict is CUT.
 2. **New page, endpoint, control or button.** Name the admin page, button or screen
    that already does it, and what the person would lose by using that one.
 3. **The same check added at several call sites.** Run the diff from step 2 of

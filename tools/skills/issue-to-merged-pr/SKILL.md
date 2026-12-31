@@ -333,11 +333,20 @@ nothing to decide):
 - **New capability.** Something nothing in the game promises yet: ask first,
   as below.
 
-**Size the spec before you post it** (ADR-5804, CLAUDE.md "Keep a change small").
-Count the files the Scope items will touch, tests and docs included. Above 40, run
-`scope-simplicity-critic` on the spec again with that number, and take its cuts
-into the spec. The spec says how many files it expects and what was left out. Do
-not reach for several PRs here: a spec that needs them is too large a spec.
+**MANDATORY before the spec is posted: have the technical design challenged for a
+simpler one.** The critic's earlier run read the rules, when no design existed yet.
+Dispatch `scope-simplicity-critic` again, as a fresh agent that has not seen your
+reasoning, on the technical design with the stakeholder's own words and the ledger.
+Lightweight work that stores a value, adds a rule or a setting, or gives a player a new
+way to do a thing gets this run too, before the first line of code. Take the simpler
+design it finds. When you keep a part it challenged, the spec names the outcome that is
+lost without it. If a later ruling changes the design much, run it again.
+
+**Size the spec in the same run** (ADR-5804, CLAUDE.md "Keep a change small").
+Count the files the Scope items will touch, tests and docs included, and give the
+critic that number. Above 40, take its cuts into the spec. The spec says how many
+files it expects and what was left out. Do not reach for several PRs here: a spec
+that needs them is too large a spec.
 
 **An approved spec below the limit ships as one PR that closes its issue.** The
 numbered Scope items are build order inside that PR. A gate inside the work, such
