@@ -479,6 +479,8 @@ export function useBeatReadiness(id: number, enabled: boolean) {
   return useQuery({
     queryKey: storiesKeys.beatReadiness(id),
     queryFn: () => api.getBeatReadiness(id),
+    // The answer names other beats and their stakes, which no mutation here refreshes (#6145).
+    staleTime: 0,
     enabled: enabled && id > 0,
   });
 }
