@@ -4,7 +4,7 @@ from django.test import TestCase
 from evennia.accounts.models import AccountDB
 
 from world.character_creation.factories import OriginTemplateFactory
-from world.character_creation.services import finalize_character
+from world.character_creation.services import DraftIncompleteError, finalize_character
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.roster.constants import CRIME_KIND_NAME
 from world.roster.factories import FamilyFactory, FamilyKindFactory, KinSlotPoolFactory
@@ -78,16 +78,16 @@ class VacancyFinalizeTest(FinalizationTestMixin, TestCase):
         vacancy.refresh_from_db()
         assert vacancy.count_remaining is None
 
-    def test_closed_vacancy_logs_and_continues_without_a_membership(self) -> None:
+    def test_a_closed_vacancy_stops_finalize_at_lineage(self) -> None:
         # A kin vacancy in the claimed family, not a retainer one (#3648
         # validators.py refuses a retainer post inside the family you are
         # already joining - see test_vacancy_validation.py).
+        # #6162: an opening with no place left is a lost pick. Lineage reports it, so the
+        # draft is refused here and never reaches finalize's own log-and-continue guard.
         pool = KinSlotPoolFactory(family=self.family, description="an heir")
         vacancy = VacancyFactory(
             organization=self.org, name="Heir", kin_pool=pool, count_remaining=0
         )
-        with self.assertLogs("world.character_creation.services", level="WARNING"):
-            character = finalize_character(self._claim_draft(vacancy), add_to_roster=True)
-        sheet = character.sheet_data
-        assert not OrganizationMembership.objects.filter(persona__character_sheet=sheet).exists()
-        assert Kinsperson.objects.get(sheet=sheet).family == self.family
+        with self.assertRaisesMessage(DraftIncompleteError, "Lineage"):
+            finalize_character(self._claim_draft(vacancy), add_to_roster=True)
+        assert not Kinsperson.objects.filter(family=self.family, sheet__isnull=False).exists()

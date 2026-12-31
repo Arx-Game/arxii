@@ -236,13 +236,19 @@ def lost_pick_errors(draft: CharacterDraft) -> list[str]:
     """The lines for the picks ``draft`` has lost, for the Lineage stage (#6162)."""
     if not _has_a_pick(draft):
         return []
+    held = held_by_others(draft)
+    # As in ``_picks_of``: the land counts only while no family is joined.
+    land = draft.claimed_title if draft.family_id is None else None
+    if land is not None and land.pk not in held.title_ids and draft.defined_house() is not None:
+        # A filed house asks about its own land (``_get_defined_house_errors``, #5773), so a
+        # land that is plainly gone is reported once, in that check's words.
+        land = None
     lines = unavailable_picks(
-        held_by_others(draft),
+        held,
         claimed_kin_slot=draft.claimed_kin_slot,
         claimed_kin_pool=draft.claimed_kin_pool,
         selected_vacancy=draft.selected_vacancy,
-        # As in ``_picks_of``: the land counts only while no family is joined.
-        claimed_title=draft.claimed_title if draft.family_id is None else None,
+        claimed_title=land,
     ).values()
     return list(dict.fromkeys(lines))
 
