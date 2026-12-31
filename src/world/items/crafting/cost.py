@@ -146,7 +146,7 @@ def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one at
         )
         .exclude(pk=item_instance.pk if item_instance is not None else None)
         .select_related("quality_tier", "template")
-        .order_by("template__material_grade", "template__value", "pk")
+        .order_by("template__material_grade", "template__value", "quality_tier__sort_order", "pk")
     )
     try:
         material_allocations = gather_consumable_pks(

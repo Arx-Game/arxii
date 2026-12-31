@@ -136,6 +136,13 @@ class TheGownRemembersItsSilk(JourneyCase):
         self.assertIn("Made of Umbra.", self.telnet(self.seren, "look Night"))
         self.assertIn("Made of Umbra.", self._row(fine)["crafted_provenance"])
 
+    def test_a_material_the_recipe_cannot_use_is_refused_and_nothing_is_spent(self) -> None:
+        said = self.telnet(self.seren, f"craft create Gown name=Odd using=#{self.ruby.pk}")
+        self.assertIn("That material can't be used for this.", said)
+        self.assertFalse(ItemInstance.objects.filter(custom_name="Odd").exists())
+        self.plain.refresh_from_db()
+        self.assertEqual(self.plain.quantity, 2)
+
     def test_the_web_offers_the_stacks_and_a_short_pick_is_refused(self) -> None:
         web = self.api_as(self.seren)
         quote = web.get("/api/items/crafting/create/quote/", {"template": self.gown.pk})

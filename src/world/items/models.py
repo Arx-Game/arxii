@@ -1739,6 +1739,26 @@ def disguise_kit_prefetch(template_path: str) -> models.Prefetch:
     )
 
 
+def outfit_slots_prefetch() -> models.Prefetch:
+    """Loads ``Outfit.cached_outfit_slots`` with all an item row shows."""
+    return models.Prefetch(
+        "slots",
+        queryset=OutfitSlot.objects.select_related(
+            "item_instance",
+            "item_instance__template",
+            "item_instance__quality_tier",
+            "item_instance__currency_instrument",
+            "item_instance__gem_instance_details",
+        ).prefetch_related(
+            disguise_kit_prefetch("item_instance__template"),
+            # What each piece carries (#5125).
+            "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
+            *materials_and_gems_prefetch("item_instance__"),
+        ),
+        to_attr="cached_outfit_slots",
+    )
+
+
 class EquippedItem(PopsParentRowsMixin, SharedMemoryModel):
     """
     Tracks a currently equipped item on a character at a specific body region + layer.

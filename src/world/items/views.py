@@ -57,7 +57,7 @@ from world.items.models import (
     Style,
     TemplateInteraction,
     TemplateSlot,
-    disguise_kit_prefetch,
+    outfit_slots_prefetch,
 )
 from world.items.serializers import (
     CraftableTemplateSerializer,
@@ -999,19 +999,7 @@ class OutfitViewSet(viewsets.ViewSet):
                     "wardrobe__template",
                 )
                 .prefetch_related(
-                    Prefetch(
-                        "slots",
-                        queryset=OutfitSlot.objects.select_related(
-                            "item_instance",
-                            "item_instance__template",
-                            "item_instance__quality_tier",
-                            "item_instance__currency_instrument",
-                        ).prefetch_related(
-                            disguise_kit_prefetch("item_instance__template"),
-                            "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
-                        ),
-                        to_attr="cached_outfit_slots",
-                    ),
+                    outfit_slots_prefetch(),
                 )
                 .get(pk=outfit_pk)
             )
@@ -1155,19 +1143,7 @@ class OutfitSlotViewSet(viewsets.ViewSet):
             outfit = (
                 Outfit.objects.select_related("character_sheet")
                 .prefetch_related(
-                    Prefetch(
-                        "slots",
-                        queryset=OutfitSlot.objects.select_related(
-                            "item_instance",
-                            "item_instance__template",
-                            "item_instance__quality_tier",
-                            "item_instance__currency_instrument",
-                        ).prefetch_related(
-                            disguise_kit_prefetch("item_instance__template"),
-                            "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
-                        ),
-                        to_attr="cached_outfit_slots",
-                    ),
+                    outfit_slots_prefetch(),
                 )
                 .get(pk=outfit_pk)
             )

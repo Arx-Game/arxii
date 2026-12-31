@@ -1399,7 +1399,7 @@ gem, its grades), plus `lore_value`.
   requirement (`choices`, plainest first). `run_crafting_recipe(material_ids=...)`, `materials`
   on `POST /api/items/crafting/create/` and telnet `craft create ... using=<material>` say which
   to use. Picked stacks are used finest first and never topped up from others. With none
-  picked, the plainest that qualify are used.
+  picked, the plainest that qualify are used. A pick the recipe cannot use is refused (`MaterialNotUsable`).
 - **No fame for safe work** (`crafting/reward.py`, #3463): `award_crafting_fame` mints
   nothing, because an ordinary masterwork risks nothing. `_working_was_perilous` always
   returns False. It is the named place for a future crafting-under-stakes surface, and

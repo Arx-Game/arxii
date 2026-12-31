@@ -248,7 +248,7 @@ def _quote_material_rows(
             )
         )
         .select_related("quality_tier", "template")
-        .order_by("template__material_grade", "template__value", "pk")
+        .order_by("template__material_grade", "template__value", "quality_tier__sort_order", "pk")
     )
     rows: list[dict] = []
     all_satisfied = True
@@ -266,7 +266,7 @@ def _quote_material_rows(
             ]
             have = sum(inst.quantity for inst in counting)
             choices = [
-                {"id": inst.pk, "name": inst.display_name, "quantity": inst.quantity}
+                {"id": inst.pk, "name": _choice_name(inst), "quantity": inst.quantity}
                 for inst in counting
             ]
         target = req.item_template if req.item_template_id else req.material_category
@@ -288,6 +288,13 @@ def _quote_material_rows(
         if have < required and not req.is_optional:
             all_satisfied = False
     return rows, all_satisfied
+
+
+def _choice_name(inst: ItemInstance) -> str:
+    """A held stack's name with its quality, which is all that tells two of a kind apart."""
+    if inst.quality_tier is None:
+        return inst.display_name
+    return f"{inst.display_name} ({inst.quality_tier.name})"
 
 
 def _holding_matches(inst: ItemInstance, req: CraftingMaterialRequirement) -> bool:

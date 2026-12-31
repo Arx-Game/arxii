@@ -60,6 +60,7 @@ function MaterialChoices({
             <input
               type="checkbox"
               checked={picked.includes(choice.id)}
+              disabled={picked.length === 1 && picked[0] === choice.id}
               onChange={(e) =>
                 onPick(
                   e.target.checked

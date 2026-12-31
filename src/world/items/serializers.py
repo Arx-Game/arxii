@@ -597,7 +597,8 @@ class ItemInstanceReadSerializer(serializers.ModelSerializer):
 
     def get_gem_room(self, obj: ItemInstance) -> int:
         """How many more gems the piece has room for (#6158)."""
-        return max(0, obj.template.adornment_capacity - len(obj.cached_adornments))
+        capacity = obj.template.adornment_capacity
+        return max(0, capacity - len(obj.cached_adornments)) if capacity else 0
 
     def get_carries(self, obj: ItemInstance) -> list[str]:
         """Names of the substances the piece carries (#5125); every viewer sees them."""
