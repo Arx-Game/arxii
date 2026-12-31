@@ -16,10 +16,11 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
  * account, in a scene that is running, whose Gift thread holds Sereni (Primal, her usual) and
  * Praedari (Abyssal, kindled); and a staff account for the admin half.
  *
- * The expectations were written from the approved demo and spec before anything ran:
+ * The expectations were written from the approved demo and spec before anything ran, except
+ * when each part of the creation step appears, which follows #6154:
  *
- * Creation: a fresh step shows the eight Primal feelings, the question about other people with
- * three answers and a disabled slider on a grey aura, and not the second pick's question; one
+ * Creation: a fresh step shows the eight Primal feelings and nothing after them; a feeling
+ * brings its aura and the question about other people with three answers, and no slider; one
  * feeling is pressed at a time; "hurting" shows the eight Abyssal resonances; the slider
  * divides ten points; an even split reads Primal; "neither" gives all ten points to the
  * feeling; a colour set on a resonance in admin is the colour drawn after a reload; the
@@ -36,7 +37,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
  *
  * Also expected, from the fixes made after the first live run: the resonance step stays open
  * once the player has picked in it (a draft that arrives already complete shows it folded, as
- * any finished step is); "hurting" presses no card, saves nothing and leaves the slider off
+ * any finished step is); "hurting" presses no card, saves nothing and shows no slider
  * until the player picks; the aura caption and its sentence read at 4.5 to 1 or better on the
  * plate; a draft with nothing picked says "Pick the feeling that gives you strength."; the
  * result of a cast worked in a kindled resonance says "Your kindled Praedari strengthened the
@@ -296,15 +297,11 @@ test.describe('what gives a character strength', () => {
       type: 'primal cards shown',
       description: String(await feelings(page).getByRole('button').count()),
     });
-    for (const answer of ['Helping them', 'Hurting them', 'Neither']) {
-      await expect(step.getByRole('button', { name: answer, exact: true })).toBeVisible();
-    }
-    await expect(step.getByText(OUTWARD_QUESTION, { exact: true })).toHaveCount(0);
-    await expect(step.locator('input[type="range"]')).toBeDisabled();
+    // One question at a time: nothing past the feelings until one is picked.
+    await expect(step.locator('.strength-ask')).toHaveCount(1);
+    await expect(step.locator('input[type="range"]')).toHaveCount(0);
+    await expect(page.locator('.strength-aura canvas')).toHaveCount(0);
     await expect(feelings(page).locator('[aria-pressed="true"]')).toHaveCount(0);
-    const grey = await plate(page);
-    expect(grey.n).toBeGreaterThan(1000);
-    expect(grey.spread, `a grey plate, saw ${JSON.stringify(grey)}`).toBeLessThan(25);
     // The step's own paragraph rules reach the page, past `.entry-prose p`: a question has
     // 1.5rem above it and 0.2rem below, the intro 0.6rem below, at the page's root font size.
     const rootPx = await page.evaluate(() =>
@@ -339,23 +336,22 @@ test.describe('what gives a character strength', () => {
     await arderi.click();
     expect((await saved).status()).toBe(200);
     // The step stays open after the first pick, with no click on its heading: the second
-    // question, the slider and the plate are still in view.
+    // question and the plate are now in view.
     await expect(step).toBeVisible();
     await expect(
       step.getByText('Does what you do to other people give you strength')
     ).toBeVisible();
-    await expect(step.locator('input[type="range"]')).toBeVisible();
+    await expect(step.locator('input[type="range"]')).toHaveCount(0);
     await expect(page.locator('.strength-aura canvas')).toBeVisible();
     await expect(arderi).toHaveAttribute('aria-pressed', 'true');
     // Picking a feeling answers nothing about other people: none of the three answers is
-    // pressed for her, and nothing says her points all go to the feeling yet.
+    // pressed for her.
     for (const answer of ['Helping them', 'Hurting them', 'Neither']) {
       await expect(step.getByRole('button', { name: answer, exact: true })).toHaveAttribute(
         'aria-pressed',
         'false'
       );
     }
-    await expect(step.locator('.strength-skipped')).toHaveCount(0);
     await shot(step, 'built-screen1-first-pick-step-open.png');
     // The frame around the step: the funnel entry "Resonance", open, with its heading and
     // its place in the funnel, and the step inside it.
@@ -388,7 +384,7 @@ test.describe('what gives a character strength', () => {
     );
 
     // A3: "hurting" shows the eight Abyssal resonances and presses none of them: nothing is
-    // saved and the slider stays off until the player picks one herself.
+    // saved and no slider shows until the player picks one herself.
     const hurting = step.getByRole('button', { name: 'Hurting them', exact: true });
     await hurting.click();
     await expect(hurting).toHaveAttribute('aria-pressed', 'true');
@@ -400,10 +396,9 @@ test.describe('what gives a character strength', () => {
     // No count of the cards: the database is shared with the other specs' seeds, which may add
     // resonances of their own. Each named one is offered above.
     await expect(outwards(page).locator('[aria-pressed="true"]')).toHaveCount(0);
-    await expect(slider).toBeDisabled();
-    // She chose a side and has not picked from it yet: the step asks for the pick (#5746) and
-    // does not tell her there is no second one.
-    await expect(step.locator('.strength-skipped')).toHaveText(
+    await expect(slider).toHaveCount(0);
+    // She chose a side and has not picked from it yet: the step asks for the pick (#5746).
+    await expect(step.locator('.strength-pending')).toHaveText(
       'Pick a resonance for hurting them.'
     );
     await page.waitForTimeout(1000); // time for a save, were one going to be sent
@@ -513,7 +508,7 @@ test.describe('what gives a character strength', () => {
       await expect(card(outwards(page), name), `${name} is offered`).toBeVisible();
     }
     await expect(outwards(page).locator('[aria-pressed="true"]')).toHaveCount(0);
-    await expect(step.locator('input[type="range"]')).toBeDisabled();
+    await expect(step.locator('input[type="range"]')).toHaveCount(0);
     saved = draftSaved(page);
     await card(outwards(page), 'Bene').click();
     expect((await saved).status()).toBe(200);
@@ -529,15 +524,8 @@ test.describe('what gives a character strength', () => {
     await step.getByRole('button', { name: 'Neither', exact: true }).click();
     expect((await saved).status()).toBe(200);
     await expect(step.getByText(OUTWARD_QUESTION, { exact: true })).toHaveCount(0);
-    await expect(step.locator('input[type="range"]')).toBeDisabled();
-    await expect(step.locator('.strength-pts')).toHaveText(`${seed.feeling_name} 10`);
-    await expect(step.locator('.strength-skipped')).toContainText(
-      'All 10 points go to the feeling'
-    );
-    const skippedTop = await step
-      .locator('.strength-skipped')
-      .evaluate((element) => parseFloat(getComputedStyle(element).marginTop));
-    expect(skippedTop).toBeCloseTo(0.6 * rootPx, 1);
+    await expect(step.locator('input[type="range"]')).toHaveCount(0);
+    await expect(step.locator('.strength-named')).toHaveText('Primal');
     const only = (await savedDraft(page, seed)).draft_data.gift_resonance_weights ?? [];
     expect(only).toHaveLength(1);
     expect(only[0].weight).toBe(10);

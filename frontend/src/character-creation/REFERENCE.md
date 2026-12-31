@@ -183,9 +183,9 @@ character-creation/
     │                        #   side, then the split of the server's
     │                        #   `resonance_creation_points` with the aura drawn beside it;
     │                        #   saves `draft_data.gift_resonance_weights` as one whole list
-    │                        #   obeying the server's rule; the whole step is drawn from the
-    │                        #   start (the aura is grey for a feeling not yet picked and the
-    │                        #   slider is disabled), and a stored list that breaks the rule
+    │                        #   obeying the server's rule; each question is drawn once the
+    │                        #   one before it is answered, the slider only with two picks
+    │                        #   to balance, and a stored list that breaks the rule
     │                        #   shows nothing chosen so the player picks again;
     │                        #   `resonanceWeights.ts` holds the pure helpers)
     │                        #   → [fighting style, #4921] → [magical training, #4659],
@@ -420,7 +420,7 @@ character-creation/
     │   │                        #   `AuraSwirl` (`@/magic/components`); words from the
     │   │                        #   `gift_strength_*` CG explanation keys; each affinity's
     │   │                        #   staff-written description (`affinities` prop, from
-    │   │                        #   `useAffinities`) sits under the question for its
+    │   │                        #   `useAffinities`) sits above the question for its
     │   │                        #   cards, nothing while it is blank (#5293)
     │   ├── GiftSelector.tsx     # Gifts as entries (GET .../gifts/?draft_id=); a Gift the
     │   │                        #   Tradition favors is tagged "Teaches well" (#4659); a

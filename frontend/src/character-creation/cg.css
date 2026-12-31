@@ -2885,7 +2885,7 @@
   margin: 0 0 0.4rem;
   text-wrap: balance;
 }
-/* The intro, the questions and the skipped line are paragraphs inside the entry's prose, so
+/* The intro, the questions and the line asking for a side's pick are paragraphs inside the entry's prose, so
    they are written under .strength-step to outrank `.interview .entry-prose p` (margin 0 0 1rem),
    which would otherwise put every question flush under the block above it. */
 .interview .strength-step .strength-intro {
@@ -2896,12 +2896,12 @@
 .interview .strength-step .strength-ask {
   font-family: theme('fontFamily.serif');
   font-weight: 600;
-  font-size: 0.875rem;
-  color: var(--cg-text-soft);
+  font-size: 1.15rem;
+  color: var(--cg-text);
   margin: 1.5rem 0 0.2rem;
 }
 .interview .strength-step .strength-affinity {
-  margin: 0.35rem 0 0;
+  margin: 1.5rem 0 0;
   max-width: 46rem;
   font-size: 0.9rem;
   color: var(--cg-text-soft);
@@ -3032,7 +3032,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--cg-text-soft);
 }
-.interview .strength-step .strength-skipped {
+.interview .strength-step .strength-pending {
   display: block;
   margin: 0.6rem 0 0;
   font-style: italic;

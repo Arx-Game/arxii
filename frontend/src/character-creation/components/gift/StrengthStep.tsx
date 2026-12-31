@@ -3,14 +3,15 @@
  * Three answers: the feeling that gives the character strength, whether what she does to other
  * people gives her strength too (helping them, hurting them, or neither) and which resonance
  * on that side, and the balance between the two, with the aura the balance makes drawn
- * beside it.
+ * beside it. Each question appears once the one before it is answered, right above its own
+ * answers, and the slider appears once there are two picks to balance.
  *
  * Every change writes one whole list, so the server never sees a list it refuses: changing
  * the side replaces the second pick in the same write, and "Neither" sends the feeling alone
  * holding every point. The server owns the rule; `resonanceWeights.ts` keeps this in step.
  */
 
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { LabelParts } from '@/components/LabelParts';
 import { NEUTRAL_HEX } from '@/magic/auraSwirl';
 import { AuraSwirl } from '@/magic/components/AuraSwirl';
@@ -80,7 +81,7 @@ function ResonanceCards({ label, resonances, picked, onPick }: CardsProps) {
   );
 }
 
-/** The affinity's description, under the question for its cards; nothing while it is blank. */
+/** The affinity's description, above the question for its cards; nothing while it is blank. */
 function AffinityNote({ affinities, name }: { affinities: Affinity[]; name: string }) {
   const description = affinities.find((affinity) => affinity.name === name)?.description.trim();
   if (!description) return null;
@@ -98,20 +99,18 @@ function withArticle(affinity: string): string {
 
 type TextLookup = (key: string, fallback: string) => string;
 
-/** The aura's caption and sentence: none before a feeling is chosen. */
+/** The aura's caption and sentence, drawn once a feeling is chosen. */
 function auraWords({
-  hasFeeling,
   balanced,
   main,
   otherSide,
   text,
 }: {
-  hasFeeling: boolean;
   balanced: boolean;
   main: string;
   otherSide: string;
   text: TextLookup;
-}): { auraName: string | null; said: string | null } {
+}): { auraName: string; said: string } {
   if (balanced) {
     return {
       auraName: `${main}, with ${withArticle(otherSide)} side`,
@@ -127,44 +126,10 @@ function auraWords({
             ),
     };
   }
-  if (hasFeeling) {
-    return {
-      auraName: 'Primal',
-      said: text('gift_strength_aura_all_feeling', 'All your strength comes from what you feel.'),
-    };
-  }
-  return { auraName: null, said: null };
-}
-
-/** The points under the slider: each pick with its share, or the one pick holding them all. */
-function pointsLineFor({
-  feeling,
-  outward,
-  balanced,
-  neither,
-  primalPoints,
-  outwardPoints,
-  budget,
-}: {
-  feeling: Resonance | undefined;
-  outward: Resonance | undefined;
-  balanced: boolean;
-  neither: boolean;
-  primalPoints: number;
-  outwardPoints: number;
-  budget: number;
-}): ReactNode {
-  if (balanced && feeling && outward) {
-    return (
-      <LabelParts>
-        {`${feeling.name} ${primalPoints}`}
-        {`${outward.name} ${outwardPoints}`}
-      </LabelParts>
-    );
-  }
-  if (neither && feeling) return `${feeling.name} ${budget}`;
-  const only = feeling ?? outward;
-  return only ? `${only.name} ${budget}` : '';
+  return {
+    auraName: 'Primal',
+    said: text('gift_strength_aura_all_feeling', 'All your strength comes from what you feel.'),
+  };
 }
 
 export function StrengthStep({
@@ -231,32 +196,18 @@ export function StrengthStep({
     onSidePending?.(sidePending);
     return () => onSidePending?.(false);
   }, [sidePending, onSidePending]);
-  // The balance exists once both picks do; before that the slider is off.
+  // The balance exists once both picks do; before that there is no slider.
   const balanced = feeling != null && outward != null;
-  const neither = lean === 'none' && feeling != null;
   const outwardPoints = balanced ? budget - picks.primalPoints : 0;
   const main = mainAffinityOf(picks, budget);
   const otherSide = main === 'Primal' && chosenSide ? affinityOfLean(chosenSide) : 'Primal';
-  // No name and no sentence before a feeling is chosen: the aura claims nothing she has not.
   const { auraName, said } = auraWords({
-    hasFeeling: feeling != null,
     balanced,
     main,
     otherSide,
     text,
   });
-  const pointsLine = pointsLineFor({
-    feeling,
-    outward,
-    balanced,
-    neither,
-    primalPoints: picks.primalPoints,
-    outwardPoints,
-    budget,
-  });
-  // The aura is drawn in the feeling's colour, the second pick's when only it is chosen, and
-  // the neutral grey when neither is.
-  const primaryHex = feeling?.color_hex ?? outward?.color_hex ?? NEUTRAL_HEX;
+  const primaryHex = feeling?.color_hex ?? NEUTRAL_HEX;
   const secondaryHex = balanced ? outward.color_hex : null;
   const auraColors = useMemo(
     () =>
@@ -278,10 +229,10 @@ export function StrengthStep({
         {text('gift_strength_intro', 'Resonance is what powers your magic.')}
       </p>
 
+      <AffinityNote affinities={affinities} name="Primal" />
       <p className="strength-ask">
         {text('gift_strength_feeling_question', 'Which feeling gives you strength')}
       </p>
-      <AffinityNote affinities={affinities} name="Primal" />
       <ResonanceCards
         label={text('gift_strength_feeling_question', 'Which feeling gives you strength')}
         resonances={primalCards}
@@ -289,31 +240,35 @@ export function StrengthStep({
         onPick={chooseFeeling}
       />
 
-      <p className="strength-ask">
-        {text(
-          'gift_strength_others_question',
-          'Does what you do to other people give you strength'
-        )}
-      </p>
-      <div className="strength-row">
-        {LEANS.map(({ lean: choice, key, fallback }) => (
-          <button
-            key={choice}
-            type="button"
-            aria-pressed={lean === choice}
-            onClick={() => chooseLean(choice)}
-          >
-            {text(key, fallback)}
-          </button>
-        ))}
-      </div>
+      {(feeling || lean) && (
+        <>
+          <p className="strength-ask">
+            {text(
+              'gift_strength_others_question',
+              'Does what you do to other people give you strength'
+            )}
+          </p>
+          <div className="strength-row">
+            {LEANS.map(({ lean: choice, key, fallback }) => (
+              <button
+                key={choice}
+                type="button"
+                aria-pressed={lean === choice}
+                onClick={() => chooseLean(choice)}
+              >
+                {text(key, fallback)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       {chosenSide && (
         <>
+          <AffinityNote affinities={affinities} name={affinityOfLean(chosenSide)} />
           <p className="strength-ask">
             {text('gift_strength_outward_question', 'Which of these gives you strength')}
           </p>
-          <AffinityNote affinities={affinities} name={affinityOfLean(chosenSide)} />
           <ResonanceCards
             label={text('gift_strength_outward_question', 'Which of these gives you strength')}
             resonances={sideCards(chosenSide)}
@@ -321,53 +276,53 @@ export function StrengthStep({
             onPick={chooseOutward}
           />
           {sidePending && sideLabel && (
-            <output className="strength-skipped" id={PENDING_SIDE_ID} tabIndex={-1}>
+            <output className="strength-pending" id={PENDING_SIDE_ID} tabIndex={-1}>
               Pick a resonance for {text(sideLabel.key, sideLabel.fallback).toLowerCase()}.
             </output>
           )}
         </>
       )}
 
-      <p className="strength-ask">
-        {text('gift_strength_balance_question', 'Which gives you more strength')}
-      </p>
-      <div className="strength-balance">
-        <div className="strength-plate">
-          <AuraSwirl className="strength-aura" colors={auraColors} lit />
-          {auraName && <p className="strength-named">{auraName}</p>}
-          {said && <p className="strength-said">{said}</p>}
-        </div>
-        <div className="strength-slide">
-          <label htmlFor={sliderId}>
-            <span>{text('gift_strength_slider_feeling', 'What you feel')}</span>
-            <span>{text('gift_strength_slider_others', 'What you do to others')}</span>
-          </label>
-          <input
-            id={sliderId}
-            type="range"
-            min={1}
-            max={budget - 1}
-            step={1}
-            value={balanced ? outwardPoints : 1}
-            disabled={!balanced}
-            aria-describedby={pointsId}
-            onChange={(event) =>
-              save({ ...picks, primalPoints: budget - Number(event.target.value) })
-            }
-          />
-          <div className="strength-pts" id={pointsId}>
-            {pointsLine}
+      {balanced && (
+        <p className="strength-ask">
+          {text('gift_strength_balance_question', 'Which gives you more strength')}
+        </p>
+      )}
+      {feeling && !sidePending && (
+        <div className="strength-balance">
+          <div className="strength-plate">
+            <AuraSwirl className="strength-aura" colors={auraColors} lit />
+            <p className="strength-named">{auraName}</p>
+            <p className="strength-said">{said}</p>
           </div>
-          {neither && (
-            <p className="strength-skipped">
-              {text(
-                'gift_strength_skipped',
-                'With no second pick there is nothing to balance. All {points} points go to the feeling.'
-              ).replace('{points}', String(budget))}
-            </p>
+          {balanced && (
+            <div className="strength-slide">
+              <label htmlFor={sliderId}>
+                <span>{text('gift_strength_slider_feeling', 'What you feel')}</span>
+                <span>{text('gift_strength_slider_others', 'What you do to others')}</span>
+              </label>
+              <input
+                id={sliderId}
+                type="range"
+                min={1}
+                max={budget - 1}
+                step={1}
+                value={outwardPoints}
+                aria-describedby={pointsId}
+                onChange={(event) =>
+                  save({ ...picks, primalPoints: budget - Number(event.target.value) })
+                }
+              />
+              <div className="strength-pts" id={pointsId}>
+                <LabelParts>
+                  {`${feeling.name} ${picks.primalPoints}`}
+                  {`${outward.name} ${outwardPoints}`}
+                </LabelParts>
+              </div>
+            </div>
           )}
         </div>
-      </div>
+      )}
     </div>
   );
 }
