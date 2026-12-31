@@ -28,7 +28,12 @@ from world.checks.consequence_resolution import (
 from world.checks.services import difficulty_points, own_level_points, perform_check_with_modifiers
 from world.checks.types import ResolutionContext
 from world.items.crafting.constants import CraftingRecipeKind
-from world.items.crafting.cost import StagedCost, consume_cost, stage_and_assert_affordable
+from world.items.crafting.cost import (
+    PLAINEST_FIRST,
+    StagedCost,
+    consume_cost,
+    stage_and_assert_affordable,
+)
 from world.items.crafting.models import (
     CraftedItemRecipe,
     CraftingRecipe,
@@ -248,7 +253,7 @@ def _quote_material_rows(
             )
         )
         .select_related("quality_tier", "template")
-        .order_by("template__material_grade", "template__value", "quality_tier__sort_order", "pk")
+        .order_by(*PLAINEST_FIRST)
     )
     rows: list[dict] = []
     all_satisfied = True

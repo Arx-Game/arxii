@@ -28,6 +28,7 @@ from world.items.constants import (
     OwnershipEventType,
 )
 from world.items.models import (
+    Adornment,
     ClaimTraceStep,
     ItemInstance,
     OwnershipEvent,
@@ -385,9 +386,21 @@ def _return_item(claim: ReclamationClaim, status: str) -> None:
         own = (claim.claimant_sheet_id, claim.original_claimant_sheet_id)
         leave_contents(item, place, stays=lambda inner: inner.holder_character_sheet_id not in own)
     _take_out_of_decoration(item)
+    _take_out_of_setting(item)
     claim.status = status
     claim.resolved_at = timezone.now()
     claim.save(update_fields=["status", "resolved_at"])
+
+
+def _take_out_of_setting(item: ItemInstance) -> None:
+    """Free a gem from the piece it was set into, so the piece no longer counts it (#6158)."""
+    from world.items.gems.services import unset_gem  # noqa: PLC0415
+    from world.items.services.recycle import recompute_wearer_prestige  # noqa: PLC0415
+
+    adornment = Adornment.objects.filter(gem_instance=item).select_related("host_instance").first()
+    if adornment is not None:
+        unset_gem(adornment)
+        recompute_wearer_prestige(adornment.host_instance)
 
 
 def _take_out_of_decoration(item: ItemInstance) -> None:
