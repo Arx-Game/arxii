@@ -36,7 +36,6 @@ export function SetGemDialog({ item, characterId }: SetGemDialogProps) {
 
   function handleOpen() {
     setPicked([]);
-    setGem.reset();
     setOpen(true);
   }
 
@@ -49,7 +48,11 @@ export function SetGemDialog({ item, characterId }: SetGemDialogProps) {
           setOpen(false);
           toast.success(`You adorned ${item.display_name} with ${names.join(', ')}.`);
         },
-        onError: () => setPicked([]),
+        // A toast, because the dialog goes when the gems that did go in were the last ones.
+        onError: (error) => {
+          setPicked([]);
+          toast.error(error.message);
+        },
       }
     );
   }
@@ -87,9 +90,6 @@ export function SetGemDialog({ item, characterId }: SetGemDialogProps) {
               );
             })}
           </ul>
-          {setGem.isError && (
-            <p className="text-sm text-destructive">{(setGem.error as Error).message}</p>
-          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
               Cancel
