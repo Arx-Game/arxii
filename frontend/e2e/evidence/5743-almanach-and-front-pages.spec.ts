@@ -164,9 +164,6 @@ function rung(title_id: number, name: string, tier: string, over: Record<string,
     chain_top_id: title_id,
     population: 0,
     claimant_name: '',
-    family_id: null,
-    land_line: '',
-    land_text: '',
     ...over,
   };
 }
@@ -573,12 +570,12 @@ test('14 a house from seat to review: holdings, family, produce', async ({ page 
     })
   );
   await page.goto('/characters/create');
-  // The land is picked on the houses overview (#6163), its chain up to the crown beside it.
-  await page.getByRole('button', { name: 'Example Duchy', exact: true }).click();
-  await expect(page.locator('.ho-chain')).toHaveText('Example Kingdom');
+  // A seat's liege and what that house holds stand beside the ladder.
+  await page.getByRole('button', { name: 'Select Example Duchy' }).click();
+  await expect(page.getByText('Example Kingdom, Example March')).toBeVisible();
   await picture(page, info, '14-seat-holdings');
 
-  await page.getByRole('button', { name: 'Customize' }).click();
+  await page.getByRole('button', { name: 'Claim Example Duchy' }).click();
   const next = page.getByRole('button', { name: 'Next', exact: true });
   await next.click();
   await expect(page.getByText('Ana, born')).toBeVisible();

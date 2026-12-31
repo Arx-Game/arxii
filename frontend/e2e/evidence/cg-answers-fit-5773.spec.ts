@@ -265,7 +265,6 @@ test('a starting area with no realm lets the player choose the realm', async ({ 
   await page.getByRole('listbox', { name: 'Realms' }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: shot('realm-choice.png') });
   await page.getByRole('button', { name: 'Inferna', exact: true }).click();
-  // The chosen realm's lands, on the houses overview (#6163).
-  await expect(page.getByRole('button', { name: 'Fervor', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Claim Fervor' })).toBeVisible();
   await page.screenshot({ path: shot('realm-chosen.png') });
 });

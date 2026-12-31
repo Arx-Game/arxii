@@ -235,8 +235,8 @@ test.describe('House observances (#4206)', () => {
     const errors = trackErrors(page);
     await installDefinerRoutes(page);
     await page.goto('/characters/create');
-    await page.getByRole('button', { name: 'Fervor', exact: true }).click();
-    await page.getByRole('button', { name: 'Customize' }).click();
+    await expect(page.getByText('Define a house')).toBeVisible();
+    await page.getByRole('button', { name: 'Claim Fervor' }).click();
     await expect(page.locator('#definer-house-name')).toBeVisible();
 
     await page.locator('#definer-house-name').fill('Candela');

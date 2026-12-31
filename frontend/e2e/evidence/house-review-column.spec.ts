@@ -122,8 +122,7 @@ test("the definer's record step", async ({ page }, info) => {
   await answerApi(page, false);
   const next = () => page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.goto('/characters/create');
-  await page.getByRole('button', { name: 'Fervor', exact: true }).click();
-  await page.getByRole('button', { name: 'Customize' }).click();
+  await page.getByRole('button', { name: 'Claim Fervor' }).click();
   await page.locator('#definer-house-name').fill('Candela');
   await page.locator('#definer-house-words').fill('Iron and Ash');
   await page.locator('#definer-house-colors').fill('Jet and gold');

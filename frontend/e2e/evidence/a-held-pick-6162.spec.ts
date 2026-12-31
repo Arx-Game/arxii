@@ -10,8 +10,8 @@ import { CHARTER, REALM, REALM_ID, buildLadderRows } from './fixtures/inferna';
  * A pick in the Lineage stage is held for the application that made it. Two moments of
  * that rule reach the page as words. A player who comes back after a week away and finds
  * the place taken reads the server's line under the family cards. A player who presses
- * Customize on a land another application took a moment ago reads the server's line on
- * the houses overview (#6163), and stays on it.
+ * Claim on a land another application took a moment ago reads the server's line above
+ * the table of lands, and stays on that table.
  */
 const BORN = {
   ...TAKEN_IN,
@@ -32,8 +32,6 @@ const ASHGROVE: Family = {
   taken_in_particle: 'mal',
   inherited: { facets: [], features: [], liege_name: '' },
   has_open_seat: true,
-  available_characters: 1,
-  house_description: '',
 };
 const TAKEN_SEAT_ID = 41;
 /** What the seats read answers once another application holds "Maren": one seat left. */
@@ -127,16 +125,14 @@ test('a player back from a week away reads that the place was taken', async ({
 test('a land another application just took is refused on the page', async ({ page }, testInfo) => {
   const errors = await openLineage(page, { landRefusal: HOUSE_BEING_DEFINED });
 
-  await page.getByRole('button', { name: 'Fervor', exact: true }).click();
-  const claim = page.getByRole('button', { name: 'Customize' });
+  const claim = page.getByRole('button', { name: 'Claim Fervor' });
   await expect(claim).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('2-before-the-claim.png'), fullPage: true });
 
   await claim.click();
   await expect(page.getByRole('alert').filter({ hasText: HOUSE_BEING_DEFINED })).toBeVisible();
-  // The player stays on the overview: the builder did not open on a land it lost.
-  await expect(page.getByRole('button', { name: 'Customize' })).toBeVisible();
-  await expect(page.getByLabel('name', { exact: true })).toHaveCount(0);
+  // The player stays on the table of lands: the builder did not open on a land it lost.
+  await expect(page.getByRole('button', { name: 'Claim Fervor' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('3-the-land-is-refused.png'), fullPage: true });
 
   expect(errors, errors.join('\n')).toEqual([]);

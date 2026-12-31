@@ -76,9 +76,6 @@ const row = (fields: Record<string, unknown>) => ({
   seat_domain_id: null,
   comes_with: '',
   claimant_name: '',
-  family_id: null,
-  land_line: '',
-  land_text: '',
   station: 'seated',
   ...fields,
 });
@@ -238,8 +235,6 @@ const KATTA_FAMILY: Family = {
   taken_in_particle: 'mal',
   inherited: { facets: [], features: [], liege_name: '' },
   has_open_seat: true,
-  available_characters: 1,
-  house_description: '',
 };
 const VALEWEEP_FAMILY: Family = {
   ...KATTA_FAMILY,
@@ -350,10 +345,10 @@ test.describe('#5106 on the production bundle', () => {
     context,
   }) => {
     await page.setViewportSize({ width: 1280, height: 1500 });
-    const draft = await mockCg(page, TAKEN_IN, {
+    await mockCg(page, TAKEN_IN, {
       families: [KATTA_FAMILY, VALEWEEP_FAMILY],
+      family: KATTA_FAMILY,
     });
-    draft.family_path = 'claimed';
     const writes: string[] = [];
     page.on('request', (request) => {
       if (request.method() !== 'GET') writes.push(`${request.method()} ${request.url()}`);
@@ -362,9 +357,7 @@ test.describe('#5106 on the production bundle', () => {
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/characters/create');
 
-    // Since #6163 the house's name on the houses overview is a link to its words.
-    await page.getByRole('button', { name: 'House Katta', exact: true }).click();
-    const card = page.locator('.ho-reading');
+    const card = page.locator('.cursor-pointer', { hasText: 'Katta' }).first();
     await expect(card).toContainText(KATTA_INTRO);
     // The card holds the introduction only: none of the house's long description.
     await expect(page.getByText('Commoners often confuse')).toHaveCount(0);

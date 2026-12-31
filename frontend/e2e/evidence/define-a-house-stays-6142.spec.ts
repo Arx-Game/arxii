@@ -9,9 +9,9 @@ import { CHARTER, REALM, REALM_ID, buildLadderRows } from './fixtures/inferna';
  *
  * A noble beginning allows one family path, so the page has no path choice. A click on a
  * house card hid "Define a house" and nothing brought it back. The page now keeps a
- * way back under the chosen house: since #6163 it reads "Pick a Family" and returns the
- * houses overview, where a land can be customized. A beginning that cannot define a house
- * gets no button, and a player who has filed a house reads that house's name on it.
+ * "Define a house" button under the chosen house, and pressing it returns the panel.
+ * A beginning that cannot define a house gets no button, and a player who has filed a
+ * house reads that house's name on it.
  */
 const BORN = {
   ...TAKEN_IN,
@@ -32,8 +32,6 @@ const KATTA: Family = {
   taken_in_particle: 'mal',
   inherited: { facets: [], features: [], liege_name: '' },
   has_open_seat: true,
-  available_characters: 1,
-  house_description: '',
 };
 /** A family that is no house: a beginning that claims only its kind cannot define one. */
 const MARLOW: Family = {
@@ -106,33 +104,31 @@ async function openLineage(page: Page, opening: Opening): Promise<string[]> {
 }
 
 const defineButton = (page: Page) =>
-  page.getByRole('button', { name: 'Pick a Family', exact: true });
+  page.getByRole('button', { name: 'Define a house', exact: true });
 
-test('a house joined to look at it leaves the way back to the houses', async ({
+test('a house card picked to look at it leaves the way to define a house', async ({
   page,
 }, testInfo) => {
   const errors = await openLineage(page, { upbringing: BORN, families: [KATTA] });
 
   // One family path: no choice between an established family and a new one.
   await expect(page.getByRole('radio', { name: 'An established family' })).toHaveCount(0);
-  // Fervor's card on the overview, where Customize takes a land (#6163).
-  const land = page.getByRole('button', { name: 'Fervor', exact: true });
-  const join = page.getByRole('button', { name: 'Join House Katta' });
-  await expect(land).toBeVisible();
+  const claim = page.getByRole('button', { name: 'Claim Fervor' });
+  await expect(claim).toBeVisible();
   await expect(defineButton(page)).toHaveCount(0);
   await page.screenshot({
     path: testInfo.outputPath('1-before-a-card-is-picked.png'),
     fullPage: true,
   });
 
-  await join.click();
+  await page.getByText('Katta', { exact: true }).click();
   await expect(page.getByRole('button', { name: /^Kathryn/ })).toBeVisible();
-  await expect(land).toHaveCount(0);
+  await expect(claim).toHaveCount(0);
   await expect(defineButton(page)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('2-katta-picked.png'), fullPage: true });
 
   await defineButton(page).click();
-  await expect(land).toBeVisible();
+  await expect(claim).toBeVisible();
   await expect(page.getByRole('button', { name: /^Kathryn/ })).toHaveCount(0);
   await expect(defineButton(page)).toHaveCount(0);
   await page.screenshot({
@@ -151,7 +147,7 @@ test('a beginning that cannot define a house gets no button', async ({ page }, t
 
   // No house to claim and none to define: the family list alone.
   await expect(page.getByRole('combobox')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Fervor', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Claim Fervor' })).toHaveCount(0);
   await page.getByRole('combobox').click();
   await page.getByRole('option', { name: 'Marlow' }).click();
   await expect(page.getByRole('button', { name: /^Tobren/ })).toBeVisible();

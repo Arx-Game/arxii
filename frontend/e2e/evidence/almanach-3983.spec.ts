@@ -463,16 +463,15 @@ test.describe('Almanach de Catenys — staff', () => {
 
 async function gotoDefineHouse(page: Page): Promise<void> {
   await page.goto('/characters/create');
-  await expect(page.getByRole('heading', { name: 'Pick a Family' })).toBeVisible();
+  await expect(page.getByText('Define a house')).toBeVisible();
 }
 
 async function claimFervor(page: Page): Promise<void> {
-  // The real gesture: pick the duchy on the houses overview and press Customize (#6163,
-  // which took the builder's table of lands away); the House chapter must follow
-  // (0b43bf647 made the claim persist all three fields together).
+  // The real gesture: open Define a house and click Claim on the duchy; the
+  // House chapter must follow (0b43bf647 made the claim persist all three
+  // fields together).
   await gotoDefineHouse(page);
-  await page.getByRole('button', { name: 'Fervor', exact: true }).click();
-  await page.getByRole('button', { name: 'Customize' }).click();
+  await page.getByRole('button', { name: 'Claim Fervor' }).click();
   await expect(page.locator('#definer-house-name')).toBeVisible();
 }
 
@@ -535,6 +534,48 @@ async function reachRecord(page: Page): Promise<void> {
 
 test.describe('Almanach de Catenys — definer', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('F-I the Seat', async ({ page }) => {
+    const errors = trackErrors(page);
+    await installDefinerRoutes(page);
+    await gotoDefineHouse(page);
+
+    await page.getByRole('button', { name: 'Select Fervor' }).click();
+    await expect(page.getByRole('button', { name: 'Change tier' })).toHaveText('Duchies');
+    // #5773: a starting area with a realm fixes it, so the heading names it with no switcher.
+    await expect(page.locator('main.chapter h3').first()).toContainText('of Inferna');
+    await expect(page.getByRole('button', { name: 'Change realm' })).toHaveCount(0);
+    await assertTableHeaders(page, ['title', 'held by', 'sworn to', 'demesne', 'vassals']);
+    await assertSavebarNote(page, REVIEW_NOTE);
+    await assertRailHeadings(page, ['House Piropa', 'Inferna']);
+
+    await page.screenshot({ path: evidencePath('f1-built.png'), fullPage: true });
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  test('F-I the Seat (phone)', async ({ page }) => {
+    await page.setViewportSize({ width: 400, height: 900 });
+    const errors = trackErrors(page);
+    await installDefinerRoutes(page);
+    await gotoDefineHouse(page);
+
+    await page.screenshot({ path: evidencePath('f1-built-phone.png'), fullPage: true });
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+
+  test('F-I b after Fervor is held', async ({ page }) => {
+    const errors = trackErrors(page);
+    await installDefinerRoutes(page, { fervorHeld: true });
+    await gotoDefineHouse(page);
+
+    await page.getByRole('button', { name: 'Expand Solfatara' }).click();
+    await page.getByRole('button', { name: 'Select Solfatara' }).click();
+    await assertRailHeadings(page, ['House Candela', 'House Piropa', 'Inferna']);
+    await expect(page.getByRole('button', { name: 'Claim Solfatara' })).toBeVisible();
+
+    await page.screenshot({ path: evidencePath('f1b-built.png'), fullPage: true });
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
 
   test('F-II the House', async ({ page }) => {
     const errors = trackErrors(page);

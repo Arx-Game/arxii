@@ -146,9 +146,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: VAMPA,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: INFERNA_COUNTY,
@@ -171,9 +168,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: INFERNA_COUNTY,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: PERDITION,
@@ -196,9 +190,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: PERDITION,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: BOCHORNO,
@@ -221,9 +212,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: BOCHORNO,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: LUMBRE,
@@ -246,9 +234,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: LUMBRE,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     // Ardor's own chain — Solano's demesne (Seawatch stays Piropa's own).
     {
@@ -272,9 +257,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: ARDOR,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: ESTIO,
@@ -297,9 +279,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: ESTIO,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: SEAWATCH,
@@ -322,9 +301,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: SEAWATCH,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: CANICULA,
@@ -347,9 +323,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: CANICULA,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     // Fervor's own chain — unclaimed (or held by Candela, `fervorHeld`).
     {
@@ -373,9 +346,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: FERVOR,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: ARSURA,
@@ -398,9 +368,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: 'Fervor',
       chain_top_id: FERVOR,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: ASCUA,
@@ -423,9 +390,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: 'Fervor',
       chain_top_id: FERVOR,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: UNDEF_BARONY_IN_ARSURA,
@@ -448,9 +412,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: UNDEF_BARONY_IN_ARSURA,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: SOLFATARA,
@@ -473,9 +434,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: SOLFATARA,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: TIZON,
@@ -498,9 +456,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: 'Solfatara',
       chain_top_id: SOLFATARA,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: UNDEF_BARONY_IN_SOLFATARA,
@@ -523,9 +478,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: UNDEF_BARONY_IN_SOLFATARA,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: UNDEF_COUNTY_UNDER_FERVOR,
@@ -548,9 +500,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: UNDEF_COUNTY_UNDER_FERVOR,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     // Root rungs beside Fervor.
     {
@@ -574,9 +523,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: CALDERA,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
     {
       title_id: UNDEF_DUCHY,
@@ -599,9 +545,6 @@ export function buildLadderRows(fervorHeld: boolean): LadderRow[] {
       comes_with: '',
       chain_top_id: UNDEF_DUCHY,
       claimant_name: '',
-      family_id: null,
-      land_line: '',
-      land_text: '',
     },
   ];
 
