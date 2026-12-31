@@ -1145,22 +1145,16 @@ class CharacterDraftViewSet(CodexLinksMixin, viewsets.ModelViewSet):
             "selected_area__realm",
         )
 
-    # Every request a player makes to their own draft is activity that keeps its picks
-    # held (#6162): the list is how the wizard loads the draft, and every detail action
-    # goes through ``get_object``, which only ever finds the caller's own draft. Staff
-    # read applications through ``DraftApplicationViewSet``, which records nothing.
-    def list(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        """The caller's draft, recording the visit first so the response reads it live."""
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        """Every request a player makes here is activity that keeps their picks held (#6162).
+
+        Recorded before the action runs, so its response reads the draft as live. Staff read
+        applications through ``DraftApplicationViewSet``, which records nothing.
+        """
+        super().initial(request, *args, **kwargs)
         draft = draft_for_account(request.user)
         if draft is not None:
             record_activity(draft)
-        return super().list(request, *args, **kwargs)
-
-    def get_object(self) -> CharacterDraft:
-        """The caller's own draft, recording the visit (#6162)."""
-        draft = super().get_object()
-        record_activity(draft)
-        return draft
 
     def get_serializer_class(self) -> type[Serializer]:
         """Use different serializer for create action."""

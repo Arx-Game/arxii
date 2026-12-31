@@ -264,19 +264,36 @@ class HeldPicks:
 
     Built by ``holds.held_by_others``. A slot or land is held outright; a pool or a
     counted opening is held one place per application, so the counts are how many other
-    live applications picked it. ``title_ids`` is every land held, the lands a county
-    pick takes included; ``direct_title_ids`` only the lands picked themselves.
+    live applications picked it. Where the viewer has a place in one too, the younger
+    applications beside it are counted apart (``pool_behind``, ``vacancy_behind``): they
+    take a place only while the viewer's own is still there, so the older application
+    keeps a place that more applications want than there are places. ``title_ids`` is
+    every land held, the lands a county pick takes included; ``direct_title_ids`` only
+    the lands picked themselves.
     """
 
     slot_ids: frozenset[int]
     pool_counts: dict[int, int]
+    pool_behind: dict[int, int]
     vacancy_counts: dict[int, int]
+    vacancy_behind: dict[int, int]
     title_ids: frozenset[int]
     direct_title_ids: frozenset[int]
 
+    @staticmethod
+    def _taken(places: int, ahead: int, behind: int) -> int:
+        """How many of ``places`` others have, leaving the viewer's own where it is kept."""
+        return ahead + min(behind, max(places - 1 - ahead, 0))
+
     def pool_room(self, pool: KinSlotPool) -> int:
-        """The places left in ``pool`` once the other live applications have theirs."""
-        return max(pool.count_remaining - self.pool_counts.get(pool.pk, 0), 0)
+        """The places left in ``pool`` once the other live applications have theirs.
+
+        A viewer with a place in the pool reads that place among them.
+        """
+        taken = self._taken(
+            pool.count_remaining, self.pool_counts.get(pool.pk, 0), self.pool_behind.get(pool.pk, 0)
+        )
+        return max(pool.count_remaining - taken, 0)
 
     def vacancy_open(self, vacancy: Vacancy) -> bool:
         """Whether ``vacancy`` is open with a place left; a standing opening is never held."""
@@ -284,7 +301,11 @@ class HeldPicks:
             return False
         if vacancy.count_remaining is None:
             return True
-        return vacancy.count_remaining > self.vacancy_counts.get(vacancy.pk, 0)
+        return vacancy.count_remaining > self._taken(
+            vacancy.count_remaining,
+            self.vacancy_counts.get(vacancy.pk, 0),
+            self.vacancy_behind.get(vacancy.pk, 0),
+        )
 
 
 # --- The waiting sheet (#5206) ---------------------------------------------------------

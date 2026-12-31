@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 
 from django.db.models import Q, QuerySet
@@ -97,9 +97,9 @@ def _picks_of(row: Any) -> _Picks:
     )
 
 
-def live_drafts(*, today: date | None = None) -> QuerySet[CharacterDraft]:
-    """Every application whose hold is live on ``today`` (default: today)."""
-    today = today or timezone.localdate()
+def live_drafts() -> QuerySet[CharacterDraft]:
+    """Every application whose hold is live today."""
+    today = timezone.localdate()
     return CharacterDraft.objects.exclude(application__status__in=_ENDED).filter(
         Q(account__is_staff=True)
         | Q(application__status__in=_WITH_STAFF)
@@ -107,24 +107,22 @@ def live_drafts(*, today: date | None = None) -> QuerySet[CharacterDraft]:
     )
 
 
-def is_live(draft: CharacterDraft, *, today: date | None = None) -> bool:
-    """Whether ``draft``'s hold is live: asked of ``live_drafts`` so the two cannot differ."""
-    return live_drafts(today=today).filter(pk=draft.pk).exists()
-
-
 def held_by_others(draft: CharacterDraft | None) -> HeldPicks:
     """The picks live applications other than ``draft`` hold against it.
 
     ``None`` is a viewer with no application: every live pick is held. Where ``draft`` is
-    live and shares a pick with a younger live application, ``draft`` keeps it, so that
-    application does not count as holding it here.
+    live and shares a pick with a younger live application, ``draft`` keeps it: a slot or
+    land the younger one picked is not held here, and its place in a shared pool or
+    counted opening is counted apart (see ``HeldPicks``).
     """
     rows = list(live_drafts().filter(_HAS_A_PICK).values_list(*_PICK_COLUMNS, named=True))
     viewer = next((row for row in rows if draft is not None and row.pk == draft.pk), None)
     viewer_picks = _picks_of(viewer) if viewer is not None else _NO_PICKS
     slot_ids: set[int] = set()
     pool_counts: Counter[int] = Counter()
+    pool_behind: Counter[int] = Counter()
     vacancy_counts: Counter[int] = Counter()
+    vacancy_behind: Counter[int] = Counter()
     direct_title_ids: set[int] = set()
     for row in rows:
         if viewer is not None and row.pk == viewer.pk:
@@ -137,12 +135,16 @@ def held_by_others(draft: CharacterDraft | None) -> HeldPicks:
         picks = _picks_of(row)
         slot_ids |= picks.slots - kept.slots
         pool_counts.update(picks.pools - kept.pools)
+        pool_behind.update(picks.pools & kept.pools)
         vacancy_counts.update(picks.vacancies - kept.vacancies)
+        vacancy_behind.update(picks.vacancies & kept.vacancies)
         direct_title_ids |= picks.titles - kept.titles
     return HeldPicks(
         slot_ids=frozenset(slot_ids),
         pool_counts=dict(pool_counts),
+        pool_behind=dict(pool_behind),
         vacancy_counts=dict(vacancy_counts),
+        vacancy_behind=dict(vacancy_behind),
         title_ids=frozenset(_with_grants(direct_title_ids, rows)),
         direct_title_ids=frozenset(direct_title_ids),
     )

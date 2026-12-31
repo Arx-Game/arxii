@@ -1,10 +1,10 @@
 """Journeys: a pick in character creation is held for its application (#6162).
 
-The scenario is House Katta, a family open to claim through two named slots and a pool
+The scenario is House Brask, a family open to claim through two named slots and a pool
 with one place; House Vell, whose one seat is a named slot; House Orme, whose one seat is
 a pool with two places; a counted and a standing opening at a neighboring house; and an
 unclaimed county with two loose baronies in the same realm, with a Family Template to
-define a house on it. Three applications sit in the Lineage stage of joining Katta, each
+define a house on it. Three applications sit in the Lineage stage of joining Brask, each
 otherwise complete: Amy's and Ben's on player accounts (Amy's made first, so it is the
 older) and one on a staff account. Every journey goes through the API the wizard uses:
 the draft, the family list and its seats, the openings, the lands, the house claim and
@@ -34,7 +34,6 @@ from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.character_creation.constants import ApplicationStatus, Parentage, Stage
 from world.character_creation.factories import DraftApplicationFactory, OriginTemplateFactory
-from world.character_creation.holds import is_live, live_drafts
 from world.character_creation.models import CharacterDraft
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.roster.constants import NOBLE_KIND_NAME
@@ -59,7 +58,7 @@ class _Builder(FinalizationTestMixin):
 
 
 class PickHoldScenarioCase(JourneyCase):
-    """House Katta and three applications joining it; see the module docstring."""
+    """House Brask and three applications joining it; see the module docstring."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -74,22 +73,22 @@ class PickHoldScenarioCase(JourneyCase):
             allows_no_family=False,
             parentage=Parentage.KNOWN,
         )
-        katta = FamilyFactory(name="Katta", origin_realm=base.realm)
-        OrganizationFactory(name="House Katta", family=katta)
+        brask = FamilyFactory(name="Brask", origin_realm=base.realm)
+        OrganizationFactory(name="House Brask", family=brask)
         cls.slot_pks = {}
-        for name in ("Kathryn", "Kael"):
-            slot = kinship.create_person(name=name, family=katta)
+        for name in ("Maren", "Kael"):
+            slot = kinship.create_person(name=name, family=brask)
             slot.is_appable = True
             slot.save(update_fields=["is_appable"])
             cls.slot_pks[name] = slot.pk
-        cls.pool_pk = KinSlotPoolFactory(family=katta, count_remaining=1).pk
+        cls.pool_pk = KinSlotPoolFactory(family=brask, count_remaining=1).pk
         # Vell's one seat is a named slot; Orme's is a pool with two places.
         vell = FamilyFactory(name="Vell", origin_realm=base.realm)
         vesna = kinship.create_person(name="Vesna", family=vell)
         vesna.is_appable = True
         vesna.save(update_fields=["is_appable"])
         cls.slot_pks["Vesna"] = vesna.pk
-        cls.family_pks = {"Katta": katta.pk, "Vell": vell.pk}
+        cls.family_pks = {"Brask": brask.pk, "Vell": vell.pk}
         orme = FamilyFactory(name="Orme", origin_realm=base.realm)
         cls.family_pks["Orme"] = orme.pk
         cls.wide_pool_pk = KinSlotPoolFactory(family=orme, count_remaining=2).pk
@@ -118,7 +117,7 @@ class PickHoldScenarioCase(JourneyCase):
             base.account = AccountDB.objects.get(pk=cls.account_pks[who])
             draft = base._create_base_draft(first_name=who.title())
             draft.selected_origin_template = template
-            draft.family = katta
+            draft.family = brask
             draft.draft_data.pop("tarot_card_name", None)
             draft.save()
             cls.draft_pks[who] = draft.pk
@@ -237,10 +236,8 @@ class APickIsHeldForItsApplication(PickHoldScenarioCase):
     """Walkthrough rows 1, 2, 9 and 10: a pick is gone for everyone else at once."""
 
     def test_a_held_slot_is_refused_to_another_account(self) -> None:
-        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
-        self.assert_refused(
-            "ben", "claimed_kin_slot_id", self.slot_pks["Kathryn"], POSITION_CLAIMED
-        )
+        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Maren"])
+        self.assert_refused("ben", "claimed_kin_slot_id", self.slot_pks["Maren"], POSITION_CLAIMED)
         self.assertEqual(self.open_application("amy"), [])
 
     def test_the_last_place_in_a_pool_is_refused_to_another_account(self) -> None:
@@ -262,16 +259,16 @@ class APickIsHeldForItsApplication(PickHoldScenarioCase):
         first, second = self.barony_pks
         self.pick("ben", "claimed_title_id", first)
         self.pick("amy", "claimed_title_id", self.county_pk)
-        # Neither has lost a land (each still has to pick a place in Katta).
+        # Neither has lost a land (each still has to pick a place in Brask).
         self.assertNotIn(HOUSE_BEING_DEFINED, self.open_application("ben"))
         self.assertNotIn(HOUSE_BEING_DEFINED, self.open_application("amy"))
         self.assert_refused("staff", "claimed_title_id", first, HOUSE_BEING_DEFINED)
         self.assert_refused("staff", "claimed_title_id", second, HOUSE_BEING_DEFINED)
 
     def test_a_new_pick_frees_the_old_one(self) -> None:
-        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Maren"])
         self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Kael"])
-        self.pick("ben", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("ben", "claimed_kin_slot_id", self.slot_pks["Maren"])
         self.assert_refused("ben", "claimed_kin_slot_id", self.slot_pks["Kael"], POSITION_CLAIMED)
 
 
@@ -279,116 +276,86 @@ class AHoldEndsOrLasts(PickHoldScenarioCase):
     """Walkthrough rows 3 to 8: an idle week ends a hold; staff and a submission keep it."""
 
     def test_a_week_idle_frees_the_pick_and_a_return_takes_it_back(self) -> None:
-        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Maren"])
         self.go_idle("amy")
-        self.assertFalse(is_live(self.draft("amy")))
-
         self.assertEqual(self.open_application("amy"), [])
-        self.assertTrue(is_live(self.draft("amy")))
-        self.assert_refused(
-            "ben", "claimed_kin_slot_id", self.slot_pks["Kathryn"], POSITION_CLAIMED
-        )
+        self.assert_refused("ben", "claimed_kin_slot_id", self.slot_pks["Maren"], POSITION_CLAIMED)
 
     def test_a_player_back_from_a_week_away_reads_that_the_place_was_taken(self) -> None:
-        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Maren"])
         self.go_idle("amy")
-        self.pick("ben", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("ben", "claimed_kin_slot_id", self.slot_pks["Maren"])
 
         self.assertEqual(self.open_application("amy"), [POSITION_CLAIMED])
         # Coming back does not take the place back: Amy stays idle until she picks again.
-        self.assertFalse(is_live(self.draft("amy")))
         self.assertEqual(self.submit("amy").status_code, 400)
+        self.assert_refused(
+            "staff", "claimed_kin_slot_id", self.slot_pks["Maren"], POSITION_CLAIMED
+        )
         self.assertEqual(self.open_application("ben"), [])
 
         self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Kael"])
-        self.assertTrue(is_live(self.draft("amy")))
         self.assertEqual(self.open_application("amy"), [])
 
     def test_a_submitted_application_holds_past_a_week(self) -> None:
-        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Maren"])
         self.application("amy", ApplicationStatus.SUBMITTED)
         self.go_idle("amy")
-        self.assert_refused(
-            "ben", "claimed_kin_slot_id", self.slot_pks["Kathryn"], POSITION_CLAIMED
-        )
+        self.assert_refused("ben", "claimed_kin_slot_id", self.slot_pks["Maren"], POSITION_CLAIMED)
 
     def test_a_staff_accounts_application_holds_past_a_week(self) -> None:
-        self.pick("staff", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("staff", "claimed_kin_slot_id", self.slot_pks["Maren"])
         self.go_idle("staff")
-        self.assert_refused(
-            "ben", "claimed_kin_slot_id", self.slot_pks["Kathryn"], POSITION_CLAIMED
-        )
+        self.assert_refused("ben", "claimed_kin_slot_id", self.slot_pks["Maren"], POSITION_CLAIMED)
 
     def test_revisions_requested_lets_the_week_run(self) -> None:
-        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Maren"])
         self.application("amy", ApplicationStatus.REVISIONS_REQUESTED)
         self.go_idle("amy")
-        self.pick("ben", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("ben", "claimed_kin_slot_id", self.slot_pks["Maren"])
 
     def test_a_denied_application_frees_its_pick(self) -> None:
-        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Maren"])
         self.application("amy", ApplicationStatus.DENIED)
-        self.pick("ben", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("ben", "claimed_kin_slot_id", self.slot_pks["Maren"])
 
     def test_a_withdrawn_application_frees_its_land(self) -> None:
         self.pick("amy", "claimed_title_id", self.county_pk)
         self.application("amy", ApplicationStatus.WITHDRAWN)
         self.pick("ben", "claimed_title_id", self.county_pk)
 
+    def test_joining_a_family_lets_go_of_a_land_not_yet_filed(self) -> None:
+        self.pick("amy", "claimed_title_id", self.county_pk)
+        self.assert_refused("ben", "claimed_title_id", self.county_pk, HOUSE_BEING_DEFINED)
+
+        self.pick("amy", "family_id", self.family_pks["Vell"])
+        self.pick("ben", "claimed_title_id", self.county_pk)
+
 
 class TwoApplicationsShareAPick(PickHoldScenarioCase):
     """Call 9: two applications that already share a pick on ship day; the older keeps it."""
 
+    def test_the_older_application_keeps_the_last_place_in_a_pool(self) -> None:
+        for who in ("amy", "ben"):
+            draft = self.draft(who)
+            draft.claimed_kin_pool_id = self.pool_pk
+            draft.save(update_fields=["claimed_kin_pool"])
+
+        self.assertEqual(self.open_application("amy"), [])
+        self.assertEqual(self.open_application("ben"), [POSITION_CLAIMED])
+        self.assertEqual(self.seats("amy", "Brask")["pools"], {self.pool_pk: 1})
+        self.assertEqual(self.seats("ben", "Brask")["pools"], {})
+
     def test_the_older_application_keeps_the_pick(self) -> None:
         for who in ("amy", "ben"):
             draft = self.draft(who)
-            draft.claimed_kin_slot_id = self.slot_pks["Kathryn"]
+            draft.claimed_kin_slot_id = self.slot_pks["Maren"]
             draft.save(update_fields=["claimed_kin_slot"])
 
         self.assertEqual(self.open_application("amy"), [])
         self.assertEqual(self.open_application("ben"), [POSITION_CLAIMED])
         self.assertEqual(self.submit("ben").status_code, 400)
         self.assertEqual(self.submit("amy").status_code, 201)
-
-
-class WhichHoldsAreLive(PickHoldScenarioCase):
-    """``live_drafts`` and ``is_live`` give the same answer, and it is the rule's."""
-
-    def test_the_queryset_and_the_single_check_agree_with_the_rule(self) -> None:
-        self.go_idle("amy")
-        self.go_idle("staff")
-        self.application("ben", ApplicationStatus.REVISIONS_REQUESTED)
-        idle_submitted = self._extra_draft("hold_cara", ApplicationStatus.SUBMITTED)
-        denied = self._extra_draft("hold_dov", ApplicationStatus.DENIED)
-        approved = self._extra_draft("hold_eli", ApplicationStatus.APPROVED)
-        drafts = [
-            self.draft("amy"),
-            self.draft("ben"),
-            self.draft("staff"),
-            idle_submitted,
-            denied,
-            approved,
-        ]
-        # Amy is idle; Ben is sent back for revisions but active today; staff never lapse;
-        # staff have Cara's however long it sits; denied and approved hold nothing.
-        expected = {self.draft_pks["ben"], self.draft_pks["staff"], idle_submitted.pk}
-        self.assertEqual({draft.pk for draft in drafts if is_live(draft)}, expected)
-        self.assertEqual(
-            set(
-                live_drafts()
-                .filter(pk__in=[draft.pk for draft in drafts])
-                .values_list("pk", flat=True)
-            ),
-            expected,
-        )
-
-    def _extra_draft(self, username: str, status: str) -> CharacterDraft:
-        draft = CharacterDraft.objects.create(
-            account=AccountFactory(username=username),
-            last_active_on=timezone.localdate() - IDLE,
-        )
-        DraftApplicationFactory(draft=draft, status=status)
-        return draft
 
 
 class AHeldPlaceIsNotOffered(PickHoldScenarioCase):
@@ -406,7 +373,7 @@ class AHeldPlaceIsNotOffered(PickHoldScenarioCase):
         self.assertTrue(self.open_seat("amy", "Vell"))
         self.assertEqual(self.seats("amy", "Vell")["slots"], {vesna})
 
-        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("amy", "claimed_kin_slot_id", self.slot_pks["Maren"])
         self.assertTrue(self.open_seat("ben", "Vell"))
         self.assertIn("Vell", self.families_with_a_seat("ben"))
         self.assertEqual(self.seats("ben", "Vell")["slots"], {vesna})
@@ -422,8 +389,8 @@ class AHeldPlaceIsNotOffered(PickHoldScenarioCase):
         self.assertEqual(self.seats("ben", "Orme")["pools"], {})
         self.assertFalse(self.open_seat("ben", "Orme"))
         self.assertNotIn("Orme", self.families_with_a_seat("ben"))
-        # Amy's place is still hers: the pool stays on her own seat card.
-        self.assertIn(pool, self.seats("amy", "Orme")["pools"])
+        # Amy's place is still hers: her own seat card reads the one place she has.
+        self.assertEqual(self.seats("amy", "Orme")["pools"], {pool: 1})
 
     def test_a_counted_opening_leaves_the_openings_and_a_standing_one_stays(self) -> None:
         self.assertTrue({self.vacancy_pk, self.standing_vacancy_pk} <= self.openings("ben"))
@@ -445,9 +412,9 @@ class AHeldPlaceIsNotOffered(PickHoldScenarioCase):
         self.assertFalse(self.open_seat("ben", "Vell"))
         self.assertEqual(self.seats("ben", "Vell")["slots"], set())
 
-        self.pick("staff", "claimed_kin_slot_id", self.slot_pks["Kathryn"])
+        self.pick("staff", "claimed_kin_slot_id", self.slot_pks["Maren"])
         self.go_idle("staff")
-        self.assertNotIn(self.slot_pks["Kathryn"], self.seats("ben", "Katta")["slots"])
+        self.assertNotIn(self.slot_pks["Maren"], self.seats("ben", "Brask")["slots"])
 
 
 class AHeldLandIsNotOffered(PickHoldScenarioCase):
