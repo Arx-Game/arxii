@@ -331,6 +331,14 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         story.save(update_fields=["is_non_lethal"])
         self.assertEqual(seen_by(leader), "This fight decides the story.")
 
+        picked = self.api(leader).patch(
+            f"/api/combat/{self.encounter.pk}/settings/",
+            {"escalation_curve": EscalationCurve.objects.get(name="Duel").pk},
+            format="json",
+        )
+        self.assertEqual(picked.status_code, 200, picked.content)
+        self.assertIsNone(seen_by(leader), "the GM has chosen how the fight climbs")
+
     def test_a_chapter_ending_climbs_faster_than_an_episodes(self) -> None:
         episode = self.finale().episode
         episode.is_ending = False

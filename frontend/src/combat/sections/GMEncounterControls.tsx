@@ -491,7 +491,7 @@ function EncounterSettingsRow({ encounter }: { encounter: EncounterDetail }) {
         <div className="space-y-1">
           <Label className="text-[10px]">Escalation</Label>
           <Select value={curveValue} onValueChange={handleCurveChange}>
-            <SelectTrigger data-testid="encounter-curve-select" className="h-8 w-40 text-xs">
+            <SelectTrigger data-testid="encounter-curve-select" className="h-8 w-56 text-xs">
               <SelectValue>
                 {encounter.escalation_curve == null
                   ? suggestedLabel
