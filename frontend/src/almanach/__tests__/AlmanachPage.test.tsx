@@ -66,7 +66,7 @@ const rows = [
   },
 ] satisfies LadderRow[];
 
-// Mutable indirection (mirrors `SeatPicker.test.tsx`'s own pattern) so
+// Mutable indirection so
 // `useLadder`/`useCharter`'s mocked data can vary per test — an empty
 // ladder for the I9 root-plant tests, a populated charter for the
 // deferred-item-1 Charter section test — without a second mock factory.

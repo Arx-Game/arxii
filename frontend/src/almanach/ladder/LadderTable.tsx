@@ -26,12 +26,6 @@
  * calls `onSelectRow` and the caller can drive `selectedTitleId` (rendered
  * as the plate's `tr.sel` highlight) — the savebar's plant/batch actions use
  * whichever rung is selected as their `under` context.
- *
- * `trailingCell` (#3983 Plan B Task 4) lets a caller append one more column
- * without forking the table — the Definer Almanach's Seat picker (plates
- * F-I/F-I b) uses it for the per-row Claim button/`held`/`—` cell. Omitted,
- * the table renders exactly as it did before (Plan A's own tests rely on
- * this staying the default).
  */
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -55,8 +49,6 @@ export interface LadderTableProps {
    * the name itself is the selection button (the Definer Almanach's gesture).
    */
   rowHref?: (row: LadderRow) => string;
-  /** An extra trailing column per row, rendered after `vassals` — see above. */
-  trailingCell?: (row: LadderRow) => ReactNode;
   /**
    * Staff's ladder (#5106): the house in Held by and the house or title in Sworn to
    * open their staff pages. Left off in character creation, where a player has no
@@ -205,7 +197,6 @@ export function LadderTable({
   selectedTitleId,
   onSelectRow,
   rowHref,
-  trailingCell,
   linked = false,
 }: LadderTableProps) {
   const tree = useMemo(() => buildLadderTree(rows), [rows]);
@@ -264,7 +255,6 @@ export function LadderTable({
           <NumCell value={node.row.demesne} />
           <NumCell value={node.row.vassals} />
           <PeopleCell value={node.row.population} />
-          {trailingCell && <td>{trailingCell(node.row)}</td>}
         </tr>
       );
       if (hasChildren && expanded) {
@@ -301,11 +291,6 @@ export function LadderTable({
             <th scope="col" className="n">
               population
             </th>
-            {trailingCell && (
-              <th scope="col">
-                <span className="sr">claim</span>
-              </th>
-            )}
           </tr>
         </thead>
         <tbody>{renderNodes(tree)}</tbody>

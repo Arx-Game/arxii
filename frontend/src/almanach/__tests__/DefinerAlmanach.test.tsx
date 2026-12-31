@@ -152,7 +152,7 @@ const rows = [
   },
 ] satisfies LadderRow[];
 
-// Mutable indirection (mirrors `SeatPicker.test.tsx`'s own pattern) so the
+// Mutable indirection so the
 // M8 fallback test can hand `useClaimableTitles` a title with templates
 // without a second mock factory; every other test keeps the empty default.
 let mockTitles: unknown[] = [];
