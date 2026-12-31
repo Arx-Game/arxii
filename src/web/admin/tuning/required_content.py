@@ -4155,6 +4155,7 @@ def _declarations() -> tuple[ContentDependency, ...]:
         ARMOR_SOAK_TARGET_NAME,
         FASHION_PRESENTATION_CHECK_TYPE_NAME,
         FASHION_PRESENTATION_MODIFIER_TARGET_NAME,
+        FASHION_REVIEW_CHECK_TYPE_NAME,
     )
     from world.justice.constants import (  # noqa: PLC0415
         FORGE_EVIDENCE_CHECK_NAME,
@@ -4669,6 +4670,33 @@ def _declarations() -> tuple[ContentDependency, ...]:
                 "CheckType.DoesNotExist instead of rolling the presentation check."
             ),
             probe=NamedRowsProbe(label="CheckType", names=(FASHION_PRESENTATION_CHECK_TYPE_NAME,)),
+        ),
+        ContentDependency(
+            key="fashion-review-check-type",
+            label="Fashion Review check type",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/items/services/fashion_review.py cast_vote()",
+            consequence=(
+                "Voting in the yearly Fashion Review crashes with CheckType.DoesNotExist "
+                "instead of rolling for the vote."
+            ),
+            probe=NamedRowsProbe(label="CheckType", names=(FASHION_REVIEW_CHECK_TYPE_NAME,)),
+        ),
+        ContentDependency(
+            key="fashion-review-room",
+            label="Fashion Review room",
+            tier=DependencyTier.REQUIRED,
+            consumer="world/items/services/fashion_review.py is_at_review()",
+            consequence=(
+                "The Fashion Review page says that nominations are open, and every nomination "
+                "and vote is refused, because no room is chosen for the Whisper House."
+            ),
+            probe=FilteredRowProbe(
+                label="FashionReviewSettings",
+                filters=(("room__isnull", False),),
+                absent_detail="No room is chosen in the Fashion Review settings.",
+            ),
+            admin_model="FashionReviewSettings",
         ),
         ContentDependency(
             key="gather-evidence-check-type",

@@ -364,7 +364,11 @@ The enchant-and-attach flow for facets and styles is fully playable end-to-end.
 - **Outfits gather acclaim (#6160, part 2) — DONE.** An outfit keeps its acclaim while half of
   what it was last shown with is kept, and an edit past that is saved as a new outfit. Worn, its
   acclaim raises its accents and is worth prestige. Judges at an event give it acclaim
-  (ADR-6160). Part 3 is the yearly Fashion Review.
+  (ADR-6160).
+- **The yearly Fashion Review (#6166) — DONE.** Players nominate outfits that gained acclaim and
+  leave written votes at the Whisper House, and on New Year's Day the most acclaimed are listed.
+  A voter of high standing gives far more than one of none. Staff still have to choose the room
+  and the organization on production.
 
 - **Gem cutting (Build 0b, slice 3) — DONE.** `cut_gem()` reuses a `GEM_CUT` `CraftingRecipe` +
   `perform_check` (skill feeds the roll) and resolves `success_level` to an improved cut `GemGrade`;

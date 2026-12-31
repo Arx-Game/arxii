@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, cast
 
 from django.db import transaction
 from django.db.models import F
+from django.utils import timezone
 
 from world.items.constants import OUTFIT_ACCENT_BONUS_STEPS
 from world.items.models import Outfit, OutfitShownPiece, OutfitSlot
@@ -59,6 +60,15 @@ def is_same_outfit(outfit: Outfit, piece_pks: Collection[int]) -> bool:
     """Whether these pieces are still at least half of what the outfit was last shown with."""
     alive, total = _measured_against(outfit)
     return total > 0 and 2 * len(alive.intersection(piece_pks)) >= total
+
+
+def can_be_put_on(outfit: Outfit, piece_pks: Collection[int]) -> bool:
+    """Whether these pieces are enough of the outfit to change into it.
+
+    An outfit with nothing saved in it has nothing missing, so it can always go on.
+    """
+    _alive, total = _measured_against(outfit)
+    return total == 0 or is_same_outfit(outfit, piece_pks)
 
 
 def edit_splits_off(outfit: Outfit, piece_pks: Collection[int]) -> bool:
@@ -125,9 +135,15 @@ def add_to_counter(row: Outfit | CachetWallet, field: str, amount: int) -> None:
     setattr(row, field, stored.values_list(field, flat=True).get())
 
 
-def grant_outfit_acclaim(outfit: Outfit, amount: int) -> None:
-    """Add to the outfit's acclaim. The only writer of it."""
+def grant_outfit_acclaim(outfit: Outfit, amount: int, *, qualifies_for_review: bool = True) -> None:
+    """Add to the outfit's acclaim. The only writer of it.
+
+    Acclaim won in a Fashion Review does not qualify the outfit for the next one (#6166).
+    """
     add_to_counter(outfit, "acclaim", amount)
+    if qualifies_for_review:
+        outfit.acclaim_gained_at = timezone.now()
+        outfit.save(update_fields=["acclaim_gained_at"])
     outfit.character_sheet.saved_outfits.invalidate()
     if outfit.is_worn:
         refresh_worn_bonuses(outfit.character_sheet)

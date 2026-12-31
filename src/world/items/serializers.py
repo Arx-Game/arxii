@@ -8,7 +8,9 @@ from rest_framework import serializers
 from world.checks.serializers import CheckLineSerializer
 from world.items.models import (
     EquippedItem,
+    FashionNomination,
     FashionPresentation,
+    FashionVote,
     InteractionType,
     ItemFacet,
     ItemInstance,
@@ -997,3 +999,57 @@ class PresentationEndorsementSerializer(serializers.ModelSerializer):
             view, sheet_id=instance.endorser_sheet_id, face=None
         )
         return data
+
+
+class FashionNominationSerializer(serializers.ModelSerializer):
+    """An outfit in a Fashion Review (#6166): its name and the face that nominated it.
+
+    Nothing here names the character behind that face.
+    """
+
+    outfit_name = serializers.CharField(source="outfit.name", read_only=True)
+    nominated_by = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FashionNomination
+        fields = ["id", "outfit_name", "nominated_by", "acclaim_gained"]
+        read_only_fields = fields
+
+    def get_nominated_by(self, obj: FashionNomination) -> str:
+        """The nominating face's name; empty once that face has been removed."""
+        return obj.persona.name if obj.persona is not None else ""
+
+
+class OutfitNameSerializer(serializers.ModelSerializer):
+    """An outfit by its name, for a list to pick from."""
+
+    class Meta:
+        model = Outfit
+        fields = ["id", "name"]
+        read_only_fields = fields
+
+
+class FashionVoteSerializer(serializers.ModelSerializer):
+    """The reader's own vote (#6166). No other vote is ever sent."""
+
+    class Meta:
+        model = FashionVote
+        fields = ["nomination", "acclaim"]
+        read_only_fields = fields
+
+
+class FashionReviewSerializer(serializers.Serializer):
+    """The Fashion Review page (#6166): this year's Review, the reader's part in it, and the
+    list of the last one."""
+
+    year = serializers.IntegerField(allow_null=True)
+    summary = serializers.CharField(help_text="What is open, and the date of the next change.")
+    nominations_open = serializers.BooleanField()
+    voting_open = serializers.BooleanField()
+    fee = serializers.IntegerField(help_text="What a nomination or a vote costs, in gold.")
+    is_here = serializers.BooleanField(help_text="The character is at the Whisper House.")
+    nominations = FashionNominationSerializer(many=True)
+    outfits_to_nominate = OutfitNameSerializer(many=True)
+    own_vote = FashionVoteSerializer(allow_null=True)
+    last_year = serializers.IntegerField(allow_null=True)
+    acclaimed = FashionNominationSerializer(many=True)

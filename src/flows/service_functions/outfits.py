@@ -20,13 +20,14 @@ from world.items.exceptions import (
     NotAContainer,
     NotReachable,
     OutfitIncomplete,
+    OutfitNominated,
     PermissionDenied,
     SlotIncompatible,
 )
 from world.items.models import EquippedItem, ItemInstance, Outfit, OutfitSlot
 from world.items.services.outfit_acclaim import (
+    can_be_put_on,
     edit_splits_off,
-    is_same_outfit,
     refresh_worn_bonuses,
     saved_piece_pks,
     set_worn_outfit,
@@ -65,7 +66,7 @@ def apply_outfit(character: CharacterState, outfit_state: OutfitState) -> list[I
         for slot, item_state in slot_states
         if item_state.is_in_possession(character.obj)
     }
-    if not is_same_outfit(outfit, carried):
+    if not can_be_put_on(outfit, carried):
         raise OutfitIncomplete
 
     for item_state in carried.values():
@@ -166,7 +167,12 @@ def delete_outfit(outfit: Outfit) -> None:
 
     Items are not touched — the OutfitSlot rows cascade-delete with the
     Outfit, but never the underlying ItemInstance.
+
+    Raises:
+        OutfitNominated: Its Fashion Review is not counted yet (#6166).
     """
+    if outfit.nominations.filter(review__tallied_at=None).exists():
+        raise OutfitNominated
     sheet = outfit.character_sheet
     was_worn = outfit.is_worn
     outfit.delete()

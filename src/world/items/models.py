@@ -2548,6 +2548,12 @@ class Outfit(SharedMemoryModel):
         default=0,
         help_text="Renown the outfit has gathered from being shown off. It is never taken away.",
     )
+    acclaim_gained_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When it last gained acclaim outside a Fashion Review. An outfit that has "
+        "gained some since the last Review can be nominated.",
+    )
     is_worn = models.BooleanField(
         default=False,
         help_text="The outfit its owner last changed into. Its acclaim counts while enough of "
@@ -3539,6 +3545,16 @@ from world.items.org_vault_models import (  # noqa: E402,F401
 # Primum (#5125): the substance an item carries
 # ---------------------------------------------------------------------------
 from world.items.primum_models import ItemSubstance  # noqa: E402,F401
+
+# ---------------------------------------------------------------------------
+# The yearly Fashion Review (#6166)
+# ---------------------------------------------------------------------------
+from world.items.review_models import (  # noqa: E402,F401
+    FashionNomination,
+    FashionReview,
+    FashionReviewSettings,
+    FashionVote,
+)
 
 # ---------------------------------------------------------------------------
 # Trade submodule (#2990) — two-sided negotiated exchange session

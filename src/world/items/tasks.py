@@ -12,6 +12,7 @@ import logging
 from world.game_clock.task_registry import CronDefinition, register_task
 from world.items.constants import FASHION_SEASON_INTERVAL, FASHION_VOGUE_DECAY_INTERVAL
 from world.items.services.cleanup import purge_expired_soft_deleted_items
+from world.items.services.fashion_review import tally_finished_reviews
 from world.items.services.trendsetter import (
     run_all_trendsetter_ceremonies,
     vogue_momentum_decay_tick,
@@ -37,8 +38,21 @@ def soft_delete_cleanup_task() -> None:
     logger.info("Soft-delete cleanup: purged %d expired item instance(s)", purged)
 
 
+def fashion_review_tally_task() -> None:
+    """Cron entry: count the votes of a Fashion Review once its year is over (#6166)."""
+    tally_finished_reviews()
+
+
 def register_all_tasks() -> None:
     """Register the fashion periodic tasks with the game-clock scheduler."""
+    register_task(
+        CronDefinition(
+            task_key="fashion.review_tally",
+            callable=fashion_review_tally_task,
+            interval=timedelta(hours=1),
+            description="Count the Fashion Review's votes once New Year's Day comes (#6166).",
+        )
+    )
     register_task(
         CronDefinition(
             task_key="fashion.trendsetter_ceremony",

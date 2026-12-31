@@ -20855,6 +20855,22 @@ paths:
               schema:
                 $ref: '#/components/schemas/FashionPresentation'
           description: ''
+  /api/items/fashion-review/:
+    get:
+      operationId: items_fashion_review_retrieve
+      description: This year's Review as the acting character sees it, and the list
+        of the last one.
+      tags:
+      - items
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FashionReview'
+          description: ''
   /api/items/finishing-passes/:
     get:
       operationId: items_finishing_passes_list
@@ -64852,6 +64868,32 @@ components:
           type: integer
       required:
       - presentation
+    FashionNomination:
+      type: object
+      description: |-
+        An outfit in a Fashion Review (#6166): its name and the face that nominated it.
+
+        Nothing here names the character behind that face.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        outfit_name:
+          type: string
+          readOnly: true
+        nominated_by:
+          type: string
+          description: The nominating face's name; empty once that face has been removed.
+          readOnly: true
+        acclaim_gained:
+          type: integer
+          readOnly: true
+          description: What the votes and the final places gave it, set at the count.
+      required:
+      - acclaim_gained
+      - id
+      - nominated_by
+      - outfit_name
     FashionPresentation:
       type: object
       description: |-
@@ -64937,6 +64979,73 @@ components:
             items).
       required:
       - event
+    FashionReview:
+      type: object
+      description: |-
+        The Fashion Review page (#6166): this year's Review, the reader's part in it, and the
+        list of the last one.
+      properties:
+        year:
+          type: integer
+          nullable: true
+        summary:
+          type: string
+          description: What is open, and the date of the next change.
+        nominations_open:
+          type: boolean
+        voting_open:
+          type: boolean
+        fee:
+          type: integer
+          description: What a nomination or a vote costs, in gold.
+        is_here:
+          type: boolean
+          description: The character is at the Whisper House.
+        nominations:
+          type: array
+          items:
+            $ref: '#/components/schemas/FashionNomination'
+        outfits_to_nominate:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutfitName'
+        own_vote:
+          allOf:
+          - $ref: '#/components/schemas/FashionVote'
+          nullable: true
+        last_year:
+          type: integer
+          nullable: true
+        acclaimed:
+          type: array
+          items:
+            $ref: '#/components/schemas/FashionNomination'
+      required:
+      - acclaimed
+      - fee
+      - is_here
+      - last_year
+      - nominations
+      - nominations_open
+      - outfits_to_nominate
+      - own_vote
+      - summary
+      - voting_open
+      - year
+    FashionVote:
+      type: object
+      description: The reader's own vote (#6166). No other vote is ever sent.
+      properties:
+        nomination:
+          type: integer
+          readOnly: true
+        acclaim:
+          type: integer
+          readOnly: true
+          description: What the vote is worth to the outfit. 0 when the roll failed.
+      required:
+      - acclaim
+      - nomination
     FatiguePoolStatus:
       type: object
       description: One fatigue pool's status (shape produced by fatigue.services.get_full_status).
@@ -79517,6 +79626,19 @@ components:
       - name
       - rolled_by_checks
       - success_level
+    OutfitName:
+      type: object
+      description: An outfit by its name, for a list to pick from.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - name
     OutfitRead:
       type: object
       description: Read serializer for Outfit — nests slot rows.
