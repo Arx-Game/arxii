@@ -417,6 +417,18 @@ describe('LineageStage', () => {
         });
       });
 
+      it.each([
+        'That position was already claimed.',
+        'That opening has been filled.',
+        'Another application is defining that house.',
+      ])('prints the server line for a pick another application took: %s (#6162)', async (line) => {
+        renderSeats([seat({ id: 7 })], {
+          claimed_kin_slot: 7,
+          stage_errors: { [Stage.LINEAGE]: [line] },
+        });
+        expect(await screen.findByText(line)).toBeInTheDocument();
+      });
+
       it('shows the held seat as pressed, and pressing it again lets it go', async () => {
         const draft = renderSeats([seat({ id: 7 })], { claimed_kin_slot: 7 });
         vi.mocked(api.updateDraft).mockClear();

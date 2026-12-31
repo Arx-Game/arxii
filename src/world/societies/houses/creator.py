@@ -76,6 +76,7 @@ if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
 
     from world.character_creation.models import CharacterDraft, OriginTemplate
+    from world.character_creation.types import HeldPicks
     from world.character_sheets.models import CharacterSheet
     from world.realms.models import Realm
     from world.societies.models import CrewSlot, OrganizationType
@@ -85,14 +86,21 @@ if TYPE_CHECKING:
 #: patron question offers, resolved once per response.
 PATRON_ROWS_BY_TRADITION = "patron_rows_by_tradition"
 
+#: Read when another application holds a land: on filing here, and while an application
+#: is written (``character_creation.holds``, #6162).
+HOUSE_BEING_DEFINED_MESSAGE = "Another application is defining that house."
+
 _PRINCIPLE_AXES = ("mercy", "method", "status", "change", "allegiance", "power")
 # HouseClaim stores the status axis as ``status_principle`` (``status`` is the
 # claim lifecycle); this maps axis name → claim field name.
 _CLAIM_FIELD = {axis: axis for axis in _PRINCIPLE_AXES} | {"status": "status_principle"}
 
 
-def claimable_titles(realm=None) -> list[Title]:
+def claimable_titles(realm: Realm | None = None, *, held: HeldPicks | None = None) -> list[Title]:
     """Vacant set-aside titles open to CG house definition.
+
+    ``held`` is what other live applications hold against the viewer (#6162): a land
+    in its ``title_ids`` is left out. ``None`` (no viewer) leaves out nothing more.
 
     Also excludes a title whose containment liege is unpublished (#3983), so
     this legacy flat list agrees with the definer ladder's own gate in
@@ -128,6 +136,8 @@ def claimable_titles(realm=None) -> list[Title]:
         if graph is None:
             continue
         if not graph.is_top(title) or graph.definer_hidden(title.pk):
+            continue
+        if held is not None and title.pk in held.title_ids:
             continue
         titles.append(title)
     return titles
@@ -173,13 +183,15 @@ def _validate_seat_gates(*, title: Title, draft: CharacterDraft) -> None:
 
 
 def validate_claim_fits_draft(
-    *, draft: CharacterDraft, title: Title, template: HouseTemplate
+    *, draft: CharacterDraft, title: Title, template: HouseTemplate | None
 ) -> None:
     """Refuse a house the draft's own choices do not allow: a taken seat, a rank above the
     route, another realm, or a kind of family the route does not offer.
 
     Asked when the claim is filed and again by the Lineage stage, because the player may
-    change the beginning and staff may seat the title in between (#5773).
+    change the beginning and staff may seat the title in between (#5773). The draft
+    serializer asks it with no ``template`` when the land is picked, before a template is
+    chosen (#6162), so the kind of family is not asked then.
     """
     if not (title.is_claimable and title.house is None and title.holder is None):
         msg = f"title {title.pk} is not claimable"
@@ -192,7 +204,9 @@ def validate_claim_fits_draft(
         msg = f"title {title.pk} outside the draft's realm {area_realm_id}"
         raise HousesServiceError(msg, user_message="That family is not from your starting area")
     route = draft.selected_origin_template
-    kinds = list(route.claimable_kinds.all()) if route is not None else []
+    if template is None or route is None:
+        return
+    kinds = list(route.claimable_kinds.all())
     if kinds and template.kind not in kinds:
         msg = f"kind {template.kind_id} not offered by route {route.pk}"
         raise HousesServiceError(msg, user_message="That family is not open to this upbringing")
@@ -258,6 +272,8 @@ def _validate_claim(  # noqa: PLR0913 — keyword-only; one arg per gate input
     observances: list[ClaimObservanceDraft],
 ) -> None:
     """The automated thematic gates. Staff review is the human gate after."""
+    from world.character_creation.holds import held_by_others  # noqa: PLC0415
+
     if HouseClaim.objects.filter(draft=draft).exists():
         msg = f"draft {draft.pk} already has a house claim"
         raise HousesServiceError(msg, user_message="This application already defines a house.")
@@ -265,11 +281,12 @@ def _validate_claim(  # noqa: PLR0913 — keyword-only; one arg per gate input
     if template.realm_id != title.realm_id:
         msg = f"template {template.pk} realm mismatch for title {title.pk}"
         raise HousesServiceError(msg, user_message="That template belongs to another realm.")
-    if HouseClaim.objects.filter(
-        title=title, status__in=[HouseClaimStatus.PENDING, HouseClaimStatus.APPROVED]
-    ).exists():
-        msg = f"title {title.pk} already has a live claim"
-        raise HousesServiceError(msg, user_message="Another application is defining that house.")
+    # A land another live application holds, picked or filed, is theirs (#6162). A
+    # denied, withdrawn or idle application's claim no longer blocks a second filing.
+    held = held_by_others(draft)
+    if title.pk in held.title_ids:
+        msg = f"title {title.pk} is held by another live application"
+        raise HousesServiceError(msg, user_message=HOUSE_BEING_DEFINED_MESSAGE)
     if not re.fullmatch(template.name_pattern, house_name):
         msg = f"house name {house_name!r} fails pattern {template.name_pattern!r}"
         raise HousesServiceError(
@@ -306,6 +323,7 @@ def _validate_claim(  # noqa: PLR0913 — keyword-only; one arg per gate input
         lands=lands,
         estate_name=estate_name,
         founder_relation=founder_relation,
+        withheld=held.direct_title_ids,
     )
 
 
@@ -360,8 +378,13 @@ def _validate_kin_and_lands(  # noqa: PLR0913 — one gate per rule, keyword-onl
     lands: list[ClaimLandDraft],
     estate_name: str,
     founder_relation: str,
+    withheld: frozenset[int],
 ) -> None:
-    """The definer-written kin/land gates (#3983 Plan B)."""
+    """The definer-written kin/land gates (#3983 Plan B).
+
+    ``withheld`` is the baronies other live applications picked themselves (#6162),
+    which the claim's grant leaves out.
+    """
     head_count = sum(1 for row in kin if row.relation == ClaimKinRelation.HEAD)
     if head_count > 1:
         msg = "more than one head-of-house row"
@@ -377,7 +400,7 @@ def _validate_kin_and_lands(  # noqa: PLR0913 — one gate per rule, keyword-onl
         msg = "definer placed as a household position"
         raise HousesServiceError(msg, user_message="A position is a post, not a person.")
     _validate_household_rows(kin)
-    _validate_claim_granted_lands(title=title, lands=lands)
+    _validate_claim_granted_lands(title=title, lands=lands, withheld=withheld)
     _validate_estate_realm(draft=draft, estate_name=estate_name)
 
 
@@ -397,14 +420,16 @@ def _validate_household_rows(kin: list[ClaimKinDraft]) -> None:
         raise HousesServiceError(msg, user_message="A grandparent needs a parent written in first.")
 
 
-def _validate_claim_granted_lands(*, title: Title, lands: list[ClaimLandDraft]) -> None:
+def _validate_claim_granted_lands(
+    *, title: Title, lands: list[ClaimLandDraft], withheld: frozenset[int]
+) -> None:
     """Check land writing against the title's grant and existing names."""
     if not lands:
         return
     if title.seat_domain_id is None:
         msg = f"lands given for landless title {title.pk}"
         raise HousesServiceError(msg, user_message="That title has no land to describe.")
-    grants_by_pk = {t.pk: t for t in claim_grants(title)}
+    grants_by_pk = {t.pk: t for t in claim_grants(title, withheld=withheld)}
     named: set[str] = set()
     for land in lands:
         granted = grants_by_pk.get(land.title_id)
@@ -537,6 +562,9 @@ def submit_house_claim(  # noqa: PLR0913 — keyword-only; one arg per gate inpu
             patron_being_id=patron_being_id,
             **field_values,
         )
+        # The filed land is the draft's land pick, which is what holds it (#6162).
+        draft.claimed_title = title
+        draft.save(update_fields=["claimed_title"])
         for definition_id, option_ids in facet_picks.items():
             for option_id in option_ids:
                 HouseClaimFacet.objects.create(
@@ -604,6 +632,12 @@ def reject_house_claim(claim: HouseClaim, *, reviewer: AccountDB, note: str = ""
     claim.reviewed_at = timezone.now()
     claim.review_note = note
     claim.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+    # A refused house holds no land (#6162): nobody can define a house on it through this
+    # claim, so other applications are offered it again.
+    draft = claim.draft
+    if draft.claimed_title_id is not None:
+        draft.claimed_title = None
+        draft.save(update_fields=["claimed_title"])
     return claim
 
 
@@ -1060,7 +1094,10 @@ def _seat_claim_lands(
 ) -> None:
     """Seat the claimed title grants and materialize their written lands."""
     if top.seat_domain_id is not None:
-        grants = claim_grants(top)
+        from world.character_creation.holds import held_by_others  # noqa: PLC0415
+
+        # A barony another live application picked itself stays with it (#6162).
+        grants = claim_grants(top, withheld=held_by_others(claim.draft).direct_title_ids)
         own_chain_pks = {t.pk for t in _require_chain_top(top)}
         for granted in grants:
             # ``assign_holder`` wants chain tops only: the claimed chain is

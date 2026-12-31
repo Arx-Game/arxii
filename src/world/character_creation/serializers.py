@@ -53,6 +53,7 @@ from world.character_creation.constants import (
     schooling_max_rank,
 )
 from world.character_creation.glimpse import GLIMPSE_MEMORY_KEY, GLIMPSE_TAG_IDS_KEY
+from world.character_creation.holds import held_by_others, unavailable_picks
 from world.character_creation.magic_training import (
     drop_unoffered_tradition,
     path_skill,
@@ -98,6 +99,7 @@ from world.character_creation.services import (
     clear_family_selection,
     drop_unfitting_family_answers,
     get_accessible_starting_areas,
+    let_go_of_unfiled_land,
     select_origin_template,
     set_family_path,
 )
@@ -133,6 +135,7 @@ from world.roster.constants import MembershipBasis
 from world.roster.models import Family, KinSlotPool, Kinsperson
 from world.roster.serializers import FamilySerializer, KinSlotPoolSerializer, KinSlotSerializer
 from world.societies.houses.constants import ClaimKinRelation
+from world.societies.houses.creator import validate_claim_fits_draft
 from world.societies.houses.models import (
     HoldingKind,
     HouseCharterOption,
@@ -145,12 +148,16 @@ from world.societies.houses.models import (
     HouseTemplate,
     Title,
 )
+from world.societies.houses.services import HousesServiceError
 from world.societies.houses.types import ClaimKinDraft, ClaimLandDraft, ClaimObservanceDraft
 from world.societies.models import Organization, Vacancy
 from world.species.layers import has_eternal_youth, layered_display_name
 from world.species.models import Language, Species
 from world.worship.models import WorshippedBeing
 from world.worship.serializers import WorshippedBeingRefSerializer
+
+# The draft's Lineage pick columns, held for its application (#6162, ``holds.py``).
+_PICK_FIELDS = ("claimed_kin_slot", "claimed_kin_pool", "selected_vacancy", "claimed_title")
 
 # Sentinel distinguishing "key not present in this PATCH" from an explicit
 # ``None``/empty value, for CharacterDraftSerializer.update() (#3617).
@@ -1820,6 +1827,15 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     selected_vacancy = serializers.PrimaryKeyRelatedField(read_only=True)
+    # The land picked in the house builder (#6162): recorded at the pick so it is held.
+    claimed_title_id = serializers.PrimaryKeyRelatedField(
+        queryset=Title.objects.all(),
+        source="claimed_title",
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
+    claimed_title = serializers.PrimaryKeyRelatedField(read_only=True)
     served_house_id = serializers.PrimaryKeyRelatedField(
         queryset=Organization.objects.all(),
         source="served_house",
@@ -1995,6 +2011,8 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "claimed_kin_pool_id",
             "selected_vacancy",
             "selected_vacancy_id",
+            "claimed_title",
+            "claimed_title_id",
             "served_house",
             "served_house_id",
             "defer_parents",
@@ -2385,6 +2403,45 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         """
         return {str(slot_id): anchor for slot_id, anchor in obj.derived_anchors().items()}
 
+    def validate_claimed_title_id(self, value: Title | None) -> Title | None:
+        """A land the draft's own choices allow, asked as when the house is filed (#6162).
+
+        The family kind waits for the filing, since no template is chosen yet.
+        """
+        if value is None or self.instance is None:
+            return value
+        try:
+            validate_claim_fits_draft(draft=self.instance, title=value, template=None)
+        except HousesServiceError as exc:
+            raise serializers.ValidationError(exc.user_message) from None
+        return value
+
+    def _refuse_held_picks(self, attrs: dict[str, Any]) -> None:
+        """Refuse a new pick another live application holds, or one plainly gone (#6162).
+
+        Only a pick being changed is asked: a pick the draft already has and has lost is
+        reported by the Lineage stage, not by refusing every save.
+        """
+        changed = {
+            field: attrs[field]
+            for field in _PICK_FIELDS
+            if attrs.get(field) is not None
+            and attrs[field].pk != getattr(self.instance, f"{field}_id", None)
+        }
+        if not changed:
+            return
+        refused = unavailable_picks(
+            held_by_others(self.instance),
+            claimed_kin_slot=changed.get("claimed_kin_slot"),
+            claimed_kin_pool=changed.get("claimed_kin_pool"),
+            selected_vacancy=changed.get("selected_vacancy"),
+            claimed_title=changed.get("claimed_title"),
+        )
+        if refused:
+            raise serializers.ValidationError(
+                {f"{field}_id": [line] for field, line in refused.items()}
+            )
+
     def validate_selected_area_id(self, value):
         """Ensure user can access the selected area."""
         if value is None:
@@ -2673,13 +2730,18 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     @staticmethod
     def _reconcile_vacancy_claims(instance: CharacterDraft, validated_data: dict) -> None:
         """A Vacancy supplies its own kin link; a changed family drops the Vacancy
-        and the seat picked in the old one."""
+        and the seat picked in the old one; a family set drops a land not yet filed."""
         vacancy = validated_data.get("selected_vacancy", _UNSET)
         if vacancy is not _UNSET and vacancy is not None:
             # A Vacancy supplies its own kin link; a manual claim would double it.
             validated_data["claimed_kin_slot"] = None
             validated_data["claimed_kin_pool"] = None
         family = validated_data.get("family", _UNSET)
+        if family is not _UNSET and family is not None:
+            # A family joined is not a house defined (#6162): the land picked for one is
+            # let go, unless the house is already filed. A land sent in this same save
+            # still wins, because the save writes ``validated_data`` over the draft.
+            let_go_of_unfiled_land(instance)
         if family is _UNSET or family == instance.family:
             return
         if instance.selected_vacancy_id:
@@ -3416,6 +3478,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
                 msg = f"Month {month} has at most {max_day} days."
                 raise serializers.ValidationError({"birthday_day": msg})
 
+        self._refuse_held_picks(attrs)
         return attrs
 
 

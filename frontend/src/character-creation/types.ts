@@ -602,6 +602,8 @@ export interface CharacterDraft {
   claimed_kin_pool: number | null;
   /** The Vacancy chosen on the name path, when the Upbringing offers one (#3648). */
   selected_vacancy: number | null;
+  /** The land picked in the house builder, held for this application until it ends (#6162). */
+  claimed_title: number | null;
   /** The house the chosen Vacancy's holder serves, when the vacancy allows a choice (#3648). */
   served_house: number | null;
   defer_parents: boolean;
@@ -1376,6 +1378,7 @@ export interface DraftData {
 export interface CharacterDraftUpdate {
   claimed_kin_slot_id?: number | null;
   claimed_kin_pool_id?: number | null;
+  claimed_title_id?: number | null;
   defer_parents?: boolean;
   current_stage?: Stage;
   selected_area_id?: number | null;

@@ -122,10 +122,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await rail.getByTestId('index-recent').scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath(`atlas-recent-${colorScheme}.png`) });
 
-    // Nothing typed since: only the publish goes out.
-    sent.length = 0;
-    await page.getByTestId('publish-button').click();
-    await expect.poll(() => sent).toEqual(['staff_publish_room']);
+    // The room is open to players now, so Publish has gone (#6177).
+    await expect(page.getByTestId('publish-button')).toHaveCount(0);
+    await expect(page.getByTestId('room-document-savebar')).toContainText('open to players');
 
     for (const way of waysOut) {
       await page.getByRole('button', { name: `${way.name}: ${way.to_room_name}` }).click();

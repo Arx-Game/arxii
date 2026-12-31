@@ -55734,6 +55734,9 @@ components:
         selected_vacancy:
           type: integer
           readOnly: true
+        claimed_title:
+          type: integer
+          readOnly: true
         served_house:
           type: integer
           readOnly: true
@@ -55967,6 +55970,7 @@ components:
       - cg_points_spent
       - claimed_kin_pool
       - claimed_kin_slot
+      - claimed_title
       - colorings
       - crime_kinds
       - derived_anchors
@@ -56110,6 +56114,10 @@ components:
           writeOnly: true
           nullable: true
         selected_vacancy_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+        claimed_title_id:
           type: integer
           writeOnly: true
           nullable: true
@@ -72023,7 +72031,6 @@ components:
         count_remaining:
           type: integer
           readOnly: true
-          description: Slots left in this pool; claiming decrements.
         age_min:
           type: integer
           readOnly: true
@@ -86910,6 +86917,10 @@ components:
           writeOnly: true
           nullable: true
         selected_vacancy_id:
+          type: integer
+          writeOnly: true
+          nullable: true
+        claimed_title_id:
           type: integer
           writeOnly: true
           nullable: true

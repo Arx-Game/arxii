@@ -118,12 +118,16 @@ def _require_chain_top(title: Title) -> list[Title]:
     return family
 
 
-def claim_grants(title: Title) -> list[Title]:
+def claim_grants(title: Title, *, withheld: frozenset[int] = frozenset()) -> list[Title]:
     """Everything a claim on ``title`` seats the house on (#3983 Plan B): the
     title's own seat chain, top first, plus every houseless barony lying
     directly inside one of the chain's areas that is not itself a member of
     another chain (a county's own seat barony stays with its county, never
     listed twice).
+
+    ``withheld`` names baronies the extras leave out: those another live
+    application picked itself, which stay with that application (#6162). The
+    chain itself is never withheld.
 
     ``_require_chain_top`` returns the family in whatever order the DB
     handed it back (``Title.Meta.ordering`` sorts by tier NAME, so
@@ -141,7 +145,7 @@ def claim_grants(title: Title) -> list[Title]:
             house__isnull=True,
             seat_domain__area__parent_id__in=chain_area_pks,
         )
-        .exclude(pk__in=chain_pks)
+        .exclude(pk__in=chain_pks | withheld)
         .select_related("seat_domain__area")
     )
     extras = [
