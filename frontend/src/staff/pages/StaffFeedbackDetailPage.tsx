@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useFeedbackDetail, useUpdateFeedbackStatus } from '@/staff/queries';
-import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
+import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
 import { STAFF_HOME } from '@/staff/utils';
 
 export function StaffFeedbackDetailPage() {
@@ -28,9 +28,13 @@ export function StaffFeedbackDetailPage() {
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
       <div>
-        <StaffCrumbs
-          trail={[STAFF_HOME, { label: 'Player Feedback', to: '/staff/feedback' }]}
-          current="Feedback Detail"
+        <StudioBreadcrumb
+          className="mb-2"
+          crumbs={[
+            STAFF_HOME,
+            { label: 'Player Feedback', to: '/staff/feedback' },
+            { label: 'Feedback Detail' },
+          ]}
         />
         <h1 className="text-2xl font-bold">Feedback Detail</h1>
       </div>

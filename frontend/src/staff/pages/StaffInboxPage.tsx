@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { InboxItemLink } from '@/staff/components/InboxItemLink';
-import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
+import { InboxItemLink, StaffPathLink } from '@/staff/components/InboxItemLink';
+import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
 import { useStaffInbox } from '@/staff/queries';
 import type { InboxItem, SubmissionCategory } from '@/staff/types';
-import { STAFF_HOME, detailPath, opensInAdmin } from '@/staff/utils';
+import { STAFF_HOME, detailPath } from '@/staff/utils';
 
 interface CategoryOption {
   label: string;
@@ -132,22 +132,6 @@ function CategoryButton({
         <span className={`tabular-nums ${countTone(selected, count)}`}>{count}</span>
       )}
     </Button>
-  );
-}
-
-function FullListLink({ path }: { path: string }) {
-  const className = 'text-sm text-muted-foreground hover:text-foreground hover:underline';
-  if (opensInAdmin(path)) {
-    return (
-      <a href={path} className={className}>
-        Full list →
-      </a>
-    );
-  }
-  return (
-    <Link to={path} className={className}>
-      Full list →
-    </Link>
   );
 }
 
@@ -276,7 +260,7 @@ export function StaffInboxPage() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
-      <StaffCrumbs trail={[STAFF_HOME]} current="Inbox" />
+      <StudioBreadcrumb className="mb-2" crumbs={[STAFF_HOME, { label: 'Inbox' }]} />
       <h1 className="mb-6 text-2xl font-bold">Staff Inbox</h1>
 
       <div role="group" aria-label="Category" className="mb-3 flex flex-wrap gap-2">
@@ -323,7 +307,12 @@ export function StaffInboxPage() {
         )}
         {selected?.listPath && (
           <span className="ml-auto">
-            <FullListLink path={selected.listPath} />
+            <StaffPathLink
+              path={selected.listPath}
+              className="text-sm text-muted-foreground hover:text-foreground hover:underline"
+            >
+              Full list →
+            </StaffPathLink>
           </span>
         )}
       </div>

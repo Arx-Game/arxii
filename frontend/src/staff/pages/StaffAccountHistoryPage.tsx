@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAccountHistory } from '@/staff/queries';
 import type { AccountHistoryCategory } from '@/staff/types';
 import { InboxItemLink } from '@/staff/components/InboxItemLink';
-import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
+import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
 import { STAFF_HOME, STAFF_INBOX } from '@/staff/utils';
 
 function HistorySection({ title, category }: { title: string; category: AccountHistoryCategory }) {
@@ -63,7 +63,10 @@ export function StaffAccountHistoryPage() {
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
       <div>
-        <StaffCrumbs trail={[STAFF_HOME, STAFF_INBOX]} current="Account History" />
+        <StudioBreadcrumb
+          className="mb-2"
+          crumbs={[STAFF_HOME, STAFF_INBOX, { label: 'Account History' }]}
+        />
         <h1 className="text-2xl font-bold">Account History</h1>
       </div>
 

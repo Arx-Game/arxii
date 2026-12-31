@@ -1,3 +1,4 @@
+import type { BreadcrumbCrumb } from '@/missions/components/StudioBreadcrumb';
 import type { InboxItem, SubmissionStatus } from '@/staff/types';
 
 /** Where staff open an inbox item. A path under `/admin/` is a Django admin page,
@@ -50,12 +51,6 @@ export const STATUS_OPTIONS: { label: string; value: SubmissionStatus | undefine
   { label: 'Dismissed', value: 'dismissed' },
 ];
 
-/** One step of the trail over a staff page (`StaffCrumbs`). */
-export interface StaffCrumb {
-  label: string;
-  to: string;
-}
-
 /** The first step of every staff trail. */
-export const STAFF_HOME: StaffCrumb = { label: 'Staff', to: '/staff' };
-export const STAFF_INBOX: StaffCrumb = { label: 'Inbox', to: '/staff/inbox' };
+export const STAFF_HOME: BreadcrumbCrumb = { label: 'Staff', to: '/staff' };
+export const STAFF_INBOX: BreadcrumbCrumb = { label: 'Inbox', to: '/staff/inbox' };

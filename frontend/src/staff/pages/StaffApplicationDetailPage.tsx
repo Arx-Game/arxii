@@ -17,7 +17,7 @@ import {
   useDenyApplication,
   useRequestRevisions,
 } from '@/staff/queries';
-import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
+import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
 import { STAFF_HOME } from '@/staff/utils';
 
 function InfoRow({ label, value }: { label: string; value: string }) {
@@ -68,9 +68,13 @@ export function StaffApplicationDetailPage() {
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
       <div>
-        <StaffCrumbs
-          trail={[STAFF_HOME, { label: 'Character Applications', to: '/staff/applications' }]}
-          current="Application Review"
+        <StudioBreadcrumb
+          className="mb-2"
+          crumbs={[
+            STAFF_HOME,
+            { label: 'Character Applications', to: '/staff/applications' },
+            { label: 'Application Review' },
+          ]}
         />
         <h1 className="text-2xl font-bold">Application Review</h1>
       </div>

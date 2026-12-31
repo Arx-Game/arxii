@@ -7,7 +7,7 @@ import { NextPrevPagination, StatusFilterBar } from '@/staff/components/listCont
 import { useSystemErrorList } from '@/staff/queries';
 import type { SubmissionStatus } from '@/staff/types';
 import { STAFF_HOME, STATUS_OPTIONS, statusVariant } from '@/staff/utils';
-import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
+import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
 
 export function StaffSystemErrorsPage() {
   // Default to OPEN — the triage queue, not the full archive.
@@ -63,7 +63,7 @@ export function StaffSystemErrorsPage() {
 
   return (
     <div className="container mx-auto max-w-6xl px-4 py-8">
-      <StaffCrumbs trail={[STAFF_HOME]} current="System Errors" />
+      <StudioBreadcrumb className="mb-2" crumbs={[STAFF_HOME, { label: 'System Errors' }]} />
       <h1 className="mb-2 text-2xl font-bold">System Errors</h1>
 
       <StatusFilterBar

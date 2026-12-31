@@ -8,7 +8,7 @@ import {
   useFileBugReportIssue,
   useUpdateBugReportStatus,
 } from '@/staff/queries';
-import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
+import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
 import { STAFF_HOME } from '@/staff/utils';
 
 export function StaffBugReportDetailPage() {
@@ -24,9 +24,13 @@ export function StaffBugReportDetailPage() {
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
       <div>
-        <StaffCrumbs
-          trail={[STAFF_HOME, { label: 'Bug Reports', to: '/staff/bug-reports' }]}
-          current="Bug Report Detail"
+        <StudioBreadcrumb
+          className="mb-2"
+          crumbs={[
+            STAFF_HOME,
+            { label: 'Bug Reports', to: '/staff/bug-reports' },
+            { label: 'Bug Report Detail' },
+          ]}
         />
         <h1 className="text-2xl font-bold">Bug Report Detail</h1>
       </div>

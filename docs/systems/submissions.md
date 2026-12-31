@@ -50,12 +50,12 @@ player can also list and read their own petitions.
 
 ## Staff inbox (`world.staff_inbox`, `/api/staff-inbox/`, staff only)
 
-`get_staff_inbox(categories, include_ignored)` gathers the open items of every source into
+`get_staff_inbox(include_ignored)` gathers the open items of every source into
 `InboxItem` rows: the submissions above, pending character and GM applications and GM catalog
 suggestions, and players' check proposals. Petitions from an ignored sender are left out unless `include_ignored` is set.
-Only petitions are filtered that way. The reply's `category_counts` holds the open count of
-every category across the whole inbox, whichever `categories` were asked for, so each filter
-on the page can show its count. `accounts/<id>/history/`
+Only petitions are filtered that way. The endpoint picks the asked `categories` out of that list,
+and its reply's `category_counts` holds the open count of every category across the whole
+inbox, so each filter on the page can show its count. `accounts/<id>/history/`
 (`get_account_submission_history`) is the per-account drill-down.
 
 ## Web and telnet

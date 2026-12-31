@@ -10,11 +10,17 @@ interface InboxItemLinkProps {
   children: ReactNode;
 }
 
-/** Opens an inbox item where staff review it: a page of the web app, a Django admin
- *  page, or, for a kind nothing reviews yet, no link at all. */
-export function InboxItemLink({ item, className, children }: InboxItemLinkProps) {
-  const path = detailPath(item);
-  if (path === null) return <div className={className}>{children}</div>;
+/** A link to a staff page: a router link inside the web app, a full page load for a
+ *  Django admin page. */
+export function StaffPathLink({
+  path,
+  className,
+  children,
+}: {
+  path: string;
+  className?: string;
+  children: ReactNode;
+}) {
   if (opensInAdmin(path)) {
     return (
       <a href={path} className={className}>
@@ -26,5 +32,17 @@ export function InboxItemLink({ item, className, children }: InboxItemLinkProps)
     <Link to={path} className={className}>
       {children}
     </Link>
+  );
+}
+
+/** Opens an inbox item where staff review it, or, for a kind nothing reviews yet,
+ *  is no link at all. */
+export function InboxItemLink({ item, className, children }: InboxItemLinkProps) {
+  const path = detailPath(item);
+  if (path === null) return <div className={className}>{children}</div>;
+  return (
+    <StaffPathLink path={path} className={className}>
+      {children}
+    </StaffPathLink>
   );
 }

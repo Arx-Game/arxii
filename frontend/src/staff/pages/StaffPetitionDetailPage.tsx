@@ -15,7 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import type { SenderContext } from '@/staff/types';
 import { staffKeys } from '@/staff/queries';
-import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
+import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
 import { STAFF_HOME, STAFF_INBOX } from '@/staff/utils';
 
 interface PetitionDetail {
@@ -89,7 +89,10 @@ export function StaffPetitionDetailPage() {
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
       <div>
-        <StaffCrumbs trail={[STAFF_HOME, STAFF_INBOX]} current="Petition Detail" />
+        <StudioBreadcrumb
+          className="mb-2"
+          crumbs={[STAFF_HOME, STAFF_INBOX, { label: 'Petition Detail' }]}
+        />
         <h1 className="text-2xl font-bold">Petition Detail</h1>
       </div>
 

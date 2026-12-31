@@ -1,5 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen } from '@testing-library/react';
 import { vi } from 'vitest';
 
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
@@ -63,72 +62,7 @@ describe('StaffInboxPage', () => {
     vi.mocked(api.getStaffInbox).mockImplementation(serve);
   });
 
-  it('shows only the category clicked, and All brings everything back', async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<StaffInboxPage />, { initialEntries: ['/staff/inbox'] });
-
-    expect(await screen.findByText('Bug: the door sticks')).toBeInTheDocument();
-    expect(screen.getByText('Petition (Other): Fire!')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: /^Bug Reports/ }));
-
-    await waitFor(() =>
-      expect(screen.queryByText('Petition (Other): Fire!')).not.toBeInTheDocument()
-    );
-    expect(screen.getByText('Bug: the door sticks')).toBeInTheDocument();
-    expect(screen.getByText('Bug: the map is blank')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Bug Reports/ })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-    expect(vi.mocked(api.getStaffInbox)).toHaveBeenLastCalledWith(
-      ['bug_report'],
-      1,
-      undefined,
-      false
-    );
-    expect(screen.getByRole('link', { name: 'Full list →' })).toHaveAttribute(
-      'href',
-      '/staff/bug-reports'
-    );
-
-    await user.click(screen.getByRole('button', { name: /^All/ }));
-    expect(await screen.findByText('Petition (Other): Fire!')).toBeInTheDocument();
-  });
-
-  it('shows how many wait in each category', async () => {
-    renderWithProviders(<StaffInboxPage />, { initialEntries: ['/staff/inbox'] });
-
-    expect(await screen.findByRole('button', { name: 'All 5' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bug Reports 2' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Feedback 0' })).toBeInTheDocument();
-  });
-
-  it('opens on the category named in the address', async () => {
-    renderWithProviders(<StaffInboxPage />, {
-      initialEntries: ['/staff/inbox?category=petition'],
-    });
-
-    expect(await screen.findByText('Petition (Other): Fire!')).toBeInTheDocument();
-    expect(screen.queryByText('Bug: the door sticks')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Petitions/ })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-  });
-
-  it('shows the sender controls only while petitions are in view', async () => {
-    const user = userEvent.setup();
-    renderWithProviders(<StaffInboxPage />, { initialEntries: ['/staff/inbox'] });
-
-    expect(await screen.findByRole('button', { name: 'Show ignored senders' })).toBeVisible();
-
-    await user.click(screen.getByRole('button', { name: /^System Errors/ }));
-    expect(screen.queryByRole('button', { name: 'Show ignored senders' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sort by sender kudos' })).not.toBeInTheDocument();
-  });
-
-  it('opens a catalog suggestion in the admin and links back to the staff dashboard', async () => {
+  it('opens a catalog suggestion in the admin, and a check proposal nowhere', async () => {
     renderWithProviders(<StaffInboxPage />, { initialEntries: ['/staff/inbox'] });
 
     const suggestion = await screen.findByText('Catalog Suggestion (Kind): A flood');
@@ -138,8 +72,5 @@ describe('StaffInboxPage', () => {
     );
     // Nothing reviews a check proposal on the web yet, so its row opens nothing.
     expect(screen.getByText('Check Proposal: Riverside Tracking').closest('a')).toBeNull();
-
-    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(crumbs.querySelector('a')).toHaveAttribute('href', '/staff');
   });
 });

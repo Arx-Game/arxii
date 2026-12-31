@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useReviewRosterApplication, useRosterApplicationDetail } from '@/staff/queries';
 import { toDisplayString } from '@/lib/displayValue';
-import { StaffCrumbs } from '@/staff/components/StaffCrumbs';
+import { StudioBreadcrumb } from '@/missions/components/StudioBreadcrumb';
 import { STAFF_HOME } from '@/staff/utils';
 
 interface InfoRowProps {
@@ -79,9 +79,13 @@ export function StaffRosterApplicationDetailPage() {
   return (
     <div className="container mx-auto max-w-4xl space-y-6 px-4 py-8">
       <div>
-        <StaffCrumbs
-          trail={[STAFF_HOME, { label: 'Roster Applications', to: '/staff/roster-applications' }]}
-          current="Roster Application Review"
+        <StudioBreadcrumb
+          className="mb-2"
+          crumbs={[
+            STAFF_HOME,
+            { label: 'Roster Applications', to: '/staff/roster-applications' },
+            { label: 'Roster Application Review' },
+          ]}
         />
         <h1 className="text-2xl font-bold">Roster Application Review</h1>
       </div>
