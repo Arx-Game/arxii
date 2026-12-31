@@ -67,6 +67,6 @@ inbox, so each filter on the page can show its count. `accounts/<id>/history/`
 - `StaffInboxPage` (`/staff/inbox`) shows one category at a time, or All, chosen by clicking
   it and kept in the address as `?category=<value>`. A catalog suggestion opens on its Django
   admin page; a check proposal has no review page yet, so its row opens nothing.
-  `InboxItemLink` picks the link and `StaffCrumbs` is the trail back up on every staff page.
+  `InboxItemLink` picks the link, and every staff page opens with a `StudioBreadcrumb` trail back up.
 - Telnet `petition` only points at the web page and shows the status of the player's own
   petition (`commands/account/staff_contact.py`).
