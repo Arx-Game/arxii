@@ -1674,7 +1674,7 @@ at the lands when the browser's copy of the house names a land that is not the d
 and another player took the pick, or two applications held it on the day the columns were
 added. Approval marks the application approved before it finalizes the character, so
 `held_by_others` still counts a draft whose application is approved as the keeper of what
-it held, and staff can approve the older of two. Migration 0250 copies the land of every
+it held, and staff can approve the older of two. The `filed_houses_hold_their_land` migration copies the land of every
 pending or approved `HouseClaim` filed before the columns existed onto its draft. "Lost" is computed on every read and never stored, and the pick column is never
 cleared by the system. `get_lineage_errors` appends `holds.lost_pick_errors(draft)`, so a lost
 pick shows as a Lineage stage error and blocks submit and resubmit like any other.
