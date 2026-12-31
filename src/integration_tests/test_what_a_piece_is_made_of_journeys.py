@@ -16,8 +16,11 @@ from decimal import Decimal
 from evennia_extensions.factories import ObjectDBFactory, RoomProfileFactory
 from integration_tests.harness import JourneyCase
 from world.checks.test_helpers import force_check_outcome
+from world.distinctions.factories import DistinctionEffectFactory
+from world.distinctions.services import delete_character_distinction, grant_distinction
+from world.distinctions.types import DistinctionOrigin
 from world.items.constants import BodyRegion, EquipmentLayer, OwnershipEventType
-from world.items.crafting.constants import CraftingRecipeKind
+from world.items.crafting.constants import CostConsumption, CraftingRecipeKind
 from world.items.crafting.models import CraftingRecipe, ItemMaterial
 from world.items.factories import (
     CraftingMaterialRequirementFactory,
@@ -35,7 +38,7 @@ from world.items.gems.constants import GemAxis
 from world.items.models import ItemInstance, ItemTemplate, OwnershipEvent
 from world.items.trade.models import TradeItemStake, TradeSession
 from world.mechanics.constants import FINE_MATERIALS_TARGET_NAME, GEAR_PERCENT_CATEGORY_NAME
-from world.mechanics.test_helpers import grant_lever
+from world.mechanics.test_helpers import grant_lever, lever_target
 from world.traits.factories import CharacterTraitValueFactory, CheckOutcomeFactory
 from world.traits.models import Trait
 
@@ -146,6 +149,17 @@ class TheGownRemembersItsSilk(JourneyCase):
         self.assertEqual(
             list(ItemInstance.objects.filter(pk__in=(self.plain.pk, untiered.pk))), [self.plain]
         )
+
+    def test_a_result_that_uses_nothing_up_records_no_material(self) -> None:
+        recipe = CraftingRecipe.objects.get(output_item_template=self.gown)
+        for row in (*recipe.consequence_rows.all(), recipe):
+            field = "default_cost_consumption" if row is recipe else "cost_consumption"
+            setattr(row, field, CostConsumption.NONE)
+            row.save(update_fields=[field])
+        gown = self._make("Night", f" using=#{self.umbra.pk}")
+        self.umbra.refresh_from_db()
+        self.assertEqual(self.umbra.quantity, 3)
+        self.assertEqual(self._made_of(gown), {})
 
     def test_a_material_the_recipe_cannot_use_is_refused_and_nothing_is_spent(self) -> None:
         said = self.telnet(self.seren, f"craft create Gown name=Odd using=#{self.ruby.pk}")
@@ -270,3 +284,17 @@ class TheGownRemembersItsSilk(JourneyCase):
         self.assertEqual(self._prestige_wearing(fine), 130)  # and a ruby at 1000, tripled
         grant_lever(self.sheet, GEAR_PERCENT_CATEGORY_NAME, FINE_MATERIALS_TARGET_NAME, 50)
         self.assertEqual(self._prestige_wearing(fine), 195)
+
+    def test_a_card_on_fine_materials_counts_for_the_gown_already_worn(self) -> None:
+        effect = DistinctionEffectFactory(
+            target=lever_target(GEAR_PERCENT_CATEGORY_NAME, FINE_MATERIALS_TARGET_NAME),
+            value_per_rank=50,
+        )
+        self._make("Night", f" using=#{self.umbra.pk}")
+        self.telnet(self.seren, "wear Night")
+        persona = self.sheet.primary_persona
+        self.assertEqual(persona.prestige_from_items, 100)
+        card = grant_distinction(self.sheet, effect.distinction, origin=DistinctionOrigin.GAMEPLAY)
+        self.assertEqual(persona.prestige_from_items, 150)
+        delete_character_distinction(card)
+        self.assertEqual(persona.prestige_from_items, 100)

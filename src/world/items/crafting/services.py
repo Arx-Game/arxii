@@ -27,7 +27,7 @@ from world.checks.consequence_resolution import (
 )
 from world.checks.services import difficulty_points, own_level_points, perform_check_with_modifiers
 from world.checks.types import ResolutionContext
-from world.items.crafting.constants import CraftingRecipeKind
+from world.items.crafting.constants import CostConsumption, CraftingRecipeKind
 from world.items.crafting.cost import (
     PLAINEST_FIRST,
     StagedCost,
@@ -898,7 +898,8 @@ def _record_materials(item: ItemInstance, staged: StagedCost) -> None:
     """Write what the new piece is made of (#6158).
 
     Reads what the craft drew on, as ``_material_grade_bonus`` does. A Primum is left out:
-    the piece already carries its substance.
+    the piece already carries its substance. A result that uses nothing up records nothing,
+    or the same silk would go into every piece.
     """
     totals: Counter[ItemTemplate] = Counter()
     for inst, amount in staged.material_allocations:
@@ -1245,7 +1246,7 @@ def perform_craft(craft: PreparedCraft, *, spare_crafter: bool = False) -> Craft
         # ``item_instance``.
         stamped_item = item_instance if item_instance is not None else cast("ItemInstance", row)
         stamp_primum_substances(target_item=stamped_item, staged=staged, consumption=consumption)
-        if craft.kind == CraftingRecipeKind.ITEM_CREATE:
+        if craft.kind == CraftingRecipeKind.ITEM_CREATE and consumption != CostConsumption.NONE:
             _record_materials(stamped_item, staged)
     else:
         row = None
