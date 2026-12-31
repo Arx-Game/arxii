@@ -208,12 +208,14 @@ The ported skill already bakes in:
 - **Mandatory `schema-shape` pass:** whenever the design proposes a new model,
   table, FK, column, or primary-key choice, run `tools/skills/schema-shape/` and
   embed its six-question answers.
-- **Mandatory simplest-design pass:** before the spec is posted, dispatch
-  `scope-simplicity-critic` again on the technical design, with the stakeholder's own
-  words. Lightweight work that stores a value, adds a rule or a setting, or gives a
-  player a new way to do a thing gets this run too, before the first line of code.
 - **Spec-review dispatch:** use the prompt at
   `tools/skills/issue-to-merged-pr/spec-document-reviewer-prompt.md`.
+
+**The ported skill does not do this one: have the design challenged for a simpler one**
+before you write the spec into the issue body. Dispatch `scope-simplicity-critic` again,
+on the technical design, with the stakeholder's own words. Lightweight work that stores
+a value, adds a rule or a setting, or gives a player a new way to do a thing gets this
+run too, before the first line of code.
 
 Check approval first. If already labelled or explicitly approved in this trusted
 session, use step 3 without resetting phase or posting a redundant review request.
