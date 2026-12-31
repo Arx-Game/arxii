@@ -424,12 +424,13 @@ function ClaimedFamilyPath({
 function FamilyTree({ familyId }: { familyId: number }) {
   const { data: tree } = useFamilyTree(familyId);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  if (!tree || tree.nodes.length === 0) return null;
+  const nodes = tree?.nodes ?? [];
+  if (nodes.length === 0) return null;
   return (
     <KinTreeGraph
-      nodes={tree.nodes}
-      parentage={tree.parentage}
-      unions={tree.unions}
+      nodes={nodes}
+      parentage={tree?.parentage ?? []}
+      unions={tree?.unions ?? []}
       selectedNodeId={selectedId}
       onSelectNode={(node) => setSelectedId(node.id)}
     />

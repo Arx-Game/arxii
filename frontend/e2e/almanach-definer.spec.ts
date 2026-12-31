@@ -547,25 +547,23 @@ test('a definer claims the demo duchy and submits a house claim', async ({ page 
 
   await page.goto('/characters/create');
 
-  // Lineage stage, claim path: the definer panel is already mounted
-  // (`showHouseDefining`); the seeded draft above starts it straight on
-  // the House step (`DefinerAlmanach`'s own `fd.title_id != null ? 'house'
-  // : 'seat'` init), matching a definer who already claimed the duchy.
-  await expect(page.getByText('Define a house')).toBeVisible();
+  // Lineage stage, claim path: the houses overview (#6163) stands where the
+  // builder's table of lands was, since the server holds no land for the draft yet.
+  const overview = page.locator('.houses-overview');
+  await expect(overview.getByRole('heading', { name: 'Pick a Family' })).toBeVisible();
 
-  // #5106: a player has no staff page to open, so the ladder's Held by and
-  // Sworn to stay text here; the staff ladder links them.
-  const definerLadder = page.locator('table.lad');
-  await expect(definerLadder).toBeVisible();
-  await expect(definerLadder.locator('td.held').first()).toBeVisible();
-  await expect(definerLadder.locator('a')).toHaveCount(0);
+  // #5106: a player has no staff page to open, so the lands and their houses stay
+  // text here; the staff ladder links them.
+  await expect(overview.getByRole('button', { name: DUCHY_NAME, exact: true })).toBeVisible();
+  await expect(overview.locator('a')).toHaveCount(0);
   await page.screenshot({
     path: path.join(REPO_ROOT_5106, 'docs', 'reviews', '5106', '6-cg-ladder-is-text.png'),
     fullPage: true,
   });
 
-  // The Seat (plate F-I): claim the demo duchy for real; the House chapter follows.
-  await page.getByRole('button', { name: `Claim ${DUCHY_NAME}` }).click();
+  // Customize the demo duchy for real; the House chapter follows.
+  await overview.getByRole('button', { name: DUCHY_NAME, exact: true }).click();
+  await overview.getByRole('button', { name: 'Customize' }).click();
 
   // House chapter (plate F-II): name the house, a few stylings, the backstory.
   await expect(page.getByRole('heading', { name: /^House/ })).toBeVisible();

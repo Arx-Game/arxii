@@ -47,6 +47,7 @@ const VALEWEEP: Family = {
   name: 'Valeweep',
   description: 'A ducal house of the northern marches.',
   has_open_seat: false,
+  available_characters: 0,
 };
 const seat = (id: number, name: string, over: Partial<Seats['slots'][number]> = {}) => ({
   id,
@@ -97,12 +98,13 @@ test.describe('character creation: an established family is joined through a sea
     await page.getByRole('radio', { name: 'An established family' }).click();
 
     // Valeweep has no seat to take: it is not on the page at all.
-    await expect(page.getByText('Katta', { exact: true })).toBeVisible();
-    await expect(page.getByText('Valeweep')).toHaveCount(0);
+    // No ladder answers here, so the house is listed under the overview's cards (#6163).
+    await expect(page.getByText('House Katta', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Valeweep/)).toHaveCount(0);
     await page.waitForTimeout(300);
     await page.screenshot({ path: shot('1-only-families-with-a-seat.png'), fullPage: true });
 
-    await page.getByText('Katta', { exact: true }).click();
+    await page.getByRole('button', { name: 'Join House Katta' }).click();
     const kathryn = page.getByRole('button', { name: /^Kathryn/ });
     await expect(kathryn).toBeVisible();
     await expect(page.getByText('Place in the family')).toBeVisible();

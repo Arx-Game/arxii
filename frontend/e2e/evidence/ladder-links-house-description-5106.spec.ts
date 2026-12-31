@@ -350,10 +350,10 @@ test.describe('#5106 on the production bundle', () => {
     context,
   }) => {
     await page.setViewportSize({ width: 1280, height: 1500 });
-    await mockCg(page, TAKEN_IN, {
+    const draft = await mockCg(page, TAKEN_IN, {
       families: [KATTA_FAMILY, VALEWEEP_FAMILY],
-      family: KATTA_FAMILY,
     });
+    draft.family_path = 'claimed';
     const writes: string[] = [];
     page.on('request', (request) => {
       if (request.method() !== 'GET') writes.push(`${request.method()} ${request.url()}`);
@@ -362,7 +362,9 @@ test.describe('#5106 on the production bundle', () => {
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/characters/create');
 
-    const card = page.locator('.cursor-pointer', { hasText: 'Katta' }).first();
+    // Since #6163 the house's name on the houses overview is a link to its words.
+    await page.getByRole('button', { name: 'House Katta', exact: true }).click();
+    const card = page.locator('.ho-reading');
     await expect(card).toContainText(KATTA_INTRO);
     // The card holds the introduction only: none of the house's long description.
     await expect(page.getByText('Commoners often confuse')).toHaveCount(0);
