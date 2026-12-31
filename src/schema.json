@@ -41701,7 +41701,7 @@ paths:
   /api/speaker-queues/open/:
     post:
       operationId: speaker_queues_open_create
-      description: Open a speaker queue in the caller's room.
+      description: Open a speaker queue in the room the page shows.
       tags:
       - speaker-queues
       requestBody:
