@@ -105,7 +105,7 @@ One named wager on a beat's contract.
 | Field | Type | Notes |
 |---|---|---|
 | `beat` | FK → `stories.Beat` (`related_name="stakes"`, CASCADE) | |
-| `template` | FK → `stories.StakeTemplate` (null, SET_NULL) | Null only for trust-gated custom stakes |
+| `template` | FK → `stories.StakeTemplate` (null, SET_NULL) | Null for a stake the GM wrote from scratch (refused where the level's `allow_custom_stakes` is off) |
 | `subject_kind` | CharField (`StakeSubjectKind` choices) | Denormalized from template at creation (serializer) so a later template retune never rewrites live contracts |
 | `severity` | PositiveSmallIntegerField (`StakeSeverity` choices) | Denormalized the same way |
 | `subject_sheet` | FK → `character_sheets.CharacterSheet` (null, SET_NULL) | For `PERSONAL_JEOPARDY` / `NPC_FATE` subjects |
@@ -714,7 +714,8 @@ via `BeatReadinessSerializer`. Unlike the player-safe stakes-summary payload,
 detail - mirroring `internal_description` - so this is exposed only at
 **`GET /api/beats/{id}/readiness/`** (`BeatViewSet.readiness`, permission
 `CanAssignMissionToBeat`: Lead GM or staff, object-level). `locked`/
-`locked_at` read `get_open_activation(beat)` directly.
+`locked_at` read `get_open_activation(beat)` directly. The first advisory on a fight
+beat says what it decides in its story, or what is missing (`climax_of`, [stories.md](stories.md)).
 
 ### Boundary seam (`world.stories.services.boundaries`)
 
@@ -886,9 +887,11 @@ isn't enough on POST):
 - `StakeSerializer` additionally validates the beat's declared risk falls within
   `[template.min_risk, template.max_risk]` (by `risk_index`), and gates the
   template-null (custom) path to staff or a non-staff GM whose
-  `GMLevelCap.allow_custom_stakes` permits it (#2000, ADR-0097), mirroring
+  `GMLevelCap.allow_custom_stakes` permits it (on for every level since #6146), mirroring
   `BeatSerializer.validate`'s risk gate (also `GMLevelCap`-driven, via
   `_gm_max_risk`/`_gm_allows_custom_stakes` in `world/stories/serializers.py`);
+- `StakeSerializer` takes `win_summary` and `loss_summary` on create, and makes the default
+  WIN and LOSS branch from each (#6146); an existing stake's branches are edited themselves;
 - `StakeRewardLineSerializer` additionally refuses non-WIN-column resolutions
   and enforces the resonance/sink shape.
 

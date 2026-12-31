@@ -286,7 +286,7 @@ class TrustingAGM(JourneyCase):
         shown = self.telnet(self.hobb, "gm trust show")
         self.assertIn(f"{self.hobb_name}: Junior GM", shown)
         self.assertIn("Max beat risk: Moderate", shown)
-        self.assertIn("Custom stakes allowed: False", shown)
+        self.assertIn("Custom stakes allowed: True", shown)
 
         # Looking at anyone else, the evidence and the ladder are staff's.
         # An account name is only found by staff, so another GM's name is "not found".

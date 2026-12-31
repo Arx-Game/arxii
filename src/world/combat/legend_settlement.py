@@ -109,6 +109,7 @@ def notable_foes(encounter: CombatEncounter, average_level: float) -> list[Comba
 def settle_notable_foes(encounter: CombatEncounter) -> list[SettlementReport]:
     """Pay each notable foe's deed to everyone in the clash. One deed per foe, never per blow."""
     from world.stories.services.legend_settlement import authored_risk_awards  # noqa: PLC0415
+    from world.stories.services.lethality import fight_is_non_lethal  # noqa: PLC0415
 
     sheets = [
         participant.character_sheet
@@ -120,6 +121,7 @@ def settle_notable_foes(encounter: CombatEncounter) -> list[SettlementReport]:
     risk = encounter_danger(encounter)
     source_type = combat_source_type()
     awards = authored_risk_awards()
+    non_lethal = fight_is_non_lethal(encounter)
     reports: list[SettlementReport] = []
     for opponent in notable_foes(encounter, average):
         result = foe_result(opponent)
@@ -133,6 +135,7 @@ def settle_notable_foes(encounter: CombatEncounter) -> list[SettlementReport]:
             source_type=source_type,
             title=f"{FoeResult(result).label} {opponent.name}",
             scene=encounter.scene,
+            is_non_lethal=non_lethal,
         )
         reports.append(settle_legend_for(claim))
     return reports

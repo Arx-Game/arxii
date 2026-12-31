@@ -153,10 +153,14 @@ const SCENE = {
   scene_clock: null,
 };
 
-async function openTheFightAsItsGm(page: Page, state: { open: boolean; presses: number }) {
+async function openTheFightAsItsGm(
+  page: Page,
+  state: { open: boolean; presses: number },
+  changes: object = {}
+) {
   await mockRestRoutes(page, { activeEncounterId: ENCOUNTER_ID });
   await page.route(`**/api/combat/${ENCOUNTER_ID}/`, (route) =>
-    route.fulfill({ json: fight(state.open) })
+    route.fulfill({ json: { ...fight(state.open), ...changes } })
   );
   await page.route(`**/api/combat/${ENCOUNTER_ID}/begin_round/`, async (route) => {
     expect(route.request().method()).toBe('POST');
@@ -228,5 +232,32 @@ for (const [name, size] of [
     await expect(controls.getByTestId('resolve-round-btn')).toHaveCount(0);
     expect(state.presses).toBe(1);
     await page.screenshot({ path: testInfo.outputPath(`round-two-open-${name}.png`) });
+  });
+}
+
+for (const [name, gm_climax] of [
+  [
+    'ordinary',
+    'This counts as an ordinary fight. ' +
+      'Beat #12 ("Search the crypt") is still open in this episode. ' +
+      'The stake "The well runs dry" has no loss written.',
+  ],
+  ['deciding', 'This fight decides the story.'],
+] as const) {
+  // Issue #6145: before the fight starts, its GM reads whether it counts as deciding and
+  // what is missing. The server's own answer is in test_audere_peak_journeys.py.
+  test(`a GM reads what a fight decides before round one, ${name}`, async ({ page }, testInfo) => {
+    await openTheFightAsItsGm(page, { open: false, presses: 0 }, { round_number: 0, gm_climax });
+    await page
+      .getByRole('navigation', { name: 'Sidebar modes' })
+      .getByRole('button', { name: 'Combat', exact: true })
+      .click();
+    await page.getByTestId('rail-tab-gm').click();
+
+    const note = page.getByTestId('gm-encounter-controls').getByTestId('gm-climax');
+    await expect(note).toHaveText(gm_climax);
+    await note.scrollIntoViewIfNeeded();
+    await expect(note).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath(`before-round-one-${name}.png`) });
   });
 }

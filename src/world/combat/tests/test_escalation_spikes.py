@@ -73,7 +73,7 @@ class EscalationSpikeTests(FightSetup, TestCase):
         )
 
     def _intensity(self, character) -> int:
-        return CharacterEngagement.objects.get(character=character.sheet_data).intensity_modifier
+        return CharacterEngagement.objects.get(character=character.sheet_data).intensity
 
     def test_direct_service_noop_without_escalating_encounter(self):
         plain_encounter = CombatEncounterFactory(escalation_curve=None)

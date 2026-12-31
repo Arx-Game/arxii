@@ -17,6 +17,7 @@ from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Prefetch
 
 from world.assets.constants import AssetStatus
+from world.character_sheets.types import LifecycleState
 from world.clues.services import grant_clue_target
 from world.codex.services import grant_codex_entry
 from world.items.services.narrative_grants import grant_touchstone_item_to_character
@@ -32,6 +33,7 @@ from world.stories.constants import (
     StoryOwner,
 )
 from world.stories.models import StakeOutcome, StakeResolution, StakeRewardLine
+from world.stories.services.lethality import beat_is_non_lethal
 from world.stories.types import StakePayloadProblem
 
 if TYPE_CHECKING:
@@ -84,6 +86,11 @@ def sheet_is_player_held(sheet: CharacterSheet) -> bool:
     return entry is not None and entry.current_tenure is not None
 
 
+def kills_in_non_lethal_story(stake: Stake, sets_subject_lifecycle: str) -> bool:
+    """Whether a branch would kill its subject in a story its GM marked non-lethal (#6146)."""
+    return sets_subject_lifecycle == LifecycleState.DEAD and beat_is_non_lethal(stake.beat)
+
+
 def _subject_standing_delta_problems(
     stake: Stake,
     subject_standing_delta: int,
@@ -134,6 +141,14 @@ def stake_resolution_payload_problems(  # noqa: PLR0913
     ):
         problems.append(
             StakePayloadProblem(field="sets_subject_lifecycle", message=_PILLAR_12_LIFECYCLE_MSG)
+        )
+
+    if kills_in_non_lethal_story(stake, sets_subject_lifecycle):
+        problems.append(
+            StakePayloadProblem(
+                field="sets_subject_lifecycle",
+                message="Nobody can die in a non-lethal story.",
+            )
         )
 
     if machine_match_lifecycle_state and stake.subject_kind != StakeSubjectKind.NPC_FATE:
@@ -891,6 +906,11 @@ def _write_subject_lifecycle(resolution: StakeResolution, stake: Stake) -> None:
     from world.roster.services.activity import set_lifecycle_state  # noqa: PLC0415
 
     sheet = stake.subject_sheet
+    if kills_in_non_lethal_story(stake, resolution.sets_subject_lifecycle):
+        logger.warning(
+            "StakeResolution %s: nobody dies in a non-lethal story; skipping.", resolution.pk
+        )
+        return
     if sheet is None:
         logger.warning(
             "StakeResolution %s: sets_subject_lifecycle=%r but stake %s has no "

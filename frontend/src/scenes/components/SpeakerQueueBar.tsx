@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ListOrdered, ChevronRight, UserPlus, UserMinus, ListX } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   fetchSpeakerQueue,
@@ -11,6 +12,7 @@ import {
   closeSpeakerQueue,
   skipSpeakerInQueue,
 } from '../actionQueries';
+import { FEED_POLL_MS } from '../hooks/useSceneInteractions';
 import type { SpeakerQueue as SpeakerQueueType } from '../actionTypes';
 import { useAppSelector } from '@/store/hooks';
 import { actingPersonaId } from '@/roster/persona';
@@ -18,15 +20,18 @@ import { useMyRosterEntriesQuery } from '@/roster/queries';
 
 interface Props {
   roomId: string;
+  /** Read the line on a timer: a page with no live connection. */
+  poll?: boolean;
 }
 
-export function SpeakerQueueBar({ roomId }: Props) {
+export function SpeakerQueueBar({ roomId, poll = false }: Props) {
   const qc = useQueryClient();
   const queryKey = ['speaker-queue', roomId];
 
-  const { data, isLoading } = useQuery<{ results: SpeakerQueueType[] }>({
+  const { data, isLoading } = useQuery<SpeakerQueueType[]>({
     queryKey,
     queryFn: () => fetchSpeakerQueue(roomId),
+    refetchInterval: poll ? FEED_POLL_MS : false,
   });
 
   const activeCharacter = useAppSelector((state) => state.game.active);
@@ -37,36 +42,40 @@ export function SpeakerQueueBar({ roomId }: Props) {
   );
   const personaId = actingPersonaId(activeEntry);
 
-  const queue = data?.results?.[0] ?? null;
+  const queue = data?.[0] ?? null;
   const myEntry = queue?.entries.find((e) => e.persona === personaId) ?? null;
   const isCurrent = myEntry?.position === 1;
   const isOpenedByMe = queue?.opened_by === personaId;
 
-  const invalidate = () => qc.invalidateQueries({ queryKey });
+  // A refusal reads the line again too: somebody else may have opened or closed it.
+  const settle = {
+    onError: (error: Error) => toast.error(error.message),
+    onSettled: () => qc.invalidateQueries({ queryKey }),
+  };
 
   const openMut = useMutation({
     mutationFn: () => openSpeakerQueue(Number(roomId)),
-    onSuccess: invalidate,
+    ...settle,
   });
   const joinMut = useMutation({
     mutationFn: () => joinSpeakerQueue(queue!.id),
-    onSuccess: invalidate,
+    ...settle,
   });
   const leaveMut = useMutation({
     mutationFn: () => leaveSpeakerQueue(queue!.id),
-    onSuccess: invalidate,
+    ...settle,
   });
   const advanceMut = useMutation({
-    mutationFn: () => advanceSpeakerQueue(queue!.id),
-    onSuccess: invalidate,
+    mutationFn: () => advanceSpeakerQueue(queue!.id, queue!.entries[0].id),
+    ...settle,
   });
   const closeMut = useMutation({
     mutationFn: () => closeSpeakerQueue(queue!.id),
-    onSuccess: invalidate,
+    ...settle,
   });
   const skipMut = useMutation({
     mutationFn: (name: string) => skipSpeakerInQueue(queue!.id, name),
-    onSuccess: invalidate,
+    ...settle,
   });
 
   if (isLoading) return null;

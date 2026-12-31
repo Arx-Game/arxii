@@ -247,6 +247,7 @@ def death_is_permitted(
     - The victim carries an active death_deferred condition.
     - The victim is story-critical and the attacker is not a participant, or there is
       no attacker (#1874).
+    - The victim is in a story its GM marked as non-lethal (#6146).
     """
     attacker = _attacker(victim_sheet, source_character)
     if attacker is None:
@@ -260,11 +261,9 @@ def death_is_permitted(
     if has_death_deferred(victim_sheet.character):
         return False
 
-    from world.stories.npc_protection import (  # noqa: PLC0415
-        is_death_prevented_by_story,
-    )
+    from world.stories.services.lethality import story_forbids_death  # noqa: PLC0415
 
-    return not is_death_prevented_by_story(victim_sheet, attacker)
+    return not story_forbids_death(victim_sheet, attacker)
 
 
 def select_abandonment_pool(

@@ -24,6 +24,7 @@ export function makeEncounter(overrides: Partial<EncounterDetail> = {}): Encount
     objective: null,
     standoff: null,
     gm_standoff: null,
+    gm_climax: null,
     standoff_summary: null,
     participants: [],
     opponents: [],

@@ -22,6 +22,7 @@ if TYPE_CHECKING:
 
 _QUEUE_ALREADY_OPEN = "A speaker queue is already open here."
 _ALREADY_IN_LINE = "You are already in line."
+_SPEAKER_CHANGED = "That speaker is already done."
 _QUEUE_ROOM_UNPROFILED = "A speaker queue can only be opened in a room."
 
 
@@ -124,13 +125,25 @@ def leave_queue(queue: SpeakerQueue, persona: Persona) -> bool:
 
 
 @transaction.atomic
-def advance_queue(queue: SpeakerQueue) -> SpeakerQueueEntry | None:
+def advance_queue(
+    queue: SpeakerQueue, speaker_entry_id: int | None = None
+) -> SpeakerQueueEntry | None:
     """Remove the current speaker (position 1) and renumber.
+
+    Args:
+        queue: The queue to advance.
+        speaker_entry_id: The entry the caller saw as speaking, when it says.
 
     Returns:
         The new current speaker (position 1), or None if the queue is now empty.
+
+    Raises:
+        SpeakerQueueError: If that entry is no longer the current speaker.
     """
+    SpeakerQueue.objects.select_for_update().get(pk=queue.pk)
     current = queue.entries.filter(position=1).first()
+    if speaker_entry_id is not None and (current is None or current.pk != speaker_entry_id):
+        raise SpeakerQueueError(_SPEAKER_CHANGED)
     if current is None:
         return None
     current.delete()

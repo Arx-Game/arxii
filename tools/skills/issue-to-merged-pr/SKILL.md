@@ -72,7 +72,7 @@ marker is present or a phase transition is requested. First match wins:
 |---|---|
 | `spec:approved` present, any pre-PR phase | **Implementation** — preserve approval and existing phase; transition only if needed |
 | `status:implementing` with `discovery:lane=lightweight;state=complete`, no `spec:approved` | **Lightweight implementation** — the explicit bounded-work exception; continue building |
-| `status:spec-draft` with a complete lightweight marker, no `spec:approved` | **Lightweight handoff** — validate, flip to `status:implementing`, then build |
+| `status:spec-draft` with a complete lightweight marker, no `spec:approved` | **Lightweight handoff** — validate, flip to `status:implementing`, run the simplest-design critic where Step 2 asks for it, then build |
 | `status:spec-draft` with standard/heavyweight `state=awaiting-stakeholder` | **Discovery-awaiting** — exit; the stakeholder conversation is active |
 | `status:spec-draft` with standard/heavyweight `state=complete` | **Technical design** — draft or revise the technical spec, then use normal spec review |
 | `status:spec-review`, no `spec:approved` | **Await-approval** — accept explicit trusted-session approval via the helper, otherwise exit for member review. |
@@ -211,7 +211,9 @@ Run `scripts/validate-discovery.sh <N>`, then run
 `scripts/transition-issue-phase.sh <N> status:spec-draft status:implementing`
 and proceed without `spec:approved`. This reason must remain
 visible in the assessment. Do not use the lightweight lane merely because a label
-looks simple.
+looks simple. When the work stores a value or adds a rule or a setting, dispatch
+`scope-simplicity-critic` on the intended change, with the requester's own words, before
+the first line of code.
 
 For standard or heavyweight work, write the corresponding awaiting marker outside
 the spec markers and **run a grilling session first**
@@ -333,11 +335,20 @@ nothing to decide):
 - **New capability.** Something nothing in the game promises yet: ask first,
   as below.
 
-**Size the spec before you post it** (ADR-5804, CLAUDE.md "Keep a change small").
-Count the files the Scope items will touch, tests and docs included. Above 40, run
-`scope-simplicity-critic` on the spec again with that number, and take its cuts
-into the spec. The spec says how many files it expects and what was left out. Do
-not reach for several PRs here: a spec that needs them is too large a spec.
+**MANDATORY before the spec is posted: have the technical design challenged for a
+simpler one.** The critic's earlier run read the rules, when no design existed yet.
+Dispatch `scope-simplicity-critic` again, as a fresh agent that has not seen your
+reasoning, on the technical design with the stakeholder's own words and the ledger.
+Take the simpler design it finds. When it says a built thing already does a part's job,
+the reuse rule above decides: extend the built thing, or ask the owner. When you keep
+any other part it challenged, the spec names the outcome that is lost without it. If a
+later ruling changes the design much, run it again.
+
+**Size the spec in the same run** (ADR-5804, CLAUDE.md "Keep a change small").
+Count the files the Scope items will touch, tests and docs included, and give the
+critic that number. Above 40, take its cuts into the spec. The spec says how many
+files it expects and what was left out. Do not reach for several PRs here: a spec
+that needs them is too large a spec.
 
 **An approved spec below the limit ships as one PR that closes its issue.** The
 numbered Scope items are build order inside that PR. A gate inside the work, such

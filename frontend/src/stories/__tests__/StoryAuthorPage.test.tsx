@@ -32,6 +32,7 @@ vi.mock('../api', () => ({
   createStory: vi.fn(),
   updateStory: vi.fn(),
   deleteStory: vi.fn(),
+  setStoryNonLethal: vi.fn(),
   listChapters: vi.fn().mockResolvedValue({ count: 0, results: [], next: null, previous: null }),
   listEpisodes: vi.fn().mockResolvedValue({ count: 0, results: [], next: null, previous: null }),
   listBeats: vi.fn().mockResolvedValue({ count: 0, results: [], next: null, previous: null }),
@@ -327,6 +328,24 @@ describe('StoryAuthorPage', () => {
     // Title should be pre-populated
     const titleInput = screen.getByLabelText(/title/i);
     expect((titleInput as HTMLInputElement).value).toBe('Who Am I?');
+  });
+
+  it('the GM marks a story as non-lethal, and sees why it is refused (#6146)', async () => {
+    const user = userEvent.setup();
+    isStaff = false;
+    mockStoryListSuccess(storyList);
+    vi.mocked(api.getStory).mockResolvedValue(storyDetail);
+    vi.mocked(api.setStoryNonLethal).mockRejectedValue(new Error('The story is being played.'));
+
+    render(<StoryAuthorPage />, { wrapper: createWrapper() });
+    await user.click((await screen.findAllByTestId('story-sidebar-item'))[0]);
+    const choice = await screen.findByRole('switch', { name: /non-lethal/i });
+    expect(choice).not.toBeChecked();
+    await user.click(choice);
+
+    expect(api.setStoryNonLethal).toHaveBeenCalledWith(storyDetail.id, true);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('The story is being played.'));
+    expect(choice).not.toBeChecked();
   });
 
   it('Delete story fires mutation after confirm', async () => {

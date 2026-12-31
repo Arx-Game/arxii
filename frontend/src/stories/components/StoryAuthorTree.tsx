@@ -198,6 +198,11 @@ function BeatRowAuthor({ beat }: BeatRowAuthorProps) {
               {beat.risk.charAt(0).toUpperCase() + beat.risk.slice(1)}
             </Badge>
           )}
+          {beat.outcomes_unwritten && (
+            <Badge variant="destructive" className="ml-2">
+              Outcomes not written
+            </Badge>
+          )}
         </span>
         <div className="flex items-center gap-1">
           {canMark && <MarkBeatDialog beat={beat} />}

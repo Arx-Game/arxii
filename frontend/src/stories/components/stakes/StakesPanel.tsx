@@ -16,13 +16,18 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useGMProfileMine } from '@/gm/queries';
-import { useAccount } from '@/store/hooks';
 import { useCreateStake, useOpenBeatActivation, useStakeTemplates, useStakes } from '../../queries';
-import type { Beat, StakeRequestBody, StakeSeverity, StakeTemplate } from '../../types';
-import { SUBJECT_KIND_LABELS } from '../SubjectRefFields';
+import type { Beat, StakeRequestBody, StakeTemplate } from '../../types';
 import { ReadinessStrip } from './ReadinessStrip';
-import { riskIndex, riskLabel, SEVERITY_OPTIONS } from './constants';
+import { riskIndex, riskLabel } from './constants';
+import { OutcomeFields, StakeDraftFields } from './StakeDraftFields';
+import {
+  BLANK_STAKE,
+  customStakeBody,
+  NO_OUTCOMES,
+  outcomesBody,
+  useMayWriteStakes,
+} from './stakeDraft';
 import { StakeRow } from './StakeRow';
 
 // ---------------------------------------------------------------------------
@@ -38,6 +43,7 @@ interface AddFromTemplateFormProps {
 function AddFromTemplateForm({ beatId, templates, onDone }: AddFromTemplateFormProps) {
   const [templateId, setTemplateId] = useState('');
   const [playerSummary, setPlayerSummary] = useState('');
+  const [outcomes, setOutcomes] = useState(NO_OUTCOMES);
   const createMutation = useCreateStake();
 
   function handleCreate() {
@@ -45,6 +51,7 @@ function AddFromTemplateForm({ beatId, templates, onDone }: AddFromTemplateFormP
       beat: beatId,
       template: Number(templateId),
       player_summary: playerSummary.trim(),
+      ...outcomesBody(outcomes),
     };
     createMutation.mutate(
       { beatId, ...body },
@@ -85,6 +92,7 @@ function AddFromTemplateForm({ beatId, templates, onDone }: AddFromTemplateFormP
         placeholder="Player-facing summary"
         data-testid="stakes-add-template-summary"
       />
+      <OutcomeFields value={outcomes} onChange={setOutcomes} />
       <div className="flex gap-2">
         <Button
           type="button"
@@ -109,22 +117,12 @@ interface AddCustomFormProps {
 }
 
 function AddCustomForm({ beatId, onDone }: AddCustomFormProps) {
-  const [subjectKind, setSubjectKind] =
-    useState<StakeRequestBody['subject_kind']>('personal_jeopardy');
-  const [severity, setSeverity] = useState<StakeSeverity>(1);
-  const [playerSummary, setPlayerSummary] = useState('');
+  const [draft, setDraft] = useState(BLANK_STAKE);
   const createMutation = useCreateStake();
 
   function handleCreate() {
-    const body: StakeRequestBody = {
-      beat: beatId,
-      template: null,
-      subject_kind: subjectKind,
-      severity,
-      player_summary: playerSummary.trim(),
-    };
     createMutation.mutate(
-      { beatId, ...body },
+      { beatId, ...customStakeBody(beatId, draft) },
       {
         onSuccess: () => {
           toast.success('Custom stake added');
@@ -136,43 +134,14 @@ function AddCustomForm({ beatId, onDone }: AddCustomFormProps) {
     );
   }
 
-  const canSubmit = playerSummary.trim() !== '' && !createMutation.isPending;
+  const canSubmit = draft.playerSummary.trim() !== '' && !createMutation.isPending;
 
   return (
     <div
       className="space-y-2 rounded-md border border-dashed p-3"
       data-testid="stakes-add-custom-form"
     >
-      <select
-        className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-        value={subjectKind}
-        onChange={(e) => setSubjectKind(e.target.value as StakeRequestBody['subject_kind'])}
-        data-testid="stakes-add-custom-subject-kind"
-      >
-        {(Object.keys(SUBJECT_KIND_LABELS) as (keyof typeof SUBJECT_KIND_LABELS)[]).map((kind) => (
-          <option key={kind} value={kind}>
-            {SUBJECT_KIND_LABELS[kind]}
-          </option>
-        ))}
-      </select>
-      <select
-        className="w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-        value={severity}
-        onChange={(e) => setSeverity(Number(e.target.value) as StakeSeverity)}
-        data-testid="stakes-add-custom-severity"
-      >
-        {SEVERITY_OPTIONS.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <Input
-        value={playerSummary}
-        onChange={(e) => setPlayerSummary(e.target.value)}
-        placeholder="Player-facing summary"
-        data-testid="stakes-add-custom-summary"
-      />
+      <StakeDraftFields value={draft} onChange={setDraft} />
       <div className="flex gap-2">
         <Button
           type="button"
@@ -204,10 +173,7 @@ export function StakesPanel({ beat }: StakesPanelProps) {
   const stakesQuery = useStakes(beatId, true);
   const activationQuery = useOpenBeatActivation(beatId, true);
   const templatesQuery = useStakeTemplates();
-  const account = useAccount();
-  const isStaff = account?.is_staff ?? false;
-  const gmProfileQuery = useGMProfileMine();
-  const canAddCustom = isStaff || (gmProfileQuery.data?.allow_custom_stakes ?? false);
+  const canAddCustom = useMayWriteStakes();
 
   const [addMode, setAddMode] = useState<'none' | 'template' | 'custom'>('none');
 

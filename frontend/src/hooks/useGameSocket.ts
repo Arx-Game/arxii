@@ -469,8 +469,13 @@ function handlerFor(msgType: SocketMessageType): IncomingMessageHandler | undefi
           dispatch
         );
         if (accepted) {
+          const { dbref } = (kwargs as unknown as RoomStatePayload).room;
           onRoomStateAccepted?.();
-          refreshOnRoomChange(character, (kwargs as unknown as RoomStatePayload).room.dbref);
+          refreshOnRoomChange(character, dbref);
+          // The server sends the room again when its speaker line changes.
+          queryClient
+            .invalidateQueries({ queryKey: ['speaker-queue', dbref.slice(1)] })
+            .catch(() => {});
         }
         return accepted;
       };

@@ -1824,11 +1824,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /**
-     * @description ViewSet for Beat — includes all Phase 2 predicate config fields.
-     *
-     *     Access delegated to episode story ownership (same as EpisodeViewSet).
-     */
+    /** @description Preload which beats of the page still lack their outcomes (#6146). */
     get: operations['beats_list'];
     put?: never;
     /**
@@ -26243,7 +26239,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** @description Open a speaker queue in the caller's room. */
+    /** @description Open a speaker queue in the room the page shows. */
     post: operations['speaker_queues_open_create'];
     delete?: never;
     options?: never;
@@ -26998,6 +26994,23 @@ export interface paths {
      *     Returns 201 with the created NarrativeMessage.
      */
     post: operations['stories_send_ooc_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/stories/{id}/set-non-lethal/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description POST /api/stories/{id}/set-non-lethal/: the GM says whether this story can kill. */
+    post: operations['stories_set_non_lethal_create'];
     delete?: never;
     options?: never;
     head?: never;
@@ -31245,6 +31258,12 @@ export interface components {
       readonly scenario: {
         [key: string]: unknown;
       } | null;
+      /**
+       * @description ``beats_without_outcomes`` for the story's GMs; always false for everybody else.
+       *
+       *     ``BeatViewSet.list`` preloads the page's answers under ``context["unwritten_beats"]``.
+       */
+      readonly outcomes_unwritten: boolean;
       opponent_lines?: components['schemas']['BeatOpponentLine'][];
       staged_templates?: components['schemas']['BeatStagedTemplate'][];
       staged_battle?: components['schemas']['BeatStagedBattle'] | null;
@@ -36500,6 +36519,13 @@ export interface components {
       readonly protection_commitments: components['schemas']['ProtectionCommitment'][];
       readonly standoff: components['schemas']['StandoffView'] | null;
       readonly gm_standoff: components['schemas']['GMStandoffView'] | null;
+      /**
+       * @description Before round one, for the scene's GMs and staff: whether this fight decides anything.
+       *
+       *     It names other beats and stakes of the story, so a scene GM who does not lead it gets
+       *     None.
+       */
+      readonly gm_climax: string | null;
       readonly standoff_summary: components['schemas']['StandoffSummary'] | null;
       readonly is_lethal: boolean;
       readonly duel_winner: components['schemas']['DuelWinner'] | null;
@@ -48704,7 +48730,7 @@ export interface components {
       readonly thumbnail_media_url: string | null;
       /** @description Escalation pressure on this combatant — public dramatic state. */
       readonly escalation_level: number | null;
-      /** @description Process-derived intensity bonus from her engagement, whatever its type. */
+      /** @description Her own process-derived intensity and the fight's, whatever her engagement's type. */
       readonly intensity_modifier: number | null;
       /** @description Process-derived control bonus from her engagement, whatever its type. */
       readonly control_modifier: number | null;
@@ -50159,6 +50185,8 @@ export interface components {
       subject_label?: string;
       /** @description Player-facing line shown at opt-in: what is wagered, how badly. */
       player_summary?: string;
+      win_summary?: string;
+      loss_summary?: string;
     };
     /**
      * @description Full serializer for StakeResolution (#1770 pillar 1).
@@ -56028,6 +56056,8 @@ export interface components {
       subject_label?: string;
       /** @description Player-facing line shown at opt-in: what is wagered, how badly. */
       player_summary: string;
+      win_summary?: string;
+      loss_summary?: string;
     };
     /**
      * @description Full serializer for StakeResolution (#1770 pillar 1).
@@ -56786,6 +56816,11 @@ export interface components {
        *     * `world` - World
        */
       scope?: components['schemas']['ImpactTierEnum'];
+      /**
+       * Non-lethal
+       * @description The GM's choice that nobody can die in this story (#6146). It pays no Legend and its stakes stay at Personal scope, but characters can still lose things. While this is off, death is possible.
+       */
+      readonly is_non_lethal: boolean;
       readonly owners: string[];
       readonly active_gms: components['schemas']['GMProfile'][];
       /** @description The character this sheet belongs to */
@@ -56970,6 +57005,10 @@ export interface components {
       readonly created_at: string;
       /** Format: date-time */
       readonly updated_at: string;
+    };
+    /** @description Input for POST /api/stories/{id}/set-non-lethal/ (#6146). */
+    StoryNonLethalRequest: {
+      is_non_lethal: boolean;
     };
     /**
      * @description List + create serializer for StoryNote (append-only, GM/staff/owner only).
@@ -96893,6 +96932,32 @@ export interface operations {
     requestBody: {
       content: {
         'application/json': components['schemas']['StoryDetailRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['StoryDetail'];
+        };
+      };
+    };
+  };
+  stories_set_non_lethal_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description A unique integer value identifying this story. */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['StoryNonLethalRequest'];
       };
     };
     responses: {
