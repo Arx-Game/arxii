@@ -1620,6 +1620,7 @@
   - claimed_kin_slot -> roster.Kinsperson [FK] (nullable)
   - claimed_kin_pool -> roster.KinSlotPool [FK] (nullable)
   - selected_vacancy -> societies.Vacancy [FK] (nullable)
+  - claimed_title -> societies.Title [FK] (nullable)
   - served_house -> societies.Organization [FK] (nullable)
   - second_parent_species -> species.Species [FK] (nullable)
   - second_parent_base_species -> species.Species [FK] (nullable)
@@ -1825,6 +1826,7 @@
 - `get_accessible_starting_areas(account: 'AbstractBaseUser | AnonymousUser') -> 'QuerySet' - Get all starting areas accessible to an account.`
 - `grant_for_beginnings(sheet: 'CharacterSheet', beginnings: 'Beginnings | None') -> 'ApartmentRoom | None' - The bedroom a new character of ``beginnings`` gets; None where it has no site.`
 - `keep_claimed_rows(draft: 'CharacterDraft') -> 'None' - Call before the first write, inside ``discarding_rooms_on_failure``.`
+- `let_go_of_unfiled_land(draft: 'CharacterDraft') -> 'None' - Drop the land picked for a house, unless the house is already filed (#6162).`
 - `origin_story_state_for(*, has_slots: 'bool', has_prose: 'bool') -> 'OriginStoryState' - The origin story's state from whether answers and a Background exist (#2478, #5206).`
 - `picked_offer_ids(draft: 'CharacterDraft') -> 'set[int]' - Every offer id the draft's distinction picks name.`
 - `planned_introductions(draft: 'CharacterDraft', *, fallback_name: 'str') -> 'list[PlannedIntroduction]' - The Introductions a draft answered, as the white journals finalize writes (#3621).`
@@ -12282,6 +12284,7 @@
 **Pointed to by:**
   - coronation_ceremonies <- ceremonies.Ceremony
   - coronations <- ceremonies.Coronation
+  - drafts <- character_creation.CharacterDraft
   - pledged_vassals <- societies.Title
   - charter <- societies.CharteredFief
   - chartered_by <- societies.CharteredFief

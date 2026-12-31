@@ -17,6 +17,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Prefetch
+from django.utils import timezone
 from django.utils.functional import cached_property
 from evennia.accounts.models import AccountDB
 from evennia.objects.models import ObjectDB
@@ -1695,6 +1696,16 @@ class CharacterDraft(SharedMemoryModel):
         related_name="drafts",
         help_text="The Vacancy this character takes at finalization (#3648).",
     )
+    # The land picked in the house builder (#6162). Recorded at the pick so the pick is
+    # held for this application (``holds.py``); the house claim is filed later.
+    claimed_title = models.ForeignKey(
+        "arxii.Title",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="drafts",
+        help_text="The land this application picked to define a house on (#6162).",
+    )
     served_house = models.ForeignKey(
         "arxii.Organization",
         on_delete=models.SET_NULL,
@@ -1822,6 +1833,13 @@ class CharacterDraft(SharedMemoryModel):
     # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # Written only by the player's own requests (``holds.record_activity``); a staff save
+    # leaves it alone, which is why ``updated_at`` cannot serve. A week past it frees the
+    # application's picks (#6162).
+    last_active_on = models.DateField(
+        default=timezone.localdate,
+        help_text="The day the player last opened or saved this application (#6162).",
+    )
 
     class Meta:
         verbose_name = "Character Draft"

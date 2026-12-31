@@ -300,6 +300,7 @@ const PICKED_BY_ID = [
   ['claimed_kin_slot_id', 'claimed_kin_slot'],
   ['claimed_kin_pool_id', 'claimed_kin_pool'],
   ['selected_vacancy_id', 'selected_vacancy'],
+  ['claimed_title_id', 'claimed_title'],
   ['served_house_id', 'served_house'],
 ] as const;
 

@@ -68,10 +68,18 @@ function pathLabel(path: FamilyPath, template: OriginTemplate): string {
   return `A new ${[...kinds][0].toLowerCase()} family`;
 }
 
+/**
+ * The server's three lines for a pick another application took while the player was away
+ * ("That position was already claimed.", "That opening has been filled.", "Another
+ * application is defining that house.", #6162). They name no family, so the filter below
+ * would drop them; the server's own words are what get printed.
+ */
+const LOST_PICK_LINE = /already claimed|been filled|defining that house/i;
+
 /** Server-side collision authority (validators.get_lineage_errors) for this stage. */
 function familyErrorsFor(draft: CharacterDraft): string[] {
-  return (draft.stage_errors[Stage.LINEAGE] ?? []).filter((error) =>
-    error.toLowerCase().includes('family')
+  return (draft.stage_errors[Stage.LINEAGE] ?? []).filter(
+    (error) => error.toLowerCase().includes('family') || LOST_PICK_LINE.test(error)
   );
 }
 

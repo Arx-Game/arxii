@@ -767,6 +767,7 @@ export const mockEmptyDraft: CharacterDraft = {
   claimed_kin_slot: null,
   claimed_kin_pool: null,
   selected_vacancy: null,
+  claimed_title: null,
   served_house: null,
   defer_parents: false,
   height_band: null,

@@ -248,6 +248,9 @@ async function installDefinerRoutes(
     } else if (p === `/api/character-creation/drafts/${DRAFT_ID}/` && method === 'PATCH') {
       const body = route.request().postDataJSON() as Record<string, unknown>;
       Object.assign(draft, body);
+      // The server answers a saved land as the draft's ``claimed_title`` (#6162).
+      if ('claimed_title_id' in body)
+        Object.assign(draft, { claimed_title: body.claimed_title_id });
       await route.fulfill({ json: draft });
     } else if (p === '/api/character-creation/origin-templates/') {
       await route.fulfill({ json: [draft.selected_origin_template] });
