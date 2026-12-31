@@ -138,7 +138,7 @@ class TheGownRemembersItsSilk(JourneyCase):
 
     def test_a_material_the_recipe_cannot_use_is_refused_and_nothing_is_spent(self) -> None:
         said = self.telnet(self.seren, f"craft create Gown name=Odd using=#{self.ruby.pk}")
-        self.assertIn("That material can't be used for this.", said)
+        self.assertIn("This recipe has no use for that material.", said)
         self.assertFalse(ItemInstance.objects.filter(custom_name="Odd").exists())
         self.plain.refresh_from_db()
         self.assertEqual(self.plain.quantity, 2)
