@@ -16,7 +16,11 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { pathname, search, hash } = useLocation();
 
   if (isLoading) {
-    return null;
+    return (
+      <p role="status" className="p-6 text-center text-muted-foreground">
+        Loading…
+      </p>
+    );
   }
 
   if (!account) {

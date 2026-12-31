@@ -290,6 +290,7 @@ export function pushForeignPose(
   overrides: Partial<{
     id: number;
     content: string;
+    timestamp: string;
     /** The server's rendered sentence (#3858), the actor in it; a line without one renders its content. */
     line: string;
     /** `null` is a quiet-room line, read by `ExplorationReader` (#4791). */

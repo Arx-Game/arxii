@@ -1129,8 +1129,10 @@ The weekly economy calls `accrue_holding_materials` (`materials_production.py`) 
 
 - A bulk source yields quality times `BULK_YIELD_PER_QUALITY`.
 - A gem mine calls `roll_gem_haul` (`gems/mining.py`): a common value, plus rarely one to four
-  uncut stones. Mine quality raises the chance and every axis roll. Size and purity of a found
-  stone are floored above the lowest grade; its type is not.
+  uncut stones. A gem type of a higher level is
+  always rarer than one of a lower level, and so is a better size or purity (`rung_weights`).
+  Mine quality raises the chance of a find and makes the better results less rare. Size and purity of a found stone
+  are floored above the lowest grade; its type is not.
 
 Everything waits uncollected on the holding's income stream (`StreamMaterialPool`, and
 `PendingRareFind` for stones), and a holding with no stream accrues nothing. Only the active

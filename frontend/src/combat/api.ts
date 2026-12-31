@@ -452,7 +452,7 @@ export interface EncounterSettingsPayload {
   riskLevel?: RiskLevel;
   paceMode?: PaceMode;
   paceTimerMinutes?: number;
-  /** Escalation curve id; `null` clears it (#3552). Omit to leave unchanged. */
+  /** Escalation curve id; `null` takes the suggested one (#6175). Omit to leave unchanged. */
   escalationCurve?: number | null;
 }
 

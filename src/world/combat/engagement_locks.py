@@ -221,10 +221,11 @@ def trigger_interference_drama(
         )
 
     # Fire the interference surge for the locked duelist (if curve exists).
-    curve = encounter.escalation_curve
+    curve = encounter.curve
     if curve is not None and curve.interference_spike_intensity_amount > 0:
         apply_dramatic_surge(
             encounter=encounter,
+            curve=curve,
             participant=lock.participant,
             amount=curve.interference_spike_intensity_amount,
             trigger_kind=SurgeTriggerKind.INTERFERENCE,

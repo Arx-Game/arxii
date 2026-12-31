@@ -15,27 +15,27 @@ that function accrues the haul into the stream's uncollected pools (the gem anal
 
 All magnitudes are PLACEHOLDER (see constants); the *shape* is the deliverable:
 multiplicative axes + independent skewed rolls give the fat "remarkable find" tail for
-free, and mine quality both raises the Rare-Find chance and shifts every axis roll up.
+free, and mine quality both raises the Rare-Find chance and makes better stones less rare.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from bisect import bisect_right
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from itertools import accumulate
 import random
-from typing import TYPE_CHECKING
 
 from world.items.gems.constants import (
     COMMON_VALUE_PER_QUALITY,
+    GEM_GRADE_ODDS,
+    GEM_LEVEL_ODDS,
     RARE_FIND_BASE_CHANCE,
     RARE_FIND_MAX_COUNT,
     GemAxis,
 )
 from world.items.gems.models import GemGrade, GemInstanceDetails
 from world.items.models import ItemInstance, ItemTemplate
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
 
 # A roll returns a d100 (1-100). Injectable so the engine is deterministic in tests.
 Rng = Callable[[], int]
@@ -53,30 +53,38 @@ class GemHaul:
     rare_finds: list[ItemInstance]
 
 
-def _grade_index(effective_roll: int, num_grades: int, floor_index: int) -> int:
-    """Map an effective (already mine-boosted) d100 roll to a grade index.
+def rung_weights(ranks: Iterable[int], boost: int, odds: tuple[float, float]) -> list[float]:
+    """How likely each rank is, next to the others (#6172).
 
-    Top-heavy by design — high grades are genuinely rare (``(roll/100)**2`` scaling), so
-    the product of two rare rolls (size × purity) is what makes a legendary stone. Never
-    below ``floor_index`` (Rare Finds floor size/purity above the common band); capped at
-    the top grade. PLACEHOLDER distribution — the curve is tunable, the *structure* isn't.
+    Every rank is the same share as likely as the rank below it. ``odds`` is that share in a
+    mine with no ``boost`` and the share a boost nears and never reaches, so the best rank is
+    never the likeliest, however good the mine.
     """
-    if num_grades <= 1:
-        return 0
-    clamped = max(1, min(effective_roll, 100))
-    span = num_grades - 1 - floor_index
-    if span <= 0:
-        return min(floor_index, num_grades - 1)
-    idx = floor_index + int((clamped / 100) ** 2 * span)
-    return max(floor_index, min(idx, num_grades - 1))
+    plain, best = odds
+    share = plain + (best - plain) * boost / (boost + 100)
+    return [share**rank for rank in ranks]
+
+
+def _pick[Option](
+    options: Sequence[Option],
+    ranks: Iterable[int],
+    *,
+    boost: int,
+    odds: tuple[float, float],
+    roll: Rng,
+) -> Option:
+    """Pick one of ``options``, each with its rank, on two d100s read as one roll of 10,000."""
+    totals = list(accumulate(rung_weights(ranks, boost, odds)))
+    point = ((roll() - 1) * 100 + roll() - 1) / 10_000 * totals[-1]
+    return options[bisect_right(totals, point)]
 
 
 def _all_gem_types() -> list[ItemTemplate]:
     """Every gem *type* (an ItemTemplate with a GemDetails sidecar), rarest last."""
     return list(
-        ItemTemplate.objects.filter(gem_details__isnull=False).order_by(
-            "gem_details__quality_level"
-        )
+        ItemTemplate.objects.filter(gem_details__isnull=False)
+        .select_related("gem_details")
+        .order_by("gem_details__quality_level", "name")
     )
 
 
@@ -101,7 +109,7 @@ def roll_gem_haul(
     """Roll one mine cycle's haul.
 
     ``mine_quality`` and ``minister_bonus`` both (a) raise the Rare-Find chance and
-    (b) add to every axis roll (a +10 mine turns a 90 into a 100 — max for the roll).
+    (b) make the better levels, sizes and purities less rare (``rung_weights``).
     ``type_pool`` limits which gem types this mine can yield (default: all gem types).
     ``roll`` is the injectable d100 source. Common bulk is returned as a value only;
     Rare Finds are minted as loose uncut ``ItemInstance``s with ``size``/``purity``
@@ -124,12 +132,16 @@ def roll_gem_haul(
         # Not enough seeded content to mint a stone — yield the common bulk only.
         return GemHaul(common_value=common_value, rare_finds=[])
     uncut = cut_grades[0]
+    levels = [gem_type.gem_details.quality_level for gem_type in types]
+    # The lowest size and purity belong to the common bulk, unless the axis has no other.
+    sizes = size_grades[1:] or size_grades
+    purities = purity_grades[1:] or purity_grades
 
     count = 1 + (roll() - 1) % RARE_FIND_MAX_COUNT  # 1..RARE_FIND_MAX_COUNT
     finds: list[ItemInstance] = []
     for _ in range(count):
-        gem_type = types[_grade_index(roll() + boost, len(types), 0)]  # type: not floored
-        size = size_grades[_grade_index(roll() + boost, len(size_grades), 1)]  # floored
-        purity = purity_grades[_grade_index(roll() + boost, len(purity_grades), 1)]  # floored
+        gem_type = _pick(types, levels, boost=boost, odds=GEM_LEVEL_ODDS, roll=roll)
+        size = _pick(sizes, range(len(sizes)), boost=boost, odds=GEM_GRADE_ODDS, roll=roll)
+        purity = _pick(purities, range(len(purities)), boost=boost, odds=GEM_GRADE_ODDS, roll=roll)
         finds.append(_mint_raw_gem(gem_type, size, purity, uncut))
     return GemHaul(common_value=common_value, rare_finds=finds)

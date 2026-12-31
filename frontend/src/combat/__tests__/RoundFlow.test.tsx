@@ -162,7 +162,7 @@ describe('RoundFlow', () => {
     const participant = makeParticipant({ character_name: 'Aria', escalation_level: 2 });
     const encounter = {
       ...encounterWith([participant], [], 3),
-      escalation_curve_name: 'Boss Ramp',
+      escalation_start_round: 2,
       escalation_tick_narration: 'The air itself begins to burn.',
     };
 

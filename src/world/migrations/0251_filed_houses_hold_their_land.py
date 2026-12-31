@@ -21,7 +21,7 @@ def carry_filed_lands(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0249_character_creation_holds_a_pick"),
+        ("arxii", "0250_character_creation_holds_a_pick"),
     ]
 
     operations = [

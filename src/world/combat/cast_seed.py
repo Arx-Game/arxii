@@ -392,9 +392,6 @@ def seed_or_feed_encounter_from_cast(  # noqa: PLR0913 - cast context + entrance
             initiated_by_pc_side=True,
             on_chosen_ground=compute_on_chosen_ground(room),
         )
-        from world.combat.escalation import assign_default_escalation_curve  # noqa: PLC0415
-
-        assign_default_escalation_curve(encounter)
 
     caster_participant = _caster_participant(encounter, caster_sheet)
     # Idempotent: the DECLARING self-join path already recorded an ack inside
