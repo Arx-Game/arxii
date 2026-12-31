@@ -3297,6 +3297,15 @@ class EncounterCreateSerializer(EncounterSettingsSerializer):
     def validate_scene(self, value: Scene) -> Scene:
         return _running_scene(value)
 
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """A scene's owner may start a fight, but only its GM or staff pick the curve (#6175)."""
+        user = self.context["request"].user
+        if attrs.get("escalation_curve") and not (user.is_staff or attrs["scene"].is_gm(user)):
+            raise serializers.ValidationError(
+                {"escalation_curve": "The scene's GM picks the escalation curve."}
+            )
+        return attrs
+
     def create(self, validated_data: dict[str, Any]) -> CombatEncounter:
         return CombatEncounter.objects.create(**validated_data)
 

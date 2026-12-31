@@ -269,9 +269,9 @@ test('a GM reads the suggested escalation and picks another', async ({ page }, t
   // The longest name the default rows can suggest.
   const suggested = { escalation_curve: null, escalation_curve_name: 'Chapter Climax' };
   const state = { open: false, presses: 0 };
-  const changes: { escalation_curve: number | null; escalation_curve_name: string } = {
-    ...suggested,
-  };
+  // Before round one, the server sends what the fight decides until its GM picks a curve.
+  const decides = 'This fight decides the chapter.';
+  const changes = { round_number: 0, gm_climax: decides, ...suggested };
   await openTheFightAsItsGm(page, state, changes);
   await page.route('**/api/combat/escalation-curves/**', (route) =>
     route.fulfill({
@@ -283,8 +283,12 @@ test('a GM reads the suggested escalation and picks another', async ({ page }, t
     Object.assign(
       changes,
       picked === null
-        ? suggested
-        : { escalation_curve: picked, escalation_curve_name: curves[picked - 1] }
+        ? { ...suggested, gm_climax: decides }
+        : {
+            escalation_curve: picked,
+            escalation_curve_name: curves[picked - 1],
+            gm_climax: null,
+          }
     );
     await route.fulfill({ json: { ...fight(false), ...changes } });
   });
@@ -296,6 +300,7 @@ test('a GM reads the suggested escalation and picks another', async ({ page }, t
 
   const select = page.getByTestId('encounter-curve-select');
   await expect(select).toHaveText('Suggested: Chapter Climax');
+  await expect(page.getByTestId('gm-climax')).toHaveText(decides);
   await page.screenshot({ path: testInfo.outputPath('escalation-suggested.png') });
   const words = await select
     .locator('span')
@@ -309,6 +314,7 @@ test('a GM reads the suggested escalation and picks another', async ({ page }, t
   await page.screenshot({ path: testInfo.outputPath('escalation-list.png') });
   await page.getByRole('option', { name: 'Story Climax' }).click();
   await expect(select).toHaveText('Story Climax');
+  await expect(page.getByTestId('gm-climax')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('escalation-picked.png') });
 
   await select.click();

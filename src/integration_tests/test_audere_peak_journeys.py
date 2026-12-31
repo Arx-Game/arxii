@@ -17,6 +17,7 @@ from integration_tests.test_audere_control_journeys import (
     _HighControlOpensAudere,
 )
 from integration_tests.test_player_harm_never_kills_players_journeys import connect, seed_dying
+from world.areas.services import get_room_profile
 from world.combat.constants import (
     EncounterOutcome,
     EncounterType,
@@ -56,7 +57,7 @@ from world.magic.constants import AUDERE_MAJORA_SEED_TEMPLATE_NAME, AUDERE_SEED_
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import PropertyFactory
 from world.scenes.constants import RoundStatus
-from world.scenes.factories import SceneParticipationFactory
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.societies.constants import RenownRisk, StakeSeverity
 from world.stories.constants import (
     BeatKind,
@@ -421,6 +422,21 @@ class WhatKindOfFightItIs(_AFightThatMayPeak):
         self.climbs(20)
         self.assertEqual(self.fight(), CEILING)
         self.assert_not_offered()
+
+    def test_only_a_gm_starts_a_fight_on_a_curve_of_their_choice(self) -> None:
+        player = self.account_of(self.ysmay)
+        scene = SceneFactory(location=get_room_profile(self.room))
+        SceneParticipationFactory(scene=scene, account=player, is_owner=True)
+        SceneParticipationFactory(scene=scene, account=self.ravenna, is_gm=True)
+        story = EscalationCurve.objects.get(name="Story").pk
+
+        def starts(account, **settings) -> int:
+            body = {"scene": scene.pk, **settings}
+            return self.api(account).post("/api/combat/", body, format="json").status_code
+
+        self.assertEqual(starts(player, escalation_curve=story), 400)
+        self.assertEqual(starts(player), 201)
+        self.assertEqual(starts(self.ravenna, escalation_curve=story), 201)
 
     def test_a_player_is_not_told_what_the_fight_decides(self) -> None:
         self.finale()
