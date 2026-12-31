@@ -256,6 +256,21 @@ describe('RoomDocument', () => {
     expect(window.localStorage.getItem('world-builder-draft:100:name')).not.toBeNull();
   });
 
+  it('Publish is offered only while the room is not open to players (#6177)', () => {
+    mockQueries({ room: foyerRoom({ published_at: null }) });
+    const page = () => <RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />;
+    const { rerender } = render(wrap(page()));
+    const savebar = screen.getByTestId('room-document-savebar');
+    expect(screen.getByTestId('publish-button')).toBeInTheDocument();
+    expect(savebar).toHaveTextContent('nothing is live until you publish');
+
+    mockQueries({ room: foyerRoom({ published_at: '2026-01-01T00:00:00Z' }) });
+    rerender(wrap(page()));
+    expect(screen.queryByTestId('publish-button')).not.toBeInTheDocument();
+    expect(savebar).toHaveTextContent('open to players, who see your changes once you save');
+    expect(savebar).not.toHaveTextContent('nothing is live');
+  });
+
   it('Publish dispatches staff_publish_room', async () => {
     mockQueries({ room: foyerRoom() });
     renderWithProviders(<RoomDocument roomId={100} onNavigateRoom={vi.fn()} onDeleted={vi.fn()} />);

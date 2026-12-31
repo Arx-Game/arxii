@@ -1578,7 +1578,9 @@ then the seat's description when staff wrote one. "(name set)" is gone; a named 
 name the player may change shows it with an asterisk. No parents are asked for on the
 claim path, and `_bind_invented_parents` skips it: a seat's parents are the ones staff
 wrote, and a player who wants their own picks "A new family". Whether a picked seat is
-still open is finalize's question, as for a Vacancy. The Service panel (a retainer
+still open, and not held by another live application, is the Lineage stage's question while
+the application is written (`holds.lost_pick_errors`, see "Picks are held for their
+application" below), and finalize keeps its own check as the last guard. The Service panel (a retainer
 Vacancy) is available on any resolved path except when a kin Vacancy is already chosen.
 A click on a seat or a Vacancy shows at once: `useUpdateDraft`'s optimistic merge carries
 the `<field>_id` a PATCH writes across to the `<field>` the draft reads. **Define a house** (#3983
@@ -1600,10 +1602,13 @@ Claim Tier entry.
 
 **Vacancies:** `GET /api/character-creation/vacancies/?draft=<id>[&organization=<id>]`
 returns the open, reachable, per-draft-priced `Vacancy` rows (bare list) via
-`vacancy_services.reachable_vacancies`. Validation re-checks an already-selected
-Vacancy with `require_open=False`: openness is enforced only at finalize by
-`take_vacancy`, so a Vacancy filled between pick and staff approval degrades
-through `VacancyExhaustedError` instead of blocking re-validation on approval.
+`vacancy_services.reachable_vacancies`, which also leaves out an opening another live
+application holds (#6162). Validation re-checks an already-selected Vacancy with
+`require_open=False`, so the reachability test does not drop a Vacancy that closed, and
+`holds.lost_pick_errors` reports that Vacancy's loss with "That opening has been filled."
+(or the seat line, when the slot or pool behind it is gone). At approval `take_vacancy`
+is the last guard: a Vacancy filled after the stage read it degrades through
+`VacancyExhaustedError`.
 Pricing adds `vacancy.cost_for(<the Vacancy's family's influence>)` (ADR-0269
 extended to a second consumer).
 
@@ -1619,6 +1624,107 @@ put back by `claimed_rows.keep_claimed_rows`: the draft, the opening, the chosen
 pool of places with its parents, the crew corner, and the titles, areas and domains of a house
 of the player's own. A new write to such a row is added there. A game master's character is
 made in no room, so there only the rows matter.
+
+### Picks are held for their application (#6162, ADR-6162)
+
+A **pick** is one of four columns on `CharacterDraft`: `claimed_kin_slot` (a named slot),
+`claimed_kin_pool` (a place in a `KinSlotPool`), `selected_vacancy` (a counted house opening)
+and `claimed_title` (the land picked in the house builder, recorded at the pick; filing the
+house in `submit_house_claim` writes it again in the same transaction). Another player is not
+offered a pick a live application holds. There is no "Reserved" marker: the pick is absent
+and counts read lower, and nothing names who holds it. `world/character_creation/holds.py`
+is the one place the rule lives.
+
+**When a hold is live** (`holds.live_drafts()`): the application is not approved, denied or
+withdrawn (no `DraftApplication` at all counts as not ended), and one of these is true. Its
+account is staff, so a staff hold never ends by time. Staff have it (status submitted or in
+review), so the week does not run. Its `last_active_on` is within `HOLD_IDLE_DAYS` (7) days.
+The week keeps running while revisions are requested, because the next step is the player's.
+A denied or withdrawn application frees its pick, a land included: the second-filing test in
+`creator._validate_claim` asks the hold set, so a `HouseClaim` of an ended application no
+longer blocks its land.
+
+**What is held.** A named slot is held outright. A pool is held one place per application,
+so it closes to others once the live applications that picked it reach `count_remaining`;
+a counted `Vacancy` works the same, and a Vacancy with no count (a standing opening) is never
+held. A pick made through a Vacancy also holds the slot (`vacancy.kin_node`) or pool place
+(`vacancy.kin_pool`) behind it. A land holds the title and everything `claim_grants` gives it,
+except a barony another live application picked directly, which stays with that application
+(`claim_grants(title, withheld=...)`, see [houses.md](houses.md)). A land counts only while
+its house is in use, which is while the draft has no family joined
+(`CharacterDraft.house_claim_in_use` has the same rule). A player who files a house and then
+joins a family stops holding the land, and holds it again on leaving the family if nobody
+took it. `reject_house_claim` clears the draft's `claimed_title`, so a house staff refused
+frees its land while the application stays live.
+
+**Who is refused, and with which line.** The draft serializer's `_refuse_held_picks`, run from
+`validate`, refuses a pick being changed to a new value that another live application holds
+or that is plainly gone (a slot closed or already sheeted, a pool with no place left, a
+Vacancy not open, a land with a house or no longer in `claimable_titles`). An unchanged pick
+is not asked again. `claimed_title_id` also passes through `validate_claim_fits_draft` with
+no template, so realm and rank are asked at the pick and the kind of family waits for the
+filing. The lines are the ones the game already used, kept as constants beside their first
+use: `POSITION_CLAIMED_MESSAGE` ("That position was already claimed.", for a slot or a
+pool, `kinship.py`), `OPENING_FILLED_MESSAGE` ("That opening has been filled.",
+`vacancy_services.py`) and `HOUSE_BEING_DEFINED_MESSAGE` ("Another application is defining
+that house.", `creator.py`). Setting a `family` clears `claimed_title` unless the draft has a
+filed `HouseClaim`. Leaving the Upbringing or the family path does the same
+(`services.let_go_of_unfiled_land`, called by `clear_family_selection` and `set_family_path`):
+a route with no house builder has no control to drop the land from. The house builder opens
+at the lands when the browser's copy of the house names a land that is not the draft's
+`claimed_title`, so the page never shows a land the server does not hold.
+
+**A lost pick.** When two live applications share a pick, the older (`created_at`, then
+`pk`) keeps it and the other has lost it. Two ways reach this: a player returns after a week
+and another player took the pick, or two applications held it on the day the columns were
+added. Approval marks the application approved before it finalizes the character, so
+`held_by_others` still counts a draft whose application is approved as the keeper of what
+it held, and staff can approve the older of two. The `filed_houses_hold_their_land` migration copies the land of every
+pending or approved `HouseClaim` filed before the columns existed onto its draft. "Lost" is computed on every read and never stored, and the pick column is never
+cleared by the system. `get_lineage_errors` appends `holds.lost_pick_errors(draft)`, so a lost
+pick shows as a Lineage stage error and blocks submit and resubmit like any other.
+`record_activity` writes nothing while the draft has a lost pick, so a returning draft stays
+not live, and keeps reading the loss, until its player picks something else.
+
+**Where activity is recorded.** `CharacterDraftViewSet.initial()` calls `record_activity` for
+the requesting account's draft on every request, and `perform_update` calls it once more after
+a save, since that save may be the new pick. Staff reach applications through
+`DraftApplicationViewSet`, which records nothing, so a staff save never keeps a player's
+hold alive. `updated_at` cannot serve, because several saves skip it and a staff save refreshes it.
+
+**Reads that decide "open".** Each takes `held: HeldPicks | None = None`, and `None` keeps the
+no-viewer behavior (admin content checks, finalize): `kinship.open_slots_for`,
+`kinship.open_seat_family_ids`, `FamilyFilterSet.filter_has_open_kin_slots` (which calls
+`open_seat_family_ids`), `KinSlotPoolSerializer.count_remaining` (read through serializer
+context `held`), `vacancy_services.reachable_vacancies`, `creator.claimable_titles` and the
+definer cut of `almanach_reads.ladder_for_realm`. The Almanach's staff-only house, family and
+person pages are unchanged and still show every appable seat.
+
+**`holds.py` and `HeldPicks`.**
+
+- `HOLD_IDLE_DAYS = 7`.
+- `live_drafts() -> QuerySet[CharacterDraft]`: the live rule above, as one queryset.
+- `held_by_others(draft: CharacterDraft | None) -> HeldPicks`: the picks of live applications
+  other than `draft`, with the older-keeps-it rule applied. `None` is a viewer with no
+  application, and every live pick is held. One query reads the live applications' pick
+  columns, and `claim_grants` runs once per directly held land.
+- `unavailable_picks(held, *, claimed_kin_slot=None, claimed_kin_pool=None,
+  selected_vacancy=None, claimed_title=None) -> dict[str, str]`: the line for each given pick
+  that is held or plainly gone, keyed by column name. The serializer and the Lineage stage both
+  read it.
+- `lost_pick_errors(draft: CharacterDraft) -> list[str]`: the distinct lines for the draft's lost picks.
+- `record_activity(draft: CharacterDraft) -> None`: sets `last_active_on` to today and saves it,
+  at most once a day, and not while a pick is lost.
+- `draft_for_account(account) -> CharacterDraft | None`: the viewer's one application, for reads
+  that only have a request.
+- `held_against(account) -> HeldPicks`: `held_by_others` for that account's application, the one
+  call a view makes.
+- `HeldPicks` (`types.py`, frozen): `slot_ids`, `pool_counts`, `pool_behind`, `vacancy_counts`,
+  `vacancy_behind`, `title_ids` (every held land, grants included) and `direct_title_ids`
+  (lands picked themselves). `pool_room(pool) -> int` is the places left in a pool and
+  `vacancy_open(vacancy) -> bool` says whether an opening has a place left. The `*_behind`
+  counts are younger applications beside the viewer's own place, which they take only while it
+  is still there.
 
 ### Question kinds and connections (#3660)
 

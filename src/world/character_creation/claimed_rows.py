@@ -63,6 +63,7 @@ def _keep_crew_corner(guard: CacheGuard, draft: CharacterDraft) -> None:
 
 def _keep_house_lands(guard: CacheGuard, draft: CharacterDraft) -> None:
     """The titles, areas and domains a house of the player's own is seated on."""
+    from world.character_creation.holds import held_by_others  # noqa: PLC0415
     from world.societies.houses.almanach import (  # noqa: PLC0415
         chain_land_domain,
         claim_grants,
@@ -77,9 +78,12 @@ def _keep_house_lands(guard: CacheGuard, draft: CharacterDraft) -> None:
     guard.keep(title)
     if title.seat_domain_id is None:
         return
+    # The lands the house would be built on: a barony another live application picked
+    # itself stays with it (#6162), as it does where the house is built.
+    withheld = held_by_others(draft).direct_title_ids
     # A title that cannot be seated is refused, with its reason, where the house is built.
     with suppress(HousesServiceError):
-        for granted in claim_grants(title):
+        for granted in claim_grants(title, withheld=withheld):
             land = chain_land_domain(granted)
             guard.keep(
                 granted,

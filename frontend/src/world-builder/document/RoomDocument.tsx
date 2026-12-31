@@ -344,14 +344,19 @@ function RoomDocumentBody({
           data-testid="room-document-savebar"
         >
           <span className="mr-auto font-serif text-xs italic text-muted-foreground">
-            draft kept as you type · nothing is live until you publish
+            draft kept as you type ·{' '}
+            {room.published_at
+              ? 'open to players, who see your changes once you save'
+              : 'nothing is live until you publish'}
           </span>
           <Button type="button" size="sm" onClick={handleSave} data-testid="save-button">
             Save
           </Button>
-          <Button type="button" size="sm" onClick={handlePublish} data-testid="publish-button">
-            Publish
-          </Button>
+          {!room.published_at && (
+            <Button type="button" size="sm" onClick={handlePublish} data-testid="publish-button">
+              Publish
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"

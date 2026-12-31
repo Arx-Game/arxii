@@ -128,6 +128,7 @@ from world.societies.models import Organization, Vacancy
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from world.character_creation.types import HeldPicks
     from world.realms.models import Realm
 
 
@@ -584,10 +585,15 @@ def claimant_label(claim: TitleClaim | None) -> str:
     return claim.house.name if claim.house_id is not None else ""
 
 
-def _build_rows(realm_id: int, *, for_definer: bool = False) -> tuple[list[LadderRow], dict]:
+def _build_rows(
+    realm_id: int, *, for_definer: bool = False, held_title_ids: frozenset[int] = frozenset()
+) -> tuple[list[LadderRow], dict]:
     """The shared graph pass behind both ``ladder_for_realm`` and
     ``document_for_house``: one Title query, one Area query, everything else
-    walked in memory. See the module docstring for the field rules."""
+    walked in memory. See the module docstring for the field rules.
+
+    A land in ``held_title_ids`` is left out, row and count: another live application
+    is defining a house on it (#6162)."""
     graph = _realm_graph(realm_id)
     if graph is None:
         return [], {}
@@ -595,7 +601,7 @@ def _build_rows(realm_id: int, *, for_definer: bool = False) -> tuple[list[Ladde
     rows: list[LadderRow] = []
     unclaimed_by_tier: dict[str, int] = defaultdict(int)
     for t in graph.titles_by_pk.values():
-        if for_definer and graph.definer_hidden(t.pk):
+        if t.pk in held_title_ids or (for_definer and graph.definer_hidden(t.pk)):
             continue
         rows.append(_row_for(t, graph))
         hit = _unclaimed_tier_hit(t, graph, top=graph.is_top(t))
@@ -606,11 +612,20 @@ def _build_rows(realm_id: int, *, for_definer: bool = False) -> tuple[list[Ladde
     return rows, dict(unclaimed_by_tier)
 
 
-def ladder_for_realm(realm: Realm, *, for_definer: bool = False) -> LadderPayload:
+def ladder_for_realm(
+    realm: Realm, *, for_definer: bool = False, held: HeldPicks | None = None
+) -> LadderPayload:
     """The realm's whole feudal ladder (#3983): every rung, plus per-tier
     unclaimed counts. ``for_definer=True`` hides any rung whose own house,
-    or any held house above it, isn't published yet."""
-    rows, unclaimed_by_tier = _build_rows(realm.pk, for_definer=for_definer)
+    or any held house above it, isn't published yet.
+
+    ``held`` is what other live applications hold against the viewer (#6162). It is
+    read on the definer cut only: there a held land is left out of the rows and the
+    unclaimed counts. The staff cut always lists every land."""
+    held_title_ids = held.title_ids if held is not None and for_definer else frozenset()
+    rows, unclaimed_by_tier = _build_rows(
+        realm.pk, for_definer=for_definer, held_title_ids=held_title_ids
+    )
     return LadderPayload(rows=rows, unclaimed_by_tier=unclaimed_by_tier)
 
 

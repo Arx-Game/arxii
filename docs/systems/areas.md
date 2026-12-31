@@ -487,7 +487,8 @@ is `world/areas/grid_services.py`, shared with the owner's Room Builder
   unpublished (`RoomProfile.published_at` null). Until `staff_publish_room` stamps it, only
   story runners can enter it or see its exits. The Atlas's Publish button saves the typed name
   and description first, and its Nearby rooms panel lists the exits to rooms that are not on a
-  neighboring square (#6097). There is no unpublish. Publishing an outdoor room
+  neighboring square (#6097). There is no unpublish, so the button
+  goes once the room is open (#6177). Publishing an outdoor room
   also opens the ward's owned buildings that had no street (#5766, [buildings.md](buildings.md)).
 - **Reads:** `WorldBuilderViewSet` (`/api/world-builder/areas/`, `IsStaffOrGrantHolder`, scoped
   to the caller's grants). Its `manager/` endpoint returns an area's rooms and exits, private
