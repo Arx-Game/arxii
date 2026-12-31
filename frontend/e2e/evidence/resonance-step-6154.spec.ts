@@ -109,5 +109,13 @@ for (const [size, width] of [
     await expect(slider).toBeEnabled();
     await expect(step.locator('.strength-pts')).toHaveText('Audax 7 Fidelis 3');
     await picture('4-both-picks');
+
+    await step.getByRole('button', { name: 'Neither' }).click();
+    await expect(asked).toHaveText(QUESTIONS.slice(0, 2));
+    await expect(step.getByRole('button', { name: /^Fidelis/ })).toHaveCount(0);
+    await expect(slider).toHaveCount(0);
+    await expect(step.locator('.strength-named')).toHaveText('Primal');
+    await expect(step).not.toContainText('nothing to balance');
+    await picture('5-neither');
   });
 }

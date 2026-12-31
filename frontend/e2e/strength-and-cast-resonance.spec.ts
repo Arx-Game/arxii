@@ -16,7 +16,8 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
  * account, in a scene that is running, whose Gift thread holds Sereni (Primal, her usual) and
  * Praedari (Abyssal, kindled); and a staff account for the admin half.
  *
- * The expectations were written from the approved demo and spec before anything ran:
+ * The expectations were written from the approved demo and spec before anything ran, except
+ * when each part of the creation step appears, which follows #6154:
  *
  * Creation: a fresh step shows the eight Primal feelings and nothing after them; a feeling
  * brings its aura and the question about other people with three answers, and no slider; one
