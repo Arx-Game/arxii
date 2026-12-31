@@ -257,7 +257,7 @@ for the five-branch validation gate this data must satisfy before submission.
   while a draft is saved, minus the full spread and minus the Primal requirement (a second pick
   may be made first); the stage itself still asks for both before it reads complete, and a draft
   saved under the old rule reads incomplete with the reason above. The Gift stage's player text
-  is fifteen `gift_strength_*` keys in `CG_EXPLANATION_COPY` (`world/seeds/character_creation.py`),
+  is fourteen `gift_strength_*` keys in `CG_EXPLANATION_COPY` (`world/seeds/character_creation.py`),
   staff-editable, with the plain wording as the fallback; the aura's name line is built in the
   frontend from affinity names and is not a key. `provision_magic` writes them in order: the Gift
   thread (and species gift threads) are provisioned with a `ThreadResonance` row per pick at
