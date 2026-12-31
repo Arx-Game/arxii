@@ -10,7 +10,7 @@
 import { HelpWord } from '@/help/HelpWord';
 import { useEffect, useState } from 'react';
 import { DefinerAlmanach } from '@/almanach/definer/DefinerAlmanach';
-import { houseHeading } from '@/almanach/copy';
+import { DEFINE_A_HOUSE, houseHeading } from '@/almanach/copy';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -334,8 +334,8 @@ function ClaimedFamilyPath({
   const otherFamilies = offered.filter((f) => !f.kind.styles_as_house);
   // Defining asks whether this beginning claims houses at all, seats or no seats.
   const claimsHouses = families?.some((f) => f.kind.styles_as_house) ?? false;
-  const showHouseDefining =
-    !draft.family && (template.claimable_kind_ids.length === 0 || claimsHouses);
+  const canDefineHouse = template.claimable_kind_ids.length === 0 || claimsHouses;
+  const showHouseDefining = !draft.family && canDefineHouse;
   const selectedFamily = families?.find((f) => f.id === draft.family?.id);
   // The house the player defined is still theirs to go back to after a click on another
   // family (#5773); on this path nothing else clears that pick.
@@ -409,12 +409,14 @@ function ClaimedFamilyPath({
         <ClaimVacancies draft={draft} organizationFamilyId={draft.family.id} copy={copy} />
       )}
 
-      {definedHouse && (
+      {/* A click on a house card hides the defining panel, so the way back to it
+          stays on the page for a player who has filed no house either (#6142). */}
+      {draft.family && (definedHouse || canDefineHouse) && (
         <Button
           variant="outline"
           onClick={() => updateDraft.mutate({ draftId: draft.id, data: { family_id: null } })}
         >
-          {houseHeading(definedHouse.house_name)}
+          {definedHouse ? houseHeading(definedHouse.house_name) : DEFINE_A_HOUSE}
         </Button>
       )}
 
