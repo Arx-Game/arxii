@@ -62,8 +62,10 @@ Next, for every diff, ask the five questions under "Is this the simplest design"
 `tools/skills/scope-simplicity-critic/SKILL.md` about each value, rule and setting it
 adds or changes, stored or worked out, one already on `main` included. List the readers
 of each in the report. An approved spec does not answer them: it says what was promised,
-not how it had to be built. A simpler design found this way goes under **Fix before the
-PR opens**, so the verdict is CUT.
+not how it had to be built. A simpler form of what this diff adds goes under **Fix before
+the PR opens**. When the simpler design changes something already on `main`, or the
+design in an approved spec, it goes under **Questions for the author**, with the file
+count for each choice.
 
 Then check these by name:
 
