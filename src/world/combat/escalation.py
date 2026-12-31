@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from world.companions.models import Companion
     from world.magic.audere import AudereThreshold
     from world.scenes.models import Interaction, Persona
+    from world.stories.models import Story
     from world.traits.models import CheckOutcome
 
 logger = logging.getLogger(__name__)
@@ -928,23 +929,55 @@ FIGHT_WIDE_KINDS = (
     SurgeTriggerKind.GM_MANUAL,
 )
 
+#: The moments that go badly for the party. Only these count in a fight that decides nothing.
+DISASTER_KINDS = (SurgeTriggerKind.ALLY_FALLEN, SurgeTriggerKind.ALLY_PERIL)
+
+
+def _story_of(encounter: CombatEncounter) -> Story | None:
+    """The story ``encounter`` belongs to: its own, its mission's, its scene's or its battle's."""
+    from world.battles.models import Battle  # noqa: PLC0415
+
+    deed, scene = encounter.scenario_deed, encounter.scene
+    battle = Battle.objects.filter(scene=scene).first() if scene is not None else None
+    beat = (
+        encounter.story_beat
+        or (deed and deed.instance.source_beat)
+        or (scene and scene.running_beat)
+        or (battle and battle.story_beat)
+    )
+    if beat:
+        return beat.episode.chapter.story
+    return battle.campaign_story if battle is not None else None
+
 
 def fight_intensity(encounter: CombatEncounter, threshold: AudereThreshold) -> int:
     """How intense the fight itself is: its dramatic moments plus how much it decides.
 
     Each moment counts once however many it lifted, and nothing a character does to their
     own intensity counts. The rounds that pass do not count either, so a long quiet fight
-    stays quiet. A fight that decides an episode, a chapter or the story starts from the
+    stays quiet. A fight outside a story, or in one where nothing serious can be lost, has
+    none. An ordinary fight counts only what goes badly for the party. A fight that
+    decides an episode, a chapter or the story counts every moment, and starts from the
     threshold's number for it, plus what the story has already put at risk.
     """
     from world.combat.models import DramaticSurgeRecord  # noqa: PLC0415
     from world.stories.services.beats import beat_for_scene_conclusion  # noqa: PLC0415
-    from world.stories.services.climax import climax_of, severity_risked_before  # noqa: PLC0415
+    from world.stories.services.climax import (  # noqa: PLC0415
+        climax_of,
+        has_real_stakes,
+        severity_risked_before,
+    )
 
+    story = _story_of(encounter)
+    if story is None or not has_real_stakes(story):
+        return 0
+    beat = beat_for_scene_conclusion(encounter.scene, encounter.story_beat)
+    climax = climax_of(beat).scope
+    counted = DISASTER_KINDS if climax is None else FIGHT_WIDE_KINDS
     moments = {
         tuple(subject): amount
         for *subject, amount in DramaticSurgeRecord.objects.filter(
-            encounter=encounter, trigger_kind__in=FIGHT_WIDE_KINDS
+            encounter=encounter, trigger_kind__in=counted
         ).values_list(
             "trigger_kind",
             "subject_sheet",
@@ -955,8 +988,6 @@ def fight_intensity(encounter: CombatEncounter, threshold: AudereThreshold) -> i
         )
     }
     total = sum(moments.values())
-    beat = beat_for_scene_conclusion(encounter.scene, encounter.story_beat)
-    climax = climax_of(beat) if beat is not None else None
     if beat is None or climax is None:
         return total
     return (

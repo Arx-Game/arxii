@@ -51595,6 +51595,11 @@ components:
           items:
             type: string
           readOnly: true
+        climax:
+          allOf:
+          - $ref: '#/components/schemas/ClimaxReport'
+          readOnly: true
+          nullable: true
         declared_risk:
           type: string
           readOnly: true
@@ -51611,6 +51616,7 @@ components:
           nullable: true
       required:
       - advisories
+      - climax
       - declared_risk
       - effective_risk
       - is_ready
@@ -57175,6 +57181,35 @@ components:
       description: |-
         * `ACTIVE` - Active
         * `RESOLVED` - Resolved
+    ClimaxReport:
+      type: object
+      description: What a fight decides in its story, and for its GM what keeps it
+        an ordinary one.
+      properties:
+        scope:
+          readOnly: true
+          nullable: true
+          oneOf:
+          - $ref: '#/components/schemas/ClimaxReportScopeEnum'
+          - $ref: '#/components/schemas/NullEnum'
+        missing:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - missing
+      - scope
+    ClimaxReportScopeEnum:
+      enum:
+      - episode
+      - chapter
+      - story
+      type: string
+      description: |-
+        * `episode` - Episode
+        * `chapter` - Chapter
+        * `story` - Story
     ClockAdjustRequest:
       type: object
       description: Request serializer for staff clock adjustment.
@@ -62925,6 +62960,11 @@ components:
           - $ref: '#/components/schemas/GMStandoffView'
           nullable: true
           readOnly: true
+        gm_climax:
+          allOf:
+          - $ref: '#/components/schemas/ClimaxReport'
+          nullable: true
+          readOnly: true
         standoff_summary:
           allOf:
           - $ref: '#/components/schemas/StandoffSummary'
@@ -62951,6 +62991,7 @@ components:
       - escalation_start_round
       - escalation_tick_narration
       - forced_escape
+      - gm_climax
       - gm_standoff
       - held_positions
       - id

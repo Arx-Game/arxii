@@ -178,15 +178,22 @@ All four must be met simultaneously:
 #### The fight's own intensity (ADR-6136)
 
 `fight_intensity` (`world/combat/escalation.py`) is worked out from the records each time and
-stored nowhere. It adds up:
+stored nowhere. A fight's story is its own beat's, its mission's, its scene's or its battle's. A fight
+outside a story, or in a story where nothing serious can be lost
+(`has_real_stakes`: one risky beat with a written loss worse than a Setback), counts 0 (#6145).
+Otherwise it adds up:
 
 - **Dramatic moments**, each counted once however many fighters it lifted. Only
   `FIGHT_WIDE_KINDS` count: an ally falling or in mortal peril, a hated foe, high stakes,
   a boss's phase, enrage or break, and a GM's dramatic beat. These go
-  through `lift_the_fight`, which raises every active fighter.
+  through `lift_the_fight`, which raises every active fighter. In a fight that decides nothing
+  only `DISASTER_KINDS` count, an ally falling or in mortal peril: a party that is winning does
+  not reach the peak (#6145).
 - **What the fight decides**. `climax_of(beat)` (`world/stories/services/climax.py`) answers
   episode, chapter, story or nothing. It asks that the fight's beat is the last open one in its
   episode, carries a risk and stakes, and has a written summary for the loss of every stake.
+  Before the fight the GM reads the same report, with what is missing: in the beat's readiness,
+  on the fight's GM controls and in the answer to running the beat.
 - **What the story has already risked**, through `severity_risked_before(beat)`.
 
 Round ticks, Fury and every rolled surge (a taunt, a Rally, a hurt ally, a dig deep) raise

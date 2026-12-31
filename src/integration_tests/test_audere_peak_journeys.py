@@ -17,6 +17,7 @@ from integration_tests.test_audere_control_journeys import (
     _HighControlOpensAudere,
 )
 from integration_tests.test_player_harm_never_kills_players_journeys import connect, seed_dying
+from world.battles.factories import BattleFactory
 from world.combat.constants import EncounterOutcome, StakesLevel, SurgeTriggerKind
 from world.combat.duels import create_pvp_duel
 from world.combat.escalation import (
@@ -25,6 +26,8 @@ from world.combat.escalation import (
     install_escalation_room_triggers,
 )
 from world.combat.factories import (
+    BossOpponentFactory,
+    BossPhaseFactory,
     CombatEncounterFactory,
     EscalationCurveFactory,
     wire_escalation_content,
@@ -34,6 +37,7 @@ from world.combat.services import (
     add_participant,
     apply_damage_to_participant,
     begin_declaration_phase,
+    check_and_advance_boss_phase,
     complete_encounter,
     resolve_round,
     update_encounter_settings,
@@ -42,13 +46,23 @@ from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionDamageOverTimeFactory, DamageTypeFactory
 from world.conditions.models import ConditionInstance
 from world.conditions.services import apply_condition
+from world.gm.factories import GMProfileFactory, GMTableFactory
 from world.magic.constants import AUDERE_MAJORA_SEED_TEMPLATE_NAME, AUDERE_SEED_TEMPLATE_NAME
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import PropertyFactory
+from world.missions.factories import MissionDeedRecordFactory
 from world.scenes.constants import RoundStatus
+from world.scenes.factories import SceneParticipationFactory
 from world.societies.constants import RenownRisk, StakeSeverity
-from world.stories.constants import BeatOutcome, BeatPredicateType, StakeResolutionColumn
+from world.stories.constants import (
+    AssistantClaimStatus,
+    BeatKind,
+    BeatOutcome,
+    BeatPredicateType,
+    StakeResolutionColumn,
+)
 from world.stories.factories import (
+    AssistantGMClaimFactory,
     BeatFactory,
     EpisodeFactory,
     StakeFactory,
@@ -130,6 +144,61 @@ class _AFightThatMayPeak(_HighControlOpensAudere):
 
 
 class AnOrdinaryFight(_AFightThatMayPeak):
+    """A fight in the middle of a story with much to lose."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        BeatFactory(episode=self.finale().episode)
+
+    @tag("regression")
+    def test_disasters_mean_nothing_where_nothing_serious_can_be_lost(self) -> None:
+        """Regression for #6145. Two falls reached the peak in a brawl that no story hangs on."""
+        self.gate.threshold.minimum_fight_intensity = 2 * MOMENT
+        self.gate.threshold.save(update_fields=["minimum_fight_intensity"])
+        beat = self.encounter.story_beat
+        stake = beat.stakes.get()
+        loss = stake.resolutions.get(column=StakeResolutionColumn.LOSS)
+        self.falls(self.hobb_fighting)
+        self.falls(self.wren_fighting)
+        self.assertEqual(self.fight(), 2 * MOMENT)
+
+        for row, field, harmless in (
+            (stake, "severity", StakeSeverity.SETBACK),
+            (beat, "risk", RenownRisk.NONE),
+            (loss, "narrative_summary", " "),
+            (self.encounter, "story_beat", None),
+        ):
+            with self.subTest(field):
+                serious = getattr(row, field)
+                setattr(row, field, harmless)
+                row.save(update_fields=[field])
+                self.assertEqual(self.fight(), 0)
+                if row is not self.encounter:
+                    setattr(row, field, serious)
+                    row.save(update_fields=[field])
+        self.assert_not_offered()
+
+    @tag("regression")
+    def test_a_battle_or_a_mission_can_hold_the_story_of_its_fights(self) -> None:
+        """Regression for #6145. Only the battle or the mission's run names the beat there."""
+        beat = self.encounter.story_beat
+        self.falls(self.hobb_fighting)
+        self.encounter.story_beat = None
+        self.assertEqual(self.fight(), 0)
+
+        self.encounter.scenario_deed = MissionDeedRecordFactory(instance__source_beat=beat)
+        self.assertEqual(self.fight(), MOMENT)
+
+        self.encounter.scenario_deed = None
+        battle = BattleFactory(story_beat=beat)
+        self.encounter.scene = battle.scene
+        self.assertEqual(self.fight(), MOMENT)
+
+        battle.story_beat = None
+        battle.campaign_story = beat.episode.chapter.story
+        battle.save(update_fields=["story_beat", "campaign_story"])
+        self.assertEqual(self.fight(), MOMENT)
+
     def test_her_own_limit_is_not_enough(self) -> None:
         self.assert_not_offered()
 
@@ -185,6 +254,35 @@ class AnOrdinaryFight(_AFightThatMayPeak):
         self.falls(self.wren_fighting)
         self.assert_offered()
 
+    @tag("regression")
+    def test_beating_a_boss_down_is_no_disaster(self) -> None:
+        """Regression for #6145. The party is winning: two phases gone, and nobody hurt."""
+        curve = self.encounter.escalation_curve
+        curve.boss_phase_spike_intensity_amount = PEAK
+        curve.boss_enrage_spike_intensity_amount = PEAK
+        curve.save(
+            update_fields=[
+                "boss_phase_spike_intensity_amount",
+                "boss_enrage_spike_intensity_amount",
+            ]
+        )
+        boss = BossOpponentFactory(
+            encounter=self.encounter, health=40, max_health=100, current_phase=1
+        )
+        BossPhaseFactory(opponent=boss, phase_number=2, health_trigger_percentage=0.5)
+        BossPhaseFactory(
+            opponent=boss, phase_number=3, health_trigger_percentage=0.4, damage_multiplier=2
+        )
+        check_and_advance_boss_phase(boss)
+        check_and_advance_boss_phase(boss)
+
+        self.assertEqual(self.intensity_of(self.ysmay), 2 * PEAK)
+        self.assertEqual(self.fight(), 0)
+        self.assert_not_offered()
+
+        self.finale()
+        self.assertGreaterEqual(self.fight(), 2 * PEAK)
+
 
 class TheFightThatDecidesTheStory(_AFightThatMayPeak):
     def test_one_disaster_opens_the_offer(self) -> None:
@@ -209,6 +307,56 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         BeatFactory(episode=beat.episode)
         self.falls(self.hobb_fighting)
         self.assert_not_offered()
+
+    @tag("regression")
+    def test_its_gm_reads_what_keeps_it_ordinary_before_it_starts(self) -> None:
+        """Regression for #6145. Another open beat made the last fight ordinary in silence."""
+        beat = self.finale()
+        beat.kind = BeatKind.ENCOUNTER
+        beat.risk = RenownRisk.NONE
+        beat.save(update_fields=["kind", "risk"])
+        crypt = BeatFactory(episode=beat.episode, internal_description="Search the crypt")
+        silent = StakeFactory(beat=beat, player_summary="The well runs dry")
+        missing = [
+            f'Beat #{crypt.pk} ("Search the crypt") is still open in this episode.',
+            "The beat has no risk set.",
+            'The stake "The well runs dry" has no loss written.',
+            "This story has no beat with a risk and a written loss worse than a Setback.",
+        ]
+        self.encounter.round_number = 0
+        self.encounter.save(update_fields=["round_number"])
+        leader = self.account_of(self.make_player("Ravenna", room=self.room))
+        table = GMTableFactory(gm=GMProfileFactory(account=leader))
+        beat.episode.chapter.story.primary_table = table
+        beat.episode.chapter.story.save(update_fields=["primary_table"])
+        helper = self.account_of(self.make_player("Osric", room=self.room))
+        for account in (leader, helper):
+            SceneParticipationFactory(scene=self.encounter.scene, account=account, is_gm=True)
+
+        def seen_by(account) -> dict | None:
+            return self.api(account).get(f"/api/combat/{self.encounter.pk}/").json()["gm_climax"]
+
+        readiness = f"/api/beats/{beat.pk}/readiness/"
+        self.assertEqual(seen_by(leader), {"scope": None, "missing": missing})
+        self.assertEqual(self.api(leader).get(readiness).json()["climax"], seen_by(leader))
+        self.assertIsNone(seen_by(helper), "a scene GM who does not run the story")
+        AssistantGMClaimFactory(
+            beat=beat,
+            assistant_gm=GMProfileFactory(account=helper),
+            status=AssistantClaimStatus.APPROVED,
+        )
+        self.assertEqual(
+            seen_by(helper),
+            {"scope": None, "missing": ["The story's Lead GM can see what is missing."]},
+        )
+        self.assertIsNone(seen_by(self.account_of(self.ysmay)), "a player")
+
+        crypt.outcome = BeatOutcome.EXPIRED
+        crypt.save(update_fields=["outcome"])
+        silent.delete()
+        beat.risk = RenownRisk.HIGH
+        beat.save(update_fields=["risk"])
+        self.assertEqual(seen_by(leader), {"scope": "story", "missing": []})
 
     def test_a_story_that_has_already_cost_much_starts_higher(self) -> None:
         beat = self.finale()

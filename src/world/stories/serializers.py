@@ -33,6 +33,7 @@ from world.stories.constants import (
     BeatKind,
     BeatOutcome,
     BeatPredicateType,
+    ClimaxScope,
     CrossoverInviteStatus,
     CustodyClearanceStatus,
     CustodyScope,
@@ -4407,6 +4408,13 @@ class StakeSummarySerializer(serializers.ModelSerializer):
         return sorted(kinds)
 
 
+class ClimaxReportSerializer(serializers.Serializer):
+    """What a fight decides in its story, and for its GM what keeps it an ordinary one."""
+
+    scope = serializers.ChoiceField(choices=ClimaxScope.choices, read_only=True, allow_null=True)
+    missing = serializers.ListField(child=serializers.CharField(), read_only=True)
+
+
 class BeatReadinessSerializer(serializers.Serializer):
     """GM readiness dashboard payload for a beat (#3562).
 
@@ -4422,6 +4430,8 @@ class BeatReadinessSerializer(serializers.Serializer):
     is_ready = serializers.BooleanField(read_only=True)
     problems = serializers.ListField(child=serializers.CharField(), read_only=True)
     advisories = serializers.ListField(child=serializers.CharField(), read_only=True)
+    # Null for a beat that is no fight, or that already has its outcome.
+    climax = ClimaxReportSerializer(read_only=True, allow_null=True)
     declared_risk = serializers.CharField(read_only=True)
     effective_risk = serializers.CharField(read_only=True)
     locked = serializers.BooleanField(read_only=True)
@@ -4450,7 +4460,7 @@ def stakes_summary_for_beat(beat: Beat) -> dict:
     sourced. Leaks only player_summary/severity/reward_kinds by design
     (#1770 pillar 9). ``resolutions__reward_lines`` is prefetched onto
     ``prefetched_resolutions``/``prefetched_reward_lines`` (mirrors
-    ``stakes.py::_stakes_with_authored_branches``) so ``StakeSummarySerializer
+    ``stakes.py::stakes_with_authored_branches``) so ``StakeSummarySerializer
     .get_reward_kinds`` never queries per stake (#3566).
     """
     from world.stories.services.stakes import (  # noqa: PLC0415

@@ -336,7 +336,7 @@ def _reward_band_problems(
     return problems
 
 
-def _stakes_with_authored_branches(beat: Beat) -> list[Stake]:
+def stakes_with_authored_branches(beat: Beat) -> list[Stake]:
     """The beat's stakes with resolutions + reward lines prefetched (to_attr)."""
     return list(
         beat.stakes.prefetch_related(
@@ -374,7 +374,7 @@ def reward_band_problems_for_beat(beat: Beat) -> list[str]:
     calibration = RiskCalibration.objects.filter(risk=beat.risk).first()
     if calibration is None:
         return []
-    stakes = _stakes_with_authored_branches(beat)
+    stakes = stakes_with_authored_branches(beat)
     if not stakes:
         return []
     return _reward_band_problems(beat, calibration, stakes)
@@ -443,7 +443,7 @@ def validate_stakes_readiness(beat: Beat) -> StakesReadinessReport:
     if calibration is None:
         problems.append(f"no RiskCalibration row for risk {beat.risk!r}")
 
-    stakes = _stakes_with_authored_branches(beat)
+    stakes = stakes_with_authored_branches(beat)
     if not stakes:
         problems.append("no stakes declared")
     problems.extend(_stake_column_problems(stakes))
@@ -514,6 +514,8 @@ def beat_readiness_payload(beat: Beat) -> dict:
     ``stakes_summary_for_beat`` (player-safe, pillar 9), ``problems`` here is
     GM planning detail and is never surfaced to players.
     """
+    from world.stories.services.climax import climax_of, is_fight_ahead  # noqa: PLC0415
+
     report = validate_stakes_readiness(beat)
     activation = get_open_activation(beat)
     return {
@@ -521,6 +523,7 @@ def beat_readiness_payload(beat: Beat) -> dict:
         "is_ready": report.is_ready,
         "problems": list(report.problems),
         "advisories": list(report.advisories),
+        "climax": climax_of(beat) if is_fight_ahead(beat) else None,
         "declared_risk": beat.risk,
         "effective_risk": effective_risk_for_beat(beat),
         "locked": activation is not None,
