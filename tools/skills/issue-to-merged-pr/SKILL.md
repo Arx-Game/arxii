@@ -339,8 +339,10 @@ Dispatch `scope-simplicity-critic` again, as a fresh agent that has not seen you
 reasoning, on the technical design with the stakeholder's own words and the ledger.
 Lightweight work that stores a value, adds a rule or a setting, or gives a player a new
 way to do a thing gets this run too, before the first line of code. Take the simpler
-design it finds. When you keep a part it challenged, the spec names the outcome that is
-lost without it. If a later ruling changes the design much, run it again.
+design it finds. When it says a built thing already does a part's job, the reuse rule
+above decides: extend the built thing, or ask the owner. When you keep any other part it
+challenged, the spec names the outcome that is lost without it. If a later ruling changes
+the design much, run it again.
 
 **Size the spec in the same run** (ADR-5804, CLAUDE.md "Keep a change small").
 Count the files the Scope items will touch, tests and docs included, and give the
