@@ -194,12 +194,15 @@ def _fire_award(
 ) -> RenownAwardResult:
     """Fire one award on one persona, with the organizations it names (#4473)."""
     from world.societies.renown import fire_renown_award  # noqa: PLC0415
+    from world.stories.services.lethality import beat_is_non_lethal  # noqa: PLC0415
 
     # #3468: the pricing rule is shared with the deferred POST_CRON grant and
     # lives in one place now (missions.services.legend_pricing). A mission is
     # its own settled context — its template's risk_tier IS what was at stake.
     template = award.route.option.node.template
     settled_risk, station = mission_settlement_context(template, persona.character_sheet)
+    if beat_is_non_lethal(deed.instance.source_beat):
+        settled_risk = None  # it still brings renown, never Legend (#6146)
     return fire_renown_award(
         persona=persona,
         magnitude=award.magnitude or None,

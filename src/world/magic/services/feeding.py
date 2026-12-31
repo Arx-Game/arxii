@@ -298,13 +298,13 @@ def _maybe_kill_npc_victim(feeder_sheet, victim_sheet, scene) -> bool:
     witness knowledge through the existing justice seams — wide open at the
     consent layer, fully priced at the justice layer.
     """
-    from world.stories.npc_protection import is_death_prevented_by_story  # noqa: PLC0415
+    from world.stories.services.lethality import story_forbids_death  # noqa: PLC0415
     from world.vitals.services import mark_fed_to_death  # noqa: PLC0415
 
     if not _victim_is_npc(victim_sheet):
         return False
     feeder_character = feeder_sheet.character
-    if is_death_prevented_by_story(victim_sheet, feeder_character):
+    if story_forbids_death(victim_sheet, feeder_character):
         return False
     if not mark_fed_to_death(victim_sheet):
         return False

@@ -194,7 +194,7 @@ class EscalationRoundWiringTests(TestCase):
         self._run_rounds(2)
         eng = self._engagement()
         self.assertEqual(eng.escalation_level, 1)
-        self.assertEqual(eng.intensity_modifier, self.curve.intensity_step)
+        self.assertEqual(eng.intensity, self.curve.intensity_step)
 
     def test_no_tick_for_non_escalating_encounter(self):
         self.encounter.escalation_curve = None
@@ -202,7 +202,7 @@ class EscalationRoundWiringTests(TestCase):
         self._run_rounds(2)
         eng = self._engagement()
         self.assertEqual(eng.escalation_level, 0)
-        self.assertEqual(eng.intensity_modifier, 0)
+        self.assertEqual(eng.intensity, 0)
 
     def test_room_trigger_installed_once(self):
         from flows.models import Trigger

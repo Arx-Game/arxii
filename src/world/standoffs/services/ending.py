@@ -127,6 +127,7 @@ def _write_deed(  # noqa: PLR0913 - one deed's inputs
     from world.societies.legend_settlement import LegendClaim, settle_legend_for  # noqa: PLC0415
     from world.societies.models import LegendSourceType  # noqa: PLC0415
     from world.stories.services.legend_settlement import authored_risk_awards  # noqa: PLC0415
+    from world.stories.services.lethality import fight_is_non_lethal  # noqa: PLC0415
 
     source_type, _ = LegendSourceType.objects.get_or_create(
         name=LEGEND_SOURCE_NAME,
@@ -147,6 +148,7 @@ def _write_deed(  # noqa: PLR0913 - one deed's inputs
             source_type=source_type,
             title=title[:200],
             scene=scene,
+            is_non_lethal=fight_is_non_lethal(encounter),
             archetypes=archetypes or None,
         )
     )

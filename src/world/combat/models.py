@@ -156,6 +156,11 @@ class CombatEncounter(AbstractRound):
         choices=StakesLevel.choices,
         default=StakesLevel.LOCAL,
     )
+    intensity = models.PositiveIntegerField(
+        default=0,
+        editable=False,
+        help_text="How intense the fight is for everyone in it (escalation.raise_intensity).",
+    )
     pace_mode = models.CharField(
         max_length=20,
         choices=PaceMode.choices,
@@ -4652,7 +4657,7 @@ class EscalationCurve(SharedMemoryModel):
     )
     intensity_step = models.PositiveIntegerField(
         default=1,
-        help_text="Intensity modifier added to each participant's engagement per tick.",
+        help_text="Intensity the whole fight gains per tick.",
     )
     pace_check_type = models.ForeignKey(
         CHECK_TYPE_MODEL,

@@ -39,15 +39,24 @@ def deal_harm(sheet: CharacterSheet | None, harm: Harm) -> HarmResult:
 
 
 def _lower_health(sheet: CharacterSheet, vitals: CharacterVitals, harm: Harm) -> HarmResult:
-    """Move health by ``harm``, less what rules absorb of the part that would pass 0."""
+    """Move health by ``harm``, less what rules absorb of the part that would pass 0.
+
+    In a story its GM marked as non-lethal, a blow that would pass 0 stops at 1 health
+    instead (#6146), and its injuries are judged by the whole blow, as ``SparingHarm``'s are.
+    """
+    from world.stories.services.lethality import is_in_non_lethal_story  # noqa: PLC0415
+
     lost = past = absorbed = 0
+    spared = False
     if harm.amount > 0:
         if harm.can_kill and vitals.life_state != CharacterLifeState.DEAD:
             past = max(0, harm.amount - max(vitals.health, 0))
+            spared = past > 0 and is_in_non_lethal_story(sheet)
+            past = 0 if spared else past
         absorbed = _absorb(sheet, harm, past)
-        event = "damage" if harm.can_kill else "nonlethal"
+        event = "damage" if harm.can_kill and not spared else "nonlethal"
         lost = -move_health(vitals, event, harm.amount - absorbed)
-    dealt = harm.sized_by(lost + absorbed)
+    dealt = harm.amount if spared else harm.sized_by(lost + absorbed)
     got_through = past - absorbed
     facts = {
         "maximum": vitals.max_health,

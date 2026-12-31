@@ -2153,15 +2153,7 @@ class AudereThresholdAdmin(admin.ModelAdmin):
         ),
         (
             "The fight's own intensity",
-            {
-                "fields": (
-                    "minimum_fight_intensity",
-                    "episode_climax_intensity",
-                    "chapter_climax_intensity",
-                    "story_climax_intensity",
-                    "climax_intensity_per_severity",
-                )
-            },
+            {"fields": ("minimum_fight_intensity",)},
         ),
         (
             "Conditions (#4739)",

@@ -2,6 +2,9 @@
 
 **Status:** Accepted; partly amended by ADR-0292.
 
+**Amendment (#6146):** every level may now write custom stakes. See
+[ADR-6146](adr-6146-a-story-can-kill-unless-its-gm-marks-it-non-lethal.md).
+
 **Amendment (#3726):** the "Rejected" paragraph below leaves `PlayerTrust`/`TrustCategory`
 scoped to per-category content trust. `PlayerTrust` and `PlayerTrustLevel` no longer exist —
 nothing ever granted a trust level, so that half never became a real signal, and ADR-0292

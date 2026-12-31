@@ -175,7 +175,7 @@ class FeedAnimaTest(TestCase):
         with (
             _quiet_reconcile(),
             patch(
-                "world.stories.npc_protection.is_death_prevented_by_story",
+                "world.stories.services.lethality.is_death_prevented_by_story",
                 return_value=False,
             ),
             patch("world.vitals.services.mark_fed_to_death", return_value=True) as kill,
@@ -193,7 +193,7 @@ class FeedAnimaTest(TestCase):
         with (
             _quiet_reconcile(),
             patch(
-                "world.stories.npc_protection.is_death_prevented_by_story",
+                "world.stories.services.lethality.is_death_prevented_by_story",
                 return_value=True,
             ),
             patch("world.vitals.services.mark_fed_to_death") as kill,

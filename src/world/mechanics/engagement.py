@@ -61,7 +61,7 @@ class CharacterEngagement(SharedMemoryModel):
     )
     intensity_modifier = models.IntegerField(
         default=0,
-        help_text="Process-derived intensity bonus (escalation, Audere, combat events).",
+        help_text="Her own process-derived intensity (Fury, Audere, surges of her own).",
     )
     control_modifier = models.IntegerField(
         default=0,
@@ -115,3 +115,9 @@ class CharacterEngagement(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"{self.character} \u2014 {self.get_engagement_type_display()}"
+
+    @property
+    def intensity(self) -> int:
+        """Her own intensity, and in a fight the intensity everyone in it shares."""
+        fight = self.source if self.engagement_type == EngagementType.COMBAT else None
+        return self.intensity_modifier + (fight.intensity if fight is not None else 0)

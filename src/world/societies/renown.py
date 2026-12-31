@@ -675,6 +675,8 @@ def _settle_legend_entry(
             risk_ceiling=ceiling,
             source_type=source_type,
             title=inputs.title,
+            # Whoever settled the danger left it empty for a deed of a non-lethal story.
+            is_non_lethal=None if inputs.structurally_perilous else False,
             archetypes=inputs.archetype_list or None,
         )
     )

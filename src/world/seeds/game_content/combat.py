@@ -88,8 +88,8 @@ def seed_dramatic_surge_content() -> None:
       cluster (which runs earlier — see ``CLUSTER_SEEDERS``); this function
       never invents them, only warns if one is missing.
     - a default "Standard Dramatic Escalation" EscalationCurve.
-    - StakesEscalationModifier rows for all five StakesLevel values;
-      REGIONAL and above carry the default curve + increasing bonuses
+    - StakesEscalationModifier rows for all five StakesLevel values, each with
+      the default curve; REGIONAL and above add increasing bonuses
       (staff-tunable from here via admin).
     - the escalation spike TriggerDefinitions (wire_escalation_content).
     """
@@ -144,7 +144,7 @@ def seed_dramatic_surge_content() -> None:
 
     StakesEscalationModifier.objects.get_or_create(
         stakes_level=StakesLevel.LOCAL,
-        defaults={"intensity_step_bonus": 0, "initial_surge": 0, "default_curve": None},
+        defaults={"intensity_step_bonus": 0, "initial_surge": 0, "default_curve": curve},
     )
     StakesEscalationModifier.objects.get_or_create(
         stakes_level=StakesLevel.REGIONAL,

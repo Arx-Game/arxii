@@ -95,6 +95,9 @@ from world.standoffs.serializers import (
 )
 from world.standoffs.services.gm_view import build_gm_standoff_view, build_standoff_summary
 from world.standoffs.services.view import build_standoff_view
+from world.stories.permissions import user_leads_story
+from world.stories.services.beats import beat_for_scene_conclusion
+from world.stories.services.climax import climax_line, climax_of
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -1311,9 +1314,9 @@ class ParticipantSerializer(serializers.ModelSerializer):
         return engagement_of_any_type_for(character)
 
     def get_intensity_modifier(self, obj: CombatParticipant) -> int | None:
-        """Process-derived intensity bonus from her engagement, whatever its type."""
+        """Her own process-derived intensity and the fight's, whatever her engagement's type."""
         engagement = self._any_engagement(obj)
-        return engagement.intensity_modifier if engagement else None
+        return engagement.intensity if engagement else None
 
     def get_control_modifier(self, obj: CombatParticipant) -> int | None:
         """Process-derived control bonus from her engagement, whatever its type."""
@@ -2167,6 +2170,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
     protection_commitments = serializers.SerializerMethodField(required=False)
     standoff = serializers.SerializerMethodField()
     gm_standoff = serializers.SerializerMethodField()
+    gm_climax = serializers.SerializerMethodField()
     standoff_summary = serializers.SerializerMethodField()
     escalation_curve = serializers.PrimaryKeyRelatedField(
         queryset=EscalationCurve.objects.all(),
@@ -2246,6 +2250,7 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             "protection_commitments",
             "standoff",
             "gm_standoff",
+            "gm_climax",
             "standoff_summary",
             "is_lethal",
             "duel_winner",
@@ -2327,6 +2332,26 @@ class EncounterDetailSerializer(serializers.ModelSerializer):
             return None
         view = build_gm_standoff_view(obj)
         return None if view is None else GMStandoffViewSerializer(view).data
+
+    def get_gm_climax(self, obj: CombatEncounter) -> str | None:
+        """Before round one, for the scene's GMs and staff: whether this fight decides anything.
+
+        It names other beats and stakes of the story, so a scene GM who does not lead it gets
+        None.
+        """
+        if obj.round_number != 0:
+            return None
+        request = self.context.get("request")
+        if request is None or not request.user.is_authenticated:
+            return None
+        user = request.user
+        beat = beat_for_scene_conclusion(obj.scene, obj.story_beat)
+        if not user.is_staff and not (
+            self.context.get("is_gm", False)
+            and (beat is None or user_leads_story(user, beat.episode.chapter.story))
+        ):
+            return None
+        return climax_line(climax_of(beat))
 
     @extend_schema_field(StandoffSummarySerializer(allow_null=True))
     def get_standoff_summary(self, obj: CombatEncounter) -> dict[str, Any] | None:
