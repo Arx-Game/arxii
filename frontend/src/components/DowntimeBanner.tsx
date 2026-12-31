@@ -68,7 +68,7 @@ export function DowntimeBanner() {
     <div
       data-testid="downtime-banner"
       role="alert"
-      className="border-b border-sky-500/40 bg-sky-950/30 px-4 py-2 text-center text-sm text-sky-200"
+      className="border-b border-sky-500/40 bg-sky-100 px-4 py-2 text-center text-sm text-sky-950 dark:bg-sky-950/30 dark:text-sky-200"
     >
       {describe(data)}
     </div>
