@@ -38,12 +38,13 @@ Only a browser run that closed the entry and then looked again showed it.
    the fault whenever the card can hear the mouse leave while the other condition holds.
 2. **The shape that works.** The card always follows its own state, and only the content
    is left out: `open={hovering}` with `{!hidden && <HoverCardContent>...}`.
-   `HelpWord.tsx` and `WithHover` in `HousesOverview.tsx` are the worked examples. A
+   `HoverLine` in `frontend/src/help/HelpWord.tsx` is the worked example, and a new card
+   that shows a line on the mouse uses it. A
    `key` that remounts the card also clears the state, but it remounts the trigger, and a
    button that was just clicked loses its focus.
 3. **A dialog is a different case.** A `Dialog` or `Sheet` closes only when a person asks,
-   so `open={open && step === null}` that brings the dialog back when a step ends is
-   intended (`AddLookFlow.tsx`). Say so and pass it.
+   so `open={open && cropping === null}`, which brings the dialog back when the cropping
+   step ends, is intended (`AddLookFlow.tsx`). Say so and pass it.
 4. **The evidence is a browser run.** Rest the mouse on the trigger. Click it so the
    other thing shows, and wait most of a second. End the other thing with the mouse
    somewhere else. Wait again and count the cards.

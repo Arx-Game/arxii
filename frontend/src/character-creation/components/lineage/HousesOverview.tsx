@@ -14,16 +14,15 @@
  * a link, as a help word is: resting on it shows the short line, a click shows the long text in
  * the panel. A name with no text is plain.
  */
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { DEFINE_A_HOUSE, PICK_A_FAMILY, houseHeading } from '@/almanach/copy';
 import { buildLadderTree, type LadderTreeNode } from '@/almanach/ladder/tree';
 import { useLadder, useRealms } from '@/almanach/queries';
 import { DEFINER_LADDER_MODE, type LadderRow } from '@/almanach/types';
 import { Button } from '@/components/ui/button';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { HelpText } from '@/help/HelpText';
-import { HELP_HOVER_CLASS, HELP_HOVER_DELAY_MS, HelpWord } from '@/help/HelpWord';
+import { HelpWord, HoverLine } from '@/help/HelpWord';
 import { cn } from '@/lib/utils';
 import { urls } from '@/utils/urls';
 
@@ -88,37 +87,6 @@ function countOpen(
   return total;
 }
 
-/** The words wrapped in the help word's mouse-over, when there is a line to show. The line is
- * not drawn while the name's own text is open below, as a help word's is not. The card always
- * follows the mouse, so it cannot come back later with no mouse on the name. */
-function WithHover({
-  line,
-  shut,
-  children,
-}: {
-  line: string;
-  shut: boolean;
-  children: ReactElement;
-}) {
-  const [hovering, setHovering] = useState(false);
-  if (!line) return children;
-  return (
-    <HoverCard
-      open={hovering}
-      onOpenChange={setHovering}
-      openDelay={HELP_HOVER_DELAY_MS}
-      closeDelay={100}
-    >
-      <HoverCardTrigger asChild>{children}</HoverCardTrigger>
-      {!shut && (
-        <HoverCardContent className={HELP_HOVER_CLASS} align="start">
-          <HelpText text={line} />
-        </HoverCardContent>
-      )}
-    </HoverCard>
-  );
-}
-
 /** A house's name: a link when its family has words to read, else plain. */
 function HouseName({
   name,
@@ -135,7 +103,7 @@ function HouseName({
   const text = family?.house_description ?? '';
   if (!family || (!line && !text)) return <span className="ho-house">{name}</span>;
   return (
-    <WithHover line={line} shut={reading}>
+    <HoverLine line={line} shut={reading}>
       <button
         type="button"
         className="effect ho-house ho-link"
@@ -143,7 +111,7 @@ function HouseName({
       >
         {name}
       </button>
-    </WithHover>
+    </HoverLine>
   );
 }
 
@@ -167,7 +135,7 @@ function Card({
   const linesId = `ho-lines-${id}`;
   return (
     <div className={cn('stance pickable ho-card', kind, picked && 'picked')}>
-      <WithHover line={hover} shut={picked}>
+      <HoverLine line={hover} shut={picked}>
         <button
           type="button"
           className={cn('pick-name', hover && 'ho-link')}
@@ -177,7 +145,7 @@ function Card({
         >
           {name}
         </button>
-      </WithHover>
+      </HoverLine>
       <div id={linesId} className="ho-lines">
         {children}
       </div>

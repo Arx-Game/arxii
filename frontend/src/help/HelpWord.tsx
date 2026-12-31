@@ -11,19 +11,53 @@
  * keep doing what they do, and a button inside a button is not valid either.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { HelpText } from './HelpText';
 import { useHelp } from './helpContext';
 import type { HelpIndexEntry } from './types';
 
 /** How long the mouse rests on a word before its mouse-over text appears. */
-export const HELP_HOVER_DELAY_MS = 500;
+const HELP_HOVER_DELAY_MS = 500;
 
-/** The mouse-over's look: these utilities replace the primitive's own card look (width,
- * border, corners, fill). The houses overview's linked names wear it too (#6163). */
-export const HELP_HOVER_CLASS =
-  'help-hover w-max rounded-none border-0 bg-foreground px-2.5 py-1.5 text-background shadow-none';
+/**
+ * A control wrapped in the mouse-over line a help word shows. The houses overview's linked
+ * names use it too (#6163). With no line the control is returned as it was given.
+ *
+ * `shut` leaves the line out while the control's own full text is open. The card itself
+ * always follows the mouse (`open={hovering}`), and only its content is left out. Were the
+ * card held shut instead, it would never hear the mouse leave, and the line would come back
+ * later with no mouse on the control. The card is kept mounted either way, so a button
+ * keeps its focus on a click.
+ */
+export function HoverLine({
+  line,
+  shut,
+  delayMs = HELP_HOVER_DELAY_MS,
+  children,
+}: {
+  line: string;
+  shut: boolean;
+  delayMs?: number;
+  children: ReactElement;
+}) {
+  const [hovering, setHovering] = useState(false);
+  if (!line) return children;
+  return (
+    <HoverCard open={hovering} onOpenChange={setHovering} openDelay={delayMs} closeDelay={100}>
+      <HoverCardTrigger asChild>{children}</HoverCardTrigger>
+      {!shut && (
+        // The utilities replace the primitive's own card look (width, border, corners, fill).
+        <HoverCardContent
+          className="help-hover w-max rounded-none border-0 bg-foreground px-2.5 py-1.5 text-background shadow-none"
+          align="start"
+        >
+          <HelpText text={line} />
+        </HoverCardContent>
+      )}
+    </HoverCard>
+  );
+}
 
 interface HelpWordProps {
   /** The words on the page. A string, so the entry can be found by it. */
@@ -47,36 +81,22 @@ function LinkedWord({
   children: string;
 }) {
   const help = useHelp();
-  const [hovering, setHovering] = useState(false);
   const open = help?.openEntryId === entry.id;
-  const button = (
-    <button
-      type="button"
-      className="help-word"
-      aria-expanded={open}
-      onClick={(event) => {
-        event.stopPropagation();
-        help?.toggle(entry.id);
-      }}
-    >
-      {children}
-    </button>
-  );
-  if (!entry.hover_text) return button;
-  // The mouse-over line is not drawn while the word's own entry is open: the full text is
-  // already showing. The card itself always follows the mouse (`open={hovering}`), and only
-  // its content is left out. Were the card held shut instead, it would never hear the mouse
-  // leave, and the line would come back when the entry closed, with no mouse on the word.
-  // The card is kept mounted either way, so the button keeps its focus on a click.
+  // The mouse-over line is not drawn while the word's own entry is open.
   return (
-    <HoverCard open={hovering} onOpenChange={setHovering} openDelay={hoverDelayMs} closeDelay={100}>
-      <HoverCardTrigger asChild>{button}</HoverCardTrigger>
-      {!open && (
-        <HoverCardContent className={HELP_HOVER_CLASS} align="start">
-          <HelpText text={entry.hover_text} />
-        </HoverCardContent>
-      )}
-    </HoverCard>
+    <HoverLine line={entry.hover_text} shut={open} delayMs={hoverDelayMs}>
+      <button
+        type="button"
+        className="help-word"
+        aria-expanded={open}
+        onClick={(event) => {
+          event.stopPropagation();
+          help?.toggle(entry.id);
+        }}
+      >
+        {children}
+      </button>
+    </HoverLine>
   );
 }
 
