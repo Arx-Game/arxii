@@ -204,7 +204,10 @@ const TITLES = [
 ];
 
 /** Lineage on a noble draft in the Quill Empire, and the land saves it sends. */
-async function openLineage(page: Page): Promise<{ errors: string[]; lands: unknown[] }> {
+async function openLineage(
+  page: Page,
+  help: Record<string, unknown> = {}
+): Promise<{ errors: string[]; lands: unknown[] }> {
   await page.setViewportSize({ width: 1360, height: 1300 });
   const draft = await mockCg(page, BORN as typeof TAKEN_IN, {
     families: [ASHBY, OLLANDER, VELL, THISTLECOMBE],
@@ -228,6 +231,7 @@ async function openLineage(page: Page): Promise<{ errors: string[]; lands: unkno
       capital_name: '',
     },
     [`/api/roster/families/${ASHBY.id}/tree/`]: ASHBY_TREE,
+    ...help,
   };
   const lands: unknown[] = [];
   await page.route('**/api/**', async (route: Route) => {
@@ -363,6 +367,38 @@ test("a county's unnamed baronies share one card, and Customize takes one", asyn
   await expect(page.locator('#definer-house-name')).toBeVisible();
   expect(lands).toEqual([{ family_id: null, claimed_title_id: BARONY_ONE }]);
   await page.screenshot({ path: testInfo.outputPath('8-customize-a-barony.png'), fullPage: true });
+
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test("a help word's mouse-over line does not come back after its entry is closed", async ({
+  page,
+}, testInfo) => {
+  const entry = {
+    id: 1,
+    name: 'Pick a Family',
+    category: 'General',
+    aliases: [],
+    hover_text: 'The houses of your realm.',
+  };
+  const { errors } = await openLineage(page, {
+    '/api/help/entries/': { count: 1, next: null, previous: null, results: [entry] },
+    '/api/help/entries/1/': { ...entry, text: 'Each card is a land and the house that holds it.' },
+  });
+
+  const word = page.getByRole('button', { name: 'Pick a Family', exact: true });
+  await word.hover();
+  await expect(page.locator('.help-hover')).toContainText('The houses of your realm.');
+  await word.click();
+  await expect(page.locator('.help-card')).toContainText('Each card is a land');
+  await expect(page.locator('.help-hover')).toHaveCount(0);
+  // The reader stays on the entry a moment, then closes it with the mouse on Close.
+  await page.waitForTimeout(800);
+  await page.locator('.help-close').click();
+  await expect(page.locator('.help-card')).toHaveCount(0);
+  await page.waitForTimeout(800);
+  await expect(page.locator('.help-hover')).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('9-a-help-word-after-close.png') });
 
   expect(errors, errors.join('\n')).toEqual([]);
 });

@@ -63,19 +63,19 @@ function LinkedWord({
     </button>
   );
   if (!entry.hover_text) return button;
-  // The mouse-over stays shut while the word's own entry is open: the full text is already
-  // showing. The card is kept mounted either way, so the button keeps its focus on a click.
+  // The mouse-over line is not drawn while the word's own entry is open: the full text is
+  // already showing. The card itself always follows the mouse (`open={hovering}`), and only
+  // its content is left out. Were the card held shut instead, it would never hear the mouse
+  // leave, and the line would come back when the entry closed, with no mouse on the word.
+  // The card is kept mounted either way, so the button keeps its focus on a click.
   return (
-    <HoverCard
-      open={hovering && !open}
-      onOpenChange={setHovering}
-      openDelay={hoverDelayMs}
-      closeDelay={100}
-    >
+    <HoverCard open={hovering} onOpenChange={setHovering} openDelay={hoverDelayMs} closeDelay={100}>
       <HoverCardTrigger asChild>{button}</HoverCardTrigger>
-      <HoverCardContent className={HELP_HOVER_CLASS} align="start">
-        <HelpText text={entry.hover_text} />
-      </HoverCardContent>
+      {!open && (
+        <HoverCardContent className={HELP_HOVER_CLASS} align="start">
+          <HelpText text={entry.hover_text} />
+        </HoverCardContent>
+      )}
     </HoverCard>
   );
 }
