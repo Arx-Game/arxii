@@ -176,6 +176,60 @@ function Card({
   );
 }
 
+const charactersLine = (family: Family) => `Characters: ${family.available_characters} available`;
+const vassalsLine = (count: number) => `Vassal Houses: ${count} available`;
+
+/** The panel's box for the picked card: its chain, its house or "Available", its buttons.
+ * `row` is the picked land (the realm's top land until one is picked); `groupParent` is the
+ * county whose shared barony card is picked instead. */
+function LandBox({
+  row,
+  groupParent,
+  rows,
+  houses,
+  openBelow,
+  isOpen,
+  onJoin,
+  onCustomize,
+}: Pick<HousesOverviewProps, 'houses' | 'isOpen' | 'onJoin' | 'onCustomize'> & {
+  row: LadderRow | undefined;
+  groupParent: LadderRow | undefined;
+  rows: LadderRow[];
+  openBelow: Map<number, number>;
+}) {
+  const byId = new Map(rows.map((each) => [each.title_id, each]));
+  const chain = groupParent ? chainOf(groupParent, byId) : chainOf(row, byId).slice(0, -1);
+  const family = houses.find((each) => each.id === row?.family_id);
+  const vassals = openBelow.get(row?.title_id ?? -1) ?? 0;
+  // The barony card's Customize takes the county's first unnamed barony that is free.
+  const customizeRow = groupParent
+    ? rows.find(
+        (each) =>
+          each.parent_title_id === groupParent.title_id && isUnnamedBarony(each) && isOpen(each)
+      )
+    : row;
+  const canCustomize = customizeRow != null && isOpen(customizeRow);
+  let line = canCustomize ? 'Available' : 'No house yet';
+  if (row?.house_name) line = houseHeading(row.house_name);
+  return (
+    <div className="ho-box">
+      {chain.length > 0 && <p className="ho-chain">{chain.map(landName).join(' / ')}</p>}
+      <h4>{row ? landName(row) : capitalize('barony')}</h4>
+      <p>{line}</p>
+      {row?.house_name && family && family.available_characters > 0 && (
+        <>
+          <p className="ho-count">{charactersLine(family)}</p>
+          <Button onClick={() => onJoin(family.id)}>Join {houseHeading(row.house_name)}</Button>
+        </>
+      )}
+      {canCustomize && customizeRow && (
+        <Button onClick={() => onCustomize(customizeRow)}>{DEFINE_A_HOUSE}</Button>
+      )}
+      {vassals > 0 && <p className="ho-count">{vassalsLine(vassals)}</p>}
+    </div>
+  );
+}
+
 export function HousesOverview({
   realmId,
   houses,
@@ -214,9 +268,6 @@ export function HousesOverview({
     const text = row.land_text || row.land_line;
     setReading(text ? { title: landName(row), text, familyId: null } : null);
   };
-
-  const charactersLine = (family: Family) => `Characters: ${family.available_characters} available`;
-  const vassalsLine = (count: number) => `Vassal Houses: ${count} available`;
 
   const renderCard = (row: LadderRow) => {
     const family = familyOf(row);
@@ -307,20 +358,6 @@ export function HousesOverview({
   // The row of houses with no land waits for the ladder.
   const unlisted = ladder ? houses.filter((family) => isUnlisted(family, onLadder, realmId)) : [];
 
-  // The panel: the picked card (the top rung until one is picked), its chain, its buttons.
-  const groupBaronies = groupParent
-    ? rows.filter((row) => row.parent_title_id === groupParent.title_id && isUnnamedBarony(row))
-    : [];
-  const panelChain = groupParent
-    ? chainOf(groupParent, byId)
-    : chainOf(panelRow, byId).slice(0, -1);
-  const panelFamily = panelRow ? familyOf(panelRow) : undefined;
-  const panelVassals = panelRow ? (openBelow.get(panelRow.title_id) ?? 0) : 0;
-  const customizeRow = groupParent ? groupBaronies.find(isOpen) : panelRow;
-  const canCustomize = customizeRow != null && isOpen(customizeRow);
-  let panelLine = canCustomize ? 'Available' : 'No house yet';
-  if (panelRow?.house_name) panelLine = houseHeading(panelRow.house_name);
-
   return (
     <section className="houses-overview">
       <div className="ho-head">
@@ -410,25 +447,16 @@ export function HousesOverview({
               </p>
             )}
             {(panelRow || groupParent) && (
-              <div className="ho-box">
-                {panelChain.length > 0 && (
-                  <p className="ho-chain">{panelChain.map(landName).join(' / ')}</p>
-                )}
-                <h4>{panelRow ? landName(panelRow) : capitalize('barony')}</h4>
-                <p>{panelLine}</p>
-                {panelRow?.house_name && panelFamily && panelFamily.available_characters > 0 && (
-                  <>
-                    <p className="ho-count">{charactersLine(panelFamily)}</p>
-                    <Button onClick={() => onJoin(panelFamily.id)}>
-                      Join {houseHeading(panelRow.house_name)}
-                    </Button>
-                  </>
-                )}
-                {canCustomize && customizeRow && (
-                  <Button onClick={() => onCustomize(customizeRow)}>{DEFINE_A_HOUSE}</Button>
-                )}
-                {panelVassals > 0 && <p className="ho-count">{vassalsLine(panelVassals)}</p>}
-              </div>
+              <LandBox
+                row={panelRow}
+                groupParent={groupParent}
+                rows={rows}
+                houses={houses}
+                openBelow={openBelow}
+                isOpen={isOpen}
+                onJoin={onJoin}
+                onCustomize={onCustomize}
+              />
             )}
             {reading && (
               <div className="ho-box ho-reading">
