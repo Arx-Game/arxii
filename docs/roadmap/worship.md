@@ -134,7 +134,7 @@ Vitals (#2287 ghost containers), Events/Scenes (optional chassis)
   `/staff/pantheon`. A tile grid sorted by resonance pool (the number beside each name),
   searchable by name or nickname, filterable by Codex tier; "+ Add God" opens the edit
   page. The edit page is one long page, never a wizard: collapsible sections (Identity,
-  Nicknames, Portfolio with resonances and favored facets, Feast Days, Tarot, Relationships,
+  Theonyms, Portfolio with resonances and favored facets, Feast Days, Tarot Cards, Relationships,
   Visibility, GM Notes) with a highlight dot while an optional field is unfilled, no explainer
   copy anywhere (each "+ Add" carries its explanation as a hover tooltip), saved live with no
   draft gate pre-launch. Visibility is the linked Codex entry's tier: Public, Obscure (known to
