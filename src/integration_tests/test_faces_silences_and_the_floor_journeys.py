@@ -11,12 +11,14 @@ from unittest.mock import MagicMock, patch
 from django.test import override_settings, tag
 from django.utils import timezone
 from evennia.utils.ansi import strip_ansi
+from rest_framework.test import APIClient
 
 from actions.constants import ActionTargetType
 from actions.factories import ActionTemplateFactory
 from evennia_extensions.factories import AccountFactory, CharacterFactory, RoomProfileFactory
 from evennia_extensions.models import PlayerAllowList
 from integration_tests.harness import JourneyCase
+from web.api.mixins import ACTING_CHARACTER_HEADER
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.conditions.factories import (
@@ -669,6 +671,51 @@ class TakingTheFloor(JourneyCase):
         result = self.web(self.hobb, "join_speaker_queue")
         self.assertEqual(result.detail.message, "You are now in line at position 1.")
         self.assertIn("Speaker queue:\n > Hobb", self.telnet(self.bram, "queue"))
+
+    @tag("regression")
+    def test_a_scene_page_reads_the_line_and_the_room_hears_of_it(self) -> None:
+        """Regression for #6129. The line, a refusal's words and the room again; a turn kept."""
+        box = self.mailbox(self.hobb)
+        self.connect_telnet(self.hobb)
+        listed = f"/api/speaker-queues/?room={self.lantern.pk}"
+        here = {"room_id": self.lantern.pk}
+        clients = {}
+        for person in (self.ysmay, self.hobb):
+            clients[person] = APIClient(headers={ACTING_CHARACTER_HEADER: str(person.pk)})
+            clients[person].force_authenticate(self.account_of(person))
+        self.assertEqual(clients[self.hobb].get(listed).json(), [])
+
+        box.calls.clear()
+        with patch.object(type(self.hobb), "has_account", True):
+            opened = clients[self.ysmay].post("/api/speaker-queues/open/", here, format="json")
+        self.assertEqual(opened.status_code, 201, opened.content)
+        frames = [kwargs["room_state"] for _args, kwargs in box.calls if "room_state" in kwargs]
+        self.assertEqual(frames[-1][1]["room"]["dbref"], f"#{self.lantern.pk}")
+        [line] = clients[self.hobb].get(listed).json()
+        self.assertEqual((line["opened_by_name"], line["entries"]), ("Ysmay", []))
+
+        refused = clients[self.hobb].post("/api/speaker-queues/open/", here, format="json")
+        self.assertEqual(refused.status_code, 400)
+        self.assertEqual(refused.json()["detail"], "A speaker queue is already open here.")
+
+        # Two people press Next for the same speaker: Bram keeps his turn.
+        self.telnet(self.hobb, "queue join")
+        self.telnet(self.bram, "queue join")
+        queue = f"/api/speaker-queues/{line['id']}"
+        [line] = clients[self.hobb].get(listed).json()
+        speaking = {"speaker_entry_id": line["entries"][0]["id"]}
+        first = clients[self.hobb].post(f"{queue}/advance/", speaking, format="json")
+        self.assertEqual([row["persona_name"] for row in first.json()["entries"]], ["Bram"])
+        second = clients[self.ysmay].post(f"{queue}/advance/", speaking, format="json")
+        self.assertEqual(second.json()["detail"], "That speaker is already done.")
+        self.assertIn(" > Bram", self.telnet(self.ysmay, "queue"))
+
+        # From another room the page may show the line, and changes nothing in either room.
+        self.hobb.move_to(self.make_room("The Yard"), quiet=True)
+        for url, body in ((f"{queue}/join/", {}), ("/api/speaker-queues/open/", here)):
+            refused = clients[self.hobb].post(url, body, format="json")
+            self.assertEqual(refused.json(), {"detail": "You are not in that room."}, url)
+        self.assertIn("There is no active speaker queue here.", self.telnet(self.hobb, "queue"))
 
 
 class NarratingInPrivate(JourneyCase):

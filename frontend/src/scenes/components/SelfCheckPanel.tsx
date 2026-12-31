@@ -40,6 +40,7 @@ import { CallOnFavor } from '@/worship/components/CallOnFavor';
 import type { InvocationChoice } from '@/worship/types';
 import { CheckContext } from '@/quirks/components/CheckContext';
 import { NO_CHECK_CONTEXT, checkContextFields } from '@/quirks/checkContext';
+import { sceneFeedSceneKey } from '@/scenes/sceneFeedCache';
 import { refreshReveries } from '@/quirks/queries';
 import type { CheckContextDraft } from '@/quirks/types';
 
@@ -198,6 +199,7 @@ export function SelfCheckPanel({ className, sceneId }: SelfCheckPanelProps) {
         setInvocation(null);
         setCheckContext(NO_CHECK_CONTEXT);
         refreshReveries(queryClient);
+        void queryClient.invalidateQueries({ queryKey: sceneFeedSceneKey(sceneId) });
       })
       .catch(() => toast.error('Could not roll that check.'));
   }

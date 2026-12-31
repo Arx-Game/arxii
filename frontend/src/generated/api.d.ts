@@ -26205,7 +26205,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** @description Open a speaker queue in the caller's room. */
+    /** @description Open a speaker queue in the room the page shows. */
     post: operations['speaker_queues_open_create'];
     delete?: never;
     options?: never;
