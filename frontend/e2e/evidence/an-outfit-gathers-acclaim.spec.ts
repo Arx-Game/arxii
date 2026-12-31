@@ -39,8 +39,16 @@ test('an outfit shows its acclaim, and asks before it becomes another outfit', a
 }, testInfo) => {
   await page.setViewportSize({ width: 1200, height: 960 });
   await open(page, '/wardrobe', {
-    '/api/items/inventory/': listOf([]),
-    '/api/items/equipped-items/': listOf([]),
+    '/api/items/inventory/': listOf(WORN.slots.map((each) => each.item_instance)),
+    '/api/items/equipped-items/': listOf(
+      WORN.slots.map(({ id, item_instance, body_region, equipment_layer }) => ({
+        id,
+        character: 20,
+        item_instance: item_instance.id,
+        body_region,
+        equipment_layer,
+      }))
+    ),
     '/api/items/outfits/': listOf([WORN, PLAIN]),
   });
   const removed: string[] = [];
@@ -53,6 +61,11 @@ test('an outfit shows its acclaim, and asks before it becomes another outfit', a
     'Worn Showcased Acclaim 15 +2 to each accent'
   );
   await page.screenshot({ path: testInfo.outputPath('acclaim.png'), animations: 'disabled' });
+
+  await page.getByRole('button', { name: 'More options' }).last().click();
+  await expect(page.getByRole('menuitem', { name: 'Showcase', exact: true })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('menu.png'), animations: 'disabled' });
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
   const dialog = page.getByRole('dialog');

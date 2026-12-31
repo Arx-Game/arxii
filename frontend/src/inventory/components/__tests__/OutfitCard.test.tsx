@@ -72,6 +72,18 @@ describe('OutfitCard', () => {
     expect(onDelete).toHaveBeenCalledWith(1);
   });
 
+  it.each([
+    ['Showcase', false, true],
+    ['Stop showcasing', true, false],
+  ])('chooses %s from the menu', async (name, is_showcased, on) => {
+    const onShowcase = vi.fn();
+    const user = userEvent.setup();
+    render(<OutfitCard outfit={makeOutfit({ is_showcased })} onShowcase={onShowcase} />);
+    await user.click(screen.getByRole('button', { name: /more options/i }));
+    await user.click(await screen.findByRole('menuitem', { name }));
+    expect(onShowcase).toHaveBeenCalledWith(1, on);
+  });
+
   it('renders without crashing when no callbacks are provided', () => {
     const slots = [
       makeSlot(
