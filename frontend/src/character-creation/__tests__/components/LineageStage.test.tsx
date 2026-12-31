@@ -296,7 +296,7 @@ describe('LineageStage', () => {
       renderWithCharacterCreationProviders(<LineageStage draft={draft} onStageSelect={vi.fn()} />, {
         queryClient: createTestQueryClient(),
       });
-      await userEvent.click(await screen.findByRole('button', { name: 'Define a house' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Customize' }));
       expect(api.updateDraft).toHaveBeenCalledWith(expect.anything(), { family_id: null });
     });
 
@@ -313,7 +313,7 @@ describe('LineageStage', () => {
       expect(await screen.findByText('Valardin')).toBeInTheDocument();
       await waitFor(() => expect(api.getHouseClaim).toHaveBeenCalled());
       await waitFor(() =>
-        expect(screen.queryByRole('button', { name: 'Define a house' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Customize' })).not.toBeInTheDocument()
       );
     });
 

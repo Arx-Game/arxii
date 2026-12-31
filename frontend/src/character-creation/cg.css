@@ -1894,6 +1894,216 @@
   font-size: 0.95rem;
   margin: 0.7rem 0 0;
 }
+/* Pick a Family (#6163): the realm's houses and lands as cards from its top rung down, the
+   picked card's chain and its Join or Customize in a panel beside them. A card is a
+   `.stance.pickable` box picked by its name (#5206); a house name with words to read is an
+   `.effect`, drawn above the name's cover. */
+.interview .houses-overview .ho-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 1rem;
+}
+.interview .houses-overview .ho-realm {
+  position: relative;
+  font-family: theme('fontFamily.serif');
+  color: var(--cg-muted);
+}
+.interview .houses-overview .ho-realms {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  margin: 0.3rem 0 0;
+  padding: 0.3rem 0;
+  list-style: none;
+  background: hsl(var(--card));
+  border: 1px solid var(--cg-hairline);
+}
+.interview .houses-overview .ho-realms button {
+  display: block;
+  width: 100%;
+  padding: 0.3rem 0.9rem;
+  border: 0;
+  background: transparent;
+  color: var(--cg-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.interview .houses-overview .ho-intro {
+  margin: 0.5rem 0 1.3rem;
+  max-width: 56rem;
+  color: var(--cg-text-soft);
+}
+.interview .houses-overview .ho-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--cg-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.interview .ho-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.75rem;
+  align-items: flex-start;
+}
+.interview .ho-cards {
+  flex: 999 1 34rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.interview .ho-panel {
+  flex: 1 1 15rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.interview .ho-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.interview .ho-top .ho-card {
+  width: min(100%, 21rem);
+}
+/* The top rung's line down to the bar its columns hang from. */
+.interview .ho-top::after {
+  content: '';
+  width: 1px;
+  height: 0.9rem;
+  background: var(--cg-text);
+}
+.interview .ho-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1.1rem;
+}
+.interview .ho-columns.under-top {
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--cg-text);
+}
+.interview .ho-column,
+.interview .ho-node {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.interview .ho-branch {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-left: 0.9rem;
+  border-left: 1px solid var(--cg-text);
+}
+/* A column's second rank opens its lands two across, as the approved demo drew them. */
+.interview .ho-column > .ho-branch > .ho-node > .ho-branch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.interview .ho-card.stance {
+  display: block;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--cg-hairline);
+  border-radius: 2px;
+  background: transparent;
+}
+.interview .ho-card.stance.house {
+  border-color: var(--cg-accent);
+  background: hsl(var(--card));
+}
+.interview .ho-card.stance.open {
+  border: 1px dashed var(--cg-accent);
+}
+.interview .ho-card.stance.picked {
+  box-shadow: 0 0 0 3px var(--cg-accent);
+}
+.interview .ho-card .pick-name {
+  font-family: theme('fontFamily.serif');
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+}
+.interview .ho-card .pick-name.ho-link {
+  color: var(--cg-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.interview .ho-card .pick-name::after {
+  border-radius: 2px;
+}
+.interview .ho-lines {
+  display: flex;
+  flex-direction: column;
+}
+.interview .houses-overview .ho-house {
+  display: block;
+  text-align: left;
+}
+.interview .houses-overview .ho-count,
+.interview .houses-overview .ho-none,
+.interview .houses-overview .ho-chain {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--cg-muted);
+}
+.interview .houses-overview .ho-open {
+  color: var(--cg-accent);
+}
+.interview .houses-overview .ho-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 1.1rem 1.3rem;
+  border: 1px solid var(--cg-hairline);
+  background: hsl(var(--card));
+}
+.interview .houses-overview .ho-box p {
+  margin: 0;
+}
+.interview .houses-overview .ho-box.ho-reading {
+  border-color: var(--cg-accent);
+}
+.interview .houses-overview .ho-box h4 {
+  margin: 0;
+  font-family: theme('fontFamily.serif');
+  font-weight: 400;
+  font-size: 1.3rem;
+}
+.interview .houses-overview .ho-reading-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+}
+.interview .houses-overview .ho-reading-foot a {
+  color: var(--cg-accent);
+  text-decoration: underline;
+}
+.interview .ho-unlisted {
+  list-style: none;
+  margin: 1.2rem 0 0;
+  padding: 0;
+}
+.interview .ho-unlisted li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--cg-hairline);
+}
+.interview .ho-unlisted .ho-house {
+  display: inline;
+}
 /* The frame a beginning shares (#4395), under its description at the pick. */
 .interview .frame p {
   font-style: italic;

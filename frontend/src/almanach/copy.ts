@@ -35,8 +35,10 @@ export const REVIEW_NOTE = 'Houses will be reviewed by staff before approval';
 export const DISTRICT = 'district';
 
 /** Definer Almanach (#3983 Plan B) — the CG-mounted `.bar` crumb (plates
- * F-I onward) and the Seat's Claim button label. */
-export const DEFINE_A_HOUSE = 'Define a house';
+ * F-I onward). The page says "Customize", never "define" (#6163, owner ruling
+ * 2026-12-31: "I think 'define' might be more confusing for people"); the code
+ * keeps the word. */
+export const DEFINE_A_HOUSE = 'Customize';
 export const DEFINER_CRUMB = ['Character creation', 'Lineage', DEFINE_A_HOUSE];
 
 export const CLAIM = 'Claim';

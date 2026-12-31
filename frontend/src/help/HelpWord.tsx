@@ -20,6 +20,11 @@ import type { HelpIndexEntry } from './types';
 /** How long the mouse rests on a word before its mouse-over text appears. */
 export const HELP_HOVER_DELAY_MS = 500;
 
+/** The mouse-over's look: these utilities replace the primitive's own card look (width,
+ * border, corners, fill). The houses overview's linked names wear it too (#6163). */
+export const HELP_HOVER_CLASS =
+  'help-hover w-max rounded-none border-0 bg-foreground px-2.5 py-1.5 text-background shadow-none';
+
 interface HelpWordProps {
   /** The words on the page. A string, so the entry can be found by it. */
   children: string;
@@ -68,11 +73,7 @@ function LinkedWord({
       closeDelay={100}
     >
       <HoverCardTrigger asChild>{button}</HoverCardTrigger>
-      {/* The utilities replace the primitive's own card look (width, border, corners, fill). */}
-      <HoverCardContent
-        className="help-hover w-max rounded-none border-0 bg-foreground px-2.5 py-1.5 text-background shadow-none"
-        align="start"
-      >
+      <HoverCardContent className={HELP_HOVER_CLASS} align="start">
         <HelpText text={entry.hover_text} />
       </HoverCardContent>
     </HoverCard>
