@@ -154,7 +154,7 @@ def _with_grants(direct_title_ids: set[int], rows: list[Any]) -> set[int]:
     A barony a live application picked directly stays with that application, so it is
     never taken by another application's county.
     """
-    picked_directly = {row.claimed_title_id for row in rows if row.claimed_title_id}
+    picked_directly = frozenset(row.claimed_title_id for row in rows if row.claimed_title_id)
     held = set(direct_title_ids)
     titles = Title.objects.select_related("realm", "seat_domain__area").in_bulk(direct_title_ids)
     # One grant read per land another live application has picked: bounded by how many
@@ -162,13 +162,11 @@ def _with_grants(direct_title_ids: set[int], rows: list[Any]) -> set[int]:
     # rule rather than a second copy of it.
     for title in titles.values():
         try:
-            grants = claim_grants(title)
+            grants = claim_grants(title, withheld=picked_directly)
         except HousesServiceError:
             # No longer the top of its chain: the pick is gone, and it holds only itself.
             continue
-        held.update(
-            grant.pk for grant in grants if grant.pk == title.pk or grant.pk not in picked_directly
-        )
+        held.update(grant.pk for grant in grants)
     return held
 
 

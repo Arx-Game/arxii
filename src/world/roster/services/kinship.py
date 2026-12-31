@@ -47,6 +47,7 @@ from world.roster.models import (
 )
 
 if TYPE_CHECKING:
+    from world.character_creation.types import HeldPicks
     from world.character_sheets.models import CharacterSheet
     from world.scenes.models import Persona
     from world.secrets.models import Secret
@@ -1554,18 +1555,23 @@ def kin_tree_for_sheet(sheet: CharacterSheet, viewer: object) -> FamilyTreePaylo
     return payload
 
 
-def open_slots_for(family: Family) -> tuple[list[Kinsperson], list[KinSlotPool]]:
+def open_slots_for(
+    family: Family, *, held: HeldPicks | None = None
+) -> tuple[list[Kinsperson], list[KinSlotPool]]:
     """CG surface: unclaimed appable nodes + non-empty pools for a family.
 
     Nothing for a family CG cannot offer (``is_playable=False``): the family
     page reads the same seats (#4209), and a seat nobody may claim is not open.
+    ``held`` is what other live applications hold against the viewer (#6162): a
+    held slot is left out, and so is a pool with no place left once theirs are
+    counted. ``None`` (no viewer) leaves out nothing more.
     """
     if not family.is_playable:
         return [], []
     nodes = list(
-        Kinsperson.objects.filter(
-            family=family, is_appable=True, sheet__isnull=True
-        ).prefetch_related("allowed_genders")  # noqa: PREFETCH_STRING — see above
+        Kinsperson.objects.filter(family=family, is_appable=True, sheet__isnull=True)
+        .exclude(pk__in=held.slot_ids if held is not None else ())
+        .prefetch_related("allowed_genders")  # noqa: PREFETCH_STRING — see above
     )
     pools = list(
         KinSlotPool.objects.filter(family=family, count_remaining__gt=0).prefetch_related(
@@ -1573,26 +1579,30 @@ def open_slots_for(family: Family) -> tuple[list[Kinsperson], list[KinSlotPool]]
             "allowed_genders",  # noqa: PREFETCH_STRING
         )
     )
+    if held is not None:
+        pools = [pool for pool in pools if held.pool_room(pool) > 0]
     return nodes, pools
 
 
-def open_seat_family_ids(family_ids: Iterable[int]) -> set[int]:
+def open_seat_family_ids(family_ids: Iterable[int], *, held: HeldPicks | None = None) -> set[int]:
     """Which of these families a new character can still be seated in (#5130).
 
     A family is joined through a seat staff opened: an unclaimed appable node,
     or a pool with openings left. Two flat queries for a whole family list;
-    the same two tests ``open_slots_for`` applies to one family.
+    the same two tests ``open_slots_for`` applies to one family, ``held``
+    (#6162) included.
     """
     ids = list(family_ids)
     if not ids:
         return set()
-    seated = Kinsperson.objects.filter(
-        family_id__in=ids, is_appable=True, sheet__isnull=True
-    ).values_list("family_id", flat=True)
-    pooled = KinSlotPool.objects.filter(family_id__in=ids, count_remaining__gt=0).values_list(
-        "family_id", flat=True
+    seated = (
+        Kinsperson.objects.filter(family_id__in=ids, is_appable=True, sheet__isnull=True)
+        .exclude(pk__in=held.slot_ids if held is not None else ())
+        .values_list("family_id", flat=True)
     )
-    return set(seated) | set(pooled)
+    pools = KinSlotPool.objects.filter(family_id__in=ids, count_remaining__gt=0)
+    pooled = {pool.family_id for pool in pools if held is None or held.pool_room(pool) > 0}
+    return set(seated) | pooled
 
 
 def relations_to(head: Kinsperson | None, people: Iterable[Kinsperson]) -> dict[int, str | None]:

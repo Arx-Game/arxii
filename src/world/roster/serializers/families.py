@@ -133,12 +133,22 @@ class FamilySerializer(serializers.ModelSerializer):
         }
 
     def get_has_open_seat(self, obj: Family) -> bool:
-        """The list view's batched set (``open_seat_family_ids``), else one lookup."""
+        """The list view's batched set (``open_seat_family_ids``), else one lookup.
+
+        The lookup leaves out what other live applications hold against the viewer
+        (#6162) when there is a request to name one; with none it holds nothing back.
+        """
         open_ids = self.context.get("open_seat_family_ids")
         if open_ids is None:
+            from world.character_creation.holds import (  # noqa: PLC0415
+                draft_for_account,
+                held_by_others,
+            )
             from world.roster.services.kinship import open_seat_family_ids  # noqa: PLC0415
 
-            open_ids = open_seat_family_ids([obj.id])
+            request = self.context.get("request")
+            held = held_by_others(draft_for_account(request.user)) if request else None
+            open_ids = open_seat_family_ids([obj.id], held=held)
         return obj.id in open_ids
 
     def get_standing(self, obj) -> int | None:
@@ -298,6 +308,9 @@ class KinSlotPoolSerializer(serializers.ModelSerializer):
         many=True, read_only=True, slug_field="display_name"
     )
     parent_names = serializers.SerializerMethodField()
+    # The places left for the viewer: other live applications' picks are taken off
+    # when the view passes their hold set as ``held`` (#6162).
+    count_remaining = serializers.SerializerMethodField()
 
     class Meta:
         model = KinSlotPool
@@ -315,3 +328,7 @@ class KinSlotPoolSerializer(serializers.ModelSerializer):
 
     def get_parent_names(self, obj: KinSlotPool) -> list[str]:
         return [p.display_name for p in obj.parents.all()]
+
+    def get_count_remaining(self, obj: KinSlotPool) -> int:
+        held = self.context.get("held")
+        return held.pool_room(obj) if held is not None else obj.count_remaining

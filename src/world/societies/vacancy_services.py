@@ -32,11 +32,19 @@ def _open_filter() -> Q:
 def reachable_vacancies(draft: CharacterDraft, *, require_open: bool = True) -> QuerySet[Vacancy]:
     """Open vacancies this draft may take: realm and Upbringing gate.
 
-    ``require_open=False`` (``character_creation.validators``, #3648) drops the
-    availability filter while keeping every other gate: a vacancy closing
-    between pick and finalize is ``take_vacancy``'s ``VacancyExhaustedError``
-    graceful-degradation case, not a Lineage-stage validation failure.
+    Open also means not held by another live application (#6162): a counted opening
+    with no place left once their picks are counted, or a kin opening whose slot is
+    held or whose pool has no place left, is left out.
+
+    ``require_open=False`` (``character_creation.validators``, #3648) drops both
+    availability filters while keeping every other gate, so the Lineage stage can
+    still tell a vacancy it may not take from one that closed. A closed or held
+    opening the draft already picked is reported by ``holds.lost_pick_errors``
+    (#6162); ``take_vacancy``'s ``VacancyExhaustedError`` stays as finalize's last
+    guard.
     """
+    from world.character_creation.holds import held_by_others  # noqa: PLC0415
+
     upbringing = draft.selected_origin_template
     if upbringing is None:
         return Vacancy.objects.none()
@@ -45,6 +53,24 @@ def reachable_vacancies(draft: CharacterDraft, *, require_open: bool = True) -> 
     )
     if require_open:
         queryset = queryset.filter(_open_filter())
+        held = held_by_others(draft)
+        if held.slot_ids or held.pool_counts or held.vacancy_counts:
+            # One read of the openings other applications' picks touch, judged by
+            # ``HeldPicks``' own rules so the arithmetic lives in one place.
+            touched = Vacancy.objects.filter(
+                Q(pk__in=held.vacancy_counts)
+                | Q(kin_pool_id__in=held.pool_counts)
+                | Q(kin_node_id__in=held.slot_ids)
+            ).select_related("kin_pool")
+            queryset = queryset.exclude(
+                pk__in=[
+                    vacancy.pk
+                    for vacancy in touched
+                    if not held.vacancy_open(vacancy)
+                    or vacancy.kin_node_id in held.slot_ids
+                    or (vacancy.kin_pool is not None and held.pool_room(vacancy.kin_pool) == 0)
+                ]
+            )
     realm = draft.selected_area.realm if draft.selected_area else None
     if realm is not None:
         queryset = queryset.filter(

@@ -122,7 +122,17 @@ class AlmanachRealmViewSet(viewsets.ReadOnlyModelViewSet):
         if cut != _LADDER_CUT_DEFINER and not request.user.is_staff:
             msg = "The full ladder is staff-only."
             raise PermissionDenied(msg)
-        payload = ladder_for_realm(realm, for_definer=cut == _LADDER_CUT_DEFINER)
+        for_definer = cut == _LADDER_CUT_DEFINER
+        held = None
+        if for_definer:
+            from world.character_creation.holds import (  # noqa: PLC0415
+                draft_for_account,
+                held_by_others,
+            )
+
+            # A land another live application holds reads as held to a definer (#6162).
+            held = held_by_others(draft_for_account(request.user))
+        payload = ladder_for_realm(realm, for_definer=for_definer, held=held)
         return Response(LadderPayloadSerializer(payload).data)
 
     @extend_schema(responses=RealmCharterSerializer)
