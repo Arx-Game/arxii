@@ -68,6 +68,7 @@ export function canClaim(
   return (
     row.chain_top_id === row.title_id &&
     row.claimable &&
+    !row.held &&
     row.state === STATES.unclaimed &&
     (TIER_RANK[row.tier] ?? 0) <= permittedRank(upbringing?.max_claim_tier) &&
     charters.length > 0
@@ -151,7 +152,9 @@ export function grantsOf(rows: LadderRow[], titleId: number): LadderRow[] {
       row.parent_title_id != null &&
       chainIds.has(row.parent_title_id) &&
       row.chain_top_id === row.title_id &&
-      row.state === STATES.unclaimed
+      row.state === STATES.unclaimed &&
+      // A barony another application picked stays with that application.
+      !row.held
   );
 
   return [...chain, ...extras];

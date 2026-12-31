@@ -18,12 +18,14 @@
  * and the "resolving the template" fallback, never doubled up around a
  * chapter that already provides one.
  */
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 
 import { LabelParts } from '@/components/LabelParts';
-import { useClaimableTitles, useHouseClaim } from '@/character-creation/queries';
+import { useClaimableTitles, useHouseClaim, useUpdateDraft } from '@/character-creation/queries';
 import type { HouseClaimStatus, HouseTemplateOption } from '@/character-creation/api';
 import type { CharacterDraft } from '@/character-creation/types';
+import { extractErrorMessage } from '@/lib/errors';
 
 import { Crumbs } from '../shared/Crumbs';
 import '../almanach.css';
@@ -34,7 +36,7 @@ import {
   TIER_LABELS,
   unclaimedForTier,
 } from '../ladder/tree';
-import { useCharter, useLadder, useRealms } from '../queries';
+import { almanachKeys, useCharter, useLadder, useRealms } from '../queries';
 import { DEFINER_LADDER_MODE, type LadderRow } from '../types';
 
 import { useDefinerDraft } from './definerDraft';
@@ -235,6 +237,11 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
   const { data: realmsPayload } = useRealms();
   const realms = realmsPayload?.results ?? [];
   const { data: titles } = useClaimableTitles();
+  const queryClient = useQueryClient();
+  // The land is the one thing of the house the server holds before filing (#6162); a refused
+  // pick is shown here, on the seat step, rather than as a toast.
+  const updateDraft = useUpdateDraft({ refusalOnPage: true });
+  const [claimRefusal, setClaimRefusal] = useState<string | null>(null);
   const {
     draft: written,
     set,
@@ -345,12 +352,27 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
   const handleClaim = (row: LadderRow) => {
     const claimedTitle = titles?.find((t) => t.id === row.title_id);
     const templateId = fittingTemplates(claimedTitle, upbringing)[0]?.id ?? null;
-    set('title_id', row.title_id);
-    set('realm_id', effectiveRealmId);
-    set('template_id', templateId);
-    setSelectedTitleId(row.title_id);
-    setOpenBaronyId(null);
-    setStep('house');
+    setClaimRefusal(null);
+    // The land is saved first: the page treats it as taken only once the server has said so.
+    updateDraft.mutate(
+      { draftId: draft.id, data: { claimed_title_id: row.title_id } },
+      {
+        onSuccess: () => {
+          set('title_id', row.title_id);
+          set('realm_id', effectiveRealmId);
+          set('template_id', templateId);
+          setSelectedTitleId(row.title_id);
+          setOpenBaronyId(null);
+          setStep('house');
+        },
+        onError: (error) => {
+          setClaimRefusal(extractErrorMessage(error));
+          // The land is held now, so the lists drop it.
+          void queryClient.invalidateQueries({ queryKey: [...almanachKeys.all, 'ladder'] });
+          void queryClient.invalidateQueries({ queryKey: ['character-creation', 'house-titles'] });
+        },
+      }
+    );
   };
 
   const submittedClaim = claim ?? justSubmitted;
@@ -374,6 +396,11 @@ export function DefinerAlmanach({ draft }: { draft: CharacterDraft }) {
     if (step === 'seat') {
       return (
         <main className="chapter">
+          {claimRefusal && (
+            <p role="alert" className="text-sm text-destructive">
+              {claimRefusal}
+            </p>
+          )}
           <SeatPicker
             realmId={effectiveRealmId}
             isOpen={isOpen}
