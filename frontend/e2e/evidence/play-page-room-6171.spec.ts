@@ -81,6 +81,11 @@ test('03 the reflection row is one line until it is opened', async ({ page }, in
   await expect(page.getByTestId('reflect-incomplete')).toBeVisible();
   await expect(page.getByTestId('reflect-replaces-warning')).toBeVisible();
   await page.screenshot({ path: info.outputPath('03-closed-again.png') });
+  await row.getByText('Reflecting on').click();
+  await page.getByRole('button', { name: 'Disown' }).click();
+  await row.getByText('Reflecting on').click();
+  await expect(row.getByText('Your Lorem: Disown')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('03-closed-with-choice.png') });
 });
 
 test('04 the Worn label leaves the name of the item readable', async ({ page }, info) => {

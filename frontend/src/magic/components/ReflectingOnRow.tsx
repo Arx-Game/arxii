@@ -78,6 +78,10 @@ export function ReflectingOnRow({
     onChange({ ...value, choice: value.choice === choice ? null : choice });
   };
 
+  const choices = choicesFor(value.option);
+  const choiceLabel = choices.find((choice) => choice.value === value.choice)?.label;
+  const picked = [value.option?.label, choiceLabel].filter(Boolean).join(': ');
+
   return (
     <details
       open={!folded}
@@ -86,7 +90,7 @@ export function ReflectingOnRow({
     >
       <summary className="cursor-pointer">
         <span className="text-sm font-semibold">Reflecting on</span>{' '}
-        <span className="text-xs text-muted-foreground">{value.option?.label ?? 'optional'}</span>
+        <span className="text-xs text-muted-foreground">{picked || 'optional'}</span>
         {isReflectionIncomplete(value) && (
           <span
             className="block text-xs text-destructive"
@@ -119,7 +123,7 @@ export function ReflectingOnRow({
         ))}
       </div>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Choice">
-        {choicesFor(value.option).map((choice) => (
+        {choices.map((choice) => (
           <Pill
             key={choice.value}
             pressed={value.choice === choice.value}
