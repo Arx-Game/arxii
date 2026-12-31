@@ -37,9 +37,15 @@ from world.items.models import (
     SilhouetteVogueMomentum,
     StyleVogueMomentum,
 )
+from world.items.services.outfit_acclaim import (
+    add_to_counter,
+    grant_outfit_acclaim,
+    record_outfit_shown,
+)
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.items.models import Outfit
     from world.scenes.models import Scene
 
 logger = logging.getLogger(__name__)
@@ -91,6 +97,16 @@ def clear_showcase(sheet: CharacterSheet) -> bool:
     return True
 
 
+def unworn_showcase(sheet: CharacterSheet) -> Outfit | None:
+    """The outfit the character is showcasing without wearing it (#6160)."""
+    state = ShowcaseState.objects.filter(
+        character_sheet=sheet, is_active=True, mode=ShowcaseMode.ENSEMBLE
+    ).first()
+    if state is None or state.outfit == sheet.character.equipped_items.outfit_in_effect():
+        return None
+    return state.outfit
+
+
 def record_showcase_showing(
     sheet: CharacterSheet,
     *,
@@ -102,11 +118,12 @@ def record_showcase_showing(
 
     Called from the entrance path AFTER the social check resolves. Never
     blocks or fails the entrance itself: no active showcase, or an
-    unaffordable stake, simply records nothing. The stake deducts
+    unaffordable stake, simply records nothing, and neither does an outfit
+    that is not being worn (#6160). The stake deducts
     immediately; every payout waits for the weekly settlement.
     """
     state = ShowcaseState.objects.filter(character_sheet=sheet, is_active=True).first()
-    if state is None:
+    if state is None or unworn_showcase(sheet) is not None:
         return None
     stake = SHOWCASE_STAKE_EVENT if at_event else SHOWCASE_STAKE_SCENE
     wallet = get_or_create_wallet(sheet)
@@ -132,9 +149,9 @@ def record_showcase_showing(
                 break
 
     with transaction.atomic():
-        wallet.balance = F("balance") - stake
-        wallet.save(update_fields=["balance"])
-        wallet.refresh_from_db(fields=["balance"])
+        add_to_counter(wallet, "balance", -stake)
+        if statement_outfit is not None:
+            record_outfit_shown(statement_outfit)
         return FashionShowing.objects.create(
             character_sheet=sheet,
             scene=scene,
@@ -183,10 +200,7 @@ def _settle_one(showing: FashionShowing) -> int:
     showing.save(update_fields=["payout", "settled"])
 
     if payout > 0:
-        wallet = get_or_create_wallet(showing.character_sheet)
-        wallet.balance = F("balance") + payout
-        wallet.save(update_fields=["balance"])
-        wallet.refresh_from_db(fields=["balance"])
+        add_to_counter(get_or_create_wallet(showing.character_sheet), "balance", payout)
 
     # Acclaim (prestige-side, never legend) + vogue push scale with the
     # engagement legs only — a lonely good roll refunds but moves nothing.
@@ -200,12 +214,7 @@ def _settle_one(showing: FashionShowing) -> int:
                 acclaim=F("acclaim") + engaged_payout,
             )
         if showing.statement_outfit is not None:
-            type(showing.statement_outfit).objects.filter(
-                pk=showing.statement_outfit.pk
-            ).update_with_reason(
-                reason="issue #3817: intentional atomic write",
-                acclaim=F("acclaim") + engaged_payout,
-            )
+            grant_outfit_acclaim(showing.statement_outfit, engaged_payout)
         push = engaged_payout * VOGUE_PUSH_PER_PAYOUT
         if showing.statement_silhouette is not None:
             row, _ = SilhouetteVogueMomentum.objects.get_or_create(

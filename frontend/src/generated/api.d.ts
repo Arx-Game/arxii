@@ -44406,8 +44406,18 @@ export interface components {
       readonly description: string;
       /** @description The character this sheet belongs to */
       readonly character_sheet: number;
-      /** @description The wardrobe ItemInstance this outfit is stored in. */
-      readonly wardrobe: number;
+      /** @description The wardrobe this outfit is stored in. Empty when that wardrobe is gone. */
+      readonly wardrobe: number | null;
+      /** @description Renown the outfit has gathered from being shown off. It is never taken away. */
+      readonly acclaim: number;
+      /** @description What its acclaim adds to each accent on it while it is worn (#6160). */
+      readonly accent_bonus: number;
+      /** @description Whether its owner has it on now, with enough of it in sight for its acclaim to count. */
+      readonly is_worn: boolean;
+      /** @description Whether its owner's entrances stake cachet on it (#2907). */
+      readonly is_showcased: boolean;
+      /** @description The slots whose change would be saved as a new outfit. */
+      readonly guarded_slots: number[];
       readonly slots: components['schemas']['OutfitSlotRead'][];
       /** Format: date-time */
       readonly created_at: string;
@@ -44463,7 +44473,7 @@ export interface components {
       description?: string;
       /** @description The character this sheet belongs to */
       character_sheet: number;
-      /** @description The wardrobe ItemInstance this outfit is stored in. */
+      /** @description The wardrobe this outfit is stored in. Empty when that wardrobe is gone. */
       wardrobe: number;
     };
     /**

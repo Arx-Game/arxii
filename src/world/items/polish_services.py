@@ -29,12 +29,12 @@ from django.db.models import Prefetch
 
 from evennia_extensions.models import RoomProfile
 from world.buildings.polish_services import apply_room_polish_delta
-from world.items.crafting.models import ItemAccent
 from world.items.gems.services import compute_gem_worth
 from world.items.models import (
     EquippedItem,
     ItemInstance,
     RoomItem,
+    accents_prefetch,
     materials_and_gems_prefetch,
 )
 from world.mechanics.constants import FINE_MATERIALS_TARGET_NAME, GEAR_PERCENT_CATEGORY_NAME
@@ -143,34 +143,34 @@ def _item_worth_prestige(instance: ItemInstance, *, fine_percent: int = 0) -> in
 
 
 def recompute_persona_prestige_from_items(persona: Persona) -> int:
-    """Sum equipped-item polish into the persona's prestige_from_items.
+    """Sum what the persona's body wears, and its outfit's acclaim, into prestige_from_items.
 
     Reads ``EquippedItem`` rows on the persona's character (body), sums
     each item's ``template.polish_value``. Writes through to the persona
     and updates ``total_prestige``.
 
     Body-keyed equipment (per #684) means all equipped items on the body
-    are visible regardless of currently-presented persona — but only the
-    persona currently being presented is credited. Callers (persona-
-    switch event hook, equip/unequip hook) determine *which* persona to
-    recompute; this function just reads the body.
+    are visible regardless of currently-presented persona, but only the
+    persona presented now is credited: any other gets 0. ``set_active_persona``
+    calls this for both faces, and dressing calls it for the one worn.
     """
+    from world.items.constants import OUTFIT_ACCLAIM_PRESTIGE  # noqa: PLC0415
     from world.items.models import TemplateSlot  # noqa: PLC0415
+    from world.items.services.outfit_acclaim import outfit_in_effect  # noqa: PLC0415
     from world.items.services.visibility import compute_worn_visibility  # noqa: PLC0415
+    from world.scenes.name_search import worn_persona_of_sheet  # noqa: PLC0415
 
     sheet = persona.character_sheet
     if sheet is None or sheet.character_id is None:
         return persona.prestige_from_items
     total = 0
+    # A face that is not worn now gets nothing for what the body wears (#6160).
+    is_worn = worn_persona_of_sheet(sheet) == persona
     equipped = list(
-        EquippedItem.objects.filter(character_id=sheet.character_id)
+        EquippedItem.objects.filter(character_id=sheet.character_id if is_worn else None)
         .select_related("item_instance__template", "item_instance__quality_tier")
         .prefetch_related(
-            Prefetch(
-                "item_instance__accents",
-                queryset=ItemAccent.objects.select_related("target", "level"),
-                to_attr="cached_item_accents",
-            ),
+            accents_prefetch("item_instance__"),
             *materials_and_gems_prefetch("item_instance__"),
             Prefetch(
                 "item_instance__template__slots",
@@ -202,6 +202,9 @@ def recompute_persona_prestige_from_items(persona: Persona) -> int:
             total += _item_worth_prestige(instance, fine_percent=fine_percent)
         else:
             total += instance.legend_value
+    outfit = outfit_in_effect(sheet.pk, visibility) if equipped else None
+    if outfit is not None:
+        total += OUTFIT_ACCLAIM_PRESTIGE * outfit.acclaim
     if total == persona.prestige_from_items:
         return total
     persona.prestige_from_items = total

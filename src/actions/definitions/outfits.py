@@ -59,7 +59,7 @@ class ApplyOutfitAction(Action):
         outfit_state = OutfitState(outfit, context=sdm)
 
         try:
-            apply_outfit_service(actor_state, outfit_state)
+            missing = apply_outfit_service(actor_state, outfit_state)
         except NotReachable:
             from world.npc_services.servant_fetch import (  # noqa: PLC0415
                 can_servant_fetch,
@@ -67,7 +67,9 @@ class ApplyOutfitAction(Action):
             )
 
             # The wardrobe is the unreachable item — check eligibility with it.
-            if can_servant_fetch(actor=actor, item_instance=outfit.wardrobe):
+            if outfit.wardrobe is not None and can_servant_fetch(
+                actor=actor, item_instance=outfit.wardrobe
+            ):
                 servant_fetch_outfit(actor=actor, outfit=outfit)
                 return ActionResult(
                     success=True,
@@ -82,6 +84,9 @@ class ApplyOutfitAction(Action):
             "$You() $conj(change) into {outfit}.",
             mapping={"outfit": outfit.name},
         )
+        if missing:
+            names = ", ".join(item.display_name for item in missing)
+            return ActionResult(success=True, message=f"Not within reach: {names}.")
         return ActionResult(success=True)
 
 
@@ -214,6 +219,16 @@ class DeleteOutfitAction(Action):
         return ActionResult(success=True, message="Outfit deleted.")
 
 
+def _new_outfit_line(original: Outfit, edited: Outfit) -> str:
+    """What to say when an edit was too large to be the same outfit (#6160)."""
+    if edited == original:
+        return ""
+    return (
+        f"This changes more than half of {original.name}. "
+        f"It is saved as a new outfit named {edited.name}."
+    )
+
+
 @dataclass
 class AddOutfitSlotAction(Action):
     """Add or replace a slot in a saved outfit."""
@@ -255,7 +270,8 @@ class AddOutfitSlotAction(Action):
             )
         except ItemError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(success=True, message="Slot added.", data={"slot": slot})
+        message = _new_outfit_line(outfit, slot.outfit) or "Slot added."
+        return ActionResult(success=True, message=message, data={"slot": slot})
 
 
 @dataclass
@@ -288,10 +304,11 @@ class RemoveOutfitSlotAction(Action):
         equipment_layer = kwargs.get("equipment_layer")
         if outfit is None or not body_region or not equipment_layer:
             return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
-        remove_outfit_slot_service(
+        edited = remove_outfit_slot_service(
             outfit=outfit, body_region=body_region, equipment_layer=equipment_layer
         )
-        return ActionResult(success=True, message="Slot removed.")
+        message = _new_outfit_line(outfit, edited) or "Slot removed."
+        return ActionResult(success=True, message=message)
 
 
 @dataclass
@@ -317,5 +334,11 @@ class ListOutfitsAction(Action):
         if not outfits:
             return ActionResult(success=True, message="You have no saved outfits.")
         lines = ["Your saved outfits:"]
-        lines.extend(f"  #{o.pk} - {o.name}" for o in outfits)
+        worn = actor.equipped_items.outfit_in_effect()
+        for outfit in outfits:
+            notes = [f"acclaim {outfit.acclaim}"] if outfit.acclaim else []
+            if outfit == worn:
+                notes.append("worn")
+            suffix = f" ({', '.join(notes)})" if notes else ""
+            lines.append(f"  #{outfit.pk} - {outfit.name}{suffix}")
         return ActionResult(success=True, message="\n".join(lines))

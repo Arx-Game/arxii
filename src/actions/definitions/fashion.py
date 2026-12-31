@@ -49,8 +49,7 @@ class PresentOutfitAction(Action):
 
     The host society's current fashion-style taste shapes the check difficulty.
     The graded outcome sets the presentation's base_score (and initial acclaim).
-    An optional outfit FK is recorded for bookkeeping; the check reads
-    equipped items, not that FK.
+    The outfit is the one worn; naming another is refused (#6160).
     """
 
     key: str = "present_outfit"

@@ -758,6 +758,7 @@ def _apply_entrance_showcase_stake(actor: ObjectDB, result: ActionResult) -> Non
     from actions.prerequisites import resolve_actor_sheet  # noqa: PLC0415
     from world.items.services.fashion_showcase import (  # noqa: PLC0415
         record_showcase_showing,
+        unworn_showcase,
     )
 
     sheet = resolve_actor_sheet(actor)
@@ -771,7 +772,11 @@ def _apply_entrance_showcase_stake(actor: ObjectDB, result: ActionResult) -> Non
         note = (
             f"(You staked {showing.stake} cachet on a showcase. It settles at the end of the week.)"
         )
-        result.message = f"{result.message}\n{note}" if result.message else note
+    elif (outfit := unworn_showcase(sheet)) is not None:
+        note = f"(You are showcasing {outfit.name} but not wearing it. No cachet was staked.)"
+    else:
+        return
+    result.message = f"{result.message}\n{note}" if result.message else note
 
 
 def _aim_wire(face: Persona) -> dict[str, int]:

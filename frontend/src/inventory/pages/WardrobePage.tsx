@@ -58,7 +58,7 @@ import { EditOutfitDialog } from '../components/EditOutfitDialog';
 import { DeleteOutfitDialog } from '../components/DeleteOutfitDialog';
 import { UndressButton } from '../components/UndressButton';
 import { useEquippedItems, useInventory, inventoryKeys } from '../hooks/useInventory';
-import { useOutfits } from '../hooks/useOutfits';
+import { outfitKeys, useOutfits } from '../hooks/useOutfits';
 import type { ContainerAccessPolicy, ItemInstance } from '../types';
 
 /** No room yet: one stable empty list, so the selector does not re-render the page. */
@@ -144,6 +144,8 @@ export function WardrobePage() {
               queryKey: inventoryKeys.equipped(characterId),
             })
             .catch(() => {});
+          // Dressing changes which outfit is worn, and showcasing which one is shown.
+          queryClient.invalidateQueries({ queryKey: outfitKeys.all }).catch(() => {});
         }
         if (payload.message) {
           toast.success(payload.message);
@@ -223,6 +225,14 @@ export function WardrobePage() {
     (outfitId: number) => {
       if (!activeCharacter) return;
       executeAction(activeCharacter, 'apply_outfit', { outfit_id: outfitId });
+    },
+    [activeCharacter, executeAction]
+  );
+
+  const handleShowcase = useCallback(
+    (outfitId: number, on: boolean) => {
+      if (!activeCharacter) return;
+      executeAction(activeCharacter, 'showcase', on ? { outfit_id: outfitId } : { off: true });
     },
     [activeCharacter, executeAction]
   );
@@ -371,6 +381,7 @@ export function WardrobePage() {
                 onWear={() => handleApplyOutfit(outfit.id)}
                 onEdit={() => setEditingOutfitId(outfit.id)}
                 onDelete={() => setDeletingOutfitId(outfit.id)}
+                onShowcase={handleShowcase}
                 onItemClick={(itemId) => {
                   const item = inventoryById.get(itemId);
                   if (item) setDetailItemId(item.id);

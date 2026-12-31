@@ -334,6 +334,7 @@ def _complete_outfit_fetch(
     )
     from flows.service_functions.inventory import equip  # noqa: PLC0415
     from world.items.exceptions import InventoryError  # noqa: PLC0415
+    from world.items.services.outfit_acclaim import set_worn_outfit  # noqa: PLC0415
 
     sdm = SceneDataManager()
     actor_state = sdm.initialize_state_for_object(actor)
@@ -357,6 +358,7 @@ def _complete_outfit_fetch(
             # If a piece can't be equipped (slot conflict, etc.), skip it.
             # The transaction will still commit the moves that succeeded.
             continue
+    set_worn_outfit(outfit.character_sheet, outfit)
 
     # Arrival echo.
     message_location(

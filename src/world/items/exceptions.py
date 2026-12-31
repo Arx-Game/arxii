@@ -138,6 +138,7 @@ class FashionPresentationError(ItemError):
         {
             "That fashion action could not be completed.",
             "This event has no host society to judge fashion.",
+            "You are not wearing that outfit.",
             "You cannot judge your own presentation.",
             "You cannot judge a presentation by your own character.",
             "You have already judged this presentation.",

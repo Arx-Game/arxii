@@ -150,6 +150,12 @@ _Avoid_: allowance (that's the automatic even split), donation, gem grant (super
 - **Made of** — `ItemMaterial`: one material a finished piece is made of, and how much
   (#6158). Written at making; shown on examine; its worth counts toward prestige.
   _Avoid_: ingredients, components, lineage (one item worked into another).
+- **Acclaim** — `Outfit.acclaim`: renown an outfit gathers from being shown and judged, never
+  taken away (#6160). While the outfit is worn it raises its accents and is worth prestige.
+  _Avoid_: outfit XP, outfit level. (Cachet is the currency staked on an entrance.)
+- **Shown pieces** — `OutfitShownPiece`: what an outfit was made up of when last shown. It is
+  the same outfit while at least half of them are kept (ADR-6160).
+  _Avoid_: outfit snapshot, outfit version.
 - **Material grade** — `ItemTemplate.material_grade`: the quality-score head
   start a material contributes when consumed in crafting (#2878, ADR-0192).
   A material gives no stats of its own, but its worth counts toward prestige (ADR-6158).

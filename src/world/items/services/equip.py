@@ -72,7 +72,7 @@ def equip_item(
         equipment_layer=equipment_layer,
     )
     char_obj.equipped_items.invalidate()
-    _recompute_body_persona_items_prestige(character_sheet)
+    recompute_worn_prestige(character_sheet)
     _reconcile_sun_exposure(char_obj)
     # A second slot of an item already worn is not putting it on: a condition dispelled
     # since stays off until the item comes off and goes back on (#5074 decision 4).
@@ -101,7 +101,7 @@ def unequip_item(*, equipped_item: EquippedItem) -> None:
     sheet = equipped_item.character
     equipped_item.delete()
     sheet.character.equipped_items.invalidate()
-    _recompute_body_persona_items_prestige(sheet)
+    recompute_worn_prestige(sheet)
     _reconcile_sun_exposure(sheet.character)
     _reconcile_worn_conditions(sheet)
     _settle_vows_for_armor(sheet, equipped_item.item_instance)
@@ -159,7 +159,7 @@ def _reconcile_sun_exposure(char_obj: object) -> None:
     reconcile_sun_exposure_safely(char_obj)
 
 
-def _recompute_body_persona_items_prestige(character_sheet: CharacterSheet) -> None:
+def recompute_worn_prestige(character_sheet: CharacterSheet) -> None:
     """Re-credit ``prestige_from_items`` on the face being worn (#676, #5403).
 
     Equipment is body-keyed and the presented face is the one credited, so what a masked

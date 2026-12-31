@@ -177,6 +177,31 @@ dispatch through. `CmdOutfit` also covers the pre-existing `ApplyOutfitAction`/
 `UndressAction`/`PresentOutfitAction` (`outfit wear/undress/present`), not just
 the 5 new CRUD Actions.
 
+#### What makes an outfit the same outfit, and its acclaim (#6160, ADR-6160)
+`services/outfit_acclaim.py` holds every rule here.
+
+- **The same outfit.** `OutfitShownPiece` rows are the pieces the outfit had when it was last
+  shown (a showcased entrance or a presentation; `record_outfit_shown`). It is the same outfit
+  while at least half of them are kept (`is_same_outfit`). An outfit never shown is measured
+  against its saved pieces. A destroyed piece counts as lost.
+- **An edit past half** (`add_outfit_slot`, `remove_outfit_slot`) makes a new outfit with no
+  acclaim, named "X (2)" (`split_off_new_outfit`), and the old one goes back to the pieces it
+  was shown with. An outfit never shown may be edited freely. The API's `guarded_slots` names
+  the slots whose change would do this, so the web asks first.
+- **Wearing it.** `Outfit.is_worn` marks the one outfit a character last changed into
+  (`set_worn_outfit`). It is in effect while at least half its pieces are on and in sight
+  (`outfit_in_effect`). `apply_outfit` puts on what is within reach when that is at least half,
+  and names the rest.
+- **What acclaim gives while it is in effect.** Each accent on the outfit's own pieces rises by
+  1 at 5 acclaim, 2 at 15, 3 at 45, 4 at 100 and 5 at 200 (`OUTFIT_ACCENT_BONUS_STEPS`), once
+  for each accent however many pieces carry it. Each acclaim is also worth
+  `OUTFIT_ACCLAIM_PRESTIGE` item prestige to the face worn.
+- **Where acclaim comes from.** A settled showing, and an event: `judge_presentation` gives 1
+  at the first judge and 1 more at the third, for the outfit's first presentation at that event.
+  Only the outfit being worn can be shown or presented.
+- Acclaim is never taken away. Losing the wardrobe (`Outfit.wardrobe` is `SET_NULL`) or the
+  pieces never deletes an outfit; only its owner does.
+
 ### Ownership Ledger
 `OwnershipEvent` is append-only during normal play — ownership transitions are
 recorded, not overwritten. However, the soft-delete cleanup path (see "Destruction &

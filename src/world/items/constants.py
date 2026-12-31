@@ -239,6 +239,11 @@ SETTLEMENT_MAX_PAYOUT_SCENE = 3
 # point, and the weekly decay multiplier (seasonal-slow — mirrors the facet
 # momentum pattern; guess flagged on #2907).
 VOGUE_PUSH_PER_PAYOUT = 1
+# --- Outfit acclaim (#6160) ---------------------------------------------------
+# What acclaim adds to every accent on the outfit, highest step first (ApostateCD's numbers).
+OUTFIT_ACCENT_BONUS_STEPS = ((200, 5), (100, 4), (45, 3), (15, 2), (5, 1))
+# Prestige for each point of acclaim while the outfit is worn. PLACEHOLDER tuning.
+OUTFIT_ACCLAIM_PRESTIGE = 2
 VOGUE_WEEKLY_DECAY = 0.85
 
 

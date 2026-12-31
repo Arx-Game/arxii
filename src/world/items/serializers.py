@@ -17,10 +17,12 @@ from world.items.models import (
     Outfit,
     OutfitSlot,
     QualityTier,
+    ShowcaseState,
     Style,
     TemplateInteraction,
     TemplateSlot,
 )
+from world.items.services.outfit_acclaim import accent_bonus_for, slots_it_cannot_lose
 from world.magic.models.endorsement import PresentationEndorsement
 from world.scenes.persona_display import sheet_id_for_viewer
 
@@ -806,6 +808,10 @@ class OutfitReadSerializer(serializers.ModelSerializer):
     """Read serializer for Outfit — nests slot rows."""
 
     slots = OutfitSlotReadSerializer(source="cached_outfit_slots", many=True, read_only=True)
+    accent_bonus = serializers.SerializerMethodField()
+    is_worn = serializers.SerializerMethodField()
+    is_showcased = serializers.SerializerMethodField()
+    guarded_slots = serializers.SerializerMethodField()
 
     class Meta:
         model = Outfit
@@ -815,11 +821,36 @@ class OutfitReadSerializer(serializers.ModelSerializer):
             "description",
             "character_sheet",
             "wardrobe",
+            "acclaim",
+            "accent_bonus",
+            "is_worn",
+            "is_showcased",
+            "guarded_slots",
             "slots",
             "created_at",
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_accent_bonus(self, obj: Outfit) -> int:
+        """What its acclaim adds to each accent on it while it is worn (#6160)."""
+        return accent_bonus_for(obj.acclaim)
+
+    def get_is_worn(self, obj: Outfit) -> bool:
+        """Whether its owner has it on now, with enough of it in sight for its acclaim to count."""
+        return obj.character_sheet.character.equipped_items.outfit_in_effect() == obj
+
+    def get_is_showcased(self, obj: Outfit) -> bool:
+        """Whether its owner's entrances stake cachet on it (#2907)."""
+        try:
+            state = obj.character_sheet.showcase_state
+        except ShowcaseState.DoesNotExist:
+            return False
+        return state.is_active and state.outfit_id == obj.pk
+
+    def get_guarded_slots(self, obj: Outfit) -> list[int]:
+        """The slots whose change would be saved as a new outfit."""
+        return slots_it_cannot_lose(obj)
 
 
 class OutfitWriteSerializer(serializers.ModelSerializer):
@@ -834,6 +865,8 @@ class OutfitWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Outfit
         fields = ["id", "name", "description", "character_sheet", "wardrobe"]
+        # A saved outfit may outlive its wardrobe (#6160), but a new one is saved in one.
+        extra_kwargs = {"wardrobe": {"required": True, "allow_null": False}}
 
 
 class OutfitRenameSerializer(serializers.ModelSerializer):

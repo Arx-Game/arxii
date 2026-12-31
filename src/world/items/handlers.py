@@ -67,6 +67,8 @@ class CharacterEquipmentHandler:
         self._character = character
         self._cached: list[EquippedItem] | None = None
         self._visibility: WornVisibility | None = None
+        self._outfit: Outfit | None = None
+        self._outfit_known = False
 
     @property
     def _equipped(self) -> list[EquippedItem]:
@@ -74,13 +76,13 @@ class CharacterEquipmentHandler:
             from world.items.crafting.models import (  # noqa: PLC0415
                 CraftedItemRecipe,
                 CraftingRecipeModifier,
-                ItemAccent,
             )
             from world.items.models import (  # noqa: PLC0415
                 EquippedItem,
                 ItemFacet,
                 ItemStyle,
                 TemplateSlot,
+                accents_prefetch,
             )
 
             qs = (
@@ -131,11 +133,7 @@ class CharacterEquipmentHandler:
                         ),
                         to_attr="cached_crafted_recipes",
                     ),
-                    Prefetch(
-                        "item_instance__accents",
-                        queryset=ItemAccent.objects.select_related("target", "level"),
-                        to_attr="cached_item_accents",
-                    ),
+                    accents_prefetch("item_instance__"),
                 )
             )
             self._cached = list(qs)
@@ -143,7 +141,7 @@ class CharacterEquipmentHandler:
         # identity-mapped row it removes: drop those, as ``PrunedCachedProperty`` does (#5403).
         if not all(row.pk for row in self._cached):
             self._cached = [row for row in self._cached if row.pk]
-            self._visibility = None
+            self._forget_worn()
         return self._cached
 
     def __iter__(self) -> Iterator[EquippedItem]:
@@ -198,10 +196,12 @@ class CharacterEquipmentHandler:
         """Each worn piece's crafted modifier value for ``target``, nonzero only (#4628).
 
         The terms of ``crafted_modifier_total``, kept per piece so the check seam can
-        emit one contribution per worn item and taper them as a pile.
+        emit one contribution per worn item and taper them as a pile. What the outfit's
+        acclaim adds to an accent is added once, to the piece with the strongest one (#6160).
         """
         visibility = self._worn_visibility()
         pieces: list[tuple[ItemInstance, int]] = []
+        best_accent, best_index = 0, 0
         seen: set[int] = set()
         for equipped in self._equipped:
             instance = equipped.item_instance
@@ -212,10 +212,37 @@ class CharacterEquipmentHandler:
             if visible_slots == 0:
                 continue
             value = instance.crafted_recipe_modifier_value(target)
-            value += instance.accent_modifier_value(target) * visible_slots
+            accent = instance.accent_modifier_value(target) * visible_slots
+            value += accent
+            if accent > best_accent and self.outfit_accent_bonus_on(instance):
+                best_accent, best_index = accent, len(pieces)
             if value:
                 pieces.append((instance, value))
+        if best_accent:
+            instance, value = pieces[best_index]
+            pieces[best_index] = (instance, value + self.outfit_accent_bonus_on(instance))
         return pieces
+
+    def outfit_in_effect(self) -> Outfit | None:
+        """The outfit the character is wearing, if enough of it is on and in sight (#6160)."""
+        from world.items.services.outfit_acclaim import outfit_in_effect  # noqa: PLC0415
+
+        if not self._outfit_known:
+            self._outfit = outfit_in_effect(self._character.pk, self._worn_visibility())
+            self._outfit_known = True
+        return self._outfit
+
+    def outfit_accent_bonus_on(self, piece: ItemInstance) -> int:
+        """What the worn outfit's acclaim adds to an accent on ``piece``, one of its own (#6160)."""
+        from world.items.services.outfit_acclaim import (  # noqa: PLC0415
+            accent_bonus_for,
+            saved_piece_pks,
+        )
+
+        outfit = self.outfit_in_effect()
+        if outfit is None or piece.pk not in saved_piece_pks(outfit):
+            return 0
+        return accent_bonus_for(outfit.acclaim)
 
     def crafted_modifier_target_ids(self) -> set[int]:
         """Every target a worn piece's recipe outcomes or accents name (#5206).
@@ -243,7 +270,12 @@ class CharacterEquipmentHandler:
 
     def invalidate(self) -> None:
         self._cached = None
+        self._forget_worn()
+
+    def _forget_worn(self) -> None:
         self._visibility = None
+        self._outfit = None
+        self._outfit_known = False
 
 
 class CharacterCarriedItemsHandler:
@@ -412,17 +444,19 @@ class CharacterSheetOutfitsHandler:
             from world.items.models import (  # noqa: PLC0415
                 Outfit,
                 outfit_slots_prefetch,
+                shown_pieces_prefetch,
             )
 
             qs = (
                 Outfit.objects.filter(character_sheet=self._sheet)
                 .select_related(
-                    "character_sheet",
+                    "character_sheet__showcase_state",
                     "wardrobe",
                     "wardrobe__template",
                 )
                 .prefetch_related(
                     outfit_slots_prefetch(),
+                    shown_pieces_prefetch(),
                 )
                 .order_by("name")
             )

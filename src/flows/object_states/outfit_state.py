@@ -39,7 +39,10 @@ class OutfitState(BaseState):
         """Whether ``character_obj`` can apply this outfit.
 
         Delegates to the wardrobe's reachability — the outfit definition
-        lives in the wardrobe, so the wardrobe must be in reach.
+        lives in the wardrobe, so the wardrobe must be in reach. An outfit whose
+        wardrobe is gone (#6160) can be put on from wherever its pieces are in reach.
         """
+        if self.outfit.wardrobe is None:
+            return True
         wardrobe_state = ItemState(self.outfit.wardrobe, context=self.context)
         return wardrobe_state.is_reachable_by(character_obj)

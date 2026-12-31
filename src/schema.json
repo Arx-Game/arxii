@@ -79537,7 +79537,34 @@ components:
         wardrobe:
           type: integer
           readOnly: true
-          description: The wardrobe ItemInstance this outfit is stored in.
+          nullable: true
+          description: The wardrobe this outfit is stored in. Empty when that wardrobe
+            is gone.
+        acclaim:
+          type: integer
+          readOnly: true
+          description: Renown the outfit has gathered from being shown off. It is
+            never taken away.
+        accent_bonus:
+          type: integer
+          description: What its acclaim adds to each accent on it while it is worn
+            (#6160).
+          readOnly: true
+        is_worn:
+          type: boolean
+          description: Whether its owner has it on now, with enough of it in sight
+            for its acclaim to count.
+          readOnly: true
+        is_showcased:
+          type: boolean
+          description: Whether its owner's entrances stake cachet on it (#2907).
+          readOnly: true
+        guarded_slots:
+          type: array
+          items:
+            type: integer
+          description: The slots whose change would be saved as a new outfit.
+          readOnly: true
         slots:
           type: array
           items:
@@ -79552,10 +79579,15 @@ components:
           format: date-time
           readOnly: true
       required:
+      - accent_bonus
+      - acclaim
       - character_sheet
       - created_at
       - description
+      - guarded_slots
       - id
+      - is_showcased
+      - is_worn
       - name
       - slots
       - updated_at
@@ -79652,7 +79684,8 @@ components:
           description: The character this sheet belongs to
         wardrobe:
           type: integer
-          description: The wardrobe ItemInstance this outfit is stored in.
+          description: The wardrobe this outfit is stored in. Empty when that wardrobe
+            is gone.
       required:
       - character_sheet
       - name

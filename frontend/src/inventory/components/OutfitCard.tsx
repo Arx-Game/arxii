@@ -9,6 +9,7 @@
  *   │  ┌──┐ ┌──┐ ┌──┐ ┌──┐ ┌──┐  +N        │   up to 5 thumbs + overflow chip
  *   │  └──┘ └──┘ └──┘ └──┘ └──┘            │
  *   │                                      │
+ *   │  Acclaim 15 · +2 to each accent      │
  *   │  (Phase B: fashion style chip)       │
  *   │  (Phase C: legendary / mantle badges)│
  *   │  (Phase D: bonus list)               │
@@ -20,7 +21,8 @@
  */
 
 import { motion } from 'framer-motion';
-import { MoreVertical, Pencil, Shirt, Trash2 } from 'lucide-react';
+import { MoreVertical, Pencil, Shirt, Star, Trash2 } from 'lucide-react';
+import { LabelParts } from '@/components/LabelParts';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -37,6 +39,8 @@ interface OutfitCardProps {
   onWear?: (outfitId: number) => void;
   onEdit?: (outfitId: number) => void;
   onDelete?: (outfitId: number) => void;
+  /** Start staking cachet on this outfit at each entrance, or stop. */
+  onShowcase?: (outfitId: number, on: boolean) => void;
   onItemClick?: (itemId: number) => void;
   className?: string;
 }
@@ -48,6 +52,7 @@ export function OutfitCard({
   onWear,
   onEdit,
   onDelete,
+  onShowcase,
   onItemClick,
   className,
 }: OutfitCardProps) {
@@ -64,7 +69,10 @@ export function OutfitCard({
       )}
     >
       <div className="flex items-start justify-between p-4 pb-2">
-        <h3 className="truncate text-base font-bold">{outfit.name}</h3>
+        <div className="min-w-0">
+          <h3 className="truncate text-base font-bold">{outfit.name}</h3>
+          <OutfitStanding outfit={outfit} />
+        </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -79,6 +87,10 @@ export function OutfitCard({
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => onEdit?.(outfit.id)}>
               <Pencil className="mr-2 h-4 w-4" /> Edit
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onShowcase?.(outfit.id, !outfit.is_showcased)}>
+              <Star className="mr-2 h-4 w-4" />
+              {outfit.is_showcased ? 'Stop showcasing' : 'Showcase'}
             </DropdownMenuItem>
             <DropdownMenuItem
               onSelect={() => onDelete?.(outfit.id)}
@@ -132,6 +144,22 @@ export function OutfitCard({
         </Button>
       </div>
     </motion.div>
+  );
+}
+
+/** What the outfit has gathered, and whether it is on or being showcased (#6160). */
+function OutfitStanding({ outfit }: { outfit: Outfit }) {
+  const facts = [
+    outfit.is_worn ? 'Worn' : null,
+    outfit.is_showcased ? 'Showcased' : null,
+    outfit.acclaim > 0 ? `Acclaim ${outfit.acclaim}` : null,
+    outfit.accent_bonus > 0 ? `+${outfit.accent_bonus} to each accent` : null,
+  ].filter(Boolean);
+  if (facts.length === 0) return null;
+  return (
+    <p className="text-xs text-muted-foreground" data-testid="outfit-standing">
+      <LabelParts>{facts}</LabelParts>
+    </p>
   );
 }
 

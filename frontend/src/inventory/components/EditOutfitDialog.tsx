@@ -7,6 +7,9 @@
  *      mutation immediately and invalidates the outfit detail query. Closing
  *      the dialog does not undo any slot mutations.
  *
+ * An outfit already shown off stays the same outfit while half of what was shown is kept
+ * (#6160). A change past that is saved as a new outfit, so it asks first.
+ *
  * Slot rows show the item's quality-tier color as a left-border accent to
  * match `ItemCard` / `OutfitCard` conventions.
  */
@@ -80,6 +83,12 @@ const LAYER_LABEL: Record<EquipmentLayer, string> = Object.fromEntries(
   EQUIPMENT_LAYER_OPTIONS.map((opt) => [opt.value, opt.label])
 ) as Record<EquipmentLayer, string>;
 
+interface NewPiece {
+  itemInstanceId: number;
+  bodyRegion: BodyRegion;
+  equipmentLayer: EquipmentLayer;
+}
+
 interface EditOutfitDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -97,6 +106,9 @@ export function EditOutfitDialog({
   const [name, setName] = useState(outfit.name);
   const [description, setDescription] = useState(outfit.description ?? '');
 
+  // A change that would be saved as a new outfit, waiting for the player's word.
+  const [splitting, setSplitting] = useState<(() => void) | null>(null);
+
   const updateMutation = useUpdateOutfit();
   const createSlotMutation = useCreateOutfitSlot();
   const deleteSlotMutation = useDeleteOutfitSlot();
@@ -106,6 +118,7 @@ export function EditOutfitDialog({
     if (open) {
       setName(outfit.name);
       setDescription(outfit.description ?? '');
+      setSplitting(null);
     }
   }, [open, outfit.id, outfit.name, outfit.description]);
 
@@ -142,12 +155,23 @@ export function EditOutfitDialog({
     );
   }
 
-  function handleRemoveSlot(slot: OutfitSlot) {
+  /** Make the change now, or ask first when it would be saved as a new outfit. */
+  function changeSlot(slot: OutfitSlot | undefined, change: (splits: boolean) => void) {
+    if (slot && outfit.guarded_slots.includes(slot.id)) {
+      setSplitting(() => () => change(true));
+    } else {
+      change(false);
+    }
+  }
+
+  function removeSlot(slot: OutfitSlot, splits: boolean) {
     deleteSlotMutation.mutate(
       { id: slot.id, outfitId: outfit.id },
       {
         onSuccess: () => {
-          toast.success(`Removed "${slot.item_instance.display_name}".`);
+          toast.success(
+            splits ? 'Saved as a new outfit.' : `Removed "${slot.item_instance.display_name}".`
+          );
         },
         onError: (err) => {
           const message = err instanceof Error ? err.message : "Couldn't remove that piece.";
@@ -157,11 +181,7 @@ export function EditOutfitDialog({
     );
   }
 
-  function handleAddSlot(payload: {
-    itemInstanceId: number;
-    bodyRegion: BodyRegion;
-    equipmentLayer: EquipmentLayer;
-  }) {
+  function addSlot(payload: NewPiece, splits: boolean) {
     createSlotMutation.mutate(
       {
         outfit: outfit.id,
@@ -171,7 +191,7 @@ export function EditOutfitDialog({
       },
       {
         onSuccess: () => {
-          toast.success('Piece added.');
+          toast.success(splits ? 'Saved as a new outfit.' : 'Piece added.');
         },
         onError: (err) => {
           const message = err instanceof Error ? err.message : "Couldn't add that piece.";
@@ -241,7 +261,7 @@ export function EditOutfitDialog({
                 <SlotRow
                   key={slot.id}
                   slot={slot}
-                  onRemove={() => handleRemoveSlot(slot)}
+                  onRemove={() => changeSlot(slot, (splits) => removeSlot(slot, splits))}
                   isPending={deleteSlotMutation.isPending}
                 />
               ))}
@@ -250,9 +270,46 @@ export function EditOutfitDialog({
 
           <AddSlotRow
             carriedItems={carriedItems}
-            onAdd={handleAddSlot}
+            onAdd={(piece) =>
+              changeSlot(
+                outfit.slots.find(
+                  (slot) =>
+                    slot.body_region === piece.bodyRegion &&
+                    slot.equipment_layer === piece.equipmentLayer
+                ),
+                (splits) => addSlot(piece, splits)
+              )
+            }
             isPending={createSlotMutation.isPending}
           />
+
+          {splitting && (
+            <div role="alert" className="grid gap-2 rounded-md border border-primary/60 p-3">
+              <p className="text-sm">
+                This changes more than half of {outfit.name}, so it will be saved as a new outfit.
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSplitting(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    splitting();
+                    setSplitting(null);
+                  }}
+                >
+                  Save as new outfit
+                </Button>
+              </div>
+            </div>
+          )}
         </section>
 
         <DialogFooter>
@@ -320,11 +377,7 @@ function SlotRow({ slot, onRemove, isPending }: SlotRowProps) {
 
 interface AddSlotRowProps {
   carriedItems: ItemInstance[];
-  onAdd: (payload: {
-    itemInstanceId: number;
-    bodyRegion: BodyRegion;
-    equipmentLayer: EquipmentLayer;
-  }) => void;
+  onAdd: (piece: NewPiece) => void;
   isPending: boolean;
 }
 
