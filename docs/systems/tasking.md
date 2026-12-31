@@ -75,7 +75,7 @@ Deliberately NOT here: standing "stay here until recalled" postings — those ar
   deadline.
 - `resolve_task(task)` — the agent's **resolution check**: `perform_check` on the
   asset persona's character (promotion created a real sheet) with the handler
-  margin and its own aptitude as extra modifiers, at the agent's own level (#6099). Route payouts land on the handler
+  margin and its own aptitude as extra modifiers, each at the level of whose it is (a bad briefing costs at the agent's). Route payouts land on the handler
   (`deliver_mission_money` reason "task reward"; `draw_clue_from_pool` +
   `find_clue`, so an AUTOMATIC clue is resolved, #4331). Risk: `select_consequence_from_result` + `apply_resolution`
   over the template's pool with `ResolutionContext(npc_asset=...)` — ASSET_STATUS

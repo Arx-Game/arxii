@@ -32,6 +32,7 @@ trust (ADR-0097). `GM_LEVEL_ORDER` and `gm_level_index` order it.
 
 - A GM with no `GMProfile`, or a level with no cap row, gets the narrowest reading: no beat
   risk, the Personal story scope, check level 1, and no custom stakes or item rewards.
+- Every level may write custom stakes (#6146); staff can turn that off for a level in admin.
 - Every door that sets a capped value asks the shared function, so web and telnet cannot drift:
   `danger_problem` (declared danger and encounter risk), `impact_tier_problem` (how wide a story
   may be), and `check_level_refusal` (a scene's level, a beat's target level, a typed opponent

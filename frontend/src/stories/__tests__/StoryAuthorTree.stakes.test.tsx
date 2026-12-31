@@ -175,4 +175,19 @@ describe('StoryAuthorTree "Stakes" chevron wiring (#3561)', () => {
       'stakes panel for beat 321'
     );
   });
+
+  it('marks a beat whose outcomes the server says are not written (#6146)', async () => {
+    const user = userEvent.setup();
+    const at = { episode: 100, story_id: 1 };
+    setup({
+      beats: [makeBeat({ ...at, id: 1, outcomes_unwritten: true }), makeBeat({ ...at, id: 2 })],
+    });
+
+    renderWithProviders(<StoryAuthorTree story={story} />);
+    await expandEpisode(user);
+
+    const [open, written] = await screen.findAllByTestId('beat-row-author');
+    expect(within(open).getByText('Outcomes not written')).toBeInTheDocument();
+    expect(within(written).queryByText('Outcomes not written')).not.toBeInTheDocument();
+  });
 });

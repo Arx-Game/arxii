@@ -145,7 +145,7 @@ class ValidateStakesReadinessTests(TestCase):
 
         report = validate_stakes_readiness(beat)
 
-        self.assertEqual(report.advisories, ())
+        self.assertFalse(any("polarity" in line for line in report.advisories))
 
     def test_missing_target_level_blocks(self):
         beat = self._staked_beat(target_level=None)

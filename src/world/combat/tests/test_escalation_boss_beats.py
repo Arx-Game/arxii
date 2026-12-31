@@ -143,9 +143,7 @@ class BossBeatSurgeLegTests(FightSetup, TestCase):
         begin_engagement(self.character, EngagementType.COMBAT, source=self.encounter)
 
     def _intensity(self) -> int:
-        return CharacterEngagement.objects.get(
-            character=self.character.sheet_data
-        ).intensity_modifier
+        return CharacterEngagement.objects.get(character=self.character.sheet_data).intensity
 
     def test_plain_transition_surges_boss_phase(self):
         apply_boss_phase_surge(opponent=self.boss, enraged=False)
@@ -361,9 +359,7 @@ class BossBreakSeamTests(FightSetup, TestCase):
         )
 
     def _intensity(self) -> int:
-        return CharacterEngagement.objects.get(
-            character=self.character.sheet_data
-        ).intensity_modifier
+        return CharacterEngagement.objects.get(character=self.character.sheet_data).intensity
 
     def test_break_surges_every_active_pc(self):
         assess_break_bar(self.encounter, [self._damage_outcome()])
@@ -470,9 +466,7 @@ class BossBreakAndPhaseSameRoundTests(FightSetup, TestCase):
         )
 
     def _intensity(self) -> int:
-        return CharacterEngagement.objects.get(
-            character=self.character.sheet_data
-        ).intensity_modifier
+        return CharacterEngagement.objects.get(character=self.character.sheet_data).intensity
 
     def test_break_and_phase_transition_both_surge_the_same_round(self):
         # resolve_round's documented order: break-bar assessment runs first, while

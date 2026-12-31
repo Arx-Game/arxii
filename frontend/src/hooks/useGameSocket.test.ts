@@ -512,7 +512,9 @@ describe('useGameSocket reconnect reconciliation ordering (#3760 Task 12)', () =
     // the feed query must not have been invalidated. The accepted room snapshot
     // already marked this actor's target menu stale without refetching it.
     expect(readyDispatchCount()).toBe(0);
-    expect(queryClient.invalidateQueries).toHaveBeenCalledTimes(1);
+    expect(queryClient.invalidateQueries).not.toHaveBeenCalledWith({
+      queryKey: ['scene-interactions'],
+    });
     expect(queryClient.invalidateQueries).toHaveBeenCalledWith({
       queryKey: ['target-menu', 'account-1', 42],
       refetchType: 'none',

@@ -112,7 +112,7 @@ class GMLevelCapFactory(factory_django.DjangoModelFactory):
 
     level = GMLevel.STARTING
     max_beat_risk = RenownRisk.NONE
-    allow_custom_stakes = False
+    allow_custom_stakes = True
     allow_global_scope_authoring = False
     auto_clear_regional = False
     allow_item_rewards = False
@@ -172,7 +172,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
             "max_beat_risk": RenownRisk.LOW,
             "max_check_level": 3,
             "max_impact_tier": ImpactTier.LOCAL,
-            "allow_custom_stakes": False,
+            "allow_custom_stakes": True,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": False,
             "max_story_areas": 1,
@@ -184,7 +184,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
             "max_beat_risk": RenownRisk.MODERATE,
             "max_check_level": 5,
             "max_impact_tier": ImpactTier.CITY,
-            "allow_custom_stakes": False,
+            "allow_custom_stakes": True,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": False,
             "max_story_areas": 2,
@@ -196,7 +196,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
             "max_beat_risk": RenownRisk.HIGH,
             "max_check_level": 10,
             "max_impact_tier": ImpactTier.REGIONAL,
-            "allow_custom_stakes": False,
+            "allow_custom_stakes": True,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": False,
             "max_story_areas": 3,
@@ -208,7 +208,7 @@ def seed_default_gm_level_caps() -> dict[str, GMLevelCap]:
             "max_beat_risk": RenownRisk.EXTREME,
             "max_check_level": 15,
             "max_impact_tier": ImpactTier.NATION,
-            "allow_custom_stakes": False,
+            "allow_custom_stakes": True,
             "allow_global_scope_authoring": False,
             "auto_clear_regional": True,
             "max_story_areas": 4,

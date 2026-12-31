@@ -305,6 +305,19 @@ export function useUpdateStory() {
   });
 }
 
+export function useSetStoryNonLethal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, isNonLethal }: { id: number; isNonLethal: boolean }) =>
+      api.setStoryNonLethal(id, isNonLethal),
+    onSuccess: (_, { id }) => {
+      qc.invalidateQueries({ queryKey: storiesKeys.story(id) }).catch(() => {});
+      qc.invalidateQueries({ queryKey: storiesKeys.storyList() }).catch(() => {});
+      qc.invalidateQueries({ queryKey: storiesKeys.beatList() }).catch(() => {});
+    },
+  });
+}
+
 export function useDeleteStory() {
   const qc = useQueryClient();
   return useMutation({
@@ -479,6 +492,8 @@ export function useBeatReadiness(id: number, enabled: boolean) {
   return useQuery({
     queryKey: storiesKeys.beatReadiness(id),
     queryFn: () => api.getBeatReadiness(id),
+    // The answer names other beats and their stakes, which no mutation here refreshes (#6145).
+    staleTime: 0,
     enabled: enabled && id > 0,
   });
 }
@@ -1311,6 +1326,8 @@ function invalidateStakeSurfaces(qc: ReturnType<typeof useQueryClient>, beatId: 
   qc.invalidateQueries({ queryKey: storiesKeys.stakes(beatId) }).catch(() => {});
   qc.invalidateQueries({ queryKey: storiesKeys.beatReadiness(beatId) }).catch(() => {});
   qc.invalidateQueries({ queryKey: storiesKeys.stakesSummary(beatId) }).catch(() => {});
+  // A beat says whether its outcomes are written.
+  qc.invalidateQueries({ queryKey: storiesKeys.beatList() }).catch(() => {});
 }
 
 export function useCreateStake() {

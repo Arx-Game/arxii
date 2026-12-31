@@ -10,6 +10,8 @@ The numbers are ApostateCD's from the issue: every accent on the outfit gains 1 
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from django.test import tag
 
 from actions.factories import ActionTemplateFactory
@@ -37,6 +39,7 @@ from world.items.models import (
     ItemInstance,
     Outfit,
 )
+from world.items.services import fashion_presentation
 from world.items.services.fashion_showcase import (
     record_showcase_showing,
     record_showing_engagement,
@@ -50,6 +53,7 @@ from world.items.services.usage import (
 from world.items.tests.test_natural_weapon_refusals import claws_on
 from world.mechanics.factories import ModifierTargetFactory
 from world.scenes.models import Persona
+from world.seeds.modifier_values import seed_check_level_baselines
 from world.societies.factories import SocietyFactory
 from world.traits.factories import CheckOutcomeFactory
 
@@ -322,6 +326,28 @@ class TheGalleryJudgesHer(_SerensOutfit):
             self.web(judge, "judge_presentation", presentation_id=presentation.pk)
         self.outfit.refresh_from_db()
         return self.outfit.acclaim
+
+    def _accent_points(self) -> int:
+        """What her accents add to the roll when she presents the outfit."""
+        roll = fashion_presentation.perform_check_with_modifiers
+        with patch.object(
+            fashion_presentation, "perform_check_with_modifiers", side_effect=roll
+        ) as rolled:
+            self._present()
+        contributions = rolled.call_args.kwargs["extra_contributions"]
+        return sum(row.value for row in contributions if row.source_label == "Accents")
+
+    def test_acclaim_strengthens_each_accent_once_when_she_presents_it(self) -> None:
+        # At level 1 a rank is 8 points, so one rung is 1 point and 5 rungs are 4.
+        seed_check_level_baselines()
+        subtle = AccentLevel.objects.get(level=1)
+        ItemAccent.objects.create(
+            item_instance=self.pieces["Gloves"], target=self.menace, level=subtle
+        )
+        self.pieces["Gloves"].__dict__.pop("cached_item_accents", None)
+        self.assertEqual(self._accent_points(), 2)
+        grant_outfit_acclaim(self.outfit, 200)
+        self.assertEqual(self._accent_points(), 2 + 4)
 
     def test_an_event_gives_an_outfit_two_acclaim_at_most(self) -> None:
         first = self._present()

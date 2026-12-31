@@ -57,7 +57,7 @@ actual discovery marker must be outside the `<!-- spec:start -->` /
 |---|---|
 | `spec:approved` present, any pre-PR phase | **Implementation** — preserve approval and existing phase; transition only if needed |
 | `status:implementing` with `discovery:lane=lightweight;state=complete`, no `spec:approved` | **Lightweight implementation** — the explicit bounded-work exception; continue building |
-| `status:spec-draft` with a complete lightweight marker, no `spec:approved` | **Lightweight handoff** — validate, flip to `status:implementing`, then build |
+| `status:spec-draft` with a complete lightweight marker, no `spec:approved` | **Lightweight handoff** — validate, flip to `status:implementing`, run the simplest-design critic where Step 2 asks for it, then build |
 | `status:spec-draft` with standard/heavyweight `state=awaiting-stakeholder` | **Discovery-awaiting** — exit; the stakeholder conversation is active |
 | `status:spec-draft` with standard/heavyweight `state=complete` | **Technical design** — draft or revise the technical spec, then use normal spec review |
 | `status:spec-review`, no `spec:approved` | **Await-approval** — accept explicit trusted-session approval via the helper, otherwise exit for member review. |
@@ -167,7 +167,9 @@ outside the spec markers. Run
 `tools/skills/issue-to-merged-pr/scripts/validate-discovery.sh <N>`, then run
 `tools/skills/issue-to-merged-pr/scripts/transition-issue-phase.sh <N> status:spec-draft status:implementing`
 and proceed without `spec:approved`. Keep the reason visible. Do not use this
-lane merely because a label looks simple.
+lane merely because a label looks simple. When the work stores a
+value or adds a rule or a setting, dispatch `scope-simplicity-critic` on the intended
+change, with the requester's own words, before the first line of code.
 
 For standard/heavyweight work, write the awaiting marker outside the spec markers
 and **run a grilling session first** (`tools/skills/grilling-session/SKILL.md`):
@@ -210,6 +212,10 @@ The ported skill already bakes in:
   embed its six-question answers.
 - **Spec-review dispatch:** use the prompt at
   `tools/skills/issue-to-merged-pr/spec-document-reviewer-prompt.md`.
+
+**The ported skill does not do this one: have the design challenged for a simpler one**
+before you write the spec into the issue body. Dispatch `scope-simplicity-critic` again,
+on the technical design, with the stakeholder's own words.
 
 Check approval first. If already labelled or explicitly approved in this trusted
 session, use step 3 without resetting phase or posting a redundant review request.

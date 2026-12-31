@@ -242,6 +242,7 @@ from world.stories.serializers import (
     StoryGMOfferSerializer,
     StoryListSerializer,
     StoryLogSerializer,
+    StoryNonLethalSerializer,
     StoryNoteSerializer,
     StoryParticipationSerializer,
     StoryProtectedSubjectSerializer,
@@ -528,6 +529,19 @@ class StoryViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         log_entries = serialize_story_log(story=story, progress=progress, viewer_role=viewer_role)
         serializer = StoryLogSerializer(log_entries)
         return Response(serializer.data)
+
+    @extend_schema(request=StoryNonLethalSerializer, responses=StoryDetailSerializer)
+    @action(
+        detail=True,
+        methods=[HTTPMethod.POST],
+        url_path="set-non-lethal",
+        permission_classes=[IsLeadGMOnStoryOrStaff],
+    )
+    def set_non_lethal(self, request: Request, pk: int | None = None) -> Response:
+        """POST /api/stories/{id}/set-non-lethal/: the GM says whether this story can kill."""
+        ser = StoryNonLethalSerializer(self.get_object(), data=request.data)
+        ser.is_valid(raise_exception=True)
+        return Response(StoryDetailSerializer(ser.save(), context={"request": request}).data)
 
     @action(
         detail=True,
@@ -1582,6 +1596,19 @@ class BeatViewSet(StoryScopedMixin, viewsets.ModelViewSet):
         are listed is ``StoryScopedMixin``'s.
         """
         return beats_seen_by(self.request.user, super().get_queryset())
+
+    def list(self, request: Request, *args: object, **kwargs: object) -> Response:
+        """Preload which beats of the page still lack their outcomes (#6146)."""
+        from world.stories.services.stakes import beats_without_outcomes  # noqa: PLC0415
+
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        beats = page if page is not None else list(queryset)
+        serializer = self.get_serializer(beats, many=True)
+        serializer.context["unwritten_beats"] = beats_without_outcomes(beats)
+        if page is not None:
+            return self.get_paginated_response(serializer.data)
+        return Response(serializer.data)
 
     def rows_given_to(self, user: AbstractBaseUser | AnonymousUser) -> models.Q:
         """The beat an Assistant GM was approved to run, in a private story too (#5764)."""

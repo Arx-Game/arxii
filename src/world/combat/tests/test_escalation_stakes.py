@@ -33,7 +33,7 @@ class StakesStepBonusTests(TestCase):
         apply_escalation_tick(encounter, check_fn=_fake_check_fn)
 
         engagement = CharacterEngagement.objects.get(character=character.sheet_data)
-        self.assertEqual(engagement.intensity_modifier, 3)  # 1 (curve) + 2 (stakes)
+        self.assertEqual(engagement.intensity, 3)  # 1 (curve) + 2 (stakes)
 
     def test_no_matching_row_is_zero_bonus(self):
         curve = EscalationCurveFactory(intensity_step=1, start_round=1)
@@ -45,7 +45,7 @@ class StakesStepBonusTests(TestCase):
         apply_escalation_tick(encounter, check_fn=_fake_check_fn)
 
         engagement = CharacterEngagement.objects.get(character=character.sheet_data)
-        self.assertEqual(engagement.intensity_modifier, 1)
+        self.assertEqual(engagement.intensity, 1)
 
 
 @override_settings(SEED_SAMPLE_CONTENT=True)  # EscalationCurveFactory gates on #2698
@@ -64,7 +64,7 @@ class InitialStakesSurgeTests(TestCase):
         apply_escalation_tick(encounter, check_fn=_fake_check_fn)
 
         engagement = CharacterEngagement.objects.get(character=character.sheet_data)
-        self.assertEqual(engagement.intensity_modifier, 4)
+        self.assertEqual(engagement.intensity, 4)
         self.assertEqual(
             DramaticSurgeRecord.objects.filter(trigger_kind=SurgeTriggerKind.HIGH_STAKES).count(),
             1,

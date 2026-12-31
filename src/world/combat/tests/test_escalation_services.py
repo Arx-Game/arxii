@@ -53,7 +53,7 @@ class EscalationTickTests(FightSetup, TestCase):
         results = apply_escalation_tick(self.encounter, check_fn=_fake_check(1))
         eng = self._engagement()
         self.assertEqual(eng.escalation_level, 1)
-        self.assertEqual(eng.intensity_modifier, 2)
+        self.assertEqual(eng.intensity, 2)
         self.assertEqual(eng.control_modifier, 2)
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0].pace_success_level, 1)
@@ -87,10 +87,11 @@ class EscalationTickTests(FightSetup, TestCase):
         self.curve.max_escalation_level = 1
         self.curve.save(update_fields=["max_escalation_level"])
         apply_escalation_tick(self.encounter, check_fn=_fake_check(1))
+        self.encounter.round_number += 1
         results = apply_escalation_tick(self.encounter, check_fn=_fake_check(1))
         eng = self._engagement()
         self.assertEqual(eng.escalation_level, 1)
-        self.assertEqual(eng.intensity_modifier, 2)
+        self.assertEqual(eng.intensity, 2)
         self.assertTrue(results[0].capped)
 
     def test_difficulty_scales_with_level(self):

@@ -56,7 +56,7 @@ class HatedFoeSpikeTests(FightSetup, TestCase):
         relationship.save()
 
     def _intensity(self) -> int:
-        return CharacterEngagement.objects.get(character=self.pc_char.sheet_data).intensity_modifier
+        return CharacterEngagement.objects.get(character=self.pc_char.sheet_data).intensity
 
     def test_surge_on_opponent_add_when_hated(self):
         self._hate()
@@ -185,7 +185,5 @@ class HatedFoeSpikeTests(FightSetup, TestCase):
         # begin_engagement is idempotent here (re-source is a no-op if identical).
         del participant
 
-        latecomer_intensity = CharacterEngagement.objects.get(
-            character=latecomer_sheet
-        ).intensity_modifier
+        latecomer_intensity = CharacterEngagement.objects.get(character=latecomer_sheet).intensity
         self.assertEqual(latecomer_intensity, self.curve.hated_foe_spike_intensity_amount)

@@ -26,21 +26,27 @@ if TYPE_CHECKING:
 def thread_count_for_skill(crafter_character: ObjectDB, skill_trait: Trait | None) -> int:
     """Active threads the crafter has woven into ``skill_trait`` (#2878).
 
-    Counts non-retired TRAIT-anchored ``Thread`` rows on the crafter's sheet.
     Each one raises the reachable quality rung (and accent level) by one —
     this is how divine-and-above stays Gifted-only.
     """
+    return len(thread_levels_for_skill(crafter_character, skill_trait))
+
+
+def thread_levels_for_skill(crafter_character: ObjectDB, skill_trait: Trait | None) -> list[int]:
+    """The stored level of each non-retired TRAIT ``Thread`` woven into ``skill_trait``."""
     if skill_trait is None:
-        return 0
+        return []
     from world.magic.constants import TargetKind  # noqa: PLC0415
     from world.magic.models.threads import Thread  # noqa: PLC0415
 
-    return Thread.objects.filter(
-        owner__character=crafter_character,
-        target_kind=TargetKind.TRAIT,
-        target_trait=skill_trait,
-        retired_at__isnull=True,
-    ).count()
+    return list(
+        Thread.objects.filter(
+            owner__character=crafter_character,
+            target_kind=TargetKind.TRAIT,
+            target_trait=skill_trait,
+            retired_at__isnull=True,
+        ).values_list("level", flat=True)
+    )
 
 
 def crafter_skill_value(crafter_character: ObjectDB, recipe: CraftingRecipe) -> int:

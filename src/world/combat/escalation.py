@@ -1,10 +1,11 @@
 """Combat escalation engine (#872).
 
-Per-round pressure for opted-in encounters: each escalating round, every ACTIVE
-participant's combat engagement gains authored intensity, and a control pace
-check decides whether control keeps up. All downstream consequences (anima-cost
-spikes, Soulfray, mishap pools, Audere gates) are emergent through the existing
-cast pipeline — this module only writes engagement process modifiers.
+A fight has one intensity, ``CombatEncounter.intensity``, that every fighter shares. It climbs
+each escalating round and jumps when something dramatic happens (``raise_intensity`` is its one
+writer), and a control pace check decides whether each fighter's control keeps up. What a
+fighter does to herself (Fury, digging deep) lies on her own engagement, on top of it. All
+downstream consequences (anima-cost spikes, Soulfray, mishap pools, Audere gates) are emergent
+through the existing cast pipeline.
 """
 
 from __future__ import annotations
@@ -38,7 +39,6 @@ if TYPE_CHECKING:
     )
     from world.combat.types import PerformCheckFn
     from world.companions.models import Companion
-    from world.magic.audere import AudereThreshold
     from world.scenes.models import Interaction, Persona
     from world.traits.models import CheckOutcome
 
@@ -77,9 +77,10 @@ def apply_escalation_tick(
     deficit bites at the character's next cast through the existing mishap
     pipeline. No mishaps are rolled here.
 
-    Stakes coupling (#2013): ``StakesEscalationModifier.intensity_step_bonus``
-    for this encounter's stakes_level is added to every participant's per-tick
-    intensity gain; ``initial_surge`` fires once (ever, via
+    The fight's own intensity climbs once per tick, however many fight: by the curve's step,
+    more of it in a fight that decides something in its story (``_climax_weight``), plus
+    ``StakesEscalationModifier.intensity_step_bonus`` for its stakes_level (#2013).
+    ``initial_surge`` fires once (ever, via
     ``apply_dramatic_surge``'s dedup) as a HIGH_STAKES beat on the first tick
     that actually runs — it shares the ``curve.start_round`` gate above, per
     the spec's "at the first tick round".
@@ -108,7 +109,7 @@ def apply_escalation_tick(
             status=ParticipantStatus.ACTIVE,
         ).select_related("character_sheet__character")
     )
-    step_bonus = _stakes_intensity_step_bonus(encounter.stakes_level)
+    _lift_for_the_round(encounter, curve)
 
     for participant in participants:
         character = participant.character_sheet.character
@@ -127,7 +128,6 @@ def apply_escalation_tick(
         ):
             # Engaged elsewhere (challenge/mission or another encounter): no tick.
             continue
-
         capped = (
             curve.max_escalation_level > 0
             and engagement.escalation_level >= curve.max_escalation_level
@@ -135,7 +135,6 @@ def apply_escalation_tick(
         pace_success_level: int | None = None
         if not capped:
             engagement.escalation_level += 1
-            engagement.intensity_modifier += curve.intensity_step + step_bonus
             difficulty = pace_base + difficulty_step_points(
                 curve.pace_difficulty_per_level_tenths * engagement.escalation_level,
                 pace_level,
@@ -146,19 +145,13 @@ def apply_escalation_tick(
             if outcome is not None:
                 pace_success_level = outcome.success_level
                 engagement.control_modifier += _control_step(curve, pace_success_level)
-            engagement.save(
-                update_fields=[
-                    "escalation_level",
-                    "intensity_modifier",
-                    "control_modifier",
-                ]
-            )
+            engagement.save(update_fields=["escalation_level", "control_modifier"])
 
         results.append(
             EscalationTickResult(
                 participant=participant,
                 escalation_level=engagement.escalation_level,
-                intensity_modifier=engagement.intensity_modifier,
+                intensity=engagement.intensity,
                 control_modifier=engagement.control_modifier,
                 pace_success_level=pace_success_level,
                 capped=capped,
@@ -168,6 +161,18 @@ def apply_escalation_tick(
     _apply_initial_stakes_surge(encounter)
 
     return results
+
+
+def _lift_for_the_round(encounter: CombatEncounter, curve: EscalationCurve) -> None:
+    """Raise the fight by one round's climb, unless the curve's rounds of climbing are over."""
+    rounds_climbed = encounter.round_number - curve.start_round
+    if curve.max_escalation_level and rounds_climbed >= curve.max_escalation_level:
+        return
+    raise_intensity(
+        encounter,
+        curve.intensity_step * (1 + _climax_weight(encounter))
+        + _stakes_intensity_step_bonus(encounter.stakes_level),
+    )
 
 
 def _stakes_intensity_step_bonus(stakes_level: str) -> int:
@@ -309,7 +314,8 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     constraints: a repeat call with the same (encounter, participant,
     trigger_kind, subject_sheet) is a clean no-op (returns None) — nothing is
     written twice. On success: adds ``amount`` to
-    ``engagement.intensity_modifier``, broadcasts the generic narration line
+    ``engagement.intensity_modifier`` (a fight-wide kind adds nothing here, for
+    ``lift_the_fight`` raises the fight itself), broadcasts the generic narration line
     to the encounter's room (telnet + the room's scene log), and returns a
     ``DramaticSurgeBeat`` for inline use.
 
@@ -382,12 +388,10 @@ def apply_dramatic_surge(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     if not created:
         return None
 
-    engagement.intensity_modifier += amount
-    updated_fields = ["intensity_modifier"]
-    if control_change:
+    if trigger_kind not in FIGHT_WIDE_KINDS:
+        engagement.intensity_modifier += amount
         engagement.control_modifier += control_change
-        updated_fields.append("control_modifier")
-    engagement.save(update_fields=updated_fields)
+        engagement.save(update_fields=["intensity_modifier", "control_modifier"])
 
     curve = encounter.escalation_curve
     from world.combat.surge_rolls import persona_name_of  # noqa: PLC0415
@@ -881,17 +885,28 @@ def lift_the_fight(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     bystanders_of: CharacterSheet | None = None,
     reason: str = "",
 ) -> bool:
-    """Lift every ACTIVE participant when something dramatic happens; True if it was new.
+    """Raise the whole fight's intensity when something dramatic happens; True if it was new.
 
-    The fight as a whole gains intensity, whoever the moment is about, and these moments are
-    what ``fight_intensity`` adds up. Surges that come of one player's own roll or choice
-    (a taunt, a Rally, digging deep, giving in to a resonance) are never lifted this way.
-    ``bystanders_of`` leaves out the character the moment happened to. An amount of 0
-    switches the moment off for the curve.
+    Each moment raises it once, whoever it is about and however many fight. Surges that come
+    of one player's own roll or choice (a taunt, a Rally, digging deep, giving in to a
+    resonance) are never lifted this way. The room reads each ACTIVE participant surge, but
+    for ``bystanders_of``, the character the moment happened to, and reads nothing when the
+    fight is at its ceiling. An amount of 0 switches the moment off for the curve.
     """
-    from world.combat.models import CombatParticipant  # noqa: PLC0415
+    from world.combat.models import CombatParticipant, DramaticSurgeRecord  # noqa: PLC0415
 
-    if amount <= 0:
+    phase = subject_boss.current_phase if subject_boss else None
+    if (
+        amount <= 0
+        or DramaticSurgeRecord.objects.filter(
+            encounter=encounter,
+            trigger_kind=trigger_kind,
+            subject_sheet=subject_sheet,
+            subject_companion=subject_companion,
+            subject_opponent=subject_boss,
+            subject_phase_number=phase,
+        ).exists()
+    ):
         return False
     participants = CombatParticipant.objects.filter(
         encounter=encounter,
@@ -899,16 +914,20 @@ def lift_the_fight(  # noqa: PLR0913 - keyword-only surge fields, cohesive
     ).select_related("character_sheet__character")
     if bystanders_of is not None:
         participants = participants.exclude(character_sheet=bystanders_of)
+    if not participants:
+        return False
+    gained = raise_intensity(encounter, amount)
     beats = [
         apply_dramatic_surge(
             encounter=encounter,
             participant=participant,
-            amount=amount,
+            amount=gained,
+            narrate=gained > 0,
             trigger_kind=trigger_kind,
             subject_sheet=subject_sheet,
             subject_companion=subject_companion,
             subject_opponent=subject_boss,
-            subject_phase_number=subject_boss.current_phase if subject_boss else None,
+            subject_phase_number=phase,
             reason=reason,
         )
         for participant in participants
@@ -929,41 +948,33 @@ FIGHT_WIDE_KINDS = (
 )
 
 
-def fight_intensity(encounter: CombatEncounter, threshold: AudereThreshold) -> int:
-    """How intense the fight itself is: its dramatic moments plus how much it decides.
-
-    Each moment counts once however many it lifted, and nothing a character does to their
-    own intensity counts. The rounds that pass do not count either, so a long quiet fight
-    stays quiet. A fight that decides an episode, a chapter or the story starts from the
-    threshold's number for it, plus what the story has already put at risk.
-    """
-    from world.combat.models import DramaticSurgeRecord  # noqa: PLC0415
+def _climax_weight(encounter: CombatEncounter) -> int:
+    """How much this fight decides: an episode 1, a chapter 2, the story 3; 0 when ordinary."""
+    from world.stories.constants import ClimaxScope  # noqa: PLC0415
     from world.stories.services.beats import beat_for_scene_conclusion  # noqa: PLC0415
-    from world.stories.services.climax import climax_of, severity_risked_before  # noqa: PLC0415
+    from world.stories.services.climax import climax_of  # noqa: PLC0415
 
-    moments = {
-        tuple(subject): amount
-        for *subject, amount in DramaticSurgeRecord.objects.filter(
-            encounter=encounter, trigger_kind__in=FIGHT_WIDE_KINDS
-        ).values_list(
-            "trigger_kind",
-            "subject_sheet",
-            "subject_companion",
-            "subject_opponent",
-            "subject_phase_number",
-            "amount",
-        )
-    }
-    total = sum(moments.values())
-    beat = beat_for_scene_conclusion(encounter.scene, encounter.story_beat)
-    climax = climax_of(beat) if beat is not None else None
-    if beat is None or climax is None:
-        return total
-    return (
-        total
-        + threshold.climax_intensity(climax)
-        + threshold.climax_intensity_per_severity * severity_risked_before(beat)
-    )
+    scope = climax_of(beat_for_scene_conclusion(encounter.scene, encounter.story_beat)).scope
+    weights = {ClimaxScope.EPISODE: 1, ClimaxScope.CHAPTER: 2, ClimaxScope.STORY: 3}
+    return weights.get(scope, 0)
+
+
+def raise_intensity(encounter: CombatEncounter, amount: int) -> int:
+    """Raise the intensity every fighter in ``encounter`` shares; how far it rose.
+
+    Only a fight that decides an episode, a chapter or the story reaches what an Audere asks
+    for. Any other stops one short of it, however long it lasts and whatever happens in it.
+    """
+    from world.magic.audere import AudereThreshold  # noqa: PLC0415
+
+    threshold = AudereThreshold.objects.cached_singleton()
+    peak = threshold.minimum_fight_intensity if threshold is not None else 0
+    if peak and not _climax_weight(encounter):
+        amount = min(amount, max(0, peak - 1 - encounter.intensity))
+    if amount > 0:
+        encounter.intensity += amount
+        encounter.save(update_fields=["intensity"])
+    return amount
 
 
 def apply_boss_phase_surge(*, opponent: CombatOpponent, enraged: bool) -> None:
