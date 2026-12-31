@@ -83,6 +83,20 @@ class AThreadMovesForGold(JourneyCase):
         self.thread.refresh_from_db()
         self.assertEqual((self.thread.target_facet, self._purse()), (self.wolf, 2000))
 
+    def test_a_thread_woven_a_moment_ago_holds_its_facet(self) -> None:
+        self._gold(3000)
+        self.assertTrue(self.seren.threads.threads_of_kind(TargetKind.FACET))
+        ThreadFactory(
+            owner=self.sheet,
+            resonance=ResonanceFactory(),
+            target_kind=TargetKind.FACET,
+            target_facet=self.wolf,
+            target_trait=None,
+        )
+        self.telnet(self.seren, "threads move Spider to Wolf")
+        self.thread.refresh_from_db()
+        self.assertEqual((self.thread.target_facet, self._purse()), (self.spider, 3000))
+
     def test_a_perk_made_for_its_facet_holds_it_there(self) -> None:
         self._gold(3000)
         perk = ThreadPerkFactory(target_kind=TargetKind.FACET, target_facet=self.spider)

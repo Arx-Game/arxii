@@ -516,6 +516,7 @@ export function useMoveThread(threadId: number) {
     mutationFn: (facetId: number) => api.moveThread(threadId, facetId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: magicKeys.all }).catch(() => {});
+      qc.invalidateQueries({ queryKey: ['status', 'purse'] }).catch(() => {});
     },
   });
 }

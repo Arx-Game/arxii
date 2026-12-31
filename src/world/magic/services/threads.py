@@ -911,12 +911,15 @@ def _refuse_taken_anchor(character_sheet: CharacterSheet, target_kind: str, targ
     """Raise ``ThreadAnchorTakenError`` when the character already has a live thread on it.
 
     One thread per anchor (#5123): a thread holds several resonances, so a second weave on
-    the same anchor is an imbue on the first.
+    the same anchor is an imbue on the first. The owner is locked and the table is read, so
+    that a weave and a move made at the same moment cannot both take the anchor (#6164).
     """
-    field = f"{_ANCHOR_FIELDS[target_kind]}_id"
-    for thread in character_sheet.character.threads.threads_of_kind(target_kind):
-        if getattr(thread, field) == target.pk:  # type: ignore[attr-defined]
-            raise ThreadAnchorTakenError(ANCHOR_ALREADY_WOVEN_MESSAGE)
+    from world.magic.services.perks import lock_owner  # noqa: PLC0415
+
+    lock_owner(character_sheet.pk)
+    on_anchor = Thread.objects.filter(owner=character_sheet, target_kind=target_kind)
+    if on_anchor.filter(retired_at__isnull=True, **{_ANCHOR_FIELDS[target_kind]: target}).exists():
+        raise ThreadAnchorTakenError(ANCHOR_ALREADY_WOVEN_MESSAGE)
 
 
 @transaction.atomic
@@ -1117,10 +1120,11 @@ def move_thread_to_facet(thread: Thread, facet: Facet) -> Thread:
     from world.currency.services import get_or_create_purse, transfer  # noqa: PLC0415
     from world.magic.services.perks import held_perks  # noqa: PLC0415
 
+    owner = thread.owner
+    # First, because it locks the owner: two moves at once would both pay.
+    _refuse_taken_anchor(owner, TargetKind.FACET, facet)
     if thread.target_kind != TargetKind.FACET or thread.retired_at is not None:
         raise ThreadCannotMove
-    owner = thread.owner
-    _refuse_taken_anchor(owner, TargetKind.FACET, facet)
     if any(holding.perk.target_facet_id is not None for holding in held_perks(thread)):
         msg = f"This thread has a perk made for {thread.target_facet.name}. Refund that perk first."
         raise ThreadCannotMove(msg)
