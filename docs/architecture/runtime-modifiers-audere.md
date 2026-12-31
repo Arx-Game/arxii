@@ -366,12 +366,12 @@ waiting on a combat event system and Thread integration. Both exist now, as
 dramatic surges: `SurgeTriggerKind` (`world/combat/constants.py`) names the
 triggers (the rolled ones are `ROLLED_SURGE_TRIGGER_KINDS`, below), and `apply_dramatic_surge` (`world/combat/escalation.py`) is the shared
 seam every one of them writes through, adding its amount to
-`engagement.intensity_modifier`, or to the fight for a kind in `FIGHT_WIDE_KINDS`. Two of the triggers are the relationship-event
-spikes this section asked for: `ALLY_FALLEN` (`apply_relationship_escalation_spike`,
-fired off the `CHARACTER_INCAPACITATED`/`CHARACTER_KILLED` events via
-`relationship_spike_handler`) and `ALLY_PERIL` (`apply_peril_escalation_spike`,
+`engagement.intensity_modifier`, or to the fight for a kind in `FIGHT_WIDE_KINDS`. Three of the triggers are the relationship-event
+spikes this section asked for: `ALLY_FALLEN` and `ALLY_STRUCK_DOWN`
+(`apply_relationship_escalation_spike`, fired off the `CHARACTER_INCAPACITATED` and
+`CHARACTER_KILLED` events via `relationship_spike_handler`) and `ALLY_PERIL` (`apply_peril_escalation_spike`,
 fired off `CONDITION_APPLIED` entering an acute-peril condition via
-`peril_spike_handler`). Both raise the whole fight, bonded or not (ADR-6136). Bonds
+`peril_spike_handler`). All raise the whole fight, bonded or not (ADR-6136). Bonds
 decide only who rolls for a hurt ally, below. The other triggers cover
 combat drama outside the relationship axis and are not part of this hook.
 
