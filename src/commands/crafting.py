@@ -25,7 +25,7 @@ class CmdCraft(ArxCommand):
 
     'craft create' makes a new item from a template. You can name and describe it, make it for
     somebody, work an item you are holding into it, and choose its material. 'craft set' puts a
-    gem into an item, and you can say where the gem sits.
+    gem into an item.
     """
 
     key = "craft"
@@ -46,5 +46,5 @@ class CmdCraft(ArxCommand):
             sub_verb="create",
         ),
         Form("<item_instance>", CutGemAction, sub_verb="cut"),
-        Form("<gem> into <item_instance> [description=<narration>]", SetGemAction, sub_verb="set"),
+        Form("<gem> into <item_instance>", SetGemAction, sub_verb="set"),
     )

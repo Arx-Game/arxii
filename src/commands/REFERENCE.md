@@ -95,7 +95,7 @@ read it when working on a specific command. The traps that apply to every comman
   <facet> on <item>`, `craft removefacet <facet>`, `craft style <style> on
   <item>`, `craft quote [facet=<facet>] [style=<style>] item=<item>`, `craft create
   <template> [name=<name>] [description=<text>] [for=<person>] [from=<source>]
-  [using=<material>]`, `craft cut <item>` and `craft set <gem> into <item> [description=<text>]`,
+  [using=<material>]`, `craft cut <item>` and `craft set <gem> into <item>`,
   calling `AttachFacetAction`/`DetachFacetAction`/`AttachStyleAction`/`CutGemAction`/
   `SetGemAction` directly (`actions/definitions/crafting.py`) — the same seam
   `ItemFacetViewSet`/`ItemStyleCraftViewSet`/`GemCutViewSet` now dispatch through.

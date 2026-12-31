@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test';
 import { listOf, open } from '../support/sheetHarness';
 
 /**
- * Pictures for #6158, part 1: picking which silk a gown is made from, and setting a ruby into
- * it. Made-up rows; what the real server answers is shown in
+ * Pictures for #6158, part 1: picking which silk a gown is made from, and adorning
+ * it with a ruby. Made-up rows; what the real server answers is shown in
  * `test_what_a_piece_is_made_of_journeys.py`.
  */
 
@@ -62,8 +62,9 @@ const item = (id: number, name: string, extra: object = {}) => ({
   ...extra,
 });
 
-const GOWN = item(1, 'Gown of Night', { gem_room: 1, crafted_provenance: 'Made of Umbra.' });
+const GOWN = item(1, 'Gown of Night', { gem_room: 1, crafted_provenance: 'Umbra Gown.' });
 const RUBY = item(2, 'Ruby', { is_gem: true });
+const PEARL = item(3, 'Pearl', { is_gem: true });
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 960 });
@@ -135,9 +136,9 @@ test('the crafter picks the silk', async ({ page }, testInfo) => {
   await expect.poll(() => sent).toEqual([{ template: 5, materials: [12] }]);
 });
 
-test('a ruby is set into the gown', async ({ page }, testInfo) => {
+test('the gown is adorned with a ruby', async ({ page }, testInfo) => {
   await open(page, '/wardrobe', {
-    '/api/items/inventory/': listOf([GOWN, RUBY]),
+    '/api/items/inventory/': listOf([GOWN, RUBY, PEARL]),
     '/api/items/equipped-items/': listOf([]),
     '/api/items/item-facets/': listOf([]),
     '/api/items/inventory/1/meaning/': { total: 0, lines: [], made_from_cap: 0 },
@@ -161,16 +162,15 @@ test('a ruby is set into the gown', async ({ page }, testInfo) => {
 
   await page.getByText('Gown of Night').last().click();
   const panel = page.getByRole('dialog');
-  await expect(panel.getByText('Made of Umbra.')).toBeVisible();
-  await panel.getByRole('button', { name: 'Set a gem' }).click();
+  await expect(panel.getByText('Umbra Gown.')).toBeVisible();
+  await panel.getByRole('button', { name: 'Add Adornment' }).click();
 
-  const dialog = page.getByRole('dialog', { name: 'Set a gem into Gown of Night' });
-  await dialog.getByRole('combobox').click();
-  await page.getByRole('option', { name: 'Ruby' }).click();
-  await dialog.getByLabel('Description (optional)').fill('Small rubies are sewn into the hem');
+  const dialog = page.getByRole('dialog', { name: 'Select Gems/Adornments for Gown of Night' });
+  await dialog.getByRole('checkbox', { name: 'Ruby' }).check();
+  await expect(dialog.getByRole('checkbox', { name: 'Pearl' })).toBeDisabled();
   await page.screenshot({ path: testInfo.outputPath('set-a-gem.png'), animations: 'disabled' });
 
-  await dialog.getByRole('button', { name: 'Set', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  expect(sent).toEqual([{ gem: 2, narration: 'Small rubies are sewn into the hem' }]);
+  expect(sent).toEqual([{ gem: 2 }]);
 });

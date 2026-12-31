@@ -98675,14 +98675,10 @@ components:
       - persona_id
     SetGemRequest:
       type: object
-      description: 'Body of a set-gem request (#6158): the stone, and where it sits
-        in the piece.'
+      description: Body of a set-gem request (#6158).
       properties:
         gem:
           type: integer
-        narration:
-          type: string
-          maxLength: 300
       required:
       - gem
     SetNameDisplayRequestRequest:

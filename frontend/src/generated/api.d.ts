@@ -54854,10 +54854,9 @@ export interface components {
       clear: boolean;
       persona_id: number;
     };
-    /** @description Body of a set-gem request (#6158): the stone, and where it sits in the piece. */
+    /** @description Body of a set-gem request (#6158). */
     SetGemRequest: {
       gem: number;
-      narration?: string;
     };
     /** @description POST body for the #3261 set-name-display endpoint (degree + titles). */
     SetNameDisplayRequestRequest: {

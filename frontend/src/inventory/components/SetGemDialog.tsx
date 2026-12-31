@@ -1,12 +1,12 @@
 /**
- * SetGemDialog — the "Set a gem" button on a piece and its dialog (#6158). The holder picks
- * a gem they carry and may say where it sits; the words show on examine. It is permanent.
+ * SetGemDialog — the "Add Adornment" button on a piece and its dialog (#6158). The holder picks
+ * from the gems they carry, as many as the piece has room for. It is permanent.
  */
 
 import { useState } from 'react';
 import { Gem } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Combobox } from '@/components/ui/combobox';
 import {
   Dialog,
   DialogContent,
@@ -15,8 +15,6 @@ import {
   DialogTitle,
   NO_DESCRIPTION,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { useInventory } from '../hooks/useInventory';
 import { useSetGem } from '../hooks/useItemLifecycle';
 import type { ItemInstance } from '../types';
@@ -31,23 +29,28 @@ export function SetGemDialog({ item, characterId }: SetGemDialogProps) {
   const inventory = useInventory(hasRoom ? characterId : undefined);
   const setGem = useSetGem();
   const [open, setOpen] = useState(false);
-  const [gemId, setGemId] = useState('');
-  const [narration, setNarration] = useState('');
+  const [picked, setPicked] = useState<number[]>([]);
 
   const gems = (inventory.data ?? []).filter((held) => held.is_gem);
   if (!hasRoom || gems.length === 0) return null;
 
   function handleOpen() {
-    setGemId('');
-    setNarration('');
+    setPicked([]);
     setGem.reset();
     setOpen(true);
   }
 
-  function handleSet() {
+  function handleAdd() {
+    const names = gems.filter((gem) => picked.includes(gem.id)).map((gem) => gem.display_name);
     setGem.mutate(
-      { itemId: item.id, gem: Number(gemId), narration: narration.trim() },
-      { onSuccess: () => setOpen(false) }
+      { itemId: item.id, gems: picked },
+      {
+        onSuccess: () => {
+          setOpen(false);
+          toast.success(`You adorned ${item.display_name} with ${names.join(', ')}.`);
+        },
+        onError: () => setPicked([]),
+      }
     );
   }
 
@@ -55,43 +58,44 @@ export function SetGemDialog({ item, characterId }: SetGemDialogProps) {
     <>
       <Button type="button" variant="outline" size="sm" className="mr-2" onClick={handleOpen}>
         <Gem className="mr-1.5 h-3.5 w-3.5" />
-        Set a gem
+        Add Adornment
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent {...NO_DESCRIPTION}>
           <DialogHeader>
-            <DialogTitle>Set a gem into {item.display_name}</DialogTitle>
+            <DialogTitle>Select Gems/Adornments for {item.display_name}</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div className="space-y-1.5">
-              <Label>Gem (permanent)</Label>
-              <Combobox
-                items={gems.map((gem) => ({ value: String(gem.id), label: gem.display_name }))}
-                value={gemId}
-                onValueChange={setGemId}
-                placeholder="Choose a gem"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="set-gem-narration">Description (optional)</Label>
-              <Input
-                id="set-gem-narration"
-                value={narration}
-                onChange={(e) => setNarration(e.target.value)}
-                placeholder="Small rubies are sewn into the hem"
-                maxLength={300}
-              />
-            </div>
-            {setGem.isError && (
-              <p className="text-sm text-destructive">{(setGem.error as Error).message}</p>
-            )}
-          </div>
+          <ul className="max-h-72 space-y-1 overflow-y-auto py-2">
+            {gems.map((gem) => {
+              const checked = picked.includes(gem.id);
+              return (
+                <li key={gem.id}>
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={!checked && picked.length >= item.gem_room}
+                      onChange={() =>
+                        setPicked(
+                          checked ? picked.filter((id) => id !== gem.id) : [...picked, gem.id]
+                        )
+                      }
+                    />
+                    {gem.display_name}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          {setGem.isError && (
+            <p className="text-sm text-destructive">{(setGem.error as Error).message}</p>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleSet} disabled={!gemId || setGem.isPending}>
-              Set
+            <Button onClick={handleAdd} disabled={picked.length === 0 || setGem.isPending}>
+              Add
             </Button>
           </DialogFooter>
         </DialogContent>

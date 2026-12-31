@@ -719,7 +719,6 @@ class AdornmentFactory(factory.django.DjangoModelFactory):
 
     host_instance = factory.SubFactory(ItemInstanceFactory)
     gem_instance = factory.SubFactory(ItemInstanceFactory)
-    narration = ""
 
 
 class MaterialBucketFactory(factory.django.DjangoModelFactory):
