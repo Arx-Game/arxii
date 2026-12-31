@@ -2,8 +2,9 @@
 
 Ysmay is always at her own limit here: at Ripping, casting at 20 intensity where the offer asks
 for 15. Whether the offer opens is then the fight's doing. The fight must reach 20: an ally's
-fall and a GM's dramatic beat are worth 6 each and a round 1. A fight that decides nothing
-stops at 19. The fight that decides the story climbs 3 more each round and never stops.
+fall and a GM's dramatic beat are worth 6 each. A round is worth what the fight's curve says: 1
+in an ordinary fight, 2 with a boss, 4 in the fight that decides the story. Only a curve that can
+peak goes past 19. Which curve a fight has comes from what it is, until its GM picks another.
 """
 
 from __future__ import annotations
@@ -16,7 +17,15 @@ from integration_tests.test_audere_control_journeys import (
     _HighControlOpensAudere,
 )
 from integration_tests.test_player_harm_never_kills_players_journeys import connect, seed_dying
-from world.combat.constants import EncounterOutcome, StakesLevel, SurgeTriggerKind
+from world.areas.services import get_room_profile
+from world.combat.constants import (
+    EncounterOutcome,
+    EncounterType,
+    FightKind,
+    OpponentStatus,
+    StakesLevel,
+    SurgeTriggerKind,
+)
 from world.combat.duels import create_pvp_duel
 from world.combat.escalation import (
     apply_dramatic_surge,
@@ -30,7 +39,7 @@ from world.combat.factories import (
     EscalationCurveFactory,
     wire_escalation_content,
 )
-from world.combat.models import StakesEscalationModifier, ThreatPoolEntry
+from world.combat.models import EscalationCurve, StakesEscalationModifier, ThreatPoolEntry
 from world.combat.services import (
     add_participant,
     apply_damage_to_participant,
@@ -38,7 +47,6 @@ from world.combat.services import (
     check_and_advance_boss_phase,
     complete_encounter,
     resolve_round,
-    update_encounter_settings,
 )
 from world.conditions.constants import DurationType
 from world.conditions.factories import ConditionDamageOverTimeFactory, DamageTypeFactory
@@ -49,7 +57,7 @@ from world.magic.constants import AUDERE_MAJORA_SEED_TEMPLATE_NAME, AUDERE_SEED_
 from world.mechanics.engagement import CharacterEngagement
 from world.mechanics.factories import PropertyFactory
 from world.scenes.constants import RoundStatus
-from world.scenes.factories import SceneParticipationFactory
+from world.scenes.factories import SceneFactory, SceneParticipationFactory
 from world.societies.constants import RenownRisk, StakeSeverity
 from world.stories.constants import (
     BeatKind,
@@ -82,18 +90,31 @@ class _AFightThatMayPeak(_HighControlOpensAudere):
         super().setUp()
         self.gate.threshold.minimum_fight_intensity = PEAK
         self.gate.threshold.save(update_fields=["minimum_fight_intensity"])
-        self.encounter.escalation_curve = EscalationCurveFactory(
-            start_round=1,
-            spike_intensity_amount=MOMENT,
-            peril_spike_intensity_amount=0,
+        self.ordinary = self.curve("Ordinary", 1)
+        self.curve("Boss", 2, suggested_for=FightKind.BOSS)
+        self.curve("Duel", 3, suggested_for=FightKind.DUEL)
+        self.curve("Episode", 2, suggested_for=FightKind.EPISODE, can_peak=True)
+        self.curve("Chapter", 3, suggested_for=FightKind.CHAPTER, can_peak=True)
+        self.curve("Story", 4, suggested_for=FightKind.STORY, can_peak=True)
+        StakesEscalationModifier.objects.create(
+            stakes_level=StakesLevel.LOCAL, default_curve=self.ordinary
         )
-        self.encounter.save(update_fields=["escalation_curve"])
         wire_escalation_content()
         install_escalation_room_triggers(self.encounter)
         self.room.trigger_handler.refresh()  # the cache waits for a commit no test makes
         self.hobb, self.hobb_fighting = self.joins("Hobb")
         self.wren, self.wren_fighting = self.joins("Wren")
         self.frayed_at(self.ripping, RIPPING_SEVERITY)
+
+    def curve(self, name: str, step: int, **kind):
+        return EscalationCurveFactory(
+            name=name,
+            start_round=1,
+            intensity_step=step,
+            spike_intensity_amount=MOMENT,
+            peril_spike_intensity_amount=0,
+            **kind,
+        )
 
     def joins(self, name: str):
         player = self.make_player(name, room=self.room)
@@ -209,24 +230,10 @@ class AnOrdinaryFight(_AFightThatMayPeak):
         self.assertEqual(self.intensity_of(self.ysmay), 0)
         self.assertEqual(self.fight(), 0)
 
-    def test_only_higher_stakes_give_a_fight_its_curve(self) -> None:
-        StakesEscalationModifier.objects.create(
-            stakes_level=StakesLevel.REGIONAL, default_curve=self.encounter.escalation_curve
-        )
-        self.encounter.stakes_level = StakesLevel.WORLD
-        self.encounter.escalation_curve = None
-        self.encounter.save(update_fields=["stakes_level", "escalation_curve"])
-        update_encounter_settings(self.encounter, stakes_level=StakesLevel.REGIONAL)
-        self.assertIsNone(self.encounter.escalation_curve)
-
-        update_encounter_settings(self.encounter, stakes_level=StakesLevel.LOCAL)
-        update_encounter_settings(self.encounter, stakes_level=StakesLevel.REGIONAL)
-        self.assertIsNotNone(self.encounter.escalation_curve)
-
     @tag("regression")
     def test_beating_a_boss_down_is_no_climax(self) -> None:
         """Regression for #6145. The party is winning: two phases gone, and nobody hurt."""
-        curve = self.encounter.escalation_curve
+        curve = EscalationCurve.objects.get(suggested_for=FightKind.BOSS)
         curve.boss_phase_spike_intensity_amount = PEAK
         curve.boss_enrage_spike_intensity_amount = PEAK
         curve.save(
@@ -253,11 +260,11 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
     def test_it_climbs_faster_and_a_disaster_takes_it_to_the_peak(self) -> None:
         self.finale()
         self.climbs(4)
-        self.assertEqual(self.fight(), 4 * (1 + 3))
+        self.assertEqual(self.fight(), 4 * 4)
         self.assertLess(self.fight(), PEAK)
 
         self.falls(self.hobb_fighting)
-        self.assertEqual(self.fight(), 4 * (1 + 3) + MOMENT)
+        self.assertEqual(self.fight(), 4 * 4 + MOMENT)
         self.assert_offered()
 
     def test_a_loss_nobody_wrote_makes_it_an_ordinary_fight(self) -> None:
@@ -325,17 +332,117 @@ class TheFightThatDecidesTheStory(_AFightThatMayPeak):
         story.save(update_fields=["is_non_lethal"])
         self.assertEqual(seen_by(leader), "This fight decides the story.")
 
+        picked = self.api(leader).patch(
+            f"/api/combat/{self.encounter.pk}/settings/",
+            {"escalation_curve": EscalationCurve.objects.get(name="Duel").pk},
+            format="json",
+        )
+        self.assertEqual(picked.status_code, 200, picked.content)
+        self.assertIsNone(seen_by(leader), "the GM has chosen how the fight climbs")
+
     def test_a_chapter_ending_climbs_faster_than_an_episodes(self) -> None:
         episode = self.finale().episode
         episode.is_ending = False
         episode.save(update_fields=["is_ending"])
         later = EpisodeFactory(chapter=episode.chapter, order=episode.order + 1)
         self.climbs(1)
-        self.assertEqual(self.fight(), 1 + 1)
+        self.assertEqual(self.fight(), 2)
 
         later.delete()
         self.climbs(1)
-        self.assertEqual(self.fight(), 2 + (1 + 2))
+        self.assertEqual(self.fight(), 2 + 3)
+
+
+class WhatKindOfFightItIs(_AFightThatMayPeak):
+    """The game suggests a curve from what the fight is, and a GM has the last word."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ravenna = self.account_of(self.make_player("Ravenna", room=self.room))
+        GMProfileFactory(account=self.ravenna)
+        SceneParticipationFactory(scene=self.encounter.scene, account=self.ravenna, is_gm=True)
+
+    def seen_by(self, account) -> dict:
+        return self.api(account).get(f"/api/combat/{self.encounter.pk}/").json()
+
+    def picks(self, name: str | None) -> None:
+        curve = EscalationCurve.objects.get(name=name).pk if name else None
+        answer = self.api(self.ravenna).patch(
+            f"/api/combat/{self.encounter.pk}/settings/", {"escalation_curve": curve}, format="json"
+        )
+        self.assertEqual(answer.status_code, 200, answer.content)
+
+    def test_the_suggestion_follows_what_happens_to_the_fight(self) -> None:
+        def suggested() -> str | None:
+            seen = self.seen_by(self.ravenna)
+            self.assertIsNone(seen["escalation_curve"])
+            return seen["escalation_curve_name"]
+
+        self.assertEqual(suggested(), "Ordinary")
+        self.encounter.encounter_type = EncounterType.DUEL
+        self.encounter.save(update_fields=["encounter_type"])
+        self.assertEqual(suggested(), "Duel")
+        boss = BossOpponentFactory(encounter=self.encounter)
+        self.assertEqual(suggested(), "Boss")
+        boss.status = OpponentStatus.DEFEATED
+        boss.save(update_fields=["status"])
+        self.assertEqual(suggested(), "Boss", "a beaten boss was still the point of it")
+        boss.status = OpponentStatus.REMOVED
+        boss.save(update_fields=["status"])
+        self.assertEqual(suggested(), "Duel", "a boss the GM took out was never faced")
+        self.finale()
+        self.assertEqual(suggested(), "Story")
+
+    def test_a_duel_years_in_the_making_can_be_as_big_as_a_climax(self) -> None:
+        self.encounter.encounter_type = EncounterType.DUEL
+        self.encounter.save(update_fields=["encounter_type"])
+        self.climbs(1)
+        self.assertEqual(self.fight(), 3)
+
+        self.picks("Story")
+        self.climbs(5)
+        self.assertEqual(self.fight(), 3 + 5 * 4)
+        self.assert_offered()
+
+    def test_the_gm_can_calm_a_climax_and_take_the_suggestion_back(self) -> None:
+        self.finale()
+        self.picks("Ordinary")
+        self.climbs(1)
+        self.assertEqual(self.fight(), 1)
+        self.picks(None)
+        self.climbs(1)
+        self.assertEqual(self.fight(), 1 + 4)
+
+    def test_no_pick_brings_a_non_lethal_story_to_its_peak(self) -> None:
+        beat = self.finale()
+        story = beat.episode.chapter.story
+        story.is_non_lethal = True
+        story.save(update_fields=["is_non_lethal"])
+        self.picks("Story")
+        self.climbs(20)
+        self.assertEqual(self.fight(), CEILING)
+        self.assert_not_offered()
+
+    def test_only_a_gm_starts_a_fight_on_a_curve_of_their_choice(self) -> None:
+        player = self.account_of(self.ysmay)
+        scene = SceneFactory(location=get_room_profile(self.room))
+        SceneParticipationFactory(scene=scene, account=player, is_owner=True)
+        SceneParticipationFactory(scene=scene, account=self.ravenna, is_gm=True)
+        story = EscalationCurve.objects.get(name="Story").pk
+
+        def starts(account, **settings) -> int:
+            body = {"scene": scene.pk, **settings}
+            return self.api(account).post("/api/combat/", body, format="json").status_code
+
+        self.assertEqual(starts(player, escalation_curve=story), 400)
+        self.assertEqual(starts(player), 201)
+        self.assertEqual(starts(self.ravenna, escalation_curve=story), 201)
+
+    def test_a_player_is_not_told_what_the_fight_decides(self) -> None:
+        self.finale()
+        seen = self.seen_by(self.account_of(self.ysmay))
+        self.assertIsNone(seen["escalation_curve_name"])
+        self.assertEqual(seen["escalation_start_round"], 1)
 
 
 class AGameMasterAtTheTable(_AFightThatMayPeak):
@@ -375,7 +482,7 @@ class AGameMasterAtTheTable(_AFightThatMayPeak):
         )
         self.assertTrue(beat.detail.success, beat.detail.message)
         for character in (self.ysmay, self.hobb, self.wren):
-            self.assertEqual(self.intensity_of(character), 4 * (1 + 3) + MOMENT)
+            self.assertEqual(self.intensity_of(character), 4 * 4 + MOMENT)
         self.assert_offered()
 
 

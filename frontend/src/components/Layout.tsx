@@ -52,7 +52,7 @@ export function Layout({ children }: LayoutProps) {
 
   return (
     <div
-      className={`bg-background ${isFullViewport ? 'flex h-screen flex-col overflow-hidden' : 'min-h-screen'}`}
+      className={`bg-background ${isFullViewport ? 'flex h-[100dvh] flex-col overflow-hidden' : 'min-h-screen'}`}
     >
       <ThemeBackground />
       <a href="#main-content" className="sr-only focus:not-sr-only">

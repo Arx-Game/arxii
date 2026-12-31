@@ -74,7 +74,9 @@ from world.checks.modifier_models import (
 )
 from world.classes.factories import PathFactory
 from world.classes.models import Path
+from world.combat.factories import EscalationCurveFactory
 from world.combat.models import (
+    EscalationCurve,
     FleeConfig,
     ImpactGradeShare,
     MitigationByGap,
@@ -765,6 +767,7 @@ class TheSettingsBuiltFeaturesLacked(BeforeAnyPress):
             ("Willpower", "Mental"),
             ("Concentration", "Mental"),
             ("flee", "Combat"),
+            ("Escalation Pace", "Combat"),
             ("Technique Cast", "Magic"),
         ):
             CheckTypeFactory(name=name, category=CheckCategoryFactory(name=category))
@@ -786,6 +789,16 @@ class TheSettingsBuiltFeaturesLacked(BeforeAnyPress):
             )
         flush_cache()
 
+    def test_a_kind_of_fight_with_a_curve_of_its_own_keeps_it(self) -> None:
+        EscalationCurveFactory(name="Blood Feud", suggested_for="duel", intensity_step=7)
+
+        self.press()
+        self.press()
+
+        duel = EscalationCurve.objects.get(suggested_for="duel")
+        self.assertEqual((duel.name, duel.intensity_step), ("Blood Feud", 7))
+        self.assertEqual(EscalationCurve.objects.count(), 5)
+
     def test_one_press_gives_each_the_values_the_issue_lists(self) -> None:
         page = self.client.get(reverse(PAGE))
         for group in ("Berserk", "Settling rite", "Intensity tiers", "Flee results"):
@@ -793,7 +806,23 @@ class TheSettingsBuiltFeaturesLacked(BeforeAnyPress):
 
         pressed = self.press(follow=True)
 
-        self.assertContains(pressed, "Surges 27, Berserk 13, Unsettled auras 3")
+        self.assertContains(
+            pressed, "Surges 27, Escalation curves 5, Berserk 13, Unsettled auras 3"
+        )
+        self.assertEqual(
+            set(
+                EscalationCurve.objects.values_list(
+                    "suggested_for", "name", "intensity_step", "can_peak"
+                )
+            ),
+            {
+                ("boss", "Boss Fight", 2, False),
+                ("duel", "Duel", 1, False),
+                ("episode", "Episode Climax", 2, True),
+                ("chapter", "Chapter Climax", 3, True),
+                ("story", "Story Climax", 4, True),
+            },
+        )
         surges = {
             tuning.trigger_kind: (
                 tuning.check_type.name,
