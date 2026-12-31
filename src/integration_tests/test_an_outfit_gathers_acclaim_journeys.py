@@ -292,7 +292,7 @@ class FuneralBest(_SerensOutfit):
 
     def test_a_chosen_piece_she_no_longer_has_gives_way_to_her_outfit(self) -> None:
         self.telnet(self.seren, "showcase Gown")
-        self._lose("Gown")
+        destroy_consumed_item_instance(self.pieces["Gown"], preserve=True, note="Burned.")
         self.assertIn("the Funeral Best ensemble", self.telnet(self.seren, "showcase"))
         showing = record_showcase_showing(self.sheet, scene=None, roll_success=True)
         self.assertEqual(showing.statement_outfit, self.outfit)
