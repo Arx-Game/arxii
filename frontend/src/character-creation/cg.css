@@ -2890,7 +2890,7 @@
    which would otherwise put every question flush under the block above it. */
 .interview .strength-step .strength-intro {
   margin: 0 0 0.6rem;
-  font-style: italic;
+  white-space: pre-line;
   color: var(--cg-text-soft);
 }
 .interview .strength-step .strength-ask {

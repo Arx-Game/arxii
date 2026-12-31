@@ -11,11 +11,16 @@ import { CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
 
 /**
  * Review evidence for #6154: the resonance step asks one question at a time, each right above
- * its own cards. The production build with prepared data. The draft keeps what the page saves.
+ * its own cards, and the staff-written opening text keeps its paragraphs. The production build
+ * with prepared data. The draft keeps what the page saves.
  */
 
 const API = '/api/character-creation';
 const WRITE_UP = 'PLACEHOLDER write-up of the affinity, as long as a real one. '.repeat(8);
+const PARAGRAPH = 'PLACEHOLDER opening text, as long as a real paragraph might be. '
+  .repeat(4)
+  .trim();
+const INTRO = `${PARAGRAPH}\n\n${PARAGRAPH}`;
 const QUESTIONS = [
   'Which feeling gives you strength',
   'Does what you do to other people give you strength',
@@ -50,7 +55,7 @@ async function openStep(page: Page) {
     draft_data: { selected_gift_id: 2, selected_technique_ids: [10] },
   });
   const answers: Record<string, unknown> = {
-    [`${API}/explanations/`]: {},
+    [`${API}/explanations/`]: { gift_strength_intro: INTRO },
     [`${API}/traditions/`]: [mockTradition],
     [`${API}/gifts/`]: mockCGGiftOptions,
     [`${API}/technique-options/`]: mockCGTechniqueOptions,
@@ -93,6 +98,7 @@ for (const [size, width] of [
 
     await expect(asked).toHaveText(QUESTIONS.slice(0, 1));
     await expect(slider).toHaveCount(0);
+    expect(await step.locator('.strength-intro').innerText()).toBe(INTRO);
     await picture('1-on-arrival');
 
     await step.getByRole('button', { name: /^Audax/ }).click();
