@@ -10,10 +10,10 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  NO_DESCRIPTION,
 } from '@/components/ui/dialog';
 import { useInventory } from '../hooks/useInventory';
 import { useSetGem } from '../hooks/useItemLifecycle';
@@ -64,9 +64,10 @@ export function SetGemDialog({ item, characterId }: SetGemDialogProps) {
         Add Adornment
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent {...NO_DESCRIPTION}>
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>Select Gems/Adornments for {item.display_name}</DialogTitle>
+            <DialogDescription>You cannot take an adornment out again.</DialogDescription>
           </DialogHeader>
           <ul className="max-h-72 space-y-1 overflow-y-auto py-2">
             {gems.map((gem) => {

@@ -200,6 +200,7 @@ def grant_distinction(
     the create/rank-up branching.
     """
     from world.distinctions.models import CharacterDistinction  # noqa: PLC0415
+    from world.items.services.equip import refresh_fine_materials_lever  # noqa: PLC0415
     from world.locations.comfort_effect import refresh_comfort_lever  # noqa: PLC0415
     from world.mechanics.services import (  # noqa: PLC0415
         create_distinction_modifiers,
@@ -226,6 +227,7 @@ def grant_distinction(
             )
             create_distinction_modifiers(char_distinction)
             refresh_comfort_lever(char_distinction)
+            refresh_fine_materials_lever(char_distinction)
             apply_granted_condition(character, distinction)
             is_new = True
         else:
@@ -238,6 +240,7 @@ def grant_distinction(
             existing.save(update_fields=["rank", "updated_at"])
             update_distinction_rank(existing)
             refresh_comfort_lever(existing)
+            refresh_fine_materials_lever(existing)
             char_distinction = existing
             is_new = False
 
@@ -302,16 +305,19 @@ def delete_character_distinction(character_distinction: CharacterDistinction) ->
     The teardown ``remove_distinction`` runs once its request is approved, without the
     request or the narrative message, so the beta cutover's progress reset can shed a
     play-time distinction the same way. Order: ``delete_distinction_modifiers`` removes the
-    CharacterModifier + ModifierSource rows, the home's comfort modifier is re-read while
-    the row still says which effects it carried (#4394), ``clear_distinction_secret``
-    drops the Secret, then ``CharacterDistinction.delete()`` cascades the rest.
+    CharacterModifier + ModifierSource rows, then the home's comfort modifier and the
+    prestige of what they wear are re-read while the row still says which effects it carried
+    (#4394), ``clear_distinction_secret`` drops the Secret, then
+    ``CharacterDistinction.delete()`` cascades the rest.
     """
+    from world.items.services.equip import refresh_fine_materials_lever  # noqa: PLC0415
     from world.locations.comfort_effect import refresh_comfort_lever  # noqa: PLC0415
     from world.mechanics.services import delete_distinction_modifiers  # noqa: PLC0415
 
     with transaction.atomic():
         delete_distinction_modifiers(character_distinction)
         refresh_comfort_lever(character_distinction)
+        refresh_fine_materials_lever(character_distinction)
         clear_distinction_secret(character_distinction)
         character_distinction.delete()
 
