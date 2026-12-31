@@ -215,6 +215,7 @@ export function SceneDetailPage() {
   const handleRefresh = () => {
     void refetch();
     void rereadPoses();
+    void queryClient.invalidateQueries({ queryKey: ['speaker-queue'] });
   };
 
   const isActive = account !== null && (scene?.is_active ?? false);
@@ -317,6 +318,8 @@ export function SceneDetailPage() {
   const personaId = actingPersonaId(activeEntry);
   const liveRoom = session?.room;
   const isInSceneRoom = liveRoom != null && liveRoom.id === scene?.location?.id;
+  // The live connection brings only what happens in the character's own room.
+  const poll = Boolean(scene?.is_active) && !(isInSceneRoom && isConnected);
   const hasUnseenPresence = isInSceneRoom
     ? Boolean(liveRoom.has_unseen_presence)
     : Boolean(scene?.has_unseen_presence);
@@ -462,7 +465,7 @@ export function SceneDetailPage() {
       {/* A finished scene is read here, not played: no seats, no line of speakers, no fight. */}
       {isActive && placesRoomId && <PlaceBar sceneId={placesRoomId} />}
       {isActive && placesRoomId && <TavernGameWidget roomId={placesRoomId} />}
-      {isActive && placesRoomId && <SpeakerQueueBar roomId={placesRoomId} />}
+      {isActive && placesRoomId && <SpeakerQueueBar roomId={placesRoomId} poll={poll} />}
       {/* One map during a fight: the rail's CombatTacticalMap draws the room
           with bystanders, so the header map unmounts (Set the Stage rides on
           it and is unavailable mid-fight by design; it returns with the map). */}
@@ -598,7 +601,7 @@ export function SceneDetailPage() {
                 canGm={scene?.viewer_can_gm}
                 onAvatarClick={setCardPersona}
                 running={scene?.is_active}
-                poll={Boolean(scene?.is_active) && !(isInSceneRoom && isConnected)}
+                poll={poll}
               />
 
               {/* GM prompt queue: mechanical events awaiting narration (#4101) */}

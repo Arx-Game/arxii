@@ -7,7 +7,7 @@ that dispatch through the same Actions telnet uses.
 from __future__ import annotations
 
 from http import HTTPMethod
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from django.db.models import QuerySet
 from django_filters.rest_framework import DjangoFilterBackend
@@ -17,11 +17,39 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from actions.definitions.speaker_queue import (
+    AdvanceSpeakerQueueAction,
+    CloseSpeakerQueueAction,
+    JoinSpeakerQueueAction,
+    LeaveSpeakerQueueAction,
+    OpenSpeakerQueueAction,
+    SkipSpeakerAction,
+)
+from actions.definitions.state_refusals import cannot_now
+from actions.errors import RefusalReason
 from web.api.mixins import ActingPersonaMixin
 from world.scenes.speaker_queue_models import SpeakerQueue, SpeakerQueueEntry
 from world.scenes.speaker_queue_services import get_active_queue, queue_entries
 
+if TYPE_CHECKING:
+    from actions.base import Action
+
 _NO_CHARACTER_FOUND = "No character found."
+_NOT_IN_THAT_ROOM = "You are not in that room."
+
+
+def _refused(message: str | None) -> Response:
+    return Response({"detail": message}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class OpenQueueSerializer(serializers.Serializer):
+    room_id = serializers.IntegerField()
+
+
+class AdvanceQueueSerializer(serializers.Serializer):
+    """``speaker_entry_id``: the entry the page shows as speaking."""
+
+    speaker_entry_id = serializers.IntegerField()
 
 
 class SpeakerQueueEntrySerializer(serializers.ModelSerializer):
@@ -76,111 +104,71 @@ class SpeakerQueueViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
 
     @action(detail=False, methods=[HTTPMethod.POST], url_path="open")
     def open_queue(self, request: Request) -> Response:
-        """Open a speaker queue in the caller's room."""
-        from actions.definitions.speaker_queue import OpenSpeakerQueueAction  # noqa: PLC0415
-
-        character = self._get_character()
-        if character is None:
-            return Response(
-                {"detail": "No character found for your account."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        result = OpenSpeakerQueueAction().run(actor=character)
-        if not result.success:
-            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
-        queue = get_active_queue(character.location)
-        return Response(
-            SpeakerQueueSerializer(queue).data,
-            status=status.HTTP_201_CREATED,
+        """Open a speaker queue in the room the page shows."""
+        body = OpenQueueSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        return self._run(
+            OpenSpeakerQueueAction(),
+            body.validated_data["room_id"],
+            answer=status.HTTP_201_CREATED,
         )
 
     @action(detail=True, methods=[HTTPMethod.POST], url_path="close")
     def close_queue(self, request: Request, pk: int | None = None) -> Response:
-        from actions.definitions.speaker_queue import CloseSpeakerQueueAction  # noqa: PLC0415
-
-        character = self._get_character()
-        if character is None:
-            return Response(
-                {"detail": _NO_CHARACTER_FOUND},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        result = CloseSpeakerQueueAction().run(actor=character)
-        if not result.success:
-            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return self._run_on_queue(CloseSpeakerQueueAction(), answer=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=[HTTPMethod.POST], url_path="join")
     def join_queue(self, request: Request, pk: int | None = None) -> Response:
-        from actions.definitions.speaker_queue import JoinSpeakerQueueAction  # noqa: PLC0415
-
-        character = self._get_character()
-        if character is None:
-            return Response(
-                {"detail": _NO_CHARACTER_FOUND},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        result = JoinSpeakerQueueAction().run(actor=character)
-        if not result.success:
-            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
-        queue = get_active_queue(character.location)
-        return Response(SpeakerQueueSerializer(queue).data, status=status.HTTP_200_OK)
+        return self._run_on_queue(JoinSpeakerQueueAction())
 
     @action(detail=True, methods=[HTTPMethod.POST], url_path="leave")
     def leave_queue(self, request: Request, pk: int | None = None) -> Response:
-        from actions.definitions.speaker_queue import LeaveSpeakerQueueAction  # noqa: PLC0415
-
-        character = self._get_character()
-        if character is None:
-            return Response(
-                {"detail": _NO_CHARACTER_FOUND},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        result = LeaveSpeakerQueueAction().run(actor=character)
-        if not result.success:
-            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        return self._run_on_queue(LeaveSpeakerQueueAction(), answer=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=[HTTPMethod.POST], url_path="advance")
     def advance_queue(self, request: Request, pk: int | None = None) -> Response:
-        from actions.definitions.speaker_queue import AdvanceSpeakerQueueAction  # noqa: PLC0415
-
-        character = self._get_character()
-        if character is None:
-            return Response(
-                {"detail": _NO_CHARACTER_FOUND},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        result = AdvanceSpeakerQueueAction().run(actor=character)
-        if not result.success:
-            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
-        queue = get_active_queue(character.location)
-        return Response(SpeakerQueueSerializer(queue).data, status=status.HTTP_200_OK)
+        body = AdvanceQueueSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        return self._run_on_queue(AdvanceSpeakerQueueAction(), **body.validated_data)
 
     @action(detail=True, methods=[HTTPMethod.POST], url_path="skip")
     def skip_speaker(self, request: Request, pk: int | None = None) -> Response:
-        from actions.definitions.speaker_queue import SkipSpeakerAction  # noqa: PLC0415
-
         target_name = request.data.get("target_name", "")
         if not target_name:
-            return Response(
-                {"detail": "Skip whom?"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        character = self._get_character()
-        if character is None:
-            return Response(
-                {"detail": _NO_CHARACTER_FOUND},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        result = SkipSpeakerAction().run(actor=character, speaker=target_name)
-        if not result.success:
-            return Response({"detail": result.message}, status=status.HTTP_400_BAD_REQUEST)
-        queue = get_active_queue(character.location)
-        return Response(SpeakerQueueSerializer(queue).data, status=status.HTTP_200_OK)
+            return _refused("Skip whom?")
+        return self._run_on_queue(SkipSpeakerAction(), speaker=target_name)
 
-    def _get_character(self) -> Any:
-        """The acting character, or ``None`` when the request plays none."""
+    def _run_on_queue(self, queue_action: Action, **kwargs: Any) -> Response:
+        """Run ``queue_action`` on the open queue the URL names."""
+        pk = self.kwargs["pk"]
+        queue = self.get_queryset().filter(pk=pk).first() if pk.isdecimal() else None
+        if queue is None:
+            return _refused(cannot_now(RefusalReason.NO_QUEUE).message)
+        return self._run(queue_action, queue.room_id, **kwargs)
+
+    def _run(
+        self,
+        queue_action: Action,
+        room_id: int,
+        *,
+        answer: int = status.HTTP_200_OK,
+        **kwargs: Any,
+    ) -> Response:
+        """Run ``queue_action`` for the acting character, who must stand in the room.
+
+        The action itself works on the room the character is in, so a page that shows
+        another room would change the wrong queue.
+        """
         persona = self.acting_persona
         if persona is None:
-            return None
-        return persona.character_sheet.character
+            return _refused(_NO_CHARACTER_FOUND)
+        character = persona.character_sheet.character
+        if character.location is None or character.location.pk != room_id:
+            return _refused(_NOT_IN_THAT_ROOM)
+        result = queue_action.run(actor=character, **kwargs)
+        if not result.success:
+            return _refused(result.message)
+        if answer == status.HTTP_204_NO_CONTENT:
+            return Response(status=answer)
+        queue = get_active_queue(character.location)
+        return Response(SpeakerQueueSerializer(queue).data, status=answer)

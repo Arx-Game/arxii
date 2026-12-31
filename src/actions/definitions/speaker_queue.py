@@ -187,6 +187,8 @@ class AdvanceSpeakerQueueAction(Action):
     Authority: the current speaker (position 1), the queue opener, or a
     scene GM/staff. The opener's advance authority is independent of the
     current speaker's consent — it's the "keep things moving" escape valve.
+    The web names the entry it shows as speaking (``speaker_entry_id``), so two
+    presses for one speaker never cost the next one their turn.
     """
 
     key: str = "advance_speaker_queue"
@@ -211,7 +213,10 @@ class AdvanceSpeakerQueueAction(Action):
         is_opener = queue.opened_by_id == persona.pk
         if not (is_current or is_opener or is_staff):
             return ActionResult(success=False, message=NOT_ABLE_MESSAGE)
-        next_entry = advance_queue(queue)
+        try:
+            next_entry = advance_queue(queue, kwargs.get("speaker_entry_id"))
+        except SpeakerQueueError as exc:
+            return ActionResult(success=False, message=exc.user_message)
         _broadcast_room_state(actor)
         if next_entry is None:
             return ActionResult(success=True, message="The queue is now empty.")

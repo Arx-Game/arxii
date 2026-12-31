@@ -12,6 +12,7 @@ import {
   closeSpeakerQueue,
   skipSpeakerInQueue,
 } from '../actionQueries';
+import { FEED_POLL_MS } from '../hooks/useSceneInteractions';
 import type { SpeakerQueue as SpeakerQueueType } from '../actionTypes';
 import { useAppSelector } from '@/store/hooks';
 import { actingPersonaId } from '@/roster/persona';
@@ -19,15 +20,18 @@ import { useMyRosterEntriesQuery } from '@/roster/queries';
 
 interface Props {
   roomId: string;
+  /** Read the line on a timer: a page with no live connection. */
+  poll?: boolean;
 }
 
-export function SpeakerQueueBar({ roomId }: Props) {
+export function SpeakerQueueBar({ roomId, poll = false }: Props) {
   const qc = useQueryClient();
   const queryKey = ['speaker-queue', roomId];
 
   const { data, isLoading } = useQuery<SpeakerQueueType[]>({
     queryKey,
     queryFn: () => fetchSpeakerQueue(roomId),
+    refetchInterval: poll ? FEED_POLL_MS : false,
   });
 
   const activeCharacter = useAppSelector((state) => state.game.active);
@@ -62,7 +66,7 @@ export function SpeakerQueueBar({ roomId }: Props) {
     ...settle,
   });
   const advanceMut = useMutation({
-    mutationFn: () => advanceSpeakerQueue(queue!.id),
+    mutationFn: () => advanceSpeakerQueue(queue!.id, queue!.entries[0].id),
     ...settle,
   });
   const closeMut = useMutation({

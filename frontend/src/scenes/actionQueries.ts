@@ -413,8 +413,12 @@ export async function leaveSpeakerQueue(queueId: number): Promise<void> {
   if (!res.ok) await readErrorDetail(res, 'Failed to leave speaker queue');
 }
 
-export async function advanceSpeakerQueue(queueId: number): Promise<void> {
-  const res = await apiFetch(`/api/speaker-queues/${queueId}/advance/`, { method: 'POST' });
+/** `speakerEntryId` is the entry shown as speaking: the server refuses once it has had its turn. */
+export async function advanceSpeakerQueue(queueId: number, speakerEntryId: number): Promise<void> {
+  const res = await apiFetch(`/api/speaker-queues/${queueId}/advance/`, {
+    method: 'POST',
+    body: JSON.stringify({ speaker_entry_id: speakerEntryId }),
+  });
   if (!res.ok) await readErrorDetail(res, 'Failed to advance speaker queue');
 }
 

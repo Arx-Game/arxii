@@ -9,7 +9,7 @@ import type { InteractionWsMetadata, InteractionWsPayload } from '@/hooks/types'
 import { bodyTextOf, getNarrativeBody, hasLostBody } from '@/game/narrativeRetention';
 import type { RootState } from '@/store/store';
 
-const FEED_POLL_MS = 15_000;
+export const FEED_POLL_MS = 15_000;
 
 /** Convert a WebSocket interaction payload to the full Interaction shape for display. */
 export function wsPayloadToInteraction(

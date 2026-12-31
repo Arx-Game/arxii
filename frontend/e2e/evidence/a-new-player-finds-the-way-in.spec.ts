@@ -240,6 +240,7 @@ for (const size of SIZES) {
         persona: { id: 99, name: 'Nyx' },
       });
       const written = Array.from({ length: 55 }, (_, i) => row(i + 1, `Line ${i + 1}.`));
+      let openLines: object[] = [];
       await page.clock.install();
       await mockRestRoutes(page);
       for (const [path, json] of Object.entries(SCENE_PAGE)) {
@@ -275,7 +276,7 @@ for (const size of SIZES) {
               status: 400,
               json: { detail: 'A speaker queue is already open here.' },
             })
-          : route.fulfill({ json: [] })
+          : route.fulfill({ json: openLines })
       );
       const text = (content: string) => page.getByText(content, { exact: true });
       await page.goto('/scenes/1');
@@ -298,6 +299,12 @@ for (const size of SIZES) {
       await page.getByRole('button', { name: 'Open Speaker Line' }).click();
       await expect(text('A speaker queue is already open here.')).toBeVisible();
       await shot(page, info, `scene-page-refusal-${size.name}`);
+
+      // Nyx's line reaches the page on the same timer.
+      const entries = [{ id: 1, persona: 99, persona_name: 'Nyx', position: 1 }];
+      openLines = [{ id: 1, room: 2, scene: 1, is_active: true, opened_by: 99, entries }];
+      await page.clock.fastForward(16_000);
+      await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeVisible();
 
       await expect(text('Line 1.')).toHaveCount(0);
       const earlier = page.getByRole('button', { name: 'Load earlier poses' });
