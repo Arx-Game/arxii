@@ -94743,6 +94743,8 @@ components:
           type: string
         government_description:
           type: string
+        heir:
+          type: string
         charter:
           type: array
           items:
@@ -94762,6 +94764,7 @@ components:
       - dormant
       - government
       - government_description
+      - heir
       - id
       - name
       - ruler

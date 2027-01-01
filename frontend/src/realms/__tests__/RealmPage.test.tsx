@@ -94,7 +94,7 @@ describe('RealmPage (#3725)', () => {
     expect(screen.getByText(/No characters of Umbros are on the roster yet/)).toBeInTheDocument();
   });
 
-  it('shows who rules each crown, how, and who else claims it (#6197)', () => {
+  it('lists each crown line by line, and leaves out the empty lines (#6197)', () => {
     mocks.crowns = {
       data: [
         {
@@ -105,6 +105,7 @@ describe('RealmPage (#3725)', () => {
           ruling_body: 'The Church',
           government: 'Theocracy',
           government_description: 'The Church names its own.',
+          heir: 'Corin',
           charter: [],
           chartered_by: [{ name: 'The Old Empire', note: 'Lost in the revolt' }],
           claims: [{ name: 'Beatrys', note: 'By her husband' }],
@@ -117,6 +118,7 @@ describe('RealmPage (#3725)', () => {
           ruling_body: '',
           government: '',
           government_description: '',
+          heir: '',
           charter: [{ name: 'The Republic', note: 'In revolt, at war' }],
           chartered_by: [],
           claims: [],
@@ -132,13 +134,18 @@ describe('RealmPage (#3725)', () => {
       'Beatrys',
       'By her husband',
       'Lost in the revolt',
+      'Ruler:',
+      'Heir:',
+      'Corin',
+      'Claim:',
+      'Chartered To:',
     ]) {
       expect(within(republic).getByText(text)).toBeInTheDocument();
     }
     const empire = screen.getByRole('heading', { name: 'The Old Empire' }).parentElement!;
-    expect(within(empire).getByText('A crown of the past')).toBeInTheDocument();
+    expect(within(empire).getByText('Titular')).toBeInTheDocument();
     expect(within(empire).getByText('In revolt, at war')).toBeInTheDocument();
-    expect(within(empire).queryByText('Claimants')).not.toBeInTheDocument();
+    expect(within(empire).queryByText('Claims:')).not.toBeInTheDocument();
   });
 
   it('lists organizations by kind as links and boards as names with a phrase, never a number', () => {

@@ -58,11 +58,18 @@ from world.societies.houses.constants import (
     TITLE_TIER_RANK,
     KinLink,
     LifeStatus,
+    SuccessionDerivation,
     TitleStation,
     TitleTier,
 )
 from world.societies.houses.demography import population_now
-from world.societies.houses.models import Domain, DomainGarrisonPost, DomainHolding, Title
+from world.societies.houses.models import (
+    Domain,
+    DomainGarrisonPost,
+    DomainHolding,
+    SuccessionLaw,
+    Title,
+)
 from world.societies.houses.services import (
     _gender_key,
     derive_succession_candidates,
@@ -955,6 +962,7 @@ def crowns_of(realm: Realm) -> list[dict]:
                 **_public_ruler(title),
                 "government": law.name if law is not None else "",
                 "government_description": law.description if law is not None else "",
+                "heir": _public_heir(title, law),
                 "charter": charter,
                 "chartered_by": _public_charter(
                     title.chartered_by.select_related("title"), "title"
@@ -963,6 +971,23 @@ def crowns_of(realm: Realm) -> list[dict]:
             }
         )
     return crowns
+
+
+def _public_heir(title: Title, law: SuccessionLaw | None) -> str:
+    """The heir by blood, for a visitor: none until a ruler is set, none for an
+    unseen house, and nobody the world believes dead."""
+    if title.holder_id is None or _house_unseen(title.house):
+        return ""
+    if law is None or law.derivation != SuccessionDerivation.BLOOD:
+        return ""
+    return next(
+        (
+            heir.display_name
+            for heir in derive_succession_candidates(title)
+            if not viewer_sees_deceased(heir, None)
+        ),
+        "",
+    )
 
 
 def _public_charter(rows, attr: str) -> list[dict[str, str]]:

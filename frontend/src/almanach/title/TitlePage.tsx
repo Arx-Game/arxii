@@ -313,16 +313,12 @@ export function TitlePage({ titleId }: { titleId: number }) {
           </div>
           {(title.seat_open || title.heirs.length > 0) && (
             <div className="field">
-              <span className="label">
-                {title.passes === 'By vote' ? 'who can stand' : 'heir by law'}
-              </span>
+              <span className="label">{title.passes === 'By vote' ? 'candidates' : 'heir'}</span>
               <div className="val">
                 {title.heirs.map((heir) => heir.name).join(', ') || (
                   <span className="meta">none</span>
                 )}
-                {title.seat_open && (
-                  <span className="meta">the ruler is dead; the seat is open</span>
-                )}
+                {title.seat_open && <span className="meta">seat open</span>}
               </div>
             </div>
           )}

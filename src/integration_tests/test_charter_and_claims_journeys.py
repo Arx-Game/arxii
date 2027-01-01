@@ -246,6 +246,36 @@ class ChartersAndClaimsJourney(JourneyCase):
         assert [(f["name"], f["note"]) for f in empire["charter"]] == [
             ("Republic of Luxen", "In revolt, at war")
         ]
+        assert crown["heir"] == ""  # only by story
         elder.is_deceased = True
         elder.save()
         assert crowns("luxen")[0]["ruler"] == ""
+
+    def test_anyone_reads_the_heir_and_never_a_secret_child(self) -> None:
+        """The heir by blood on the realm page comes from the public record only."""
+        empress = KinspersonFactory(name="Empress")
+        known = KinspersonFactory(name="Known Child", age=20)
+        secret = KinspersonFactory(name="Secret Child", age=30)
+        ParentageEdgeFactory(child=known, parent=empress)
+        ParentageEdgeFactory(child=secret, parent=empress, is_public_record=False)
+        self.imperial.holder = empress
+        self.imperial.succession_law = SuccessionLaw.objects.create(
+            name="Eldest inherits", derivation=SuccessionDerivation.BLOOD
+        )
+        self.imperial.save()
+
+        def heir() -> str:
+            (empire,) = APIClient().get("/api/realms/umbros/crowns/").data
+            return empire["heir"]
+
+        assert heir() == ""  # the throne is not published yet
+        publish_house(self.throne)
+        assert heir() == "Known Child"
+        self.imperial.holder = None
+        self.imperial.save()
+        assert heir() == ""  # nobody to be heir to
+        self.imperial.holder = empress
+        self.imperial.save()
+        known.believed_deceased = True
+        known.save()
+        assert heir() == ""

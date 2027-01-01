@@ -52983,6 +52983,7 @@ export interface components {
       ruling_body: string;
       government: string;
       government_description: string;
+      heir: string;
       charter: components['schemas']['RealmCrownNote'][];
       chartered_by: components['schemas']['RealmCrownNote'][];
       claims: components['schemas']['RealmCrownNote'][];
