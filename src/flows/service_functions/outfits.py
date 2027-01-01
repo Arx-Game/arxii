@@ -20,6 +20,7 @@ from world.items.exceptions import (
     NotAContainer,
     NotReachable,
     OutfitIncomplete,
+    OutfitNominated,
     PermissionDenied,
     SlotIncompatible,
 )
@@ -166,7 +167,12 @@ def delete_outfit(outfit: Outfit) -> None:
 
     Items are not touched — the OutfitSlot rows cascade-delete with the
     Outfit, but never the underlying ItemInstance.
+
+    Raises:
+        OutfitNominated: Its Fashion Review is not counted yet (#6166).
     """
+    if outfit.nominations.filter(review__tallied_at=None).exists():
+        raise OutfitNominated
     sheet = outfit.character_sheet
     was_worn = outfit.is_worn
     outfit.delete()

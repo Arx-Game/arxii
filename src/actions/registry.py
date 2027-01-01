@@ -359,6 +359,11 @@ from actions.definitions.fashion import (
     RevealAction,
     ShowcaseAction,
 )
+from actions.definitions.fashion_review import (
+    NominateOutfitAction,
+    ShowFashionReviewAction,
+    VoteFashionReviewAction,
+)
 from actions.definitions.fatigue import RestAction
 from actions.definitions.following import DitchAction, FollowAction, UnfollowAction
 from actions.definitions.forms import (
@@ -1318,6 +1323,9 @@ _ALL_ACTIONS: list[Action] = [
     RemoveOutfitSlotAction(),
     PresentOutfitAction(),
     JudgePresentationAction(),
+    ShowFashionReviewAction(),
+    NominateOutfitAction(),
+    VoteFashionReviewAction(),
     ShowcaseAction(),
     RevealAction(),
     CoverUpAction(),

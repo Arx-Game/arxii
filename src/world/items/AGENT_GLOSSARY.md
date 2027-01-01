@@ -153,6 +153,10 @@ _Avoid_: allowance (that's the automatic even split), donation, gem grant (super
 - **Acclaim** — `Outfit.acclaim`: renown an outfit gathers from being shown and judged, never
   taken away (#6160). While the outfit is worn it raises its accents and is worth prestige.
   _Avoid_: outfit XP, outfit level. (Cachet is the currency staked on an entrance.)
+- **Fashion Review** — `FashionReview`: the yearly vote on outfits, held at the Whisper House
+  (#6166). A **nomination** (`FashionNomination`) puts an outfit up for it, and a **vote**
+  (`FashionVote`) may give that outfit acclaim. _Avoid_: contest, season award. (A
+  **presentation** is a look shown at one event, and judges endorse it there.)
 - **Shown pieces** — `OutfitShownPiece`: what an outfit was made up of when last shown. It is
   the same outfit while at least half of them are kept (ADR-6160).
   _Avoid_: outfit snapshot, outfit version.

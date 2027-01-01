@@ -128,7 +128,7 @@ from commands.evennia_overrides.perception import CmdGlance, CmdInventory, CmdLo
 from commands.evennia_overrides.system import CmdAccounts, CmdNoMatch
 from commands.events import CmdEvent
 from commands.expulsion import CmdExpel  # #2989
-from commands.fashion import CmdJudgePresentation
+from commands.fashion import CmdFashionReview, CmdJudgePresentation
 from commands.fatigue import CmdRest
 from commands.follow import CmdDitch, CmdFollow, CmdUnfollow  # #6004
 from commands.form import CmdForm
@@ -385,6 +385,7 @@ class CharacterCmdSet(default_cmds.CharacterCmdSet):
             CmdPoses,
             CmdReact,
             CmdJudgePresentation,
+            CmdFashionReview,
             CmdIntimidate,
             CmdTaunt,
             CmdAccept,

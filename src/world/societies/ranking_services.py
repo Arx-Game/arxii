@@ -12,15 +12,22 @@ Read-side queries and rendering for the in-world ranking displays
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from world.societies.constants import FAME_TIER_MULTIPLIERS, FAME_TIER_ORDER
+from world.societies.houses.constants import TitleStation, TitleTier
 from world.societies.models import (
     OrganizationMembership,
     PersonaLegendSummary,
     RankingBandLabel,
     RankingDisplay,
 )
+
+if TYPE_CHECKING:
+    from world.scenes.models import Persona
+    from world.societies.models import Society
 
 
 @dataclass(frozen=True)
@@ -120,6 +127,62 @@ def get_society_prestige_top_n(society, *, n: int = 10) -> list[RankingRow]:
     ]
 
 
+#: A society with fewer ranked members than this gives nobody standing for their place in it.
+MIN_MEMBERS_FOR_STANDING = 10
+#: The last place that gives each number of steps, the best first.
+STANDING_BY_PLACE = ((1, 3), (5, 2), (20, 1))
+#: What holding a title gives, by its tier. A lesser title gives nothing.
+STANDING_BY_TITLE = {
+    TitleTier.EMPIRE: 3,
+    TitleTier.KINGDOM: 3,
+    TitleTier.DUCHY: 2,
+    TitleTier.MARCH: 1,
+    TitleTier.COUNTY: 1,
+}
+
+
+def standing_steps(persona: Persona) -> int:
+    """How high this face stands, 0 to 3, by its best place in a society or its title (#6166).
+
+    A place counts the members whose characters are on the public Active roster, by prestige
+    as that society perceives it. A face with no prestige has no place. A title belongs to the
+    person, so only their own face, never a mask, has the standing of one. A dormant title gives
+    none.
+    """
+    from world.roster.models import RosterEntry  # noqa: PLC0415
+    from world.scenes.constants import PersonaType  # noqa: PLC0415
+    from world.societies.houses.models import Title  # noqa: PLC0415
+
+    best = 0
+    if persona.persona_type == PersonaType.PRIMARY:
+        tiers = Title.objects.filter(
+            holder__sheet_id=persona.character_sheet_id, station=TitleStation.SEATED
+        )
+        best = max(
+            (STANDING_BY_TITLE.get(tier, 0) for tier in tiers.values_list("tier", flat=True)),
+            default=0,
+        )
+    memberships = OrganizationMembership.objects.active()
+    scores_by_society: dict[Society, dict[int, int]] = defaultdict(dict)
+    for row in memberships.filter(
+        organization__society__in=memberships.filter(persona=persona).values(
+            "organization__society"
+        ),
+        persona__character_sheet__roster_entry__in=RosterEntry.objects.on_public_active_roster(),
+    ).select_related("persona", "organization__society"):
+        society, member = row.organization.society, row.persona
+        scores_by_society[society][member.pk] = member.total_prestige * _perceived_multiplier(
+            member.fame_tier, society
+        )
+    for scores in scores_by_society.values():
+        if len(scores) < MIN_MEMBERS_FOR_STANDING or scores.get(persona.pk, 0) <= 0:
+            continue
+        place = 1 + sum(score > scores[persona.pk] for score in scores.values())
+        steps = next((steps for last, steps in STANDING_BY_PLACE if place <= last), 0)
+        best = max(best, steps)
+    return best
+
+
 def get_society_fashion_top_n(society, *, n: int = 10) -> list[RankingRow]:
     """Top-N members of ``society`` by PERCEIVED fashion prestige (#514).
 
@@ -186,15 +249,14 @@ def realm_notable_personas(realm):
     the public Active roster. Read-time only: nothing is stored, so a character moved
     off the Active shelf leaves the boards on the next read.
     """
-    from world.roster.models.choices import RosterType  # noqa: PLC0415
+    from world.roster.models import RosterEntry  # noqa: PLC0415
     from world.scenes.constants import PersonaType  # noqa: PLC0415
     from world.scenes.models import Persona  # noqa: PLC0415
 
     return Persona.objects.filter(
         persona_type=PersonaType.PRIMARY,
         character_sheet__true_profile__origin_realm=realm,
-        character_sheet__roster_entry__roster__roster_type=RosterType.ACTIVE,
-        character_sheet__roster_entry__roster__is_public=True,
+        character_sheet__roster_entry__in=RosterEntry.objects.on_public_active_roster(),
     )
 
 

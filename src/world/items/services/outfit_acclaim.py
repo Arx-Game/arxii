@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, cast
 
 from django.db import transaction
 from django.db.models import F
+from django.utils import timezone
 
 from world.game_clock.services import get_ic_now
 from world.items.constants import OUTFIT_ACCENT_BONUS_STEPS
@@ -138,9 +139,15 @@ def add_to_counter(row: Outfit | CachetWallet, field: str, amount: int) -> None:
     setattr(row, field, stored.values_list(field, flat=True).get())
 
 
-def grant_outfit_acclaim(outfit: Outfit, amount: int) -> None:
-    """Add to the outfit's acclaim. The only writer of it."""
+def grant_outfit_acclaim(outfit: Outfit, amount: int, *, qualifies_for_review: bool = True) -> None:
+    """Add to the outfit's acclaim. The only writer of it.
+
+    Acclaim won in a Fashion Review does not qualify the outfit for the next one (#6166).
+    """
     add_to_counter(outfit, "acclaim", amount)
+    if qualifies_for_review:
+        outfit.acclaim_gained_at = timezone.now()
+        outfit.save(update_fields=["acclaim_gained_at"])
     outfit.character_sheet.saved_outfits.invalidate()
     if outfit.is_worn:
         refresh_worn_bonuses(outfit.character_sheet)

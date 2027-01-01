@@ -81,7 +81,8 @@ def format_ic_date(ic_dt: datetime) -> str:
     The numeric month/day/year rides along because players won't remember the
     new month names at first (ruled on #4185; the spelling, month name first and
     the numbers with slashes, on #4198). Every IC date a player reads goes through
-    this function or ``format_ic_month_day``, so they move together.
+    this function or ``format_ic_month_day``, so they move together. The first of a month
+    still to come goes through ``format_ic_month_opening``.
     """
     dt = _calendar_fields(ic_dt)
     return f"{ic_month_name(dt.month)} {dt.day} ({dt.month}/{dt.day}/{dt.year})"
@@ -90,6 +91,11 @@ def format_ic_date(ic_dt: datetime) -> str:
 def format_ic_month_day(month: int, day: int) -> str:
     """A yearless IC date such as a birthday or feast day: "Dreaming 14 (1/14)"."""
     return f"{ic_month_name(month)} {day} ({month}/{day})"
+
+
+def format_ic_month_opening(month: int, year: int) -> str:
+    """The first day of a month still to come: "First Day of Ending (12/1/1000)"."""
+    return f"First Day of {ic_month_name(month)} ({month}/1/{year})"
 
 
 def format_ic_date_long(ic_dt: datetime) -> str:

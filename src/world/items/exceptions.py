@@ -422,6 +422,13 @@ class NotInContainer(InventoryError):
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"That isn't in a container."})
 
 
+class OutfitNominated(InventoryError):
+    """The outfit is up for this year's Fashion Review, where others may have paid to vote."""
+
+    user_message = "That outfit is nominated in the Fashion Review. Delete it after New Year's Day."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
 class OutfitIncomplete(InventoryError):
     user_message = "Some pieces of that outfit are missing."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
@@ -721,6 +728,14 @@ class WorkedFromUnavailable(ItemError):
 
 class KeepsakeRefused(ItemError):
     """A keepsake could not be declared or released; the message says why (#4530)."""
+
+    def __init__(self, user_message: str) -> None:
+        super().__init__(user_message)
+        self.user_message = user_message
+
+
+class FashionReviewError(ItemError):
+    """A nomination or a vote was refused; the message says why (#6166)."""
 
     def __init__(self, user_message: str) -> None:
         super().__init__(user_message)

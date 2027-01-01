@@ -41,6 +41,15 @@ class RosterEntryQuerySet(ArxSharedMemoryQuerySet):
         """Filter to only entries in active rosters."""
         return self.filter(roster__is_active=True)
 
+    def on_public_active_roster(self) -> RosterEntryQuerySet:
+        """Entries on the Active roster, when players may see that roster.
+
+        Narrower than ``active_rosters``, which takes every roster in use, of any type.
+        """
+        from world.roster.models.choices import RosterType  # noqa: PLC0415
+
+        return self.filter(roster__roster_type=RosterType.ACTIVE, roster__is_public=True)
+
     def available_characters(self) -> RosterEntryQuerySet:
         """Entries on an applications-open roster that nobody is currently playing.
 
@@ -185,6 +194,9 @@ class RosterEntryManager(GuardedSharedMemoryManager):
 
     def active_rosters(self) -> RosterEntryQuerySet:
         return self.get_queryset().active_rosters()
+
+    def on_public_active_roster(self) -> RosterEntryQuerySet:
+        return self.get_queryset().on_public_active_roster()
 
     def available_characters(self) -> RosterEntryQuerySet:
         return self.get_queryset().available_characters()

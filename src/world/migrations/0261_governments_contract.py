@@ -12,7 +12,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0259_governments_copy"),
+        ("arxii", "0260_governments_copy"),
     ]
 
     operations = [

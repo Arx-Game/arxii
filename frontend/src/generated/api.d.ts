@@ -13280,6 +13280,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/items/fashion-review/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description This year's Review as the acting character sees it, and the list of the last one. */
+    get: operations['items_fashion_review_retrieve'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/items/finishing-passes/': {
     parameters: {
       query?: never;
@@ -37486,6 +37503,19 @@ export interface components {
       presentation: number;
     };
     /**
+     * @description An outfit in a Fashion Review (#6166): its name and the face that nominated it.
+     *
+     *     Nothing here names the character behind that face.
+     */
+    FashionNomination: {
+      readonly id: number;
+      readonly outfit_name: string;
+      /** @description The nominating face's name; empty once that face has been removed. */
+      readonly nominated_by: string;
+      /** @description What the votes and the final places gave it, set at the count. */
+      readonly acclaim_gained: number;
+    };
+    /**
      * @description Serializer for FashionPresentation create + read (#514).
      *
      *     Write: validates ``event`` (required) from the request body; the outfit is the one
@@ -37532,6 +37562,32 @@ export interface components {
      */
     FashionPresentationRequest: {
       event: number;
+    };
+    /**
+     * @description The Fashion Review page (#6166): this year's Review, the reader's part in it, and the
+     *     list of the last one.
+     */
+    FashionReview: {
+      year: number | null;
+      /** @description What is open, and the date of the next change. */
+      summary: string;
+      nominations_open: boolean;
+      voting_open: boolean;
+      /** @description What a nomination or a vote costs, in gold. */
+      fee: number;
+      /** @description The character is at the Whisper House. */
+      is_here: boolean;
+      nominations: components['schemas']['FashionNomination'][];
+      outfits_to_nominate: components['schemas']['OutfitName'][];
+      own_vote: components['schemas']['FashionVote'] | null;
+      last_year: number | null;
+      acclaimed: components['schemas']['FashionNomination'][];
+    };
+    /** @description The reader's own vote (#6166). No other vote is ever sent. */
+    FashionVote: {
+      readonly nomination: number;
+      /** @description What the vote is worth to the outfit. 0 when the roll failed. */
+      readonly acclaim: number;
     };
     /** @description One fatigue pool's status (shape produced by fatigue.services.get_full_status). */
     FatiguePoolStatus: {
@@ -44492,6 +44548,11 @@ export interface components {
       /** @description Numeric success level (-10 worst failure to +10 best success) */
       readonly success_level: number;
       readonly rolled_by_checks: boolean;
+    };
+    /** @description An outfit by its name, for a list to pick from. */
+    OutfitName: {
+      readonly id: number;
+      readonly name: string;
     };
     /** @description Read serializer for Outfit — nests slot rows. */
     OutfitRead: {
@@ -78098,6 +78159,25 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['FashionPresentation'];
+        };
+      };
+    };
+  };
+  items_fashion_review_retrieve: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['FashionReview'];
         };
       };
     };

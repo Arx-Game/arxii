@@ -8,7 +8,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0257_outfits_gather_acclaim"),
+        ("arxii", "0258_fashion_review"),
     ]
 
     operations = [
