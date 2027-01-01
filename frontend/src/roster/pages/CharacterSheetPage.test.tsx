@@ -51,6 +51,8 @@ vi.mock('../queries', () => ({
 }));
 vi.mock('@/character_sheets/queries', () => ({
   useCharacterSheetQuery: vi.fn(),
+  useCombatStylesQuery: () => ({ data: undefined, isError: false }),
+  useChooseFightingStyle: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock('@/vitals/vitalsQueries', () => ({
   useCharacterVitalsQuery: () => ({ data: null }),
