@@ -5,8 +5,8 @@
  * option enters the draft only when the player chooses it (never on hover,
  * Decision 6). A parent species with subspecies is a door to a nested list of
  * its children, not a choice on its own; a leaf species is choosable. Choosing
- * a different beginnings clears the species pick, since the new beginnings
- * may not allow the one already chosen. The record rail lists the choices; it
+ * a different beginnings clears the species pick only when the new beginnings
+ * does not allow it (#6217). The record rail lists the choices; it
  * explains nothing (Decision 8).
  *
  * Family selection has moved to LineageStage (Stage 3). Pronouns are
@@ -131,13 +131,19 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
       </p>
     );
 
+  // A species the new beginning also takes stays picked; any other goes with the old one.
   const chooseBeginning = (b: Beginnings) => {
+    const species = draft.selected_species?.id;
+    const base = draft.selected_base_species?.id;
+    const keepsSpecies = species !== undefined && b.allowed_species_ids.includes(species);
+    const keepsBase =
+      keepsSpecies && base !== undefined && b.allowed_base_species_ids.includes(base);
     updateDraft.mutate({
       draftId: draft.id,
       data: {
         selected_beginnings_id: b.id,
-        selected_species_id: null,
-        selected_base_species_id: null,
+        selected_species_id: keepsSpecies ? species : null,
+        selected_base_species_id: keepsBase ? base : null,
       },
     });
   };
@@ -161,7 +167,7 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
     });
   };
 
-  // The same null the beginnings doors already write on a beginnings change,
+  // The same null the beginnings doors write when a beginning is set aside,
   // so the species pick has a Clear door of its own rather than being
   // changeable only by picking a different species.
   const clearSpecies = () => {
