@@ -10,7 +10,7 @@ from actions.inputs.kinds import InputKind, Record
 from actions.inputs.shapes import NamedRow
 from actions.types import ActionResult, TargetType
 from world.covenants.models import CombatStyle
-from world.covenants.style_profile import vow_names_by_style
+from world.covenants.style_profile import vows_by_style
 
 if TYPE_CHECKING:
     from evennia.objects.models import ObjectDB
@@ -41,10 +41,10 @@ class ListFightingStylesAction(Action):
         if sheet is None:
             return ActionResult(success=False, message=_NO_SHEET)
         lines = ["Fighting styles:"]
-        vows_by_style = vow_names_by_style()
+        vows_of = vows_by_style()
         for style in CombatStyle.objects.all():
             mark = " (yours)" if style.pk == sheet.combat_style_id else ""
-            vows = ", ".join(vows_by_style.get(style.pk, []))
+            vows = ", ".join(vow["name"] for vow in vows_of.get(style.pk, []))
             lines.append(f"  {style.name}{mark}. Vows: {vows or 'none'}.")
         return ActionResult(success=True, message="\n".join(lines))
 

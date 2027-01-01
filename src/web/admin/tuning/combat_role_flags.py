@@ -194,9 +194,9 @@ def _probe_pick_blank_payload() -> ProbeResult:
 def _probe_combat_style_unused() -> ProbeResult:
     """A combat style no Tradition teaches, or that works with no vow (#4932).
 
-    A style nobody is taught never reaches a character (creation offers the styles a
-    Tradition teaches); a style listing no vow lapses its skill under every vow a holder
-    has (``style_fit``). A style with both gaps is one row naming both. One query.
+    Nobody can train the skill of a style no Tradition teaches; a style listing no vow
+    lapses its skill under every vow a holder has (``style_fit``).
+    A style with both gaps is one row naming both. One query.
     """
     from world.covenants.models import CombatStyle  # noqa: PLC0415
 
@@ -300,10 +300,10 @@ def combat_role_declarations() -> tuple[ContentDependency, ...]:
             tier=DependencyTier.TUNING,
             consumer=(
                 "world/covenants/style_fit.py style_fit_for_attack(), style_fit_for_defense(); "
-                "world/character_creation/magic_training.py taught_styles()"
+                "world/magic/services/tradition_teaching.py build_teaching_context()"
             ),
             consequence=(
-                "No Tradition teaches this style, so no character is offered it, or it works "
+                "No Tradition teaches this style, so no mentor can train its skill, or it works "
                 "with no vow, so its skill never counts for a holder of any vow."
             ),
             probe=CustomProbe(fn=_probe_combat_style_unused),

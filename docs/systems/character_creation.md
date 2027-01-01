@@ -97,7 +97,7 @@ expands seed data in this public repo (TehomCD ruling, 2026-07-17).
 | 2 | Heritage | Beginnings, species, gender selected; family/tarot complete; CG points >= 0; species allowed by beginnings |
 | 3 | Lineage | The beginning's route exists (assigned with the beginning, #4395; none authored names the staff gap); family path resolved (claim: playable family of an offered kind in the area's realm; or a house the draft defines, while staff have not refused it, #5773; name: unique name; none: tarot card; with claim and name both offered and nothing chosen, the path resolves to name, #4024); every required shown prompt on that path answered (`get_lineage_errors`, #3617; a general write-in never shows, #4395). The life grids (#4124, #4395) and the kin rows are never required: a stage with nothing picked is a quiet one |
 | 5 | Path | Path selected (`get_path_errors`). Each Path card names the stats and the skill the Path's magic check rolls (`PathSerializer.stats`, `skill`, #5394). The stat has no minimum, so nothing about it can fail the stage |
-| 6 | Gift | Tradition (one the beginning offers, #5773), gift, >=1 technique(s) and gift resonance all selected and valid, a combat style chosen when the Tradition teaches one, and the magic training pool spent (`compute_magic_errors`, a return-first gate); renders the `GiftStage` funnel component (#2426 Task 10). The stage asks for no stat, skill or ritual name: the Anima Check step was removed in #5394 |
+| 6 | Gift | Tradition (one the beginning offers, #5773), gift, >=1 technique(s) and gift resonance all selected and valid, and the magic training pool spent (`compute_magic_errors`, a return-first gate); renders the `GiftStage` funnel component (#2426 Task 10). The stage asks for no stat, skill or ritual name: the Anima Check step was removed in #5394 |
 | 7 | Attributes & Skills | All 12 primary stats present, each 10-50 in steps of 10 (`STAT_MIN_VALUE`/`STAT_MAX_VALUE`/`STAT_ALLOCATION_STEP`, checked by `validators.stat_value_error`, #5091), points remaining = 0; skill point allocation validated against budget (moved in from Path, #2426 Task 9). No points in a Magic skill or one of its specializations (#4457). Draft allocations are in stored units and finalization writes stats as allocated (`sheet_writers.set_stat_values`, ADR-5091), and bridges each CG skill into a matching `CharacterTraitValue` row so checks and DP progression read them (#2894) |
 | 8 | Appearance | Age (from `career_minimum_age` to `draft_max_age`, below; an age a later choice put out of range is reported with the range and never changed, #5773), height band, height inches, build all set. The bands offered are the selectable ones plus as many taller bands as the held cards give on `max_height_band_bonus` (`CharacterDraft.height_band_bonus`, `offered_height_bands`, the draft API's `height_bands`, #5315); a save of any other band is refused, and a band a dropped card had opened reads "<band> is not open to you; pick another height" |
 | 9 | Identity | `first_name` in draft_data. The stage offers no cards: the personality cards are picked on Final Touches (#5381) |
@@ -536,28 +536,19 @@ self-taught draft is offered the same list (with a pool of zero, because a self-
 Reflection and Heroism"). The rule module is `world/magic/services/tradition_teaching.py`; see
 [magic.md](magic.md), "Which Traditions teach which skills".
 
-**Combat style (#4921, slice 5 of #4844).** A Tradition teaches the styles whose
-`CombatStyle.taught_by` holds it. The Gift stage has a fighting style step after the Resonance,
-listed by `GET /api/character-creation/combat-styles/?draft_id=` (`CGCombatStyleOptionViewSet`,
-`CGCombatStyleOptionSerializer`: `defense_style_display`, `armor_share_tenths`, `hit_stat_name`,
-`weapon_kinds`, `armor_kinds` as `GearArchetype` labels; never the style's vows, since creation
-never mentions covenant vows). The pick is `CharacterDraft.selected_combat_style` (SET_NULL FK),
-written as `selected_combat_style_id` on the draft PATCH, which refuses a style the draft's
-Tradition does not teach. `compute_magic_errors` says "Choose a combat style" after the
-resonance check when the Tradition teaches one, and skips it when it teaches none.
-`world/character_creation/magic_training.py` holds the rules: `taught_styles(draft)`,
-`training_skills(draft)` (the active Magic skills less every style's skill but the chosen
-style's, and less every affinity skill the draft's own Tradition does not teach (#5326): the
-training list, the allocation check and `required_spend` read it, while the
-skills-stage no-points rule keeps `magic_category_skills()`), and
-`reconcile_magic_training(draft)` (renamed from `reconcile_combat_style`), run by `select-tradition` and by the draft PATCH when the
-Tradition, style or Path changes: it clears a style the Tradition does not teach, drops
-`magic_skills` points on any skill the draft is no longer offered (another style's skill, or an affinity
-skill the new Tradition does not teach), and trims points on the Path's skill to what it can take above
-its start of 10 (#5394). Finalize (`_finalize_combat_style`, after
-`provision_magic`) writes `CharacterSheet.combat_style`; the style skill's value rides
-`magic_skills` through `_create_skill_values` into both skill stores. Switching style after
-creation is not built (#4844 non-goal).
+**Combat style (#6214).** Creation does not ask for a fighting style: a player picks one on the
+character sheet (see [covenants.md](covenants.md), "Choosing a fighting style"). A draft that
+picked one while creation still asked keeps it in `CharacterDraft.selected_combat_style`, which
+nothing writes any more, and `_finalize_combat_style` carries it to `CharacterSheet.combat_style`.
+The kept style's skill is at least `starting_style_skill(training)`, the start a first pick in
+play gets, whatever points the draft spent on it.
+`world/character_creation/magic_training.py` holds `training_skills(draft)` (the active Magic
+skills less every style's skill but a kept style's, and less every affinity skill the draft's own
+Tradition does not teach (#5326): the training list, the allocation check and `required_spend`
+read it, while the skills-stage no-points rule keeps `magic_category_skills()`), and
+`reconcile_magic_training(draft)`, run by `select-tradition` and by the draft PATCH when the
+Tradition or Path changes: it drops `magic_skills` points on any skill the draft is no longer
+offered, and trims points on the Path's skill to what it can take above its start of 10 (#5394).
 
 The player spends the pool on the Gift stage's own training step, after the Gift pick (its Gift
 bonus depends on the pick). The allocation lives in `draft_data["magic_skills"]` (skill id to value).
@@ -873,8 +864,8 @@ characters keep their recorded age; only the CG ceiling moves.
 **A changed answer leaves nothing behind that no longer fits (#5773).** After every draft
 save the serializer's `update` runs `drop_unfitting_family_answers`, and when the starting
 realm, the beginning or the species changed it runs `magic_training.drop_unoffered_tradition`:
-a Tradition the beginning does not offer goes, with its combat style, its skills' points and
-the card it carried. Nothing in the code ties a Tradition to a species, so a change of
+a Tradition the beginning does not offer goes, with its skills' points and the card it
+carried; a fighting style the draft kept stays (#6214). Nothing in the code ties a Tradition to a species, so a change of
 species alone drops none. The validators check the same things, so a draft saved before the
 rule existed is reported on its own stage and cannot be submitted or approved: "This
 tradition is not available for the selected beginning." on Magic, "Age must be between 18 and

@@ -2312,7 +2312,7 @@ def _natural_weapons(plan: _Plan) -> list[NaturalWeaponEntry]:
 def _combat_style(plan: _Plan) -> CombatStyleSection | None:
     """Mirrors ``_build_combat_style`` for the style ``_finalize_combat_style`` sets."""
     from world.covenants.models import CombatStyleGear  # noqa: PLC0415
-    from world.covenants.style_profile import armor_kinds, weapon_kinds  # noqa: PLC0415
+    from world.covenants.style_profile import armor_kinds, style_vows, weapon_kinds  # noqa: PLC0415
     from world.magic.models import Tradition  # noqa: PLC0415
 
     style = plan.draft.selected_combat_style
@@ -2342,5 +2342,5 @@ def _combat_style(plan: _Plan) -> CombatStyleSection | None:
         skill_name=skill.name if skill is not None else "",
         skill_value=skill_value,
         tradition_name=tradition,
-        vows=list(style.compatible_roles.order_by("name").values_list("name", flat=True)),
+        vows=style_vows(style),
     )

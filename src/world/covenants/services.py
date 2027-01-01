@@ -1701,27 +1701,6 @@ def settle_vows_after_armor(character_sheet: CharacterSheet, gear_archetype: str
     evaluate_scene_engagement(character_sheet=character_sheet, room=room)
 
 
-def _starting_style_skill(character_sheet: CharacterSheet) -> int:
-    """The rating a character's first fighting style starts at (#6214).
-
-    "the distinctions they have for how much training they got should influence what their
-    starting fighting style starts at" (owner, 2027-01-01). It starts where the Path's skill
-    does and adds half the magic training points her distinctions gave her in creation, up to
-    the most creation lets a skill hold.
-    """
-    from world.character_creation.constants import (  # noqa: PLC0415
-        MAGIC_TRAINING_POINTS_TARGET,
-        PATH_SKILL_START,
-    )
-    from world.character_creation.magic_writer import held_creation_points  # noqa: PLC0415
-    from world.skills.models import SkillPointBudget  # noqa: PLC0415
-
-    training = max(held_creation_points(character_sheet, MAGIC_TRAINING_POINTS_TARGET), 0)
-    return min(
-        PATH_SKILL_START + training // 2, SkillPointBudget.get_active_budget().max_skill_value
-    )
-
-
 def _move_style_skill(
     character_sheet: CharacterSheet, old: CombatStyle | None, new: CombatStyle
 ) -> None:
@@ -1730,6 +1709,9 @@ def _move_style_skill(
     A trade leaves no starting skill behind in the old style, and keeps the rating she
     learned in the new one. A style with no skill of its own has nothing to start or trade.
     """
+    from world.character_creation.constants import MAGIC_TRAINING_POINTS_TARGET  # noqa: PLC0415
+    from world.character_creation.magic_training import starting_style_skill  # noqa: PLC0415
+    from world.character_creation.magic_writer import held_creation_points  # noqa: PLC0415
     from world.skills.services import set_skill_trait, skill_rating  # noqa: PLC0415
     from world.traits.models import TraitChangeSource  # noqa: PLC0415
 
@@ -1737,7 +1719,8 @@ def _move_style_skill(
         return
     held = skill_rating(character_sheet, new.skill)
     if old is None:
-        ratings = {new.skill: max(held, _starting_style_skill(character_sheet))}
+        training = held_creation_points(character_sheet, MAGIC_TRAINING_POINTS_TARGET)
+        ratings = {new.skill: max(held, starting_style_skill(training))}
     else:
         ratings = {new.skill: skill_rating(character_sheet, old.skill), old.skill: held}
         if ratings[new.skill] == held:

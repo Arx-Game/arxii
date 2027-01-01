@@ -1638,7 +1638,8 @@ allowed in a fight or a battle. It asks her lit vows again at once, and reports 
 mission that waits for it. `ChooseFightingStyleAction` wraps it for the sheet's Fighting style block
 and for `fightingstyle <style>`; `fightingstyle` alone lists the styles with their vows.
 `GET /api/covenants/combat-styles/` (`CombatStyleViewSet`) is the list the sheet opens: how each
-style attacks and defends, and the vows it works with.
+style attacks and defends, and the vows it works with. A vow in the list is a button that opens
+its description, covenant and technique specialties in place, read from `GET /api/covenants/roles/`.
 
 ### Combat style decides defense (#4809, slice 5 of #4759)
 
