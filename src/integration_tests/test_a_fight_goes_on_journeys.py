@@ -183,7 +183,8 @@ from world.magic.factories import (
     TechniqueFactory,
 )
 from world.magic.models import CharacterAnima
-from world.mechanics.factories import PropertyFactory
+from world.mechanics.constants import PropertyHolder
+from world.mechanics.factories import AerialPropertyFactory, PrerequisiteFactory, PropertyFactory
 from world.mechanics.maneuver_effects import ensure_maneuver_effects
 from world.mechanics.models import ObjectDamage
 from world.missions.constants import OptionKind, OptionSource
@@ -234,6 +235,8 @@ from world.vitals.services import (
 )
 
 FULL_HEALTH = 100
+# The sentence a cast outside a fight is refused with (`validate_cast_target`, #1793).
+NOT_THIS_TARGET = "Target does not meet this technique's targeting requirement."
 
 
 def scene_frames(page: Mailbox) -> list[dict[str, Any]]:
@@ -1077,6 +1080,64 @@ class AFightWithAGmStaysWithTheGm(_AFightWithAGm):
 
         self.guard(self.tobias)
         self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+
+    def wynn_casts_at_a_brute_that_does_not_qualify(self, pace: str) -> str:
+        """Wynn's technique reaches only a target in the air, and the Brute stands on the
+        ground. Nothing refuses the choice. Returns the name of the technique."""
+        technique = make_hostile_castable_technique()
+        technique.target_prerequisites.add(
+            PrerequisiteFactory(
+                property=AerialPropertyFactory(),
+                property_holder=PropertyHolder.TARGET,
+                minimum_value=1,
+            )
+        )
+        CharacterTechniqueFactory(character=self.wynn.sheet_data, technique=technique)
+        CharacterAnimaFactory(character=self.wynn.sheet_data, current=20, maximum=20)
+        flush_cache()
+        self.telnet(self.orla, f"encounter pace {pace}")
+        self.begin()
+        told = self.telnet(self.wynn, f"cast {technique.name} at Brute")
+        self.assertIn("You are ready.", self.telnet(self.wynn, "combat ready"), told)
+        return technique.name
+
+    def assertTheCastFalteredForFree(self, technique_name: str) -> None:  # noqa: N802
+        """The round is over, the room read that the cast faltered, Wynn read why, and the
+        cast cost her nothing and touched nobody."""
+        self.assertEqual(self.fight_now().status, RoundStatus.BETWEEN_ROUNDS)
+        self.assertShownRow(self.tobias, f"Wynn’s {technique_name} falters before it can be cast.")
+        self.assertTold(self.wynn, NOT_THIS_TARGET)
+        anima = CharacterAnima.objects.get(character=self.wynn.sheet_data)
+        self.assertEqual(anima.current, 20)
+        fatigue = get_or_create_fatigue_pool(self.wynn.sheet_data)
+        self.assertEqual(
+            (fatigue.physical_current, fatigue.social_current, fatigue.mental_current), (0, 0, 0)
+        )
+        self.assertEqual(CombatOpponent.objects.get(pk=self.brute.pk).health, 200)
+
+    @tag("regression")
+    def test_a_cast_at_a_target_that_does_not_qualify_falters_and_the_round_goes_on(self) -> None:
+        """Regression for #ISSUE_TBD. The whole round failed, nobody was told, and the fight
+        stood still until somebody chose again."""
+        technique_name = self.wynn_casts_at_a_brute_that_does_not_qualify("ready")
+        self.watch(self.tobias)
+
+        self.guard(self.tobias)
+
+        self.assertTheCastFalteredForFree(technique_name)
+
+    @tag("regression")
+    def test_a_gm_resolves_a_round_with_a_cast_at_a_target_that_does_not_qualify(self) -> None:
+        """Regression for #ISSUE_TBD. The GM read "An unexpected error occurred" (HTTP 500)."""
+        technique_name = self.wynn_casts_at_a_brute_that_does_not_qualify("timed")
+        self.guard(self.tobias)
+        self.watch(self.tobias)
+
+        with self.commits():
+            resolved = self.gm.post(f"/api/combat/{self.fight_pk}/resolve_round/")
+
+        self.assertEqual(resolved.status_code, 200, resolved.content)
+        self.assertTheCastFalteredForFree(technique_name)
 
     @tag("regression")
     def test_a_party_does_not_wait_for_a_bystander_somebody_cast_at(self) -> None:

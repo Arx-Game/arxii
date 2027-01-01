@@ -164,7 +164,9 @@ def _check_combat_target_prerequisites(
     SINGLE is the only target_type that hard-blocks here: its target list
     (from _build_affected_targets) is the real, complete target set for the
     cast, so a failure hard-blocks the cast — mirroring the non-combat
-    SINGLE hard-block in validate_cast_target.
+    SINGLE hard-block in validate_cast_target. In a round the PC slot asks first
+    (``target_prerequisite_refusal``) and fizzles the cast, so the raise from
+    ``resolve_combat_technique`` is a backstop there and never fails the round.
 
     For target_type=SELF, the caster IS the target — but the real cast dispatcher
     (``_target_spec_for_technique_action`` in ``actions/player_interface.py``) never
@@ -206,6 +208,30 @@ def _check_combat_target_prerequisites(
     for target_od in targets:
         if not prerequisites_met(prereqs, caster_od, target_od):
             raise InvalidCastTarget(msg)
+
+
+def target_prerequisite_refusal(
+    participant: CombatParticipant, action: CombatRoundAction, technique: Technique
+) -> str | None:
+    """The sentence for the caster when the declared target fails the technique's
+    ``target_prerequisites`` at resolution, or ``None`` when the cast may go on.
+
+    Nothing asks at declaration, and a property can come or go before the caster's slot, so
+    the PC slot asks here first and fizzles that one cast for free. A round never fails on
+    it. The check and the sentence are ``_check_combat_target_prerequisites``'s own, which
+    ``resolve_combat_technique`` still runs as the backstop.
+    """
+    from world.magic.services.targeting import InvalidCastTarget  # noqa: PLC0415
+
+    try:
+        _check_combat_target_prerequisites(
+            technique,
+            participant.character_sheet.character,
+            _build_affected_targets(participant, action),
+        )
+    except InvalidCastTarget as refusal:
+        return refusal.user_message
+    return None
 
 
 def opponents_in_reach(

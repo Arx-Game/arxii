@@ -1782,6 +1782,20 @@ before the pipeline, so a target that left reach since declaration fizzles the a
 FILTERED_GROUP casts keep only the opponents in reach (`opponents_in_reach`) and fizzle only
 when none is left. Unplaced combatants stay lenient throughout.
 
+### The PC slot: target prerequisites
+
+A technique can require a property on its target (`Technique.target_prerequisites`, #1793).
+Nothing asks that when the action is declared, and a property can come or go before the
+caster's slot, so `resolve_pc_technique` asks it right after the reach check
+(`target_prerequisite_refusal`) and before the pipeline. A SINGLE target that fails, or the
+caster of a SELF technique who fails, fizzles that one cast: the room reads
+"{name}’s {technique} falters before it can be cast.", the caster is told "Target does not
+meet this technique's targeting requirement." once the round commits, and no anima, fatigue
+or roll is spent. The round goes on for everybody else. A combo upgrade on that action is
+lost with it. An AREA or FILTERED_GROUP cast never fizzles this way: it leaves out the
+opponents that fail (`_filter_by_target_prerequisites`). `resolve_combat_technique` keeps
+its own `InvalidCastTarget` raise as a backstop for a direct caller.
+
 ### PC moves during a round
 
 `MoveToPositionAction` carries `CombatMovementPrerequisite`: with an ACTIVE participant in a
