@@ -183,7 +183,8 @@ class WaitingSheetParityTest(FinalizationTestMixin, TestCase):
         self.room = RoomProfileFactory()
         self.area.default_starting_room = self.room
         self.area.save()
-        ApartmentSite.objects.create(circle=RoomProfileFactory(), beginnings=self.beginnings)
+        site = ApartmentSite.objects.create(circle=RoomProfileFactory())
+        site.beginnings.add(self.beginnings)
 
     def _card(self, name: str, **kwargs: Any):
         return DistinctionFactory(name=name, cost_per_rank=0, **kwargs)

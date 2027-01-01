@@ -306,15 +306,11 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
               open={isChosen || beginnings?.length === 1}
               onChoose={() => chooseBeginning(b)}
               onSetAside={clearBeginning}
+              preview={b.frame}
             >
               {/* Decorative: the entry name beside it is the text. */}
               {b.art_image && <img className="entry-art" src={b.art_image} alt="" />}
               <Paragraphs text={b.description} />
-              {b.frame && (
-                <div className="frame">
-                  <Paragraphs text={b.frame} />
-                </div>
-              )}
               <CodexLine
                 entryId={b.codex_entry_ids?.[0]}
                 name={b.name}

@@ -4189,8 +4189,8 @@ def author_reference_corruption_content() -> None:
     if not reference_resonances:
         logger.warning(
             "No authored Primal or Abyssal Resonance to hang reference Corruption "
-            "content off. Author the canonical resonances in the content repo and "
-            "re-press the Big Button (see #2967)."
+            "content off. Create the canonical resonances in the admin and press "
+            "Load sane defaults again (see #2967)."
         )
         return
 
@@ -4214,10 +4214,10 @@ def author_reference_corruption_content() -> None:
             CorruptionConditionTemplateFactory(corruption_resonance=resonance)
         else:
             logger.warning(
-                "ConditionTemplate matching {'corruption_resonance': %r} is not in "
-                "the content repo. Skipping. Author the row in the content repo and "
-                "re-press the Big Button, or set ARXII_SEED_SAMPLE_CONTENT=1 to have "
-                "the seeder invent a sample one (see #2698).",
+                "No ConditionTemplate matches {'corruption_resonance': %r}. Skipping. "
+                "Create the row in the admin and press Load sane defaults again. On an "
+                "empty database, ARXII_SEED_SAMPLE_CONTENT=1 makes the seeder invent a "
+                "sample one (see #2698).",
                 resonance.name,
             )
 

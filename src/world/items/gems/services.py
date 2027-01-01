@@ -11,6 +11,7 @@ from django.db import transaction
 from world.checks.services import difficulty_points, perform_check_with_modifiers
 from world.items.exceptions import (
     AdornmentCapacityExceeded,
+    CannotAdorn,
     CraftingCostUnaffordable,
     CraftingNotConfigured,
     GemAlreadyAdorned,
@@ -26,6 +27,7 @@ from world.items.services.holding import (
     refresh_carried_items,
     set_item_holder,
 )
+from world.items.services.pricing import appraise
 from world.items.services.usage import destroy_consumed_item_instance
 
 if TYPE_CHECKING:
@@ -61,19 +63,18 @@ def adorn_item(
     gem_instance: ItemInstance,
     set_by_account: AccountDB | None = None,
 ) -> Adornment:
-    """Set ``gem_instance`` into ``host_instance`` as adornment (Build 0b, safe path).
+    """Adorn ``host_instance`` with ``gem_instance``: a gem, lace, a feather (#6189).
 
-    Raises ``NotAGem`` if the offered instance is not a gem, ``GemAlreadyAdorned`` if
+    Raises ``CannotAdorn`` if the offered item cannot adorn a piece, ``GemAlreadyAdorned`` if
     it is already set somewhere, or ``AdornmentCapacityExceeded`` if the host is full.
-    On success: creates the ``Adornment`` (keeping the gem's identity/provenance inside
-    the piece), embeds the gem (clears its holder — it's now in the piece, not carried),
-    and adds the gem's worth to the host's ``lore_value`` so the wired ``appraise()``
+    On success: creates the ``Adornment`` (keeping the item's identity/provenance inside
+    the piece), embeds the item (clears its holder — it's now in the piece, not carried),
+    and adds its worth to the host's ``lore_value`` so the wired ``appraise()``
     reflects it. This is the craft-time / safe adorning path; risky re-setting (prying
     a gem back out) is a later, check-gated slice.
     """
-    gem = gem_instance.gem_or_none
-    if gem is None:
-        raise NotAGem
+    if not gem_instance.can_adorn:
+        raise CannotAdorn
     if Adornment.objects.filter(gem_instance=gem_instance).exists():
         raise GemAlreadyAdorned
     if host_instance.adornments.count() >= host_instance.template.adornment_capacity:
@@ -86,7 +87,7 @@ def adorn_item(
             set_by_account=set_by_account,
         )
         _take_out_of_play(gem_instance)
-        host_instance.lore_value = (host_instance.lore_value or 0) + compute_gem_worth(gem)
+        host_instance.lore_value = (host_instance.lore_value or 0) + appraise(gem_instance)
         host_instance.save(update_fields=["lore_value"])
     return adornment
 
@@ -144,7 +145,7 @@ def unset_gem(adornment: Adornment) -> int:
     The caller says where the stone goes.
     """
     host = adornment.host_instance
-    worth = compute_gem_worth(adornment.gem_instance.gem_or_none)
+    worth = appraise(adornment.gem_instance)
     host.lore_value = max(0, (host.lore_value or 0) - worth)
     host.save(update_fields=["lore_value"])
     adornment.delete()
@@ -152,11 +153,11 @@ def unset_gem(adornment: Adornment) -> int:
 
 
 def adorned_materials(host_instance: ItemInstance) -> list[ItemTemplate]:
-    """The gem types set into ``host_instance`` — the queryable "materials on this piece".
+    """What adorns ``host_instance`` — the queryable "materials on this piece".
 
     The seam the magic app reads to answer "does this piece carry a ruby (or any
-    precious-tier material)". Each returned template is a gem type; its
-    ``material_category`` is its tier and its ``tied_resonance`` its motif.
+    precious-tier material)". A returned template is a gem type or another material that can
+    adorn (#6189); its ``material_category`` is its tier and its ``tied_resonance`` its motif.
     """
     return [
         adornment.gem_instance.template

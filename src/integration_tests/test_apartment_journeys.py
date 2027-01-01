@@ -43,7 +43,12 @@ from world.areas.factories import AreaFactory
 from world.areas.services import get_room_profile
 from world.buildings.factories import BuildingFactory
 from world.buildings.room_services import exit_pair
-from world.character_creation.factories import BeginningsFactory
+from world.character_creation.factories import (
+    BeginningsFactory,
+    BeginningTraditionFactory,
+    make_unknown_upbringing,
+)
+from world.character_creation.models import Beginnings
 from world.character_creation.tests.finalization_fixtures import FinalizationTestMixin
 from world.character_sheets.factories import CharacterSheetFactory
 from world.character_sheets.models import CharacterSheet, Gender
@@ -87,7 +92,8 @@ class ApartmentScenario(JourneyCase):
     def setUpTestData(cls) -> None:
         super().setUpTestData()
         circle = _circle(cls)
-        site = ApartmentSite.objects.create(circle_id=circle, beginnings=BeginningsFactory())
+        site = ApartmentSite.objects.create(circle_id=circle)
+        site.beginnings.add(BeginningsFactory())
         cls.site_pk = site.pk
         residents = []
         for name in ("Ysmay", "Hobb"):
@@ -568,9 +574,8 @@ class ApprovalTests(FinalizationTestMixin, JourneyCase):
         self.square = self.make_room("Gate Square")
         self.area.default_starting_room = get_room_profile(self.square)
         self.area.save()
-        self.site = ApartmentSite.objects.create(
-            circle_id=_circle(self), beginnings=self.beginnings
-        )
+        self.site = ApartmentSite.objects.create(circle_id=_circle(self))
+        self.site.beginnings.add(self.beginnings)
         self.staff = AccountDB.objects.create(username="reviewer", is_staff=True)
 
     def _approve(self, first_name: str, player: str) -> CharacterSheet:
@@ -596,6 +601,33 @@ class ApprovalTests(FinalizationTestMixin, JourneyCase):
         self.assertEqual(first.character.db.prelogout_location, self.square)
         self.assertEqual(first.character.home, rooms[0].room_profile.objectdb)
         self.assertEqual(first.current_residence_id, rooms[0].room_profile_id)
+
+    def test_characters_of_two_beginnings_share_the_first_building_that_lists_them(self) -> None:
+        """#6202. The second Beginning is on a later building too, and the first one is used."""
+        both = [self.beginnings, self._another_beginning()]
+        self.sign_in_staff()
+        url = reverse("admin:arxii_apartmentsite_change", args=[self.site.pk])
+        page = untouched_post(self.client.get(url))
+        response = self.client.post(url, {**page, "beginnings": [each.pk for each in both]})
+        self.assertEqual(response.status_code, 302)
+        later = ApartmentSite.objects.create(circle_id=self.site.circle_id)
+        later.beginnings.add(both[1])
+
+        first = self._approve("Aveline", "player_one")
+        self.beginnings = both[1]
+        self.unknown_upbringing = make_unknown_upbringing(both[1])
+        second = self._approve("Bettany", "player_two")
+
+        rooms = list(ApartmentRoom.objects.order_by("slot"))
+        self.assertEqual([room.resident_id for room in rooms], [first.pk, second.pk])
+        self.assertEqual({room.hall.site_id for room in rooms}, {self.site.pk})
+        self.assertEqual(rooms[0].hall, rooms[1].hall)
+
+    def _another_beginning(self) -> Beginnings:
+        beginning = BeginningsFactory(starting_area=self.area)
+        beginning.allowed_species.add(self.species)
+        BeginningTraditionFactory(beginning=beginning, tradition=self.tradition)
+        return beginning
 
     def test_a_beginning_with_no_site_approves_and_gives_no_room(self) -> None:
         self.site.delete()
@@ -635,7 +667,8 @@ class ManyResidentsTests(JourneyCase):
     def test_a_full_building_is_followed_by_a_second_off_the_same_circle(self) -> None:
         circle_pk = _circle(self)
         self.circle = ObjectDB.objects.get(pk=circle_pk)
-        site = ApartmentSite.objects.create(circle_id=circle_pk, beginnings=BeginningsFactory())
+        site = ApartmentSite.objects.create(circle_id=circle_pk)
+        site.beginnings.add(BeginningsFactory())
         first = grant_apartment(self._sheet(1), site).hall
         # The last hall of building 1, full, stands for the 3,600 residents before this one.
         ApartmentHall.objects.create(
@@ -665,7 +698,8 @@ class ManyResidentsTests(JourneyCase):
     def test_halls_fill_in_order_and_the_cost_does_not_grow(self) -> None:
         circle_pk = _circle(self)
         self.circle = ObjectDB.objects.get(pk=circle_pk)
-        site = ApartmentSite.objects.create(circle_id=circle_pk, beginnings=BeginningsFactory())
+        site = ApartmentSite.objects.create(circle_id=circle_pk)
+        site.beginnings.add(BeginningsFactory())
         visitor = self.make_player("Visitor", room=self.circle)
         grant_apartment(self._sheet(1), site)
         at_one = self._measure(site.pk, visitor.pk, 2)
@@ -738,7 +772,8 @@ class TwoGrantsAtOnceTests(TransactionTestCase):
         RoomProfile.objects.filter(objectdb=circle).delete()
         ward = AreaFactory(level=AreaLevel.WARD)
         RoomProfileFactory(objectdb=circle, area=ward, is_public=True)
-        site = ApartmentSite.objects.create(circle_id=circle.pk, beginnings=BeginningsFactory())
+        site = ApartmentSite.objects.create(circle_id=circle.pk)
+        site.beginnings.add(BeginningsFactory())
         self.site_pk = site.pk
         first, *self.racer_pks = [CharacterSheetFactory().pk for _ in range(3)]
         grant_apartment(CharacterSheet.objects.get(pk=first), site)

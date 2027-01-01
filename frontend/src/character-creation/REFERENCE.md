@@ -96,6 +96,9 @@ character-creation/
 │   │                        #   #4022 the name row carries a square Select mark (Selected
 │   │                        #   once chosen, a second press clears; never toggles the
 │   │                        #   disclosure) and a chosen row is tinted in the realm accent;
+│   │                        #   `preview` prose shows over the row on mouseover (a
+│   │                        #   beginning's frame), and a click on the opened text
+│   │                        #   closes a choosable entry;
 │   │                        #   the foot keeps one door, Select before and Clear after
 │   ├── InstrumentFrame.tsx  # InstrumentGroup/StatRow: labeled stat instruments
 │   ├── ChoiceRow.tsx        # Segmented choice: a few named options, one pressed (#3630)

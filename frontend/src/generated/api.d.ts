@@ -40560,9 +40560,9 @@ export interface components {
       readonly silhouette: components['schemas']['SilhouetteRead'] | null;
       /** @description Names of the substances the piece carries (#5125); every viewer sees them. */
       readonly carries: string[];
-      /** @description Whether the item is a gem, which can be set into a piece (#6158). */
-      readonly is_gem: boolean;
-      /** @description How many more gems the piece has room for (#6158). */
+      /** @description Whether this can adorn a piece: one gem, or one of a material staff ticked (#6189). */
+      readonly can_adorn: boolean;
+      /** @description How many more adornments the piece has room for (#6158). */
       readonly gem_room: number;
     };
     /**
@@ -55073,7 +55073,7 @@ export interface components {
       clear: boolean;
       persona_id: number;
     };
-    /** @description Body of a set-gem request (#6158). */
+    /** @description Body of a set-gem request: a gem or another item that can adorn (#6158, #6189). */
     SetGemRequest: {
       gem: number;
     };

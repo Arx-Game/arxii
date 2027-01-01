@@ -39,6 +39,7 @@ from world.items.models import ItemInstance, ItemTemplate, OwnershipEvent
 from world.items.trade.models import TradeItemStake, TradeSession
 from world.mechanics.constants import FINE_MATERIALS_TARGET_NAME, GEAR_PERCENT_CATEGORY_NAME
 from world.mechanics.test_helpers import grant_lever, lever_target
+from world.societies.factories import LegendEntryFactory
 from world.traits.factories import CharacterTraitValueFactory, CheckOutcomeFactory
 from world.traits.models import Trait
 
@@ -209,9 +210,9 @@ class TheGownRemembersItsSilk(JourneyCase):
     def test_a_ruby_adorns_the_gown_for_good(self) -> None:
         gown = self._make("Night", f" using=#{self.umbra.pk}")
         self.assertEqual(self._row(gown)["gem_room"], 1)
-        self.assertTrue(self._row(self.ruby)["is_gem"])
+        self.assertTrue(self._row(self.ruby)["can_adorn"])
         for line, reply in (
-            (f"craft set #{self.plain.pk} into #{gown.pk}", "That is not a gem."),
+            (f"craft set #{self.plain.pk} into #{gown.pk}", "That cannot adorn a piece."),
             (f"craft set #{self.ruby.pk} into #{self.plain.pk}", "There is no room"),
         ):
             self.assertIn(reply, self.telnet(self.seren, line))
@@ -225,6 +226,64 @@ class TheGownRemembersItsSilk(JourneyCase):
         page = self.api_as(self.seren).get("/api/items/inventory/", {"character": self.seren.pk})
         self.assertNotIn(self.ruby.pk, [row["id"] for row in page.json()["results"]])
         self.assertNotIn("Ruby", self.telnet(self.seren, "inventory"))
+
+    def test_lace_adorns_the_gown_beside_a_ruby(self) -> None:
+        self.gown.adornment_capacity = 2
+        self.gown.save()
+        lace = self._carried(ItemTemplateFactory(name="Lace", value=500), quantity=1)
+        lace.quality_tier = QualityTierFactory(name="Twice as fine", stat_multiplier=Decimal(2))
+        lace.save()
+        gown = self._make("Plain")
+        line, url = f"craft set #{lace.pk} into #{gown.pk}", f"/api/items/inventory/{gown.pk}/"
+        self.assertFalse(self._row(lace)["can_adorn"])
+        self.assertIn("That cannot adorn a piece.", self.telnet(self.seren, line))
+
+        lace.template.can_adorn = True  # staff tick it
+        lace.template.save()
+        self.assertTrue(self._row(lace)["can_adorn"])
+        self.assertIn("You adorned Plain with Lace.", self.telnet(self.seren, line))
+        done = self.api_as(self.seren).post(f"{url}set-gem/", {"gem": self.ruby.pk}, format="json")
+        self.assertEqual(done.status_code, 200, done.content)
+        self.assertEqual(done.json()["gem_room"], 0)
+        self.assertIn("Adorned with Lace and a Ruby.", self.telnet(self.seren, "look Plain"))
+        # 2 bolts at 100, lace at 500 doubled by its quality, a ruby at 1000 tripled by its size.
+        self.assertEqual(self._prestige_wearing(gown), 42)
+
+    def test_recycling_hands_back_lace_one_by_one_and_wool_in_a_stack(self) -> None:
+        recipe = CraftingRecipe.objects.get(output_item_template=self.gown)
+        for name, can_adorn in (("Lace", True), ("Wool", False)):
+            material = ItemTemplateFactory(
+                name=name, is_stackable=True, max_stack_size=20, can_adorn=can_adorn
+            )
+            CraftingMaterialRequirementFactory(recipe=recipe, item_template=material, quantity=4)
+            self._carried(material, quantity=4)
+        gown = self._make("Night")
+        recycled = self.api_as(self.seren).post(f"/api/items/inventory/{gown.pk}/recycle/")
+        self.assertEqual(recycled.status_code, 200, recycled.content)
+
+        page = self.api_as(self.seren).get("/api/items/inventory/", {"character": self.seren.pk})
+        rows = [(row["template"]["name"], row["quantity"]) for row in page.json()["results"]]
+        self.assertEqual(rows.count(("Lace", 1)), 2)
+        self.assertEqual([row for row in rows if row[0] == "Wool"], [("Wool", 2)])
+
+    def test_a_trophy_in_a_gown_is_not_recycled_without_a_gm(self) -> None:
+        bone = self._carried(ItemTemplateFactory(name="Bone", can_adorn=True), quantity=1)
+        bone.legend_deeds.add(LegendEntryFactory(is_active=True))
+        gown = self._make("Night")
+        self.telnet(self.seren, f"craft set #{bone.pk} into #{gown.pk}")
+        recycled = self.api_as(self.seren).post(f"/api/items/inventory/{gown.pk}/recycle/")
+        self.assertEqual(recycled.status_code, 400, recycled.content)
+        self.assertIsNone(ItemInstance.objects.get(pk=gown.pk).destroyed_at)
+
+    def test_two_pieces_of_lace_read_as_lace(self) -> None:
+        self.gown.adornment_capacity = 2
+        self.gown.save()
+        lace = ItemTemplateFactory(name="Lace", can_adorn=True)
+        gown = self._make("Night")
+        for _ in range(2):
+            piece = self._carried(lace, quantity=1)
+            self.telnet(self.seren, f"craft set #{piece.pk} into #{gown.pk}")
+        self.assertIn("Adorned with Lace.", self.telnet(self.seren, "look Night"))
 
     def test_the_web_sets_a_gem_only_for_the_one_holding_both(self) -> None:
         gown = self._make("Night")

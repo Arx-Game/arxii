@@ -202,6 +202,17 @@ class ExtractingFromALair(_Lair):
         self.assertEqual(self.stored(lair), 0)
         self.assertIn(NOTHING_LEFT, third)
 
+    def test_primum_that_can_adorn_a_piece_comes_one_by_one(self) -> None:
+        """A stack cannot adorn a piece, so two are two items, not one pile of two (#6189)."""
+        self.primum.can_adorn = True
+        self.primum.save()
+        self.stock(40)
+        self.extract(self.mira, "extract fire")
+        held = ItemInstance.objects.filter(
+            template=self.primum, holder_character_sheet=self.mira.sheet_data
+        )
+        self.assertEqual(list(held.values_list("quantity", flat=True)), [1, 1])
+
     def test_finite_place_goes_dead_and_is_no_longer_offered(self) -> None:
         self.stock(5, is_finite=True, refill_per_day=3)
 

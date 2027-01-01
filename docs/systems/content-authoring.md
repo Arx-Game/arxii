@@ -58,8 +58,8 @@ operation. See `infra/README.md`'s "Content-repo checkout credential"
 section for the one-time credential setup.
 
 **Loading content into the database stays a manual step** (unchanged from
-local dev): Admin → Game Setup → **Load private content repo**, same
-credited-row-freeze protections apply. Nothing loads automatically on
+local dev): Admin → Game Setup → **Load private content repo**, which refuses
+once the database has content (#6203). Nothing loads automatically on
 deploy — see #2236 Phase 4 for why (protects in-progress prod-admin edits
 from being silently clobbered by an unattended load).
 
@@ -71,18 +71,14 @@ first likely cause.
 
 ## Loading content into a database
 
-Admin header, then **Game Setup**, then **Load private content repo**. The
-load is an upsert by natural key: existing rows update, missing rows are
-created, and rows the corpus does not know are left alone.
+Admin header, then **Game Setup**, then **Load private content repo**. It only runs
+on an empty database (#6203). Once any content table has a row, the page shows the
+reason in place of its button, and staff write content in the admin.
 
-One deliberate exception (#3017): a **credited row is frozen against
-loads**. If a row has `written_by` set and any of its values differ from
-what the corpus says, the load leaves the whole row untouched and it
-appears on the **Load conflicts** page instead. Resolving a conflict is
-one row at a time: read the field-by-field diff, then type the row's own
-natural key back to confirm replacing the database version with the corpus
-version. There is no bulk resolve on purpose; clearing a human's credited
-edit is always a deliberate, single-row act.
+A **credited row** (one with `written_by` set) whose values differ from the corpus is
+listed on the **Load conflicts** page (#3017). Resolving one is a single-row act: read
+the field-by-field diff, then type the row's own natural key to replace the database
+version with the corpus version. There is no bulk resolve on purpose.
 
 ## Finding what needs writing
 
@@ -258,8 +254,16 @@ whole, with a warning, and the rest still load.
 `fixtures/KNOWN_DRIFT.txt`. The command-line load always prints a health report of the
 skips.
 
-`seed_dev_database()` loads content before any seed cluster and raises `ContentError` when
-`CONTENT_REPO_PATH` is unset or invalid (ADR-0142).
+**A database that has content is never loaded into** (ADR-0238, #6203). A database has content
+when any `CONTENT_MODELS` table has a row (`content_models_with_rows`). The admin button, the
+command line and the dev seed all start a load with `load_content_into_empty_database`
+(`world/seeds/database.py`). It raises `ContentError` on a database that has content. It runs the
+config prerequisites and `load_world_content` in one transaction, so a load that fails writes
+nothing and can be tried again. To refresh a developer's copy, run `just pull-prod`. To load a
+corrected repo, start from an empty database.
+
+On an empty database, `seed_dev_database()` loads content before any seed cluster and raises
+`ContentError` when `CONTENT_REPO_PATH` is unset or invalid (ADR-0142).
 
 ### What the content repo holds
 
@@ -280,13 +284,15 @@ skips.
 ## The dev seed
 
 `seed_dev_database()` (`world/seeds/database.py`) fills a developer install. It is
-idempotent, and the seed clusters create only what is missing. The content load upserts and
-overwrites any row nobody is credited on, so run it on an empty database only. It runs from `arx seed dev`
+idempotent, and the seed clusters create only what is missing. On a database that has content it
+skips the content repo and its weather files and still adds missing defaults (#6203). Some
+seeders also set their own rows back to the code's values (`update_or_create`), so never run it on
+production. It runs from `arx seed dev`
 and from the superuser **Load sane defaults** button (`web/admin/seed_views.py`).
 
 1. `CONFIG_PREREQUISITES` (`config_prerequisites.py`) creates the rows the code names by
    string, before the content load, so a content fixture for the same row wins (ADR-0171).
-2. The content repo loads.
+2. The content repo loads, if the database had no content before step 1.
 3. Each seeder in `CLUSTER_SEEDERS` (`clusters.py`) runs in order. `checks` is first, and a
    new cluster is a new entry there. `character_creation` comes after `magic`, whose starter
    Gift and resonance it needs.

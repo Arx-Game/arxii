@@ -20,7 +20,7 @@ class ApartmentTemplateInline(admin.TabularInline):
 @admin.register(ApartmentSite)
 class ApartmentSiteAdmin(admin.ModelAdmin):
     list_display = ["__str__", "circle"]
-    list_select_related = ["circle__objectdb", "beginnings", "mission_template"]
+    list_select_related = ["circle__objectdb"]
     autocomplete_fields = ["circle", "beginnings", "mission_template"]
     inlines = [ApartmentTemplateInline]
 

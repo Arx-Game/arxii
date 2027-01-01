@@ -8,8 +8,8 @@ from django.test import TestCase
 
 from world.items.exceptions import (
     AdornmentCapacityExceeded,
+    CannotAdorn,
     GemAlreadyAdorned,
-    NotAGem,
 )
 from world.items.factories import (
     GemGradeFactory,
@@ -64,7 +64,7 @@ class AdornItemTests(TestCase):
     def test_non_gem_rejected(self):
         host = self._host()
         plain = ItemInstanceFactory()  # not a gem
-        with self.assertRaises(NotAGem):
+        with self.assertRaises(CannotAdorn):
             adorn_item(host_instance=host, gem_instance=plain)
 
     def test_gem_already_adorned_rejected(self):

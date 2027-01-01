@@ -45,7 +45,7 @@ def carry_over(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0259_governments_expand"),
+        ("arxii", "0263_governments_expand"),
     ]
 
     operations = [

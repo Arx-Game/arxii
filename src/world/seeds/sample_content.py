@@ -44,10 +44,9 @@ from django.db.models import Model
 logger = logging.getLogger(__name__)
 
 _MISSING_MSG = (
-    "%s matching %r is not in the content repo. Skipping the config wired to "
-    "it. Author the row in the content repo and re-press the Big Button, or "
-    "set ARXII_SEED_SAMPLE_CONTENT=1 to have the seeder invent a sample one "
-    "(see #2698)."
+    "No %s matches %r. Skipping the config wired to it. Create the row in the "
+    "admin and press Load sane defaults again. On an empty database, "
+    "ARXII_SEED_SAMPLE_CONTENT=1 makes the seeder invent a sample one (see #2698)."
 )
 _PROXY_CLASH_MSG = (
     "A row matching %r exists, but not as a %s (another type uses that name). "
@@ -75,15 +74,12 @@ def assert_sampling_allowed() -> None:
     """
     if not sample_content_enabled():
         return
-    from core_management.content_export import CONTENT_MODELS  # noqa: PLC0415
     from core_management.content_fixtures import (  # noqa: PLC0415
         ContentError,
-        resolve_fixture_model,
+        content_models_with_rows,
     )
 
-    nonempty = sorted(
-        label for label in CONTENT_MODELS if resolve_fixture_model(label).objects.exists()
-    )
+    nonempty = content_models_with_rows()
     if nonempty:
         message = (
             "ARXII_SEED_SAMPLE_CONTENT is enabled but the database already has "

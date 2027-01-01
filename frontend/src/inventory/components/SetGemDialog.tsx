@@ -1,6 +1,7 @@
 /**
  * SetGemDialog — the "Add Adornment" button on a piece and its dialog (#6158). The holder picks
- * from the gems they carry, as many as the piece has room for. It is permanent.
+ * from the gems and other materials they carry that can adorn a piece, as many as it has room
+ * for. It is permanent.
  */
 
 import { useState } from 'react';
@@ -31,7 +32,7 @@ export function SetGemDialog({ item, characterId }: SetGemDialogProps) {
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<number[]>([]);
 
-  const gems = (inventory.data ?? []).filter((held) => held.is_gem);
+  const gems = (inventory.data ?? []).filter((held) => held.can_adorn && held.id !== item.id);
   if (!hasRoom || gems.length === 0) return null;
 
   function handleOpen() {

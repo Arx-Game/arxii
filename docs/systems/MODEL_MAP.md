@@ -493,8 +493,8 @@
 ### ApartmentSite
 **Foreign Keys:**
   - circle -> evennia_extensions.RoomProfile [FK]
-  - beginnings -> character_creation.Beginnings [OneToOne] (nullable)
   - mission_template -> missions.MissionTemplate [OneToOne] (nullable)
+  - beginnings -> character_creation.Beginnings [M2M]
 **Pointed to by:**
   - templates <- apartments.ApartmentTemplate
   - halls <- apartments.ApartmentHall
@@ -1578,7 +1578,7 @@
   - traditions -> magic.Tradition [M2M]
   - starting_items -> items.ItemTemplate [M2M]
 **Pointed to by:**
-  - apartment_site <- apartments.ApartmentSite
+  - apartment_sites <- apartments.ApartmentSite
   - enemy_offers <- character_creation.BeginningEnemyOffer
   - beginning_traditions <- character_creation.BeginningTradition
   - origin_templates <- character_creation.OriginTemplate

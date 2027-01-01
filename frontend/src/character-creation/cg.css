@@ -286,7 +286,8 @@
   color: var(--cg-accent);
 }
 @media (max-width: 58rem) {
-  .interview [id] {
+  .interview [id],
+  .interview .entry {
     scroll-margin-top: 4rem;
   }
   .interview .interview-grid {
@@ -651,6 +652,33 @@
   color: var(--cg-text-soft);
   text-wrap: pretty;
   white-space: pre-wrap;
+}
+/* The frame a beginning shares (#4395), shown over its row on mouseover. The card takes
+   no pointer, so it never holds the mouse back from the row above. */
+.interview .entry-preview-card {
+  width: max-content;
+  max-width: min(30rem, calc(100vw - 1.5rem));
+  pointer-events: none;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+/* A tap focuses the row, which would open the card too. */
+@media (hover: none) {
+  .interview .entry-preview-card {
+    display: none;
+  }
+}
+/* With a mouse the card shows it, so the opened entry keeps it for screen readers only. */
+@media (hover: hover) {
+  .interview .entry-prose .entry-preview {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 .interview .entry-act {
   display: flex;
@@ -2113,11 +2141,6 @@
 }
 .interview .ho-unlisted .ho-house {
   display: inline;
-}
-/* The frame a beginning shares (#4395), under its description at the pick. */
-.interview .frame p {
-  font-style: italic;
-  color: var(--cg-text-soft);
 }
 .interview .stance b {
   display: block;
