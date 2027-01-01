@@ -1,15 +1,17 @@
 import { expect, test } from '@playwright/test';
 
-import { AREA, CRADLE, mockCg } from './fixtures/cgLineage';
+import { AREA, CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
 
 /**
  * Pictures for #6210: each origin names the species it allows, and the Species filter
  * leaves the origins that allow the one picked. Each beginning names its own. The production build with made-up answers.
  */
 
+const HUMAN = { name: 'Human', beginnings: ['Alpha'] };
+const KHATI = { name: 'Khati', beginnings: ['Alpha', 'Beta'] };
 const AREAS = [
-  { ...AREA, id: 1, name: 'First', species: ['Human', 'Khati'] },
-  { ...AREA, id: 2, name: 'Second', species: ['Human'] },
+  { ...AREA, id: 1, name: 'First', species: [HUMAN, KHATI] },
+  { ...AREA, id: 2, name: 'Second', species: [HUMAN] },
   { ...AREA, id: 3, name: 'Third', species: [] },
 ];
 
@@ -34,6 +36,7 @@ test('the origins name their species and filter by one', async ({ page }, testIn
   const filter = page.getByLabel('Species', { exact: true });
   await filter.selectOption('Khati');
   await expect(names).toHaveText(['First']);
+  await expect(page.locator('.entry-profile')).toHaveText(['BeginningsAlpha, Beta']);
   await page.screenshot({ path: testInfo.outputPath('filtered.png') });
   await filter.selectOption('');
   await expect(names).toHaveCount(3);
@@ -66,6 +69,15 @@ test('each beginning names its species, a subspecies by its parent', async ({ pa
   await page.route('**/api/character-creation/species/?*', (route) =>
     route.fulfill({ json: species })
   );
+  await page.route('**/api/character-creation/starting-areas/', (route) =>
+    route.fulfill({ json: AREAS })
+  );
+  // Moving between steps saves the step on the draft, which the fixture does not keep.
+  await page.route(`**/api/character-creation/drafts/${DRAFT_ID}/`, (route) => {
+    if (route.request().method() === 'PATCH')
+      Object.assign(draft, route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({ json: draft });
+  });
   await page.route('**/api/character-creation/beginnings/?*', (route) =>
     route.fulfill({
       json: [
@@ -79,4 +91,14 @@ test('each beginning names its species, a subspecies by its parent', async ({ pa
   const list = page.getByRole('list', { name: 'Beginnings' });
   await expect(list.locator('.entry-profile')).toHaveText(['SpeciesHuman, Khati', 'SpeciesKhati']);
   await page.screenshot({ path: testInfo.outputPath('beginnings.png') });
+
+  // The pick made on Origin is still there on Heritage, where it can be cleared.
+  await page.getByRole('button', { name: 'Back: Origin' }).click();
+  await page.getByLabel('Species', { exact: true }).selectOption('Khati');
+  await page.getByRole('button', { name: 'Next: Heritage' }).click();
+  await expect(list.locator('.entry-name')).toHaveText(['First', 'Second']);
+  await expect(page.getByLabel('Species', { exact: true })).toHaveValue('Khati');
+  await page.screenshot({ path: testInfo.outputPath('beginnings-filtered.png') });
+  await page.getByLabel('Species', { exact: true }).selectOption('');
+  await expect(list.locator('.entry-name')).toHaveCount(3);
 });

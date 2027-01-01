@@ -82,12 +82,19 @@ class PublicCGReadsTest(TestCase):
         human = SpeciesFactory(name="Human", sort_order=1)
         hidden = SpeciesFactory(name="Kept Back")
         self.open_beginning.allowed_species.set([cani, feli, human])
-        BeginningsFactory(starting_area=self.area).allowed_species.set([khati, human])
+        other = BeginningsFactory(name="The Other One", starting_area=self.area)
+        other.allowed_species.set([khati])
         self.inactive_beginning.allowed_species.set([hidden])
         StartingAreaFactory(name="Nowhere Yet", is_active=True)
         rows = self.client.get("/api/character-creation/starting-areas/").json()
         species = {row["name"]: row["species"] for row in rows}
-        self.assertEqual(species["The City of Arx"], ["Human", "Khati"])
+        self.assertEqual(
+            species["The City of Arx"],
+            [
+                {"name": "Human", "beginnings": ["The Caretaker"]},
+                {"name": "Khati", "beginnings": ["The Caretaker", "The Other One"]},
+            ],
+        )
         self.assertEqual(species["Nowhere Yet"], [])
 
     def test_anonymous_lists_active_beginnings_only(self) -> None:

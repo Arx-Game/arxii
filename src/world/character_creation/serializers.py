@@ -334,6 +334,13 @@ class BeginningsSerializer(serializers.ModelSerializer):
         return finishable is not None and obj.pk not in finishable
 
 
+class StartingAreaSpeciesSerializer(serializers.Serializer):
+    """A species a starting area allows, and the Beginnings there that allow it (#6210)."""
+
+    name = serializers.CharField()
+    beginnings = serializers.ListField(child=serializers.CharField())
+
+
 class StartingAreaSerializer(serializers.ModelSerializer):
     """Serializer for starting areas.
 
@@ -374,7 +381,8 @@ class StartingAreaSerializer(serializers.ModelSerializer):
             "species",
         ]
 
-    def get_species(self, obj: StartingArea) -> list[str] | None:
+    @extend_schema_field(StartingAreaSpeciesSerializer(many=True, allow_null=True))
+    def get_species(self, obj: StartingArea) -> list[dict[str, Any]] | None:
         """Species a character from here may be, parents only (#6210); null off the list read."""
         species_by_area = self.context.get("species_by_area")
         return None if species_by_area is None else species_by_area.get(obj.pk, [])

@@ -30,7 +30,7 @@ import { Stage, STAGE_LABELS } from '../types';
 import type { CharacterDraft, StartingArea } from '../types';
 import { getRealmTheme } from '../utils';
 import { cgRecord } from '../cgRecord';
-import { SpeciesProfile } from './SpeciesProfile';
+import { NamesProfile, SpeciesFilter } from './speciesRows';
 
 /** Letters only (any script), 2 to 20 of them. */
 const FIRST_NAME_PATTERN = /^\p{L}{2,20}$/u;
@@ -38,9 +38,17 @@ const FIRST_NAME_PATTERN = /^\p{L}{2,20}$/u;
 interface OriginStageProps {
   draft: CharacterDraft;
   onStageSelect: (stage: Stage) => void;
+  /** The species the page's lists are filtered by; '' for any (#6210). */
+  speciesFilter?: string;
+  onSpeciesFilter?: (species: string) => void;
 }
 
-export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
+export function OriginStage({
+  draft,
+  onStageSelect,
+  speciesFilter: species = '',
+  onSpeciesFilter,
+}: OriginStageProps) {
   // Staff are reviewing the draft (#5773): the page draws the door, outside what takes no input.
   const readOnly = useReadOnlyStage();
   const { data: areas, isLoading, error } = useStartingAreas();
@@ -48,7 +56,6 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
   const updateDraft = useUpdateDraft();
   const { setRealmTheme } = useRealmTheme();
   const record = cgRecord(draft);
-  const [species, setSpecies] = useState('');
   const [pending, setPending] = useState<StartingArea | null>(null);
 
   const chosen = draft.selected_area;
@@ -102,13 +109,21 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
   if (error)
     return <p className="ledger-line">The starting realms could not be read. Try again.</p>;
 
-  const allSpecies = [...new Set(areas?.flatMap((area) => area.species ?? []))].sort((a, b) =>
-    a.localeCompare(b)
-  );
+  const allSpecies = [
+    ...new Set(areas?.flatMap((area) => area.species?.map((s) => s.name) ?? [])),
+  ].sort((a, b) => a.localeCompare(b));
   // The chosen realm stays listed whatever the filter says.
   const shown = areas?.filter(
-    (area) => !species || area.species?.includes(species) || area.id === chosen?.id
+    (area) => !species || area.species?.some((s) => s.name === species) || area.id === chosen?.id
   );
+
+  // With a species picked, where it can start; otherwise every species the realm takes.
+  const profileOf = (area: StartingArea) => {
+    const picked = area.species?.find((s) => s.name === species);
+    if (picked) return <NamesProfile label="Beginnings" names={picked.beginnings} />;
+    if (!area.species?.length) return undefined;
+    return <NamesProfile label="Species" names={area.species.map((s) => s.name)} />;
+  };
 
   return (
     <>
@@ -142,21 +157,8 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
             onBlur={(e) => saveFirstName(e.target.value)}
           />
         </Field>
-        {allSpecies.length > 1 && (
-          <Field id="origin_species" label="Species">
-            <select
-              id="origin_species"
-              value={species}
-              onChange={(e) => setSpecies(e.target.value)}
-            >
-              <option value="">Any</option>
-              {allSpecies.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </Field>
+        {onSpeciesFilter && allSpecies.length > 1 && (
+          <SpeciesFilter names={allSpecies} value={species} onChange={onSpeciesFilter} />
         )}
         <EntryList label="Starting realms">
           {shown?.map((area) => {
@@ -172,7 +174,7 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
                 open={isChosen || areas?.length === 1}
                 onChoose={() => choose(area)}
                 onSetAside={() => apply(null)}
-                profile={area.species?.length ? <SpeciesProfile names={area.species} /> : undefined}
+                profile={profileOf(area)}
               >
                 <Paragraphs text={area.description} />
                 {area.realm_slug && (

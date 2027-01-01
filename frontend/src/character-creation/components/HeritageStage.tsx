@@ -38,12 +38,15 @@ import type { Beginnings, CharacterDraft, Species } from '../types';
 import { countNoun } from '../utils';
 import { Stage } from '../types';
 import { PerspectivesPanel } from './PerspectivesPanel';
-import { SpeciesProfile } from './SpeciesProfile';
+import { NamesProfile, SpeciesFilter } from './speciesRows';
 import { cgRecord } from '../cgRecord';
 
 interface HeritageStageProps {
   draft: CharacterDraft;
   onStageSelect: (stage: Stage) => void;
+  /** The species the Beginnings are filtered by, kept by the page from Origin (#6210). */
+  speciesFilter?: string;
+  onSpeciesFilter?: (species: string) => void;
 }
 
 /** The cost for a Beginnings option, plain and unhedged; read beside its codex link. */
@@ -66,7 +69,12 @@ type SpeciesEntryItem =
   | { kind: 'leaf'; species: Species }
   | { kind: 'group'; parentId: number; name: string; children: Species[] };
 
-export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
+export function HeritageStage({
+  draft,
+  onStageSelect,
+  speciesFilter = '',
+  onSpeciesFilter,
+}: HeritageStageProps) {
   const updateDraft = useUpdateDraft();
   const { data: copy } = useCGExplanations();
   const record = cgRecord(draft);
@@ -131,6 +139,22 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
         Loading heritage…
       </p>
     );
+
+  // A subspecies is named by its parent: Khati stands for every kind of Khati.
+  const speciesOf = (b: Beginnings) => [
+    ...new Set(
+      allSpecies
+        ?.filter((s) => b.allowed_species_ids.includes(s.id))
+        .map((s) => s.parent_name ?? s.name)
+    ),
+  ];
+  const hereNames = [...new Set(beginnings?.flatMap(speciesOf))].sort((x, y) => x.localeCompare(y));
+  // A species picked on Origin that no beginning here takes filters nothing.
+  const species = hereNames.includes(speciesFilter) ? speciesFilter : '';
+  // The chosen beginning stays listed whatever the filter says.
+  const shown = beginnings?.filter(
+    (b) => !species || speciesOf(b).includes(species) || b.id === draft.selected_beginnings?.id
+  );
 
   const chooseBeginning = (b: Beginnings) => {
     updateDraft.mutate({
@@ -293,12 +317,13 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
       {copy?.heritage_beginnings_desc && (
         <p className="section-desc">{copy.heritage_beginnings_desc}</p>
       )}
+      {onSpeciesFilter && hereNames.length > 1 && (
+        <SpeciesFilter names={hereNames} value={species} onChange={onSpeciesFilter} />
+      )}
       <EntryList label="Beginnings">
-        {beginnings?.map((b) => {
+        {shown?.map((b) => {
           const isChosen = draft.selected_beginnings?.id === b.id;
-          const allowed = allSpecies?.filter((s) => b.allowed_species_ids.includes(s.id)) ?? [];
-          // A subspecies is named by its parent: Khati stands for every kind of Khati.
-          const speciesNames = [...new Set(allowed.map((s) => s.parent_name ?? s.name))];
+          const speciesNames = speciesOf(b);
           return (
             <Entry
               key={b.id}
@@ -312,7 +337,9 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
               onSetAside={clearBeginning}
               preview={b.frame}
               profile={
-                speciesNames.length > 0 ? <SpeciesProfile names={speciesNames} /> : undefined
+                speciesNames.length > 0 ? (
+                  <NamesProfile label="Species" names={speciesNames} />
+                ) : undefined
               }
             >
               {/* Decorative: the entry name beside it is the text. */}

@@ -56563,8 +56563,7 @@ export interface components {
       readonly realm_name: string | null;
       readonly realm_formal_name: string | null;
       readonly realm_id: number | null;
-      /** @description Species a character from here may be, parents only (#6210); null off the list read. */
-      readonly species: string[] | null;
+      readonly species: components['schemas']['StartingAreaSpecies'][] | null;
     };
     /**
      * @description Serializer for starting areas.
@@ -56577,6 +56576,11 @@ export interface components {
       name: string;
       /** @description Rich description shown on hover/click in character creation */
       description: string;
+    };
+    /** @description A species a starting area allows, and the Beginnings there that allow it (#6210). */
+    StartingAreaSpecies: {
+      name: string;
+      beginnings: string[];
     };
     /**
      * @description Response for CharacterSheetViewSet.stat-points (#3001): the level spend panel.

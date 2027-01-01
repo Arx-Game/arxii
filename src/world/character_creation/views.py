@@ -239,7 +239,8 @@ class StartingAreaViewSet(viewsets.ReadOnlyModelViewSet):
     def get_serializer_context(self) -> dict[str, Any]:
         """Add the species each area's active Beginnings allow (#6210), in one query.
 
-        A subspecies counts as its parent: Khati stands for every kind of Khati.
+        Each comes with the names of the Beginnings that allow it. A subspecies counts as
+        its parent: Khati stands for every kind of Khati.
         """
         context = super().get_serializer_context()
         rows = (
@@ -250,14 +251,20 @@ class StartingAreaViewSet(viewsets.ReadOnlyModelViewSet):
                     "allowed_species__parent__sort_order", "allowed_species__sort_order"
                 ),
             )
-            .order_by("species_order", "species_name")
-            .values_list("starting_area_id", "species_name", "species_order")
-            .distinct()
+            .order_by("species_order", "species_name", "sort_order", "name")
+            .values_list("starting_area_id", "species_name", "name")
         )
-        species_by_area: defaultdict[int, list[str]] = defaultdict(list)
-        for area_id, name, _order in rows:
-            species_by_area[area_id].append(name)
-        context["species_by_area"] = species_by_area
+        # Dicts, not lists: two kinds of Khati on one Beginning name it once.
+        species_by_area: defaultdict[int, dict[str, dict[str, None]]] = defaultdict(dict)
+        for area_id, species_name, beginning in rows:
+            species_by_area[area_id].setdefault(species_name, {})[beginning] = None
+        context["species_by_area"] = {
+            area_id: [
+                {"name": name, "beginnings": list(beginnings)}
+                for name, beginnings in by_species.items()
+            ]
+            for area_id, by_species in species_by_area.items()
+        }
         return context
 
 

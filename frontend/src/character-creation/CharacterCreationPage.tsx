@@ -110,6 +110,8 @@ export function CharacterCreationPage() {
   const updateDraft = useUpdateDraft();
   const deleteDraft = useDeleteDraft();
   const { setRealmTheme } = useRealmTheme();
+  // Which species the Origin and Heritage lists are narrowed to; never saved on the draft.
+  const [speciesFilter, setSpeciesFilter] = useState('');
   const [restartDialogOpen, setRestartDialogOpen] = useState(false);
 
   // Set realm theme from draft area, clear on unmount
@@ -299,9 +301,23 @@ export function CharacterCreationPage() {
   const renderStage = () => {
     switch (draft.current_stage) {
       case Stage.ORIGIN:
-        return <OriginStage draft={draft} onStageSelect={handleStageSelect} />;
+        return (
+          <OriginStage
+            draft={draft}
+            onStageSelect={handleStageSelect}
+            speciesFilter={speciesFilter}
+            onSpeciesFilter={setSpeciesFilter}
+          />
+        );
       case Stage.HERITAGE:
-        return <HeritageStage draft={draft} onStageSelect={handleStageSelect} />;
+        return (
+          <HeritageStage
+            draft={draft}
+            onStageSelect={handleStageSelect}
+            speciesFilter={speciesFilter}
+            onSpeciesFilter={setSpeciesFilter}
+          />
+        );
       case Stage.LINEAGE:
         return <LineageStage draft={draft} onStageSelect={handleStageSelect} />;
       case Stage.ATTRIBUTES:
@@ -326,7 +342,14 @@ export function CharacterCreationPage() {
           />
         );
       default:
-        return <OriginStage draft={draft} onStageSelect={handleStageSelect} />;
+        return (
+          <OriginStage
+            draft={draft}
+            onStageSelect={handleStageSelect}
+            speciesFilter={speciesFilter}
+            onSpeciesFilter={setSpeciesFilter}
+          />
+        );
     }
   };
 

@@ -102417,10 +102417,8 @@ components:
         species:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/StartingAreaSpecies'
           nullable: true
-          description: Species a character from here may be, parents only (#6210);
-            null off the list read.
           readOnly: true
       required:
       - crest_image
@@ -102452,6 +102450,20 @@ components:
           description: Rich description shown on hover/click in character creation
       required:
       - description
+      - name
+    StartingAreaSpecies:
+      type: object
+      description: A species a starting area allows, and the Beginnings there that
+        allow it (#6210).
+      properties:
+        name:
+          type: string
+        beginnings:
+          type: array
+          items:
+            type: string
+      required:
+      - beginnings
       - name
     StatPointState:
       type: object
