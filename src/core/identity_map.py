@@ -19,14 +19,11 @@ from contextlib import contextmanager
 
 from django.db import transaction
 from django.db.models import Model
-from evennia.utils.idmapper.models import (
-    SharedMemoryModel,
-    SharedMemoryModelBase,
-    flush_cache,
-)
+from evennia.utils.idmapper.models import SharedMemoryModel, SharedMemoryModelBase
 
 from core.natural_keys import flush_natural_key_indexes
 from core.prefetched_lists import forget_parents, keys_of, put_back_relations
+from core.row_caches import forget_rows_after_rollback
 
 #: SharedMemoryModel.delete() marks the Python object deleted; a typeclassed row then
 #: refuses its own attributes. A rolled-back delete must clear it.
@@ -98,10 +95,10 @@ def copy_column_onto_held_rows(model: type[SharedMemoryModel], field: str) -> No
 
 @contextmanager
 def bulk_load() -> Iterator[None]:
-    """A transaction for a load of many tables; one that fails also leaves memory.
+    """A transaction for a load of many tables; one that fails is forgotten in memory too.
 
-    Nobody can list the rows such a load made, as ``CacheGuard`` needs. Left in memory, they
-    would be found by name on the next try and linked to, though the database has no such row.
+    Otherwise the next try in the same process finds an undone row by name and links to it,
+    though the database has no such row.
     """
     committed = False
     try:
@@ -110,8 +107,8 @@ def bulk_load() -> Iterator[None]:
         committed = True
     finally:
         if not committed:
-            flush_cache()
             flush_natural_key_indexes()
+            forget_rows_after_rollback()
 
 
 class CacheGuard:
