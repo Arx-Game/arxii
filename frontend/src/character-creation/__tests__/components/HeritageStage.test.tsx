@@ -27,6 +27,7 @@ import {
   createTestQueryClient,
   seedQueryData,
 } from '../testUtils';
+import { updateDraft } from '../../api';
 import { characterCreationKeys } from '../../queries';
 import { Stage } from '../../types';
 
@@ -544,6 +545,55 @@ describe('HeritageStage', () => {
       for (const door of within(list).getAllByRole('button', { name: `Select ${first.name}` })) {
         expect(door).toBeEnabled();
       }
+    });
+  });
+
+  describe('Switching Beginnings', () => {
+    /** Regression for #6217. A species the new Beginning allows was cleared with the old one. */
+    it.each([
+      ['keeps a species and its base the new Beginning allows', [1, 2], [1], 2, 1],
+      ['clears a base the new Beginning does not allow', [1, 2], [], 2, null],
+      ['clears a species the new Beginning does not allow', [1], [1], null, null],
+    ])('%s', async (_, allowed_species_ids, allowed_base_species_ids, species, base) => {
+      const queryClient = createTestQueryClient();
+      seedHeritageStageData(queryClient);
+      const next = {
+        ...mockBeginningsUnknownFamily,
+        allowed_species_ids,
+        allowed_base_species_ids,
+      };
+      seedQueryData(queryClient, characterCreationKeys.beginnings(mockStartingArea.id), [
+        mockBeginnings,
+        next,
+      ]);
+      renderWithCharacterCreationProviders(
+        <HeritageStage
+          draft={{
+            ...mockDraftWithHeritage,
+            selected_beginnings: mockBeginnings,
+            selected_species: mockSpeciesElf,
+            selected_base_species: mockSpeciesHuman,
+          }}
+          onStageSelect={mockOnStageSelect}
+        />,
+        { queryClient }
+      );
+
+      const list = await screen.findByRole('list', { name: 'Beginnings' });
+      await userEvent.click(
+        within(list).getAllByRole('button', { name: `Select ${next.name}` })[0]
+      );
+
+      await waitFor(() =>
+        expect(vi.mocked(updateDraft)).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            selected_beginnings_id: next.id,
+            selected_species_id: species,
+            selected_base_species_id: base,
+          })
+        )
+      );
     });
   });
 
