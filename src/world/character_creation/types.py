@@ -31,6 +31,7 @@ if TYPE_CHECKING:
         PersonaEntry,
         QuirkEntry,
         SkillEntry,
+        StaffEditFields,
         StandingSection,
         StorySection,
         ThemingSection,
@@ -366,7 +367,8 @@ class WaitingSheetPayload(TypedDict):
     can_edit: bool
     identity: IdentitySection
     appearance: AppearanceSection
-    staff_edit: None
+    # The draft's stored values for the Edit switch: staff only, while in review (#6198).
+    staff_edit: StaffEditFields | None
     stats: dict[str, int]
     buffed_stats: dict[str, int]
     bonuses: list[BonusGroupEntry]

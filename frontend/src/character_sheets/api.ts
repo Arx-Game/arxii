@@ -975,9 +975,11 @@ async function fetchOptions(
 const nameOf = (row: Record<string, unknown>) => String(row.name ?? '');
 const displayNameOf = (row: Record<string, unknown>) => String(row.display_name ?? row.name ?? '');
 
-/** The lookup endpoints behind each identity choice staff edit mode offers (#3988). */
+/** The lookup endpoints behind each identity choice staff edit mode offers (#3988). A sheet
+ *  may hold any build; a draft (the waiting sheet, #6198) takes only a selectable one. */
 export const STAFF_CHOICE_SOURCES = {
-  build: () => fetchOptions('/api/forms/builds/?all=true', displayNameOf),
+  build: (draft: boolean) =>
+    fetchOptions(draft ? '/api/forms/builds/' : '/api/forms/builds/?all=true', displayNameOf),
   gender: () => fetchOptions('/api/character-creation/genders/', displayNameOf),
   pronouns: () => fetchOptions('/api/character-creation/pronouns/', displayNameOf),
   species: () => fetchOptions('/api/character-creation/species/', nameOf),

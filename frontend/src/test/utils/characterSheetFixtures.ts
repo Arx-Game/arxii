@@ -1,6 +1,6 @@
-/** The shared `CharacterSheetPayload` builder. */
+/** The shared `CharacterSheetPayload` builder, and the stored values staff edit mode reads. */
 
-import type { CharacterSheetPayload } from '@/character_sheets/api';
+import type { CharacterSheetPayload, CharacterSheetStaffEdit } from '@/character_sheets/api';
 
 /** A sheet with a name and nothing else on it, read by someone who cannot edit it. */
 export function makeCharacterSheet(
@@ -75,5 +75,70 @@ export function makeCharacterSheet(
     ties_ap_this_week: null,
     secrets: [],
     ...overrides,
+  };
+}
+
+/** The stored values behind a sheet for staff edit mode, blank; rows and prose merge. */
+export function makeStaffEdit(
+  overrides: Partial<Omit<CharacterSheetStaffEdit, 'rows' | 'prose'>> & {
+    rows?: Partial<CharacterSheetStaffEdit['rows']>;
+    prose?: Partial<CharacterSheetStaffEdit['prose']>;
+  } = {}
+): CharacterSheetStaffEdit {
+  const { rows, prose, ...rest } = overrides;
+  return {
+    rows: {
+      stats: {},
+      skills: {},
+      specializations: {},
+      distinctions: [],
+      form: {},
+      markings: [],
+      beginnings: null,
+      path: null,
+      class_level: null,
+      public_being: null,
+      secret_being: null,
+      has_vitals: false,
+      has_gift: false,
+      has_aura: false,
+      kin_node: null,
+      residences: [],
+      properties: [],
+      reputations: [],
+      personas: [],
+      titles: [],
+      noble_titles: [],
+      ties: [],
+      covenant_roles: [],
+      mentor_bonds: [],
+      ...rows,
+    },
+    prose: {
+      description: '',
+      background: '',
+      concept: '',
+      real_concept: '',
+      quote: '',
+      obituary: '',
+      glimpse: '',
+      ...prose,
+    },
+    name: '',
+    ic_birth_year: null,
+    true_height_inches: null,
+    weight_pounds: null,
+    vocation: '',
+    social_rank: 0,
+    build: null,
+    gender: null,
+    pronouns: null,
+    species: null,
+    heritage: null,
+    origin_realm: null,
+    family: null,
+    tarot_card: null,
+    tarot_reversed: false,
+    ...rest,
   };
 }

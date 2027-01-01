@@ -307,7 +307,10 @@ answers, obituary, heritage, build, pronouns, tarot reversed, birth year, exact 
 weight, vocation, social rank). Marital status is not here: it is derived from the kinship
 graph's unions (#4232), and staff record a marriage on the Kinsperson admin page's Spouses
 section. An empty field keeps a slot. A save calls
-`PATCH /api/character-sheets/{id}/staff-edit/` and the answer replaces the sheet cache.
+`PATCH /api/character-sheets/{id}/staff-edit/` and the answer replaces the sheet cache. The
+character-creation waiting sheet mounts the same mode for staff reviewing an application, limited
+to the fields a draft holds and saving to the draft (#6198, `docs/systems/character_creation.md`,
+"The waiting sheet").
 
 - **Every prose field is versioned.** `ProfileTextField` covers background, concept, real concept, quote, obituary, the physical
   description and the Glimpse (#4224, stored on the aura). The description lives on `CharacterSheet.additional_desc` but its versions

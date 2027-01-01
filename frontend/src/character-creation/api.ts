@@ -4,6 +4,7 @@
 
 import { apiFetch } from '@/evennia_replacements/api';
 import { throwApiError } from '@/lib/errors';
+import type { StaffEditBody } from '@/character_sheets/api';
 import type { components } from '@/generated/api';
 import type { PaginatedResponse } from '@/shared/types';
 import type {
@@ -165,6 +166,23 @@ export async function getDraft(): Promise<CharacterDraft | null> {
   }
 
   return drafts.length > 0 ? drafts[0] : null;
+}
+
+/**
+ * PATCH /api/character-creation/drafts/{id}/staff-edit/ (#6198): staff change the draft from
+ * its waiting sheet while they review it, under the finished sheet's edit keys. Answers
+ * with the refreshed waiting sheet.
+ */
+export async function patchDraftStaffEdit(
+  draftId: number,
+  body: StaffEditBody
+): Promise<WaitingSheetPayload> {
+  const res = await apiFetch(`${BASE_URL}/drafts/${draftId}/staff-edit/`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) await throwApiError(res, 'The edit was not saved.');
+  return res.json();
 }
 
 /**

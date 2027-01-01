@@ -6385,6 +6385,33 @@ paths:
       responses:
         '200':
           description: No response body
+  /api/character-creation/drafts/{id}/staff-edit/:
+    patch:
+      operationId: character_creation_drafts_staff_edit_partial_update
+      description: |-
+        Staff change the draft from its waiting sheet while they review it (#6198).
+
+        The body uses the finished sheet's staff-edit keys, those a draft holds; the save
+        passes the draft serializer's own validation. 404 for anyone but staff and for a
+        draft whose application is not in review. Answers with the refreshed waiting sheet.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - character-creation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedDraftStaffEditRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: No response body
   /api/character-creation/drafts/{id}/submit/:
     post:
       operationId: character_creation_drafts_submit_create
@@ -87448,6 +87475,36 @@ components:
           maxLength: 100
         description:
           type: string
+    PatchedDraftStaffEditRequest:
+      type: object
+      description: |-
+        Input for ``PATCH .../drafts/{id}/staff-edit/``: the sheet's keys a draft holds.
+
+        Shapes only; ``CharacterDraftSerializer`` judges the values. A key outside the list is
+        refused rather than ignored, so a field the draft does not hold never reads as saved.
+      properties:
+        concept:
+          type: string
+          maxLength: 255
+        quote:
+          type: string
+        description:
+          type: string
+        background:
+          type: string
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        true_height_inches:
+          type: integer
+          nullable: true
+        build:
+          type: integer
+          nullable: true
+        gender:
+          type: integer
+          nullable: true
     PatchedDraftStrikingFeatureRequest:
       type: object
       description: |-

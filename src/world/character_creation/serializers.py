@@ -4161,4 +4161,4 @@ class WaitingSheetSerializer(serializers.Serializer):
     def to_representation(self, instance: Any) -> dict[str, Any]:
         from world.character_creation.sheet_preview import build_waiting_sheet  # noqa: PLC0415
 
-        return dict(build_waiting_sheet(instance))
+        return dict(build_waiting_sheet(instance, staff_edit=self.context.get("staff_edit")))
