@@ -13,17 +13,20 @@ from django.test.utils import tag
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.test_helpers import make_check_result
-from world.combat.constants import ActionCategory, OpponentStatus, OpponentTier
+from world.combat.constants import ENTITY_TYPE_PC, ActionCategory, OpponentStatus, OpponentTier
 from world.combat.factories import (
     CombatEncounterFactory,
     CombatOpponentFactory,
     CombatParticipantFactory,
+    ComboDefinitionFactory,
     ThreatPoolEntryFactory,
     ThreatPoolFactory,
 )
 from world.combat.models import CombatRoundAction, CombatRoundActionTarget
 from world.combat.services import CombatTechniqueResolver
+from world.combat.services.combos.combo_outcome import _apply_combo_rider
 from world.combat.test_helpers import FightSetup, make_fight
+from world.combat.types import ActionOutcome
 from world.fatigue.constants import EffortLevel
 from world.magic.factories import (
     EffectTypeFactory,
@@ -381,6 +384,27 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
         self.assertEqual(opponent_a.health, 50)
         condition_targets = _resolver(participant, action).condition_targets()
         self.assertNotIn(ConditionTargetKind.ENEMY, condition_targets)
+
+    @tag("regression")
+    def test_combo_rider_skips_target_that_left_since_declaration(self) -> None:
+        """Regression for #ISSUE_TBD. A combo's bonus damage is part of the cast it rides on,
+        so a target that fled or was removed after the declaration takes none of it."""
+        for status in (OpponentStatus.FLED, OpponentStatus.REMOVED):
+            with self.subTest(status=status):
+                _enc, participant, action, opponent_a, _opponent_b = (
+                    _build_encounter_with_two_opponents(_single_technique())
+                )
+                action.combo_upgrade = ComboDefinitionFactory(bonus_damage=7)
+                action.save(update_fields=["combo_upgrade"])
+                _leaves_the_fight(opponent_a, status)
+                outcome = ActionOutcome(entity_type=ENTITY_TYPE_PC, entity_label="caster")
+
+                _apply_combo_rider(participant, action, opponent_a, outcome)
+
+                self.assertEqual(outcome.damage_results, [])
+                opponent_a.refresh_from_db()
+                self.assertEqual(opponent_a.health, 50)
+                self.assertEqual(opponent_a.status, status)
 
     @tag("regression")
     def test_area_technique_lands_on_nobody_when_every_opponent_left(self) -> None:

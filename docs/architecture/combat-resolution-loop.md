@@ -2010,7 +2010,8 @@ a player acts → dispatch_player_action → the action runs
   takes the `ACTIVE` opponents and a FILTERED_GROUP cast the picked ones that are still `ACTIVE`
   (`aoe_opponent_candidates`). The resolver tests the status again when damage and conditions
   land, so a cast declared at one opponent who fled earlier in the round lands on nobody, as a
-  Strike at it does.
+  Strike at it does. A combo's bonus damage makes the same test (`_apply_combo_rider`), so a
+  combo-upgraded cast adds nothing to that opponent either.
 - **A duel ends** (`resolve_duel_end`) when a duelist is defeated, when one flees (the one who
   stayed wins a duel between players; a lethal duel ends as Fled, also when its foe leaves in the
   same round), or when a lethal duel's foe alone leaves the fight.

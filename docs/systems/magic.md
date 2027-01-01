@@ -1963,12 +1963,13 @@ New join table. For AREA and FILTERED_GROUP techniques, each targeted `CombatOpp
 gets one row. AREA auto-expands to all active opponents; FILTERED_GROUP uses the
 stored/supplied subset, less any that is no longer active; an opponent the supplied list
 names more than once is stored, and struck, once. Active means status `ACTIVE`:
-an opponent that was defeated, fled or was removed by a GM keeps its row, its health and
-its position, but it is out of the fight and `aoe_opponent_candidates` passes over it.
+an opponent that fled or was removed by a GM keeps its row, its health and its position,
+but like a defeated one it is out of the fight and `aoe_opponent_candidates` passes over it.
 Per-target damage + condition expansion happens in `CombatTechniqueResolver`, which tests
 each target's status again as the cast lands: a target that left the fight after the
 declaration, a SINGLE cast's target included, takes no damage and no condition, as a
-Strike at it is dropped. SINGLE/SELF techniques leave this table empty and continue
+Strike at it is dropped, and no bonus damage from a combo the cast was upgraded into
+(`_apply_combo_rider`). SINGLE/SELF techniques leave this table empty and continue
 to read `CombatRoundAction.focused_opponent_target`.
 
 **Frontend** — the existing `TargetPicker.tsx` (multi-select capable) is driven by each
