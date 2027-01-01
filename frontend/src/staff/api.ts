@@ -86,7 +86,8 @@ export async function getOpenSubmissionCount(): Promise<number> {
 
 export async function getFeedbackList(
   status?: SubmissionStatus,
-  page?: number
+  page?: number,
+  creationStage?: number
 ): Promise<PaginatedResponse<PlayerFeedback>> {
   const params = new URLSearchParams();
   if (status) {
@@ -94,6 +95,9 @@ export async function getFeedbackList(
   }
   if (page != null) {
     params.append('page', page.toString());
+  }
+  if (creationStage != null) {
+    params.append('creation_stage', creationStage.toString());
   }
   const qs = params.toString();
   const res = await apiFetch(withQuery(`${SUBMISSIONS_URL}/feedback/`, qs));

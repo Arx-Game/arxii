@@ -254,11 +254,17 @@
   line-height: 1.35;
   padding-bottom: 0.15rem;
 }
+.interview .step-feedback {
+  margin: 1.5rem 0 1rem;
+  font-size: 0.875rem;
+  text-align: right;
+}
 .interview .toc-restart {
   margin: 1.5rem 0 0;
   font-size: 0.9375rem;
   color: var(--cg-muted);
 }
+.interview .step-feedback button,
 .interview .toc-restart button {
   color: var(--cg-muted);
   text-decoration: underline;
@@ -270,6 +276,7 @@
   padding: 0;
   cursor: pointer;
 }
+.interview .step-feedback button:hover,
 .interview .toc-restart button:hover {
   color: var(--cg-accent);
 }

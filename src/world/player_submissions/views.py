@@ -156,8 +156,8 @@ class PlayerFeedbackViewSet(
             record_resolution(updated.reporter_account, updated.status)
 
     def perform_create(self, serializer: serializers.BaseSerializer) -> None:
-        persona = serializer.validated_data["reporter_persona"]
-        location_id = _resolve_location_id(persona.character_sheet_id)
+        persona = serializer.validated_data.get("reporter_persona")
+        location_id = _resolve_location_id(persona.character_sheet_id) if persona else None
         serializer.save(
             reporter_account=self.request.user,
             location_id=location_id,
