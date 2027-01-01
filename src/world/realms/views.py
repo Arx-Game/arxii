@@ -1,10 +1,10 @@
 """Realm page reads (#3725, ADR-0285).
 
 Anonymous-readable by construction: a realm page is a pitch and a set of windows onto
-rows other apps already keep. ``retrieve`` is keyed by the realm's slug. The two
+rows other apps already keep. ``retrieve`` is keyed by the realm's slug. The
 actions serve the hub sections that need their own shape: the shop-window list of a
-realm's organizations (covert kinds only to their members) and the realm's two boards
-(names and band labels, never a number).
+realm's organizations (covert kinds only to their members), the realm's crowns with
+their rulers and claimants, and its two boards (names and band labels, never a number).
 """
 
 from __future__ import annotations
@@ -20,9 +20,14 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from world.realms.models import Realm
-from world.realms.serializers import RealmDetailSerializer, RealmListSerializer
+from world.realms.serializers import (
+    RealmCrownSerializer,
+    RealmDetailSerializer,
+    RealmListSerializer,
+)
 from world.realms.services import realm_by_slug
 from world.roster.selectors import played_by
+from world.societies.houses.almanach_pages import crowns_of
 from world.societies.models import Organization
 from world.societies.ranking_services import get_realm_legend_top_n, get_realm_renown_top_n
 from world.societies.ranking_views import RankingRowSerializer
@@ -90,6 +95,12 @@ class RealmViewSet(viewsets.ReadOnlyModelViewSet):
             .distinct()
         )
         return Response(OrganizationShopWindowSerializer(queryset, many=True).data)
+
+    @extend_schema(responses={200: RealmCrownSerializer(many=True)})
+    @action(detail=True, methods=["get"])
+    def crowns(self, request: Request, slug: str | None = None) -> Response:
+        """Who rules the realm, under what government, and who disputes it (#6197)."""
+        return Response(RealmCrownSerializer(crowns_of(self.get_object()), many=True).data)
 
     @extend_schema(responses={200: RealmBoardsSerializer})
     @action(detail=True, methods=["get"])

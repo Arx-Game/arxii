@@ -18,13 +18,17 @@ from typing import TYPE_CHECKING
 from django.db import transaction
 from django.utils import timezone
 
+from world.covenants.power_tier import power_tier_for_level
 from world.roster.constants import MembershipBasis
-from world.roster.models import Family, FamilyMembership, Kinsperson, Union
+from world.roster.models import Family, FamilyMembership, Kinsperson, ParentageEdge, Union
 from world.roster.services.kinship import (
     OMNISCIENT,
     add_membership,
     children_of,
+    fact_visible,
     parents_of,
+    unions_of,
+    viewer_sees_deceased,
 )
 from world.societies.houses.constants import (
     DEFAULT_TIER_STYLES,
@@ -38,6 +42,7 @@ from world.societies.houses.constants import (
     PactDissolutionReason,
     RecognitionRuleKind,
     SuccessionDerivation,
+    SuccessionGenderTiebreak,
     SuccessionOrdering,
     TitleSuffixMode,
 )
@@ -64,7 +69,6 @@ if TYPE_CHECKING:
     from world.currency.models import OrgObligation
     from world.military.models import MilitaryUnit
     from world.realms.models import Realm
-    from world.roster.models import ParentageEdge
 
 _FEMALE_GENDER_KEY = "female"
 _MALE_GENDER_KEY = "male"
@@ -678,108 +682,130 @@ def resolve_succession_law(title: Title) -> SuccessionLaw | None:
     return None
 
 
-def _living_family_members(family: Family) -> list[Kinsperson]:
+def _living_family_members(family: Family) -> list[FamilyMembership]:
     memberships = FamilyMembership.objects.filter(
         family=family, ended_at__isnull=True
     ).select_related("kinsperson")
-    return [m.kinsperson for m in memberships if not m.kinsperson.is_deceased]
+    return [m for m in memberships if not m.kinsperson.is_deceased]
 
 
-def _ordering_key(ordering: str) -> Callable[[Kinsperson], int]:
-    """The ordering rule's measure, higher first: Gifted rating (the registered
-    rater, else age as the PLACEHOLDER fallback) or age."""
-    if ordering == SuccessionOrdering.MOST_POWERFUL_GIFTED and _gifted_power_rater is not None:
-        return _gifted_power_rater
-    return lambda p: p.age or 0
+def _years_lived(person: Kinsperson) -> int:
+    """Years since birth; a played character's are on their sheet, not their node."""
+    if person.sheet is None:
+        return person.age or 0
+    years = person.sheet.chronological_age
+    return years if years is not None else person.sheet.apparent_age
 
 
-def _gender_tiebreak_rank(preference: str) -> Callable[[Kinsperson], int]:
-    """0 for the preferred gender, 1 for everyone else; constant when the law has
-    no preference, so the sort leaves ties in the order they came."""
-    if not preference:
-        return lambda _p: 0
-    return lambda p: 0 if _parent_gender_key(p) == preference else 1
+def _heir_sort_key(law: SuccessionLaw) -> Callable[[Kinsperson], tuple[int, ...]]:
+    """First in line sorts lowest (#6197).
 
-
-def _order_candidates(candidates: list[Kinsperson], law: SuccessionLaw) -> list[Kinsperson]:
-    """Rank by the law's ordering rule; on a tie, its gender preference (#4201).
-
-    One composite sort, so the preference can never outrank the measure: a
-    stronger son still precedes a weaker daughter under a daughters-first law.
+    Strongest first: power tier, then the law's gender preference, then level, then
+    age; with no preference, tier and level agree, so this is level then age. Eldest
+    first: age, then the preference.
     """
-    measure = _ordering_key(law.ordering_rule)
-    tiebreak = _gender_tiebreak_rank(law.gender_tiebreak)
-    return sorted(candidates, key=lambda p: (-measure(p), tiebreak(p)))
+
+    def preferred(person: Kinsperson) -> int:
+        wanted = law.gender_tiebreak
+        if wanted in (SuccessionGenderTiebreak.NONE, SuccessionGenderTiebreak.FEMALE_ONLY):
+            return 0
+        return 0 if _gender_key(person) == wanted else 1
+
+    def key(person: Kinsperson) -> tuple[int, int, int, int]:
+        age = _years_lived(person)
+        if law.ordering_rule == SuccessionOrdering.ELDEST or _gifted_power_rater is None:
+            return (-age, preferred(person), 0, 0)
+        level = _gifted_power_rater(person)
+        return (-power_tier_for_level(level), preferred(person), -level, -age)
+
+    return key
 
 
-def _eligible_child_from_edge(
-    edge: ParentageEdge, law: SuccessionLaw, family: Family | None
-) -> Kinsperson | None:
-    """The edge's child, if eligible to succeed under ``law`` — else None."""
-    if not (edge.is_public_record and edge.is_true):
-        return None
-    child = edge.child
-    if child.is_deceased:
-        return None
-    if law.require_wedlock and not _edge_in_wedlock(edge):
-        return None
-    if law.derivation == SuccessionDerivation.MATRILINEAL_RECOGNITION and (
-        family is None or child.family_id != family.pk
-    ):
-        return None
-    return child
+def _may_inherit(person: Kinsperson, law: SuccessionLaw, viewer: object) -> bool:
+    """Alive as the viewer knows it, and a woman where the law admits only women."""
+    if viewer_sees_deceased(person, viewer):
+        return False
+    return (
+        law.gender_tiebreak != SuccessionGenderTiebreak.FEMALE_ONLY
+        or _gender_key(person) == _FEMALE_GENDER_KEY
+    )
 
 
-def _eligible_succession_children(
-    holder: Kinsperson, law: SuccessionLaw, family: Family | None
-) -> list[Kinsperson]:
-    """Living, eligible children of ``holder`` under ``law`` (public record, deduped)."""
-    candidates: list[Kinsperson] = []
-    for edge in children_of(holder, OMNISCIENT):
-        child = _eligible_child_from_edge(edge, law, family)
-        if child is not None and child not in candidates:
-            candidates.append(child)
-    return candidates
+def _on_record(fact: ParentageEdge | Union, viewer: object) -> bool:
+    """A tie the law counts: on the public record and, for staff, also true. Anyone else
+    gets what the world believes, so the heir never gives away a false parent."""
+    return fact.is_public_record and (viewer is not OMNISCIENT or fact.is_true)
 
 
-def _apply_enatic_tiebreak(ordered: list[Kinsperson], law: SuccessionLaw) -> list[Kinsperson]:
-    """Daughters ahead of sons at equal age (stable sort), when the law calls for it."""
-    if law.derivation == SuccessionDerivation.FEMALE_LINE_CONSORTS_ENNOBLED or (
-        law.enatic_tiebreak
-    ):
-        # Enatic preference: daughters ahead of sons at equal age (stable sort).
-        ordered.sort(key=lambda p: _parent_gender_key(p) != _FEMALE_GENDER_KEY)
-    return ordered
+def _inherits_as_child(
+    edge: ParentageEdge, law: SuccessionLaw, family: Family | None, viewer: object
+) -> bool:
+    """On record, of the title's own family, and born in wedlock where the law asks."""
+    return (
+        _on_record(edge, viewer)
+        and (family is None or edge.child.family_id == family.pk)
+        and (
+            not law.require_wedlock
+            or (_edge_in_wedlock(edge) and fact_visible(edge.born_within_union, viewer))
+        )
+        and _may_inherit(edge.child, law, viewer)
+    )
 
 
-def derive_succession_candidates(title: Title) -> list[Kinsperson]:
-    """The ordered candidate list for ``title`` under its resolved law.
+def _living_spouses(holder: Kinsperson, viewer: object) -> list[Kinsperson]:
+    """Who the holder is married to, or was when they died (an ended union is out)."""
+    return [
+        partner
+        for union in unions_of(holder, viewer)
+        if union.ended_at is None and union.kind.confers_wedlock and _on_record(union, viewer)
+        for partner in union.members.all()
+        if partner.pk != holder.pk
+    ]
 
-    Runs on the omniscient public record (succession is a legal fact, not a
-    viewer's belief). TANISTRY_ELECTION returns the eligible pool unordered —
-    the election itself is play, not a formula. An empty list means a
-    succession crisis: story fuel, deliberately not auto-resolved.
+
+def derive_succession_candidates(title: Title, viewer: object = OMNISCIENT) -> list[Kinsperson]:
+    """Who can take ``title`` under its government, the heir first (#1884, #6197).
+
+    By blood: the ruler's children in order, else the spouse. Where only women
+    inherit, the family's other women come before the spouse. With no ruler to
+    follow, the family's members in the same order. By vote: the living family, in
+    no order, because the vote is play. Only by story: nobody. Staff get the true
+    answer; a visitor (``viewer=None``) gets the one the public record gives. A
+    suggestion only; nothing seats the heir.
     """
     law = resolve_succession_law(title)
-    if law is None:
+    if law is None or law.derivation == SuccessionDerivation.STORY:
         return []
-    if law.derivation == SuccessionDerivation.CHOSEN_HEIR:
-        heir = law.chosen_heir
-        return [heir] if heir is not None and not heir.is_deceased else []
-
     family = title.house.family if title.house is not None else None
-    if law.derivation == SuccessionDerivation.TANISTRY_ELECTION:
-        return _living_family_members(family) if family is not None else []
+    members = _living_family_members(family) if family is not None else []
+    if law.derivation == SuccessionDerivation.VOTE:
+        return [m.kinsperson for m in members]
 
     holder = title.holder
+    edges = children_of(holder, viewer) if holder is not None else []
+    # a child the law has passed over does not come back as a relative
+    passed_over = {edge.child for edge in edges if edge.is_public_record}
+    order = _heir_sort_key(law)
+    relatives = sorted(
+        (
+            m.kinsperson
+            for m in members
+            if m.basis != MembershipBasis.MARRIED_IN
+            and m.kinsperson != holder
+            and m.kinsperson not in passed_over
+            and _may_inherit(m.kinsperson, law, viewer)
+        ),
+        key=order,
+    )
     if holder is None:
-        # Vacant seat with no line to walk: the recognized family pool, ordered.
-        pool = _living_family_members(family) if family is not None else []
-        return _order_candidates(pool, law)
-
-    candidates = _eligible_succession_children(holder, law, family)
-    ordered = _order_candidates(candidates, law)
-    return _apply_enatic_tiebreak(ordered, law)
+        return relatives
+    children = {e.child: None for e in edges if _inherits_as_child(e, law, family, viewer)}
+    if children:
+        return sorted(children, key=order)
+    spouses = [p for p in _living_spouses(holder, viewer) if _may_inherit(p, law, viewer)]
+    if law.gender_tiebreak == SuccessionGenderTiebreak.FEMALE_ONLY:
+        return [*relatives, *(p for p in spouses if p not in relatives)]
+    return spouses
 
 
 @transaction.atomic

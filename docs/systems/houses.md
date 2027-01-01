@@ -27,16 +27,16 @@ streams→treasury spine, and marriage pacts fire coded commitments. Lives in
   (`MATRILINEAL_AUTO_WEDLOCK`, `MOTHER_OPTION_OUT_OF_WEDLOCK`,
   `CONSORT_CHILDREN_ENNOBLED`, `PATRILINEAL_AUTO_WEDLOCK`).
 - **`FealtyEdge`** — vassal (OneToOne) → liege; the realm tree.
-- **`SuccessionLaw`** — derivation (`PRIMOGENITURE_WEDLOCK`,
-  `MATRILINEAL_RECOGNITION`, `FEMALE_LINE_CONSORTS_ENNOBLED`, `CHOSEN_HEIR`,
-  `TANISTRY_ELECTION`) + ordering (`ELDEST`, `MOST_POWERFUL_GIFTED` — pluggable
-  rater, PLACEHOLDER falls back to eldest) + `require_wedlock`/`enatic_tiebreak`, and
-  `gender_tiebreak` (#4201: who goes first when the ordering rule ties - equal age under
-  Eldest, equal rating under Most powerful Gifted; `SuccessionGenderTiebreak` none/female/
-  male. One composite sort, so the preference never outranks the measure. Umbros's
-  non-imperial titles: Gifted ordering, daughters first).
-  House default on `Organization.default_succession_law`; per-title override on
-  `Title.succession_law` (Imperial Tanistry). **Authored content (#2875):**
+- **`SuccessionLaw`** ("Government" in the admin, #6197) — `name` is the kind of rule (a
+  theocracy, a regency council), `description` says how its titles pass, and `derivation`
+  says what the game works out: `BLOOD` names an heir, `VOTE` lists the family members who
+  can stand, `STORY` names nobody. Three settings matter only to `BLOOD`: `ordering_rule`
+  (`ELDEST`, `MOST_POWERFUL_GIFTED`), `gender_tiebreak` (none, daughters first, sons first,
+  only women) and `require_wedlock`. Under `MOST_POWERFUL_GIFTED` a gender preference gives
+  way only to a whole power tier (`power_tier_for_level`): a level 11 son comes before a
+  level 6 daughter, a level 10 son does not.
+  House default on `Organization.default_succession_law`, copied from its `HouseTemplate`;
+  a title's own government on `Title.succession_law`. **Authored content (#2875):**
   carries `NaturalKeyMixin` (`name`) + `CreditedContent` and is registered in
   `CONTENT_MODELS`; the lore repo owns the realm succession vocabulary.
 - **`Title`** — first-class: name, tier (`TitleTier`:
@@ -53,10 +53,10 @@ streams→treasury spine, and marriage pacts fire coded commitments. Lives in
   fief's rank is below the title's and in the same realm unless the title is an
   empire. The charter's border on the map is the union of its fiefs' footprints,
   derived on read (`chartered_extent`), never drawn.
-- **`TitleClaim`** (#4983) — a claim to rule a title, at any tier, on a seated or a
-  dormant title, several per title: `claimant` (→ `CharacterSheet`) or `house`
-  (→ `Organization`, exactly one; the house form carries what ADR-0313's
-  `Title.claimant_org` held before migration 0369 dropped it), `basis`, `since`.
+- **`TitleClaim`** (#4983) — a person's claim to rule a title, at any tier, on a seated or a
+  dormant title, several per title: `claimant` (→ `Kinsperson`, so no character sheet is
+  needed, #6197), `basis`, `since`. A claim on a kingdom or an empire is public on the realm
+  page.
   A claim changes nothing about who holds the title.
 - **`Domain`** - the land a noble holds, decorating an `Area` (OneToOne PK): owner
   org, `hall` (the seat's own BUILDING-level Area — never a repeat of the demesne's
@@ -192,9 +192,11 @@ explicitly from `add_membership`/`end_membership` primary writes and CG
 finalize, never signals), `recognize_birth` (realm rules over
 public-record edges; mother's-option returns None — `acknowledge_into_family`
 is the explicit seam for a house recognizing someone after the fact; no staff
-control calls it since #5114), `derive_succession_candidates` (omniscient public
-record; tanistry returns the unordered eligible pool; empty list = succession
-crisis, deliberately unresolved), `pass_title`, `swear_fealty` (cycle-refusing) and `release_fealty` (the one seam that removes an edge, taking its tithe with it; the admin's fealty page uses it, #4064)
+control calls it since #5114), `derive_succession_candidates` (the heir first: the
+ruler's children of the title's family, else the spouse; where only women inherit, the
+family's other women come before the spouse; read by the staff title page as "heir", and it seats nobody; with `viewer=None` it gives the heir the public record gives, for the realm page), `almanach_pages.crowns_of` (a realm's kingdoms and empires for
+the public realm page at `GET /api/realms/<slug>/crowns/`: ruler, government, charter and
+claims, naming no unpublished or covert house), `pass_title`, `swear_fealty` (cycle-refusing) and `release_fealty` (the one seam that removes an edge, taking its tithe with it; the admin's fealty page uses it, #4064)
 / `vassals_of` / `liege_chain_of`, `sign_marriage_pact` (executes DOWRY
 transfer, SUBSIDY → `OrgObligation`, RESIDENCY → `MARRIED_IN` membership),
 `dissolve_pact`, `handle_death_for_pacts` (call seam for the death flow — the
@@ -1099,8 +1101,7 @@ carries the plain, model-free draft shapes a serializer builds):
   it, always on `MembershipBasis.BORN` for a CHILD/SIBLING/parent placement —
   a legitimized basis would style the definer's own name with the taken-in
   particle). `HouseClaim.founder_is_heir` stays a claim fact only — `Title` has no
-  heir field of its own (`SuccessionLaw.chosen_heir` is a different, law-level
-  concept), so nothing writes it anywhere yet. An optional estate
+  heir field of its own, so nothing writes it anywhere yet. An optional estate
   (`plan_estate`) plants under the draft's (or the sheet's) starting realm's
   capital `Area`.
 

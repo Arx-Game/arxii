@@ -236,13 +236,11 @@ class RecognitionRuleKind(models.TextChoices):
 
 
 class SuccessionDerivation(models.TextChoices):
-    """How the candidate set derives from the kinship graph (#1884)."""
+    """How a title passes under a government (#1884, #6197)."""
 
-    PRIMOGENITURE_WEDLOCK = "primogeniture_wedlock", "Eldest legitimate child"
-    MATRILINEAL_RECOGNITION = "matrilineal_recognition", "Recognized matrilineal issue"
-    FEMALE_LINE_CONSORTS_ENNOBLED = "female_line", "Female-line issue (consorts ennobled)"
-    CHOSEN_HEIR = "chosen_heir", "Chosen heir"
-    TANISTRY_ELECTION = "tanistry_election", "Tanistry election"
+    BLOOD = "blood", "By blood"
+    VOTE = "vote", "By vote"
+    STORY = "story", "Only by story"
 
 
 class SuccessionOrdering(models.TextChoices):
@@ -254,13 +252,17 @@ class SuccessionOrdering(models.TextChoices):
 
 
 class SuccessionGenderTiebreak(models.TextChoices):
-    """Who goes first when the ordering rule ties (#4201): Umbros's non-imperial
-    titles pass to the most powerful Gifted of the legitimate children, daughters
-    first on a tie. A tie only - never a preference over the ordering itself."""
+    """Whether gender decides between children (#4201, #6197).
+
+    Under "Most powerful Gifted first" a preference yields only to a whole power
+    tier (``power_tier_for_level``): daughters first means a level 6 daughter comes
+    before a level 10 son, and a level 11 son comes before her. Under "Eldest first"
+    it decides between children of one age."""
 
     NONE = "", "No preference"
-    FEMALE = "female", "Daughters first on a tie"
-    MALE = "male", "Sons first on a tie"
+    FEMALE = "female", "Daughters first"
+    MALE = "male", "Sons first"
+    FEMALE_ONLY = "female_only", "Only women"
 
 
 class PactCommitmentKind(models.TextChoices):

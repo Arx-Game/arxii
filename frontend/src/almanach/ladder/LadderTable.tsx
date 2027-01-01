@@ -77,18 +77,16 @@ function swornToHref(row: LadderRow): string | undefined {
 }
 
 function SwornToCell({ row, linked }: { row: LadderRow; linked: boolean }) {
-  if (row.claimant_name !== '') {
-    return <td>claimed by {row.claimant_name}</td>;
-  }
-  if (row.sworn_to === '') {
-    return (
-      <td>
-        <abbr title="none">—</abbr>
-      </td>
-    );
-  }
   const href = linked ? swornToHref(row) : undefined;
-  return <td>{href !== undefined ? <Link to={href}>{row.sworn_to}</Link> : row.sworn_to}</td>;
+  return (
+    <td>
+      {row.sworn_to === '' && row.claimant_name === '' && <abbr title="none">—</abbr>}
+      {href !== undefined ? <Link to={href}>{row.sworn_to}</Link> : row.sworn_to}
+      {row.claimant_name !== '' && (
+        <span className="meta">{` claimed by ${row.claimant_name}`}</span>
+      )}
+    </td>
+  );
 }
 
 function HeldByCell({ row, linked }: { row: LadderRow; linked: boolean }) {

@@ -18,7 +18,7 @@ import {
   useTitleDocument,
 } from '../queries';
 import { RecordRail, type RecordRailDoor, type RecordRailRow } from '../document/RecordRail';
-import type { AlmanachRealmRowSummary } from '../types';
+import type { AlmanachRealmRowSummary, RungDocument } from '../types';
 import { HoldingRow } from './HoldingRow';
 import { RulerSlot } from './RulerSlot';
 import { PlantRungDialog } from '../ladder/PlantRungDialog';
@@ -32,6 +32,28 @@ import { useAccount } from '@/store/hooks';
 import { rememberMapFocus } from '@/world-builder/atlas/mapFocus';
 import { Crumbs } from '../shared/Crumbs';
 import '../almanach.css';
+
+function SuccessionRow({ title }: { title: RungDocument['title'] }) {
+  const fields = [
+    ['succession', title.passes],
+    [
+      title.passes === 'By vote' ? 'candidates' : 'heir',
+      title.heirs.map((heir) => heir.name).join(', '),
+    ],
+    ['status', title.seat_open ? 'seat open' : ''],
+  ].filter(([, value]) => value !== '');
+  if (fields.length === 0) return null;
+  return (
+    <div className="row3">
+      {fields.map(([label, value]) => (
+        <div className="field" key={label}>
+          <span className="label">{label}</span>
+          <div className="val">{value}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function TitlePage({ titleId }: { titleId: number }) {
   const { data: doc, error, refetch } = useTitleDocument(titleId);
@@ -304,10 +326,11 @@ export function TitlePage({ titleId }: { titleId: number }) {
               </div>
             </div>
             <div className="field">
-              <span className="label">succession</span>
+              <span className="label">government</span>
               <div className="val">{title.succession || <span className="meta">none</span>}</div>
             </div>
           </div>
+          <SuccessionRow title={title} />
           {title.chain_top_id === title.title_id && (
             <div className="field">
               {/* On a held title this hands it to another house, so it says so (#5112):

@@ -15,6 +15,7 @@ organizational ledger is #4243 and these numbers are what exists until it.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -34,6 +35,7 @@ from world.roster.services.kinship import (
     parents_of,
     siblings_of,
     spouses_of,
+    viewer_sees_deceased,
 )
 from world.scenes.constants import PersonaType
 from world.societies.constants import CrimeTier
@@ -51,9 +53,32 @@ from world.societies.houses.almanach_reads import (
     _row_summary,
     claimant_label,
 )
-from world.societies.houses.constants import NPC_TIER_LABEL, NPC_TIER_NUMBER, KinLink, LifeStatus
+from world.societies.houses.constants import (
+    NPC_TIER_LABEL,
+    NPC_TIER_NUMBER,
+    TITLE_TIER_RANK,
+    KinLink,
+    LifeStatus,
+    SuccessionDerivation,
+    TitleStation,
+    TitleTier,
+)
 from world.societies.houses.demography import population_now
-from world.societies.houses.models import Domain, DomainGarrisonPost, DomainHolding, Title
+from world.societies.houses.models import (
+    CharteredFief,
+    Domain,
+    DomainGarrisonPost,
+    DomainHolding,
+    SuccessionLaw,
+    Title,
+    TitleClaim,
+)
+from world.societies.houses.services import (
+    _gender_key,
+    derive_succession_candidates,
+    name_prefix,
+    resolve_succession_law,
+)
 from world.societies.membership_services import active_membership_for_persona
 from world.societies.models import (
     CrewSlot,
@@ -764,7 +789,7 @@ def rung_document(title: Title) -> RungDocument:
     # is its chain top's, which ``row.sworn_to`` already says (#5011).
     chain_top = graph is None or graph.is_top(title)
     liege = _pledged_liege_house(title) or (liege_for_title(title) if chain_top else None)
-    law = title.succession_law or (title.house.default_succession_law if title.house_id else None)
+    law = resolve_succession_law(title)
     own_area_id = graph.own_area_by_title.get(title.pk) if graph is not None else None
     domain = Domain.objects.filter(pk=own_area_id).select_related("area", "hall").first()
     holdings: list[dict] = []
@@ -818,7 +843,7 @@ def rung_document(title: Title) -> RungDocument:
         vassals=vassals,
         chartered_fiefs=_charter_rows(title.charter.select_related("fief"), "fief"),
         chartered_by=_charter_rows(title.chartered_by.select_related("title"), "title"),
-        claims=_claim_rows(title),
+        claims=_claim_rows(title.title_claims.select_related("claimant__sheet__character")),
         chain=_rung_chain(title, graph),
         events=_rung_events(rung_area),
     )
@@ -862,18 +887,17 @@ def _charter_rows(rows, attr: str) -> list[dict]:
     ]
 
 
-def _claim_rows(title: Title) -> list[dict]:
-    """Who claims the title, oldest first (#4983)."""
+def _claim_rows(claims: Iterable[TitleClaim]) -> list[dict]:
+    """Who claims a title, oldest first (#4983)."""
     return [
         {
             "claim_id": claim.pk,
             "claimant": claimant_label(claim),
-            "claimant_sheet_id": claim.claimant_id,
-            "house_id": claim.house_id,
+            "claimant_id": claim.claimant_id,
             "basis": claim.basis,
             "since": claim.since.isoformat(),
         }
-        for claim in title.title_claims.select_related("claimant__character", "house")
+        for claim in claims
     ]
 
 
@@ -895,6 +919,114 @@ def _rung_chain(title: Title, graph: _RealmGraph | None) -> list[dict]:
         above.append({"title_id": rung.pk, "name": rung.name, "tier": rung.tier})
         current = graph.parent_title_by_title.get(current)
     return chain + list(reversed(above))
+
+
+# ---------------------------------------------------------------------------
+# a realm's crowns, as the public realm page shows them (#6197)
+# ---------------------------------------------------------------------------
+
+
+def crowns_of(realm: Realm) -> list[dict]:
+    """The realm's kingdoms and empires for anyone to read: who rules, under what
+    government, what the charter covers, and who else claims the crown.
+
+    A seat shared by an empire and its own kingdom is one crown, the higher one, unless
+    the kingdom has a charter or a claimant of its own. A
+    potential or unnamed title is left out. An unpublished or covert house is not
+    named, nor is its ruler.
+    """
+    titles = sorted(
+        realm.titles.filter(tier__in=(TitleTier.KINGDOM, TitleTier.EMPIRE))
+        .exclude(station=TitleStation.POTENTIAL)
+        .exclude(name="")
+        .select_related(
+            "house__default_succession_law",
+            "holder__gender",
+            "holder__sheet__character",
+            "succession_law",
+        ),
+        key=lambda t: (
+            t.station == TitleStation.TITULAR,
+            -TITLE_TIER_RANK[t.tier],
+            t.name,
+        ),
+    )
+    charters: dict[int, list[CharteredFief]] = defaultdict(list)
+    for row in CharteredFief.objects.filter(title__in=titles).select_related("fief"):
+        charters[row.title_id].append(row)
+    chartered_by: dict[int, list[CharteredFief]] = defaultdict(list)
+    for row in CharteredFief.objects.filter(fief__in=titles).select_related("title"):
+        chartered_by[row.fief_id].append(row)
+    claimed: dict[int, list[TitleClaim]] = defaultdict(list)
+    for claim in TitleClaim.objects.filter(title__in=titles).select_related(
+        "claimant__sheet__character"
+    ):
+        claimed[claim.title_id].append(claim)
+    crowns: list[dict] = []
+    seats: set[int] = set()
+    for title in titles:
+        charter = _public_charter(charters[title.pk], "fief")
+        claims = [
+            {"name": row["claimant"], "note": row["basis"]}
+            for row in _claim_rows(claimed[title.pk])
+        ]
+        if title.seat_domain_id in seats and not charter and not claims:
+            continue
+        if title.seat_domain_id is not None:
+            seats.add(title.seat_domain_id)
+        # an unseen house's own law would say a house is there
+        law = title.succession_law if _house_unseen(title.house) else resolve_succession_law(title)
+        crowns.append(
+            {
+                "id": title.pk,
+                "name": title.name,
+                "dormant": title.station == TitleStation.TITULAR,
+                **_public_ruler(title),
+                "government": law.name if law is not None else "",
+                "government_description": law.description if law is not None else "",
+                "heir": _public_heir(title, law),
+                "charter": charter,
+                "chartered_by": _public_charter(chartered_by[title.pk], "title"),
+                "claims": claims,
+            }
+        )
+    return crowns
+
+
+def _public_heir(title: Title, law: SuccessionLaw | None) -> str:
+    """The heir by blood as the public record has it: none until a ruler is set, and
+    none for an unseen house."""
+    if title.holder_id is None or _house_unseen(title.house):
+        return ""
+    if law is None or law.derivation != SuccessionDerivation.BLOOD:
+        return ""
+    heirs = derive_succession_candidates(title, viewer=None)
+    return heirs[0].display_name if heirs else ""
+
+
+def _public_charter(rows, attr: str) -> list[dict[str, str]]:
+    return [
+        {"name": row["name"], "note": row["basis"]}
+        for row in _charter_rows(rows, attr)
+        if row["name"]
+    ]
+
+
+def _house_unseen(house: Organization | None) -> bool:
+    return house is not None and (house.published_at is None or house.is_covert)
+
+
+def _public_ruler(title: Title) -> dict[str, str]:
+    """The ruler's styled name and the house or body that holds the title. A ruler who
+    is dead, or said to be, rules nothing (the family page's own rule)."""
+    house = title.house
+    if _house_unseen(house):
+        return {"ruler": "", "ruling_body": ""}
+    ruler = ""
+    holder = title.holder
+    if holder is not None and not viewer_sees_deceased(holder, None):
+        ruler = f"{name_prefix(_gender_key(holder), titles=[title])} {holder.display_name}".strip()
+    return {"ruler": ruler, "ruling_body": house.name if house is not None else ""}
 
 
 # ---------------------------------------------------------------------------
@@ -963,6 +1095,12 @@ def _rung_title_details(
         "holder": title.holder.display_name if title.holder_id else "",
         "sworn_to": liege.name if liege is not None else (row.sworn_to if row else ""),
         "succession": law.name if law is not None else "",
+        "passes": law.get_derivation_display() if law is not None else "",
+        "heirs": [
+            {"id": heir.pk, "name": heir.display_name}
+            for heir in derive_succession_candidates(title)
+        ],
+        "seat_open": title.holder is not None and title.holder.is_deceased,
         "seat": title.seat_domain.name if title.seat_domain_id else "",
         "is_claimable": title.is_claimable,
         "chain_top_id": row.chain_top_id if row is not None else title.pk,

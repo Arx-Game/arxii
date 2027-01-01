@@ -1382,7 +1382,7 @@ from world.societies.houses.models import (  # noqa: E402
 
 @admin.register(SuccessionLaw)
 class SuccessionLawAdmin(admin.ModelAdmin):
-    """#2875 - the house charter's succession vocabulary (a `HouseTemplate` FK)."""
+    """Governments and how their titles pass (#2875, #6197)."""
 
     list_display = ("name", "derivation", "ordering_rule", "gender_tiebreak", "require_wedlock")
     list_filter = ("derivation", "ordering_rule", "gender_tiebreak", "require_wedlock")
@@ -1405,7 +1405,7 @@ class TitleClaimInline(admin.TabularInline):
     model = TitleClaim
     formset = OneRowPerFormSet
     extra = 0
-    autocomplete_fields = ("claimant", "house")
+    autocomplete_fields = ("claimant",)
 
 
 @admin.register(Title)

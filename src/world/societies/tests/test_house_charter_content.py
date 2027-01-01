@@ -42,7 +42,7 @@ class HouseCharterContentRegistrationTests(TestCase):
     def test_natural_key_is_the_name(self) -> None:
         law = SuccessionLaw.objects.create(
             name="Agnatic primogeniture (test)",
-            derivation=SuccessionDerivation.PRIMOGENITURE_WEDLOCK,
+            derivation=SuccessionDerivation.BLOOD,
             ordering_rule=SuccessionOrdering.ELDEST,
         )
         self.assertEqual(SuccessionLaw.objects.get_by_natural_key(*law.natural_key()), law)
@@ -98,7 +98,7 @@ class HouseCharterSeederAuthoredOrSampleTests(TestCase):
 
         authored = SuccessionLaw.objects.create(
             name="Veyrane Primogeniture PLACEHOLDER",
-            derivation=SuccessionDerivation.TANISTRY_ELECTION,
+            derivation=SuccessionDerivation.VOTE,
             ordering_rule=SuccessionOrdering.MOST_POWERFUL_GIFTED,
             require_wedlock=False,
         )
@@ -106,7 +106,7 @@ class HouseCharterSeederAuthoredOrSampleTests(TestCase):
         seed_houses_demo()
 
         authored.refresh_from_db()
-        self.assertEqual(authored.derivation, SuccessionDerivation.TANISTRY_ELECTION)
+        self.assertEqual(authored.derivation, SuccessionDerivation.VOTE)
         self.assertEqual(authored.ordering_rule, SuccessionOrdering.MOST_POWERFUL_GIFTED)
         self.assertFalse(authored.require_wedlock)
         self.assertEqual(
@@ -150,7 +150,7 @@ class HouseTemplateRoundTripTests(TestCase):
 
         law = SuccessionLaw.objects.create(
             name="Round Trip Succession",
-            derivation=SuccessionDerivation.PRIMOGENITURE_WEDLOCK,
+            derivation=SuccessionDerivation.BLOOD,
             ordering_rule=SuccessionOrdering.ELDEST,
         )
         holding_a = HoldingKind.objects.create(

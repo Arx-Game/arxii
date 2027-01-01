@@ -111,3 +111,26 @@ class RealmDetailSerializer(RealmListSerializer):
         return RealmStartingAreaSerializer(
             {"id": area.id, "name": area.name, "crest_image": crest}
         ).data
+
+
+class RealmCrownNoteSerializer(serializers.Serializer):
+    """A land on a crown's charter, or a person who claims the crown, with staff's note."""
+
+    name = serializers.CharField()
+    note = serializers.CharField(allow_blank=True)
+
+
+class RealmCrownSerializer(serializers.Serializer):
+    """One kingdom or empire as the realm page shows it (``almanach_pages.crowns_of``)."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    dormant = serializers.BooleanField(help_text="A crown nobody wears now, kept for its history.")
+    ruler = serializers.CharField(allow_blank=True)
+    ruling_body = serializers.CharField(allow_blank=True)
+    government = serializers.CharField(allow_blank=True)
+    government_description = serializers.CharField(allow_blank=True)
+    heir = serializers.CharField(allow_blank=True)
+    charter = RealmCrownNoteSerializer(many=True)
+    chartered_by = RealmCrownNoteSerializer(many=True)
+    claims = RealmCrownNoteSerializer(many=True)

@@ -17,8 +17,8 @@ from world.areas.worldmap.services import (
     set_footprint,
 )
 from world.character_creation.factories import RealmFactory
-from world.character_sheets.factories import CharacterSheetFactory
 from world.npc_services.models import NameCulture, NameCultureEntry, NamePart
+from world.roster.factories import KinspersonFactory
 from world.societies.factories import OrganizationFactory
 from world.societies.houses.almanach import chartered_extent, plant_rung, rung_area_for_title
 from world.societies.houses.constants import TitleStation, TitleTier
@@ -237,9 +237,7 @@ class LayOutRealmTests(TestCase):
         umbros = RealmFactory(name="Umbros")
         throne = OrganizationFactory(name="The Umbral Throne")
         plant_rung(realm=umbros, tier=TitleTier.EMPIRE, name="The Umbral Empire", held_by=throne)
-        sharlotte = CharacterSheetFactory()
-        sharlotte.character.key = "Sharlotte"
-        sharlotte.character.save()
+        sharlotte = KinspersonFactory(name="Sharlotte")
         layout = parse_layout(
             "kingdom Luxen | duchies 2 | claimed by Sharlotte | basis The exiled queen\n"
             "  duchy Brittany | sworn The Umbral Empire | held\n"
@@ -253,6 +251,14 @@ class LayOutRealmTests(TestCase):
         assert claim.claimant == sharlotte
         assert claim.basis == "The exiled queen"
         assert not FealtyEdge.objects.filter(vassal__name="House Brittany").exists()
+
+    def test_a_claim_that_could_be_two_people_is_refused(self) -> None:
+        KinspersonFactory(name="Sharlotte")
+        KinspersonFactory(name="Sharlotte")
+        layout = parse_layout("kingdom Luxen | duchies 2 | claimed by Sharlotte\n")
+        report = preview_layout(self.realm, layout)
+        assert "exactly one person named Sharlotte" in str(report.kingdoms[0].refusals)
+        assert not TitleClaim.objects.exists()
 
     def test_the_bank_runs_dry_into_undefined_rungs(self) -> None:
         layout = parse_layout("realm | counties 4 | baronies 1\nkingdom Luxen | duchies 5\n")

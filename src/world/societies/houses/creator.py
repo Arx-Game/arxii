@@ -1157,8 +1157,7 @@ def materialize_house_claim(claim: HouseClaim, *, sheet: CharacterSheet) -> Orga
     channel.
 
     ``claim.founder_is_heir`` stays a claim fact only: ``Title`` has no heir
-    field of its own (``SuccessionLaw.chosen_heir`` is a different,
-    law-level concept), so nothing here writes it anywhere (#3983 Plan B
+    field of its own, so nothing here writes it anywhere (#3983 Plan B
     ruling).
     """
     if claim.status != HouseClaimStatus.APPROVED:
