@@ -470,6 +470,7 @@ class Account(DefaultAccount):
                 del obj.ndb.puppet_entry_session
         if session.puppet is obj:
             self._sync_puppet_to_portal(session)
+            self._offer_public_speaker(obj)
             self._broadcast_puppet_changed(session, obj)
             self._record_selection(obj)
 
@@ -583,6 +584,7 @@ class Account(DefaultAccount):
         """Called when account is first created."""
         super().at_account_creation()
         # PlayerData will be created automatically via the property
+        self._join_public_channel()
 
     def at_pre_login(self, **kwargs):
         """Heal a row that skipped first-save setup before its cmdsets matter (#3812).
@@ -637,6 +639,22 @@ class Account(DefaultAccount):
         from world.societies.houses.dormancy import wake_houses_for
 
         run_safely("wake dormant houses", lambda: wake_houses_for(self))
+
+    def _join_public_channel(self) -> None:
+        """Every account starts in Public (#6266). Guarded: ``heal_account_setup`` runs
+        account creation again during a login, which a channel must never stop."""
+        from world.channels.services import join_public_channel
+        from world.player_submissions.services import run_safely
+
+        run_safely("join the Public channel", lambda: join_public_channel(self))
+
+    def _offer_public_speaker(self, character) -> None:
+        """A player can talk in Public as soon as they enter the world (#6266). Guarded,
+        so a failure is logged and never stops them entering."""
+        from world.channels.services import offer_public_speaker
+        from world.player_submissions.services import run_safely
+
+        run_safely("offer a Public speaker", lambda: offer_public_speaker(self, character))
 
     def at_post_login(self, session=None, **kwargs):
         """Finish login by puppeting the account's character (#3812, ADR-0294).

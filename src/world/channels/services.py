@@ -53,6 +53,7 @@ from world.societies.models import Organization, OrganizationMembership
 
 if TYPE_CHECKING:
     from evennia.accounts.models import AccountDB
+    from evennia.objects.models import ObjectDB
 
     from evennia_extensions.models import PlayerData
 
@@ -310,14 +311,15 @@ def subscribe(
     account: AccountDB, channel: Channel, *, speaker_sheet_id: int | None = None
 ) -> ChannelSubscription:
     """Join ``channel`` (idempotent), pre-filling the speaking identity. A new subscriber
-    starts caught up: what was said before they joined is history, not unread.
+    starts caught up: what was said before they joined is history, not unread. Someone
+    already in it keeps a speaker who may still speak there, and is offered one otherwise.
 
     ``speaker_sheet_id`` is the character the request acts as (a web tab, #5593). It is
     offered when it may speak here, and nobody otherwise. Without it the identity is
     ``default_tenure_for``."""
     _require_access(account, channel)
     existing = ChannelSubscription.objects.filter(account=account, channel=channel).first()
-    if existing is not None:
+    if existing is not None and _speaker_is_usable(existing):
         return existing
     if speaker_sheet_id is None:
         speaker = default_tenure_for(account, channel)
@@ -330,12 +332,46 @@ def subscribe(
             ),
             None,
         )
+    if existing is not None:
+        return update_subscription(existing, display_tenure=speaker)
     return ChannelSubscription.objects.create(
         account=account,
         channel=channel,
         display_tenure=speaker,
         last_read_at=timezone.now(),
     )
+
+
+def _speaker_is_usable(subscription: ChannelSubscription) -> bool:
+    """Whether the chosen speaker may still speak there (not ended, still eligible)."""
+    return (
+        subscription.display_tenure_id is not None
+        and _eligible_tenure_qs(subscription.account, subscription.channel)
+        .filter(pk=subscription.display_tenure_id)
+        .exists()
+    )
+
+
+def join_public_channel(account: AccountDB) -> None:
+    """Put a new account in Public (#6266). It has no character yet, so nobody is chosen
+    to speak: ``offer_public_speaker`` does that when it enters the world. Called once per
+    account, so a player who leaves Public is never put back."""
+    channel = ensure_public_channel()
+    if _is_banned(account, channel):
+        return
+    ChannelSubscription.objects.get_or_create(
+        account=account, channel=channel, defaults={"last_read_at": timezone.now()}
+    )
+
+
+def offer_public_speaker(account: AccountDB, character: ObjectDB) -> None:
+    """The character a player enters the world as speaks for them in Public, unless they
+    chose another who still may. Nothing for a player who is not in Public."""
+    subscription = ChannelSubscription.objects.filter(
+        account=account, channel__kind=ChannelKind.PUBLIC, channel__name=PUBLIC_CHANNEL_NAME
+    ).first()
+    if subscription is not None:
+        subscribe(account, subscription.channel, speaker_sheet_id=character.pk)
 
 
 def update_subscription(  # noqa: PLR0913 - one keyword per independently settable preference
