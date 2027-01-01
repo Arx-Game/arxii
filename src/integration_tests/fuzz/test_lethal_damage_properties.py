@@ -104,7 +104,7 @@ class ABlowOnACharacter(HypothesisTestCase):
     def test_a_heal_never_gives_back_more_than_the_blow_took(
         self, health: int, amount: int, held: int, percent: int, per_ten: int
     ) -> None:
-        """Regression for #ISSUE_TBD. A wound was the size of the whole blow, anima's part too.
+        """Regression for #6238. A wound was the size of the whole blow, anima's part too.
 
         A wound's size is "the debit that caused the wound", and a party is "net-weaker for
         having fought" (ADR-0156). So the wounds of one blow are never bigger than the health it

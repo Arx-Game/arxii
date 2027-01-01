@@ -136,7 +136,7 @@ Rejected: putting the fraction on `TreatmentTemplate` (a prose template per frac
 aid would share it); storing the highest fraction used on `WoundDetails` (derivable from the
 running total, so a stored copy could only drift).
 
-## Addendum (#ISSUE_TBD, 2027-01-01): a wound's size is the health its harm took
+## Addendum (#6238, 2027-01-01): a wound's size is the health its harm took
 
 `damage_taken` is "the debit that caused the wound". Since anima began to block lethal damage
 (ADR-5664), one number did two jobs: the whole blow, blocked part included, both judged the injury
