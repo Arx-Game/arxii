@@ -29,9 +29,10 @@ def declare_clash_contribution(
     """Write (or overwrite) a PC's clash contribution declaration for the current round.
 
     Performs the atomic write.  User input is checked by the caller,
-    ``actions.player_interface._dispatch_clash_contribution`` (the clash is one the
-    character is in, the technique is one the fight offers them) — this function
-    trusts its inputs and performs only defensive programmer-error assertions.
+    ``actions.player_interface._dispatch_clash_contribution`` (the clash is an active
+    clash in the character's fight, the technique is one of the character's own combat
+    techniques) — this function trusts its inputs and performs only defensive
+    programmer-error assertions.
 
     The declaration is keyed on ``(encounter, round_number, participant, clash)``.
     Calling a second time in the same round replaces the prior declaration

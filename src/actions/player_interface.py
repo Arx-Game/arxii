@@ -1573,8 +1573,9 @@ def _dispatch_clash_contribution(
     except Technique.DoesNotExist as exc:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF) from exc
 
-    # Only a technique the fight panel offers this character goes into a clash: one they
-    # know that is built for combat, or this Audere's readied ultimate.
+    # Only one of the character's own combat techniques goes into a clash: one they know
+    # that is built for combat, or this Audere's readied ultimate. The fight panel starts
+    # from the same list, then also hides a technique that cannot be performed now.
     sheet = ctx.participant.character_sheet
     if technique not in _combat_techniques(sheet)[1]:
         raise ActionDispatchError(ActionDispatchError.UNKNOWN_ACTION_REF)

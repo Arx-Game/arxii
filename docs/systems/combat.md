@@ -265,7 +265,7 @@ A few declarations have their own rules:
   character knows. A redirecting technique declares where the saved damage goes: an opponent,
   an object, or away when neither is given. Soulfray consent for a reaction is given here,
   because a reaction fires during someone else's action and cannot stop to ask.
-- **A clash contribution** commits a technique the fight offers the character: one they know
+- **A clash contribution** commits one of the character's own combat techniques: one they know
   that has an action template, or the ultimate they readied in this Audere
   (`_combat_techniques`). A request that names any other technique is refused as an unknown
   action before a pull is charged, and no contribution is written
