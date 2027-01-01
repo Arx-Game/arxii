@@ -537,7 +537,7 @@ encounter and records a `DramaticSurgeRecord` so that one cause surges once. An
 escalation curve sets the amounts. Surges come from an ally falling or in mortal peril, a hated
 foe, high stakes, a boss's phases and break, a missed attack, a companion's fall, an
 emotional condition, a GM, and the rolled causes below. A moment that belongs to the whole fight
-(`FIGHT_WIDE_KINDS`: a fall, a mortal peril, a hated foe, high stakes, a boss's
+(`FIGHT_WIDE_KINDS`: a fall, a blow that could kill, a mortal peril, a hated foe, high stakes, a boss's
 phase, enrage or break, a GM's beat) goes through `lift_the_fight`, which raises
 `CombatEncounter.intensity`, the number every fighter shares and an Audere asks for (ADR-6136). The
 other causes raise one character's own.
@@ -545,9 +545,12 @@ other causes raise one character's own.
 How fast a fight climbs, and how much each moment adds, is its curve: `CombatEncounter.curve`
 (ADR-6175). That is the `EscalationCurve` its GM picked, or the one `suggested_curve` works out
 each time it is read. What the fight decides in its story comes first, then a boss in it, then a
-duel (`EscalationCurve.suggested_for`), then the default curve of its stakes level. Only a curve
-with `can_peak` lets a fight reach what an Audere asks for, and never in a non-lethal story. Only
-GMs and staff are sent the curve's name, because it can say what the fight decides. Before
+duel (`EscalationCurve.suggested_for`), then the default curve of its stakes level. Rounds,
+knockouts and boss moments stop at the curve's `ceiling`. A blow that could kill, a character
+starting to bleed out and a GM's beat (`BIG_KINDS`) always count in full, and raise the ceiling by
+as much for the rest of the fight (ADR-6186). A character who is struck down and bleeds out counts
+once, for the bigger of the two, and a fight has one GM's beat. A non-lethal story never reaches what an Audere asks
+for. Only GMs and staff are sent the curve's name, because it can say what the fight decides. Before
 round one the encounter's `gm_climax` tells the story's Lead GM what the fight decides, or what is missing, unless a GM picked its curve. A GM's
 stated reason is stored and never told to the room. `docs/architecture/runtime-modifiers-audere.md` covers escalation and surges.
 
