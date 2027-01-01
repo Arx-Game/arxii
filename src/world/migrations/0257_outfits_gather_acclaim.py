@@ -7,7 +7,7 @@ import evennia_extensions.cached_property
 
 
 class Migration(migrations.Migration):
-    dependencies = [("arxii", "0255_item_materials")]
+    dependencies = [("arxii", "0256_forget_hidden_showcases")]
 
     operations = [
         migrations.CreateModel(
