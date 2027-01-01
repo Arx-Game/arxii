@@ -8,8 +8,8 @@ import { BEGINNING, CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
  * answered by fixtures shaped like the serializers.
  *
  * Character creation at four window widths. On the life page (Lineage) the spread
- * follows the window and the card grids take the room. On a reading stage (Heritage)
- * the leaf keeps its reading width and the rails stand beside it (#6195).
+ * follows the window up to 1920px and the card grids take the room. On a reading stage
+ * (Heritage) the leaf keeps its reading width and the rails stand beside it (#6195).
  * `EVIDENCE_OLD_BUILD=1` only takes the pictures, for the build before #5144.
  *
  * Since #5148 the life page's right-hand panel is the one every stage shows ("CG
@@ -191,16 +191,16 @@ async function heritagePage(page: Page) {
 }
 
 const REM = 16;
-/** The spread's side padding is clamp(1.25rem, 4vw, 3rem); its ceiling is 150rem. */
+/** The spread's side padding is clamp(1.25rem, 4vw, 3rem); its ceiling is 120rem. */
 const sidePadding = (width: number) => Math.min(Math.max(0.04 * width, 1.25 * REM), 3 * REM);
-const sideMargin = (width: number, ceiling = 150) =>
+const sideMargin = (width: number, ceiling = 120) =>
   Math.max(0, (width - ceiling * REM) / 2) + sidePadding(width);
 /** A reading stage stops at 96rem, so its rails stay beside its column (#6195). */
 const READING_CEILING = 96;
 
 const WIDTHS = [
   { name: 'desktop-1920', width: 1920, height: 1080, cards: 4 },
-  { name: 'wide-2560', width: 2560, height: 1300, cards: 6 },
+  { name: 'wide-2560', width: 2560, height: 1300, cards: 4 },
   { name: 'laptop-1366', width: 1366, height: 900, cards: 2 },
   { name: 'narrow-1100', width: 1100, height: 900, cards: 2 },
   { name: 'phone-390', width: 390, height: 844, cards: 1 },

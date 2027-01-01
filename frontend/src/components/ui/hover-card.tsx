@@ -5,7 +5,39 @@ import { cn } from '@/lib/utils';
 
 const HoverCard = HoverCardPrimitive.Root;
 
-const HoverCardTrigger = HoverCardPrimitive.Trigger;
+/**
+ * A press focuses a trigger the mouse is already on, and Radix starts a second opening
+ * timer without stopping the first, which then outlives the page. So focus that arrives
+ * under the mouse starts none. Focus that moves inside the trigger still reaches Radix,
+ * which needs it to keep the card open.
+ */
+const HoverCardTrigger = React.forwardRef<
+  React.ElementRef<typeof HoverCardPrimitive.Trigger>,
+  React.ComponentPropsWithoutRef<typeof HoverCardPrimitive.Trigger>
+>(({ onPointerEnter, onPointerLeave, onFocus, ...props }, ref) => {
+  const hovered = React.useRef(false);
+  return (
+    <HoverCardPrimitive.Trigger
+      ref={ref}
+      onPointerEnter={(event) => {
+        hovered.current = event.pointerType !== 'touch';
+        onPointerEnter?.(event);
+      }}
+      onPointerLeave={(event) => {
+        hovered.current = false;
+        onPointerLeave?.(event);
+      }}
+      onFocus={(event) => {
+        onFocus?.(event);
+        // Radix skips its own opening for an event that is already handled.
+        const movedWithin = event.currentTarget.contains(event.relatedTarget as Node | null);
+        if (hovered.current && !movedWithin) event.preventDefault();
+      }}
+      {...props}
+    />
+  );
+});
+HoverCardTrigger.displayName = HoverCardPrimitive.Trigger.displayName;
 
 const HoverCardContent = React.forwardRef<
   React.ElementRef<typeof HoverCardPrimitive.Content>,

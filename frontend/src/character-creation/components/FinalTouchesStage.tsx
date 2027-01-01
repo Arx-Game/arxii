@@ -6,7 +6,7 @@
  * neutral cards and disadvantages by the sign of a card's price: an advantage costs its
  * points and reads green, a disadvantage gives them back and reads red. With cards to
  * show, the page takes the whole room as the Lineage stage does and the grid goes from one
- * card across to six with it; every other part keeps its reading width (#5630). The grid leads
+ * card across to four with it; every other part keeps its reading width (#5630). The grid leads
  * into the likes, the struggles and the goals, which the player writes in their own
  * words (`finaltouches/PersonalEntries`); a card never writes one for them. Each entry
  * is Private or Public, a private one may be marked shareable, and a public one is a

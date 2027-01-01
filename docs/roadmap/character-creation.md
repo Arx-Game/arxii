@@ -471,7 +471,8 @@ page the CG points ledger is that rail (it was a column inside the life), beside
 stage from the heading down, and the card grids take the room between: four to a row at
 1920px, six at 2560px. The other nine stages keep their 38rem reading column, midway
 between the two rails. Under 74rem of window every stage is laid out as it was. Not built: layouts that use the width on those nine stages (stretched
-as they are, a statistic's name lands a screen-width from its buttons).
+as they are, a statistic's name lands a screen-width from its buttons). Since #6220 the
+spread stops at 120rem, a 1920px window, with four cards to a row.
 
 ## Built (2026-11-15, #5141: the CG points move with a card click)
 

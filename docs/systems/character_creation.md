@@ -1518,7 +1518,7 @@ copy keys `life_stage_notes_label`, `life_stage_notes_placeholder` and
 `life_stage_description_label` are not read.
 The per-beat line input is gone from the leaf (the model field stays for the sheet). The
 life block is `.leafwrap`: the life as a size container (the grids two across, three at
-46rem, four at 64rem, five at 82rem, six at 100rem by container query; prose at 68ch).
+46rem, four at 64rem by container query; prose at 68ch).
 Lineage's right-hand panel is the one every stage shows (#5148, owner ruling 2026-11-16:
 "It should appear identical to the other stages, and then just have the choices under
 it"): `LineageStage` passes `ChapterLeaf` the same `RecordRail` as Heritage (Origin,

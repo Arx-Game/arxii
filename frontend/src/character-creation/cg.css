@@ -144,13 +144,14 @@
 /* ---------- the spread: contents rail | chapter ----------
    The spread follows the window (#5144): the contents rail stands at its left edge and
    the chapter's own rail at its right, on every stage, and the leaf between them takes
-   what room it can use. The ceiling is for monitors wider than any grid here fills. A
-   stage that is a reading column has a nearer one, so its rails stay beside the column. */
+   what room it can use. On a wider monitor the ceiling keeps a stage's prose and
+   fields, which hold a reading width, near the rail at the right. A stage that is a
+   reading column has a nearer one, so its rails stay beside the column. */
 .interview .interview-grid {
   display: grid;
   grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
   gap: clamp(2rem, 4vw, 4rem);
-  max-width: 150rem;
+  max-width: 120rem;
   margin: 0 auto;
   padding: clamp(2.5rem, 6vh, 4rem) clamp(1.25rem, 4vw, 3rem) 0;
 }
@@ -1689,18 +1690,6 @@
   .interview .life .stances.grid,
   .interview .personality-spread .stances.grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-@container (min-width: 82rem) {
-  .interview .life .stances.grid,
-  .interview .personality-spread .stances.grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-}
-@container (min-width: 100rem) {
-  .interview .life .stances.grid,
-  .interview .personality-spread .stances.grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 /* A stage folds to its heading and a count; the open one shows its sections. */
