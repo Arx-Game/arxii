@@ -78,8 +78,9 @@ shared by the party is split. Only `ALL_EQUAL` is built (`BUILT_REWARD_GROUP_RUL
 `BY_ROLE` and `BY_PARTICIPATION` are planned: the payout raises `NotImplementedError` on
 them, so a run of such a mission cannot finish an ending that pays the party. The template
 API and the admin form therefore refuse to save either one
-(`MissionTemplate.validate_reward_group_rule_is_built`), and the Create Mission page offers
-"All equal" alone. The model still stores all three, so a row saved earlier keeps its rule:
+(`MissionTemplate.validate_reward_group_rule_is_built`). The Create Mission page still lists
+all three, and shows the API's refusal under the "Reward rule" select when a save sends an
+unbuilt one. The model still stores all three, so a row saved earlier keeps its rule:
 it can be edited through the API when the rule is not sent, and the admin will not save it
 until the rule is changed.
 

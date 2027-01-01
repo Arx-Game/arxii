@@ -128,7 +128,7 @@ class MissionTemplateCreateTests(TestCase):
                 self.assertIn("reward_group_rule", res.json())
         self.assertEqual(MissionTemplate.objects.count(), 0)
 
-        # The Create Mission page sends the built rule on every create; it still saves.
+        # The Create Mission page sends the built rule by default; it still saves.
         built = self.client.post(
             URL,
             self._valid_body(reward_group_rule=RewardGroupRule.ALL_EQUAL.value),
