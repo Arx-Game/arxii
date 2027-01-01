@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 from django.db.models import Q, QuerySet
 from django.utils import timezone
 
-from world.character_creation.constants import ApplicationStatus
+from world.character_creation.constants import WITH_STAFF_STATUSES, ApplicationStatus
 from world.character_creation.models import CharacterDraft
 from world.character_creation.types import HeldPicks
 from world.roster.services.kinship import POSITION_CLAIMED_MESSAGE
@@ -43,7 +43,6 @@ if TYPE_CHECKING:
 HOLD_IDLE_DAYS = 7
 
 _ENDED = (ApplicationStatus.APPROVED, ApplicationStatus.DENIED, ApplicationStatus.WITHDRAWN)
-_WITH_STAFF = (ApplicationStatus.SUBMITTED, ApplicationStatus.IN_REVIEW)
 
 # The pick columns ``held_by_others`` reads, in one query. A pick made through an opening
 # also holds the slot or pool place behind it, and only a counted opening is held itself.
@@ -107,7 +106,7 @@ def live_drafts() -> QuerySet[CharacterDraft]:
     today = timezone.localdate()
     return CharacterDraft.objects.exclude(application__status__in=_ENDED).filter(
         Q(account__is_staff=True)
-        | Q(application__status__in=_WITH_STAFF)
+        | Q(application__status__in=WITH_STAFF_STATUSES)
         | Q(last_active_on__gte=today - timedelta(days=HOLD_IDLE_DAYS))
     )
 

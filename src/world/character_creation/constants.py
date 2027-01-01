@@ -352,6 +352,11 @@ class ApplicationStatus(models.TextChoices):
     WITHDRAWN = "withdrawn", "Withdrawn"
 
 
+#: An application waiting on staff: submitted, or claimed and not yet decided. It locks the
+#: draft, holds its picks and counts toward the staff alert; one sent back waits on its player.
+WITH_STAFF_STATUSES: tuple[str, ...] = (ApplicationStatus.SUBMITTED, ApplicationStatus.IN_REVIEW)
+
+
 class CommentType(models.TextChoices):
     """Types of application comments."""
 

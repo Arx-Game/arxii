@@ -31,7 +31,7 @@ from rest_framework.views import APIView
 from world.character_creation.coloring import reconcile_colorings, shade_swatches
 from world.character_creation.constants import (
     LIFE_LOADED_FOR_KEY,
-    ApplicationStatus,
+    WITH_STAFF_STATUSES,
     OfferChapter,
 )
 from world.character_creation.filters import (
@@ -1940,9 +1940,7 @@ class DraftApplicationViewSet(
         A claimed application still counts, so one a reviewer took and left keeps the staff
         alert up. One sent back for revisions waits on its player and does not count.
         """
-        count = DraftApplication.objects.filter(
-            status__in=[ApplicationStatus.SUBMITTED, ApplicationStatus.IN_REVIEW]
-        ).count()
+        count = DraftApplication.objects.filter(status__in=WITH_STAFF_STATUSES).count()
         return Response({"count": count})
 
 
