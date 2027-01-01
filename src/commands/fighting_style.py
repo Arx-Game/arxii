@@ -13,8 +13,7 @@ from commands.syntax.forms import Form
 class CmdFightingStyle(ArxCommand):
     """Choose how your character fights.
 
-    Type 'fightingstyle' by itself to see every style and the vows each works with. A vow gives
-    you nothing unless your style works with that vow.
+    A vow gives you nothing unless your style works with that vow.
     """
 
     key = "fightingstyle"
