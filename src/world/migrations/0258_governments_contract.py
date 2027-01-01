@@ -1,6 +1,6 @@
 """Governments and claimants, step 3 of 3 (#6197): drop what step 2 carried across.
 
-Data disposition (ADR-0237): restructure. ``0257_governments_copy`` moved what these
+Data disposition (ADR-0237): restructure. The copy step before this one moved what these
 columns held; ``chosen_heir`` was empty on every production row.
 """
 
