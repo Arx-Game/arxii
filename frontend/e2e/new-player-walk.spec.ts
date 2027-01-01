@@ -117,20 +117,6 @@ async function createCharacter({ page, first }: Player) {
   await saves(page, () => button(page, 'Select Shadowcraft').click());
   await saves(page, () => button(page, 'Select Shadowdash').click());
   await saves(page, () => button(page, 'Audax').click());
-  // The step is there only once a style belongs to the tradition; any style will do.
-  if (
-    Object.values((await draft(page)).stage_errors)
-      .flat()
-      .includes('Choose a combat style')
-  ) {
-    const styles = page.getByRole('list', { name: 'Fighting styles' });
-    await saves(page, () =>
-      styles
-        .getByRole('button', { name: /^Select / })
-        .first()
-        .click()
-    );
-  }
   await button(page, 'Next: Attributes & Skills').click();
 
   const raise: [string, number][] = [

@@ -1,15 +1,13 @@
-"""Journeys for choosing a combat style in character creation and asking the Sphinx (#4921).
+"""Journeys for a fighting style in character creation and asking the Sphinx (#4921, #6214).
 
-Slice 5 of #4844. In the Gift stage a player sees the styles her Tradition teaches, each
-with how it attacks and defends and nothing about vows, chooses one and trains its skill
-from the Tradition's creation pool; a Tradition that teaches no style skips the step.
-Finalize writes the style and the trained skill value. After creation the Sphinx of
-Black Quartz says whether her style suits a vow, through the REST endpoint and the
-``sphinx`` verb.
+Creation asks for no fighting style: a player picks one on the sheet
+(``test_choosing_a_fighting_style_journeys.py``). A draft that picked one while creation still
+asked keeps the style and its trained points, through finalize. After creation the Sphinx of
+Black Quartz says whether a style suits a vow, through the REST endpoint and the ``sphinx`` verb.
 
-Driven over the REST seam the browser uses: the combat style list, the draft PATCH and
-detail, ``select-tradition``, and staff adding the draft to the roster; the Sphinx
-through ``GET /api/covenants/roles/sphinx/`` and the telnet command handler.
+Driven over the REST seam the browser uses: the draft PATCH and detail, ``select-tradition``,
+and staff adding the draft to the roster; the Sphinx through
+``GET /api/covenants/roles/sphinx/`` and the telnet command handler.
 """
 
 from __future__ import annotations
@@ -45,13 +43,13 @@ TRAINING_POINTS = 20
 DRAFTS = "/api/character-creation/drafts/"
 
 
-class ChoosingAStyleInCreation(FinalizationTestMixin, JourneyCase):
-    """A Tradition that teaches two styles, and one that teaches none."""
+class CreationAsksForNoStyle(FinalizationTestMixin, JourneyCase):
+    """A Tradition that teaches a style, and one that teaches none."""
 
     @classmethod
     def setUpTestData(cls) -> None:
         cls._setup_finalization_base(cls, prefix="Style CG", height_min=1600, height_max=1700)
-        # ``cls.tradition`` (from the base) teaches two styles; ``cls.plain`` teaches none.
+        # ``cls.tradition`` (from the base) teaches a style; ``cls.plain`` teaches none.
         cls.plain = TraditionFactory()
         TraditionGiftGrantFactory(tradition=cls.plain, gift=cls.gift)
         # The base offers ``cls.tradition`` already; both have living masters.
@@ -73,7 +71,6 @@ class ChoosingAStyleInCreation(FinalizationTestMixin, JourneyCase):
 
         cls.thaumaturgy = SkillFactory(name="Thaumaturgy", category=TraitCategory.MAGIC)
         dance_skill = SkillFactory(name="The Daring Dance", category=TraitCategory.MAGIC)
-        mask_skill = SkillFactory(name="The Iron Mask", category=TraitCategory.MAGIC)
         agility, _ = Trait.objects.get_or_create(
             name="agility", defaults={"trait_type": TraitType.STAT}
         )
@@ -85,21 +82,13 @@ class ChoosingAStyleInCreation(FinalizationTestMixin, JourneyCase):
             skill=dance_skill,
             hit_stat=agility,
         )
-        cls.mask = CombatStyleFactory(
-            name="The Iron Mask",
-            defense_style=DefenseStyle.GEAR_SOAK,
-            armor_share_tenths=10,
-            skill=mask_skill,
-        )
-        for style, kinds in (
-            (cls.dance, [GearArchetype.MELEE_ONE_HAND, GearArchetype.THROWN]),
-            (cls.dance, [GearArchetype.LIGHT_ARMOR]),
-            (cls.mask, [GearArchetype.MELEE_TWO_HAND, GearArchetype.HEAVY_ARMOR]),
+        for kind in (
+            GearArchetype.MELEE_ONE_HAND,
+            GearArchetype.THROWN,
+            GearArchetype.LIGHT_ARMOR,
         ):
-            for kind in kinds:
-                CombatStyleGearFactory(style=style, gear_archetype=kind)
-            style.taught_by.add(cls.tradition)
-        # Both styles list a vow; creation never shows it.
+            CombatStyleGearFactory(style=cls.dance, gear_archetype=kind)
+        cls.dance.taught_by.add(cls.tradition)
         cls.dance.compatible_roles.add(CovenantRoleFactory(name="Quicksilver"))
 
     def setUp(self) -> None:
@@ -127,11 +116,6 @@ class ChoosingAStyleInCreation(FinalizationTestMixin, JourneyCase):
     def _gift_errors(self, draft: CharacterDraft) -> list[str]:
         return self._detail(draft)["stage_errors"][str(CharacterDraft.Stage.GIFT)]
 
-    def _styles(self, draft: CharacterDraft) -> list[dict]:
-        response = self.client.get(f"/api/character-creation/combat-styles/?draft_id={draft.pk}")
-        self.assertEqual(response.status_code, 200, response.content)
-        return response.json()
-
     def _patch(self, draft: CharacterDraft, data: dict):
         return self.client.patch(self._url(draft), data, format="json")
 
@@ -149,66 +133,70 @@ class ChoosingAStyleInCreation(FinalizationTestMixin, JourneyCase):
         draft.save(update_fields=["draft_data"])
         return draft
 
+    def _keep_style(self, draft: CharacterDraft) -> None:
+        """Arranged on the row: nothing lets a player pick a style here any more."""
+        draft.selected_combat_style = self.dance
+        draft.save(update_fields=["selected_combat_style"])
+
     def _training_names(self, draft: CharacterDraft) -> list[str]:
         return [skill["name"] for skill in self._detail(draft)["magic_training"]["skills"]]
 
     # -- the journeys -----------------------------------------------------------
 
-    def test_choose_a_taught_style_train_its_skill_and_finalize(self) -> None:
+    def test_creation_asks_for_no_style_and_offers_no_style_skill(self) -> None:
         draft = self._schooled_draft(self.tradition)
 
-        styles = self._styles(draft)
-        self.assertEqual([row["name"] for row in styles], ["The Daring Dance", "The Iron Mask"])
-        dance = styles[0]
-        self.assertEqual(
-            set(dance),
-            {
-                "id",
-                "name",
-                "description",
-                "defense_style",
-                "defense_style_display",
-                "armor_share_tenths",
-                "hit_stat_name",
-                "weapon_kinds",
-                "armor_kinds",
-            },
-        )
-        self.assertNotIn("Quicksilver", str(styles))
-        self.assertEqual(
-            [kind["label"] for kind in dance["weapon_kinds"]], ["One-Handed Melee", "Thrown"]
-        )
-        self.assertEqual([kind["label"] for kind in dance["armor_kinds"]], ["Light Armor"])
-        self.assertEqual(dance["hit_stat_name"], "agility")
-        self.assertEqual(dance["defense_style_display"], "Evasion")
-        self.assertEqual(dance["armor_share_tenths"], 3)
-        self.assertIsNone(styles[1]["hit_stat_name"])
-
-        # Until a style is chosen the stage says so, and no style skill is on the list.
-        self.assertIn("Choose a combat style", self._gift_errors(draft))
         self.assertEqual(self._training_names(draft), ["Thaumaturgy"])
-
-        response = self._patch(draft, {"selected_combat_style_id": self.dance.pk})
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(response.json()["selected_combat_style"], self.dance.pk)
-        self.assertEqual(self._training_names(draft), ["Thaumaturgy", "The Daring Dance"])
-
-        skill = self.dance.skill
-        # Rank 1 training plus the favored Gift's fit bonus; one skill can hold it all.
         total = self._detail(draft)["magic_training"]["total"]
-        self.assertGreater(total, TRAINING_POINTS)
-        response = self._patch(draft, {"draft_data": {"magic_skills": {str(skill.pk): total}}})
+        skills = {str(self.dance.skill.pk): total}
+        self._patch(draft, {"draft_data": {"magic_skills": skills}})
+        self.assertIn("Magic skills only", self._gift_errors(draft))
+
+        response = self._patch(
+            draft, {"draft_data": {"magic_skills": {str(self.thaumaturgy.pk): total}}}
+        )
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(self._gift_errors(draft), [])
 
         sheet = self._finalize(draft)
 
+        self.assertIsNone(sheet.combat_style)
+        self.assertEqual(
+            CharacterTraitValue.objects.get(character=sheet, trait=self.thaumaturgy).value,
+            total,
+        )
+
+    def test_a_draft_that_had_picked_a_style_keeps_it(self) -> None:
+        """Another Tradition, one that never taught the style, takes neither it nor its points."""
+        draft = self._schooled_draft(self.tradition)
+        self._keep_style(draft)
+        skill = self.dance.skill
+        self.assertEqual(self._training_names(draft), ["Thaumaturgy", "The Daring Dance"])
+        total = self._detail(draft)["magic_training"]["total"]
+        self._patch(draft, {"draft_data": {"magic_skills": {str(skill.pk): total}}})
+
+        self._select(draft, self.plain)
+
+        self.assertEqual(self._gift_errors(draft), [])
+        sheet = self._finalize(draft)
         self.assertEqual(sheet.combat_style, self.dance)
         self.assertEqual(CharacterTraitValue.objects.get(character=sheet, trait=skill).value, total)
 
+    def test_a_kept_style_with_no_points_on_it_starts_where_a_first_pick_would(self) -> None:
+        """Her 20 training points all went elsewhere: she holds 10 and half of the 20."""
+        draft = self._schooled_draft(self.tradition)
+        self._keep_style(draft)
+        total = self._detail(draft)["magic_training"]["total"]
+        self._patch(draft, {"draft_data": {"magic_skills": {str(self.thaumaturgy.pk): total}}})
+
+        sheet = self._finalize(draft)
+
+        skill = self.dance.skill
+        self.assertEqual(CharacterTraitValue.objects.get(character=sheet, trait=skill).value, 20)
+
     def test_the_owners_sheet_shows_the_style_and_a_strangers_does_not(self) -> None:
         draft = self._schooled_draft(self.tradition)
-        self._patch(draft, {"selected_combat_style_id": self.dance.pk})
+        self._keep_style(draft)
         skill = self.dance.skill
         total = self._detail(draft)["magic_training"]["total"]
         self._patch(draft, {"draft_data": {"magic_skills": {str(skill.pk): total}}})
@@ -246,75 +234,13 @@ class ChoosingAStyleInCreation(FinalizationTestMixin, JourneyCase):
                 "skill_name": "The Daring Dance",
                 "skill_value": total,
                 "tradition_name": self.tradition.name,
-                # The sheet shows the style's vows; creation never does.
-                "vows": ["Quicksilver"],
+                "vows": list(self.dance.compatible_roles.values("id", "name")),
             },
         )
 
         stranger = self.api(AccountFactory()).get(url)
         self.assertEqual(stranger.status_code, 200, stranger.content)
         self.assertIsNone(stranger.json()["combat_style"])
-
-    def test_a_tradition_that_teaches_no_style_skips_the_step(self) -> None:
-        draft = self._schooled_draft(self.plain)
-
-        self.assertEqual(self._styles(draft), [])
-        self.assertEqual(self._training_names(draft), ["Thaumaturgy"])
-        total = self._detail(draft)["magic_training"]["total"]
-        response = self._patch(
-            draft, {"draft_data": {"magic_skills": {str(self.thaumaturgy.pk): total}}}
-        )
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(self._gift_errors(draft), [])
-
-        sheet = self._finalize(draft)
-
-        self.assertIsNone(sheet.combat_style)
-        self.assertEqual(
-            CharacterTraitValue.objects.get(character=sheet, trait=self.thaumaturgy).value,
-            total,
-        )
-
-    def test_switching_tradition_clears_a_style_it_does_not_teach(self) -> None:
-        draft = self._schooled_draft(self.tradition)
-        self._patch(draft, {"selected_combat_style_id": self.dance.pk})
-        skill = self.dance.skill
-        self._patch(draft, {"draft_data": {"magic_skills": {str(skill.pk): TRAINING_POINTS}}})
-
-        self._select(draft, self.plain)
-
-        detail = self._detail(draft)
-        self.assertIsNone(detail["selected_combat_style"])
-        self.assertNotIn(str(skill.pk), detail["draft_data"]["magic_skills"])
-
-    def test_switching_style_drops_the_old_styles_points(self) -> None:
-        draft = self._schooled_draft(self.tradition)
-        self._patch(draft, {"selected_combat_style_id": self.dance.pk})
-        old = self.dance.skill
-        self._patch(draft, {"draft_data": {"magic_skills": {str(old.pk): TRAINING_POINTS}}})
-
-        self._patch(draft, {"selected_combat_style_id": self.mask.pk})
-
-        detail = self._detail(draft)
-        self.assertEqual(detail["selected_combat_style"], self.mask.pk)
-        self.assertNotIn(str(old.pk), detail["draft_data"]["magic_skills"])
-
-    def test_another_styles_skill_is_refused_and_an_untaught_style_too(self) -> None:
-        draft = self._schooled_draft(self.tradition)
-        self._patch(draft, {"selected_combat_style_id": self.dance.pk})
-
-        response = self._patch(
-            draft,
-            {"draft_data": {"magic_skills": {str(self.mask.skill.pk): TRAINING_POINTS}}},
-        )
-        self.assertEqual(response.status_code, 200, response.content)
-        self.assertIn("Magic skills only", self._gift_errors(draft))
-
-        untaught = CombatStyleFactory(name="Veil and Needle")
-        refused = self._patch(draft, {"selected_combat_style_id": untaught.pk})
-        self.assertEqual(refused.status_code, 400, refused.content)
-        self.assertIn("selected_combat_style_id", refused.json())
-        self.assertEqual(self._detail(draft)["selected_combat_style"], self.dance.pk)
 
 
 class AskingTheSphinxAboutAStyle(JourneyCase):

@@ -8,13 +8,24 @@
  * chooses and changes the style here (#6214), from a list whose entries read the same way.
  */
 
-import { useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CharacterSheetCombatStyle, CombatStyleOption } from '@/character_sheets/api';
+import { useVowsQuery } from '@/covenants/queries';
 import { useChooseFightingStyle, useCombatStylesQuery } from '@/character_sheets/queries';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, NO_DESCRIPTION } from '@/components/ui/dialog';
-import { Entries, Entry, Glance, Heading, Stack, Tag, type GlanceRow } from './primitives';
-import { attacksLine, defendsLine } from '@/character-creation/components/gift/styleLines';
+import {
+  Entries,
+  Entry,
+  Glance,
+  Heading,
+  Prose,
+  QuietDoor,
+  Stack,
+  Tag,
+  type GlanceRow,
+} from './primitives';
+import { attacksLine, defendsLine } from './styleLines';
 
 interface FightingStyleProps {
   style: CharacterSheetCombatStyle | null;
@@ -68,11 +79,58 @@ function StyleEntry({ style, before = [], after = [], aside }: StyleEntryProps) 
           ...before,
           { label: 'Attacks', value: attacksLine(style) },
           { label: 'Defends', value: defendsLine(style) },
-          { label: 'Vows', value: style.vows.join(', ') },
+          { label: 'Vows', value: style.vows.length > 0 ? <StyleVows vows={style.vows} /> : null },
           ...after,
         ]}
       />
     </Entry>
+  );
+}
+
+/** The vows a style works with. A click on one opens what it does, in place. */
+function StyleVows({ vows }: { vows: CombatStyleOption['vows'] }) {
+  const [openId, setOpenId] = useState<number | null>(null);
+  return (
+    <>
+      {vows.map((vow, index) => (
+        <Fragment key={vow.id}>
+          {index > 0 && ', '}
+          <QuietDoor
+            expanded={vow.id === openId}
+            onClick={() => setOpenId(vow.id === openId ? null : vow.id)}
+          >
+            {vow.name}
+          </QuietDoor>
+        </Fragment>
+      ))}
+      {openId !== null && <VowDetails id={openId} />}
+    </>
+  );
+}
+
+function VowDetails({ id }: { id: number }) {
+  const { data: vows, isError } = useVowsQuery();
+  const vow = vows?.find((row) => row.id === id);
+  const shown = useRef<HTMLDivElement>(null);
+  // The list scrolls, and a long row of vows can leave the details below its edge.
+  useEffect(() => {
+    shown.current?.scrollIntoView({ block: 'nearest' });
+  }, [vow]);
+  if (isError) return <p role="alert">The vow did not load.</p>;
+  if (!vow) return null;
+  return (
+    <div ref={shown} role="region" aria-label={vow.name}>
+      {vow.description && <Prose>{vow.description}</Prose>}
+      <Glance
+        rows={[
+          { label: 'Covenant', value: vow.covenant_type_display },
+          {
+            label: 'Strengthens',
+            value: vow.technique_specialties.map((row) => row.function_display).join(', '),
+          },
+        ]}
+      />
+    </div>
   );
 }
 

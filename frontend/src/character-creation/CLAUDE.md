@@ -90,8 +90,7 @@ Owner ruling 2026-11-18: "A list of one arrives open with its description and ta
 click. Nothing is chosen for the player." Every pick list of `Entry` rows passes
 `open={isChosen || list.length === 1}`: the cities, beginnings, species (and the kinds
 under a parent species), Paths, traditions, gifts and techniques. Never select the sole
-entry for the player. The fighting styles show their description in the row itself and
-stay closed.
+entry for the player.
 
 ## A stage opens at its top (#5198)
 

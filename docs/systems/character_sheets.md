@@ -176,7 +176,7 @@ for a character with no style). `_build_combat_style` returns a `CombatStyleSect
 style's own skill, blank with none), `skill_value` (the character's value in it, 0
 untrained), `tradition_name` (the character's active Tradition when it teaches the style,
 else the first Tradition that does in `sort_order`, null when none does) and `vows` (the
-names of the style's `compatible_roles`, in name order). The style rides the sheet
+id and name of each of the style's `compatible_roles`, in name order). The style rides the sheet
 query (`_COMBAT_STYLE_SELECT_RELATED`), so a sheet with no style pays nothing; one with a
 style pays four plain queries, fixed however many kinds, Traditions or vows it has (its
 gear kinds, its skill value, the Tradition to name, its vows). The front of the sheet draws

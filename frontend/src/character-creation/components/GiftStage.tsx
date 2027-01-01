@@ -1,10 +1,8 @@
 /**
  * Stage 6: Gift (#3630).
  *
- * The Gift funnel (Tradition, Gift, Techniques, Resonance, fighting style (#4921, only
- * for a Tradition that teaches one), magical training (#4659, only for a draft with
- * training; after the Resonance, whose affinity its bonus reads, and the style, whose
- * skill it lists)) as nested index entries: each step is an `Entry` in an `EntryList`,
+ * The Gift funnel (Tradition, Gift, Techniques, Resonance, magical training (#4659, only
+ * for a draft with training; after the Resonance, whose affinity its bonus reads)) as nested index entries: each step is an `Entry` in an `EntryList`,
  * closed and unreadable (`gated`) until the step before it is done, and its
  * own body holds that step's picker. The funnel asks for no stat, skill or ritual name
  * (#5394): the magic check rolls the Path's, and the anima ritual is defined after
@@ -29,7 +27,6 @@ import type { DraftDistinctionEntry } from '@/types/distinctions';
 import { ChapterLeaf, Entry, EntryList, RecordRail, type RecordRow } from '../folio';
 import {
   useCGExplanations,
-  useCGCombatStyles,
   useCGGifts,
   useCGTechniqueOptions,
   useDraftOffers,
@@ -57,7 +54,6 @@ import { GlimpseSection } from './gift/GlimpseSection';
 import { AXIS_DISPLAY_NAME, draftGlimpseMemory } from './gift/glimpseParts';
 import { MagicTrainingBlock } from './gift/MagicTrainingBlock';
 import { PENDING_SIDE_ID, StrengthStep } from './gift/StrengthStep';
-import { StyleStep } from './gift/StyleStep';
 import { heaviestFirst, strengthPicksComplete } from '../resonanceWeights';
 import { hasMagicTraining, isTrainingSpent, trainingHeading } from './gift/magicTraining';
 import { TechniqueSelector } from './gift/TechniqueSelector';
@@ -187,45 +183,6 @@ function glimpseRailRows(
   return rows;
 }
 
-interface LaterStepsInput {
-  showStyle: boolean;
-  showTraining: boolean;
-  styleChosen: boolean;
-  giftDone: boolean;
-  resonanceDone: boolean;
-  /** What the Resonance step still waits on, worded for the step it gates. */
-  resonanceGate: string;
-}
-
-/**
- * The steps after the Resonance (#4921): the style step (only for a Tradition that
- * teaches one) and the training (only with training), numbered in that order, and
- * whether the training is open yet and what it waits on if not. The Resonance is the
- * fourth step and the last one every draft has.
- */
-function laterSteps({
-  showStyle,
-  showTraining,
-  styleChosen,
-  giftDone,
-  resonanceDone,
-  resonanceGate,
-}: LaterStepsInput) {
-  const styleNumber = 5;
-  const trainingNumber = styleNumber + (showStyle ? 1 : 0);
-  const trainingReady = giftDone && resonanceDone && (!showStyle || styleChosen);
-  let trainingGate = 'Choose a style first';
-  if (!giftDone) trainingGate = 'Choose a gift first';
-  else if (!resonanceDone) trainingGate = resonanceGate;
-  return {
-    styleNumber,
-    trainingNumber,
-    stepCount: 4 + (showStyle ? 1 : 0) + (showTraining ? 1 : 0),
-    trainingReady,
-    trainingGate,
-  };
-}
-
 export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   const updateDraft = useUpdateDraft();
   const { data: copy } = useCGExplanations();
@@ -284,19 +241,10 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
   const showTraining = hasMagicTraining(training);
   const trainingSpent = showTraining && isTrainingSpent(training);
 
-  // The style step (#4921) sits after the Resonance, only for a Tradition that teaches a
-  // style; the training after it waits on the style, since its list holds the style's skill.
-  const { data: styles = [] } = useCGCombatStyles(draft.id, draft.selected_tradition?.id ?? null);
-  const showStyle = styles.length > 0;
-  const chosenStyle = styles.find((style) => style.id === draft.selected_combat_style);
-  const { styleNumber, trainingNumber, stepCount, trainingReady, trainingGate } = laterSteps({
-    showStyle,
-    showTraining,
-    styleChosen: chosenStyle != null,
-    giftDone: completion.gift,
-    resonanceDone: completion.resonance,
-    resonanceGate,
-  });
+  let trainingGate = resonanceGate;
+  if (!completion.gift) trainingGate = 'Choose a gift first';
+  const trainingReady = completion.gift && completion.resonance;
+  const stepCount = 4 + (showTraining ? 1 : 0);
   const trainingValue = showTraining ? `${training.allocated} of ${training.total}` : undefined;
 
   // The Tradition row names the schooling stance under it, when one is
@@ -377,7 +325,6 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
         { label: 'Gift', value: giftName },
         { label: 'Techniques', value: techniqueNames },
         { label: 'Resonance', value: resonanceName },
-        ...(showStyle ? [{ label: 'Style', value: chosenStyle?.name }] : []),
         ...glimpseRows,
         record.points,
       ]}
@@ -460,24 +407,9 @@ export function GiftStage({ draft, onRegisterBeforeLeave }: GiftStageProps) {
           />
         </FunnelStep>
 
-        {showStyle && (
-          <FunnelStep
-            n={styleNumber}
-            total={stepCount}
-            name="Fighting style"
-            value={chosenStyle?.name}
-            done={chosenStyle != null}
-            gated={!completion.resonance}
-            gateReason={resonanceGate}
-            open={completion.resonance && chosenStyle == null}
-          >
-            <StyleStep draft={draft} styles={styles} />
-          </FunnelStep>
-        )}
-
         {showTraining && (
           <FunnelStep
-            n={trainingNumber}
+            n={5}
             total={stepCount}
             name={trainingHeading(copy, draft.selected_tradition?.name ?? '')}
             value={trainingValue}

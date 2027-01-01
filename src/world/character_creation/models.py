@@ -1767,8 +1767,8 @@ class CharacterDraft(SharedMemoryModel):
         related_name="+",
         help_text="Selected magical tradition (gates magic template).",
     )
-    # The Gift stage's style step (#4921): one of the styles the selected Tradition
-    # teaches. Choosing another Tradition clears a style it does not teach.
+    # Picked while creation still asked for a style (#4921). Nothing writes it since #6214; a
+    # draft that holds one keeps it.
     selected_combat_style = models.ForeignKey(
         "arxii.CombatStyle",
         on_delete=models.SET_NULL,

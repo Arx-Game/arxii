@@ -920,7 +920,7 @@ export interface CharacterSheetCombatStyle {
   /** The character's active Tradition when it teaches the style, else the first that does. */
   tradition_name: string | null;
   /** The vows the style works with, in name order. */
-  vows: string[];
+  vows: { id: number; name: string }[];
 }
 
 /** A fighting style as a player choosing one reads it (#6214). */

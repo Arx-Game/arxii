@@ -20,19 +20,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import { apiFetch } from '@/evennia_replacements/api';
-import type { components } from '@/generated/api';
+import { getCovenantRoles } from '@/covenants/api';
 import type { FieldProps } from '@/rituals/types';
-
-type CovenantRole = components['schemas']['CovenantRole'];
-
-async function fetchCovenantRoles(covenantType: string): Promise<CovenantRole[]> {
-  const params = new URLSearchParams({ covenant_type: covenantType });
-  const res = await apiFetch(`/api/covenants/roles/?${params.toString()}`);
-  if (!res.ok) throw new Error('Failed to load covenant roles');
-  const data = (await res.json()) as { results?: CovenantRole[] } | CovenantRole[];
-  return Array.isArray(data) ? data : (data.results ?? []);
-}
 
 export function CovenantRolePickerField({
   field,
@@ -48,7 +37,7 @@ export function CovenantRolePickerField({
 
   const { data, isLoading } = useQuery({
     queryKey: ['covenant-roles', covenantType],
-    queryFn: () => fetchCovenantRoles(covenantType!),
+    queryFn: () => getCovenantRoles(covenantType!),
     enabled: covenantType != null,
   });
 
