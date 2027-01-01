@@ -52,19 +52,19 @@ describe('useEventPresentationsQuery', () => {
 describe('usePresentOutfitMutation', () => {
   beforeEach(() => mockApiFetch.mockReset());
 
-  it('POSTs the event (and outfit when given)', async () => {
+  it('POSTs the event', async () => {
     mockApiFetch.mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ id: 5, event: 9, presenter: 3, acclaim: 0 }),
     } as Response);
 
     const { result } = renderHook(() => usePresentOutfitMutation(9), { wrapper: wrapper() });
-    result.current.mutate({ event: 9, outfit: 4 });
+    result.current.mutate({ event: 9 });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(mockApiFetch).toHaveBeenCalledWith('/api/items/fashion-presentations/', {
       method: 'POST',
-      body: JSON.stringify({ event: 9, outfit: 4 }),
+      body: JSON.stringify({ event: 9 }),
     });
   });
 

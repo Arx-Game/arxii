@@ -2,14 +2,7 @@ import type { Stage } from '@/character-creation/types';
 
 // Inbox item from /api/staff_inbox/
 export interface InboxItem {
-  source_type:
-    | 'player_feedback'
-    | 'bug_report'
-    | 'player_report'
-    | 'character_application'
-    | 'gm_application'
-    | 'system_error'
-    | 'petition';
+  source_type: SubmissionCategory;
   source_pk: number;
   title: string;
   reporter_summary: string;
@@ -36,6 +29,8 @@ export interface InboxResponse {
   page_size: number;
   num_pages: number;
   current_page: number;
+  /** Open items per category across the whole inbox, whichever categories were asked for. */
+  category_counts: Record<SubmissionCategory, number>;
   results: InboxItem[];
 }
 
@@ -214,4 +209,6 @@ export type SubmissionCategory =
   | 'character_application'
   | 'gm_application'
   | 'system_error'
-  | 'petition';
+  | 'petition'
+  | 'catalog_suggestion'
+  | 'check_proposal';

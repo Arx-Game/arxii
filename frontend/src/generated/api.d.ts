@@ -13243,9 +13243,9 @@ export interface paths {
     get: operations['items_fashion_presentations_list'];
     put?: never;
     /**
-     * @description Record the requesting account's acting character presenting an outfit at an event.
+     * @description Record the requesting account's acting character presenting what they wear.
      *
-     *     Body: ``event`` (required) + optional ``outfit`` PKs. Returns the created
+     *     Body: ``event`` (required). Returns the created
      *     presentation (201), or 400 when the event has no host society / other rule failure.
      */
     post: operations['items_fashion_presentations_create'];
@@ -37471,8 +37471,8 @@ export interface components {
     /**
      * @description Serializer for FashionPresentation create + read (#514).
      *
-     *     Write: validates ``event`` (required) + optional ``outfit`` PKs from the request
-     *     body. The orchestration runs through ``PresentOutfitAction`` in
+     *     Write: validates ``event`` (required) from the request body; the outfit is the one
+     *     worn. The orchestration runs through ``PresentOutfitAction`` in
      *     ``FashionPresentationViewSet.create`` (ADR-0001 — telnet + web share the registered
      *     Action seam, #1508); this serializer only validates input and serializes the result.
      *     The ``presenter`` is resolved from the requesting account in the view, never supplied
@@ -37490,7 +37490,7 @@ export interface components {
       /** @description The presenting face's name; empty once that face has been removed. */
       readonly presenter_name: string;
       /** @description The outfit presented (record-keeping; the check reads equipped items). */
-      outfit?: number | null;
+      readonly outfit: number | null;
       readonly perceiving_society: number;
       /** @description Floor from the society-taste-shaped presentation check. */
       readonly base_score: number;
@@ -37502,8 +37502,8 @@ export interface components {
     /**
      * @description Serializer for FashionPresentation create + read (#514).
      *
-     *     Write: validates ``event`` (required) + optional ``outfit`` PKs from the request
-     *     body. The orchestration runs through ``PresentOutfitAction`` in
+     *     Write: validates ``event`` (required) from the request body; the outfit is the one
+     *     worn. The orchestration runs through ``PresentOutfitAction`` in
      *     ``FashionPresentationViewSet.create`` (ADR-0001 — telnet + web share the registered
      *     Action seam, #1508); this serializer only validates input and serializes the result.
      *     The ``presenter`` is resolved from the requesting account in the view, never supplied
@@ -37515,8 +37515,6 @@ export interface components {
      */
     FashionPresentationRequest: {
       event: number;
-      /** @description The outfit presented (record-keeping; the check reads equipped items). */
-      outfit?: number | null;
     };
     /** @description One fatigue pool's status (shape produced by fatigue.services.get_full_status). */
     FatiguePoolStatus: {
@@ -44485,8 +44483,23 @@ export interface components {
       readonly description: string;
       /** @description The character this sheet belongs to */
       readonly character_sheet: number;
-      /** @description The wardrobe ItemInstance this outfit is stored in. */
-      readonly wardrobe: number;
+      /** @description The wardrobe this outfit is stored in. Empty when that wardrobe is gone. */
+      readonly wardrobe: number | null;
+      /** @description Renown the outfit has gathered from being shown off. It is never taken away. */
+      readonly acclaim: number;
+      /** @description What its acclaim adds to each accent on it while it is worn (#6160). */
+      readonly accent_bonus: number;
+      /** @description Whether its owner has it on now, with enough of it in sight for its acclaim to count. */
+      readonly is_worn: boolean;
+      /** @description The pieces it was last shown with that still exist. Half of them must stay (#6160). */
+      readonly shown_pieces: number[];
+      /** @description How many pieces it was last shown with; 0 when it was never shown. */
+      readonly shown_count: number;
+      /** @description The in-game date of its last showing, or None when it was never shown. */
+      readonly last_showcased: string | null;
+      /** @description The symbols worked into its pieces, each once. */
+      readonly symbols: string[];
+      readonly threads: components['schemas']['OutfitThread'][];
       readonly slots: components['schemas']['OutfitSlotRead'][];
       /** Format: date-time */
       readonly created_at: string;
@@ -44529,6 +44542,12 @@ export interface components {
       body_region: components['schemas']['BodyRegionEnum'];
       equipment_layer: components['schemas']['EquipmentLayerEnum'];
     };
+    /** @description A thread its owner wove into a symbol on the outfit (#6160). */
+    OutfitThread: {
+      readonly id: number;
+      readonly name: string;
+      readonly level: number;
+    };
     /**
      * @description Write serializer for Outfit — validates POST input for SaveOutfitAction.
      *
@@ -44542,7 +44561,7 @@ export interface components {
       description?: string;
       /** @description The character this sheet belongs to */
       character_sheet: number;
-      /** @description The wardrobe ItemInstance this outfit is stored in. */
+      /** @description The wardrobe this outfit is stored in. Empty when that wardrobe is gone. */
       wardrobe: number;
     };
     /**

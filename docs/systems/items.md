@@ -177,6 +177,36 @@ dispatch through. `CmdOutfit` also covers the pre-existing `ApplyOutfitAction`/
 `UndressAction`/`PresentOutfitAction` (`outfit wear/undress/present`), not just
 the 5 new CRUD Actions.
 
+#### What makes an outfit the same outfit, and its acclaim (#6160, ADR-6160)
+`services/outfit_acclaim.py` holds every rule here.
+
+- **The same outfit.** `OutfitShownPiece` rows are the pieces the outfit had when it was last
+  shown (an entrance or a presentation; `record_outfit_shown`). It is the same outfit
+  while at least half of them are kept (`is_same_outfit`). An outfit never shown is measured
+  against its saved pieces. A destroyed piece counts as lost.
+- **An edit past half** (`add_outfit_slot`, `remove_outfit_slot`) makes a new outfit with no
+  acclaim, named "X (2)" (`split_off_new_outfit`), and the old one goes back to the pieces it
+  was shown with. An outfit never shown may be edited freely. The API's `shown_pieces` and
+  `shown_count` let the web ask first.
+- **Wearing it.** `Outfit.is_worn` marks the one outfit a character last changed into
+  (`set_worn_outfit`). It is in effect while at least half its pieces are on and in sight
+  (`outfit_in_effect`). `apply_outfit` puts on what the character carries when that is at least
+  half, and names the rest. A servant fetches on the same rule.
+- **What acclaim gives while it is in effect.** Each accent on the outfit's own pieces rises by
+  1 at 5 acclaim, 2 at 15, 3 at 45, 4 at 100 and 5 at 200 (`OUTFIT_ACCENT_BONUS_STEPS`), once
+  for each accent however many pieces carry it. Each acclaim is also worth
+  `OUTFIT_ACCLAIM_PRESTIGE` item prestige to the face worn.
+- **Where acclaim comes from.** A settled showing, and an event: `judge_presentation` gives 1
+  at the first judge and 1 more at the third, for the outfit's first presentation at that event.
+  An entrance and a presentation always show the outfit being worn; neither takes a choice.
+- **On the web.** The wardrobe page has a tab for what the character wears, one for what they
+  carry and one for their outfits. An outfit's card shows its acclaim, the strongest of each
+  accent on its pieces, the in-game date it was last shown (`Outfit.last_shown_ic_at`), the
+  symbols (facets) on its pieces and its owner's threads to those symbols. A thread woven into a
+  mantle on one of the pieces is not listed.
+- Acclaim is never taken away. Losing the wardrobe (`Outfit.wardrobe` is `SET_NULL`) or the
+  pieces never deletes an outfit; only its owner does.
+
 ### Ownership Ledger
 `OwnershipEvent` is append-only during normal play — ownership transitions are
 recorded, not overwritten. However, the soft-delete cleanup path (see "Destruction &
@@ -1457,18 +1487,20 @@ gem, its grades), plus `lore_value`.
 ### Modeling economy: cachet + showcase + weekly settlement (#2907)
 
 - **`CachetWallet`** (sheet O2O) — cachet is REQUIRED to gain prestige from
-  showcasing. **`ShowcaseState`** (sheet O2O) — the persistent toggle:
-  ENSEMBLE (a saved Outfit; acclaim to the outfit, pushes its Style) or PIECE
-  (one item; heavy acclaim, pushes its Style AND Silhouette). Set via
+  showcasing. An entrance shows the outfit being worn (ENSEMBLE: acclaim to the
+  outfit, pushes its Style), and there is nothing to choose (#6160).
+  **`ShowcaseState`** (sheet O2O) holds one item to show instead (PIECE: heavy
+  acclaim, pushes its Style AND Silhouette), until it is cleared. Set via
   `ShowcaseAction` (key `showcase`, registry) / telnet `CmdShowcase`
-  (`showcase <item>` / `showcase outfit <name>` / `showcase off`; bare =
-  status + balance).
+  (`showcase <item>` / `showcase/off`; bare = status + balance). `showcased(sheet)`
+  answers what an entrance would show.
 - **Entrance auto-spend** — `EntranceAction` calls `record_showcase_showing`
   after the social check: stake deducts immediately (scene 1 / event 10),
   creating a **`FashionShowing`** ledger row; never blocks the entrance.
 - **Weekly settlement** (`settle_fashion_showings`, registered in
   `weekly_rollover_task`) — NEVER immediate (anti-farm): a good roll refunds
-  the stake, peer engagement pays +1, overwhelming +1 more, capped. Acclaim
+  the stake, peer engagement pays +1, overwhelming +1 more, capped. A wallet below the starting 3 also
+  gets 1 back each week (#6160). Acclaim
   (`ItemInstance.acclaim` / `Outfit.acclaim` — prestige-side, never legend)
   and vogue momentum (`SilhouetteVogueMomentum` / `StyleVogueMomentum`,
   global v1, decayed BEFORE settlement) move only on the engagement legs.

@@ -6,7 +6,7 @@ import contextlib
 import logging
 from typing import TYPE_CHECKING
 
-from django.db import transaction
+from django.db import router, transaction
 from django.utils import timezone
 from evennia.objects.models import ObjectDB
 
@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from world.items.models import ItemTemplate
     from world.roster.models import RosterTenure
 
+from core.deletion import clear_set_null_referrers
 from world.checks.announce import roll_and_announce, unread_roll_line
 from world.checks.consequence_resolution import (
     apply_pool_deterministically,
@@ -59,7 +60,11 @@ def hard_delete_item_instance(item_instance: ItemInstance) -> None:
     release_worn_conditions(item_instance)
     item_instance.ownership_events.all().delete()
     if item_instance.game_object_id is not None:
+        pk = item_instance.pk
         item_instance.game_object.delete()  # CASCADE removes the ItemInstance row
+        # Evennia's delete does not tell the rows in memory that pointed at the item, such as
+        # an outfit kept in this wardrobe (#6160).
+        clear_set_null_referrers(ItemInstance, [pk], using=router.db_for_write(ItemInstance))
     else:
         item_instance.delete()
 

@@ -5791,6 +5791,7 @@
   - capability_grants <- items.ItemCapabilityGrant
   - stored_outfits <- items.Outfit
   - outfit_slots <- items.OutfitSlot
+  - shown_in_outfits <- items.OutfitShownPiece
   - showcases <- items.ShowcaseState
   - statement_showings <- items.FashionShowing
   - mantle <- items.Mantle
@@ -6011,12 +6012,17 @@
 ### Outfit
 **Foreign Keys:**
   - character_sheet -> character_sheets.CharacterSheet [FK]
-  - wardrobe -> items.ItemInstance [FK]
+  - wardrobe -> items.ItemInstance [FK] (nullable)
 **Pointed to by:**
   - slots <- items.OutfitSlot
+  - shown_pieces <- items.OutfitShownPiece
   - presentations <- items.FashionPresentation
-  - showcases <- items.ShowcaseState
   - statement_showings <- items.FashionShowing
+
+### OutfitShownPiece
+**Foreign Keys:**
+  - outfit -> items.Outfit [FK]
+  - item_instance -> items.ItemInstance [FK] (nullable)
 
 ### OutfitSlot
 **Foreign Keys:**
@@ -6121,7 +6127,6 @@
 ### ShowcaseState
 **Foreign Keys:**
   - character_sheet -> character_sheets.CharacterSheet [OneToOne]
-  - outfit -> items.Outfit [FK] (nullable)
   - item -> items.ItemInstance [FK] (nullable)
 
 ### Silhouette
@@ -12410,7 +12415,7 @@
 
 ### Service Functions
 - `get_account_submission_history(account_id: 'int') -> 'dict[str, dict[str, Any]]' - Return all submissions related to an account.`
-- `get_staff_inbox(*, categories: 'list[str] | None' = None, include_ignored: 'bool' = False) -> 'list[InboxItem]' - Aggregate open items from all submission sources.`
+- `get_staff_inbox(*, include_ignored: 'bool' = False) -> 'list[InboxItem]' - Aggregate open items from all submission sources.`
 - `sender_context(account: 'AccountDB') -> 'dict' - Kudos + standing columns shown beside every submission.`
 
 

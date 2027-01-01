@@ -226,7 +226,11 @@ def set_active_persona(sheet: CharacterSheet, persona: Persona) -> None:
     The room is sent its list again, built for each viewer, so the others read the new
     face without reloading. It is sent after the change commits (#5403).
     """
+    from world.items.polish_services import (  # noqa: PLC0415
+        recompute_persona_prestige_from_items,
+    )
     from world.scenes.follow_services import carry_following_to_face  # noqa: PLC0415
+    from world.scenes.name_search import worn_persona_of_sheet  # noqa: PLC0415
     from world.scenes.place_services import (  # noqa: PLC0415
         broadcast_room_state_after_commit,
         carry_seat_to_face,
@@ -234,10 +238,15 @@ def set_active_persona(sheet: CharacterSheet, persona: Persona) -> None:
 
     if persona.character_sheet_id != sheet.pk:
         raise ActivePersonaError
+    face_before = worn_persona_of_sheet(sheet)
     carry_following_to_face(sheet.character, persona)
     sheet.active_persona = persona
     sheet.save(update_fields=["active_persona"])
     carry_seat_to_face(sheet, persona)
+    # What the body wears gives its prestige to the face shown, and no longer to the last (#6160).
+    if face_before is not None and face_before != persona:
+        recompute_persona_prestige_from_items(face_before)
+    recompute_persona_prestige_from_items(persona)
     broadcast_room_state_after_commit(persona)
 
 

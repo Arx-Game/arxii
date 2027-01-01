@@ -1,23 +1,6 @@
 /**
- * WardrobePage — outfits + currently worn + carried inventory.
- *
- * Layout, top to bottom:
- *
- *   ┌──────────────────────────────────────────────────────────────────┐
- *   │  Wardrobe                                       [+ Save look]    │
- *   │                                                                   │
- *   │  Outfits                                                          │
- *   │  ─────────                                                        │
- *   │  [grid of OutfitCard]                                             │
- *   │                                                                   │
- *   │  Currently Worn                              [ Undress ]          │
- *   │  ─────────────                                                    │
- *   │  [PaperDoll]    [list of ItemCard rows]                           │
- *   │                                                                   │
- *   │  Inventory                                                        │
- *   │  ─────────                                                        │
- *   │  [grid of ItemCard]                                               │
- *   └──────────────────────────────────────────────────────────────────┘
+ * WardrobePage: what the character wears now, what they carry, and their saved outfits,
+ * each on its own tab.
  *
  * Mutations land via two paths:
  *   - REST hooks (useCreateOutfit, useDeleteOutfit, useUpdateOutfit, etc.)
@@ -37,8 +20,8 @@ import { Hammer, Plus, Shirt } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAppSelector } from '@/store/hooks';
 import { useGameSocket } from '@/hooks/useGameSocket';
 import { useActionResult } from '@/hooks/actionResultBus';
@@ -58,7 +41,7 @@ import { EditOutfitDialog } from '../components/EditOutfitDialog';
 import { DeleteOutfitDialog } from '../components/DeleteOutfitDialog';
 import { UndressButton } from '../components/UndressButton';
 import { useEquippedItems, useInventory, inventoryKeys } from '../hooks/useInventory';
-import { useOutfits } from '../hooks/useOutfits';
+import { outfitKeys, useOutfits } from '../hooks/useOutfits';
 import type { ContainerAccessPolicy, ItemInstance } from '../types';
 
 /** No room yet: one stable empty list, so the selector does not re-render the page. */
@@ -144,6 +127,8 @@ export function WardrobePage() {
               queryKey: inventoryKeys.equipped(characterId),
             })
             .catch(() => {});
+          // Dressing changes which outfit is worn.
+          queryClient.invalidateQueries({ queryKey: outfitKeys.all }).catch(() => {});
         }
         if (payload.message) {
           toast.success(payload.message);
@@ -205,6 +190,8 @@ export function WardrobePage() {
     () => new Set(equippedItems.map((item) => item.id)),
     [equippedItems]
   );
+  // The inventory endpoint lists worn items too.
+  const carriedItems = inventory.filter((item) => !equippedItemIds.has(item.id));
 
   // Live-derived selections (2026-07 audit) — see the id-state comment above.
   // Equipped items are hydrated from `inventory`, so `inventoryById` covers
@@ -355,52 +342,47 @@ export function WardrobePage() {
         </div>
       </header>
 
-      <section aria-labelledby="outfits-heading" className="space-y-4">
-        <SectionHeader id="outfits-heading">Outfits</SectionHeader>
-        {outfits.length === 0 ? (
-          <EmptyOutfitsState
-            onSaveLook={() => setSaveOpen(true)}
-            hasWardrobe={reachableWardrobes.length > 0}
-          />
-        ) : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {outfits.map((outfit) => (
-              <OutfitCard
-                key={outfit.id}
-                outfit={outfit}
-                onWear={() => handleApplyOutfit(outfit.id)}
-                onEdit={() => setEditingOutfitId(outfit.id)}
-                onDelete={() => setDeletingOutfitId(outfit.id)}
-                onItemClick={(itemId) => {
-                  const item = inventoryById.get(itemId);
-                  if (item) setDetailItemId(item.id);
-                }}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+      <Tabs defaultValue="worn">
+        <TabsList>
+          <TabsTrigger value="worn">Worn</TabsTrigger>
+          <TabsTrigger value="carried">Carried</TabsTrigger>
+          <TabsTrigger value="outfits">Outfits</TabsTrigger>
+        </TabsList>
 
-      <Separator />
-
-      <section aria-labelledby="worn-heading" className="space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <SectionHeader id="worn-heading">Currently Worn</SectionHeader>
+        <TabsContent value="worn" className="mt-6 space-y-4">
           <UndressButton equippedCount={equippedItems.length} onUndress={handleUndress} />
-        </div>
-        <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[280px_1fr]">
-          <PaperDoll
-            equipped={equippedDisplay}
-            onItemClick={(itemId) => {
-              const item = inventoryById.get(itemId);
-              if (item) setDetailItemId(item.id);
-            }}
-          />
-          <div className="space-y-2">
-            {equippedItems.length === 0 ? (
-              <p className="italic text-muted-foreground">Nothing equipped right now.</p>
-            ) : (
-              equippedItems.map((item) => (
+          <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[280px_1fr]">
+            <PaperDoll
+              equipped={equippedDisplay}
+              onItemClick={(itemId) => {
+                const item = inventoryById.get(itemId);
+                if (item) setDetailItemId(item.id);
+              }}
+            />
+            <div className="space-y-2">
+              {equippedItems.length === 0 ? (
+                <p className="italic text-muted-foreground">Nothing equipped right now.</p>
+              ) : (
+                equippedItems.map((item) => (
+                  <ItemCard
+                    key={item.id}
+                    item={item}
+                    onClick={() => setDetailItemId(item.id)}
+                    actorId={characterId ?? null}
+                    accountId={accountId}
+                  />
+                ))
+              )}
+            </div>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="carried" className="mt-6">
+          {carriedItems.length === 0 ? (
+            <p className="italic text-muted-foreground">You aren&apos;t carrying anything.</p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {carriedItems.map((item) => (
                 <ItemCard
                   key={item.id}
                   item={item}
@@ -408,32 +390,36 @@ export function WardrobePage() {
                   actorId={characterId ?? null}
                   accountId={accountId}
                 />
-              ))
-            )}
-          </div>
-        </div>
-      </section>
+              ))}
+            </div>
+          )}
+        </TabsContent>
 
-      <Separator />
-
-      <section aria-labelledby="inventory-heading" className="space-y-4">
-        <SectionHeader id="inventory-heading">Inventory</SectionHeader>
-        {inventory.length === 0 ? (
-          <p className="italic text-muted-foreground">You aren&apos;t carrying anything.</p>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-            {inventory.map((item) => (
-              <ItemCard
-                key={item.id}
-                item={item}
-                onClick={() => setDetailItemId(item.id)}
-                actorId={characterId ?? null}
-                accountId={accountId}
-              />
-            ))}
-          </div>
-        )}
-      </section>
+        <TabsContent value="outfits" className="mt-6">
+          {outfits.length === 0 ? (
+            <EmptyOutfitsState
+              onSaveLook={() => setSaveOpen(true)}
+              hasWardrobe={reachableWardrobes.length > 0}
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {outfits.map((outfit) => (
+                <OutfitCard
+                  key={outfit.id}
+                  outfit={outfit}
+                  onWear={() => handleApplyOutfit(outfit.id)}
+                  onEdit={() => setEditingOutfitId(outfit.id)}
+                  onDelete={() => setDeletingOutfitId(outfit.id)}
+                  onItemClick={(itemId) => {
+                    const item = inventoryById.get(itemId);
+                    if (item) setDetailItemId(item.id);
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
 
       <ItemDetailPanel
         item={detailItem}
@@ -512,19 +498,6 @@ export function WardrobePage() {
 // ---------------------------------------------------------------------------
 // Local helpers
 // ---------------------------------------------------------------------------
-
-interface SectionHeaderProps {
-  id: string;
-  children: React.ReactNode;
-}
-
-function SectionHeader({ id, children }: SectionHeaderProps) {
-  return (
-    <h2 id={id} className="text-xl font-bold tracking-tight">
-      {children}
-    </h2>
-  );
-}
 
 interface EmptyOutfitsStateProps {
   onSaveLook: () => void;

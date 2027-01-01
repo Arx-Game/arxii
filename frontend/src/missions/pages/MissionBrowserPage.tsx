@@ -29,6 +29,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MissionDetailPanel } from '../components/MissionDetailPanel';
 import { useMissionTemplates } from '../queries';
 import type { MissionTemplate, MissionTemplateFilters } from '../types';
+import { StaffPageHeader } from '@/staff/components/StaffPageHeader';
+import { STAFF_HOME } from '@/staff/utils';
 
 const ANY_VALUE = '__any__';
 
@@ -98,10 +100,12 @@ export function MissionBrowserPage() {
 
   return (
     <div className="container mx-auto px-4 py-6">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Mission Studio: Browse</h1>
-        <Button onClick={() => navigate('/staff/missions/new')}>+ New Mission</Button>
-      </div>
+      <StaffPageHeader
+        parents={[STAFF_HOME]}
+        title="Mission Studio: Browse"
+        className="mb-4"
+        actions={<Button onClick={() => navigate('/staff/missions/new')}>+ New Mission</Button>}
+      />
       <FiltersBar
         nameFilter={nameFilter}
         onNameChange={(v) => {

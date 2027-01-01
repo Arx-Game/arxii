@@ -32,6 +32,8 @@ export function useOutfits(characterSheetId: number | undefined) {
     queryKey: outfitKeys.list(characterSheetId ?? -1),
     queryFn: () => listOutfits(characterSheetId as number),
     enabled: characterSheetId != null,
+    // A card shows threads and a last showing, and both change on other pages.
+    refetchOnMount: 'always',
     throwOnError: true,
   });
 }

@@ -2,7 +2,7 @@
  * FashionPresentationPanel — present a look at an event and judge peers (#514).
  *
  * Lists the event's fashion presentations (presenter + current acclaim), lets
- * the viewer present their own look (optionally tagging a saved outfit), and
+ * the viewer present what they are wearing (#6160), and
  * offers a per-row Judge action for every presentation that is not the
  * viewer's own. API 400 ``detail`` messages (e.g. "You cannot judge your own
  * presentation.") are surfaced inline.
@@ -12,11 +12,10 @@
  * (#5403). A row whose face has since been removed has no name and reads
  * "Presenter #<presentation id>".
  */
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useBrowsingIdentity } from '@/roster/useBrowsingIdentity';
-import { useOutfits } from '@/inventory/hooks/useOutfits';
 import {
   useEventPresentationsQuery,
   useJudgePresentationMutation,
@@ -34,12 +33,8 @@ export function FashionPresentationPanel({ eventId }: FashionPresentationPanelPr
 
   const { data: presentations, isLoading, isError } = useEventPresentationsQuery(eventId);
 
-  const { data: myOutfits = [] } = useOutfits(mySheetId ?? undefined);
-
   const presentMutation = usePresentOutfitMutation(eventId);
   const judgeMutation = useJudgePresentationMutation(eventId);
-
-  const [selectedOutfit, setSelectedOutfit] = useState<string>('');
 
   const hasPresented = useMemo(
     () => (presentations ?? []).some((p) => p.presenter === mySheetId),
@@ -49,8 +44,7 @@ export function FashionPresentationPanel({ eventId }: FashionPresentationPanelPr
   const actionError = presentMutation.error?.message ?? judgeMutation.error?.message ?? null;
 
   const handlePresent = () => {
-    const outfit = selectedOutfit ? Number(selectedOutfit) : undefined;
-    presentMutation.mutate({ event: eventId, ...(outfit ? { outfit } : {}) });
+    presentMutation.mutate({ event: eventId });
   };
 
   const renderFashionRows = () => {
@@ -109,22 +103,6 @@ export function FashionPresentationPanel({ eventId }: FashionPresentationPanelPr
       <CardContent className="space-y-4">
         {/* Present-your-look controls */}
         <div className="flex flex-wrap items-center gap-2">
-          {myOutfits.length > 0 && (
-            <select
-              aria-label="Outfit to present"
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-              value={selectedOutfit}
-              onChange={(e) => setSelectedOutfit(e.target.value)}
-              disabled={presentMutation.isPending}
-            >
-              <option value="">Current look (no saved outfit)</option>
-              {myOutfits.map((outfit) => (
-                <option key={outfit.id} value={String(outfit.id)}>
-                  {outfit.name}
-                </option>
-              ))}
-            </select>
-          )}
           <Button
             onClick={handlePresent}
             disabled={presentMutation.isPending || mySheetId === null || hasPresented}

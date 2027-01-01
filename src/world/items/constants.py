@@ -223,13 +223,15 @@ class ShowcaseMode(models.TextChoices):
 
 # --- Cachet + weekly showcase settlement (#2907; PLACEHOLDER tuning) ---------
 # Cachet is REQUIRED to gain prestige from showcasing; it auto-spends when the
-# character makes an entrance while their showcase toggle is active. Cost
+# character makes an entrance in an outfit or showing a chosen piece. Cost
 # scales with the venue: a random scene stakes 1; a proper event stakes more
 # (an authored per-event degree ladder is an open design question — flat
 # event cost is the v1 guess).
 SHOWCASE_STAKE_SCENE = 1
 SHOWCASE_STAKE_EVENT = 10
 CACHET_STARTING_BALANCE = 3
+# Given back each week to a wallet that holds less than the starting balance.
+CACHET_WEEKLY_RESTORED = 1
 # Settlement ladder (Apostate's spec numbers, verbatim): a good roll refunds
 # the stake; real player engagement pays +1; overwhelming engagement +1 more.
 SETTLEMENT_ENGAGEMENT_BONUS = 1
@@ -239,6 +241,11 @@ SETTLEMENT_MAX_PAYOUT_SCENE = 3
 # point, and the weekly decay multiplier (seasonal-slow — mirrors the facet
 # momentum pattern; guess flagged on #2907).
 VOGUE_PUSH_PER_PAYOUT = 1
+# --- Outfit acclaim (#6160) ---------------------------------------------------
+# What acclaim adds to every accent on the outfit, highest step first (ApostateCD's numbers).
+OUTFIT_ACCENT_BONUS_STEPS = ((200, 5), (100, 4), (45, 3), (15, 2), (5, 1))
+# Prestige for each point of acclaim while the outfit is worn. PLACEHOLDER tuning.
+OUTFIT_ACCLAIM_PRESTIGE = 2
 VOGUE_WEEKLY_DECAY = 0.85
 
 

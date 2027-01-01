@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu } from 'lucide-react';
+import { AlertTriangle, Menu } from 'lucide-react';
 import { SiteTitle } from './SiteTitle';
 import { UserNav } from './UserNav';
 import { ModeToggle } from './ModeToggle';
@@ -17,7 +17,7 @@ import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { navigationMenuTriggerStyle } from '@/components/ui/navigation-menu-trigger-style';
 import { useAppSelector } from '@/store/hooks';
-import { useOpenSubmissionCount } from '@/staff/queries';
+import { useOpenSubmissionCount, useWaitingApplicationCount } from '@/staff/queries';
 import { useGMAttention } from '@/gm/queries';
 import { useMyRosterEntriesQuery } from '@/roster/queries';
 
@@ -150,6 +150,7 @@ export function Header() {
   const isGM = account?.is_gm ?? false;
   const viewer: Viewer = { account: account !== null, isGM, isStaff };
   const { data: pendingCount } = useOpenSubmissionCount(isStaff);
+  const waitingApplications = useWaitingApplicationCount(isStaff);
   const { data: attention } = useGMAttention(isGM);
   const badgeCounts: Record<NonNullable<NavDropdown['badge']>, number> = {
     'gm-attention': attention?.total ?? 0,
@@ -269,8 +270,19 @@ export function Header() {
               <NavigationMenuItem>
                 <Link to="/staff" className={navigationMenuTriggerStyle()}>
                   Staff
+                  {waitingApplications > 0 ? (
+                    <Badge
+                      variant="destructive"
+                      className="ml-1.5 h-5 gap-1 px-1.5 text-xs"
+                      title="Character applications waiting"
+                      data-testid="staff-applications-badge"
+                    >
+                      <AlertTriangle className="h-3 w-3" aria-hidden />
+                      {waitingApplications}
+                    </Badge>
+                  ) : null}
                   {pendingCount && pendingCount > 0 ? (
-                    <Badge variant="destructive" className="ml-1.5 h-5 min-w-5 px-1 text-xs">
+                    <Badge variant="secondary" className="ml-1.5 h-5 min-w-5 px-1 text-xs">
                       {pendingCount}
                     </Badge>
                   ) : null}
@@ -346,6 +358,12 @@ export function Header() {
                 {isStaff && (
                   <Link to="/staff" className="text-lg">
                     Staff {pendingCount && pendingCount > 0 ? `(${pendingCount})` : ''}
+                    {waitingApplications > 0 ? (
+                      <span className="ml-2 text-destructive">
+                        {waitingApplications}{' '}
+                        {waitingApplications === 1 ? 'application' : 'applications'} waiting
+                      </span>
+                    ) : null}
                   </Link>
                 )}
                 <ModeToggle />

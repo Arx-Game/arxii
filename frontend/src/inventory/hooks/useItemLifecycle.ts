@@ -8,6 +8,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postRecycleItem, postRemoveAccent, postRequestRecycleApproval, postSetGem } from '../api';
+import { outfitKeys } from './useOutfits';
 
 export function useRemoveAccent() {
   const qc = useQueryClient();
@@ -16,6 +17,7 @@ export function useRemoveAccent() {
       postRemoveAccent(itemId, accentTarget),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['inventory'] }).catch(() => {});
+      qc.invalidateQueries({ queryKey: outfitKeys.all }).catch(() => {});
     },
   });
 }

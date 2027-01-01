@@ -360,7 +360,11 @@ The enchant-and-attach flow for facets and styles is fully playable end-to-end.
 - **What a piece is made of (#6158, part 1) — DONE.** A finished piece records its materials
   (`ItemMaterial`), the crafter chooses which held stacks to use, and a player can set a gem they
   hold into a piece they hold. Examine shows both, and both count toward the prestige of wearing
-  the piece (ADR-6158). Parts 2 and 3 are outfits that gather acclaim and the Fashion Review.
+  the piece (ADR-6158).
+- **Outfits gather acclaim (#6160, part 2) — DONE.** An outfit keeps its acclaim while half of
+  what it was last shown with is kept, and an edit past that is saved as a new outfit. Worn, its
+  acclaim raises its accents and is worth prestige. Judges at an event give it acclaim
+  (ADR-6160). Part 3 is the yearly Fashion Review.
 
 - **Gem cutting (Build 0b, slice 3) — DONE.** `cut_gem()` reuses a `GEM_CUT` `CraftingRecipe` +
   `perform_check` (skill feeds the roll) and resolves `success_level` to an improved cut `GemGrade`;

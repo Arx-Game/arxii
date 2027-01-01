@@ -110,6 +110,15 @@ is the paths around it.
    street, and a family place claimed, so the next approval dropped the player's choice. A test
    fails the step at its LAST line, not its first, or nothing is claimed yet.
 
+10. **An `F()` left on the shared row.** `row.n = F("n") + 1`, `row.save()`,
+   `row.refresh_from_db(fields=["n"])` looks finished and is not: the refresh finds this same
+   object in the identity map and leaves the unfinished sum on it. The next read of the number
+   raises `TypeError: '<' not supported between instances of 'CombinedExpression' and 'int'`.
+   Ask for `add_to_counter`'s shape (`world.items.services.outfit_acclaim`): update the table,
+   read the value with `values_list`, and set it on the row. The incident (#6160): a second
+   showcased entrance by the same character raised until the server restarted. A test does the
+   thing twice without flushing the identity map.
+
 ## How to report
 
 For each finding: the write (file:line), the model and the rows it changes, why

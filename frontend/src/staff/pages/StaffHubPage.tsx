@@ -4,22 +4,38 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ClockStatePill } from '@/staff/clock/GameClockPage';
 import { useStaffClock } from '@/staff/clock/queries';
-import {
-  useOpenSubmissionCount,
-  usePendingApplicationCount,
-  usePendingRosterApplicationCount,
-} from '@/staff/queries';
+import { ApplicationsAlert } from '@/staff/components/ApplicationsAlert';
+import { useOpenSubmissionCount, useWaitingApplicationCount } from '@/staff/queries';
 
 export function StaffHubPage() {
-  const { data: pendingAppCount } = usePendingApplicationCount();
+  const waitingApplications = useWaitingApplicationCount();
   const { data: openInboxCount } = useOpenSubmissionCount();
-  const { data: pendingRosterAppCount } = usePendingRosterApplicationCount();
   const { data: clock } = useStaffClock();
 
   return (
     <div className="container mx-auto max-w-4xl px-4 py-8">
-      <h1 className="mb-6 text-2xl font-bold">Staff Dashboard</h1>
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold">Staff Dashboard</h1>
+        <ApplicationsAlert />
+      </div>
       <div className="grid gap-4 md:grid-cols-2">
+        <Link to="/staff/applications">
+          <Card className="cursor-pointer transition-colors hover:bg-muted/50">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                Character Applications
+                {waitingApplications > 0 ? (
+                  <Badge variant="destructive">{waitingApplications}</Badge>
+                ) : null}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">
+                Review new characters and roster characters players have applied for.
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
         <Link to="/staff/inbox">
           <Card className="cursor-pointer transition-colors hover:bg-muted/50">
             <CardHeader>
@@ -91,40 +107,6 @@ export function StaffHubPage() {
             <CardContent>
               <p className="text-sm text-muted-foreground">
                 Triage auto-captured runtime errors with tracebacks and occurrence counts.
-              </p>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link to="/staff/applications">
-          <Card className="cursor-pointer transition-colors hover:bg-muted/50">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                Character Applications
-                {pendingAppCount && pendingAppCount > 0 ? (
-                  <Badge variant="destructive">{pendingAppCount}</Badge>
-                ) : null}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                Review player-created character submissions.
-              </p>
-            </CardContent>
-          </Card>
-        </Link>
-        <Link to="/staff/roster-applications">
-          <Card className="cursor-pointer transition-colors hover:bg-muted/50">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                Roster Character Applications
-                {pendingRosterAppCount && pendingRosterAppCount > 0 ? (
-                  <Badge variant="destructive">{pendingRosterAppCount}</Badge>
-                ) : null}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">
-                Review applications for existing staff-authored roster characters.
               </p>
             </CardContent>
           </Card>

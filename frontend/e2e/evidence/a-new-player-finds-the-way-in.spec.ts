@@ -129,6 +129,8 @@ for (const size of SIZES) {
                 description: '',
                 character_sheet: CHARACTER.character_id,
                 wardrobe: 2,
+                symbols: [],
+                threads: [],
                 slots: [],
               },
             ],
@@ -138,6 +140,7 @@ for (const size of SIZES) {
       await page.route('**/api/items/inventory/**', (route) => route.fulfill({ json: empty }));
       await page.route('**/api/items/equipped-items/**', (route) => route.fulfill({ json: empty }));
       await page.goto('/wardrobe');
+      await page.getByRole('tab', { name: 'Outfits' }).click();
       await page.getByRole('button', { name: 'Wear', exact: true }).click();
       await expect(page.getByText('You must enter or return to the world first.')).toBeVisible();
       await shot(page, info, `wear-${size.name}`);
