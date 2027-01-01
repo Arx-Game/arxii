@@ -724,10 +724,10 @@ lines are gone.
 
 ## The spread follows the window (#5144)
 
-`.interview-grid` runs the width of the window up to 150rem. The contents rail is its left
-column on every stage, and the chapter's own rail is the last column of `.chapter`. A stage
-that is a reading column stops at 96rem, so its rails stay beside the column on a large
-monitor (#6195).
+`.interview-grid` runs the width of the window up to 120rem, a 1920px window. The contents
+rail is its left column on every stage, and the chapter's own rail is the last column of
+`.chapter`. A stage that is a reading column stops at 96rem, so its rails stay beside the
+column on a large monitor (#6195).
 
 - A stage's rail is its `aside`: the "Selections" record (`RecordRail`) and the
   stage's notes. Every stage shows the same record (owner ruling 2026-11-16, #5148:

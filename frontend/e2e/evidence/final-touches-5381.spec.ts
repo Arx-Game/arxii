@@ -219,6 +219,7 @@ test.describe('Final Touches: the personality grid, likes, struggles and goals (
     for (const at of [
       { width: 1366, height: 900 },
       { width: 390, height: 844 },
+      { width: 2560, height: 1300 },
     ]) {
       test(`${theme} at ${at.width}px: the grid under three headings, then the entries`, async ({
         page,
