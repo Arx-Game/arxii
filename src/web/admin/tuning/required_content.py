@@ -8185,6 +8185,18 @@ def _declarations() -> tuple[ContentDependency, ...]:
             admin_model="CGExplanation",
         ),
         ContentDependency(
+            key="pick-a-family-paragraph",
+            label="Pick a Family paragraph",
+            tier=DependencyTier.TUNING,
+            consumer="frontend/src/character-creation/components/lineage/HousesOverview.tsx",
+            consequence="Players see the houses of their realm with no paragraph above them.",
+            probe=FilteredRowProbe(
+                label="CGExplanation",
+                filters=(("key", "family_overview_intro"), ("text__regex", r"\S")),
+                absent_detail="The family_overview_intro text is not written.",
+            ),
+        ),
+        ContentDependency(
             key="standoff-cause-glosses",
             label="Standoff cause glosses",
             tier=DependencyTier.TUNING,

@@ -140,9 +140,8 @@ describe('LineageTarot - Tarot Naming Ritual', () => {
         { queryClient: createTestQueryClient() }
       );
 
-      await waitFor(() => {
-        expect(screen.getByText('Valardin')).toBeInTheDocument();
-      });
+      // A joined family shows its name preview where the house cards were (#6163).
+      expect(await screen.findByTestId('family-name-preview')).toHaveTextContent('Valardin');
 
       expect(screen.queryByText('Naming Ritual')).not.toBeInTheDocument();
     });

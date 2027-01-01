@@ -37329,6 +37329,10 @@ export interface components {
       readonly standing: number | null;
       /** @description Whether a new character can still be seated here: an unclaimed open seat or a pool with openings left (#5130). */
       readonly has_open_seat: boolean;
+      /** @description How many new characters can still be seated here: unclaimed open seats plus the places left in its pools, less what other applications hold (#6163). */
+      readonly available_characters: number;
+      /** @description The long description of the house rooted in this family; '' when there is no house, no text, or a placeholder (#6163). */
+      readonly house_description: string;
     };
     /** @description Mirrors ``almanach_pages.FamilyDocument``. */
     FamilyDocument: {
@@ -40867,6 +40871,12 @@ export interface components {
       comes_with: string;
       chain_top_id: number;
       claimant_name: string;
+      /** @description The holding house's family, null for none (#6163). */
+      family_id: number | null;
+      /** @description The land's short line (its area's description); '' for none (#6163). */
+      land_line: string;
+      /** @description The land's long text (its domain's description); '' for none (#6163). */
+      land_text: string;
     };
     LandShape: {
       readonly id: number;

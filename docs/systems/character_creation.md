@@ -1565,7 +1565,8 @@ for joining without a seat. A family with no open seat and no opening is not off
 `FamilySerializer.has_open_seat` (batched for the list by
 `roster.services.kinship.open_seat_family_ids`) and `FamilyPathSection` lists only
 families that have one, plus the family the draft already holds so its error has
-something to stand beside. The seat cards (`KinSlotPicker`, headed like the Vacancy
+something to stand beside. A house is offered on the Pick a Family screen below, and
+`FamilySerializer.available_characters` says how many characters it can still seat. The seat cards (`KinSlotPicker`, headed like the Vacancy
 picker with copy `vacancy_heading`) read `GET /api/roster/families/<id>/slots/`, whose
 seats each carry `head_relation`, what the seat is to whoever holds the house's top title
 (`houses.services.head_of_family`, `kinship.relations_to`, public record only), beside
@@ -1583,17 +1584,42 @@ the application is written (`holds.lost_pick_errors`, see "Picks are held for th
 application" below), and finalize keeps its own check as the last guard. The Service panel (a retainer
 Vacancy) is available on any resolved path except when a kin Vacancy is already chosen.
 A click on a seat or a Vacancy shows at once: `useUpdateDraft`'s optimistic merge carries
-the `<field>_id` a PATCH writes across to the `<field>` the draft reads. **Define a house** (#3983
-Plan B) is folded into this same path rather than a fourth one: when the Upbringing's
-family template has no `claimable_kind_ids` at all, or at least one open house family
-exists to claim, and the draft has no `family` yet, `FamilyPathSection.tsx` mounts
-`almanach/definer/DefinerAlmanach.tsx` inline alongside the ordinary family-claim list
-(`showHouseDefining`) — no separate "define a house" toggle, the panel is simply there
-whenever defining is eligible. A click on a house card sets `family` and so hides the panel.
-While defining is eligible, the page then draws a "Define a house" button under the chosen
-house; it clears `family` and the panel returns (#6142). A player who has already filed a
-house sees that house's name on the same button (#5773). `HouseDefiningPanel` (the pre-Plan-B, title-only version)
-is retired; the whole definer journey (pick a seat off the realm ladder, write the
+the `<field>_id` a PATCH writes across to the `<field>` the draft reads.
+
+**Pick a Family (#6163).** On the claim path the houses are one screen,
+`components/lineage/HousesOverview.tsx`, mounted by `almanach/definer/DefinerAlmanach.tsx` as
+the house builder's first step whenever the Upbringing's family template has no
+`claimable_kind_ids` at all or at least one house family exists, and the draft has no `family`.
+It replaced the "Houses" card grid and the builder's own land picker (`SeatPicker`, removed).
+The screen draws the player's realm from its top land down, read from the ladder the builder
+already loads (`GET /api/almanach/realms/<id>/ladder/?for=founder`): a realm with one top land
+draws it on top and its vassals in columns, and a click on a card opens the lands under it. A
+card names its land and its house, then "Characters: N available" when the house can seat a
+character (`FamilySerializer.available_characters`, joined to the card by the ladder row's
+`family_id`) and "Vassal Houses: N available" for the lands under it the player may take. A land
+with no house reads "Available" when the player may take it (`canClaim` in
+`almanach/definer/steps.ts`: an unclaimed, claimable land that is the top of its own chain,
+within the Upbringing's `max_claim_tier`, with a house template that fits) and "No house yet"
+when not. A
+land's unnamed baronies with no house are one card. A house that has a character and no land on
+the ladder is a plain row under the cards. A name is a link when it has text: resting on it
+shows the short line, a click shows the long text in a box under the cards, with a link to the
+house's page (`/families/<id>`) for a house. The short line is the land's `land_line` or the
+family's `description`, and the long text is `land_text` or the family's `house_description`. A
+text that is empty or starts with "PLACEHOLDER" is treated as absent (`core.text.authored_text_or_blank`
+on the server, and the page does the same for the family's `description`), so its name is plain.
+The picked card's lands up to the top are listed in the panel under the cards, with one button.
+"Join House X" saves `family_id` and the page shows the house's family tree
+(`kinship/components/KinTreeGraph`, from `GET /api/roster/families/<id>/tree/`) above the place
+cards, with a "Pick a Family" button that clears `family` and returns (#6142). "Customize" saves
+`family_id: null` and `claimed_title_id` (the hold, #6162) and opens the builder at naming the
+house; for the barony card it takes the first unnamed barony the player may take. Both open the
+view they lead to at its top. Families that are not houses keep their list, which is hidden
+while a house is joined. The paragraph above the cards is the `family_overview_intro` copy row
+and is drawn only when staff have written it; the Required content page flags it while it is
+missing (`pick-a-family-paragraph`). A player who has already filed a
+house sees that house's name on the way back to it (#5773). `HouseDefiningPanel` (the pre-Plan-B, title-only version)
+is retired; the rest of the definer journey (write the
 house's charter/kin/lands/estate, submit) is documented in
 [houses.md](houses.md)'s "Definer mode" section. The Upbringing's own
 `max_claim_tier` (`OriginTemplate`, `houses.creator.permitted_tier_rank`) caps how
