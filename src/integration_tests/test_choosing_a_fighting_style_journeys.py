@@ -92,11 +92,11 @@ class ChoosingAFightingStyle(_TheYard):
         self.assertIn("The Iron Mask. Vows: Bulwark.", told)
 
     def test_she_picks_any_style_and_changes_it_freely(self) -> None:
-        self.assertEqual(self.pick(self.dance), "Your fighting style is now The Daring Dance.")
+        self.assertEqual(self.pick(self.dance), "Fighting style set to The Daring Dance.")
         self.assertEqual(self.style(), self.dance)
 
         self.assertIn(
-            "Your fighting style is now The Iron Mask.",
+            "Fighting style set to The Iron Mask.",
             self.telnet(self.wren, "fightingstyle the iron mask"),
         )
         self.assertEqual(self.style(), self.mask)

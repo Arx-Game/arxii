@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
     from actions.types import ActionContext
 
-_NO_SHEET = "Only a character with a sheet can choose a fighting style."
+_NO_SHEET = "A fighting style needs a character sheet."
 
 
 def _all_styles(_actor: ObjectDB) -> Any:  # noqa: OBJECTDB_PARAM - a scope takes the actor
@@ -75,4 +75,4 @@ class ChooseFightingStyleAction(Action):
             choose_combat_style(sheet, style)
         except CombatStyleChoiceError as exc:
             return ActionResult(success=False, message=exc.user_message)
-        return ActionResult(success=True, message=f"Your fighting style is now {style.name}.")
+        return ActionResult(success=True, message=f"Fighting style set to {style.name}.")

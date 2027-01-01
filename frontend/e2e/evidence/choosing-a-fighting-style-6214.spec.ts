@@ -49,7 +49,7 @@ test('a new character picks a fighting style on the sheet', async ({ page }, inf
       sent.push(route.request().postDataJSON());
       sheet.combat_style = { ...WALL, skill_name: WALL.name, skill_value: 0, tradition_name: null };
       return route.fulfill({
-        json: { success: true, message: `Your fighting style is now ${WALL.name}.` },
+        json: { success: true, message: `Fighting style set to ${WALL.name}.` },
       });
     }
   );
