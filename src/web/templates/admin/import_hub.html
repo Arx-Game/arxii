@@ -30,9 +30,8 @@
 
   <section class="tuning-panel" id="panel-import-fixture">
     <h2>From a fixture file</h2>
-    <p>Upload a JSON fixture and read the dry-run diff before anything is written. Its merge and
-      replace steps can overwrite rows that exist, credited ones included: disaster recovery, not
-      a way to add content.</p>
+    <p>Upload a JSON fixture and read the preview before anything is written. Only new rows are
+      added: a row that exists is never changed or deleted.</p>
     <p><a href="{% url 'admin_import_upload' %}">Upload a fixture file</a></p>
   </section>
 

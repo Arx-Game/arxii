@@ -148,7 +148,8 @@ def flush_natural_key_indexes() -> None:
     Called between tests (see ``core.testing``). Tests roll the database back but
     leave this process-level index intact, so a pk recycled across a rollback
     would otherwise resolve to the wrong row — and the ``DoesNotExist`` self-heal
-    does NOT catch that, because the pk is live, just wrong.
+    does NOT catch that, because the pk is live, just wrong. The admin's fixture upload
+    calls it for the same reason, and because its rows are saved without ``save()``.
     """
     for index in _NK_PK_INDEX.values():
         index.clear()
