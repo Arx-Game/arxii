@@ -93,6 +93,7 @@ class CharacterEquipmentHandler:
                     "item_instance",
                     "item_instance__template",
                     "item_instance__quality_tier",
+                    "item_instance__gem_instance_details",
                 )
                 .prefetch_related(
                     Prefetch(
@@ -276,6 +277,7 @@ class CharacterCarriedItemsHandler:
                 ItemLineage,
                 Keepsake,
                 disguise_kit_prefetch,
+                materials_and_gems_prefetch,
             )
             from world.societies.models import LegendEntry  # noqa: PLC0415
 
@@ -288,6 +290,7 @@ class CharacterCarriedItemsHandler:
                     "image",
                     "template__image",
                     "currency_instrument",
+                    "gem_instance_details",
                     "dedicated_to_persona",
                 )
                 .prefetch_related(
@@ -305,6 +308,8 @@ class CharacterCarriedItemsHandler:
                         queryset=ItemLineage.objects.select_related("source_item"),
                         to_attr="cached_lineage",
                     ),
+                    # What the piece is made of and set with (#6158).
+                    *materials_and_gems_prefetch(),
                     # Whether the item row offers Use for a disguise kit (#5403).
                     disguise_kit_prefetch("template"),
                     # What the piece carries (#5125), read by the item API row.
@@ -406,8 +411,7 @@ class CharacterSheetOutfitsHandler:
         if self._cached is None:
             from world.items.models import (  # noqa: PLC0415
                 Outfit,
-                OutfitSlot,
-                disguise_kit_prefetch,
+                outfit_slots_prefetch,
             )
 
             qs = (
@@ -418,20 +422,7 @@ class CharacterSheetOutfitsHandler:
                     "wardrobe__template",
                 )
                 .prefetch_related(
-                    Prefetch(
-                        "slots",
-                        queryset=OutfitSlot.objects.select_related(
-                            "item_instance",
-                            "item_instance__template",
-                            "item_instance__quality_tier",
-                            "item_instance__currency_instrument",
-                        ).prefetch_related(
-                            disguise_kit_prefetch("item_instance__template"),
-                            # What each piece carries (#5125), read by the item row.
-                            "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
-                        ),
-                        to_attr="cached_outfit_slots",
-                    ),
+                    outfit_slots_prefetch(),
                 )
                 .order_by("name")
             )

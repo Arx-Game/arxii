@@ -129,6 +129,10 @@ FATIGUE_CAPACITY_CATEGORY_NAME = "fatigue_capacity"
 # fashion are never scaled. An unauthored target reads as 0.
 GEAR_PERCENT_CATEGORY_NAME = "gear_percent"
 GEAR_PERCENT_TARGET_NAMES: tuple[str, ...] = ("allure", "majesty")
+# One more percent in the same category (#6158): on what the materials and gems of worn
+# pieces are worth, before that worth becomes prestige
+# (``world.items.polish_services.fine_materials_value``).
+FINE_MATERIALS_TARGET_NAME = "fine_materials"
 # A social check made AGAINST the holder (#5381). ``social_defense`` holds three flat
 # numbers of difficulty tiers (``DIFFICULTY_BAND_STEP`` points each; a negative total makes
 # the check easier), read from the TARGET's cards in
@@ -283,6 +287,7 @@ LEVER_TARGETS: tuple[tuple[str, str], ...] = (
     *((FATIGUE_REGAIN_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
     *((FATIGUE_CAPACITY_CATEGORY_NAME, name) for name in FATIGUE_POOL_TARGET_NAMES),
     *((GEAR_PERCENT_CATEGORY_NAME, name) for name in GEAR_PERCENT_TARGET_NAMES),
+    (GEAR_PERCENT_CATEGORY_NAME, FINE_MATERIALS_TARGET_NAME),
     *((SOCIAL_DEFENSE_CATEGORY_NAME, name) for name in SOCIAL_DEFENSE_TARGET_NAMES),
     (THREAD_COST_CATEGORY_NAME, THREAD_COST_RELATIONSHIP_IMBUE_PERCENT_TARGET_NAME),
     (THREAD_COST_CATEGORY_NAME, THREAD_COST_RELATIONSHIP_PULL_FLAT_TARGET_NAME),

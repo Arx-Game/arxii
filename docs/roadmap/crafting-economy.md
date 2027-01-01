@@ -352,10 +352,15 @@ The enchant-and-attach flow for facets and styles is fully playable end-to-end.
   folded into the wired `appraise()`. Design capture + verify-against-code review in the lore repo.
 
 - **Gem adornment (Build 0b, slice 2) — DONE.** `Adornment` links a host `ItemInstance` to an
-  embedded gem instance (narration + provenance); `adorn_item()` gates on
+  embedded gem instance (with provenance); `adorn_item()` gates on
   `ItemTemplate.adornment_capacity`, embeds the gem, and adds its worth to the host's `lore_value`
   (so `appraise()` reflects it). `adorned_materials()` is the queryable "materials on this piece"
   seam the magic app reads. Safe craft-time path only.
+
+- **What a piece is made of (#6158, part 1) — DONE.** A finished piece records its materials
+  (`ItemMaterial`), the crafter chooses which held stacks to use, and a player can set a gem they
+  hold into a piece they hold. Examine shows both, and both count toward the prestige of wearing
+  the piece (ADR-6158). Parts 2 and 3 are outfits that gather acclaim and the Fashion Review.
 
 - **Gem cutting (Build 0b, slice 3) — DONE.** `cut_gem()` reuses a `GEM_CUT` `CraftingRecipe` +
   `perform_check` (skill feeds the roll) and resolves `success_level` to an improved cut `GemGrade`;

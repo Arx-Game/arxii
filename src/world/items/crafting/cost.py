@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 import math
 from typing import TYPE_CHECKING
 
-from django.db.models import Q
+from django.db.models import F, Q
 
 from world.items.crafting.constants import PARTIAL_FRACTION, CostConsumption
 from world.items.exceptions import CrafterSpent, CraftingCostUnaffordable, InsufficientMaterials
@@ -32,6 +32,15 @@ if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
     from world.items.crafting.models import CraftingRecipe
     from world.items.models import MaterialCategory
+
+#: The order in which held materials are used up when the crafter picks none (#6158). A stack
+#: with no quality tier is the plainest: PostgreSQL would put it last without being told.
+PLAINEST_FIRST = (
+    "template__material_grade",
+    "template__value",
+    F("quality_tier__sort_order").asc(nulls_first=True),
+    "pk",
+)
 
 
 @dataclass
@@ -64,6 +73,7 @@ def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one at
     item_instance: ItemInstance | None = None,
     cost_multiplier: int = 1,
     optional_requirement_ids: Collection[int] = (),
+    material_ids: Collection[int] = (),
 ) -> StagedCost:
     """Assert the crafter can afford ``recipe`` and return a ``StagedCost`` snapshot.
 
@@ -87,6 +97,9 @@ def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one at
             not staged, not consumed, not needed for affordability. A named one is staged like
             any other and must be affordable. A pk that is not one of the recipe's optional
             requirements has no effect.
+        material_ids: Pks of the held materials the crafter picked (#6158). With none
+            picked for a requirement, the plainest that qualify are used, so nobody loses a
+            fine cloth to a plain shirt.
 
     Returns:
         ``StagedCost`` snapshot — pass this to ``consume_cost``.
@@ -142,10 +155,11 @@ def stage_and_assert_affordable(  # noqa: PLR0913 - keyword-only parts of one at
         )
         .exclude(pk=item_instance.pk if item_instance is not None else None)
         .select_related("quality_tier", "template")
+        .order_by(*PLAINEST_FIRST)
     )
     try:
         material_allocations = gather_consumable_pks(
-            available=available, requirements=instance_reqs
+            available=available, requirements=instance_reqs, chosen_pks=material_ids
         )
     except InsufficientMaterials as exc:
         msg = "You do not have the required materials."

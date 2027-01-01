@@ -6,11 +6,14 @@ mirroring ``world.items.crafting``).
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from core.models import ArxSharedMemoryModel as SharedMemoryModel
+from evennia_extensions.cached_property import PopsParentRowsMixin
 from world.items.gems.constants import (
     GEM_QUALITY_LEVEL_MAX,
     GEM_QUALITY_LEVEL_MIN,
@@ -146,8 +149,8 @@ class GemInstanceDetails(SharedMemoryModel):
             )
 
 
-class Adornment(SharedMemoryModel):
-    """A gem set into a host item — worth + narration + a structured material record.
+class Adornment(PopsParentRowsMixin, SharedMemoryModel):
+    """A gem set into a host item — worth + a structured material record.
 
     Not a subclass of ``ItemAttachment``: that base requires a non-null
     ``attachment_quality_tier`` (a ``QualityTier``), which is meaningless for a gem
@@ -161,6 +164,8 @@ class Adornment(SharedMemoryModel):
     reads for resonance matching).
     """
 
+    parent_cached_rows: ClassVar[list[tuple[str, str]]] = [("host_instance", "cached_adornments")]
+
     host_instance = models.ForeignKey(
         _ITEM_INSTANCE_FK,
         on_delete=models.CASCADE,
@@ -172,11 +177,6 @@ class Adornment(SharedMemoryModel):
         on_delete=models.CASCADE,
         related_name="adorned_on",
         help_text="The embedded gem (a gem ItemInstance). A gem is set in at most one host.",
-    )
-    narration = models.TextField(
-        blank=True,
-        default="",
-        help_text="Player-authored description of this stone's place in the piece.",
     )
     set_by_account = models.ForeignKey(
         "accounts.AccountDB",
@@ -193,6 +193,18 @@ class Adornment(SharedMemoryModel):
 
     def __str__(self) -> str:
         return f"gem {self.gem_instance_id} set in item {self.host_instance_id}"
+
+
+def adornments_with_worth() -> models.QuerySet[Adornment]:
+    """Set gems with everything ``compute_gem_worth`` and examine read, in one query (#6158)."""
+    gem = "gem_instance__gem_instance_details"
+    return Adornment.objects.select_related(
+        "gem_instance__template",
+        f"{gem}__size_grade",
+        f"{gem}__purity_grade",
+        f"{gem}__cut_grade",
+        f"{gem}__item_instance__template",
+    )
 
 
 class PendingRareFind(SharedMemoryModel):

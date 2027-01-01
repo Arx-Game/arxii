@@ -259,6 +259,7 @@ from actions.definitions.crafting import (
     CreateItemAction,
     CutGemAction,
     DetachFacetAction,
+    SetGemAction,
 )
 from actions.definitions.crown import CallCrownVoteAction, CastCrownVoteAction, ShowCrownAction
 from actions.definitions.currency import DepositCoinsAction, GiveCoinsAction, WithdrawCoinsAction
@@ -1305,6 +1306,7 @@ _ALL_ACTIONS: list[Action] = [
     # #3006 Task 3 — gem cutting is player-reachable.
     CraftQuoteAction(),
     CutGemAction(),
+    SetGemAction(),
     ApplyOutfitAction(),
     UndressAction(),
     ListOutfitsAction(),

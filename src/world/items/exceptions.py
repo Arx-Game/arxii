@@ -568,6 +568,13 @@ class InsufficientMaterials(ItemError):
         super().__init__(self.user_message)
 
 
+class MaterialNotUsable(ItemError):
+    """Raised when a crafter picks a material the recipe has no use for (#6158)."""
+
+    user_message = "Invalid material for recipe."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({user_message})
+
+
 class StyleNotKnown(ItemError):
     """The acting character doesn't know an exotic (requires_teaching) option (#2632)."""
 

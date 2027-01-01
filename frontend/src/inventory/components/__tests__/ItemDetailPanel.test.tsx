@@ -44,6 +44,9 @@ vi.mock('@/character-creation/queries', () => ({
   useFacets: vi.fn(),
 }));
 
+// The gem dialog reads the inventory; e2e/evidence/what-a-piece-is-made-of.spec.ts drives it.
+vi.mock('../SetGemDialog', () => ({ SetGemDialog: () => null }));
+
 // AttachFacetDialog has its own tests; stub it here to avoid deep render.
 vi.mock('../AttachFacetDialog', () => ({
   AttachFacetDialog: ({

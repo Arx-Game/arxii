@@ -94,9 +94,10 @@ read it when working on a specific command. The traps that apply to every comman
   telnet face of facet/style/gem crafting. One `ArxCommand` reads `craft facet
   <facet> on <item>`, `craft removefacet <facet>`, `craft style <style> on
   <item>`, `craft quote [facet=<facet>] [style=<style>] item=<item>`, `craft create
-  <template> [name=<name>] [description=<text>] [for=<person>] [from=<source>]` and
-  `craft cut <item>`, calling `AttachFacetAction`/`DetachFacetAction`/`AttachStyleAction`/
-  `CutGemAction` directly (`actions/definitions/crafting.py`) — the same seam
+  <template> [name=<name>] [description=<text>] [for=<person>] [from=<source>]
+  [using=<material>]`, `craft cut <item>` and `craft set <gem> into <item>`,
+  calling `AttachFacetAction`/`DetachFacetAction`/`AttachStyleAction`/`CutGemAction`/
+  `SetGemAction` directly (`actions/definitions/crafting.py`) — the same seam
   `ItemFacetViewSet`/`ItemStyleCraftViewSet`/`GemCutViewSet` now dispatch through.
   No business logic in the command. Every subverb is typed at a real bench (the
   Enchanting recipes authored, a lab station in the room, the roll forced each way) in

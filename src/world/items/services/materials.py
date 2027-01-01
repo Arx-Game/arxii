@@ -27,13 +27,13 @@ without change.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
 from evennia.objects.models import ObjectDB
 
-from world.items.exceptions import InsufficientMaterials
+from world.items.exceptions import InsufficientMaterials, MaterialNotUsable
 from world.items.models import ItemInstance
 from world.items.trade.services import take_off_the_table
 
@@ -91,6 +91,7 @@ def gather_consumable_pks(
     *,
     available: Iterable[ItemInstance],
     requirements: Iterable[object],
+    chosen_pks: Collection[int] = (),
 ) -> list[tuple[ItemInstance, int]]:
     """Validate that ``available`` satisfies ``requirements`` and return allocations.
 
@@ -108,6 +109,11 @@ def gather_consumable_pks(
         requirements: Iterable of requirement-like objects, each carrying
             ``item_template_id``, ``min_quality_tier_id``,
             ``min_quality_tier``, and ``quantity``.
+        chosen_pks: The instances the crafter picked (#6158). A requirement that any of
+            them can meet draws only on those, so a short choice is refused rather than
+            topped up from what the crafter meant to keep. ``available`` runs plainest
+            first; picked instances are used finest first, since picking means "use this".
+            A pick no requirement can use is refused, never passed over.
 
     Returns:
         List of ``(ItemInstance, amount)`` tuples to pass to ``consume_materials``.
@@ -116,11 +122,13 @@ def gather_consumable_pks(
         InsufficientMaterials: On the first unsatisfied requirement.
             ``exc.requirement`` is the offending requirement object;
             ``exc.provided_qty`` is the total qualifying quantity found.
+        MaterialNotUsable: A picked instance meets no requirement.
     """
     # Materialise available once so we can iterate it multiple times.
     available_list = list(available)
     consumed: list[tuple[ItemInstance, int]] = []
     allocated_pks: set[int] = set()
+    unused_picks = set(chosen_pks)
 
     for req in requirements:
         # Candidates: in play and not empty (a soft-deleted instance keeps its row and
@@ -139,6 +147,11 @@ def gather_consumable_pks(
             and inst.pk not in allocated_pks
         ]
 
+        chosen = [inst for inst in candidates if inst.pk in chosen_pks]
+        if chosen:
+            candidates = chosen[::-1]
+            unused_picks.difference_update(inst.pk for inst in chosen)
+
         total_qty = sum(inst.quantity for inst in candidates)
         if total_qty < req.quantity:
             raise InsufficientMaterials(requirement=req, provided_qty=total_qty)
@@ -153,6 +166,8 @@ def gather_consumable_pks(
             allocated_pks.add(inst.pk)
             remaining -= take
 
+    if unused_picks:
+        raise MaterialNotUsable
     return consumed
 
 

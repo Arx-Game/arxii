@@ -296,6 +296,20 @@ class GemCutQuoteSerializer(serializers.Serializer):
     shatter_risk_message = serializers.CharField()
 
 
+class SetGemSerializer(serializers.Serializer):
+    """Body of a set-gem request (#6158)."""
+
+    gem = serializers.PrimaryKeyRelatedField(queryset=ItemInstance.objects.in_play())
+
+
+class CraftingQuoteChoiceSerializer(serializers.Serializer):
+    """One held stack a crafter may pick for a requirement (#6158)."""
+
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    quantity = serializers.IntegerField()
+
+
 class CraftingQuoteMaterialSerializer(serializers.Serializer):
     """One material requirement row within a crafting quote."""
 
@@ -308,6 +322,9 @@ class CraftingQuoteMaterialSerializer(serializers.Serializer):
     is_optional = serializers.BooleanField()
     min_quality_name = serializers.CharField(
         help_text="The lowest quality that counts, such as Common; empty for any."
+    )
+    choices = CraftingQuoteChoiceSerializer(
+        many=True, help_text="The held stacks that count, plainest first."
     )
 
 
@@ -534,6 +551,9 @@ class ItemInstanceReadSerializer(serializers.ModelSerializer):
     silhouette = serializers.SerializerMethodField()
     # #5125: the substances the piece carries ("Carries fire"), public to everyone.
     carries = serializers.SerializerMethodField()
+    # #6158: whether the row is a gem, and how many more gems could be set into it.
+    is_gem = serializers.SerializerMethodField()
+    gem_room = serializers.SerializerMethodField()
 
     class Meta:
         model = ItemInstance
@@ -565,8 +585,19 @@ class ItemInstanceReadSerializer(serializers.ModelSerializer):
             "accents",
             "silhouette",
             "carries",
+            "is_gem",
+            "gem_room",
         ]
         read_only_fields = fields
+
+    def get_is_gem(self, obj: ItemInstance) -> bool:
+        """Whether the item is a gem, which can be set into a piece (#6158)."""
+        return obj.gem_or_none is not None
+
+    def get_gem_room(self, obj: ItemInstance) -> int:
+        """How many more gems the piece has room for (#6158)."""
+        capacity = obj.template.adornment_capacity
+        return max(0, capacity - len(obj.cached_adornments)) if capacity else 0
 
     def get_carries(self, obj: ItemInstance) -> list[str]:
         """Names of the substances the piece carries (#5125); every viewer sees them."""

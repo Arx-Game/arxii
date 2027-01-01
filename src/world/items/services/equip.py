@@ -9,10 +9,12 @@ from django.db import transaction
 
 from world.items.exceptions import ItemPlacedNotEquippable, SlotConflict, SlotIncompatible
 from world.items.models import EquippedItem, ItemInstance
+from world.mechanics.constants import FINE_MATERIALS_TARGET_NAME, GEAR_PERCENT_CATEGORY_NAME
 from world.scenes.name_search import worn_persona_of_sheet
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.distinctions.models import CharacterDistinction
 
 logger = logging.getLogger(__name__)
 
@@ -173,3 +175,15 @@ def _recompute_body_persona_items_prestige(character_sheet: CharacterSheet) -> N
         logger.error("no persona for sheet %s", character_sheet.pk)
         return
     recompute_persona_prestige_from_items(persona)
+
+
+def refresh_fine_materials_lever(character_distinction: CharacterDistinction) -> None:
+    """Re-credit what the holder wears when a card on fine materials changes (#6158).
+
+    The stored prestige is otherwise written only when they change clothes. Called where
+    ``refresh_comfort_lever`` is, for the same reason.
+    """
+    if character_distinction.distinction.effects.filter(
+        target__category__name=GEAR_PERCENT_CATEGORY_NAME, target__name=FINE_MATERIALS_TARGET_NAME
+    ).exists():
+        _recompute_body_persona_items_prestige(character_distinction.character)

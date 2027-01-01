@@ -72,7 +72,9 @@ def category_descriptions() -> dict[str, str]:
         ),
         "gear_percent": (
             "Percent change to what worn crafted pieces give one quality (allure, majesty), "
-            "on their summed total and rounded down. Cards and other bonuses are not scaled."
+            "on their summed total and rounded down. Cards and other bonuses are not scaled. "
+            "fine_materials is a percent on what the materials and gems of worn pieces are "
+            "worth, which becomes prestige."
         ),
         "social_defense": (
             "Difficulty tiers added to a social check made against the character: on every "

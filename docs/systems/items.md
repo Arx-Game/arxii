@@ -1108,7 +1108,12 @@ a size, purity and cut `GemGrade`. Worth is template value times the three grade
 - **Setting** (`adorn_item`) puts a gem into a piece, up to `adornment_capacity`, and adds the
   gem's worth to the piece's `lore_value`. `pry_adornment` takes it out: the stone leaves the
   piece whatever the roll, and a botch shatters it. `adorned_materials` is the read for magic.
-  Nothing calls setting or prying yet.
+  A player sets a gem they hold into a piece they hold (`set_held_gem`, `SetGemAction`, #6158):
+  `POST /api/items/inventory/<id>/set-gem/` with `gem`, or telnet
+  `craft set <gem> into <item>`. There is no roll. The item row's `is_gem`
+  and `gem_room` tell the page when to offer it. `adornment_capacity` is 0 on a template until
+  staff raise it, in the template list or on the template's page. No player can pry a gem out
+  yet, and recycling a piece loses the gems in it.
 
 Bulk material from holdings is never made into items. It is a value per `MaterialCategory`: a character's
 `MaterialBucket` or an org's `OrgMaterialStock`.
@@ -1382,8 +1387,22 @@ gem, its grades), plus `lore_value`.
   reaches the goal (`RefinementAwaitsMaster` — the master gate). Wrap applies
   +1 Accent/quality (instance + `CraftedItemRecipe` snapshot together).
 - **Prestige**: `recompute_persona_prestige_from_items` prices worn instances
-  (value × quality multiplier ÷ `PRESTIGE_VALUE_DIVISOR` + accent rungs ×
-  `ACCENT_PRESTIGE_WEIGHT` + `legend_value`) on the same equip-event recompute.
+  ((value × quality multiplier + `fine_materials_value`) ÷ `PRESTIGE_VALUE_DIVISOR` +
+  accent rungs × `ACCENT_PRESTIGE_WEIGHT` + `legend_value`) on the same equip-event
+  recompute. `fine_materials_value` (#6158) is what the piece's materials and set gems are
+  worth, raised by the wearer's `gear_percent` / `fine_materials` card lever. Gaining, raising or
+  losing such a card re-credits what is worn (`refresh_fine_materials_lever`).
+- **What a piece is made of** (#6158): `ItemMaterial` (instance × material template, with a
+  quantity) is written when a piece is made (`_record_materials`), from the held materials the
+  craft drew on. A Primum is left out, because the piece already carries its substance, and
+  bulk bucket value is not a named material. A result that uses nothing up records nothing. Staff add rows by hand on the item's admin page.
+  Examine and `crafted_provenance` say "Silk and Velvet Gown." and "Adorned with a Ruby."
+  The rows give no stats (ADR-6158).
+- **Choosing materials** (#6158): the quote lists the held stacks that count for each
+  requirement (`choices`, plainest first). `run_crafting_recipe(material_ids=...)`, `materials`
+  on `POST /api/items/crafting/create/` and telnet `craft create ... using=<material>` say which
+  to use. Picked stacks are used finest first and never topped up from others. With none
+  picked, the plainest that qualify are used. A pick the recipe cannot use is refused (`MaterialNotUsable`).
 - **No fame for safe work** (`crafting/reward.py`, #3463): `award_crafting_fame` mints
   nothing, because an ordinary masterwork risks nothing. `_working_was_perilous` always
   returns False. It is the named place for a future crafting-under-stakes surface, and

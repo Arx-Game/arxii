@@ -292,6 +292,7 @@ class CraftingWithPrimum(_PrimumCraft):
                 "have": 2,
                 "is_optional": False,
                 "min_quality_name": "",
+                "choices": [{"id": held.pk, "name": "Ruby", "quantity": 2}],
             },
         )
         self.assertTrue(rows["Fire Primum"]["is_optional"])

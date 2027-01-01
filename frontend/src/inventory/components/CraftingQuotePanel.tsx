@@ -27,6 +27,57 @@ const CONSUMPTION_LABELS: Record<string, string> = {
   full: 'all materials and effort lost',
 };
 
+/** The stacks a requirement draws on when the crafter picks none: plainest first, until
+ * there is enough (#6158). The server applies the same rule. */
+function plainestPicks(mat: QuoteMaterial): number[] {
+  const picks: number[] = [];
+  let have = 0;
+  for (const choice of mat.choices) {
+    if (have >= mat.quantity_required) break;
+    picks.push(choice.id);
+    have += choice.quantity;
+  }
+  return picks;
+}
+
+/** Tick boxes for the held stacks a requirement may draw on; nothing when there is no
+ * choice to make. */
+function MaterialChoices({
+  mat,
+  picked = plainestPicks(mat),
+  onPick,
+}: {
+  mat: QuoteMaterial;
+  picked?: number[];
+  onPick: (ids: number[]) => void;
+}) {
+  if (mat.choices.length < 2) return null;
+  return (
+    <ul className="space-y-1 pl-4" data-testid="material-choices">
+      {mat.choices.map((choice) => (
+        <li key={choice.id}>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={picked.includes(choice.id)}
+              disabled={picked.length === 1 && picked[0] === choice.id}
+              onChange={(e) =>
+                onPick(
+                  e.target.checked
+                    ? [...picked, choice.id]
+                    : picked.filter((id) => id !== choice.id)
+                )
+              }
+            />
+            {choice.name}
+            <span className="text-muted-foreground">{choice.quantity}</span>
+          </label>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 interface CraftingQuotePanelProps {
   isLoading: boolean;
   quote: CraftingQuote | undefined;
@@ -36,6 +87,10 @@ interface CraftingQuotePanelProps {
   chosenOptional?: number[];
   /** Present when the dialog lets the crafter bring optional materials. */
   onChosenOptionalChange?: (next: number[]) => void;
+  /** Stacks the crafter picked, by requirement pk; a requirement left out uses the plainest. */
+  pickedMaterials?: Record<number, number[]>;
+  /** Present when the dialog lets the crafter pick what the piece is made of (#6158). */
+  onPickMaterials?: (next: Record<number, number[]>) => void;
 }
 
 export function CraftingQuotePanel({
@@ -44,6 +99,8 @@ export function CraftingQuotePanel({
   onStationRepaired,
   chosenOptional = [],
   onChosenOptionalChange,
+  pickedMaterials = {},
+  onPickMaterials,
 }: CraftingQuotePanelProps) {
   if (isLoading) {
     return <p className="text-xs text-muted-foreground">Loading cost estimate…</p>;
@@ -78,15 +135,26 @@ export function CraftingQuotePanel({
       {requiredMaterials.length > 0 && (
         <ul className="space-y-1" data-testid="required-materials">
           {requiredMaterials.map((mat) => (
-            <li key={mat.requirement_id} className="flex items-center justify-between gap-2">
-              <span>{materialLabel(mat)}</span>
-              <span
-                className={
-                  mat.have < mat.quantity_required ? 'text-destructive' : 'text-muted-foreground'
-                }
-              >
-                have {mat.have}
-              </span>
+            <li key={mat.requirement_id}>
+              <div className="flex items-center justify-between gap-2">
+                <span>{materialLabel(mat)}</span>
+                <span
+                  className={
+                    mat.have < mat.quantity_required ? 'text-destructive' : 'text-muted-foreground'
+                  }
+                >
+                  have {mat.have}
+                </span>
+              </div>
+              {onPickMaterials && (
+                <MaterialChoices
+                  mat={mat}
+                  picked={pickedMaterials[mat.requirement_id]}
+                  onPick={(ids) =>
+                    onPickMaterials({ ...pickedMaterials, [mat.requirement_id]: ids })
+                  }
+                />
+              )}
             </li>
           ))}
         </ul>

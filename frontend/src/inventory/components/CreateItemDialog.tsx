@@ -55,6 +55,7 @@ export function CreateItemDialog({
   const [madeFor, setMadeFor] = useState<DedicatePersona | null>(null);
   const [workedFromId, setWorkedFromId] = useState('');
   const [chosenOptional, setChosenOptional] = useState<number[]>([]);
+  const [pickedMaterials, setPickedMaterials] = useState<Record<number, number[]>>({});
 
   const recipesQuery = useCraftableRecipes();
   const craftMutation = useCraftCreateItem();
@@ -73,6 +74,7 @@ export function CreateItemDialog({
       setMadeFor(null);
       setWorkedFromId('');
       setChosenOptional([]);
+      setPickedMaterials({});
     }
   }, [open]);
 
@@ -88,6 +90,7 @@ export function CreateItemDialog({
 
   function handleCraft() {
     if (selectedTemplateIdNum == null) return;
+    const materials = Object.values(pickedMaterials).flat();
     craftMutation.mutate(
       {
         template: selectedTemplateIdNum,
@@ -96,6 +99,7 @@ export function CreateItemDialog({
         made_for: madeFor?.id,
         worked_from: workedFrom?.id,
         optional_requirements: chosenOptional.length > 0 ? chosenOptional : undefined,
+        materials: materials.length > 0 ? materials : undefined,
       },
       {
         onSuccess: (result) => {
@@ -134,6 +138,7 @@ export function CreateItemDialog({
               onValueChange={(value) => {
                 setSelectedTemplateId(value);
                 setChosenOptional([]);
+                setPickedMaterials({});
               }}
               placeholder={
                 recipesQuery.isLoading ? 'Loading recipes…' : 'Choose something to craft…'
@@ -217,6 +222,8 @@ export function CreateItemDialog({
                 quote={quoteQuery.data}
                 chosenOptional={chosenOptional}
                 onChosenOptionalChange={setChosenOptional}
+                pickedMaterials={pickedMaterials}
+                onPickMaterials={setPickedMaterials}
               />
             </>
           )}

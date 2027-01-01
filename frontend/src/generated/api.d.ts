@@ -13537,6 +13537,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/items/inventory/{id}/set-gem/': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Set a gem its holder carries into this piece (#6158); returns the piece. */
+    post: operations['items_inventory_set_gem_create'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/items/inventory/{id}/use/': {
     parameters: {
       query?: never;
@@ -34959,6 +34976,12 @@ export interface components {
       /** @description The recipe's check, such as Tailoring; empty when it has none. */
       check_name: string;
     };
+    /** @description One held stack a crafter may pick for a requirement (#6158). */
+    CraftingQuoteChoice: {
+      id: number;
+      name: string;
+      quantity: number;
+    };
     /** @description Resource cost breakdown within a crafting quote. */
     CraftingQuoteCost: {
       action_points: number;
@@ -34978,6 +35001,8 @@ export interface components {
       is_optional: boolean;
       /** @description The lowest quality that counts, such as Common; empty for any. */
       min_quality_name: string;
+      /** @description The held stacks that count, plainest first. */
+      choices: components['schemas']['CraftingQuoteChoice'][];
     };
     /** @description A single failure-risk row within a crafting quote. */
     CraftingQuoteRisk: {
@@ -40464,6 +40489,10 @@ export interface components {
       readonly silhouette: components['schemas']['SilhouetteRead'] | null;
       /** @description Names of the substances the piece carries (#5125); every viewer sees them. */
       readonly carries: string[];
+      /** @description Whether the item is a gem, which can be set into a piece (#6158). */
+      readonly is_gem: boolean;
+      /** @description How many more gems the piece has room for (#6158). */
+      readonly gem_room: number;
     };
     /**
      * @description What an item means to the character holding it: its signals and their sum. Shown to
@@ -54926,6 +54955,10 @@ export interface components {
       /** @default false */
       clear: boolean;
       persona_id: number;
+    };
+    /** @description Body of a set-gem request (#6158). */
+    SetGemRequest: {
+      gem: number;
     };
     /** @description POST body for the #3261 set-name-display endpoint (degree + titles). */
     SetNameDisplayRequestRequest: {
@@ -78290,6 +78323,31 @@ export interface operations {
           [name: string]: unknown;
         };
         content?: never;
+      };
+    };
+  };
+  items_inventory_set_gem_create: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SetGemRequest'];
+      };
+    };
+    responses: {
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ItemInstanceRead'];
+        };
       };
     };
   };

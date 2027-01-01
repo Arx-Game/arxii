@@ -30,7 +30,15 @@ from django.db.models import Prefetch
 from evennia_extensions.models import RoomProfile
 from world.buildings.polish_services import apply_room_polish_delta
 from world.items.crafting.models import ItemAccent
-from world.items.models import EquippedItem, ItemInstance, RoomItem
+from world.items.gems.services import compute_gem_worth
+from world.items.models import (
+    EquippedItem,
+    ItemInstance,
+    RoomItem,
+    materials_and_gems_prefetch,
+)
+from world.mechanics.constants import FINE_MATERIALS_TARGET_NAME, GEAR_PERCENT_CATEGORY_NAME
+from world.mechanics.levers import lever_total, scale_by_percent
 from world.scenes.models import Persona
 
 logger = logging.getLogger(__name__)
@@ -98,12 +106,26 @@ def _flow_item_polish(item_instance: ItemInstance, room: RoomProfile, *, delta_s
     )
 
 
-def _item_worth_prestige(instance: ItemInstance) -> int:
-    """Prestige a single worn piece confers beyond its polish (#2878).
+def fine_materials_value(instance: ItemInstance, *, percent: int = 0) -> int:
+    """What the piece's materials and set gems are worth, in coppers (#6158).
 
-    Expensive items are much higher prestige (Apostate's ruling): material
-    value scaled by quality, plus each Accent's rung, plus the item's own
-    legend. All coefficients PLACEHOLDER — the tuning pass sets real weights.
+    ``percent`` is the wearer's ``fine_materials`` card lever, on the sum and rounded down.
+    """
+    worth = sum(row.template.value * row.quantity for row in instance.cached_materials)
+    for adornment in instance.cached_adornments:
+        gem = adornment.gem_instance.gem_or_none
+        if gem is not None:
+            worth += compute_gem_worth(gem)
+    return scale_by_percent(worth, percent)
+
+
+def _item_worth_prestige(instance: ItemInstance, *, fine_percent: int = 0) -> int:
+    """Prestige a single worn piece confers beyond its polish (#2878, #6158).
+
+    Expensive items are much higher prestige (Apostate's ruling): the garment's own
+    value scaled by quality, then what it is made of and set with, plus each
+    Accent's rung, plus the item's own legend. All coefficients PLACEHOLDER —
+    the tuning pass sets real weights.
     """
     from world.items.constants import (  # noqa: PLC0415
         ACCENT_PRESTIGE_WEIGHT,
@@ -113,7 +135,9 @@ def _item_worth_prestige(instance: ItemInstance) -> int:
     multiplier = (
         float(instance.quality_tier.stat_multiplier) if instance.quality_tier is not None else 1.0
     )
-    worth = int(instance.template.value * multiplier) // PRESTIGE_VALUE_DIVISOR
+    value = int(instance.template.value * multiplier)
+    value += fine_materials_value(instance, percent=fine_percent)
+    worth = value // PRESTIGE_VALUE_DIVISOR
     accents = ACCENT_PRESTIGE_WEIGHT * sum(a.level.level for a in instance.cached_item_accents)
     return worth + accents + instance.legend_value
 
@@ -147,6 +171,7 @@ def recompute_persona_prestige_from_items(persona: Persona) -> int:
                 queryset=ItemAccent.objects.select_related("target", "level"),
                 to_attr="cached_item_accents",
             ),
+            *materials_and_gems_prefetch("item_instance__"),
             Prefetch(
                 "item_instance__template__slots",
                 queryset=TemplateSlot.objects.all(),
@@ -159,6 +184,11 @@ def recompute_persona_prestige_from_items(persona: Persona) -> int:
     # terms (polish, quality worth, accents) read only VISIBLE pieces;
     # LEGEND pierces concealment (it is magical — ownership carries it).
     visibility = compute_worn_visibility(equipped)
+    fine_percent = (
+        lever_total(sheet, GEAR_PERCENT_CATEGORY_NAME, FINE_MATERIALS_TARGET_NAME)
+        if equipped
+        else 0
+    )
     seen: set[int] = set()
     for slot in equipped:
         instance = slot.item_instance
@@ -169,7 +199,7 @@ def recompute_persona_prestige_from_items(persona: Persona) -> int:
             template = instance.template
             if template.polish_value > 0 and template.polish_category_id is not None:
                 total += template.polish_value
-            total += _item_worth_prestige(instance)
+            total += _item_worth_prestige(instance, fine_percent=fine_percent)
         else:
             total += instance.legend_value
     if total == persona.prestige_from_items:

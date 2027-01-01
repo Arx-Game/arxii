@@ -49,7 +49,7 @@ from world.items.exceptions import (
     StyleAlreadyAttached,
     StyleCapacityExceeded,
 )
-from world.items.gems.services import cut_gem
+from world.items.gems.services import cut_gem, set_held_gem
 from world.items.services.crafting import craft_attach_facet, craft_attach_style, craft_create_item
 from world.items.services.facets import remove_facet_from_item
 from world.roster.selectors import get_account_for_character
@@ -78,12 +78,18 @@ _CRAFT_EXCEPTIONS = (
 _NO_ACCOUNT_MSG = "No account plays this character."
 
 
-def _optional_requirement_pks(raw: object) -> list[int]:
-    """The optional-ingredient pks a crafter named (#5125); client data, so anything else is
-    dropped rather than trusted."""
+def _client_pks(raw: object) -> list[int]:
+    """The pks of optional ingredients (#5125) or materials (#6158) a crafter named; client
+    data, so anything else is dropped rather than trusted."""
     if not isinstance(raw, list | tuple):
         return []
     return [pk for pk in raw if isinstance(pk, int) and not isinstance(pk, bool)]
+
+
+def _named_material(kwargs: dict[str, Any]) -> list[int]:
+    """The one material a typed ``craft create`` names (#6158)."""
+    material = kwargs.get("material")
+    return [material.pk] if material is not None else []
 
 
 @dataclass
@@ -123,9 +129,7 @@ class AttachFacetAction(Action):
                 crafter_character=actor,
                 item_instance=item_instance,
                 facet=facet,
-                optional_requirements=_optional_requirement_pks(
-                    kwargs.get("optional_requirements")
-                ),
+                optional_requirements=_client_pks(kwargs.get("optional_requirements")),
             )
         except _CRAFT_EXCEPTIONS as exc:
             return ActionResult(success=False, message=exc.user_message)
@@ -279,6 +283,50 @@ class CutGemAction(Action):
 
 
 @dataclass
+class SetGemAction(Action):
+    """Set a gem the actor holds into a piece the actor holds (#6158). There is no roll."""
+
+    key: str = "set_gem"
+    name: str = "Set Gem"
+    icon: str = "gem"
+    category: str = "items"
+    target_type: TargetType = TargetType.SELF
+
+    inputs: ClassVar[dict[str, InputKind]] = {
+        "gem": Target(HELD_ITEM),
+        "item_instance": Target(HELD_ITEM, label="item"),
+    }
+
+    def get_prerequisites(self) -> list[Prerequisite]:
+        return [OwnsItemInstancePrerequisite()]
+
+    def execute(
+        self,
+        actor: ObjectDB,
+        context: ActionContext | None = None,
+        **kwargs: Any,
+    ) -> ActionResult:
+        item_instance: ItemInstance | None = kwargs.get("item_instance")
+        gem: ItemInstance | None = kwargs.get("gem")
+        if item_instance is None or gem is None:
+            return ActionResult(success=False, message=TARGET_MISSING_MESSAGE)
+        try:
+            adornment = set_held_gem(
+                sheet=actor.sheet_data,
+                account=get_account_for_character(actor),
+                host_instance=item_instance,
+                gem_instance=gem,
+            )
+        except _CRAFT_EXCEPTIONS as exc:
+            return ActionResult(success=False, message=exc.user_message)
+        return ActionResult(
+            success=True,
+            message=f"You adorned {item_instance.display_name} with {gem.display_name}.",
+            data={"adornment": adornment},
+        )
+
+
+@dataclass
 class DetachFacetAction(Action):
     """Detach a crafter-attached facet from an item.
 
@@ -363,9 +411,7 @@ class AttachStyleAction(Action):
                 crafter_character=actor,
                 item_instance=item_instance,
                 style=style,
-                optional_requirements=_optional_requirement_pks(
-                    kwargs.get("optional_requirements")
-                ),
+                optional_requirements=_client_pks(kwargs.get("optional_requirements")),
             )
         except _CRAFT_EXCEPTIONS as exc:
             return ActionResult(success=False, message=exc.user_message)
@@ -385,7 +431,8 @@ class CreateItemAction(Action):
     maker is credited as designer only when they write one. Optional ``dedicate_to`` (a
     Persona) makes the piece for one other character, permanently, and ``worked_from``
     (an ItemInstance the maker holds) is used up and recorded as the piece's lineage
-    (#4512).
+    (#4512). The maker may pick the materials (#6158): ``materials`` is the web's list of
+    pks, and ``material`` the one a typed line names.
     No ``OwnsItemInstancePrerequisite`` — there is no pre-existing item to own.
     """
 
@@ -404,6 +451,7 @@ class CreateItemAction(Action):
         "custom_description": Text(optional=True, label="description"),
         "made_for": Target(KnownFace(FaceScope.RECORD), optional=True, label="person"),
         "worked_from": Target(HELD_ITEM, optional=True, label="source"),
+        "material": Target(HELD_ITEM, optional=True),
     }
 
     def get_prerequisites(self) -> list[Prerequisite]:
@@ -443,9 +491,8 @@ class CreateItemAction(Action):
                 styles=styles,
                 dedicate_to=dedicate_to,
                 worked_from=worked_from,
-                optional_requirements=_optional_requirement_pks(
-                    kwargs.get("optional_requirements")
-                ),
+                optional_requirements=_client_pks(kwargs.get("optional_requirements")),
+                materials=_client_pks(kwargs.get("materials")) or _named_material(kwargs),
             )
         except _CRAFT_EXCEPTIONS as exc:
             return ActionResult(success=False, message=exc.user_message)

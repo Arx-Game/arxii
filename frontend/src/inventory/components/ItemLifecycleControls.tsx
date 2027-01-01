@@ -7,6 +7,7 @@
  *   - Recycle always confirms (the item is destroyed for partial salvage).
  *   - A story-protected recycle attempt surfaces the GM-sign-off message and
  *     offers to file the request instead.
+ *   - "Set a gem" shows while the piece has room and the holder carries a gem (#6158).
  */
 
 import { useState } from 'react';
@@ -29,16 +30,23 @@ import {
   useRequestRecycleApproval,
 } from '../hooks/useItemLifecycle';
 import type { ItemInstance } from '../types';
+import { SetGemDialog } from './SetGemDialog';
 
 interface ItemLifecycleControlsProps {
   item: ItemInstance;
+  /** Whose items are searched for gems to set. */
+  characterId?: number;
   /** Fired after a successful recycle so the parent can close the panel. */
   onRecycled?: () => void;
 }
 
 const GM_SIGNOFF_MARKER = 'GM must sign off';
 
-export function ItemLifecycleControls({ item, onRecycled }: ItemLifecycleControlsProps) {
+export function ItemLifecycleControls({
+  item,
+  characterId,
+  onRecycled,
+}: ItemLifecycleControlsProps) {
   const [removing, setRemoving] = useState<{ target: number; label: string } | null>(null);
   const [recycling, setRecycling] = useState(false);
   const [blockedMessage, setBlockedMessage] = useState<string | null>(null);
@@ -99,6 +107,7 @@ export function ItemLifecycleControls({ item, onRecycled }: ItemLifecycleControl
           ))}
         </ul>
       )}
+      <SetGemDialog item={item} characterId={characterId} />
       <Button
         type="button"
         variant="outline"
@@ -139,7 +148,8 @@ export function ItemLifecycleControls({ item, onRecycled }: ItemLifecycleControl
           <AlertDialogHeader>
             <AlertDialogTitle>Recycle {item.display_name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              The item is destroyed. You recover some of its materials.
+              The item is destroyed, along with anything adorning it. You recover some of its
+              materials.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

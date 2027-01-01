@@ -138,7 +138,11 @@ export function ItemDetailPanel({
               itemInstanceId={item.id}
             />
             <div className="border-t px-6 py-4">
-              <ItemLifecycleControls item={item} onRecycled={() => onOpenChange(false)} />
+              <ItemLifecycleControls
+                item={item}
+                characterId={characterId}
+                onRecycled={() => onOpenChange(false)}
+              />
             </div>
           </>
         ) : (

@@ -5565,6 +5565,7 @@
   - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
+  - made_into <- items.ItemMaterial
   - gem_details <- items.GemDetails
   - stock_listings <- items.StockListing
   - distinction_grants <- items.DistinctionItemGrant
@@ -5794,6 +5795,7 @@
   - statement_showings <- items.FashionShowing
   - mantle <- items.Mantle
   - crafted_recipes <- items.CraftedItemRecipe
+  - materials <- items.ItemMaterial
   - accents <- items.ItemAccent
   - refinement_projects <- items.ItemRefinementDetails
   - gem_instance_details <- items.GemInstanceDetails
@@ -5818,6 +5820,11 @@
 **Foreign Keys:**
   - item -> items.ItemInstance [FK]
   - source_item -> items.ItemInstance [FK] (nullable)
+
+### ItemMaterial
+**Foreign Keys:**
+  - item_instance -> items.ItemInstance [FK]
+  - template -> items.ItemTemplate [FK]
 
 ### ItemRefinementDetails
 **Foreign Keys:**
@@ -5880,6 +5887,7 @@
   - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
+  - made_into <- items.ItemMaterial
   - gem_details <- items.GemDetails
   - stock_listings <- items.StockListing
   - distinction_grants <- items.DistinctionItemGrant
@@ -6103,6 +6111,7 @@
   - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
+  - made_into <- items.ItemMaterial
   - gem_details <- items.GemDetails
   - stock_listings <- items.StockListing
   - distinction_grants <- items.DistinctionItemGrant
@@ -6250,6 +6259,7 @@
   - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
+  - made_into <- items.ItemMaterial
   - gem_details <- items.GemDetails
   - stock_listings <- items.StockListing
   - distinction_grants <- items.DistinctionItemGrant
@@ -6298,6 +6308,7 @@
   - capability_grants <- items.ItemCapabilityGrant
   - check_modifiers <- items.ItemCheckModifier
   - garment_mitigations <- items.GarmentMitigation
+  - made_into <- items.ItemMaterial
   - gem_details <- items.GemDetails
   - stock_listings <- items.StockListing
   - distinction_grants <- items.DistinctionItemGrant

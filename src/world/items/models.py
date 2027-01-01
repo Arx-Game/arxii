@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING, Any, ClassVar
 if TYPE_CHECKING:
     from evennia_extensions.models import Media
     from world.conditions.models import DamageType
-    from world.items.crafting.models import ItemAccent
+    from world.items.crafting.models import ItemAccent, ItemMaterial
+    from world.items.gems.models import Adornment
     from world.items.market.models import MarketSale
     from world.mechanics.models import ModifierTarget
     from world.societies.models import LegendEntry
@@ -1435,6 +1436,26 @@ class ItemInstance(SharedMemoryModel):
         return list(self.lineage.select_related("source_item"))
 
     @PrunedCachedProperty
+    def cached_materials(self) -> list[ItemMaterial]:
+        """What this item is made of (#6158), each material loaded. The carried-items
+        handler prefetches it; otherwise it queries.
+
+        To invalidate: del instance.cached_materials
+        """
+        return list(self.materials.select_related("template"))
+
+    @PrunedCachedProperty
+    def cached_adornments(self) -> list[Adornment]:
+        """The gems set in this item, each with the grades its worth reads (#6158). The
+        carried-items handler prefetches it; otherwise it queries.
+
+        To invalidate: del instance.cached_adornments
+        """
+        from world.items.gems.models import adornments_with_worth  # noqa: PLC0415
+
+        return list(adornments_with_worth().filter(host_instance=self))
+
+    @PrunedCachedProperty
     def cached_trophy_deeds(self) -> list[LegendEntry]:
         """The active deeds this item is a trophy of (#4530), for examine. The carried-items
         handler prefetches it; otherwise it queries.
@@ -1688,6 +1709,26 @@ class DisguiseKitEffect(SharedMemoryModel):
         return deleted
 
 
+def materials_and_gems_prefetch(prefix: str = "") -> tuple[models.Prefetch, models.Prefetch]:
+    """What items are made of and set with (#6158), into ``cached_materials`` and
+    ``cached_adornments``. ``prefix`` is the path to the item, such as ``item_instance__``."""
+    from world.items.crafting.models import ItemMaterial  # noqa: PLC0415
+    from world.items.gems.models import adornments_with_worth  # noqa: PLC0415
+
+    return (
+        models.Prefetch(
+            f"{prefix}materials",
+            queryset=ItemMaterial.objects.select_related("template"),
+            to_attr="cached_materials",
+        ),
+        models.Prefetch(
+            f"{prefix}adornments",
+            queryset=adornments_with_worth(),
+            to_attr="cached_adornments",
+        ),
+    )
+
+
 def disguise_kit_prefetch(template_path: str) -> models.Prefetch:
     """Loads ``ItemTemplate.cached_disguise_kit_effects`` with a list of rows.
 
@@ -1695,6 +1736,26 @@ def disguise_kit_prefetch(template_path: str) -> models.Prefetch:
     """
     return models.Prefetch(
         f"{template_path}__disguise_kit_effects", to_attr="cached_disguise_kit_effects"
+    )
+
+
+def outfit_slots_prefetch() -> models.Prefetch:
+    """Loads ``Outfit.cached_outfit_slots`` with all an item row shows."""
+    return models.Prefetch(
+        "slots",
+        queryset=OutfitSlot.objects.select_related(
+            "item_instance",
+            "item_instance__template",
+            "item_instance__quality_tier",
+            "item_instance__currency_instrument",
+            "item_instance__gem_instance_details",
+        ).prefetch_related(
+            disguise_kit_prefetch("item_instance__template"),
+            # What each piece carries (#5125).
+            "item_instance__item_substances__substance",  # noqa: PREFETCH_STRING - read through .all(), no to_attr
+            *materials_and_gems_prefetch("item_instance__"),
+        ),
+        to_attr="cached_outfit_slots",
     )
 
 
