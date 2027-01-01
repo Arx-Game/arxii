@@ -185,13 +185,17 @@ offer asks for enough of the sum, as before, and for enough of the fight's alone
   the stakes level's `intensity_step_bonus`. The curve is the one its GM picked, or the one
   suggested for that kind of fight (`suggested_curve`, ADR-6175).
 - **Each dramatic moment** (`lift_the_fight`, `FIGHT_WIDE_KINDS`), once however many fight: an
-  ally falling or in mortal peril, a hated foe, high stakes, a boss's phase, enrage or break,
+  ally falling, struck down or in mortal peril, a hated foe, high stakes, a boss's phase, enrage or break,
   and a GM's dramatic beat.
 
-A fight stops one short of `minimum_fight_intensity`, however long it lasts and whatever happens
-in it, unless its curve has `can_peak`. In a non-lethal story it always does. The curves for a
-fight that decides something can peak, so no ordinary fight offers an Audere until a GM gives it
-such a curve. `climax_of(beat)` (`world/stories/services/climax.py`) says what a fight
+Rounds, knockouts and boss moments stop at the curve's `ceiling` (ADR-6186). Three big moments
+(`BIG_KINDS`) always count in full and raise the ceiling by as much for the rest of the fight: a
+blow that could kill a character (`CHARACTER_KILLED`, whether or not the death check spares them),
+a character starting to bleed out, and a GM's dramatic beat. What they have added is summed from
+their `DramaticSurgeRecord` rows. One character's killing blow and bleeding out (`DYING_KINDS`)
+count for the bigger of the two, whichever comes first, and a fight has one GM's beat. So a fight reaches `minimum_fight_intensity` when its curve's
+ceiling is that high, or when enough big moments happen in it. In a non-lethal story it always
+stops one short. `climax_of(beat)` (`world/stories/services/climax.py`) says what a fight
 decides. It asks that the fight's beat is the last open one in its episode, carries a risk and
 stakes, and has a written summary for the loss of every stake, in a story where something
 serious can be lost. Before the fight the GM reads the same report, with what is missing: in the
@@ -363,12 +367,12 @@ waiting on a combat event system and Thread integration. Both exist now, as
 dramatic surges: `SurgeTriggerKind` (`world/combat/constants.py`) names the
 triggers (the rolled ones are `ROLLED_SURGE_TRIGGER_KINDS`, below), and `apply_dramatic_surge` (`world/combat/escalation.py`) is the shared
 seam every one of them writes through, adding its amount to
-`engagement.intensity_modifier`, or to the fight for a kind in `FIGHT_WIDE_KINDS`. Two of the triggers are the relationship-event
-spikes this section asked for: `ALLY_FALLEN` (`apply_relationship_escalation_spike`,
-fired off the `CHARACTER_INCAPACITATED`/`CHARACTER_KILLED` events via
-`relationship_spike_handler`) and `ALLY_PERIL` (`apply_peril_escalation_spike`,
+`engagement.intensity_modifier`, or to the fight for a kind in `FIGHT_WIDE_KINDS`. Three of the triggers are the relationship-event
+spikes this section asked for: `ALLY_FALLEN` and `ALLY_STRUCK_DOWN`
+(`apply_relationship_escalation_spike`, fired off the `CHARACTER_INCAPACITATED` and
+`CHARACTER_KILLED` events via `relationship_spike_handler`) and `ALLY_PERIL` (`apply_peril_escalation_spike`,
 fired off `CONDITION_APPLIED` entering an acute-peril condition via
-`peril_spike_handler`). Both raise the whole fight, bonded or not (ADR-6136). Bonds
+`peril_spike_handler`). All raise the whole fight, bonded or not (ADR-6136). Bonds
 decide only who rolls for a hurt ally, below. The other triggers cover
 combat drama outside the relationship axis and are not part of this hook.
 

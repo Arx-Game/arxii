@@ -122,6 +122,7 @@ class SurgeTriggerKind(models.TextChoices):
     """What dramatic beat produced a DramaticSurgeRecord (#2013)."""
 
     ALLY_FALLEN = "ally_fallen", "Ally Fallen"
+    ALLY_STRUCK_DOWN = "ally_struck_down", "Ally Struck Down"
     ALLY_PERIL = "ally_peril", "Ally In Peril"
     HATED_FOE = "hated_foe", "Hated Foe"
     HIGH_STAKES = "high_stakes", "High Stakes"
