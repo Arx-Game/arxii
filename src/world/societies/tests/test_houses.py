@@ -367,155 +367,113 @@ class RecognitionTests(TestCase):
 
 
 class SuccessionTests(TestCase):
-    """Candidate derivation per law (#1884)."""
+    """Who inherits a title under each government (#6197, rulings 5 and 6 and calls 8 to 10).
+
+    Nobody here has a sheet, so a person's level is their Gifted rating times four:
+    0 and 4 are tier 1, 8 is tier 2, 12 is tier 3, 16 and 20 are tier 4.
+    """
 
     @classmethod
     def setUpTestData(cls):
-        cls.female = GenderFactory(key="female")
-        cls.male = GenderFactory(key="male")
-        cls.family, cls.org = _make_house("Luxen")
+        cls.female = GenderFactory(key="female", display_name="Female")
+        cls.male = GenderFactory(key="male", display_name="Male")
+        cls.family, cls.org = _make_house("Ashmere")
         cls.realm = cls.org.society.realm
-        cls.wedlock_kind = UnionKindFactory(name="Marriage", confers_wedlock=True)
+        cls.ruler = KinspersonFactory(name="Ruler", age=60, family=cls.family)
+        cls.wedlock = UnionKindFactory(name="Marriage", confers_wedlock=True)
 
-    def _title(self, law):
-        return Title.objects.create(
-            name=f"Seat of {law.name}",
+    def _heirs(self, *, derivation=SuccessionDerivation.BLOOD, holder=None, **settings):
+        settings.setdefault("ordering_rule", SuccessionOrdering.MOST_POWERFUL_GIFTED)
+        law = SuccessionLaw.objects.create(name="Law", derivation=derivation, **settings)
+        title = Title.objects.create(
+            name="Seat",
             tier="duchy",
             realm=self.realm,
             house=self.org,
+            holder=holder or self.ruler,
             succession_law=law,
         )
+        return [heir.name for heir in derive_succession_candidates(title)]
 
-    def test_primogeniture_wedlock_picks_eldest_legitimate(self):
-        law = SuccessionLaw.objects.create(
-            name="Luxen Primogeniture",
-            derivation=SuccessionDerivation.PRIMOGENITURE_WEDLOCK,
-            ordering_rule=SuccessionOrdering.ELDEST,
-            require_wedlock=True,
+    def _child(self, name, gender, *, rating=0, union=None, **fields):
+        fields = {"age": 20, "family": self.family, **fields}
+        child = KinspersonFactory(name=name, gender=gender, gifted_rating=rating, **fields)
+        ParentageEdgeFactory(child=child, parent=self.ruler, born_within_union=union)
+        return child
+
+    def _wed(self, name, gender):
+        spouse = KinspersonFactory(name=name, gender=gender)
+        UnionFactory(kind=self.wedlock, members=[self.ruler, spouse])
+        add_membership(kinsperson=spouse, family=self.family, basis=MembershipBasis.MARRIED_IN)
+        return spouse
+
+    def test_the_highest_level_child_inherits_then_the_older(self):
+        self._child("Elder Son", self.male, rating=2, age=30)
+        self._child("Younger Daughter", self.female, rating=2, age=25)
+        self._child("Strongest", self.male, rating=3, age=18)
+        self._child("Dead", self.female, rating=5, is_deceased=True)
+        self._child("Outside the family", self.female, rating=5, family=None)
+        self.assertEqual(self._heirs(), ["Strongest", "Elder Son", "Younger Daughter"])
+
+    def test_a_preferred_daughter_loses_only_to_a_son_a_whole_tier_above(self):
+        self._child("Son 20", self.male, rating=5, age=40)
+        self._child("Daughter 16", self.female, rating=4)
+        self._child("Son 12", self.male, rating=3)
+        self._child("Daughter 8", self.female, rating=2)
+        self.assertEqual(
+            self._heirs(gender_tiebreak=SuccessionGenderTiebreak.FEMALE),
+            ["Daughter 16", "Son 20", "Son 12", "Daughter 8"],
         )
-        title = self._title(law)
-        holder = KinspersonFactory(family=self.family, age=60)
-        spouse = KinspersonFactory()
-        union = UnionFactory(kind=self.wedlock_kind, members=[holder, spouse])
-        title.holder = holder
-        title.save(update_fields=["holder"])
-        eldest = KinspersonFactory(name="Eldest", age=30)
-        younger = KinspersonFactory(name="Younger", age=20)
-        bastard = KinspersonFactory(name="Bastard", age=40)
-        ParentageEdgeFactory(child=eldest, parent=holder, born_within_union=union)
-        ParentageEdgeFactory(child=younger, parent=holder, born_within_union=union)
-        ParentageEdgeFactory(child=bastard, parent=holder)  # out of wedlock
-        candidates = derive_succession_candidates(title)
-        self.assertEqual([c.name for c in candidates], ["Eldest", "Younger"])
 
-    def test_gender_tiebreak_breaks_a_tie_and_never_outranks_the_measure(self):
-        """Umbros (#4201): most powerful Gifted of the legitimate children, daughters
-        first on a tie - and a stronger son still precedes a weaker daughter."""
-        from world.character_sheets.factories import GenderFactory
-        from world.societies.houses import services as houses_services
+    def test_where_only_women_inherit_a_man_is_never_named(self):
+        self._child("Son", self.male, rating=5)
+        aunt = KinspersonFactory(name="Aunt", gender=self.female)
+        add_membership(kinsperson=aunt, family=self.family, basis=MembershipBasis.BORN)
+        self._wed("Wife", self.female)
+        only_women = {"gender_tiebreak": SuccessionGenderTiebreak.FEMALE_ONLY}
+        self.assertEqual(self._heirs(**only_women), ["Aunt", "Wife"])
 
-        law = SuccessionLaw.objects.create(
-            name="Umbral Gifted Succession",
-            derivation=SuccessionDerivation.PRIMOGENITURE_WEDLOCK,
-            ordering_rule=SuccessionOrdering.MOST_POWERFUL_GIFTED,
-            gender_tiebreak=SuccessionGenderTiebreak.FEMALE,
+    def test_a_childless_ruler_is_followed_by_the_spouse(self):
+        self._wed("Husband", self.male)
+        self.assertEqual(self._heirs(), ["Husband"])
+
+    def test_the_eldest_child_born_in_wedlock(self):
+        spouse = KinspersonFactory(name="Spouse", is_deceased=True)
+        union = UnionFactory(kind=self.wedlock, members=[self.ruler, spouse])
+        self._child("Younger", self.female, rating=5, age=20, union=union)
+        self._child("Eldest", self.male, age=30, union=union)
+        self._child("Out of wedlock", self.male, age=40)
+        self.assertEqual(
+            self._heirs(ordering_rule=SuccessionOrdering.ELDEST, require_wedlock=True),
+            ["Eldest", "Younger"],
         )
-        title = self._title(law)
-        holder = KinspersonFactory(family=self.family, age=60)
-        title.holder = holder
-        title.save(update_fields=["holder"])
-        female = GenderFactory(key="female", display_name="Female")
-        male = GenderFactory(key="male", display_name="Male")
-        strong_son = KinspersonFactory(name="Strong Son", age=20, gender=male)
-        tied_son = KinspersonFactory(name="Tied Son", age=30, gender=male)
-        tied_daughter = KinspersonFactory(name="Tied Daughter", age=25, gender=female)
-        for child in (strong_son, tied_son, tied_daughter):
-            ParentageEdgeFactory(child=child, parent=holder)
-        rating = {strong_son.pk: 9, tied_son.pk: 5, tied_daughter.pk: 5}
-        previous = houses_services._gifted_power_rater
-        houses_services.register_gifted_power_rater(lambda p: rating[p.pk])
-        try:
-            names = [c.name for c in derive_succession_candidates(title)]
-        finally:
-            houses_services.register_gifted_power_rater(previous)
-        self.assertEqual(names, ["Strong Son", "Tied Daughter", "Tied Son"])
 
-    def test_gender_tiebreak_under_eldest_breaks_an_equal_age(self):
-        from world.character_sheets.factories import GenderFactory
-
-        law = SuccessionLaw.objects.create(
-            name="Eldest, Sons First",
-            derivation=SuccessionDerivation.PRIMOGENITURE_WEDLOCK,
-            gender_tiebreak=SuccessionGenderTiebreak.MALE,
+    def test_a_vote_lists_the_family_and_a_story_names_nobody(self):
+        for name in ("Elector A", "Elector B"):
+            add_membership(
+                kinsperson=KinspersonFactory(name=name),
+                family=self.family,
+                basis=MembershipBasis.BORN,
+            )
+        self.assertEqual(
+            set(self._heirs(derivation=SuccessionDerivation.VOTE)), {"Elector A", "Elector B"}
         )
-        title = self._title(law)
-        holder = KinspersonFactory(family=self.family, age=60)
-        title.holder = holder
-        title.save(update_fields=["holder"])
-        female = GenderFactory(key="female", display_name="Female")
-        male = GenderFactory(key="male", display_name="Male")
-        twin_sister = KinspersonFactory(name="Twin Sister", age=30, gender=female)
-        twin_brother = KinspersonFactory(name="Twin Brother", age=30, gender=male)
-        elder_sister = KinspersonFactory(name="Elder Sister", age=34, gender=female)
-        for child in (twin_sister, twin_brother, elder_sister):
-            ParentageEdgeFactory(child=child, parent=holder)
-        names = [c.name for c in derive_succession_candidates(title)]
-        self.assertEqual(names, ["Elder Sister", "Twin Brother", "Twin Sister"])
+        SuccessionLaw.objects.all().update(name="Before")
+        Title.objects.all().delete()
+        self.assertEqual(self._heirs(derivation=SuccessionDerivation.STORY), [])
 
-    def test_chosen_heir_law(self):
-        heir = KinspersonFactory(name="Chosen")
-        law = SuccessionLaw.objects.create(
-            name="Ariwn Choice",
-            derivation=SuccessionDerivation.CHOSEN_HEIR,
-            chosen_heir=heir,
-        )
-        title = self._title(law)
-        self.assertEqual(derive_succession_candidates(title), [heir])
-
-    def test_tanistry_returns_family_pool(self):
-        law = SuccessionLaw.objects.create(
-            name="Imperial Tanistry",
-            derivation=SuccessionDerivation.TANISTRY_ELECTION,
-        )
-        title = self._title(law)
-        from world.roster.services.kinship import add_membership
-
-        a = KinspersonFactory(name="Elector A")
-        b = KinspersonFactory(name="Elector B")
-        add_membership(kinsperson=a, family=self.family, basis=MembershipBasis.BORN)
-        add_membership(kinsperson=b, family=self.family, basis=MembershipBasis.BORN)
-        pool = derive_succession_candidates(title)
-        self.assertEqual({p.name for p in pool}, {"Elector A", "Elector B"})
-
-    def test_deceased_candidates_excluded(self):
-        law = SuccessionLaw.objects.create(
-            name="Plain Eldest",
-            derivation=SuccessionDerivation.PRIMOGENITURE_WEDLOCK,
-        )
-        title = self._title(law)
-        holder = KinspersonFactory(family=self.family, age=70)
-        title.holder = holder
-        title.save(update_fields=["holder"])
-        dead = KinspersonFactory(name="Dead", age=50, is_deceased=True)
-        living = KinspersonFactory(name="Living", age=40)
-        ParentageEdgeFactory(child=dead, parent=holder)
-        ParentageEdgeFactory(child=living, parent=holder)
-        self.assertEqual([c.name for c in derive_succession_candidates(title)], ["Living"])
-
-    def test_title_override_beats_house_default(self):
-        house_law = SuccessionLaw.objects.create(
-            name="House Default", derivation=SuccessionDerivation.PRIMOGENITURE_WEDLOCK
-        )
-        self.org.default_succession_law = house_law
+    def test_a_title_follows_its_house_unless_it_has_a_government_of_its_own(self):
+        self._child("Heir", self.female)
+        blood = SuccessionLaw.objects.create(name="Blood", derivation=SuccessionDerivation.BLOOD)
+        story = SuccessionLaw.objects.create(name="Story", derivation=SuccessionDerivation.STORY)
+        self.org.default_succession_law = blood
         self.org.save(update_fields=["default_succession_law"])
-        heir = KinspersonFactory(name="Named")
-        override = SuccessionLaw.objects.create(
-            name="Imperial Override",
-            derivation=SuccessionDerivation.CHOSEN_HEIR,
-            chosen_heir=heir,
+        title = Title.objects.create(
+            name="Seat", tier="duchy", realm=self.realm, house=self.org, holder=self.ruler
         )
-        title = self._title(override)
-        self.assertEqual(derive_succession_candidates(title), [heir])
+        self.assertEqual([h.name for h in derive_succession_candidates(title)], ["Heir"])
+        title.succession_law = story
+        self.assertEqual(derive_succession_candidates(title), [])
 
 
 class FealtyTests(TestCase):

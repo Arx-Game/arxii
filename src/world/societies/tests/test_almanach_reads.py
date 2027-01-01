@@ -148,13 +148,13 @@ class LadderReadTests(TestCase):
             parent_title=self.kingdom,
             held_by=luxen,
         )
-        record_claim(title=brasa, house=self.crown, basis="Carried (ADR-0313)")
+        record_claim(title=brasa, claimant=KinspersonFactory(name="Piropa"), basis="The elder line")
         payload = ladder_for_realm(self.realm)
         row = next(r for r in payload.rows if r.title_id == brasa.pk)
         assert row.claimant_name == "Piropa"
         assert all(r.claimant_name == "" for r in payload.rows if r.title_id != brasa.pk)
-        # a person's claim reads the same way, and the first claim wins the one-name cell
-        sharlotte = CharacterSheetFactory()
+        # the first claim wins the one-name cell
+        sharlotte = KinspersonFactory(name="Sharlotte")
         record_claim(title=brasa, claimant=sharlotte, basis="The exiled duchess")
         row = next(r for r in ladder_for_realm(self.realm).rows if r.title_id == brasa.pk)
         assert row.claimant_name == "Piropa"
@@ -408,10 +408,10 @@ class CharterReadTests(TestCase):
         crown = OrganizationFactory(name="Piropa")
         kind = FamilyKindFactory(name=NOBLE_KIND_NAME)
         tiered_law = SuccessionLaw.objects.create(
-            name="Tiered Law", derivation=SuccessionDerivation.PRIMOGENITURE_WEDLOCK
+            name="Tiered Law", derivation=SuccessionDerivation.BLOOD
         )
         tierless_law = SuccessionLaw.objects.create(
-            name="Tierless Law", derivation=SuccessionDerivation.PRIMOGENITURE_WEDLOCK
+            name="Tierless Law", derivation=SuccessionDerivation.BLOOD
         )
         HouseTemplate.objects.create(
             name="Tiered Charter",
@@ -456,7 +456,7 @@ class CharterReadTests(TestCase):
         crown = OrganizationFactory(name="Solano")
         kind = FamilyKindFactory(name=NOBLE_KIND_NAME)
         only_law = SuccessionLaw.objects.create(
-            name="Only Law", derivation=SuccessionDerivation.PRIMOGENITURE_WEDLOCK
+            name="Only Law", derivation=SuccessionDerivation.BLOOD
         )
         HouseTemplate.objects.create(
             name="Only Charter",

@@ -398,7 +398,7 @@ def _realm_graph(realm_id: int) -> _RealmGraph | None:
     first_claim_by_title: dict[int, TitleClaim] = {}
     for claim in (
         TitleClaim.objects.filter(title__realm_id=realm_id)
-        .select_related("house", "claimant__character")
+        .select_related("claimant__sheet__character")
         .order_by("title_id", "since", "pk")
     ):
         first_claim_by_title.setdefault(claim.title_id, claim)
@@ -606,15 +606,8 @@ def _state_word(t: Title) -> str:
 
 
 def claimant_label(claim: TitleClaim | None) -> str:
-    """How a claim's claimant is named: the character, or the house a carried
-    contested-title claim came from (ADR-0313); "" for no claim, the one-name
-    "claimed by" cell the ladder plate draws."""
-    if claim is None:
-        return ""
-    if claim.claimant_id is not None:
-        character = claim.claimant.character
-        return character.key if character is not None else f"sheet {claim.claimant_id}"
-    return claim.house.name if claim.house_id is not None else ""
+    """How a claim's claimant is named; "" for no claim."""
+    return claim.claimant.display_name if claim is not None else ""
 
 
 def _build_rows(

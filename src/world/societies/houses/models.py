@@ -178,37 +178,36 @@ class FealtyEdge(SharedMemoryModel):
 
 
 class SuccessionLaw(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
-    """How a house (or one title) passes: candidate derivation + ordering (#1884).
+    """A kind of government and how its titles pass (#1884, #6197).
 
-    Every realm case from the lore is one row: Umbral matrilineal
-    recognition + Tanistry for the Imperial title; Luxen primogeniture-in-
-    wedlock with enatic tiebreak; Inferna female-line with consort children
-    ennobled; Ariwn chosen-heir; Lycan/Aythirmok most-powerful-Gifted of the
-    legitimate.
+    ``name`` is the government (a theocracy, a regency council) and ``description``
+    says in words how its titles pass. ``derivation`` says what the game works out:
+    "By blood" names an heir from the family tree, "By vote" lists the family
+    members who can stand, and "Only by story" names nobody, for a title staff or a
+    GM passes on. The remaining settings matter only to "By blood".
 
-    Authored content (#2875): the house charter's succession vocabulary is
-    the lore repo's to write, so it carries a natural key and is registered
-    in ``CONTENT_MODELS``. ``description`` is the writer's field: the prose a
-    charter author sets to explain how this law shapes inheritance, and what
-    the backlog/Workbench (`web/admin/authoring`) tracks credit against.
+    Authored content (#2875): it carries a natural key and is registered in
+    ``CONTENT_MODELS``.
     """
 
     name = models.CharField(max_length=120, unique=True)
     description = models.TextField(
         blank=True, help_text="Player-facing: how this law shapes inheritance."
     )
-    derivation = models.CharField(max_length=30, choices=SuccessionDerivation.choices)
+    derivation = models.CharField(
+        "how it passes",
+        max_length=30,
+        choices=SuccessionDerivation.choices,
+        help_text="Only 'By blood' names an heir; the settings below matter only to it.",
+    )
     ordering_rule = models.CharField(
         max_length=30,
         choices=SuccessionOrdering.choices,
         default=SuccessionOrdering.ELDEST,
     )
-    enatic_tiebreak = models.BooleanField(
-        default=False,
-        help_text="Prefer the mother's line in disputes (Luxen).",
-    )
     gender_tiebreak = models.CharField(
-        max_length=10,
+        "gender",
+        max_length=12,
         choices=SuccessionGenderTiebreak.choices,
         blank=True,
         default=SuccessionGenderTiebreak.NONE,
@@ -216,21 +215,15 @@ class SuccessionLaw(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
         # window; a database default keeps that insert valid (migration-reviewer, #4201).
         db_default="",
         help_text=(
-            "Who goes first when the ordering rule ties (#4201): equal age under Eldest, "
-            "equal rating under Most powerful Gifted. Umbros: daughters first."
+            "Under 'Most powerful Gifted first', a preference gives way only to a whole power "
+            "tier: a level 11 son comes before a level 6 daughter, a level 10 son does not. "
+            "Under 'Eldest first', it decides between children of one age. 'Only women' never "
+            "names a man."
         ),
     )
     require_wedlock = models.BooleanField(
         default=False,
         help_text="Only in-wedlock births qualify (reads born_within_union + kind wedlock).",
-    )
-    chosen_heir = models.ForeignKey(
-        _KINSPERSON_FK,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="+",
-        help_text="CHOSEN_HEIR derivation: the named heir.",
     )
     codex_entry = models.ForeignKey(
         "arxii.CodexEntry",
@@ -248,6 +241,8 @@ class SuccessionLaw(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
 
     class Meta:
         ordering = ["name"]
+        verbose_name = "Government"
+        verbose_name_plural = "Governments"
 
     def __str__(self) -> str:
         return self.name
@@ -318,7 +313,7 @@ class Title(SharedMemoryModel):
         null=True,
         blank=True,
         related_name="titles",
-        help_text="Per-title override of the house's default law (Imperial Tanistry).",
+        help_text="The government of this title. Blank uses the holding house's own.",
     )
     is_claimable = models.BooleanField(
         default=False,
@@ -408,62 +403,39 @@ class CharteredFief(SharedMemoryModel):
 class TitleClaim(SharedMemoryModel):
     """A person's claim to rule a title (#4983): "I should be the ruler of this
     barony, county, duchy, kingdom or empire", at any tier, on an active or a
-    dormant title, several claimants per title. ``house`` carries the one-house
-    contested-title claims ADR-0313 kept on ``Title.claimant_org`` before this table;
-    a new claim names a character.
+    dormant title, several claimants per title. The claimant is a person in the family
+    tree, as ``Title.holder`` is, so someone with no character sheet can claim (#6197).
+    Claims on a crown show on the realm's public page.
     """
 
     title = models.ForeignKey("arxii.Title", on_delete=models.CASCADE, related_name="title_claims")
     claimant = models.ForeignKey(
-        "arxii.CharacterSheet",
+        _KINSPERSON_FK,
         on_delete=models.CASCADE,
-        null=True,
-        blank=True,
         related_name="title_claims",
-        help_text="The character who claims the title.",
+        help_text=(
+            "Who claims the title. A claim on a kingdom or an empire is public on the "
+            "realm page, so record it only once it is being pressed."
+        ),
     )
-    house = models.ForeignKey(
-        _ORG_FK,
-        on_delete=models.CASCADE,
-        null=True,
+    basis = models.CharField(
+        max_length=200,
         blank=True,
-        related_name="title_claims",
-        help_text="A house's claim, carried from the contested-title field (ADR-0313).",
+        help_text="On what ground, and under which law. Shown to players.",
     )
-    basis = models.CharField(max_length=200, blank=True, help_text="On what basis.")
     since = models.DateField(auto_now_add=True)
-
-    def clean(self) -> None:
-        super().clean()
-        if (self.claimant_id is None) == (self.house_id is None):
-            msg = "A claim names one claimant: a character or a house."
-            raise ValidationError(msg)
 
     class Meta:
         ordering = ["title", "since", "pk"]
         constraints = [
-            models.CheckConstraint(
-                condition=(
-                    models.Q(claimant__isnull=False, house__isnull=True)
-                    | models.Q(claimant__isnull=True, house__isnull=False)
-                ),
-                name="houses_title_claim_one_claimant",
-            ),
             models.UniqueConstraint(
                 fields=["title", "claimant"],
-                condition=models.Q(claimant__isnull=False),
                 name="houses_title_claim_once_per_person",
-            ),
-            models.UniqueConstraint(
-                fields=["title", "house"],
-                condition=models.Q(house__isnull=False),
-                name="houses_title_claim_once_per_house",
             ),
         ]
 
     def __str__(self) -> str:
-        who = self.claimant or self.house
-        return f"{who} claims {self.title}"
+        return f"{self.claimant} claims {self.title}"
 
 
 class LandShape(NaturalKeyMixin, CreditedContent, SharedMemoryModel):

@@ -508,7 +508,6 @@ class AlmanachActionTests(TestCase):
         assert not AlmanachMoveRungAction().run(self.player, title_id=1, parent_title_id=2).success
 
     def test_staff_charter_fiefs_record_claims_set_station_and_pledge_a_liege(self) -> None:
-        from world.character_sheets.factories import CharacterSheetFactory
         from world.societies.houses.constants import TitleStation
         from world.societies.houses.models import CharteredFief, FealtyEdge, TitleClaim
 
@@ -542,9 +541,9 @@ class AlmanachActionTests(TestCase):
         assert result.success, result.message
         assert not CharteredFief.objects.filter(title=old_crown).exists()
 
-        sharlotte = CharacterSheetFactory()
+        sharlotte = KinspersonFactory(name="Sharlotte")
         result = AlmanachRecordClaimAction().run(
-            self.staff, title_id=old_crown.pk, sheet_id=sharlotte.pk, basis="The exiled queen"
+            self.staff, title_id=old_crown.pk, kinsperson_id=sharlotte.pk, basis="The exiled queen"
         )
         assert result.success, result.message
         claim = TitleClaim.objects.get(pk=result.data["claim_id"])
@@ -599,7 +598,7 @@ class AlmanachActionTests(TestCase):
         for action, kwargs in (
             (AlmanachCharterFiefAction(), {"title_id": self.kingdom.pk, "fief_title_id": 0}),
             (AlmanachUncharterFiefAction(), {"title_id": self.kingdom.pk, "fief_title_id": 0}),
-            (AlmanachRecordClaimAction(), {"title_id": self.kingdom.pk, "house_id": self.crown.pk}),
+            (AlmanachRecordClaimAction(), {"title_id": self.kingdom.pk, "kinsperson_id": 0}),
             (AlmanachWithdrawClaimAction(), {"claim_id": 0}),
             (AlmanachSetStationAction(), {"title_id": self.kingdom.pk, "station": "titular"}),
             (
@@ -695,7 +694,7 @@ class AlmanachActionTests(TestCase):
             name="Black Ledger", slug="black-ledger", description="Keeps a debt ledger."
         )
         law = SuccessionLaw.objects.create(
-            name="Test Succession", derivation=SuccessionDerivation.PRIMOGENITURE_WEDLOCK
+            name="Test Succession", derivation=SuccessionDerivation.BLOOD
         )
 
         result = AlmanachEditHouseAction().run(

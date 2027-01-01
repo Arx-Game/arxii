@@ -17,8 +17,8 @@ from world.areas.worldmap.services import (
     set_footprint,
 )
 from world.character_creation.factories import RealmFactory
-from world.character_sheets.factories import CharacterSheetFactory
 from world.npc_services.models import NameCulture, NameCultureEntry, NamePart
+from world.roster.factories import KinspersonFactory
 from world.societies.factories import OrganizationFactory
 from world.societies.houses.almanach import chartered_extent, plant_rung, rung_area_for_title
 from world.societies.houses.constants import TitleStation, TitleTier
@@ -237,9 +237,7 @@ class LayOutRealmTests(TestCase):
         umbros = RealmFactory(name="Umbros")
         throne = OrganizationFactory(name="The Umbral Throne")
         plant_rung(realm=umbros, tier=TitleTier.EMPIRE, name="The Umbral Empire", held_by=throne)
-        sharlotte = CharacterSheetFactory()
-        sharlotte.character.key = "Sharlotte"
-        sharlotte.character.save()
+        sharlotte = KinspersonFactory(name="Sharlotte")
         layout = parse_layout(
             "kingdom Luxen | duchies 2 | claimed by Sharlotte | basis The exiled queen\n"
             "  duchy Brittany | sworn The Umbral Empire | held\n"

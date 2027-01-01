@@ -66,9 +66,7 @@ class HouseCreatorTestData(TestCase):
     def setUpTestData(cls):
         cls.crown = OrganizationFactory(name="The Crown")
         cls.realm = cls.crown.society.realm
-        cls.law = SuccessionLaw.objects.create(
-            name="Charter Primogeniture", derivation="primogeniture_wedlock"
-        )
+        cls.law = SuccessionLaw.objects.create(name="Charter Primogeniture", derivation="blood")
         cls.farmland = HoldingKind.objects.create(
             name="Farmland", stream_kind="domain_tax", base_gross=1000
         )

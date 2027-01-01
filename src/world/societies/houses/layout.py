@@ -34,6 +34,10 @@ class LayoutError(ValueError):
         super().__init__(f"line {line_no}: {message}")
 
 
+def _no_claimant(who: str) -> str:
+    return f"no character or family member named {who} to claim it"
+
+
 @dataclass(frozen=True)
 class Range:
     """An inclusive count range; ``"3"`` is ``Range(3, 3)``."""
@@ -314,9 +318,9 @@ from world.areas.worldmap.services import (  # noqa: E402
     footprint_of,
     set_footprint,
 )
-from world.character_sheets.models import CharacterSheet  # noqa: E402
 from world.npc_services.models import NameCulture, NameCultureEntry, NamePart  # noqa: E402
 from world.realms.models import Realm  # noqa: E402
+from world.roster.models import Kinsperson  # noqa: E402
 from world.scenes.real_person import sheets_by_real_name  # noqa: E402
 from world.societies.houses.almanach import (  # noqa: E402
     charter_fief,
@@ -731,8 +735,8 @@ class _Walk:
             ):
                 raise LayoutError(line.line_no, f"no rung named {fief_name} to charter")
         for who, _basis in rung.claims:
-            if self._sheet_named(who) is None:
-                raise LayoutError(line.line_no, f"no character named {who} to claim it")
+            if self._claimant_named(who) is None:
+                raise LayoutError(line.line_no, _no_claimant(who))
 
     def _remember(self, rung: _Rung) -> None:
         if rung.name:
@@ -749,8 +753,10 @@ class _Walk:
         return Title.objects.filter(name=name, tier__in=CROWN_TIERS).order_by("pk").first()
 
     @staticmethod
-    def _sheet_named(name: str) -> CharacterSheet | None:
-        return sheets_by_real_name(name).first()
+    def _claimant_named(name: str) -> Kinsperson | None:
+        """A character by real name, else someone in a family tree with no sheet."""
+        played = Kinsperson.objects.filter(sheet__in=sheets_by_real_name(name)).first()
+        return played or Kinsperson.objects.filter(name__iexact=name, sheet=None).first()
 
     def _count(self, root: _Rung, report: KingdomReport) -> None:
         def walk(rung: _Rung) -> None:
@@ -908,10 +914,10 @@ class _Walk:
             charter_fief(title=rung.title, fief=fief, basis=f"By the layout, line {rung.line_no}")
             report.charters.append(f"{rung.name or rung.tier} charters {fief.name}")
         for who, basis in rung.claims:
-            sheet = self._sheet_named(who)
-            if sheet is None:
-                raise LayoutError(rung.line_no, f"no character named {who} to claim it")
-            record_claim(title=rung.title, claimant=sheet, basis=basis)
+            claimant = self._claimant_named(who)
+            if claimant is None:
+                raise LayoutError(rung.line_no, _no_claimant(who))
+            record_claim(title=rung.title, claimant=claimant, basis=basis)
             report.claims.append(f"{who} claims {rung.name or rung.tier}")
 
     def _title_named(self, name: str) -> Title | None:

@@ -75,7 +75,6 @@ from world.societies.models import Organization, OrganizationRank, Vacancy
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from world.character_sheets.models import CharacterSheet
     from world.realms.models import Realm
 
 UNDEFINED_AREA_NAME = "Undefined"
@@ -577,23 +576,14 @@ def chartered_extent(title: Title) -> set[tuple[int, int]]:
 def record_claim(
     *,
     title: Title,
-    claimant: CharacterSheet | None = None,
-    house: Organization | None = None,
+    claimant: Kinsperson,
     basis: str = "",
 ) -> TitleClaim:
-    """Record a person's claim to rule ``title`` (#4983), or a house's carried one.
-    Exactly one claimant; one claim per claimant per title."""
-    if (claimant is None) == (house is None):
-        msg = "a claim names exactly one claimant"
-        raise HousesServiceError(msg, user_message="Name one claimant.")
-    exists = TitleClaim.objects.filter(title=title)
-    exists = (
-        exists.filter(claimant=claimant) if claimant is not None else exists.filter(house=house)
-    )
-    if exists.exists():
+    """Record a person's claim to rule ``title`` (#4983); one claim each per title."""
+    if TitleClaim.objects.filter(title=title, claimant=claimant).exists():
         msg = f"claim on {title.pk} already recorded"
         raise HousesServiceError(msg, user_message="That claim is already recorded.")
-    return TitleClaim.objects.create(title=title, claimant=claimant, house=house, basis=basis)
+    return TitleClaim.objects.create(title=title, claimant=claimant, basis=basis)
 
 
 @transaction.atomic

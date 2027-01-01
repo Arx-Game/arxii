@@ -5,15 +5,32 @@ never lists a crown, a titular rung or a seat chain's inner rung."""
 
 from __future__ import annotations
 
+from rest_framework.test import APIClient
+
 from integration_tests.harness import JourneyCase
 from world.character_creation.factories import RealmFactory
-from world.character_sheets.factories import CharacterSheetFactory
-from world.roster.factories import FamilyFactory, KinspersonFactory, UnionKindFactory
+from world.roster.factories import (
+    FamilyFactory,
+    KinspersonFactory,
+    ParentageEdgeFactory,
+    UnionKindFactory,
+)
 from world.societies.factories import OrganizationFactory
-from world.societies.houses.almanach import assign_holder, plant_rung
+from world.societies.houses.almanach import (
+    assign_holder,
+    charter_fief,
+    plant_rung,
+    publish_house,
+    record_claim,
+)
 from world.societies.houses.almanach_reads import ladder_for_realm
-from world.societies.houses.constants import TitleStation, TitleTier
-from world.societies.houses.models import FealtyEdge, Title
+from world.societies.houses.constants import (
+    SuccessionDerivation,
+    SuccessionOrdering,
+    TitleStation,
+    TitleTier,
+)
+from world.societies.houses.models import FealtyEdge, SuccessionLaw, Title
 
 
 class ChartersAndClaimsJourney(JourneyCase):
@@ -71,19 +88,19 @@ class ChartersAndClaimsJourney(JourneyCase):
                 basis="Before the revolt",
             )
             assert charted.detail.success, charted.detail.message
-        sharlotte = CharacterSheetFactory()
+        sharlotte = KinspersonFactory(name="Sharlotte")
         claimed = self.web(
             self.staff,
             "almanach_record_claim",
             title_id=old_crown.pk,
-            sheet_id=sharlotte.pk,
+            kinsperson_id=sharlotte.pk,
             basis="The exiled queen",
         )
         assert claimed.detail.success, claimed.detail.message
         rows = {r.title_id: r for r in ladder_for_realm(self.realm).rows}
         assert rows[old_crown.pk].state == "Titular"
         assert not rows[old_crown.pk].claimable
-        assert rows[old_crown.pk].claimant_name == sharlotte.character.key
+        assert rows[old_crown.pk].claimant_name == "Sharlotte"
         # the Almanach title page says what the charter holds and who claims it
         page = self.api(self.account_of(self.staff)).get(
             f"/api/almanach/titles/{old_crown.pk}/document/"
@@ -129,7 +146,7 @@ class ChartersAndClaimsJourney(JourneyCase):
                 "almanach_charter_fief",
                 {"title_id": self.republic.pk, "fief_title_id": self.anjou.pk},
             ),
-            ("almanach_record_claim", {"title_id": self.anjou.pk, "house_id": self.throne.pk}),
+            ("almanach_record_claim", {"title_id": self.anjou.pk, "kinsperson_id": 0}),
             ("almanach_set_station", {"title_id": self.anjou.pk, "station": TitleStation.TITULAR}),
             ("almanach_set_pledged_liege", {"title_id": self.anjou.pk, "liege_title_id": None}),
         ):
@@ -152,3 +169,82 @@ class ChartersAndClaimsJourney(JourneyCase):
         assert self.republic.pk not in ids
         assert titular.pk not in ids
         assert inner.pk not in ids
+
+    def test_staff_see_the_heir_and_an_open_seat(self) -> None:
+        """Ruling 5 and call 11 of #6197: the page names the heir, and says the seat is
+        open once the ruler is dead. Nobody is seated by it."""
+        family = FamilyFactory(name="Anjou")
+        law = SuccessionLaw.objects.create(
+            name="Feudal law",
+            derivation=SuccessionDerivation.BLOOD,
+            ordering_rule=SuccessionOrdering.MOST_POWERFUL_GIFTED,
+        )
+        house = OrganizationFactory(name="House Anjou", family=family, default_succession_law=law)
+        assign_holder(self.anjou, house)
+        duke = KinspersonFactory(name="Duke", family=family)
+        self.anjou.holder = duke
+        self.anjou.save()
+        for name, rating in (("Elder", 1), ("Stronger", 3)):
+            child = KinspersonFactory(name=name, family=family, gifted_rating=rating)
+            ParentageEdgeFactory(child=child, parent=duke)
+
+        def page() -> dict:
+            client = self.api(self.account_of(self.staff))
+            response = client.get(f"/api/almanach/titles/{self.anjou.pk}/document/")
+            assert response.status_code == 200, response.content
+            return response.data["title"]
+
+        before = page()
+        assert before["succession"] == "Feudal law"
+        assert before["passes"] == "By blood"
+        assert [heir["name"] for heir in before["heirs"]] == ["Stronger", "Elder"]
+        assert not before["seat_open"]
+        duke.is_deceased = True
+        duke.save()
+        after = page()
+        assert after["seat_open"]
+        assert after["holder_id"] == duke.pk
+
+    def test_anyone_reads_who_rules_a_realm_and_who_disputes_it(self) -> None:
+        """Scenarios 1, 2 and 4 of #6197, as a visitor with no account."""
+        church = OrganizationFactory(name="The Church")
+        assign_holder(self.republic, church)
+        self.republic.succession_law = SuccessionLaw.objects.create(
+            name="Theocracy",
+            description="The Church names its own.",
+            derivation=SuccessionDerivation.STORY,
+        )
+        self.republic.holder_style_male = self.republic.holder_style_female = "Dominus"
+        self.republic.holder_style_neutral = "Dominus"
+        elder = KinspersonFactory(name="Leopold")
+        self.republic.holder = elder
+        self.republic.save()
+        charter_fief(title=self.imperial, fief=self.republic, basis="In revolt, at war")
+        for name, basis in (("Sharlotte", "By her husband's law"), ("The Twins", "By blood")):
+            record_claim(title=self.republic, claimant=KinspersonFactory(name=name), basis=basis)
+
+        def crowns(slug: str) -> list[dict]:
+            response = APIClient().get(f"/api/realms/{slug}/crowns/")
+            assert response.status_code == 200, response.content
+            return response.data
+
+        # an unpublished house is not named, and neither is its ruler
+        (crown,) = crowns("luxen")
+        assert (crown["ruler"], crown["ruling_body"]) == ("", "")
+        publish_house(church)
+        (crown,) = crowns("luxen")
+        assert crown["ruler"] == "Dominus Leopold"
+        assert crown["ruling_body"] == "The Church"
+        assert crown["government"] == "Theocracy"
+        assert crown["government_description"] == "The Church names its own."
+        assert [(c["name"], c["note"]) for c in crown["claims"]] == [
+            ("Sharlotte", "By her husband's law"),
+            ("The Twins", "By blood"),
+        ]
+        (empire,) = crowns("umbros")
+        assert [(f["name"], f["note"]) for f in empire["charter"]] == [
+            ("Republic of Luxen", "In revolt, at war")
+        ]
+        elder.is_deceased = True
+        elder.save()
+        assert crowns("luxen")[0]["ruler"] == ""

@@ -227,7 +227,7 @@ def seed_houses_demo() -> None:
     law = authored_or_sample(
         SuccessionLaw,
         {
-            "derivation": SuccessionDerivation.PRIMOGENITURE_WEDLOCK,
+            "derivation": SuccessionDerivation.BLOOD,
             "ordering_rule": SuccessionOrdering.ELDEST,
             "require_wedlock": True,
         },
