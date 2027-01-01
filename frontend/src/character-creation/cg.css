@@ -286,7 +286,8 @@
   color: var(--cg-accent);
 }
 @media (max-width: 58rem) {
-  .interview [id] {
+  .interview [id],
+  .interview .entry {
     scroll-margin-top: 4rem;
   }
   .interview .interview-grid {
@@ -661,6 +662,12 @@
   font-size: 0.95rem;
   line-height: 1.5;
   white-space: pre-wrap;
+}
+/* A tap focuses the row, which would open the card too. */
+@media (hover: none) {
+  .interview .entry-preview-card {
+    display: none;
+  }
 }
 /* With a mouse the card shows it, so the opened entry keeps it for screen readers only. */
 @media (hover: hover) {

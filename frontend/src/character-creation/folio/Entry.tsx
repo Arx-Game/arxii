@@ -133,7 +133,7 @@ export function Entry({
           {/* An entry with nothing to choose is a step that holds controls: it stays open. */}
           <div
             className="entry-prose"
-            role="presentation"
+            role="presentation" // NOSONAR only catches clicks; the summary is the control
             onClick={onChoose ? closeFromReading : undefined}
           >
             {preview && <p className="entry-preview">{preview}</p>}

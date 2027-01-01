@@ -1,6 +1,6 @@
 import { devices, expect, test, type Page } from '@playwright/test';
 
-import { CRADLE, mockCg } from './fixtures/cgLineage';
+import { AREA, CRADLE, mockCg } from './fixtures/cgLineage';
 
 /**
  * Pictures for #6208, the Beginnings list: the frame shows over a row on mouseover and leaves the
@@ -83,6 +83,20 @@ test.describe('a desktop', () => {
   });
 });
 
+test('a click on the text closes an origin too', async ({ page }) => {
+  const draft = (await mockCg(page, CRADLE)) as unknown as Record<string, unknown>;
+  draft.current_stage = 1;
+  await page.route('**/api/character-creation/starting-areas/', (route) =>
+    route.fulfill({ json: [{ ...AREA, description: LONG }] })
+  );
+  await page.goto('/characters/create');
+  const origin = page.getByRole('list', { name: 'Starting realms' }).locator('details.entry');
+  await expect(origin).toHaveAttribute('open', '');
+  await origin.locator('.entry-prose > p', { hasText: 'Part 12.' }).click();
+  await expect(origin).not.toHaveAttribute('open');
+  await expect(origin.locator('summary')).toBeInViewport({ ratio: 1 });
+});
+
 test.describe('a phone', () => {
   const { viewport, userAgent, isMobile, hasTouch } = devices['Pixel 7'];
   test.use({ viewport, userAgent, isMobile, hasTouch });
@@ -92,9 +106,23 @@ test.describe('a phone', () => {
     await row(page, 'Second').locator('.entry-name').tap();
     const frame = entry(page, 'Second').locator('.entry-preview');
     await expect(frame).toHaveText(FRAME);
+    // The tap puts the focus on the row, which must not open the card as well.
+    await page.waitForTimeout(400);
+    await expect(card(page)).toBeHidden();
     expect((await frame.boundingBox())!.height).toBeGreaterThan(40);
     await page.screenshot({ path: testInfo.outputPath('phone.png') });
     await frame.tap();
     await expect(entry(page, 'Second')).not.toHaveAttribute('open');
+
+    // Closed from deep in the text, the row comes back clear of the sticky Contents bar.
+    await row(page, 'Second').locator('.entry-name').tap();
+    const deep = entry(page, 'Second').locator('.entry-prose > p', { hasText: 'Part 12.' });
+    await deep.scrollIntoViewIfNeeded();
+    await deep.tap();
+    await expect(entry(page, 'Second')).not.toHaveAttribute('open');
+    const bar = (await page.locator('.toc-fold').boundingBox())!;
+    const name = (await row(page, 'Second').locator('.entry-name').boundingBox())!;
+    expect(name.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    await page.screenshot({ path: testInfo.outputPath('phone-closed-again.png') });
   });
 });
