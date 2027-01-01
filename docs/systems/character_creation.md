@@ -1248,7 +1248,10 @@ offers no gift on the Path named by `?path_id=`, or on any Path when none is nam
 - `POST /api/character-creation/applications/{id}/request-revisions/` - Request revisions
 - `POST /api/character-creation/applications/{id}/deny/` - Deny
 - `POST /api/character-creation/applications/{id}/comments/` - Staff comment
-- `GET /api/character-creation/applications/pending-count/` - Pending count
+- `GET /api/character-creation/applications/pending-count/` - How many wait on staff:
+  submitted or in review (a claimed application still counts; one sent back does not)
+- `GET /api/character-creation/applications/?status__in=a,b` - Staff's list in any of
+  several statuses (the staff list's In progress default); `?status=` takes one
 
 ### Staff-Only
 - `POST /api/character-creation/drafts/{id}/add-to-roster/` - Bypass review, add to roster

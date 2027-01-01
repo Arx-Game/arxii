@@ -76,11 +76,15 @@ inbox, so each filter on the page can show its count. `accounts/<id>/history/`
   beside the title (the previous page in the tab, read from React Router's entry number
   `history.state.idx`, which a filter's replace keeps; the trail's last step when the page was
   opened directly), buttons at the right of the title (`actions`), and `ApplicationsAlert`, a red alert while any character application
-  waits (`useWaitingApplicationCount`: new characters submitted and unclaimed, plus pending
-  roster applications). The header's Staff link carries the same count in red.
+  waits (`useWaitingApplicationCount`: new characters submitted or claimed and not yet
+  decided, plus pending roster applications; a claimed one keeps counting, so one a reviewer
+  took and left keeps the alert up, and one sent back for revisions waits on its player and
+  does not count). The header's Staff link carries the same count in red.
 - `/staff/applications` (`StaffApplicationsPage`) lists new characters' and roster characters'
-  applications together under one status filter kept as `?status=`. A roster application has no
-  in-review or revisions state, so those filters show new characters only. On a review, the
+  applications together under one status filter kept as `?status=`. It opens on **In progress**:
+  new characters submitted, in review or sent back for revisions (`?status__in=` on the
+  applications endpoint) and pending roster applications, each row showing its status and who
+  claimed it. The other filters are Approved, Denied, Withdrawn and All. On a review, the
   character's name opens the waiting sheet (`/characters/create/sheet?draft=<id>`).
 - Telnet `petition` only points at the web page and shows the status of the player's own
   petition (`commands/account/staff_contact.py`).

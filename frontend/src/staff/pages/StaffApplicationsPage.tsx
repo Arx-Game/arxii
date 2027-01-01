@@ -15,19 +15,25 @@ import { STAFF_HOME } from '@/staff/utils';
 interface StatusOption {
   label: string;
   value: string;
-  /** The status this means for a new character's application. */
-  fresh: ApplicationStatus;
-  /** The status this means for a roster character's, when it has one. */
+  /** The statuses this means for a new character's application; none is every one. */
+  fresh: readonly ApplicationStatus[];
+  /** The status this means for a roster character's; none is every one. */
   roster?: RosterApplicationStatus;
 }
 
+/** In progress comes first and is the default: an application a reviewer claimed and left,
+ *  or one sent back to its player, is still unfinished and stays in view. */
 const STATUS_OPTIONS: StatusOption[] = [
-  { label: 'Waiting', value: 'waiting', fresh: 'submitted', roster: 'pending' },
-  { label: 'In Review', value: 'in_review', fresh: 'in_review' },
-  { label: 'Revisions Requested', value: 'revisions_requested', fresh: 'revisions_requested' },
-  { label: 'Approved', value: 'approved', fresh: 'approved', roster: 'approved' },
-  { label: 'Denied', value: 'denied', fresh: 'denied', roster: 'denied' },
-  { label: 'Withdrawn', value: 'withdrawn', fresh: 'withdrawn', roster: 'withdrawn' },
+  {
+    label: 'In progress',
+    value: 'in_progress',
+    fresh: ['submitted', 'in_review', 'revisions_requested'],
+    roster: 'pending',
+  },
+  { label: 'Approved', value: 'approved', fresh: ['approved'], roster: 'approved' },
+  { label: 'Denied', value: 'denied', fresh: ['denied'], roster: 'denied' },
+  { label: 'Withdrawn', value: 'withdrawn', fresh: ['withdrawn'], roster: 'withdrawn' },
+  { label: 'All', value: 'all', fresh: [] },
 ];
 
 const STATUS_PARAM = 'status';
@@ -80,8 +86,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function NewCharacters({ status }: { status: ApplicationStatus }) {
-  const { data, isLoading } = useApplications(status);
+function NewCharacters({ statuses }: { statuses: readonly ApplicationStatus[] }) {
+  const { data, isLoading } = useApplications(statuses);
   const applications = data?.results;
   if (isLoading) return <p className="text-muted-foreground">Loading...</p>;
   if (!applications?.length) return <p className="text-muted-foreground">No applications.</p>;
@@ -107,7 +113,7 @@ function NewCharacters({ status }: { status: ApplicationStatus }) {
   );
 }
 
-function RosterCharacters({ status }: { status: RosterApplicationStatus }) {
+function RosterCharacters({ status }: { status?: RosterApplicationStatus }) {
   const [page, setPage] = useState(1);
   const { data, isLoading } = useRosterApplications(status, page);
   const applications = data?.results;
@@ -156,14 +162,12 @@ export function StaffApplicationsPage() {
 
       <div className="space-y-8">
         <Section title="New characters">
-          <NewCharacters status={selected.fresh} />
+          <NewCharacters statuses={selected.fresh} />
         </Section>
-        {selected.roster && (
-          <Section title="Roster characters">
-            {/* Keyed by status so a new filter starts on its first page. */}
-            <RosterCharacters key={selected.roster} status={selected.roster} />
-          </Section>
-        )}
+        <Section title="Roster characters">
+          {/* Keyed by filter so a new one starts on its first page. */}
+          <RosterCharacters key={selected.value} status={selected.roster} />
+        </Section>
       </div>
     </div>
   );
