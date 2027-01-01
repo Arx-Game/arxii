@@ -137,9 +137,9 @@ export function Entry({
             </summary>
           </HoverCardTrigger>
           {/* An entry with nothing to choose is a step that holds controls: it stays open. */}
-          <div
+          <div // NOSONAR only catches clicks; the summary is the control
             className="entry-prose"
-            role="presentation" // NOSONAR only catches clicks; the summary is the control
+            role="presentation"
             onClick={onChoose ? closeFromReading : undefined}
           >
             {preview && <p className="entry-preview">{preview}</p>}
