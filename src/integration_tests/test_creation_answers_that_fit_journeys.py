@@ -864,6 +864,22 @@ class WhatIsToldAndSaved(CreationAnswersCase):
             ],
         )
 
+    @override_settings(
+        SITE_URL="https://arx.test", STAFF_ALERT_DISCORD_WEBHOOK="https://discord.test/hook"
+    )
+    def test_a_name_puts_no_link_of_its_own_in_the_staff_channel(self) -> None:
+        """Staff see one line, one link and no Markdown, however the name is written (#6242)."""
+        draft = self._new_draft()
+        typed = "Ann\n[Open the page](https://evil.example/login) " + "x" * 3000
+        self._patch(draft, {"draft_data": {"first_name": typed}})
+        with patch("world.staff_inbox.alerts.requests.post") as post:
+            application = self._submit(draft)
+        line, link = post.call_args.kwargs["json"]["content"].split("\n")
+        self.assertEqual(link, f"<https://arx.test/staff/applications/{application}>")
+        self.assertTrue(line.startswith("New character to review: Ann Open the page "), line)
+        self.assertNotRegex(line, r"[\[\]()<>/]")
+        self.assertLessEqual(len(line), 200)
+
     def test_an_answer_that_comes_too_late_is_refused_with_its_reason(self) -> None:
         """The Review page and the staff page print the ``detail`` of these answers (#5773)."""
         draft = self._new_draft()
