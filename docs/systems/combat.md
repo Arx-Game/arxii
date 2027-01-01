@@ -249,8 +249,9 @@ at that level when nobody chose one and none is suggested for its kind.
 When a round resolves, a compelled character's resist roll comes first, then boss windows are
 held, then NPCs choose their actions. The round then starts (upkeep is paid and combos are
 detected), passive abilities fire, everyone acts, declared object actions and clashes resolve,
-the break bar is assessed, and the round's conditions tick. Under the Timed and Manual paces the
-room is told the name of a player character who declared nothing. See
+the break bar is assessed, and the round's conditions tick. Clashes resolve in the order they
+opened, and the fighters in one clash roll in the order they first declared for it. Under the
+Timed and Manual paces the room is told the name of a player character who declared nothing. See
 `combat-resolution-loop.md` for the loop in detail.
 
 A few declarations have their own rules:

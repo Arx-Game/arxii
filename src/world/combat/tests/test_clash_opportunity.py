@@ -11,7 +11,9 @@ One test per clash flavor. Tests verify:
   - Skip when resolution pool missing: no CLASH formed without clash_resolution_pool.
 """
 
-from django.test import TestCase
+from django.db import connection
+from django.test import TestCase, tag
+from django.test.utils import CaptureQueriesContext
 
 from actions.factories import ConsequencePoolFactory
 from world.combat.constants import ClashFlavor, ClashStatus, LockPcRole
@@ -178,6 +180,54 @@ class DetectClashOpportunitiesTests(TestCase):
         self.assertEqual(clash.progress, 5)
         self.assertEqual(clash.resolution_consequence_pool, pool)
         self.assertEqual(clash.initiator, participant.character_sheet)
+
+    @tag("regression")
+    def test_reads_that_open_clashes_are_ordered_not_left_to_the_database(self):
+        """Regression for #ISSUE_TBD. Each read that opens clashes carries an ORDER BY.
+
+        The round's clashes resolve in ``Clash.pk`` order, which is the order detection made
+        them in, so that order is only fixed when detection's own reads are. Left unordered,
+        PostgreSQL returns the declared actions, the opponents and a grip's targets in any
+        order once one of those rows has been rewritten. SQLite returns them in one order
+        with or without the ORDER BY, so this asserts the ordering on the reads themselves.
+        """
+        from world.combat.clash import detect_clash_opportunities
+
+        encounter = CombatEncounterFactory()
+        opponent = CombatOpponentFactory(encounter=encounter)
+        fighters = [CombatParticipantFactory(encounter=encounter) for _ in range(2)]
+        npc_entry = ThreatPoolEntryFactory(
+            pool=opponent.threat_pool,
+            is_lock_applying=True,
+            clash_resolution_pool=ConsequencePoolFactory(),
+        )
+        self._npc_action(opponent=opponent, threat_entry=npc_entry, targets=fighters)
+
+        with CaptureQueriesContext(connection) as captured:
+            clashes = detect_clash_opportunities(encounter=encounter, round_number=1)
+
+        self.assertEqual(len(clashes), 2)
+        # Every read of several rows: the fighters' declared actions for CLASH and for a
+        # sustained LOCK, the opponents' actions for an escaped LOCK and for WARD, the
+        # opponents with a barrier for BREAK, and the fighters one lock-applying action targets.
+        tables = (
+            "arxii_combatroundaction",
+            "arxii_combatopponentaction",
+            "arxii_combatopponent",
+            "arxii_combatparticipant",
+        )
+        reads = [
+            (sql.split(' FROM "', 1)[1].split('"', 1)[0], "ORDER BY" in sql[-120:])
+            for sql in (query["sql"] for query in captured.captured_queries)
+            if sql.startswith("SELECT") and ' FROM "' in sql and "LIMIT" not in sql
+        ]
+        reads = [(table, ordered) for table, ordered in reads if table in tables]
+        self.assertEqual(len(reads), 6, reads)
+        self.assertEqual(
+            [table for table, ordered in reads if not ordered],
+            [],
+            "detection read these tables' rows unordered",
+        )
 
     def test_ward_from_sustained_attack(self):
         """NPC's round action threat_entry is_sustained_attack → one WARD with

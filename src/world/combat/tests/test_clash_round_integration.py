@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-from django.test import TestCase
+from django.db import connection
+from django.test import TestCase, tag
+from django.test.utils import CaptureQueriesContext
 
 from actions.factories import ActionTemplateFactory, ConsequencePoolFactory
 from world.checks.test_helpers import SeededLevelLadderMixin, force_check_outcome
@@ -297,6 +299,107 @@ class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
             round_number=1,
         ).count()
         self.assertEqual(remaining, 0, "All ClashContributionDeclaration rows should be deleted.")
+
+    # ---------------------------------------------------------------------------
+    # 4b. The post-pass does not leave its order to the database
+    # ---------------------------------------------------------------------------
+
+    @tag("regression")
+    def test_contributions_resolve_in_the_order_they_were_declared(self) -> None:
+        """Regression for #ISSUE_TBD. Two fighters in one clash roll in the order they declared.
+
+        The post-pass read the round's declarations with no ORDER BY, so the database chose
+        whose contribution resolved first. SQLite walks the declaration's unique index and
+        names the fighter who joined the fight first; PostgreSQL names whichever row it finds
+        first and changes its mind once rows are rewritten. Here the fighter who joined second
+        declares first, so the order declared and the order the database prefers differ.
+        """
+        fight = make_fight(pcs=2, opponents=0, pc_anima=30)
+        encounter = fight.encounter
+        joined_first, joined_second = fight.participants
+        opponent = self._make_opponent(encounter)
+        self._add_npc_action(opponent, round_number=1)
+        clash = ClashFactory(
+            encounter=encounter,
+            npc_opponent=opponent,
+            status=ClashStatus.ACTIVE,
+            progress=0,
+            pc_win_threshold=20,
+            npc_win_threshold=20,
+            resolution_consequence_pool=ConsequencePoolFactory(),
+        )
+        technique = self._make_technique()
+        declared_order = [joined_second, joined_first]
+        for participant in declared_order:
+            CharacterEngagementFactory(character=participant.character_sheet)
+            ClashContributionDeclaration.objects.create(
+                encounter=encounter,
+                round_number=1,
+                participant=participant,
+                clash=clash,
+                action_slot=ClashActionSlot.FOCUSED,
+                technique=technique,
+            )
+            CombatRoundAction.objects.create(participant=participant, round_number=1)
+
+        # One forced outcome for each fighter's roll.
+        with force_check_outcome(self.outcome_success, self.outcome_success):
+            resolve_round(encounter)
+
+        resolved_order = list(
+            ClashContribution.objects.filter(clash_round__clash=clash)
+            .order_by("pk")
+            .values_list("character_id", flat=True)
+        )
+        self.assertEqual(
+            resolved_order,
+            [participant.character_sheet_id for participant in declared_order],
+            "contributions resolved in the database's order, not the order declared",
+        )
+
+    @tag("regression")
+    def test_active_clashes_are_read_in_pk_order_not_left_to_the_database(self) -> None:
+        """Regression for #ISSUE_TBD. The post-pass reads a fight's clashes with an ORDER BY.
+
+        ``_resolve_clashes`` promises to drive the ACTIVE clashes in ``Clash.pk`` order, and
+        each one's rolls and outcome line follow that order. The read carried no ORDER BY, so
+        PostgreSQL was free to return them in any order once a clash row had been rewritten
+        (every clash is rewritten each round it runs). SQLite hands rows back in pk order with
+        or without the ORDER BY, so asserting the resulting order proves nothing here; this
+        asserts the ordering on the read itself, as the completion counters' test does.
+        """
+        encounter, participant = self._start_fight()
+        opponent = self._make_opponent(encounter)
+        self._add_npc_action(opponent, round_number=1)
+        for _ in range(2):
+            ClashFactory(
+                encounter=encounter,
+                npc_opponent=opponent,
+                status=ClashStatus.ACTIVE,
+                progress=0,
+                pc_win_threshold=20,
+                npc_win_threshold=20,
+                resolution_consequence_pool=ConsequencePoolFactory(),
+            )
+        CombatRoundAction.objects.create(participant=participant, round_number=1)
+
+        with CaptureQueriesContext(connection) as captured:
+            result = resolve_round(encounter)
+
+        self.assertEqual(len(result.clash_outcomes), 2)
+        # The one read that loads every ACTIVE clash of the fight with its opponent.
+        clash_reads = [
+            query["sql"]
+            for query in captured.captured_queries
+            if query["sql"].startswith('SELECT "arxii_clash"."id"')
+            and 'INNER JOIN "arxii_combatopponent"' in query["sql"]
+            and "LIMIT" not in query["sql"]
+        ]
+        self.assertEqual(len(clash_reads), 1, clash_reads)
+        self.assertTrue(
+            clash_reads[0].endswith('ORDER BY "arxii_clash"."id" ASC'),
+            "the post-pass read the fight's active clashes unordered",
+        )
 
     # ---------------------------------------------------------------------------
     # 5. Resolved clash appears in outcomes; subsequent rounds don't re-process
