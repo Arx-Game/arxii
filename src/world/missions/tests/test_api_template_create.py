@@ -128,6 +128,15 @@ class MissionTemplateCreateTests(TestCase):
                 self.assertIn("reward_group_rule", res.json())
         self.assertEqual(MissionTemplate.objects.count(), 0)
 
+        # The Create Mission page sends the built rule on every create; it still saves.
+        built = self.client.post(
+            URL,
+            self._valid_body(reward_group_rule=RewardGroupRule.ALL_EQUAL.value),
+            format="json",
+        )
+        self.assertEqual(built.status_code, 201, built.content)
+        self.assertEqual(built.json()["reward_group_rule"], RewardGroupRule.ALL_EQUAL.value)
+
     def test_rejects_negative_cooldown(self) -> None:
         """ISO 8601 accepts a leading sign — guard at the validator layer."""
         res = self.client.post(URL, self._valid_body(cooldown="-P1D"), format="json")
