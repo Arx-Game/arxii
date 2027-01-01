@@ -21,9 +21,12 @@ used to live here (#2426 Task 7, ``seed_starter_gift_catalog()``) is retired
 ``load_world_content()``, not something ``seed_magic_dev()`` authors.
 """
 
-from django.test import TestCase, override_settings
+from django.test import TestCase, override_settings, tag
 
 from world.checks.constants import ModifierSize
+from world.combat.constants import COMBO_MIN_SLOTS
+from world.combat.models import ComboDefinition
+from world.seeds.game_content.combos import seed_combo_palette
 from world.seeds.game_content.magic import (
     MagicConfigResult,
     RitualSeedResult,
@@ -2090,3 +2093,59 @@ class TestSeedMagicDevVariants(TestCase):
             # means unrestricted, and the seeded "Social Arts" gift leaves it
             # empty rather than minting a resonance to put in it (#2967).
             self.assertIn(v.resonance_id, authored)
+
+
+@override_settings(SEED_SAMPLE_CONTENT=True)
+class SeedComboPaletteSlotTests(TestCase):
+    """The seeded combo palette obeys the never-solo rule (#2051).
+
+    The round scanner drops a combo with fewer than ``COMBO_MIN_SLOTS`` slots
+    before it reads any declaration, so a seeded combo short of that is one no
+    party is ever offered and nobody can discover.
+    """
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        seed_combo_palette()
+
+    @tag("regression")
+    def test_twin_strike_seeds_a_slot_for_each_of_its_two_attackers(self) -> None:
+        """Regression for #ISSUE_TBD. Twin Strike was seeded with one Attack slot.
+
+        Its description says "Two attackers strike in perfect unison", so it
+        needs two Ranged Attack slots, and no seeded combo may sit below the
+        minimum the scanner and ``ComboDefinition.clean()`` both require.
+        """
+        twin_strike = ComboDefinition.objects.get(slug="twin-strike")
+        self.assertEqual(
+            list(
+                twin_strike.slots.order_by("slot_number").values_list(
+                    "slot_number", "required_action_type__name"
+                )
+            ),
+            [(1, "Ranged Attack"), (2, "Ranged Attack")],
+        )
+        seeded = list(ComboDefinition.objects.order_by("slug"))
+        self.assertEqual(len(seeded), 4)
+        for combo in seeded:
+            with self.subTest(combo=combo.slug):
+                self.assertGreaterEqual(combo.slots.count(), COMBO_MIN_SLOTS)
+
+    @tag("regression")
+    def test_rerun_gives_an_earlier_one_slot_twin_strike_its_second_slot(self) -> None:
+        """Regression for #ISSUE_TBD. A database seeded earlier holds the one-slot row.
+
+        Running the seed again adds the missing second slot and leaves the
+        first one as it was.
+        """
+        twin_strike = ComboDefinition.objects.get(slug="twin-strike")
+        twin_strike.slots.exclude(slot_number=1).delete()
+        first_slot_pk = twin_strike.slots.get().pk
+
+        seed_combo_palette()
+
+        self.assertEqual(
+            list(twin_strike.slots.order_by("slot_number").values_list("slot_number", flat=True)),
+            [1, 2],
+        )
+        self.assertEqual(twin_strike.slots.get(slot_number=1).pk, first_slot_pk)
