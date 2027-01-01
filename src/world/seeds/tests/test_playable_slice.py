@@ -181,7 +181,7 @@ class TestSeededCharacterCreation(TestCase):
             birthday_month=6,
             birthday_day=12,
             height_band=height_band,
-            height_inches=(height_band.min_inches + height_band.max_inches) // 2,
+            height_inches=sum(height_band.inches_for(gender)) // 2,
             build=build,
             draft_data=draft_data,
         )

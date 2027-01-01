@@ -71,6 +71,11 @@ from world.forms.models import HeightBand
 
 # Get midpoint of a band's range
 band.midpoint  # (min_inches + max_inches) // 2
+
+# The band's range for one gender: both ends plus Gender.height_shift_inches.
+# The stored range is a man's; a woman's Average (68 to 71) is 62 to 65.
+band.inches_for(gender)  # (shortest, tallest)
+# Under a mask the real height word is read in the ranges of the gender the mask shows.
 ```
 
 ### SpeciesFormTrait
@@ -143,7 +148,7 @@ form = create_true_form(character, {hair_trait: black_option, eye_trait: blue_op
 # Raises ValueError if true form already exists
 
 # Height/build calculations
-band = get_height_band(70)  # Returns HeightBand or None
+band = get_height_band(70, sheet.gender)  # HeightBand or None, in that gender's ranges
 weight = calculate_weight(70, build)  # height * factor, clamped by band bounds
 apparent_height, band = get_apparent_height(character)  # Includes trait modifiers
 apparent_build = get_apparent_build(character)  # None if band.hide_build
@@ -506,7 +511,7 @@ All act on the character named by `X-Character-ID` (else the puppet).
   (`persona_id`, `persona_name`; null and blank when there is none)
 
 ### Height Bands
-- `GET /api/forms/height-bands/` - List CG-selectable height bands (staff too: the draft accepts no other band)
+- `GET /api/forms/height-bands/` - List CG-selectable height bands with their stored ranges (staff too: the draft accepts no other band); the draft's own `height_bands` carry the ranges for its gender
 - `GET /api/forms/height-bands/{id}/` - Get single height band
 
 ### Builds

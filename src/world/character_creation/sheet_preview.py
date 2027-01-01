@@ -880,7 +880,11 @@ def _appearance(plan: _Plan) -> AppearanceSection:
     )
     # A chosen trait may add height, as the in-game sheet counts it (#5403).
     added = sum(option.height_modifier_inches or 0 for option in selections.values())
-    band = get_height_band(draft.height_inches + added) if draft.height_inches else None
+    band = (
+        get_height_band(draft.height_inches + added, draft.selected_gender)
+        if draft.height_inches
+        else None
+    )
     return AppearanceSection(
         height_inches=draft.height_inches or None,
         height_band=band.display_name if band is not None else None,

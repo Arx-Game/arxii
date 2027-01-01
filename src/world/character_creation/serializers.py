@@ -1825,7 +1825,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
     # Appearance fields
-    height_band = HeightBandSerializer(read_only=True)
+    height_band = serializers.SerializerMethodField()
     # Any band resolves here; ``validate`` refuses one the draft is not offered (#5315).
     height_band_id = serializers.PrimaryKeyRelatedField(
         queryset=HeightBand.objects.all(),
@@ -2056,10 +2056,20 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             "derived_anchors",
         ]
 
+    @extend_schema_field(HeightBandSerializer(allow_null=True))
+    def get_height_band(self, obj: CharacterDraft) -> dict | None:
+        """The band the draft's height is in, with its range for the draft's gender."""
+        band = obj.current_height_band()
+        if band is None:
+            return None
+        return HeightBandSerializer(band, context={"gender": obj.selected_gender}).data
+
     @extend_schema_field(HeightBandSerializer(many=True))
     def get_height_bands(self, obj: CharacterDraft) -> list[dict]:
         """The bands this draft may pick, tallest-opening cards included (#5315)."""
-        return HeightBandSerializer(obj.offered_height_bands(), many=True).data
+        return HeightBandSerializer(
+            obj.offered_height_bands(), many=True, context={"gender": obj.selected_gender}
+        ).data
 
     def get_has_existing_characters(self, obj: CharacterDraft) -> bool:
         """True if account has any active roster tenure (for advanced CG options)."""
@@ -3376,6 +3386,24 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(exc.user_message) from exc
         return cleaned
 
+    def _check_height(self, attrs: dict[str, Any]) -> None:
+        """Refuse sent inches outside the band's range for the draft's gender."""
+        draft = self.instance
+        band = attrs.get("height_band") or (draft.current_height_band() if draft else None)
+        inches = attrs.get("height_inches")
+        if inches is None or band is None:
+            return
+        gender = attrs.get("selected_gender", draft.selected_gender if draft else None)
+        shortest, tallest = band.inches_for(gender)
+        if not shortest <= inches <= tallest:
+            raise serializers.ValidationError(
+                {
+                    "height_inches": (
+                        f"Must be between {shortest} and {tallest} for {band.display_name}."
+                    )
+                }
+            )
+
     def validate(self, attrs):
         """Cross-field validation."""
         picked_band = attrs.get("height_band")
@@ -3389,22 +3417,7 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError(
                     {"height_band_id": f"{picked_band.display_name} is not open to you."}
                 )
-        height_band = picked_band or (self.instance.height_band if self.instance else None)
-        height_inches = attrs.get("height_inches")
-
-        if (
-            height_inches is not None
-            and height_band is not None
-            and not (height_band.min_inches <= height_inches <= height_band.max_inches)
-        ):
-            raise serializers.ValidationError(
-                {
-                    "height_inches": (
-                        f"Must be between {height_band.min_inches} and "
-                        f"{height_band.max_inches} for {height_band.display_name}."
-                    )
-                }
-            )
+        self._check_height(attrs)
 
         # Birthday pair must name a real Gregorian date (#2756).
         month = attrs.get("birthday_month", self.instance.birthday_month if self.instance else None)

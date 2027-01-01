@@ -2242,6 +2242,18 @@ class CharacterDraft(SharedMemoryModel):
 
         return get_cg_height_bands(self.height_band_bonus)
 
+    def current_height_band(self) -> HeightBand | None:
+        """The offered band that holds the draft's inches for its gender, else the picked one.
+
+        A band's range moves when the gender changes, or when staff change it. The height
+        stays and the band follows it, as the band does on a finished character's sheet.
+        """
+        for band in self.offered_height_bands() if self.height_inches else ():
+            shortest, tallest = band.inches_for(self.selected_gender)
+            if shortest <= self.height_inches <= tallest:
+                return band
+        return self.height_band
+
     @property
     def free_stat_points(self) -> int:
         """The statistics points the held cards buy, in whole stat points (#5317).

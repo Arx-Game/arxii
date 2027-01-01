@@ -89,6 +89,12 @@ class HeightBandSerializer(serializers.ModelSerializer):
             "cg_hint",
         ]
 
+    def to_representation(self, instance: HeightBand) -> dict[str, Any]:
+        """The range is the one for the ``gender`` in the context, when it holds one."""
+        data = super().to_representation(instance)
+        data["min_inches"], data["max_inches"] = instance.inches_for(self.context.get("gender"))
+        return data
+
 
 class BuildSerializer(serializers.ModelSerializer):
     class Meta:
