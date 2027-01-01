@@ -163,7 +163,7 @@ and manifestation as its skill."
   Path's skill.
 - **No Anima Check and no ritual.** The Magic stage has no Anima Check step, the draft's three
   Anima Check keys are retired, and finalize writes no anima ritual. The Resonance is the last
-  step every draft has, followed by the fighting style and the training steps when they apply.
+  step every draft has, followed by the training step when it applies (the fighting style moved to the character sheet, #6214).
 - **The sheet.** The waiting sheet and the character sheet read "Magic check: Stamina +
   Manifestation" on the Spellbook tab, and show no anima ritual for a new character.
 - **Staff.** Grant magic and the NPC powers form ask for no stat or skill.

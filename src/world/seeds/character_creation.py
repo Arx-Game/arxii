@@ -1386,8 +1386,10 @@ def seed_character_creation_dev() -> None:
     # The three CG genders (#4022). No "Unspecified": null on the sheet is the
     # unknown gender, and an NPC-only row is authored with is_cg_selectable off.
     authored_or_sample(Gender, {"display_name": "Male"}, key="male")
-    authored_or_sample(Gender, {"display_name": "Female"}, key="female")
-    authored_or_sample(Gender, {"display_name": "Non-Binary"}, key="non_binary")
+    authored_or_sample(Gender, {"display_name": "Female", "height_shift_inches": -6}, key="female")
+    authored_or_sample(
+        Gender, {"display_name": "Non-Binary", "height_shift_inches": -3}, key="non_binary"
+    )
     # Keyed by the authored rows' own names, so a database that authors its bands and
     # builds finds them instead of gaining a second "Average" beside them.
     authored_or_sample(

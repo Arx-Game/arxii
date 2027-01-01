@@ -5083,7 +5083,7 @@
 - `get_cg_builds() -> 'QuerySet[Build]' - Get builds available in character creation.`
 - `get_cg_form_options(species: 'Species', base_species: 'Species | None' = None) -> 'dict[FormTrait, list[FormTraitOption]]' - Get available form trait options for character creation.`
 - `get_cg_height_bands(extra_bands: 'int' = 0) -> 'QuerySet[HeightBand]' - Get height bands available in character creation.`
-- `get_height_band(height_inches: 'int') -> 'HeightBand | None' - Get the HeightBand for a given height in inches.`
+- `get_height_band(height_inches: 'int', gender: 'Gender | None' = None) -> 'HeightBand | None' - Get the HeightBand for a given height in inches, as the bands run for ``gender``.`
 - `get_presented_appearance(character: 'Any', *, pierced: 'bool' = False) -> 'list[PresentedTrait]' - The form traits a viewer reads, for telnet and web.`
 - `knows_style(character_sheet: 'Any', option: 'FormTraitOption') -> 'bool' - True when the sheet may produce ``option`` (ungated options always may).`
 - `learn_style(character_sheet: 'Any', option: 'FormTraitOption', *, taught_by_label: 'str' = '') -> 'None' - Grant knowledge of an exotic option — 'learned by having it done' (#2632).`
@@ -6034,6 +6034,7 @@
   - lore_effects <- buildings.MaterialLoreEffect
   - building_uses <- buildings.BuildingMaterial
   - furniture_decoration_kinds <- buildings.DecorationKind
+  - beginnings <- character_creation.Beginnings
   - clues_about <- clues.Clue
   - clue_triggers <- clues.ItemClueTrigger
   - codex_entries_about <- codex.CodexEntry

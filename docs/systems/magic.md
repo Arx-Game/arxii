@@ -1260,7 +1260,7 @@ picked and `join_tradition` sheds it when she joins a living one, so the excepti
 affinity skill the draft's own Tradition does not teach, and all three with no Tradition picked.
 `required_spend` follows the shorter list (`min(total, training_capacity(draft, max_skill_value))`), so a draft can always be
 finished. `reconcile_magic_training(draft)` (renamed from `reconcile_combat_style`; run by `select-tradition`
-and by the draft PATCH when the Tradition, style or Path changes, #5394) also drops allocated points on a skill the new
+and by the draft PATCH when the Tradition or Path changes, #5394) also drops allocated points on a skill the new
 Tradition does not teach. `TraditionSerializer.taught_skill_names` carries the one-line "Teaches Reflection
 and Heroism" names.
 

@@ -1030,7 +1030,7 @@ def calculate_weight(height_inches: int, build: Build) -> int:
     """
     raw_weight = int(height_inches * build.weight_factor)
 
-    # Get the height band to check for weight bounds
+    # Get the height band to check for weight bounds, which are the same for every gender
     band = get_height_band(height_inches)
     if band:
         if band.weight_max is not None:
@@ -1054,7 +1054,7 @@ def get_apparent_height(character: Any) -> tuple[int, HeightBand | None]:
     if apparent_height is None:
         return (0, None)
 
-    return (apparent_height, get_height_band(apparent_height))
+    return (apparent_height, get_height_band(apparent_height, sheet.gender))
 
 
 def get_apparent_build(character: Any) -> Build | None:

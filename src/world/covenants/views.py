@@ -46,6 +46,7 @@ from world.covenants.models import (
     CovenantRank,
     CovenantRite,
     CovenantRole,
+    CovenantRoleTechniqueSpecialty,
 )
 from world.covenants.permissions import (
     CanKickFromCovenant,
@@ -84,7 +85,7 @@ from world.covenants.services import (
     transfer_top,
 )
 from world.covenants.sphinx import judge_vow
-from world.covenants.style_profile import vow_names_by_style
+from world.covenants.style_profile import vows_by_style
 from world.roster.selectors import played_by
 
 
@@ -258,6 +259,13 @@ class CovenantRoleViewSet(ActingPersonaMixin, viewsets.ReadOnlyModelViewSet):
     filter_backends = [DjangoFilterBackend]
     filterset_class = CovenantRoleFilter
     queryset = CovenantRole.objects.all().order_by("covenant_type", "name")
+
+    def get_serializer_context(self) -> dict:
+        """Every role's technique specialties, read in one query (#6214)."""
+        specialties: dict[int, list[CovenantRoleTechniqueSpecialty]] = defaultdict(list)
+        for row in CovenantRoleTechniqueSpecialty.objects.all():
+            specialties[row.covenant_role_id].append(row)
+        return {**super().get_serializer_context(), "specialties_by_role": specialties}
 
     @action(detail=False, methods=["GET"], url_path="sphinx", pagination_class=None)
     def sphinx(self, request: Request) -> Response:
@@ -845,12 +853,12 @@ class CombatStyleViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = CombatStyle.objects.select_related("hit_stat").order_by("name")
 
     def get_serializer_context(self) -> dict:
-        """Each style's gear kinds and vow names, read in one query each."""
+        """Each style's gear kinds and vows, read in one query each."""
         gear: dict[int, list[str]] = defaultdict(list)
         for style_id, kind in CombatStyleGear.objects.values_list("style_id", "gear_archetype"):
             gear[style_id].append(kind)
         return {
             **super().get_serializer_context(),
             "gear_by_style": gear,
-            "vows_by_style": vow_names_by_style(),
+            "vows_by_style": vows_by_style(),
         }

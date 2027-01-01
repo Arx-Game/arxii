@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 from datetime import datetime
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, RegexValidator
@@ -26,6 +26,9 @@ from world.forms.constants import (
 from world.items.constants import BodyRegion
 from world.scenes.constants import PersonaType
 from world.species.models import Species
+
+if TYPE_CHECKING:
+    from world.character_sheets.models import Gender
 
 SCENES_PERSONA_FK = "arxii.Persona"
 CHARACTER_SHEET_MODEL = "arxii.CharacterSheet"
@@ -92,6 +95,11 @@ class HeightBand(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     def midpoint(self) -> int:
         """Return the midpoint of this band's range."""
         return (self.min_inches + self.max_inches) // 2
+
+    def inches_for(self, gender: "Gender | None") -> tuple[int, int]:
+        """The shortest and tallest this band is for ``gender``, both inclusive."""
+        shift = gender.height_shift_inches if gender is not None else 0
+        return (self.min_inches + shift, self.max_inches + shift)
 
 
 class Build(NaturalKeyMixin, SharedMemoryModel):

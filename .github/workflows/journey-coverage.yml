@@ -36,6 +36,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: Mint a throwaway MFA_SECRETS_KEY for this job
         run: echo "MFA_SECRETS_KEY=$(python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')" >> "$GITHUB_ENV"
+      - name: Download the Postgres image
+        run: tools/fetch_postgres_image.sh
       - name: Start Postgres with max_locks_per_transaction bumped
         run: |
           docker run -d \

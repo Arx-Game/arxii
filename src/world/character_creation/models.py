@@ -1767,8 +1767,8 @@ class CharacterDraft(SharedMemoryModel):
         related_name="+",
         help_text="Selected magical tradition (gates magic template).",
     )
-    # The Gift stage's style step (#4921): one of the styles the selected Tradition
-    # teaches. Choosing another Tradition clears a style it does not teach.
+    # Picked while creation still asked for a style (#4921). Nothing writes it since #6214; a
+    # draft that holds one keeps it.
     selected_combat_style = models.ForeignKey(
         "arxii.CombatStyle",
         on_delete=models.SET_NULL,
@@ -2241,6 +2241,18 @@ class CharacterDraft(SharedMemoryModel):
         from world.forms.services import get_cg_height_bands  # noqa: PLC0415
 
         return get_cg_height_bands(self.height_band_bonus)
+
+    def current_height_band(self) -> HeightBand | None:
+        """The offered band that holds the draft's inches for its gender, else the picked one.
+
+        A band's range moves when the gender changes, or when staff change it. The height
+        stays and the band follows it, as the band does on a finished character's sheet.
+        """
+        for band in self.offered_height_bands() if self.height_inches else ():
+            shortest, tallest = band.inches_for(self.selected_gender)
+            if shortest <= self.height_inches <= tallest:
+                return band
+        return self.height_band
 
     @property
     def free_stat_points(self) -> int:

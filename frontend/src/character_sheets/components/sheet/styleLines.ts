@@ -1,13 +1,13 @@
 /**
- * The two profile lines a fighting style shows (#4921), in the Gift stage's style step and
- * on the character sheet: how it attacks and how it defends, in the gear kinds' own labels.
+ * The two profile lines a fighting style shows (#4921): how it attacks and how it defends, in
+ * the gear kinds' own labels.
  */
 
-import type { CGCombatStyleOption } from '../../types';
+import type { CombatStyleOption } from '@/character_sheets/api';
 
-/** What the two lines read: the CG style option, and the sheet's combat style too. */
+/** What the two lines read. */
 export type StyleProfileFields = Pick<
-  CGCombatStyleOption,
+  CombatStyleOption,
   'weapon_kinds' | 'armor_kinds' | 'hit_stat_name' | 'armor_share_tenths' | 'defense_style_display'
 >;
 

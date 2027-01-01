@@ -52,7 +52,10 @@ describe('SheetPanel', () => {
       skill_name: 'The Daring Dance Skill',
       skill_value: 30,
       tradition_name: 'Masque',
-      vows: ['Quicksilver', 'Warden'],
+      vows: [
+        { id: 1, name: 'Quicksilver' },
+        { id: 2, name: 'Warden' },
+      ],
     };
     renderSheet(sheet);
     expect(screen.getByText('Fighting style')).toBeInTheDocument();

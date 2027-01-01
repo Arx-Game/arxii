@@ -34,6 +34,11 @@ export function useCovenants() {
   });
 }
 
+/** Every vow, for a reader who opens one from a fighting style (#6214). */
+export function useVowsQuery() {
+  return useQuery({ queryKey: ['covenant-roles'], queryFn: () => api.getCovenantRoles() });
+}
+
 export function useCovenantDetail(id: number) {
   return useQuery({
     queryKey: covenantKeys.detail(id),

@@ -21,7 +21,7 @@ from world.covenants.models import (
 )
 from world.covenants.permissions import acting_memberships
 from world.covenants.services import resolve_effective_role
-from world.covenants.style_profile import GearKindLabel, armor_kinds, weapon_kinds
+from world.covenants.style_profile import GearKindLabel, VowLabel, armor_kinds, weapon_kinds
 from world.relationships.faces import presented_face
 from world.scenes.persona_display import sheet_id_for_viewer
 
@@ -113,12 +113,15 @@ class CovenantRoleSerializer(serializers.ModelSerializer):
     def get_technique_specialties(self, obj: CovenantRole) -> list[dict]:
         """Return the role's technique specialty rows.
 
-        Reads the ``cached_technique_specialties`` prefetch attribute (populated via
+        Reads ``specialties_by_role`` from the context when the view supplies it (#6214), then
+        the ``cached_technique_specialties`` prefetch attribute (populated via
         ``Prefetch(..., to_attr="cached_technique_specialties")``, #2443) when the
-        caller's queryset opted in; falls back to a live query otherwise so callers
-        that didn't prefetch (e.g. the small unpaginated CovenantRoleViewSet lookup
-        list) still work correctly, just without the N+1 guard.
+        caller's queryset opted in; falls back to a live query for a caller that did
+        neither.
         """
+        by_role = self.context.get("specialties_by_role")
+        if by_role is not None:
+            return CovenantRoleTechniqueSpecialtySerializer(by_role.get(obj.pk, []), many=True).data
         rows = (
             obj.cached_technique_specialties
             if hasattr(obj, "cached_technique_specialties")
@@ -549,12 +552,19 @@ class StyleGearKindSerializer(serializers.Serializer):
     label = serializers.CharField(read_only=True)
 
 
+class StyleVowSerializer(serializers.Serializer):
+    """One vow a style works with. ``/api/covenants/roles/`` holds what the vow does."""
+
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+
+
 class CombatStyleSerializer(serializers.ModelSerializer):
     """A fighting style as a player choosing one reads it (#4921, #6214).
 
     How it attacks (its weapon kinds and hit stat), how it defends (defense style, armor
     kinds and armor share) and the vows it works with. The view passes each style's gear
-    kinds as ``gear_by_style`` and its vow names as ``vows_by_style`` in context, one query
+    kinds as ``gear_by_style`` and its vows as ``vows_by_style`` in context, one query
     each for the list.
     """
 
@@ -596,5 +606,6 @@ class CombatStyleSerializer(serializers.ModelSerializer):
     def get_armor_kinds(self, obj: CombatStyle) -> list[GearKindLabel]:
         return armor_kinds(self._held(obj))
 
-    def get_vows(self, obj: CombatStyle) -> list[str]:
+    @extend_schema_field(StyleVowSerializer(many=True))
+    def get_vows(self, obj: CombatStyle) -> list[VowLabel]:
         return self.context.get("vows_by_style", {}).get(obj.pk, [])

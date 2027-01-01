@@ -2492,7 +2492,7 @@ def _build_combat_style(sheet: CharacterSheet) -> CombatStyleSection | None:
     if style is None:
         return None
     from world.covenants.models import CombatStyleGear  # noqa: PLC0415
-    from world.covenants.style_profile import armor_kinds, weapon_kinds  # noqa: PLC0415
+    from world.covenants.style_profile import armor_kinds, style_vows, weapon_kinds  # noqa: PLC0415
 
     held = list(
         CombatStyleGear.objects.filter(style=style).values_list("gear_archetype", flat=True)
@@ -2515,7 +2515,6 @@ def _build_combat_style(sheet: CharacterSheet) -> CombatStyleSection | None:
         .values_list("name", flat=True)
         .first()
     )
-    vows = list(style.compatible_roles.order_by("name").values_list("name", flat=True))
     return CombatStyleSection(
         id=style.pk,
         name=style.name,
@@ -2529,7 +2528,7 @@ def _build_combat_style(sheet: CharacterSheet) -> CombatStyleSection | None:
         skill_name=skill.name if skill is not None else "",
         skill_value=skill_value,
         tradition_name=tradition,
-        vows=vows,
+        vows=style_vows(style),
     )
 
 

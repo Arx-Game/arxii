@@ -29,7 +29,6 @@ import {
   getBeginnings,
   getBeginningsPerspectives,
   getBuilds,
-  getCGCombatStyles,
   getCGGifts,
   getCGPointBudget,
   getCGTechniqueOptions,
@@ -125,9 +124,6 @@ export const characterCreationKeys = {
   cgGifts: (draftId: number) => [...characterCreationKeys.all, 'cg-gifts', draftId] as const,
   cgGiftsFor: (draftId: number, pathId: number | null, traditionId: number | null) =>
     [...characterCreationKeys.cgGifts(draftId), pathId, traditionId] as const,
-  // Keyed by tradition too: the styles are the chosen Tradition's (#4921).
-  cgCombatStyles: (draftId: number, traditionId: number | null) =>
-    [...characterCreationKeys.all, 'cg-combat-styles', draftId, traditionId] as const,
   // Every pick of the draft the server builds the list from: a list kept from an earlier
   // pick offers techniques the server then refuses.
   cgTechniqueOptions: (draft: CharacterDraft, giftId: number | null) =>
@@ -658,18 +654,6 @@ export function useCGGifts(
     queryKey: characterCreationKeys.cgGiftsFor(draftId!, pathId ?? null, traditionId ?? null),
     queryFn: () => getCGGifts(draftId!),
     enabled: !!draftId,
-  });
-}
-
-/**
- * The combat styles the draft's chosen Tradition teaches (GiftStage style step, #4921).
- * Off until a Tradition is chosen.
- */
-export function useCGCombatStyles(draftId: number | undefined, traditionId: number | null) {
-  return useQuery({
-    queryKey: characterCreationKeys.cgCombatStyles(draftId!, traditionId),
-    queryFn: () => getCGCombatStyles(draftId!),
-    enabled: !!draftId && traditionId != null,
   });
 }
 
