@@ -276,7 +276,10 @@ export function CharacterCreationPage() {
               .split(/\b(Gifted|Glimpse)\b/)
               .map((part, index) =>
                 part === 'Gifted' || part === 'Glimpse' ? (
-                  <CodexWord key={index} name={part}>
+                  <CodexWord
+                    key={index} // NOSONAR the parts of a fixed text never move
+                    name={part}
+                  >
                     {part}
                   </CodexWord>
                 ) : (
