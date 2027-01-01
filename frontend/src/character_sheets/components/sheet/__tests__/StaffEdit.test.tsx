@@ -12,7 +12,7 @@ import type { CharacterSheetPayload, CharacterSheetStaffEdit } from '@/character
 import { renderWithProviders } from '@/test/utils/renderWithProviders';
 import { SheetPanel } from '../SheetPanel';
 import { StaffEditProvider, StaffEditToggle } from '../StaffEdit';
-import { makeCharacterSheet } from '@/test/utils/characterSheetFixtures';
+import { makeCharacterSheet, makeStaffEdit } from '@/test/utils/characterSheetFixtures';
 
 const patchStaffEdit = vi.fn();
 const restoreProfileTextVersion = vi.fn();
@@ -40,58 +40,12 @@ vi.mock('@/sheet_update_requests/api', () => ({
   fetchProfileTextVersions: (...args: unknown[]) => fetchProfileTextVersions(...args),
 }));
 
-const STORED: CharacterSheetStaffEdit = {
-  rows: {
-    stats: {},
-    skills: {},
-    specializations: {},
-    distinctions: [],
-    form: {},
-    markings: [],
-    beginnings: null,
-    path: null,
-    class_level: null,
-    public_being: null,
-    secret_being: null,
-    has_vitals: true,
-    has_gift: true,
-    has_aura: false,
-    kin_node: null,
-    residences: [],
-    properties: [],
-    reputations: [],
-    personas: [],
-    titles: [],
-    noble_titles: [],
-    ties: [],
-    covenant_roles: [],
-    mentor_bonds: [],
-  },
-  prose: {
-    description: '',
-    background: 'Raised at the quay.',
-    concept: '',
-    real_concept: '',
-    quote: '',
-    obituary: '',
-    glimpse: '',
-  },
+const STORED: CharacterSheetStaffEdit = makeStaffEdit({
+  rows: { has_vitals: true, has_gift: true },
+  prose: { background: 'Raised at the quay.' },
   name: 'Kathryn',
-  ic_birth_year: null,
-  true_height_inches: null,
-  weight_pounds: null,
-  vocation: '',
   social_rank: 10,
-  build: null,
-  gender: null,
-  pronouns: null,
-  species: null,
-  heritage: null,
-  origin_realm: null,
-  family: null,
-  tarot_card: null,
-  tarot_reversed: false,
-};
+});
 
 const ESTATE_OPTIONS = {
   open_positions: [{ id: 40, name: 'Second son (House Marrow)' }],

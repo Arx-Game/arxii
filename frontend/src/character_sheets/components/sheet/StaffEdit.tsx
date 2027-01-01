@@ -36,16 +36,12 @@ import { Band } from './primitives';
 import { StaffEditContext, type StaffEditDraft, type StaffEditState } from './staffEditContext';
 
 /** The mode for the fields below it: live only for staff, with the toggle on. */
-/** What the mode needs of a payload: the character's id and the stored values, which the
- *  server sends only to a viewer who may edit. */
-type EditablePayload = Pick<CharacterSheetPayload, 'id' | 'staff_edit'>;
-
 export function StaffEditProvider({
   sheet,
   draft,
   children,
 }: {
-  sheet: EditablePayload | undefined;
+  sheet: CharacterSheetPayload | undefined;
   /** On a waiting sheet (#6198): the draft's fields and its save. */
   draft?: StaffEditDraft;
   children: ReactNode;
@@ -57,11 +53,7 @@ export function StaffEditProvider({
 }
 
 /** The sheet header's Edit toggle; drawn only when the payload says this viewer may edit. */
-export function StaffEditToggle({
-  sheet,
-}: {
-  sheet: Pick<EditablePayload, 'staff_edit'> | undefined;
-}) {
+export function StaffEditToggle({ sheet }: { sheet: CharacterSheetPayload | undefined }) {
   const [on, setOn] = useStaffEditMode();
   if (!sheet?.staff_edit) return null;
   return (
@@ -348,10 +340,10 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
   const { stored } = state;
   const { identity, appearance } = sheet;
   const pronouns = `${identity.pronouns.subject}/${identity.pronouns.object}/${identity.pronouns.possessive}`;
-  const all: { label: string; field: string; node: ReactNode }[] = [
+  const rows: { label: string; node: ReactNode }[] = [
     {
       label: 'Real concept',
-      field: 'real_concept',
+
       node: (
         <StaffEditable
           field="real_concept"
@@ -363,7 +355,7 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Obituary',
-      field: 'obituary',
+
       node: (
         <StaffEditable
           field="obituary"
@@ -375,7 +367,7 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Heritage',
-      field: 'heritage',
+
       node: (
         <StaffEditable
           field="heritage"
@@ -387,19 +379,19 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Build',
-      field: 'build',
+
       node: (
         <StaffEditable field="build" kind="choice" label="Build" display={appearance.build?.name} />
       ),
     },
     {
       label: 'Pronouns',
-      field: 'pronouns',
+
       node: <StaffEditable field="pronouns" kind="choice" label="Pronouns" display={pronouns} />,
     },
     {
       label: 'Tarot reversed',
-      field: 'tarot_reversed',
+
       node: (
         <StaffEditable
           field="tarot_reversed"
@@ -411,7 +403,7 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Born (IC year)',
-      field: 'ic_birth_year',
+
       node: (
         <StaffEditable
           field="ic_birth_year"
@@ -423,7 +415,7 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Height (inches)',
-      field: 'true_height_inches',
+
       node: (
         <StaffEditable
           field="true_height_inches"
@@ -437,7 +429,7 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Weight (pounds)',
-      field: 'weight_pounds',
+
       node: (
         <StaffEditable
           field="weight_pounds"
@@ -450,14 +442,14 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
     },
     {
       label: 'Vocation',
-      field: 'vocation',
+
       node: (
         <StaffEditable field="vocation" kind="line" label="Vocation" display={stored.vocation} />
       ),
     },
     {
       label: 'Social rank',
-      field: 'social_rank',
+
       node: (
         <StaffEditable
           field="social_rank"
@@ -470,8 +462,6 @@ export function StaffEditBand({ sheet }: { sheet: CharacterSheetPayload }) {
       ),
     },
   ];
-  const { draft } = state;
-  const rows = draft ? all.filter((row) => draft.fields.has(row.field)) : all;
   return (
     <Band title="Staff edit">
       <dl className="refsheet-glance" data-testid="staff-edit-band">

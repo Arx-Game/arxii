@@ -125,7 +125,7 @@ export function WaitingSheetPage() {
           onWear={() => undefined}
           isSaving={false}
           mark={<span className="refsheet-waiting">Awaiting approval</span>}
-          actions={<StaffEditToggle sheet={payload} />}
+          actions={<StaffEditToggle sheet={sheet} />}
         />
         <SectionRow current={shown} onSelect={setSection} isMyCharacter sections={sections} />
 

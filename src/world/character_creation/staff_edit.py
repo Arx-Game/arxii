@@ -7,7 +7,8 @@ validation a player's save passes, and nothing is logged: the player sees the ch
 sheet when the application comes back to them.
 
 The sheet's edit mode names its fields by the finished sheet's keys (``StaffEditBody``);
-``DRAFT_FIELDS`` maps each one a draft holds onto what character creation writes.
+``DRAFT_PROSE_KEYS``, ``NAME_FIELD`` and ``DRAFT_IDENTITY_FIELDS`` map each one a draft holds
+onto what character creation writes.
 """
 
 from __future__ import annotations
@@ -39,8 +40,6 @@ DRAFT_IDENTITY_FIELDS: dict[str, str] = {
     "gender": "selected_gender_id",
 }
 NAME_FIELD = "name"
-#: Every staff-edit key a draft holds; the rest of the sheet's edit mode reads as text.
-DRAFT_FIELDS: tuple[str, ...] = (*DRAFT_PROSE_KEYS, NAME_FIELD, *DRAFT_IDENTITY_FIELDS)
 
 
 class DraftStaffEditSerializer(serializers.Serializer):
@@ -65,9 +64,6 @@ class DraftStaffEditSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 dict.fromkeys(sorted(unknown), "Staff do not edit this field on a draft.")
             )
-        if not attrs:
-            msg = "Nothing to change."
-            raise serializers.ValidationError(msg)
         return attrs
 
 

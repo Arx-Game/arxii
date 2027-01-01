@@ -1,8 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import type { CharacterSheetStaffEdit } from '../../src/character_sheets/api';
 import type { WaitingSheetPayload } from '../../src/character-creation/types';
-import { makeCharacterSheet } from '../../src/test/utils/characterSheetFixtures';
+import { makeCharacterSheet, makeStaffEdit } from '../../src/test/utils/characterSheetFixtures';
 import { mockRestRoutes } from '../support/gameHarness';
 
 /**
@@ -12,58 +11,18 @@ import { mockRestRoutes } from '../support/gameHarness';
  * stay off. The API is answered by fixtures.
  */
 
-const STORED: CharacterSheetStaffEdit = {
-  rows: {
-    stats: {},
-    skills: {},
-    specializations: {},
-    distinctions: [],
-    form: {},
-    markings: [],
-    beginnings: null,
-    path: null,
-    class_level: null,
-    public_being: null,
-    secret_being: null,
-    has_vitals: false,
-    has_gift: false,
-    has_aura: false,
-    kin_node: null,
-    residences: [],
-    properties: [],
-    reputations: [],
-    personas: [],
-    titles: [],
-    noble_titles: [],
-    ties: [],
-    covenant_roles: [],
-    mentor_bonds: [],
-  },
+const STORED = makeStaffEdit({
   prose: {
     description: 'Tall, with ink on her fingers.',
     background: 'Raised at the quay.',
     concept: 'A soldier with a drillmaster for a father',
-    real_concept: '',
     quote: 'I keep my own counsel.',
-    obituary: '',
-    glimpse: '',
   },
   name: 'Wren',
-  ic_birth_year: null,
   true_height_inches: 70,
-  weight_pounds: null,
-  vocation: '',
-  social_rank: 0,
   build: 1,
   gender: 1,
-  pronouns: null,
-  species: null,
-  heritage: null,
-  origin_realm: null,
-  family: null,
-  tarot_card: null,
-  tarot_reversed: false,
-};
+});
 
 function waitingSheet(concept: string): WaitingSheetPayload {
   const blank = makeCharacterSheet();
