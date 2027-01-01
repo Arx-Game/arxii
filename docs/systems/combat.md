@@ -299,6 +299,10 @@ Both sides can commit to something that lands in a later round. The flows are in
 **An opponent's wind-up** is a threat entry with `windup_rounds` above 0. It creates a
 `PendingOpponentAttack` in place of this round's action.
 
+- The telegraph is the opponent's action until the blow lands. In the rounds after it declares
+  the wind-up, the landing round included, it picks no other attack, starts no second wind-up
+  and does not move, however many actions a round it has. An opponent whose only attack has
+  `windup_rounds` 1 therefore lands a blow every second round at most.
 - `windup_telegraph` may use `{opponent}` and `{target}`. The line always names a target: if the
   text has no `{target}`, a clause naming it is added. Blank text uses a generic line.
 - A vow role with `calls_out_windups` calls one wind-up per round automatically. A player
