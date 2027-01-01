@@ -214,7 +214,7 @@ class PcLiveReachTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_a_target_that_does_not_qualify_fizzles_the_cast_free(self) -> None:
-        """Regression for #ISSUE_TBD. The cast raised out of ``resolve_round``, so the whole
+        """Regression for #6227. The cast raised out of ``resolve_round``, so the whole
         round failed for everybody instead of this one cast faltering at no cost."""
         technique = self._technique()
         self._only_reaches_the_airborne(technique)
@@ -244,7 +244,7 @@ class PcLiveReachTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_a_self_cast_its_caster_does_not_qualify_for_fizzles_free(self) -> None:
-        """Regression for #ISSUE_TBD. A self-targeted cast names no target, and the caster is
+        """Regression for #6227. A self-targeted cast names no target, and the caster is
         the one the requirement is asked of: it failed the whole round the same way."""
         technique = TechniqueFactory(
             gift=GiftFactory(),

@@ -1117,7 +1117,7 @@ class AFightWithAGmStaysWithTheGm(_AFightWithAGm):
 
     @tag("regression")
     def test_a_cast_at_a_target_that_does_not_qualify_falters_and_the_round_goes_on(self) -> None:
-        """Regression for #ISSUE_TBD. The whole round failed, nobody was told, and the fight
+        """Regression for #6227. The whole round failed, nobody was told, and the fight
         stood still until somebody chose again."""
         technique_name = self.wynn_casts_at_a_brute_that_does_not_qualify("ready")
         self.watch(self.tobias)
@@ -1128,7 +1128,7 @@ class AFightWithAGmStaysWithTheGm(_AFightWithAGm):
 
     @tag("regression")
     def test_a_gm_resolves_a_round_with_a_cast_at_a_target_that_does_not_qualify(self) -> None:
-        """Regression for #ISSUE_TBD. The GM read "An unexpected error occurred" (HTTP 500)."""
+        """Regression for #6227. The GM read "An unexpected error occurred" (HTTP 500)."""
         technique_name = self.wynn_casts_at_a_brute_that_does_not_qualify("timed")
         self.guard(self.tobias)
         self.watch(self.tobias)
