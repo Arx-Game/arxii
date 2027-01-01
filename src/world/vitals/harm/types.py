@@ -24,7 +24,8 @@ class HarmResult:
     maximum before the injuries roll, and these keep what the harm itself did.
     """
 
-    damage_dealt: int = 0  # the whole blow, the part a rule absorbed included
+    damage_dealt: int = 0  # the whole blow, the part a rule absorbed included: judges the injury
+    health_lost: int = 0  # the health it took: the size of the wound it makes
     got_through: int = 0  # what took health below 0: 0 = not lethal, or all of it absorbed
     health_after: int = 0
     max_health: int = 0
@@ -61,7 +62,10 @@ class Harm:
     can_kill: ClassVar[bool] = True
 
     def sized_by(self, lost: int) -> int:
-        """The damage the injuries are judged by, from the health lost and what was absorbed."""
+        """The damage the injuries are judged by, from the health lost and what was absorbed.
+
+        It decides how bad the injury is. The wound it leaves is the size of the health lost.
+        """
         return lost
 
     def interaction(self) -> Interaction | None:
@@ -79,7 +83,8 @@ class Harm:
 class SparingHarm(Harm):
     """Harm that stops at 1 health and so never kills, such as a place's (#3771).
 
-    Its injuries are judged by the whole blow, not by the health it could take.
+    Its injuries are judged by the whole blow, not by the health it could take. The wound it
+    leaves is still the size of the health it took.
     """
 
     can_kill: ClassVar[bool] = False

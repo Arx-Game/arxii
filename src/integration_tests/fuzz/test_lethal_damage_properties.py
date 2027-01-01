@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from unittest.mock import patch
 
+from django.test import tag
 from evennia.utils.idmapper.models import flush_cache
 from hypothesis import example, given, settings, strategies as st
 from hypothesis.extra.django import TestCase as HypothesisTestCase
@@ -33,6 +34,8 @@ from world.vitals.factories import CharacterVitalsFactory
 from world.vitals.harm import services as harm_services
 from world.vitals.harm.services import deal_harm
 from world.vitals.harm.types import Harm, HarmResult, SparingHarm
+from world.vitals.models import Wound
+from world.vitals.services import mend_wound
 
 healths = st.integers(-60, 120)
 amounts = st.integers(0, 200)
@@ -91,6 +94,46 @@ class ABlowOnACharacter(HypothesisTestCase):
         else:
             # Anima is never taken for nothing.
             assert spent == 0
+
+    @tag("regression")
+    @settings(max_examples=60, deadline=None)
+    @given(health=healths, amount=amounts, held=animas, percent=percents, per_ten=costs)
+    @example(health=10, amount=70, held=150, percent=100, per_ten=2)
+    @example(health=0, amount=70, held=150, percent=100, per_ten=2)
+    @example(health=10, amount=70, held=0, percent=100, per_ten=2)
+    def test_a_heal_never_gives_back_more_than_the_blow_took(
+        self, health: int, amount: int, held: int, percent: int, per_ten: int
+    ) -> None:
+        """Regression for #ISSUE_TBD. A wound was the size of the whole blow, anima's part too.
+
+        A wound's size is "the debit that caused the wound", and a party is "net-weaker for
+        having fought" (ADR-0156). So the wounds of one blow are never bigger than the health it
+        took, and the most generous heal leaves her weaker than she stood before it.
+        """
+        flush_cache()
+        sheet = CharacterSheetFactory()
+        vitals = CharacterVitalsFactory(
+            character_sheet=sheet, health=health, max_health=120, base_max_health=120
+        )
+        CharacterAnimaFactory(character=sheet, current=held, maximum=150)
+        success = CheckOutcomeFactory(name="Success", success_level=1)
+        LethalDamageAnimaAwardFactory(
+            outcome_tier=success, percent_blocked=percent, anima_per_ten_blocked=per_ten
+        )
+
+        with force_every_check_outcome(success):
+            deal_harm(sheet, Harm(amount=amount, damage_type=None, cause=None))
+
+        lost = health - vitals.health
+        wounds = list(Wound.objects.filter(character_sheet=sheet))
+        sizes = sum(wound.damage_taken for wound in wounds)
+        for wound in wounds:
+            mend_wound(sheet, sheet, wound, 1000)
+        mended_to = vitals.health
+        assert mended_to <= health, f"stood at {health}, lost {lost}, healed to {mended_to}"
+        assert sizes <= lost, f"wounds of {sizes} from a blow that took {lost} health"
+        if lost:
+            assert mended_to < health
 
 
 def kinds_of_harm(kind: type[Harm] = Harm) -> Iterator[type[Harm]]:
@@ -159,6 +202,8 @@ class EveryKindOfHarm(HypothesisTestCase):
             patch.object(kind, "settled", _noting(kind.settled, "settled", steps)),
         ):
             result = deal_harm(sheet, harm)
+        # A wound is sized by this, so it is the health that went, for every kind.
+        assert result.health_lost == health - result.health_after
         return steps, health - result.health_after
 
 

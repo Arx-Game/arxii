@@ -45,12 +45,15 @@ reads the cause. `deal_harm` runs these steps, and no kind of harm can skip one:
 4. `harm.settled(result)` runs what a kind of harm adds after them.
 
 `HarmResult` says what the harm came to. `damage_dealt` is the whole harm, the part anima blocked
-included, and it sizes the injuries. `got_through` is what took health below 0. A harm of 0 lowers
-nothing and calls for no death check, but it still rolls a knockout for a character who is already
-at a fifth of their health or less.
+included, and it judges the injury: whether the wound is major or minor, and how hard its wound
+check is. `health_lost` is the health the harm took, and it is the size of the wound the harm
+leaves. `got_through` is what took health below 0. A harm of 0 lowers nothing and calls for no
+death check, but it still rolls a knockout for a character who is already at a fifth of their
+health or less.
 
 `SparingHarm` is the kind that stops at 1 health, for a place's harm. `SparedFall` is a fall that
-must not kill.
+must not kill. A `SparingHarm`'s injury is judged by the whole harm, and a `SparedFall`'s by the
+health it took. The wound either leaves is the size of the health it took.
 
 A fight has two kinds (`world/combat/services/damage/blow.py`), and `apply_damage_to_participant`
 or an NPC's attack builds them with `blow_at`:
@@ -82,7 +85,11 @@ The arithmetic of each write, and the thresholds for the survival checks, are th
 
 1. A dead character is skipped.
 2. **Wound.** A hit of at least half of maximum health is a major wound. A smaller hit collects in
-   the round's minor wound.
+   the round's minor wound. The whole hit decides which, and how hard the wound check is. The
+   wound's size (`Wound.damage_taken`) is the health the hit took, so the part anima blocked and
+   the part a harm that stops at 1 health never took are not in it. A hit that took no health
+   (all of it blocked at 0 health or below) still rolls its wound check and may apply a wound
+   condition, but leaves no wound for a heal to mend.
 3. **Death**, when health is 0 or less and some of the harm got through. A lethal result applies
    Bleeding Out and ends the run, so no knockout is rolled.
 4. **Knockout**, when health is a fifth of the maximum or less. A condition that prevents knockout
@@ -109,7 +116,8 @@ The wound rules are in the folder guide's `wounds.py` section.
 `mend_wound` is called only from `conditions.services.perform_treatment`. The limit of one try per
 healer per wound lives there, on `TreatmentAttempt`, not in vitals. A mend that finds no room
 returns 0 and is not an error. No mend ever heals a wound past three quarters of its size
-(`NEVER_TO_FULL_FRACTION`, a code constant). Mundane first aid heals at most half
+(`NEVER_TO_FULL_FRACTION`, a code constant). A wound's size is the health its harm took, so a
+heal never gives back more health than the harm took. Mundane first aid heals at most half
 (`FIRST_AID_MEND_FRACTION`). A healing technique carries its own fraction. Healing is never passive
 or time-based ([ADR-0156](../adr/0156-double-bounded-wound-mend-the-attrition-invariant.md)).
 

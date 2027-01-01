@@ -57,7 +57,9 @@ def roll_injuries(
     """Roll the injuries ``harm`` makes onto ``result``, in the order the health meter publishes.
 
     The steps are the wound, the death check and the knockout; the dead roll none. The wound is
-    judged by the whole blow, and the death check is skipped when nothing took health below 0.
+    judged by the whole blow (major or minor, and how hard its check is), and its size is the
+    health the harm took (``result.health_lost``), so a heal never gives back what a rule
+    absorbed (ADR-0156). The death check is skipped when nothing took health below 0.
     Health is read here and not from ``result``: a fight's reactions may have changed it.
 
     The death check applies Bleeding-Out, which ``advance_bleed_out`` drives toward death. A
@@ -101,6 +103,7 @@ def roll_injuries(
             character_sheet=sheet,
             result=result,
             damage_dealt=dealt,
+            wound_size=result.health_lost,
             damage_type=damage_type,
             harm=harm,
             vitals=vitals,
@@ -291,20 +294,22 @@ def _wound_source_affinity(
 def _record_major_wound(
     character_sheet: CharacterSheet,
     templates: list[ConditionTemplate],
-    damage_dealt: int,
+    wound_size: int,
     *,
     source_affinity: Affinity | None,
 ) -> Wound | None:
     """Record the major wound one hit at or past the threshold makes (#5436).
 
-    Every such hit is a wound of its own, whether or not its wound check applied a
-    condition: a second blow never adds to an earlier wound, so each goes stale on its
-    own schedule. ``templates`` are the wound conditions the check applied (empty when it
-    passed); the wound links to the active instance ``apply_condition`` just made for the
-    first of them (synchronous: ``apply_resolution`` has already run by now), or to no
-    condition. The wound is stamped with the fight and round it landed in, if any.
+    Every such hit that took health is a wound of its own, whether or not its wound check
+    applied a condition: a second blow never adds to an earlier wound, so each goes stale on
+    its own schedule. ``wound_size`` is the health the hit took; a hit that took none (all of
+    it absorbed at 0 health) leaves no wound. ``templates`` are the wound conditions the check
+    applied (empty when it passed); the wound links to the active instance ``apply_condition``
+    just made for the first of them (synchronous: ``apply_resolution`` has already run by
+    now), or to no condition. The wound is stamped with the fight and round it landed in, if
+    any.
     """
-    if damage_dealt <= 0:
+    if wound_size <= 0:
         return None
     from world.conditions.services import get_active_conditions  # noqa: PLC0415
     from world.vitals.constants import WoundKind  # noqa: PLC0415
@@ -319,7 +324,7 @@ def _record_major_wound(
         character_sheet=character_sheet,
         kind=WoundKind.MAJOR,
         condition_instance=instance,
-        damage_taken=damage_dealt,
+        damage_taken=wound_size,
         source_affinity=source_affinity,
     )
     # A wound landing in a fight records its fight and round (#4810).
@@ -340,7 +345,7 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     wound_pool: ConsequencePool,
     extra_modifiers: int,
     harm: Harm,
-    damage_dealt: int,
+    wound_size: int,
     damage_type: DamageType | None,
 ) -> None:
     """Resolve the permanent-wound tier and record any wounds onto ``result``."""
@@ -362,7 +367,7 @@ def _apply_wound_tier(  # noqa: PLR0913 - one keyword arg per resolved tier inpu
     _record_major_wound(
         character_sheet,
         wounds,
-        damage_dealt,
+        wound_size,
         source_affinity=_wound_source_affinity(damage_type, harm.cause),
     )
     _record_combat_outcome(
@@ -472,12 +477,18 @@ def _process_wound_tier(  # noqa: PLR0913
     character_sheet: CharacterSheet,
     result: HarmResult,
     damage_dealt: int,
+    wound_size: int,
     damage_type: DamageType | None,
     harm: Harm,
     vitals: CharacterVitals,
     saves: ThreadSurvivabilitySaves,
 ) -> None:
     """Resolve the permanent-wound tier of a damage event.
+
+    ``damage_dealt`` is the whole blow: the caller judged major or minor by it, and it sets
+    how hard the wound check is. ``wound_size`` is the health the blow took, and is what the
+    wound records (ADR-0156): a blow that took none leaves no wound, though its check still
+    rolls.
 
     A hit below the major-wound threshold adds to the character's minor wound for the
     round (#5436). A hit at or past it makes a major wound of its own. The wound check
@@ -488,7 +499,7 @@ def _process_wound_tier(  # noqa: PLR0913
     from world.vitals.wounds import record_minor_damage  # noqa: PLC0415
 
     if not major:
-        record_minor_damage(character_sheet, damage_dealt)
+        record_minor_damage(character_sheet, wound_size)
         return
     wound_difficulty = calculate_wound_difficulty(
         selected=True,
@@ -504,7 +515,7 @@ def _process_wound_tier(  # noqa: PLR0913
         _record_major_wound(
             character_sheet,
             [],
-            damage_dealt,
+            wound_size,
             source_affinity=_wound_source_affinity(damage_type, harm.cause),
         )
         return
@@ -516,7 +527,7 @@ def _process_wound_tier(  # noqa: PLR0913
         wound_pool=wound_pool,
         extra_modifiers=saves.wound,
         harm=harm,
-        damage_dealt=damage_dealt,
+        wound_size=wound_size,
         damage_type=damage_type,
     )
 

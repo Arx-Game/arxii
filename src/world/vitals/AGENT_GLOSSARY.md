@@ -21,7 +21,7 @@ How far one mend may heal a wound, as a share of the damage the wound did (`Woun
 _Avoid_: heal cap, heal percentage, mend limit (for the per-technique share)
 
 **Wound** (#5436, ADR-5436):
-One injury a heal can mend, its own record (`Wound`) with a size (`damage_taken`), a kind, the fight and round it landed in, and the running total mended on it (`health_mended_total`). It is not a condition: a major wound may link to a wound condition, a minor wound never does, and curing the condition leaves the wound. A heal names the wound it mends, and each healer gets one try on each wound.
+One injury a heal can mend, its own record (`Wound`) with a size (`damage_taken`, the health the harm took, without any part anima blocked), a kind, the fight and round it landed in, and the running total mended on it (`health_mended_total`). It is not a condition: a major wound may link to a wound condition, a minor wound never does, and curing the condition leaves the wound. A heal names the wound it mends, and each healer gets one try on each wound.
 _Avoid_: wound condition (for the record), injury row, `WoundDetails` (its old name)
 
 **Minor wound** (#5436):
@@ -29,7 +29,7 @@ The wound that collects one character's damage below the major-wound threshold i
 _Avoid_: small wound, scratch, light wound
 
 **Major wound** (#5436):
-The wound one blow at or past the major-wound threshold makes (`WoundKind.MAJOR`), whether or not its wound check applied a condition. Each such blow is a wound of its own and never adds to an earlier one. A passed check still leaves the wound, with no condition.
+The wound one blow at or past the major-wound threshold makes (`WoundKind.MAJOR`), whether or not its wound check applied a condition. The whole blow is what is measured against the threshold; the wound's size is the health it took, and a blow that took none leaves no wound. Each such blow is a wound of its own and never adds to an earlier one. A passed check still leaves the wound, with no condition.
 _Avoid_: permanent wound (the wound-check pool's older name)
 
 **Healable share** (#5436):
