@@ -359,7 +359,7 @@ class WindupMaturationTests(FightSetup, TestCase):
         self,
         mock_broadcast,  # noqa: ARG002
     ) -> None:
-        """Regression for #ISSUE_TBD. A winding-up opponent lands its blow and nothing else.
+        """Regression for #6230. A winding-up opponent lands its blow and nothing else.
 
         The spec (#4576 slice 2, "NPC move plans", items 4 and 5) leaves an opponent with an
         unmatured wind-up out of the round's planning: the telegraph is its action. So a
@@ -382,7 +382,7 @@ class WindupMaturationTests(FightSetup, TestCase):
         self,
         mock_broadcast,  # noqa: ARG002
     ) -> None:
-        """Regression for #ISSUE_TBD. A wind-up that lands next round is this round's action.
+        """Regression for #6230. A wind-up that lands next round is this round's action.
 
         The same rule for the rounds before the blow lands: the opponent telegraphed in
         round 1 a blow that lands in round 3, so in round 2 it attacks no one and starts
