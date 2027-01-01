@@ -306,7 +306,7 @@ class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
 
     @tag("regression")
     def test_contributions_resolve_in_the_order_they_were_declared(self) -> None:
-        """Regression for #ISSUE_TBD. Two fighters in one clash roll in the order they declared.
+        """Regression for #6232. Two fighters in one clash roll in the order they declared.
 
         The post-pass read the round's declarations with no ORDER BY, so the database chose
         whose contribution resolved first. SQLite walks the declaration's unique index and
@@ -359,7 +359,7 @@ class ResolveRoundClashIntegrationTests(SeededLevelLadderMixin, TestCase):
 
     @tag("regression")
     def test_active_clashes_are_read_in_pk_order_not_left_to_the_database(self) -> None:
-        """Regression for #ISSUE_TBD. The post-pass reads a fight's clashes with an ORDER BY.
+        """Regression for #6232. The post-pass reads a fight's clashes with an ORDER BY.
 
         ``_resolve_clashes`` promises to drive the ACTIVE clashes in ``Clash.pk`` order, and
         each one's rolls and outcome line follow that order. The read carried no ORDER BY, so

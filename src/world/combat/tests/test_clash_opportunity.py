@@ -183,7 +183,7 @@ class DetectClashOpportunitiesTests(TestCase):
 
     @tag("regression")
     def test_reads_that_open_clashes_are_ordered_not_left_to_the_database(self):
-        """Regression for #ISSUE_TBD. Each read that opens clashes carries an ORDER BY.
+        """Regression for #6232. Each read that opens clashes carries an ORDER BY.
 
         The round's clashes resolve in ``Clash.pk`` order, which is the order detection made
         them in, so that order is only fixed when detection's own reads are. Left unordered,
