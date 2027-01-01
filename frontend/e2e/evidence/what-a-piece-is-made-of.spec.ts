@@ -57,14 +57,15 @@ const item = (id: number, name: string, extra: object = {}) => ({
   accents: [],
   silhouette: null,
   carries: [],
-  is_gem: false,
+  can_adorn: false,
   gem_room: 0,
   ...extra,
 });
 
 const GOWN = item(1, 'Gown of Night', { gem_room: 1, crafted_provenance: 'Umbra Gown.' });
-const RUBY = item(2, 'Ruby', { is_gem: true });
-const PEARL = item(3, 'Pearl', { is_gem: true });
+const RUBY = item(2, 'Ruby', { can_adorn: true });
+const LACE = item(3, 'Lace', { can_adorn: true });
+const SILK = item(4, 'Silk');
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 960 });
@@ -136,9 +137,9 @@ test('the crafter picks the silk', async ({ page }, testInfo) => {
   await expect.poll(() => sent).toEqual([{ template: 5, materials: [12] }]);
 });
 
-test('the gown is adorned with a ruby', async ({ page }, testInfo) => {
+test('the gown is adorned with a ruby or lace', async ({ page }, testInfo) => {
   await open(page, '/wardrobe', {
-    '/api/items/inventory/': listOf([GOWN, RUBY, PEARL]),
+    '/api/items/inventory/': listOf([GOWN, RUBY, LACE, SILK]),
     '/api/items/equipped-items/': listOf([]),
     '/api/items/item-facets/': listOf([]),
     '/api/items/inventory/1/meaning/': { total: 0, lines: [], made_from_cap: 0 },
@@ -168,7 +169,8 @@ test('the gown is adorned with a ruby', async ({ page }, testInfo) => {
 
   const dialog = page.getByRole('dialog', { name: 'Select Gems/Adornments for Gown of Night' });
   await dialog.getByRole('checkbox', { name: 'Ruby' }).check();
-  await expect(dialog.getByRole('checkbox', { name: 'Pearl' })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox', { name: 'Lace' })).toBeDisabled();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(2);
   await page.screenshot({ path: testInfo.outputPath('set-a-gem.png'), animations: 'disabled' });
 
   await dialog.getByRole('button', { name: 'Add', exact: true }).click();

@@ -565,8 +565,15 @@ class ItemTemplate(NaturalKeyMixin, CreditedContent, SharedMemoryModel):
     adornment_capacity = models.PositiveSmallIntegerField(
         default=0,
         help_text=(
-            "Number of gems that can be set into this template as adornment (Build 0b). "
+            "How many gems and other adornments a piece takes. "
             "A ring holds 1-2; a gem-covered table holds many; plain items = 0."
+        ),
+    )
+    can_adorn = models.BooleanField(
+        default=False,
+        help_text=(
+            "Whether a player may adorn a piece with this item, as with lace, a feather or "
+            "bone. A gem always can and needs no tick."
         ),
     )
     gear_archetype = models.CharField(
@@ -1317,6 +1324,11 @@ class ItemInstance(SharedMemoryModel):
 
     def __str__(self) -> str:
         return self.display_name
+
+    @property
+    def can_adorn(self) -> bool:
+        """Whether this can adorn a piece: one gem, or one of a material staff ticked (#6189)."""
+        return self.quantity == 1 and (self.template.can_adorn or self.gem_or_none is not None)
 
     @property
     def display_name(self) -> str:

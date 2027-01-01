@@ -129,15 +129,19 @@ def _facet_work_and_lineage(instance: ItemInstance) -> list[str]:
 
 
 def _materials_and_gems(instance: ItemInstance) -> list[str]:
-    """ "Silk and Velvet Gown." and "Adorned with a Ruby and a Pearl." (#6158)."""
+    """ "Silk and Velvet Gown." and "Adorned with a Ruby and Lace." (#6158)."""
     materials = _join_prose([row.template.name for row in instance.cached_materials])
     sentences = [f"{materials} {instance.template.name}."] if materials else []
-    gems = [
-        with_indefinite_article(adornment.gem_instance.display_name)
-        for adornment in instance.cached_adornments
-    ]
-    if gems:
-        sentences.append(f"Adorned with {_join_prose(gems)}.")
+    ornaments = [adornment.gem_instance for adornment in instance.cached_adornments]
+    if ornaments:
+        # A gem is one stone. Lace and precious metal are not counted, so each is named once.
+        names: list[str] = []
+        for item in ornaments:
+            if item.gem_or_none is not None:
+                names.append(with_indefinite_article(item.display_name))
+            elif item.display_name not in names:
+                names.append(item.display_name)
+        sentences.append(f"Adorned with {_join_prose(names)}.")
     return sentences
 
 

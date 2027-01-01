@@ -302,7 +302,7 @@ class GemCutQuoteSerializer(serializers.Serializer):
 
 
 class SetGemSerializer(serializers.Serializer):
-    """Body of a set-gem request (#6158)."""
+    """Body of a set-gem request: a gem or another item that can adorn (#6158, #6189)."""
 
     gem = serializers.PrimaryKeyRelatedField(queryset=ItemInstance.objects.in_play())
 
@@ -557,7 +557,6 @@ class ItemInstanceReadSerializer(serializers.ModelSerializer):
     # #5125: the substances the piece carries ("Carries fire"), public to everyone.
     carries = serializers.SerializerMethodField()
     # #6158: whether the row is a gem, and how many more gems could be set into it.
-    is_gem = serializers.SerializerMethodField()
     gem_room = serializers.SerializerMethodField()
 
     class Meta:
@@ -590,17 +589,13 @@ class ItemInstanceReadSerializer(serializers.ModelSerializer):
             "accents",
             "silhouette",
             "carries",
-            "is_gem",
+            "can_adorn",
             "gem_room",
         ]
         read_only_fields = fields
 
-    def get_is_gem(self, obj: ItemInstance) -> bool:
-        """Whether the item is a gem, which can be set into a piece (#6158)."""
-        return obj.gem_or_none is not None
-
     def get_gem_room(self, obj: ItemInstance) -> int:
-        """How many more gems the piece has room for (#6158)."""
+        """How many more adornments the piece has room for (#6158)."""
         capacity = obj.template.adornment_capacity
         return max(0, capacity - len(obj.cached_adornments)) if capacity else 0
 

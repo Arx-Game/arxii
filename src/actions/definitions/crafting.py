@@ -284,7 +284,10 @@ class CutGemAction(Action):
 
 @dataclass
 class SetGemAction(Action):
-    """Set a gem the actor holds into a piece the actor holds (#6158). There is no roll."""
+    """Adorn a piece the actor holds with a gem or another material they hold (#6158, #6189).
+
+    There is no roll.
+    """
 
     key: str = "set_gem"
     name: str = "Set Gem"

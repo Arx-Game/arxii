@@ -264,24 +264,31 @@ class RecipeNotKnown(ItemError):
 class AdornmentCapacityExceeded(ItemError):
     """Raised when a host item is already at its template's adornment_capacity (Build 0b)."""
 
-    user_message = "There is no room to set another gem in this piece."
+    user_message = "There is no room for another adornment on this piece."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset(
-        {"There is no room to set another gem in this piece."},
+        {"There is no room for another adornment on this piece."},
     )
 
 
+class CannotAdorn(ItemError):
+    """Raised when an item that is neither a gem nor a ticked material is offered (#6189)."""
+
+    user_message = "That cannot adorn a piece."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"That cannot adorn a piece."})
+
+
 class NotAGem(ItemError):
-    """Raised when an item that is not a gem is offered for adornment (Build 0b)."""
+    """Raised when an item that is not a gem is offered for cutting (Build 0b)."""
 
     user_message = "That is not a gem."
     SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"That is not a gem."})
 
 
 class GemAlreadyAdorned(ItemError):
-    """Raised when a gem already set in a piece is offered for adornment again (Build 0b)."""
+    """Raised when what already adorns a piece is offered for adornment again (Build 0b)."""
 
-    user_message = "That gem is already set in a piece."
-    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"That gem is already set in a piece."})
+    user_message = "That already adorns a piece."
+    SAFE_MESSAGES: ClassVar[frozenset[str]] = frozenset({"That already adorns a piece."})
 
 
 class InsufficientMaterialStock(ItemError):

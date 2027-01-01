@@ -92,8 +92,12 @@ def remove_item_accent(
 
 
 def is_story_protected(item_instance: ItemInstance) -> bool:
-    """True when the piece carries legend the owner alone may not unmake."""
-    return item_instance.legend_deeds.filter(is_active=True).exists()
+    """True when the piece, or anything adorning it, carries legend the owner alone may not
+    unmake. Recycling a piece loses what adorns it."""
+    return (
+        item_instance.legend_deeds.filter(is_active=True).exists()
+        or item_instance.adornments.filter(gem_instance__legend_deeds__is_active=True).exists()
+    )
 
 
 def request_recycle_approval(
@@ -159,7 +163,9 @@ def recycle_item(*, item_instance: ItemInstance, actor_sheet: CharacterSheet) ->
 
     salvaged: list[tuple[str, int]] = []
     for template, amount in _salvage_returns(locked):
-        create_item_for_character(template, actor_sheet, quantity=amount)
+        # A stack cannot adorn a piece, so a material that can comes back one by one (#6189).
+        for count in [1] * amount if template.can_adorn else [amount]:
+            create_item_for_character(template, actor_sheet, quantity=count)
         salvaged.append((template.name, amount))
 
     recompute_wearer_prestige(locked)
