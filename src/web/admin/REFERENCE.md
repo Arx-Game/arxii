@@ -62,8 +62,8 @@ fixture; the fixture upload on the hub loads one.
 content repository (never named here; located via the `CONTENT_REPO_PATH` env
 var, already loaded into the process by the `arx` CLI's dotenv handling) into
 the database. Mirrors the seed button's confirm/run shape but is an upsert
-(`update_or_create` by natural key), not create-if-missing — the confirm page
-copy says so.
+(`update_or_create` by natural key), not create-if-missing, so both pages refuse
+a database that has content (`assert_load_allowed`, ADR-0238, #6203).
 
 - `content_load_views.py` — `content_load_confirm` (GET) + `content_load_run`
   (POST, superuser-only), which drive

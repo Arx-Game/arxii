@@ -93,6 +93,26 @@ def _configure_django() -> None:
         raise _ExitEarly(2) from exc
 
 
+def _refuse_load_over_content() -> None:
+    """Exit 1 before anything is written when the database has content (ADR-0238)."""
+    from django.db import Error as DjangoDbError  # noqa: PLC0415
+
+    from core_management.content_fixtures import assert_load_allowed  # noqa: PLC0415
+
+    try:
+        assert_load_allowed()
+    except ContentError as exc:
+        print(str(exc), file=sys.stderr)
+        raise _ExitEarly(1) from exc
+    except DjangoDbError as exc:
+        print(
+            f"Database error while looking for content: {exc}\n"
+            "Hint: run `arx manage migrate` to bring the dev DB schema up to date.",
+            file=sys.stderr,
+        )
+        raise _ExitEarly(2) from exc
+
+
 def _build_content(content_root: Path) -> BuildResult:
     """Run ``build_all``, or raise ``_ExitEarly`` with a clean stderr message."""
     from django.db import Error as DjangoDbError  # noqa: PLC0415
@@ -208,6 +228,8 @@ def _print_load_report(world_result: WorldLoadResult, content_root: Path) -> boo
 def _run(args: argparse.Namespace) -> int:
     content_root = _require_content_root(args)
     _configure_django()
+    if args.load:
+        _refuse_load_over_content()
     result = _build_content(content_root)
 
     total = len(result.entries)
@@ -246,7 +268,7 @@ def main() -> int:
     parser.add_argument(
         "--load",
         action="store_true",
-        help="after building, upsert into the database (requires Django env)",
+        help="after building, load into the database (refused if it has content)",
     )
     parser.add_argument(
         "--content-path",

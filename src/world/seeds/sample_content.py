@@ -75,15 +75,12 @@ def assert_sampling_allowed() -> None:
     """
     if not sample_content_enabled():
         return
-    from core_management.content_export import CONTENT_MODELS  # noqa: PLC0415
     from core_management.content_fixtures import (  # noqa: PLC0415
         ContentError,
-        resolve_fixture_model,
+        content_models_with_rows,
     )
 
-    nonempty = sorted(
-        label for label in CONTENT_MODELS if resolve_fixture_model(label).objects.exists()
-    )
+    nonempty = content_models_with_rows()
     if nonempty:
         message = (
             "ARXII_SEED_SAMPLE_CONTENT is enabled but the database already has "

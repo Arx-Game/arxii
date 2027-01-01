@@ -58,4 +58,6 @@ def seed_run(request: HttpRequest) -> HttpResponse:
         f"Seeded {report.created_total} new rows across "
         f"{len(report.clusters)} clusters (existing rows untouched).",
     )
+    if "content" not in report.clusters:  # noqa: STRING_LITERAL - report key
+        messages.info(request, "This database already has content, so the repo was not loaded.")
     return HttpResponseRedirect(reverse("admin_game_setup"))

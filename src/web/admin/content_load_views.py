@@ -34,10 +34,19 @@ if TYPE_CHECKING:
 @staff_member_required
 @require_GET
 def content_load_confirm(request: HttpRequest) -> HttpResponse:
-    """Render a confirm page describing what the content load will do."""
+    """Render a confirm page, or why the load would be refused."""
     if not request.user.is_superuser:
         raise PermissionDenied
+    from core_management.content_fixtures import (  # noqa: PLC0415
+        ContentError,
+        assert_load_allowed,
+    )
+
     context = {"title": "Load private content repo"}
+    try:
+        assert_load_allowed()
+    except ContentError as exc:
+        context["refusal"] = str(exc)
     return render(request, "admin/content_load_confirm.html", context)
 
 
@@ -79,7 +88,8 @@ def _load_summary_message(world_result: WorldLoadResult, placeholders: int) -> s
 def content_load_run(request: HttpRequest) -> HttpResponse:
     """Build + upsert the external content repo, then import grid bundles.
 
-    Superuser-only; safe to re-run. ``build_all`` is called once directly,
+    Superuser-only, and refused on a database that has content (ADR-0238).
+    ``build_all`` is called once directly,
     purely to read ``placeholder_counts`` for the flash message — cheap,
     side-effect-free parsing (not a second load); ``load_world_content`` does
     the actual content-fixtures -> grid-bundles -> deferred-retry sequence
@@ -92,6 +102,7 @@ def content_load_run(request: HttpRequest) -> HttpResponse:
         raise PermissionDenied
     from core_management.content_fixtures import (  # noqa: PLC0415
         ContentError,
+        assert_load_allowed,
         build_all,
         load_world_content,
     )
@@ -111,6 +122,7 @@ def content_load_run(request: HttpRequest) -> HttpResponse:
         return HttpResponseRedirect(reverse("admin_game_setup"))
 
     try:
+        assert_load_allowed()
         placeholder_counts = build_all(content_root).placeholder_counts
         world_result = load_world_content(content_root)
     except ContentError as exc:

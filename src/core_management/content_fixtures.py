@@ -1763,6 +1763,32 @@ def apply_content_renames(content_root: Path) -> list[str]:
     return applied
 
 
+def content_models_with_rows() -> list[str]:
+    """The ``CONTENT_MODELS`` labels whose table has a row. Empty means a new database."""
+    from core_management.content_export import CONTENT_MODELS  # noqa: PLC0415
+
+    return sorted(
+        label for label in CONTENT_MODELS if resolve_fixture_model(label).objects.exists()
+    )
+
+
+def assert_load_allowed() -> None:
+    """Refuse to load the content repo into a database that has content (ADR-0238).
+
+    A load replaces every authored row that nobody is credited on. Each way to start one calls
+    this first. ``load_world_content`` cannot, because the dev seed writes default rows
+    before it, and some of those are in content tables.
+    """
+    labels = content_models_with_rows()
+    if labels:
+        message = (
+            f"This database already has content ({', '.join(labels[:3])}), so the content repo "
+            "was not loaded. A load replaces what staff wrote, so it only runs on an empty "
+            "database. To refresh a developer's copy, run `just pull-prod`."
+        )
+        raise ContentError(message)
+
+
 def load_world_content(content_root: Path) -> WorldLoadResult:
     """Sequence renames -> content fixtures -> grid -> deferred retry (#2448, #3162).
 
