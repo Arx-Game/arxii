@@ -101,6 +101,8 @@ jobs:
           echo "EVENNIA_SUPERUSER_USERNAME=real_test_admin" >> "$GITHUB_ENV"
           echo "EVENNIA_SUPERUSER_EMAIL=real_test_admin@example.com" >> "$GITHUB_ENV"
           echo "EVENNIA_SUPERUSER_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')" >> "$GITHUB_ENV"
+      - name: Download the Postgres image
+        run: tools/fetch_postgres_image.sh
       # A manual `docker run`, not a `services:` block, for the same reason as
       # the backend shards: Django's schema build needs max_locks_per_transaction
       # past the default 64 (it failed here with "out of shared memory").
