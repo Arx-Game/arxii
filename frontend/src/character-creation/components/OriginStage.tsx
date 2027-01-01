@@ -30,6 +30,7 @@ import { Stage, STAGE_LABELS } from '../types';
 import type { CharacterDraft, StartingArea } from '../types';
 import { getRealmTheme } from '../utils';
 import { cgRecord } from '../cgRecord';
+import { SpeciesProfile } from './SpeciesProfile';
 
 /** Letters only (any script), 2 to 20 of them. */
 const FIRST_NAME_PATTERN = /^\p{L}{2,20}$/u;
@@ -171,14 +172,7 @@ export function OriginStage({ draft, onStageSelect }: OriginStageProps) {
                 open={isChosen || areas?.length === 1}
                 onChoose={() => choose(area)}
                 onSetAside={() => apply(null)}
-                profile={
-                  area.species?.length ? (
-                    <>
-                      <span className="profile-key">Species</span>
-                      <span>{area.species.join(', ')}</span>
-                    </>
-                  ) : undefined
-                }
+                profile={area.species?.length ? <SpeciesProfile names={area.species} /> : undefined}
               >
                 <Paragraphs text={area.description} />
                 {area.realm_slug && (

@@ -38,6 +38,7 @@ import type { Beginnings, CharacterDraft, Species } from '../types';
 import { countNoun } from '../utils';
 import { Stage } from '../types';
 import { PerspectivesPanel } from './PerspectivesPanel';
+import { SpeciesProfile } from './SpeciesProfile';
 import { cgRecord } from '../cgRecord';
 
 interface HeritageStageProps {
@@ -295,6 +296,9 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
       <EntryList label="Beginnings">
         {beginnings?.map((b) => {
           const isChosen = draft.selected_beginnings?.id === b.id;
+          const allowed = allSpecies?.filter((s) => b.allowed_species_ids.includes(s.id)) ?? [];
+          // A subspecies is named by its parent: Khati stands for every kind of Khati.
+          const speciesNames = [...new Set(allowed.map((s) => s.parent_name ?? s.name))];
           return (
             <Entry
               key={b.id}
@@ -307,6 +311,9 @@ export function HeritageStage({ draft, onStageSelect }: HeritageStageProps) {
               onChoose={() => chooseBeginning(b)}
               onSetAside={clearBeginning}
               preview={b.frame}
+              profile={
+                speciesNames.length > 0 ? <SpeciesProfile names={speciesNames} /> : undefined
+              }
             >
               {/* Decorative: the entry name beside it is the text. */}
               {b.art_image && <img className="entry-art" src={b.art_image} alt="" />}

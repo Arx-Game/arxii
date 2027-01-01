@@ -4,7 +4,7 @@ import { AREA, CRADLE, mockCg } from './fixtures/cgLineage';
 
 /**
  * Pictures for #6210: each origin names the species it allows, and the Species filter
- * leaves the origins that allow the one picked. The production build with made-up answers.
+ * leaves the origins that allow the one picked. Each beginning names its own. The production build with made-up answers.
  */
 
 const AREAS = [
@@ -51,4 +51,32 @@ test('the chosen origin stays listed under any filter', async ({ page }) => {
   await page.getByLabel('Species', { exact: true }).selectOption('Khati');
   const names = page.getByRole('list', { name: 'Starting realms' }).locator('.entry-name');
   await expect(names).toHaveText(['First', 'Second']);
+});
+
+test('each beginning names its species, a subspecies by its parent', async ({ page }, testInfo) => {
+  const draft = (await mockCg(page, CRADLE)) as unknown as Record<string, unknown>;
+  const base = draft.selected_beginnings as Record<string, unknown>;
+  draft.current_stage = 2;
+  draft.selected_beginnings = null;
+  const species = [
+    { id: 1, name: 'Human', parent: null, parent_name: null },
+    { id: 2, name: 'Cani', parent: 9, parent_name: 'Khati' },
+    { id: 3, name: 'Feli', parent: 9, parent_name: 'Khati' },
+  ].map((row) => ({ ...row, description: '', stat_bonuses: {}, codex_entry_id: null }));
+  await page.route('**/api/character-creation/species/?*', (route) =>
+    route.fulfill({ json: species })
+  );
+  await page.route('**/api/character-creation/beginnings/?*', (route) =>
+    route.fulfill({
+      json: [
+        { ...base, id: 901, name: 'First', allowed_species_ids: [1, 2, 3] },
+        { ...base, id: 902, name: 'Second', allowed_species_ids: [3] },
+        { ...base, id: 903, name: 'Third', allowed_species_ids: [] },
+      ],
+    })
+  );
+  await page.goto('/characters/create');
+  const list = page.getByRole('list', { name: 'Beginnings' });
+  await expect(list.locator('.entry-profile')).toHaveText(['SpeciesHuman, Khati', 'SpeciesKhati']);
+  await page.screenshot({ path: testInfo.outputPath('beginnings.png') });
 });
