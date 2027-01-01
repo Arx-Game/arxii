@@ -160,8 +160,7 @@ def recycle_item(*, item_instance: ItemInstance, actor_sheet: CharacterSheet) ->
     salvaged: list[tuple[str, int]] = []
     for template, amount in _salvage_returns(locked):
         # A stack cannot adorn a piece, so a material that can comes back one by one (#6189).
-        stacks = template.is_stackable and not template.can_adorn
-        for count in [amount] if stacks else [1] * amount:
+        for count in [1] * amount if template.can_adorn else [amount]:
             create_item_for_character(template, actor_sheet, quantity=count)
         salvaged.append((template.name, amount))
 
