@@ -6,7 +6,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0252_curves_have_a_ceiling"),
+        ("arxii", "0253_beginnings_title_and_starting_items"),
     ]
 
     operations = [

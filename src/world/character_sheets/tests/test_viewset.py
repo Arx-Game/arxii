@@ -3136,7 +3136,9 @@ class TestCharacterSheetQueryCount(TestCase):
         # +1 (#5614): the owner's mood is every feeling she carries, read from her cached
         # condition handler (``character.conditions``): one query the first time a process
         # reads her conditions and none after. The stored mood word it replaces is gone.
-        with self.assertNumQueries(70):
+        # +3: the title before the name (``name_prefix_for_sheet``): the landed titles she
+        # holds, the Beginning play began in, and her family's house.
+        with self.assertNumQueries(73):
             response = self.client.get(url)
         assert response.status_code == 200
         # Verify all sections are populated
@@ -3312,9 +3314,11 @@ class TestPrefetchCompleteness(TestCase):
         with self.assertNumQueries(0):
             list(roster_entry.cached_tenures)  # type: ignore[attr-defined]
 
-    def test_identity_zero_queries(self) -> None:
+    def test_identity_reads_only_the_title_before_the_name(self) -> None:
+        # The landed titles held, the creation Beginning and the family's house, whatever
+        # the sheet holds; everything else on the identity is prefetched.
         sheet = self._get_sheet()
-        with self.assertNumQueries(0):
+        with self.assertNumQueries(3):
             _build_identity(sheet)
 
     def test_appearance_eight_queries(self) -> None:
