@@ -278,6 +278,7 @@ export function RichTextInput({
 
   const handleKeyDown = React.useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      if (disabled) return;
       // The popup gets first refusal on every key, then formatting shortcuts.
       if (handleAutocompleteKey(e)) return;
       if (handleFormattingKey(e)) return;
@@ -292,7 +293,7 @@ export function RichTextInput({
         (submitOnEnter ? !e.shiftKey : e.ctrlKey || e.metaKey)
       ) {
         e.preventDefault();
-        if (!disabled && !submitDisabled) onSubmit();
+        if (!submitDisabled) onSubmit();
         return;
       }
 
@@ -420,9 +421,11 @@ export function RichTextInput({
           onKeyDown={handleKeyDown}
           rows={rows}
           spellCheck={true}
-          disabled={disabled}
+          // Not `disabled`: the browser takes the focus from a disabled box, and the next pose
+          // would be typed into nothing.
+          readOnly={disabled}
           className={cn(
-            'relative max-h-[35dvh] w-full resize-none overflow-y-auto bg-transparent px-3 py-2 text-base focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
+            'relative max-h-[35dvh] w-full resize-none overflow-y-auto bg-transparent px-3 py-2 text-base read-only:cursor-not-allowed read-only:opacity-50 focus-visible:outline-none md:text-sm',
             textareaClassName
           )}
         />

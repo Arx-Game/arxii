@@ -349,6 +349,8 @@
   margin-top: 2.9rem;
   max-height: calc(100dvh - 3rem);
   overflow-y: auto;
+  scrollbar-width: thin;
+  padding-right: 0.25rem;
 }
 .interview .note-group .note {
   display: block;
@@ -410,7 +412,7 @@
 .interview .record-rail .row {
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem;
   padding: 0.25rem 0;
   border-bottom: 1px solid var(--cg-hairline);
 }
@@ -419,6 +421,7 @@
 }
 .interview .record-rail dd {
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--cg-accent);
   text-align: right;
 }

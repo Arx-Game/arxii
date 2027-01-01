@@ -100,22 +100,6 @@ export function ExplorationReader({
             )}
           </header>
         )}
-        {showRoom && isAftermath && (
-          <div className="rounded-lg border bg-muted/30 p-4" role="status">
-            <p className="font-medium">The scene has ended.</p>
-            {endedSceneId !== undefined && (
-              // A new tab: leaving the game page takes the character out of the world.
-              <a
-                href={`/scenes/${endedSceneId}`}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-1 inline-block text-sm underline"
-              >
-                Scene log
-              </a>
-            )}
-          </div>
-        )}
         {room && lifecycleState === 'entry-error' && (
           <div
             className="rounded-lg border border-destructive/40 bg-destructive/5 p-4"
@@ -277,6 +261,23 @@ export function ExplorationReader({
               </ol>
             )}
           </>
+        )}
+        {/* Last, because the feed stands at its newest line: above the lines nobody sees it. */}
+        {showRoom && isAftermath && (
+          <div className="rounded-lg border bg-muted/30 p-4" role="status">
+            <p className="font-medium">The scene has ended.</p>
+            {endedSceneId !== undefined && (
+              // A new tab: leaving the game page takes the character out of the world.
+              <a
+                href={`/scenes/${endedSceneId}`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline-block text-sm underline"
+              >
+                Scene log
+              </a>
+            )}
+          </div>
         )}
       </div>
     </section>
