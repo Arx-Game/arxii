@@ -40,7 +40,7 @@ class AuthoringFormPagesTests(TestCase):
         cls.mod = ConditionCheckModifierFactory(condition=cls.condition, check_type=cls.check_type)
         ConditionCheckModifierFactory(condition=cls.condition, check_type=cls.other_check_type)
         cls.weapon_class = WeaponClass.objects.create(name="Test Blade Class", strength_tenths=5)
-        cls.template = ItemTemplateFactory(weapon_class=cls.weapon_class)
+        cls.template = ItemTemplateFactory(weapon=True, weapon_class=cls.weapon_class)
 
     def setUp(self) -> None:
         self.client.force_login(self.staff)
@@ -87,8 +87,8 @@ class AuthoringFormPagesTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(list(response.context["cl"].result_list), [self.mod])
 
-    def test_item_template_changelist_shows_weapon_class(self) -> None:
-        response = self.client.get(reverse("admin:arxii_itemtemplate_changelist"))
+    def test_weapon_template_changelist_edits_weapon_class(self) -> None:
+        response = self.client.get(reverse("admin:arxii_weapontemplate_changelist"))
         self.assertEqual(response.status_code, 200)
         self.assertIn("weapon_class", response.context["cl"].list_editable)
         self.assertContains(response, "form-0-weapon_class")

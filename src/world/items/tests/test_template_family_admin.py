@@ -13,7 +13,11 @@ from world.items.constants import (
     WORN_TEMPLATE_KINDS,
     GearArchetype,
 )
-from world.items.factories import ItemTemplateFactory
+from world.items.factories import (
+    GemDetailsFactory,
+    ItemTemplateFactory,
+    MaterialCategoryFactory,
+)
 from world.items.models import (
     ArmorTemplate,
     ItemTemplate,
@@ -90,8 +94,15 @@ class ItemTemplateFamilyAdminTests(TestCase):
         names = [entry["object_name"] for entry in items["models"]]
         start = names.index("ItemTemplate")
         self.assertEqual(
-            names[start : start + 5],
-            ["ItemTemplate", "WeaponTemplate", "ArmorTemplate", "ShieldTemplate", "WornTemplate"],
+            names[start : start + 6],
+            [
+                "ItemTemplate",
+                "WeaponTemplate",
+                "ArmorTemplate",
+                "ShieldTemplate",
+                "WornTemplate",
+                "MaterialTemplate",
+            ],
         )
 
     def test_each_add_page_offers_only_its_kinds_and_fields_with_no_inline_rows(self) -> None:
@@ -142,6 +153,7 @@ class ItemTemplateFamilyAdminTests(TestCase):
                     "size": "1",
                     "value": "10",
                     "max_durability": "0",
+                    "adornment_capacity": "0",
                 },
             ),
         )
@@ -155,7 +167,13 @@ class ItemTemplateFamilyAdminTests(TestCase):
         url = reverse("admin:arxii_weapontemplate_add")
         page = self.client.get(url)
         fields = {"name": "Not A Weapon", "gear_archetype": GearArchetype.CLOTHING}
-        fields |= {"weight": "1", "size": "1", "value": "0", "max_durability": "0"}
+        fields |= {
+            "weight": "1",
+            "size": "1",
+            "value": "0",
+            "max_durability": "0",
+            "adornment_capacity": "0",
+        }
         response = self.client.post(url, _post_data(page, fields))
         self.assertEqual(response.status_code, 200)
         self.assertIn("gear_archetype", response.context["adminform"].form.errors)
@@ -165,12 +183,112 @@ class ItemTemplateFamilyAdminTests(TestCase):
         url = reverse("admin:arxii_shieldtemplate_add")
         page = self.client.get(url)
         fields = {"name": "Family Round Shield", "base_armor_soak": "2", "base_weapon_damage": "1"}
-        fields |= {"weight": "6", "size": "2", "value": "30", "max_durability": "0"}
+        fields |= {
+            "weight": "6",
+            "size": "2",
+            "value": "30",
+            "max_durability": "0",
+            "adornment_capacity": "0",
+        }
         response = self.client.post(url, _post_data(page, fields))
         self.assertEqual(response.status_code, 302)
         shield = ItemTemplate.objects.get(name="Family Round Shield")
         self.assertEqual(shield.gear_archetype, GearArchetype.SHIELD)
         self.assertEqual((shield.base_armor_soak, shield.base_weapon_damage), (2, 1))
+
+
+class CraftingMaterialPageTests(TestCase):
+    """The crafting materials page, and the shorter list of all item templates (#6200)."""
+
+    LIST = "admin:arxii_materialtemplate_changelist"
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.staff = AccountFactory(is_staff=True, is_superuser=True)
+        cls.cloth = MaterialCategoryFactory(name="Textiles")
+        cls.ornaments = MaterialCategoryFactory(name="Ornaments")
+        cls.silk = ItemTemplateFactory(name="Silk", material_category=cls.cloth)
+        cls.ruby = ItemTemplateFactory(name="Ruby", material_category=cls.ornaments)
+        GemDetailsFactory(item_template=cls.ruby)
+        cls.ingot = ItemTemplateFactory(name="Iron Ingot")
+        cls.sword = ItemTemplateFactory(name="Sword", gear_archetype="melee_one_hand")
+
+    def setUp(self) -> None:
+        self.client.force_login(self.staff)
+
+    def _save_list(self, url: str, **changes: str):
+        """Save the list page the way the browser does, with ``changes`` to its first row."""
+        formset = self.client.get(url).context["cl"].formset
+        data = {"_save": "Save"}
+        for form in (formset.management_form, *formset.forms):
+            for field in form:
+                value = field.value()
+                if value is not False:
+                    data[field.html_name] = "" if value is None else value
+        data |= {f"form-0-{name}": value for name, value in changes.items()}
+        return self.client.post(url, data)
+
+    def test_it_lists_materials_and_no_gem_or_sword(self) -> None:
+        page = self.client.get(reverse(self.LIST))
+        self.assertEqual([row.name for row in page.context["cl"].queryset], ["Silk"])
+        # A dropdown in the list has no icon that deletes the category.
+        self.assertNotContains(page, "related-widget-wrapper-link")
+
+    def test_staff_edit_a_material_in_the_list(self) -> None:
+        saved = self._save_list(
+            reverse(self.LIST),
+            material_category=self.ornaments.pk,
+            material_grade="15",
+            value="625",
+            can_adorn="on",
+        )
+        self.assertEqual(saved.status_code, 302)
+        silk = ItemTemplate.objects.get(name="Silk")
+        self.assertEqual(
+            (silk.material_category, silk.material_grade, silk.value, silk.can_adorn),
+            (self.ornaments, 15, 625, True),
+        )
+
+    def test_a_material_keeps_a_category(self) -> None:
+        """Without one it would leave the page."""
+        refused = self._save_list(reverse(self.LIST), material_category="")
+        self.assertEqual(refused.status_code, 200)
+        url = reverse("admin:arxii_materialtemplate_add")
+        fields = {"name": "Felt", "material_grade": "5", "value": "20"}
+        fields |= {"weight": "1", "size": "1", "max_stack_size": "1"}
+        refused = self.client.post(url, _post_data(self.client.get(url), fields))
+        self.assertIn("material_category", refused.context["adminform"].form.errors)
+        fields["material_category"] = self.cloth.pk
+        saved = self.client.post(url, _post_data(self.client.get(url), fields))
+        self.assertEqual(saved.status_code, 302)
+        self.assertEqual(ItemTemplate.objects.get(name="Felt").material_category, self.cloth)
+
+    def test_a_category_on_the_all_kinds_page_moves_a_template_here(self) -> None:
+        form = (
+            self.client.get(reverse("admin:arxii_itemtemplate_change", args=[self.ingot.pk]))
+            .context["adminform"]
+            .form
+        )
+        self.assertFalse(form.fields["material_category"].required)
+
+    def test_the_list_of_all_kinds_is_short_and_read_only(self) -> None:
+        page = self.client.get(reverse("admin:arxii_itemtemplate_changelist")).context["cl"]
+        columns = [name for name in page.list_display if name != "action_checkbox"]
+        self.assertEqual(columns[:4], ["name", "gear_archetype", "value", "is_active"])
+        self.assertIsNone(page.formset)
+
+    def test_each_family_list_edits_its_own_numbers(self) -> None:
+        plate = ItemTemplateFactory(name="Plate", gear_archetype="heavy_armor")
+        for page, changes in (
+            ("weapontemplate", {"adornment_capacity": "2"}),
+            ("armortemplate", {"adornment_capacity": "4", "toughness_size": "3"}),
+        ):
+            url = reverse(f"admin:arxii_{page}_changelist")
+            self.assertEqual(self._save_list(url, **changes).status_code, 302)
+        self.sword.refresh_from_db()
+        plate.refresh_from_db()
+        self.assertEqual(self.sword.adornment_capacity, 2)
+        self.assertEqual((plate.adornment_capacity, plate.toughness_size), (4, 3))
 
 
 class ItemTemplateFamilyPlumbingTests(TestCase):

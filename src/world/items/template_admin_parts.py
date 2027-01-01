@@ -1,8 +1,8 @@
 """Shared pieces of the item template authoring pages (#5041).
 
-The all-kinds ``ItemTemplateAdmin`` and the four family pages (weapon, armor, shield,
-clothing and jewelry) all build from these: the inline sections, the form hooks #5026
-added, and what makes a family page a family page. This is not an admin module (it
+The all-kinds ``ItemTemplateAdmin`` and the five family pages (weapon, armor, shield,
+clothing and jewelry, crafting material) all build from these: the inline sections, the
+form hooks #5026 added, and what makes a family page a family page. This is not an admin module (it
 registers nothing), so admin modules import from here and never from each other.
 
 Every inline opens with no rows (``extra = 0``): staff add a row with "Add another"
@@ -12,9 +12,11 @@ instead of deleting blank ones they never asked for.
 from typing import Any
 
 from django.contrib import admin
+from django.contrib.admin.widgets import RelatedFieldWidgetWrapper
 from django.contrib.auth import get_permission_codename
 from django.db.models import Field, ManyToManyField, QuerySet
 from django.forms import (
+    BaseModelFormSet,
     CheckboxSelectMultiple,
     Field as FormField,
     ModelMultipleChoiceField,
@@ -177,6 +179,15 @@ class ItemTemplateFamilyAdminBase(ItemTemplateAdminBase):
         initial = super().get_changeform_initial_data(request)
         initial.setdefault("gear_archetype", "")
         return initial
+
+    def get_changelist_formset(self, request: HttpRequest, **kwargs: Any) -> type[BaseModelFormSet]:
+        """A dropdown in the list comes without its four icons (#6200). They made each row
+        three lines tall, and one of them deletes the category or weapon class itself."""
+        formset = super().get_changelist_formset(request, **kwargs)
+        for field in formset.form.base_fields.values():
+            if isinstance(field.widget, RelatedFieldWidgetWrapper):
+                field.widget = field.widget.widget
+        return formset
 
     def _has_item_template_perm(self, request: HttpRequest, action: str) -> bool:
         opts = self.model._meta.concrete_model._meta  # noqa: SLF001
