@@ -173,7 +173,7 @@ class SideChangedAfterTheBlowWasAimedTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_wind_up_begun_before_the_hold_never_lands_on_the_player(self):
-        """Regression for #ISSUE_TBD. An enemy began a wind-up at one player in round 1 and
+        """Regression for #6231. An enemy began a wind-up at one player in round 1 and
         was charmed, turned or calmed before it came due in round 2. The blow still landed
         on that player."""
         for kind, hold in self.holds.items():
@@ -195,7 +195,7 @@ class SideChangedAfterTheBlowWasAimedTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_blow_aimed_before_the_hold_never_lands_on_the_player(self):
-        """Regression for #ISSUE_TBD. An enemy aimed its blow at a player when the round
+        """Regression for #6231. An enemy aimed its blow at a player when the round
         began and was charmed, turned or calmed before its own turn in that round. It
         struck the player all the same."""
         for kind, hold in self.holds.items():
