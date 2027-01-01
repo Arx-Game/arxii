@@ -1785,7 +1785,8 @@ when none is left. Unplaced combatants stay lenient throughout.
 ### The PC slot: target prerequisites
 
 A technique can require a property on its target (`Technique.target_prerequisites`, #1793).
-Nothing asks that when the action is declared, and a property can come or go before the
+Nothing asks that when the action is declared in a fight (a cast made from a scene is asked
+when it is requested, by `validate_cast_target`), and a property can come or go before the
 caster's slot, so `resolve_pc_technique` asks it right after the reach check
 (`target_prerequisite_refusal`) and before the pipeline. A SINGLE target that fails, or the
 caster of a SELF technique who fails, fizzles that one cast: the room reads

@@ -194,9 +194,11 @@ def _npc_waiter_eligible(move: CombatOpponentMove, mover: Combatant) -> bool:
 def _can_pay(action: CombatRoundAction) -> bool:
     """Whether the PC can still pay for the held strike when it fires.
 
-    The cast's only refusal at resolution is the Soulfray checkpoint: with a Soulfray
-    stage on, a cast the player did not consent to is not made (``use_technique``).
-    Checked here first so a lapsed strike charges nothing, fatigue included.
+    The refusal asked here is the Soulfray checkpoint: with a Soulfray stage on, a cast
+    the player did not consent to is not made (``use_technique``). Checked here first so
+    a lapsed strike charges nothing, fatigue included. A mover that does not meet the
+    technique's target prerequisites is not asked here: ``resolve_pc_technique`` falters
+    that strike, also at no cost.
     """
     from world.magic.services.soulfray import get_soulfray_warning  # noqa: PLC0415
 

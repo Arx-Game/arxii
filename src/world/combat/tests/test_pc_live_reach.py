@@ -60,7 +60,9 @@ def _hit(*args, **kwargs):
 class PcLiveReachTests(FightSetup, TestCase):
     """Area casts and unplaced pairs; no journey casts an area technique.
 
-    The single-target fizzle and in-reach cases are journeys now (``HobbsStrikeFindsNoOne``).
+    The single-target reach fizzle and in-reach cases are journeys now
+    (``HobbsStrikeFindsNoOne``). The two target-prerequisite tests at the end are the
+    failing-first evidence of a bug fix, kept beside the journeys that cover the same rule.
     Uses setUp: factories create Evennia objects, which setUpTestData cannot deepcopy."""
 
     fight_options = {"opponents": 0, "pc_anima": 20}
