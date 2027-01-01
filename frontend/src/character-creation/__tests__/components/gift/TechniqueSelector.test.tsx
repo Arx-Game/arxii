@@ -18,6 +18,7 @@ import {
   createMockDraft,
   mockCGTechniqueOptionPool,
   mockCGTechniqueOptions,
+  mockPath,
   mockTradition,
 } from '../../fixtures';
 import {
@@ -26,6 +27,7 @@ import {
   seedQueryData,
 } from '../../testUtils';
 import { makeCodexEntry } from '@/test/utils/codexFixtures';
+import { getCGTechniqueOptions } from '../../../api';
 
 const updateDraftMock = vi.fn();
 
@@ -43,7 +45,7 @@ function renderSelector(
   options: CGTechniqueOption[] = mockCGTechniqueOptions
 ) {
   const queryClient = createTestQueryClient();
-  seedQueryData(queryClient, characterCreationKeys.cgTechniqueOptions(draft.id, GIFT_ID), options);
+  seedQueryData(queryClient, characterCreationKeys.cgTechniqueOptions(draft, GIFT_ID), options);
   // "Veil of Whispers" carries codex_entry_id 20 — CodexTerm/CodexModal mount
   // unconditionally and fetch on render, not just on open. Seed it so that
   // fetch never hits the (unmocked, real) codex API in tests.
@@ -217,7 +219,7 @@ describe('TechniqueSelector', () => {
     queryClient.setQueryData(characterCreationKeys.draft(), draft);
     seedQueryData(
       queryClient,
-      characterCreationKeys.cgTechniqueOptions(draft.id, GIFT_ID),
+      characterCreationKeys.cgTechniqueOptions(draft, GIFT_ID),
       mockCGTechniqueOptions
     );
     seedQueryData(queryClient, codexKeys.entry(20), makeCodexEntry({ id: 20 }));
@@ -252,6 +254,38 @@ describe('TechniqueSelector', () => {
         })
       );
     });
+  });
+
+  // Regression for #6195. A Path changed after the Gift was picked left the first Path's techniques
+  // in the list, and the server refused every one of them.
+  it('lists the new techniques and drops the old pick when the Path changes', async () => {
+    const [first, second] = mockCGTechniqueOptions;
+    const pathed = (id: number, selected: number[]) =>
+      createMockDraft({
+        id: 1,
+        selected_tradition: mockTradition,
+        selected_path: { ...mockPath, id },
+        draft_data: { selected_technique_ids: selected },
+      });
+    vi.mocked(getCGTechniqueOptions).mockResolvedValueOnce([first]).mockResolvedValueOnce([second]);
+    const queryClient = createTestQueryClient();
+    seedQueryData(queryClient, codexKeys.entry(20), makeCodexEntry({ id: 20 }));
+
+    const { rerender } = renderWithCharacterCreationProviders(
+      <TechniqueSelector draft={pathed(1, [first.id])} giftId={GIFT_ID} />,
+      { queryClient }
+    );
+    await screen.findByText(first.name);
+
+    rerender(<TechniqueSelector draft={pathed(2, [first.id])} giftId={GIFT_ID} />);
+
+    expect(await screen.findByText(second.name)).toBeInTheDocument();
+    expect(screen.queryByText(first.name)).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(updateDraftMock).toHaveBeenCalledWith(1, {
+        draft_data: { selected_technique_ids: [] },
+      })
+    );
   });
 
   it('caps additional picks at the budget: an over-budget technique offers no doors', () => {
