@@ -1467,9 +1467,8 @@ under Combat Seams).
   (`ARMOR_ARCHETYPES`) its defense profile; its choices are those two sets only
   (`COMBAT_STYLE_GEAR_CHOICES`), never jewelry, clothing or other gear. The style admin page edits them all (gear kinds
   as an inline). Required content (TUNING): a style with no skill, one that lists a weapon kind
-  and has no hit stat, one with no gear kind, and an active Tradition that teaches no style. Since #4921 (slice 5) a player chooses
-  the style in character creation from the styles her Tradition teaches
-  (`CharacterDraft.selected_combat_style`, see `character_creation.md`), and
+  and has no hit stat, one with no gear kind, and an active Tradition that teaches no style. A player chooses
+  the style on her character sheet (see "Choosing a fighting style"), and
   `CombatStyle.clean()` refuses a skill a magic skill picker (Path, Gift, technique or
   magical activity) already adds. The default-rows button makes eleven starting styles
   (`world.seeds.default_rows.fighting_style_rows`, group "Fighting styles", #5961), ticked for
@@ -1626,6 +1625,17 @@ raw primary level: `_combat_target_bonus(sheet)` calls `bond_adjusted_level(shee
 passes the result as `level_override` through `get_modifier_total` →
 `equipment_walk_total` → `covenant_role_bonus`. A suppressed mentor's role bonus
 shrinks; an elevated sidekick's bonus grows.
+
+### Choosing a fighting style (#6214)
+
+`choose_combat_style(character_sheet, style)` (`world/covenants/services.py`) is the one writer a
+player reaches. Any style can be picked, whatever her Tradition teaches; an untrained one adds 0. A
+first pick is open at any level and a change only below `STYLE_SETTLES_AT_LEVEL` (2). Neither is
+allowed in a fight. It asks her lit vows again at once, and reports `ExternalAct.STYLE_CHOSEN` to a
+mission that waits for it. `ChooseFightingStyleAction` wraps it for the sheet's Fighting style block
+and for `fightingstyle <style>`; `fightingstyle` alone lists the styles with their vows.
+`GET /api/covenants/combat-styles/` (`CombatStyleViewSet`) is the list the sheet opens: how each
+style attacks and defends, and the vows it works with.
 
 ### Combat style decides defense (#4809, slice 5 of #4759)
 

@@ -902,7 +902,7 @@ export interface CharacterSheetNaturalWeapon {
 
 /**
  * The character's combat style (#4921): how it attacks and defends, in the same fields
- * the CG style step reads (never its vows), and the character's value in its skill.
+ * the list of styles has (`CombatStyleOption`), and the character's value in its skill.
  */
 export interface CharacterSheetCombatStyle {
   id: number;
@@ -919,8 +919,20 @@ export interface CharacterSheetCombatStyle {
   skill_value: number;
   /** The character's active Tradition when it teaches the style, else the first that does. */
   tradition_name: string | null;
-  /** The vows the style works with, in name order (the sheet shows them; creation never). */
+  /** The vows the style works with, in name order. */
   vows: string[];
+}
+
+/** A fighting style as a player choosing one reads it (#6214). */
+export type CombatStyleOption = Omit<
+  CharacterSheetCombatStyle,
+  'skill_name' | 'skill_value' | 'tradition_name'
+>;
+
+export async function fetchCombatStyles(): Promise<CombatStyleOption[]> {
+  const res = await apiFetch('/api/covenants/combat-styles/');
+  if (!res.ok) throw new Error('Failed to load fighting styles');
+  return (await res.json()) as CombatStyleOption[];
 }
 
 export async function fetchCharacterSheet(sheetId: number): Promise<CharacterSheetPayload> {

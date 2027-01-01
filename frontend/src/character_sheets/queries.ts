@@ -5,10 +5,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
+import { covenantKeys } from '@/covenants/queries';
+import { dispatchCanvasAction } from '@/map-canvas/dispatch';
 import { fetchProfileTextVersions } from '@/sheet_update_requests/api';
 import {
   STAFF_CHOICE_SOURCES,
   fetchCharacterSheet,
+  fetchCombatStyles,
   fetchStaffEstateOptions,
   fetchStaffGroupOptions,
   fetchStaffMagicOptions,
@@ -30,6 +33,31 @@ export function useCharacterSheetQuery(sheetId: number) {
     queryKey: characterSheetKey(sheetId),
     queryFn: () => fetchCharacterSheet(sheetId),
     enabled: !!sheetId,
+  });
+}
+
+/** Every fighting style, for a player choosing one (#6214). */
+export function useCombatStylesQuery(enabled: boolean) {
+  return useQuery({ queryKey: ['combat-styles'], queryFn: fetchCombatStyles, enabled });
+}
+
+/** Choose or change the character's fighting style (#6214). Her vows may dim or light with it. */
+export function useChooseFightingStyle(sheetId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (styleId: number) => {
+      const { message, success } = await dispatchCanvasAction(sheetId, 'choose_fighting_style', {
+        style_id: styleId,
+      });
+      if (success === false) throw new Error(message);
+      return message;
+    },
+    onSuccess: (message) => {
+      toast.success(message);
+      queryClient.invalidateQueries({ queryKey: characterSheetKey(sheetId) });
+      queryClient.invalidateQueries({ queryKey: covenantKeys.all });
+    },
+    onError: (err) => toast.error(err.message),
   });
 }
 

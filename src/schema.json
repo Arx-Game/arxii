@@ -12888,6 +12888,62 @@ paths:
               schema:
                 $ref: '#/components/schemas/CharacterCovenantRole'
           description: ''
+  /api/covenants/combat-styles/:
+    get:
+      operationId: covenants_combat_styles_list
+      description: 'GET /api/covenants/combat-styles/: every fighting style, for a
+        player to choose (#6214).'
+      parameters:
+      - in: query
+        name: defense_style
+        schema:
+          type: string
+          enum:
+          - barrier
+          - evasion
+          - gear_soak
+        description: |-
+          How a character with this style defends: Evasion (not being there), Barrier (a ward that needs a check) or Mitigation (armor takes the blow).
+
+          * `gear_soak` - Mitigation
+          * `evasion` - Evasion
+          * `barrier` - Barrier
+      tags:
+      - covenants
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CombatStyle'
+          description: ''
+  /api/covenants/combat-styles/{id}/:
+    get:
+      operationId: covenants_combat_styles_retrieve
+      description: 'GET /api/covenants/combat-styles/: every fighting style, for a
+        player to choose (#6214).'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this combat style.
+        required: true
+      tags:
+      - covenants
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CombatStyle'
+          description: ''
   /api/covenants/covenants/:
     get:
       operationId: covenants_covenants_list
@@ -58030,6 +58086,76 @@ components:
       - opponent_id
       - participant_id
       - round_number
+    CombatStyle:
+      type: object
+      description: |-
+        A fighting style as a player choosing one reads it (#4921, #6214).
+
+        How it attacks (its weapon kinds and hit stat), how it defends (defense style, armor
+        kinds and armor share) and the vows it works with. The view passes each style's gear
+        kinds as ``gear_by_style`` and its vow names as ``vows_by_style`` in context, one query
+        each for the list.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+          description: Name staff and players see, e.g. 'Duelist's Footwork'.
+        description:
+          type: string
+          readOnly: true
+          description: How a fighter of this style moves and defends, in the words
+            players read.
+        defense_style:
+          allOf:
+          - $ref: '#/components/schemas/DefenseStyleEnum'
+          readOnly: true
+          description: |-
+            How a character with this style defends: Evasion (not being there), Barrier (a ward that needs a check) or Mitigation (armor takes the blow).
+
+            * `gear_soak` - Mitigation
+            * `evasion` - Evasion
+            * `barrier` - Barrier
+        defense_style_display:
+          type: string
+          readOnly: true
+        armor_share_tenths:
+          type: integer
+          readOnly: true
+          description: How much of the character's armor counts, in tenths (0 to 10).
+            10 means all of it; an evasion style usually counts less.
+        hit_stat_name:
+          type: string
+          nullable: true
+          readOnly: true
+        weapon_kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/StyleGearKind'
+          readOnly: true
+        armor_kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/StyleGearKind'
+          readOnly: true
+        vows:
+          type: array
+          items:
+            type: string
+          readOnly: true
+      required:
+      - armor_kinds
+      - armor_share_tenths
+      - defense_style
+      - defense_style_display
+      - description
+      - hit_stat_name
+      - id
+      - name
+      - vows
+      - weapon_kinds
     ComboSlotFill:
       type: object
       description: |-
@@ -74829,6 +74955,7 @@ components:
             * `thread_woven` - Thread Woven
             * `covenant_sworn` - Covenant Sworn
             * `anima_ritual_learned` - Anima Ritual Learned
+            * `style_chosen` - Fighting Style Chosen
           oneOf:
           - $ref: '#/components/schemas/RequiredActEnum'
           - $ref: '#/components/schemas/BlankEnum'
@@ -75071,6 +75198,7 @@ components:
             * `thread_woven` - Thread Woven
             * `covenant_sworn` - Covenant Sworn
             * `anima_ritual_learned` - Anima Ritual Learned
+            * `style_chosen` - Fighting Style Chosen
           oneOf:
           - $ref: '#/components/schemas/RequiredActEnum'
           - $ref: '#/components/schemas/BlankEnum'
@@ -88057,6 +88185,7 @@ components:
             * `thread_woven` - Thread Woven
             * `covenant_sworn` - Covenant Sworn
             * `anima_ritual_learned` - Anima Ritual Learned
+            * `style_chosen` - Fighting Style Chosen
           oneOf:
           - $ref: '#/components/schemas/RequiredActEnum'
           - $ref: '#/components/schemas/BlankEnum'
@@ -95765,12 +95894,14 @@ components:
       - thread_woven
       - covenant_sworn
       - anima_ritual_learned
+      - style_chosen
       type: string
       description: |-
         * `technique_cast` - Technique Cast
         * `thread_woven` - Thread Woven
         * `covenant_sworn` - Covenant Sworn
         * `anima_ritual_learned` - Anima Ritual Learned
+        * `style_chosen` - Fighting Style Chosen
     RequiredOutcomeEnum:
       enum:
       - unsatisfied
@@ -104070,6 +104201,20 @@ components:
         * `accurate` - Accurate
         * `mostly_accurate` - Mostly accurate
         * `embellished` - Embellished
+    StyleGearKind:
+      type: object
+      description: One weapon or armor kind a style fights with, by its ``GearArchetype``
+        label.
+      properties:
+        value:
+          type: string
+          readOnly: true
+        label:
+          type: string
+          readOnly: true
+      required:
+      - label
+      - value
     StylePresentationEndorsement:
       type: object
       description: |-

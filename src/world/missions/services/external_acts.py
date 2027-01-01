@@ -61,6 +61,8 @@ def _sheet_satisfies_durable_act(character_sheet: CharacterSheet, act: str) -> b
         from world.magic.services.anima import get_character_anima_ritual  # noqa: PLC0415
 
         return get_character_anima_ritual(character_sheet.character) is not None
+    if act == ExternalAct.STYLE_CHOSEN:
+        return character_sheet.combat_style_id is not None
     return False
 
 

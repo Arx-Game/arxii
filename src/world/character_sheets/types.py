@@ -777,8 +777,8 @@ class NaturalWeaponEntry(TypedDict):
 class CombatStyleSection(TypedDict):
     """The character's combat style, for the sheet (#4921): owner and staff only.
 
-    The same structured fields character creation's style step shows (how the style
-    attacks and defends), never its vows. ``weapon_kinds`` and ``armor_kinds`` are
+    The same fields the list of styles shows (how the style attacks and defends).
+    ``weapon_kinds`` and ``armor_kinds`` are
     ``GearKindLabel`` rows (``world.covenants.style_profile``). ``skill_name`` is the
     style's own skill, blank when it has none; ``skill_value`` is the character's value in
     it, 0 when untrained. ``tradition_name`` is the character's active Tradition when it

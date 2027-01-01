@@ -11,6 +11,7 @@ from world.covenants.exceptions import CovenantEngagementPrerequisiteNotMetError
 from world.covenants.handlers import engage_refusal
 from world.covenants.models import (
     CharacterCovenantRole,
+    CombatStyle,
     Covenant,
     CovenantLevelThreshold,
     CovenantRank,
@@ -20,6 +21,7 @@ from world.covenants.models import (
 )
 from world.covenants.permissions import acting_memberships
 from world.covenants.services import resolve_effective_role
+from world.covenants.style_profile import GearKindLabel, armor_kinds, weapon_kinds
 from world.relationships.faces import presented_face
 from world.scenes.persona_display import sheet_id_for_viewer
 
@@ -538,3 +540,61 @@ class ReorderRanksRequestSerializer(serializers.Serializer):
             "All rank PKs for this covenant in desired order (index 0 = top authority / tier 1)."
         ),
     )
+
+
+class StyleGearKindSerializer(serializers.Serializer):
+    """One weapon or armor kind a style fights with, by its ``GearArchetype`` label."""
+
+    value = serializers.CharField(read_only=True)
+    label = serializers.CharField(read_only=True)
+
+
+class CombatStyleSerializer(serializers.ModelSerializer):
+    """A fighting style as a player choosing one reads it (#4921, #6214).
+
+    How it attacks (its weapon kinds and hit stat), how it defends (defense style, armor
+    kinds and armor share) and the vows it works with. The view passes each style's gear
+    kinds as ``gear_by_style`` and its vow names as ``vows_by_style`` in context, one query
+    each for the list.
+    """
+
+    defense_style_display = serializers.CharField(
+        source="get_defense_style_display", read_only=True
+    )
+    hit_stat_name = serializers.SerializerMethodField()
+    weapon_kinds = serializers.SerializerMethodField()
+    armor_kinds = serializers.SerializerMethodField()
+    vows = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CombatStyle
+        fields = [
+            "id",
+            "name",
+            "description",
+            "defense_style",
+            "defense_style_display",
+            "armor_share_tenths",
+            "hit_stat_name",
+            "weapon_kinds",
+            "armor_kinds",
+            "vows",
+        ]
+        read_only_fields = fields
+
+    def get_hit_stat_name(self, obj: CombatStyle) -> str | None:
+        return obj.hit_stat.name if obj.hit_stat is not None else None
+
+    def _held(self, obj: CombatStyle) -> list[str]:
+        return self.context.get("gear_by_style", {}).get(obj.pk, [])
+
+    @extend_schema_field(StyleGearKindSerializer(many=True))
+    def get_weapon_kinds(self, obj: CombatStyle) -> list[GearKindLabel]:
+        return weapon_kinds(self._held(obj))
+
+    @extend_schema_field(StyleGearKindSerializer(many=True))
+    def get_armor_kinds(self, obj: CombatStyle) -> list[GearKindLabel]:
+        return armor_kinds(self._held(obj))
+
+    def get_vows(self, obj: CombatStyle) -> list[str]:
+        return self.context.get("vows_by_style", {}).get(obj.pk, [])

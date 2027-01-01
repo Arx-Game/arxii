@@ -29,4 +29,6 @@ Amended by #5603: `ANIMA_RITUAL_LEARNED` is a fourth act, reported by `define_an
 durable like a woven thread, so a step that waits for it passes at once for a character who
 already has a ritual.
 
+Amended by #6214: `STYLE_CHOSEN` is a fifth act, durable too, reported by `choose_combat_style`.
+
 > Status: accepted · Source: issue #1035

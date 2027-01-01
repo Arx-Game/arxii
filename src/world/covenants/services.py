@@ -10,7 +10,12 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from world.character_sheets.models import CharacterSheet
-from world.covenants.constants import CommandTier, CovenantType, MembershipStanding
+from world.covenants.constants import (
+    STYLE_SETTLES_AT_LEVEL,
+    CommandTier,
+    CovenantType,
+    MembershipStanding,
+)
 from world.covenants.exceptions import (
     AlreadyCovenantMemberError,
     CannotKickEqualOrHigherRankError,
@@ -40,6 +45,8 @@ from world.covenants.exceptions import (
     SecondaryVowRequiresEngagedPrimaryError,
     SecondaryVowSameAnchorError,
     SecondaryVowThreadExceedsPrimaryError,
+    StyleChoiceInFightError,
+    StyleSettledError,
     SupremeCommanderEngagedError,
 )
 from world.covenants.handlers import style_refusal
@@ -69,7 +76,10 @@ if TYPE_CHECKING:
     from typeclasses.characters import Character
     from world.achievements.constants import AccessChangeSource
     from world.combat.models import CombatEncounter
-    from world.covenants.models import CharacterCovenantRole as _CharacterCovenantRole
+    from world.covenants.models import (
+        CharacterCovenantRole as _CharacterCovenantRole,
+        CombatStyle,
+    )
     from world.magic.models.sessions import RitualSession, RitualSessionParticipant
     from world.scenes.models import Persona
     from world.stories.models import Story
@@ -1689,6 +1699,40 @@ def settle_vows_after_armor(character_sheet: CharacterSheet, gear_archetype: str
         return
     revalidate_engagements(character_sheet=character_sheet, room=room)
     evaluate_scene_engagement(character_sheet=character_sheet, room=room)
+
+
+@transaction.atomic
+def choose_combat_style(character_sheet: CharacterSheet, style: CombatStyle) -> None:
+    """Give a character the fighting style her player picked (#6214).
+
+    Any style will do: one she is not trained in adds 0 (owner ruling, 2027-01-01). A first
+    pick is open at any level and a change only below ``STYLE_SETTLES_AT_LEVEL``. Her lit vows
+    are asked again at once, since a vow gives nothing with a style that does not list it, and
+    a mission that waits for the pick moves on.
+
+    Raises:
+        CombatStyleChoiceError: she is in a fight, or her style is settled.
+    """
+    from world.combat.services.encounter.participant import running_fight_of  # noqa: PLC0415
+    from world.missions.constants import ExternalAct  # noqa: PLC0415
+    from world.missions.services.external_acts import notify_external_act  # noqa: PLC0415
+
+    if character_sheet.combat_style_id == style.pk:
+        return
+    if running_fight_of(character_sheet) is not None:
+        raise StyleChoiceInFightError
+    if (
+        character_sheet.combat_style_id is not None
+        and character_sheet.current_level >= STYLE_SETTLES_AT_LEVEL
+    ):
+        raise StyleSettledError
+    character_sheet.combat_style = style
+    character_sheet.save(update_fields=["combat_style"])
+    room = character_sheet.character.location
+    revalidate_engagements(character_sheet=character_sheet, room=room)
+    if room is not None:
+        evaluate_scene_engagement(character_sheet=character_sheet, room=room)
+    notify_external_act(character_sheet, ExternalAct.STYLE_CHOSEN)
 
 
 def _settle_where_they_arrived(

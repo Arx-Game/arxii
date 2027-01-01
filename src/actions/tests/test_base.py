@@ -1226,6 +1226,9 @@ class ActionRegistryTests(TestCase):
             "list_missives",
             # the Sphinx's verdict
             "sphinx_verdict",
+            # fighting styles
+            "list_fighting_styles",
+            "choose_fighting_style",
             # technique meter listing
             "list_technique_meters",
             # tavern game listing
