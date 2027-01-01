@@ -426,7 +426,12 @@ export function CharacterCreationPage() {
               )}
             </StageErrorBoundary>
             {pageTurn}
-            <StepFeedback stage={draft.current_stage} copy={copy} />
+            <StepFeedback
+              key={draft.current_stage}
+              draftId={draft.id}
+              stage={draft.current_stage}
+              copy={copy}
+            />
           </div>
         </div>
       </PointsHint.Provider>

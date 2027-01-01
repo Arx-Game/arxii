@@ -24,27 +24,35 @@ interface SubmissionFormProps {
 
 interface DescriptionFormProps {
   label: string;
+  text: string;
+  onTextChange: (text: string) => void;
   placeholder?: string;
   submit: (description: string) => Promise<unknown>;
   onSent: () => void;
 }
 
 /** One text box and its Submit button. */
-export function DescriptionForm({ label, placeholder, submit, onSent }: DescriptionFormProps) {
-  const [description, setDescription] = useState('');
+export function DescriptionForm({
+  label,
+  text,
+  onTextChange,
+  placeholder,
+  submit,
+  onSent,
+}: DescriptionFormProps) {
   const mutation = useMutation({ mutationFn: submit, onSuccess: onSent });
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (description.trim()) mutation.mutate(description.trim());
+    if (text.trim()) mutation.mutate(text.trim());
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <Textarea
         aria-label={label}
-        value={description}
-        onChange={(e) => setDescription(e.target.value)}
+        value={text}
+        onChange={(e) => onTextChange(e.target.value)}
         placeholder={placeholder}
         rows={8}
         disabled={mutation.isPending}
@@ -53,7 +61,7 @@ export function DescriptionForm({ label, placeholder, submit, onSent }: Descript
         <p className="text-sm text-destructive">That did not send. Try again later.</p>
       ) : null}
       <div className="flex justify-end">
-        <Button type="submit" disabled={mutation.isPending || !description.trim()}>
+        <Button type="submit" disabled={mutation.isPending || !text.trim()}>
           {mutation.isPending ? 'Submitting...' : 'Submit'}
         </Button>
       </div>
@@ -79,6 +87,7 @@ export function SubmissionForm({
 }: SubmissionFormProps) {
   const navigate = useNavigate();
   const [submitted, setSubmitted] = useState(false);
+  const [text, setText] = useState('');
   const { data: characters, isLoading } = useMyRosterEntriesQuery(true);
 
   const personaId =
@@ -140,6 +149,8 @@ export function SubmissionForm({
           <p className="text-sm text-muted-foreground">{intro}</p>
           <DescriptionForm
             label={title}
+            text={text}
+            onTextChange={setText}
             placeholder={placeholder}
             submit={submit}
             onSent={() => setSubmitted(true)}

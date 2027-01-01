@@ -7,7 +7,7 @@
  * written. Post-submission renders the second night plate (design law §1).
  */
 
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi } from 'vitest';
 import type { DraftDistinctionEntry } from '@/types/distinctions';
@@ -190,6 +190,7 @@ function renderReview(
 
 describe('ReviewStage', () => {
   beforeEach(() => {
+    window.localStorage.clear();
     submit.mockClear();
     resubmit.mockClear();
     resubmitError = null;
@@ -235,7 +236,10 @@ describe('ReviewStage', () => {
   it('submits and closes the record on the night plate', async () => {
     renderReview(spentDraft);
     await userEvent.click(await screen.findByRole('button', { name: /submit for review/i }));
-    expect(submit).toHaveBeenCalledWith({ draftId: mockCompleteDraft.id, submissionNotes: '' });
+    expect(submit).toHaveBeenCalledWith(
+      { draftId: mockCompleteDraft.id, submissionNotes: '' },
+      expect.anything()
+    );
   });
 
   it('lists every record value as a door back to its chapter', async () => {
@@ -691,10 +695,10 @@ describe('ReviewStage', () => {
       renderReview(mockCompleteDraft);
       await userEvent.type(screen.getByLabelText('Notes for staff (optional)'), 'Eyes changed');
       await userEvent.click(screen.getByRole('button', { name: 'Resubmit for review' }));
-      expect(resubmit).toHaveBeenCalledWith({
-        draftId: mockCompleteDraft.id,
-        comment: 'Eyes changed',
-      });
+      expect(resubmit).toHaveBeenCalledWith(
+        { draftId: mockCompleteDraft.id, comment: 'Eyes changed' },
+        expect.anything()
+      );
     });
 
     it("prints the server's own reason when it refuses", () => {
@@ -705,6 +709,24 @@ describe('ReviewStage', () => {
       );
       expect(screen.queryByText(/something went wrong/i)).not.toBeInTheDocument();
     });
+  });
+
+  // Regression for #6265.
+  it('keeps the note for staff while the player looks at another stage, until it is sent', async () => {
+    const note = () => screen.getByLabelText('Notes for staff (optional)');
+    const first = renderReview(spentDraft);
+    await userEvent.type(note(), 'See my Gift');
+    first.unmount();
+    const second = renderReview(spentDraft);
+    expect(note()).toHaveValue('See my Gift');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Submit for Review' }));
+    expect(submit.mock.calls[0][0]).toMatchObject({ submissionNotes: 'See my Gift' });
+    act(() => submit.mock.calls[0][1].onSuccess());
+    expect(note()).toHaveValue('');
+    second.unmount();
+    renderReview(spentDraft);
+    expect(note()).toHaveValue('');
   });
 
   it('forgets a refusal once a later door is answered (#5773)', () => {

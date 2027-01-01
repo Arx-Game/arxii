@@ -34,6 +34,7 @@ import { ENTRY_LABELS, type EntryKind } from '@/quirks/labels';
 import { ApplicationThread } from './ApplicationThread';
 import { ChapterLeaf, Marginalia, Note, NightPlate } from '../folio';
 import { FinalizeForTableDialog } from './FinalizeForTableDialog';
+import { useKeptState } from '../useKeptState';
 import { MARKINGS_QUERY_KEY } from './MarkingsEditor';
 import { listDraftMarkings } from '../api';
 import { reviewGroups, unspentItems } from '../reviewGroups';
@@ -134,8 +135,9 @@ export function ReviewStage({
     (table) => table.viewer_role === 'gm'
   );
 
-  const [submissionNotes, setSubmissionNotes] = useState('');
-  const [resubmitComment, setResubmitComment] = useState('');
+  // One note for whichever "Notes for staff" box shows; sending it empties it.
+  const [staffNote, setStaffNote] = useKeptState(`${draft.id}:staff-note`, '');
+  const onNoteSent = { onSuccess: () => setStaffNote('') };
   const [showConversionModal, setShowConversionModal] = useState(false);
   const [showFinalizeForTable, setShowFinalizeForTable] = useState(false);
 
@@ -208,14 +210,14 @@ export function ReviewStage({
       setShowConversionModal(true);
       return;
     }
-    submitDraft.mutate({ draftId: draft.id, submissionNotes });
+    submitDraft.mutate({ draftId: draft.id, submissionNotes: staffNote }, onNoteSent);
   };
 
   const handleConfirmSubmit = () => {
     // The dialog fades out, and a second click still reaches its button.
     if (!showConversionModal) return;
     setShowConversionModal(false);
-    submitDraft.mutate({ draftId: draft.id, submissionNotes });
+    submitDraft.mutate({ draftId: draft.id, submissionNotes: staffNote }, onNoteSent);
   };
 
   const handleUnsubmit = () => {
@@ -230,7 +232,7 @@ export function ReviewStage({
   };
 
   const handleResubmit = () => {
-    resubmit.mutate({ draftId: draft.id, comment: resubmitComment || undefined });
+    resubmit.mutate({ draftId: draft.id, comment: staffNote || undefined }, onNoteSent);
   };
 
   // The likes, struggles and goals written on Final Touches (#5381), read-only: each
@@ -420,8 +422,8 @@ export function ReviewStage({
             canSubmit={canSubmit}
             reason={unfinished}
             isStaff={isStaff}
-            submissionNotes={submissionNotes}
-            onNotesChange={setSubmissionNotes}
+            submissionNotes={staffNote}
+            onNotesChange={setStaffNote}
             onSubmit={handleSubmit}
             submitPending={submitDraft.isPending}
             onAddToRoster={() => addToRoster.mutate(draft.id)}
@@ -442,8 +444,8 @@ export function ReviewStage({
             </Link>
             <RevisionsActions
               reason={unfinished}
-              resubmitComment={resubmitComment}
-              onCommentChange={setResubmitComment}
+              resubmitComment={staffNote}
+              onCommentChange={setStaffNote}
               onResubmit={handleResubmit}
               resubmitPending={resubmit.isPending}
               onWithdraw={handleWithdraw}

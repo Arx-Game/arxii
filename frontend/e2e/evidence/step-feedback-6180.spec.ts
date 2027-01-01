@@ -44,6 +44,24 @@ test('a note is sent with its step and saves nothing else', async ({ page }, tes
   expect(writes[0]).toContain(`${FEEDBACK} {"description":"Lorem ipsum.","creation_stage":9}`);
 });
 
+test('a note not sent is still there after a reload (#6265)', async ({ page }, testInfo) => {
+  await openIdentity(page, { [FEEDBACK]: { id: 1 } });
+  const open = () => page.getByRole('button', { name: 'Feedback', exact: true }).click();
+  const box = page.getByRole('textbox', { name: 'Feedback' });
+  await open();
+  await box.fill('Lorem ipsum.');
+  await page.reload();
+  await open();
+  await expect(box).toHaveValue('Lorem ipsum.');
+  await page.screenshot({ path: testInfo.outputPath('kept-after-reload.png') });
+
+  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.reload();
+  await open();
+  await expect(box).toHaveValue('');
+});
+
 test('a blank label takes the button away', async ({ page }) => {
   await openIdentity(page, { [`${API}/explanations/`]: { ...COPY, feedback_link: '' } });
   await expect(page.locator('.step-feedback')).toHaveCount(0);

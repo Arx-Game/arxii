@@ -33,6 +33,7 @@ import {
 import { Entry, EntryList, Field } from '../folio';
 import { characterCreationKeys } from '../queries';
 import type { CharacterDraft } from '../types';
+import { useKeptState } from '../useKeptState';
 
 const MARKING_KINDS = [
   { value: 'tattoo', label: 'Tattoo' },
@@ -77,24 +78,21 @@ export const markingRegionLabel = (value: string) =>
   BODY_REGIONS.find((r) => r.value === value)?.label ?? value;
 
 interface MarkingsEditorProps {
-  /**
-   * The draft, when the caller has it: removing a marking then refreshes the draft,
-   * whose striking features and CG points change with it (#5283). Omitted by any
-   * caller that only needs the CRUD list.
-   */
-  draft?: CharacterDraft;
+  /** Removing a marking refreshes it: its striking features and CG points change (#5283). */
+  draft: CharacterDraft;
 }
 
-export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
+export function MarkingsEditor({ draft }: MarkingsEditorProps) {
   const queryClient = useQueryClient();
   const { data: markings = [] } = useQuery({
     queryKey: MARKINGS_QUERY_KEY,
     queryFn: listDraftMarkings,
   });
-  const [form, setForm] = useState<DraftMarkingCreate>(EMPTY_FORM);
+  const [form, setForm] = useKeptState<DraftMarkingCreate>(`${draft.id}:marking`, EMPTY_FORM);
   // The form opens only when asked for: most characters have no marking, so the
-  // section is its heading and one button until a player wants one.
-  const [open, setOpen] = useState(false);
+  // section is its heading and one button until a player wants one. One left half
+  // written opens again with what was typed.
+  const [open, setOpen] = useState(form !== EMPTY_FORM);
   const close = () => {
     setOpen(false);
     setForm(EMPTY_FORM);
@@ -114,7 +112,6 @@ export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
       void invalidate();
       // The marking's striking features go with it on the server, and their points
       // with them (#5283), so the draft's rows and every total change in this request.
-      if (!draft) return;
       void queryClient.invalidateQueries({ queryKey: characterCreationKeys.draft() });
       void queryClient.invalidateQueries({
         queryKey: characterCreationKeys.draftCGPoints(draft.id),
@@ -192,7 +189,7 @@ export function MarkingsEditor({ draft }: MarkingsEditorProps = {}) {
 
 interface MarkingFieldsProps {
   form: DraftMarkingCreate;
-  setForm: (update: (form: DraftMarkingCreate) => DraftMarkingCreate) => void;
+  setForm: (form: DraftMarkingCreate) => void;
   saving: boolean;
   onSave: () => void;
 }
@@ -218,14 +215,14 @@ function MarkingFields({ form, setForm, saving, onSave }: MarkingFieldsProps) {
             type="text"
             value={form.name}
             maxLength={100}
-            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
           />
         </Field>
         <Field id="mk-kind" label="Kind">
           <select
             id="mk-kind"
             value={form.kind}
-            onChange={(e) => setForm((f) => ({ ...f, kind: e.target.value }))}
+            onChange={(e) => setForm({ ...form, kind: e.target.value })}
           >
             {MARKING_KINDS.map((kind) => (
               <option key={kind.value} value={kind.value}>
@@ -238,7 +235,7 @@ function MarkingFields({ form, setForm, saving, onSave }: MarkingFieldsProps) {
           <select
             id="mk-region"
             value={form.body_region}
-            onChange={(e) => setForm((f) => ({ ...f, body_region: e.target.value }))}
+            onChange={(e) => setForm({ ...form, body_region: e.target.value })}
           >
             {BODY_REGIONS.map((region) => (
               <option key={region.value} value={region.value}>
@@ -253,7 +250,7 @@ function MarkingFields({ form, setForm, saving, onSave }: MarkingFieldsProps) {
           id="mk-desc"
           rows={2}
           value={form.description}
-          onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+          onChange={(e) => setForm({ ...form, description: e.target.value })}
         />
       </Field>
       <p className="ledger-line">
