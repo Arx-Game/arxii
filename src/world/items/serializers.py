@@ -6,6 +6,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from world.checks.serializers import CheckLineSerializer
+from world.game_clock.services import format_ic_date
 from world.items.models import (
     EquippedItem,
     FashionPresentation,
@@ -21,6 +22,8 @@ from world.items.models import (
     TemplateInteraction,
     TemplateSlot,
 )
+from world.items.services.outfit_acclaim import accent_bonus_for, pieces_last_shown
+from world.magic.models import Facet, Thread
 from world.magic.models.endorsement import PresentationEndorsement
 from world.scenes.persona_display import sheet_id_for_viewer
 
@@ -801,10 +804,30 @@ class OutfitSlotWriteSerializer(serializers.ModelSerializer):
         validators: list = []
 
 
+class OutfitThreadSerializer(serializers.Serializer):
+    """A thread its owner wove into a symbol on the outfit (#6160)."""
+
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.SerializerMethodField()
+    level = serializers.IntegerField(read_only=True)
+
+    def get_name(self, obj: Thread) -> str:
+        from world.magic.crossing.handlers import thread_display_name  # noqa: PLC0415
+
+        return thread_display_name(obj)
+
+
 class OutfitReadSerializer(serializers.ModelSerializer):
     """Read serializer for Outfit — nests slot rows."""
 
     slots = OutfitSlotReadSerializer(source="cached_outfit_slots", many=True, read_only=True)
+    accent_bonus = serializers.SerializerMethodField()
+    is_worn = serializers.SerializerMethodField()
+    shown_pieces = serializers.SerializerMethodField()
+    shown_count = serializers.SerializerMethodField()
+    last_showcased = serializers.SerializerMethodField()
+    symbols = serializers.SerializerMethodField()
+    threads = serializers.SerializerMethodField()
 
     class Meta:
         model = Outfit
@@ -814,11 +837,60 @@ class OutfitReadSerializer(serializers.ModelSerializer):
             "description",
             "character_sheet",
             "wardrobe",
+            "acclaim",
+            "accent_bonus",
+            "is_worn",
+            "shown_pieces",
+            "shown_count",
+            "last_showcased",
+            "symbols",
+            "threads",
             "slots",
             "created_at",
             "updated_at",
         ]
         read_only_fields = fields
+
+    def get_accent_bonus(self, obj: Outfit) -> int:
+        """What its acclaim adds to each accent on it while it is worn (#6160)."""
+        return accent_bonus_for(obj.acclaim)
+
+    def get_is_worn(self, obj: Outfit) -> bool:
+        """Whether its owner has it on now, with enough of it in sight for its acclaim to count."""
+        return obj.character_sheet.character.equipped_items.outfit_in_effect() == obj
+
+    def get_shown_pieces(self, obj: Outfit) -> list[int]:
+        """The pieces it was last shown with that still exist. Half of them must stay (#6160)."""
+        return sorted(pieces_last_shown(obj)[0])
+
+    def get_shown_count(self, obj: Outfit) -> int:
+        """How many pieces it was last shown with; 0 when it was never shown."""
+        return len(obj.cached_shown_pieces)
+
+    def get_last_showcased(self, obj: Outfit) -> str | None:
+        """The in-game date of its last showing, or None when it was never shown."""
+        shown = obj.last_shown_ic_at
+        return format_ic_date(shown) if shown is not None else None
+
+    def get_symbols(self, obj: Outfit) -> list[str]:
+        """The symbols worked into its pieces, each once."""
+        return [facet.name for facet in self._facets(obj)]
+
+    @extend_schema_field(OutfitThreadSerializer(many=True))
+    def get_threads(self, obj: Outfit) -> list[dict]:
+        """Its owner's threads to those symbols."""
+        owned = obj.character_sheet.character.threads
+        threads = [owned.thread_for_facet(facet) for facet in self._facets(obj)]
+        return OutfitThreadSerializer([row for row in threads if row], many=True).data
+
+    @staticmethod
+    def _facets(obj: Outfit) -> list[Facet]:
+        facets = {
+            row.facet_id: row.facet
+            for slot in obj.cached_outfit_slots
+            for row in slot.item_instance.cached_item_facets
+        }
+        return sorted(facets.values(), key=lambda facet: facet.name)
 
 
 class OutfitWriteSerializer(serializers.ModelSerializer):
@@ -833,6 +905,8 @@ class OutfitWriteSerializer(serializers.ModelSerializer):
     class Meta:
         model = Outfit
         fields = ["id", "name", "description", "character_sheet", "wardrobe"]
+        # A saved outfit may outlive its wardrobe (#6160), but a new one is saved in one.
+        extra_kwargs = {"wardrobe": {"required": True, "allow_null": False}}
 
 
 class OutfitRenameSerializer(serializers.ModelSerializer):
@@ -854,8 +928,8 @@ class OutfitRenameSerializer(serializers.ModelSerializer):
 class FashionPresentationSerializer(serializers.ModelSerializer):
     """Serializer for FashionPresentation create + read (#514).
 
-    Write: validates ``event`` (required) + optional ``outfit`` PKs from the request
-    body. The orchestration runs through ``PresentOutfitAction`` in
+    Write: validates ``event`` (required) from the request body; the outfit is the one
+    worn. The orchestration runs through ``PresentOutfitAction`` in
     ``FashionPresentationViewSet.create`` (ADR-0001 — telnet + web share the registered
     Action seam, #1508); this serializer only validates input and serializes the result.
     The ``presenter`` is resolved from the requesting account in the view, never supplied
@@ -883,6 +957,7 @@ class FashionPresentationSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = [
+            "outfit",
             "perceiving_society",
             "base_score",
             "acclaim",

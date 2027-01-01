@@ -241,6 +241,7 @@ async function openWardrobeSource(
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   await page.getByRole('link', { name: /wardrobe/i }).click();
   await expect(page).toHaveURL(/\/wardrobe$/);
+  await page.getByRole('tab', { name: 'Carried' }).click();
   const card = page.getByRole('button', { name: new RegExp(label) }).first();
   await expect(card).toBeVisible();
   return card;

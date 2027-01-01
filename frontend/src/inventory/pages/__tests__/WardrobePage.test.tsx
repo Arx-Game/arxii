@@ -198,6 +198,10 @@ function setupHooks({
   }
 }
 
+async function openTab(name: 'Carried' | 'Outfits') {
+  await userEvent.setup().click(screen.getByRole('tab', { name }));
+}
+
 describe('WardrobePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -221,22 +225,24 @@ describe('WardrobePage', () => {
     expect(screen.getByTestId('wardrobe-loading-skeleton')).toBeInTheDocument();
   });
 
-  it('renders the empty outfits state with a wardrobe-available CTA when inventory has items', () => {
+  it('renders the empty outfits state with a wardrobe-available CTA when inventory has items', async () => {
     setupHooks({ outfits: [], inventory: [makeItemInstance({ display_name: 'Plain Tunic' })] });
     renderWithProviders(<WardrobePage />);
+    await openTab('Outfits');
     expect(screen.getByText(/no saved outfits yet/i)).toBeInTheDocument();
     // Both header CTA and empty-state CTA live in the document.
     expect(screen.getAllByRole('button', { name: /save look/i }).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('renders the empty outfits state without CTA when no wardrobe items are reachable', () => {
+  it('renders the empty outfits state without CTA when no wardrobe items are reachable', async () => {
     setupHooks({ outfits: [], inventory: [] });
     renderWithProviders(<WardrobePage />);
+    await openTab('Outfits');
     expect(screen.getByText(/no saved outfits yet/i)).toBeInTheDocument();
     expect(screen.getByText(/saving outfits needs a wardrobe/i)).toBeInTheDocument();
   });
 
-  it('renders one card per outfit when outfits are available', () => {
+  it('renders one card per outfit when outfits are available', async () => {
     setupHooks({
       outfits: [
         ownOutfit(1, 'Court Attire'),
@@ -245,6 +251,7 @@ describe('WardrobePage', () => {
       ],
     });
     renderWithProviders(<WardrobePage />);
+    await openTab('Outfits');
     expect(screen.getByText('Court Attire')).toBeInTheDocument();
     expect(screen.getByText('Riding Leathers')).toBeInTheDocument();
     expect(screen.getByText('Casual Day')).toBeInTheDocument();
@@ -254,6 +261,7 @@ describe('WardrobePage', () => {
     const user = userEvent.setup();
     setupHooks({ outfits: [ownOutfit(7, 'Court Attire')] });
     renderWithProviders(<WardrobePage />);
+    await openTab('Outfits');
 
     await user.click(screen.getByRole('button', { name: /^wear$/i }));
 
@@ -279,21 +287,26 @@ describe('WardrobePage', () => {
     expect(screen.queryByRole('button', { name: /undress/i })).not.toBeInTheDocument();
   });
 
-  it('lists carried items in the inventory section', () => {
+  it('keeps worn and carried items on their own tabs', async () => {
     setupHooks({
       inventory: [
         makeItemInstance({ id: 11, display_name: 'Silk Tunic' }),
         makeItemInstance({ id: 12, display_name: 'Leather Boots' }),
       ],
+      equipped: [makeEquippedRow(11)],
     });
     renderWithProviders(<WardrobePage />);
     expect(screen.getByText('Silk Tunic')).toBeInTheDocument();
+    expect(screen.queryByText('Leather Boots')).not.toBeInTheDocument();
+    await openTab('Carried');
+    expect(screen.queryByText('Silk Tunic')).not.toBeInTheDocument();
     expect(screen.getByText('Leather Boots')).toBeInTheDocument();
   });
 
-  it('shows the no-inventory message when nothing is carried', () => {
+  it('shows the no-inventory message when nothing is carried', async () => {
     setupHooks({ inventory: [], equipped: [] });
     renderWithProviders(<WardrobePage />);
+    await openTab('Carried');
     expect(screen.getByText(/aren.t carrying anything/i)).toBeInTheDocument();
   });
 
@@ -340,8 +353,7 @@ describe('WardrobePage', () => {
 
   describe('item detail action row (#1909)', () => {
     async function openDetailPanel(user: ReturnType<typeof userEvent.setup>, name: string) {
-      // Equipped items render in both "Currently Worn" and "Inventory" —
-      // either card opens the same detail panel, so the first match is fine.
+      if (!screen.queryByText(name)) await openTab('Carried');
       await user.click(screen.getAllByText(name)[0]);
     }
 
@@ -404,6 +416,7 @@ describe('WardrobePage', () => {
       renderWithProviders(<WardrobePage />);
 
       // Displays Aria's wardrobe, not Bree's.
+      await openTab('Carried');
       expect(await screen.findByText('Silk Tunic')).toBeInTheDocument();
 
       await openDetailPanel(user, 'Silk Tunic');
@@ -580,6 +593,7 @@ describe('WardrobePage', () => {
       const user = userEvent.setup();
       setupHooks({ inventory: [makeItemInstance({ id: 11, display_name: 'Silk Tunic' })] });
       const { rerender } = renderWithProviders(<WardrobePage />);
+      await openTab('Carried');
 
       await user.click(screen.getAllByText('Silk Tunic')[0]);
       // Panel heading shows the selected item's live display_name.
@@ -601,6 +615,7 @@ describe('WardrobePage', () => {
       const user = userEvent.setup();
       setupHooks({ inventory: [makeItemInstance({ id: 11, display_name: 'Silk Tunic' })] });
       const { rerender } = renderWithProviders(<WardrobePage />);
+      await openTab('Carried');
 
       await user.click(screen.getAllByText('Silk Tunic')[0]);
       expect(screen.getByRole('heading', { name: 'Silk Tunic' })).toBeInTheDocument();

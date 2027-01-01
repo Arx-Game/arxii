@@ -1,7 +1,7 @@
 """Showcase + cachet + weekly settlement (#2907).
 
-The modeling economy's spine: a persistent showcase toggle, cachet staked
-automatically when a showcasing character makes an entrance, and a
+The modeling economy's spine: every entrance shows off the outfit being worn
+(#6160) and stakes cachet on it, and a
 weekly-cron settlement (NEVER immediate — the anti-farm keystone: the week is
 evaluated, not the entrance; empty-room farming settles to break-even
 forever). Apostate's ladder, verbatim: a good roll refunds the stake; real
@@ -21,6 +21,8 @@ from django.db import transaction
 from django.db.models import F
 
 from world.items.constants import (
+    CACHET_STARTING_BALANCE,
+    CACHET_WEEKLY_RESTORED,
     SETTLEMENT_ENGAGEMENT_BONUS,
     SETTLEMENT_MAX_PAYOUT_SCENE,
     SETTLEMENT_OVERWHELMING_THRESHOLD,
@@ -37,9 +39,15 @@ from world.items.models import (
     SilhouetteVogueMomentum,
     StyleVogueMomentum,
 )
+from world.items.services.outfit_acclaim import (
+    add_to_counter,
+    grant_outfit_acclaim,
+    record_outfit_shown,
+)
 
 if TYPE_CHECKING:
     from world.character_sheets.models import CharacterSheet
+    from world.items.models import ItemInstance, Outfit, Style
     from world.scenes.models import Scene
 
 logger = logging.getLogger(__name__)
@@ -52,43 +60,38 @@ def get_or_create_wallet(sheet: CharacterSheet) -> CachetWallet:
 
 
 def set_showcase_piece(sheet: CharacterSheet, item: object) -> ShowcaseState:
-    """Toggle the showcase onto one held/worn piece (#2907).
+    """Show off one held/worn piece instead of the outfit (#2907).
 
     The item must belong to the sheet; ownership is asserted by the caller
     (the Action resolves the item among the actor's own inventory).
     """
-    state, _ = ShowcaseState.objects.get_or_create(
-        character_sheet=sheet, defaults={"mode": ShowcaseMode.PIECE}
+    state, _ = ShowcaseState.objects.update_or_create(
+        character_sheet=sheet, defaults={"item": item}
     )
-    state.mode = ShowcaseMode.PIECE
-    state.item = item
-    state.outfit = None
-    state.is_active = True
-    state.save()
     return state
 
 
-def set_showcase_ensemble(sheet: CharacterSheet, outfit: object) -> ShowcaseState:
-    """Toggle the showcase onto a saved outfit as the ensemble statement (#2907)."""
-    state, _ = ShowcaseState.objects.get_or_create(
-        character_sheet=sheet, defaults={"mode": ShowcaseMode.ENSEMBLE}
-    )
-    state.mode = ShowcaseMode.ENSEMBLE
-    state.outfit = outfit
-    state.item = None
-    state.is_active = True
-    state.save()
-    return state
+def clear_showcase(sheet: CharacterSheet) -> None:
+    """Forget the chosen piece: entrances show the outfit being worn again."""
+    ShowcaseState.objects.filter(character_sheet=sheet).delete()
 
 
-def clear_showcase(sheet: CharacterSheet) -> bool:
-    """Turn the showcase toggle off; returns whether it was on."""
-    state = ShowcaseState.objects.filter(character_sheet=sheet, is_active=True).first()
-    if state is None:
-        return False
-    state.is_active = False
-    state.save(update_fields=["is_active"])
-    return True
+def showcased(sheet: CharacterSheet) -> tuple[ItemInstance | None, Outfit | None]:
+    """What an entrance shows: the piece the character chose, or else the outfit they wear."""
+    state = ShowcaseState.objects.filter(character_sheet=sheet).first()
+    piece = state.item if state is not None else None
+    if piece is not None and piece.holder_character_sheet_id == sheet.pk:
+        return piece, None
+    return None, sheet.character.equipped_items.outfit_in_effect()
+
+
+def _first_style(pieces: list[ItemInstance]) -> Style | None:
+    """The style of the first of these pieces that has one."""
+    for piece in pieces:
+        first_style = piece.item_styles.select_related("style").first()
+        if first_style is not None:
+            return first_style.style
+    return None
 
 
 def record_showcase_showing(
@@ -98,50 +101,44 @@ def record_showcase_showing(
     roll_success: bool,
     at_event: bool = False,
 ) -> FashionShowing | None:
-    """Stake cachet for an entrance made while showcasing, or None.
+    """Stake cachet on what an entrance shows, or None.
 
     Called from the entrance path AFTER the social check resolves. Never
-    blocks or fails the entrance itself: no active showcase, or an
-    unaffordable stake, simply records nothing. The stake deducts
+    blocks or fails the entrance itself: with nothing to show, or an
+    unaffordable stake, it simply records nothing. The stake deducts
     immediately; every payout waits for the weekly settlement.
     """
-    state = ShowcaseState.objects.filter(character_sheet=sheet, is_active=True).first()
-    if state is None:
+    statement_item, statement_outfit = showcased(sheet)
+    if statement_item is None and statement_outfit is None:
         return None
     stake = SHOWCASE_STAKE_EVENT if at_event else SHOWCASE_STAKE_SCENE
     wallet = get_or_create_wallet(sheet)
     if wallet.balance < stake:
         return None
 
-    statement_item = state.item if state.mode == ShowcaseMode.PIECE else None
-    statement_outfit = state.outfit if state.mode == ShowcaseMode.ENSEMBLE else None
     # The statement's vocabulary: a PIECE pushes its style AND silhouette; an
     # ENSEMBLE pushes the outfit's style (v1: the first styled piece's style —
     # outfit-level style aggregation is a flagged open item).
-    statement_style = None
     statement_silhouette = None
+    pieces: list[ItemInstance] = []
     if statement_item is not None:
         statement_silhouette = statement_item.effective_silhouette
-        first_style = statement_item.item_styles.select_related("style").first()
-        statement_style = first_style.style if first_style else None
+        pieces = [statement_item]
     elif statement_outfit is not None:
-        for slot in statement_outfit.slots.select_related("item_instance").all():
-            first_style = slot.item_instance.item_styles.select_related("style").first()
-            if first_style is not None:
-                statement_style = first_style.style
-                break
+        slots = statement_outfit.slots.select_related("item_instance")
+        pieces = [slot.item_instance for slot in slots]
 
     with transaction.atomic():
-        wallet.balance = F("balance") - stake
-        wallet.save(update_fields=["balance"])
-        wallet.refresh_from_db(fields=["balance"])
+        add_to_counter(wallet, "balance", -stake)
+        if statement_outfit is not None:
+            record_outfit_shown(statement_outfit)
         return FashionShowing.objects.create(
             character_sheet=sheet,
             scene=scene,
-            mode=state.mode,
+            mode=ShowcaseMode.PIECE if statement_item else ShowcaseMode.ENSEMBLE,
             statement_item=statement_item,
             statement_outfit=statement_outfit,
-            statement_style=statement_style,
+            statement_style=_first_style(pieces),
             statement_silhouette=statement_silhouette,
             stake=stake,
             roll_success=roll_success,
@@ -183,10 +180,7 @@ def _settle_one(showing: FashionShowing) -> int:
     showing.save(update_fields=["payout", "settled"])
 
     if payout > 0:
-        wallet = get_or_create_wallet(showing.character_sheet)
-        wallet.balance = F("balance") + payout
-        wallet.save(update_fields=["balance"])
-        wallet.refresh_from_db(fields=["balance"])
+        add_to_counter(get_or_create_wallet(showing.character_sheet), "balance", payout)
 
     # Acclaim (prestige-side, never legend) + vogue push scale with the
     # engagement legs only — a lonely good roll refunds but moves nothing.
@@ -200,12 +194,7 @@ def _settle_one(showing: FashionShowing) -> int:
                 acclaim=F("acclaim") + engaged_payout,
             )
         if showing.statement_outfit is not None:
-            type(showing.statement_outfit).objects.filter(
-                pk=showing.statement_outfit.pk
-            ).update_with_reason(
-                reason="issue #3817: intentional atomic write",
-                acclaim=F("acclaim") + engaged_payout,
-            )
+            grant_outfit_acclaim(showing.statement_outfit, engaged_payout)
         push = engaged_payout * VOGUE_PUSH_PER_PAYOUT
         if showing.statement_silhouette is not None:
             row, _ = SilhouetteVogueMomentum.objects.get_or_create(
@@ -225,7 +214,7 @@ def _settle_one(showing: FashionShowing) -> int:
 
 
 def settle_fashion_showings() -> int:
-    """Weekly settlement processor: settle every unsettled showing, decay vogue.
+    """Weekly settlement processor: settle every showing, restore cachet, decay vogue.
 
     Registered in ``weekly_rollover_task``. Returns the number settled.
     """
@@ -245,6 +234,17 @@ def settle_fashion_showings() -> int:
     ):
         _settle_one(showing)
         settled += 1
+
+    # Spent cachet comes back up to what a character starts with, so nobody is left unable
+    # to showcase (#6160). After the payouts, so a wallet they already filled gets nothing.
+    low = CachetWallet.objects.filter(balance__lt=CACHET_STARTING_BALANCE)
+    wallets = list(low)
+    low.update_with_reason(
+        reason="one write for every wallet; the shared rows are given the new number below",
+        balance=F("balance") + CACHET_WEEKLY_RESTORED,
+    )
+    for wallet in wallets:
+        wallet.balance += CACHET_WEEKLY_RESTORED
 
     if settled:
         logger.info("Fashion settlement: %d showings settled.", settled)

@@ -44,10 +44,6 @@ vi.mock('@/roster/queries', () => ({
   }),
 }));
 
-vi.mock('@/inventory/hooks/useOutfits', () => ({
-  useOutfits: () => ({ data: [] }),
-}));
-
 import { FashionPresentationPanel } from '../FashionPresentationPanel';
 
 const PRESENTATIONS: FashionPresentation[] = [

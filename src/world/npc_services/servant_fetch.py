@@ -334,14 +334,26 @@ def _complete_outfit_fetch(
     )
     from flows.service_functions.inventory import equip  # noqa: PLC0415
     from world.items.exceptions import InventoryError  # noqa: PLC0415
+    from world.items.services.outfit_acclaim import can_be_put_on, set_worn_outfit  # noqa: PLC0415
 
     sdm = SceneDataManager()
     actor_state = sdm.initialize_state_for_object(actor)
 
-    for slot in outfit.slots.all():
-        piece = slot.item_instance
-        if piece.game_object is None:
-            continue
+    # A piece destroyed or given away since stays where it is.
+    pieces = {
+        slot.item_instance_id: slot.item_instance
+        for slot in outfit.slots.all()
+        if slot.item_instance.game_object is not None
+        and slot.item_instance.destroyed_at is None
+        and slot.item_instance.holder_character_sheet_id in {None, outfit.character_sheet_id}
+    }
+    if not can_be_put_on(outfit, pieces):
+        actor.ndb.active_fetch_token = None
+        actor.ndb.active_fetch_task = None
+        actor.msg(f"{servant_name} finds too little of your {as_written(outfit.name)} to bring.")
+        return
+
+    for piece in pieces.values():
         # Clear container nesting.
         if piece.contained_in is not None:
             piece.contained_in = None
@@ -357,6 +369,7 @@ def _complete_outfit_fetch(
             # If a piece can't be equipped (slot conflict, etc.), skip it.
             # The transaction will still commit the moves that succeeded.
             continue
+    set_worn_outfit(outfit.character_sheet, outfit)
 
     # Arrival echo.
     message_location(

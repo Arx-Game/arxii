@@ -39,7 +39,13 @@ class OutfitState(BaseState):
         """Whether ``character_obj`` can apply this outfit.
 
         Delegates to the wardrobe's reachability — the outfit definition
-        lives in the wardrobe, so the wardrobe must be in reach.
+        lives in the wardrobe, so the wardrobe must be in reach. An outfit whose
+        wardrobe is destroyed or somebody else's now (#6160) needs only its pieces.
         """
+        wardrobe = self.outfit.wardrobe
+        if wardrobe is None or wardrobe.destroyed_at is not None:
+            return True
+        if wardrobe.holder_character_sheet_id not in {None, self.outfit.character_sheet_id}:
+            return True
         wardrobe_state = ItemState(self.outfit.wardrobe, context=self.context)
         return wardrobe_state.is_reachable_by(character_obj)

@@ -226,14 +226,8 @@ class ApplyOutfitTests(TestCase):
             apply_outfit(self.character_state, self.outfit_state)
         self.assertFalse(EquippedItem.objects.filter(character=self.character.sheet_data).exists())
 
-    def test_apply_rejects_when_item_not_in_reach(self) -> None:
-        """An outfit slot's item lives in another character's inventory → OutfitIncomplete.
-
-        Updated for I2: per-slot unreachability now raises the clearer
-        OutfitIncomplete rather than a bare NotReachable, so the UI can
-        say "Some pieces of that outfit are missing." rather than the
-        ambiguous "You can't reach that."
-        """
+    def test_apply_wears_what_is_in_reach_while_half_is(self) -> None:
+        """One piece of two is with somebody else: the other goes on, and the lost one is named."""
         bystander = CharacterFactory(
             db_key="ApplyOutfitBystander",
             location=self.room,
@@ -241,10 +235,10 @@ class ApplyOutfitTests(TestCase):
         self.shirt.game_object.location = bystander
         self.shirt.game_object.save()
 
-        with self.assertRaises(OutfitIncomplete):
-            apply_outfit(self.character_state, self.outfit_state)
-        # Whole transaction rolls back — no rows created.
-        self.assertFalse(EquippedItem.objects.filter(character=self.character.sheet_data).exists())
+        missing = apply_outfit(self.character_state, self.outfit_state)
+        self.assertEqual(missing, [self.shirt])
+        worn = EquippedItem.objects.filter(character=self.character.sheet_data)
+        self.assertEqual({row.item_instance for row in worn}, {self.glove})
 
     def test_apply_collects_all_missing_slots_before_raising(self) -> None:
         """When multiple items are unreachable, OutfitIncomplete is raised once.
