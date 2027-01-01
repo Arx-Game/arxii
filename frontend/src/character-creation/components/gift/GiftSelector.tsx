@@ -5,7 +5,8 @@
  * Lists the gifts pickable for the draft's chosen tradition + path
  * (GET /api/character-creation/gifts/?draft_id=). Selecting a gift resets any
  * previously chosen techniques, since the technique catalog is scoped per-gift.
- * A Gift the draft's Tradition favors carries its own "Teaches well" tag (#4659).
+ * A Gift the draft's Tradition favors carries a "+10 training" tag (#4659), once the draft
+ * has training: the bonus is added to training, and a draft with none gets nothing.
  * A list of one arrives open (#5204).
  */
 
@@ -14,6 +15,7 @@ import { CodexLine, Entry, EntryDoors, EntryList } from '../../folio';
 import { useCGExplanations, useCGGifts, useUpdateDraft } from '../../queries';
 import { useReadOnlyStage } from '../../folio/readOnlyStage';
 import type { CharacterDraft } from '../../types';
+import { trainingBonusLabel } from './magicTraining';
 
 interface GiftSelectorProps {
   draft: CharacterDraft;
@@ -87,6 +89,12 @@ export function GiftSelector({ draft }: GiftSelectorProps) {
     return <p className="ledger-line">No gifts for this tradition and Path.</p>;
   }
 
+  const training = draft.magic_training;
+  const bonus =
+    (training?.base_sources.length ?? 0) > 0
+      ? trainingBonusLabel(copy, training.gift_match_points)
+      : '';
+
   return (
     <EntryList label="Gifts">
       {gifts.map((gift) => {
@@ -96,7 +104,7 @@ export function GiftSelector({ draft }: GiftSelectorProps) {
             key={gift.id}
             name={gift.name}
             tag={gift.kind}
-            tags={gift.favored ? [copy?.gift_teaches_well ?? 'Teaches well'] : undefined}
+            tags={gift.favored && bonus ? [bonus] : undefined}
             chosen={isSelected}
             open={isSelected || gifts.length === 1}
             onChoose={() => handleSelect(gift.id)}

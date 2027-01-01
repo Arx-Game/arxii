@@ -84,19 +84,32 @@ describe('GiftSelector', () => {
     expect(updateDraftMock).not.toHaveBeenCalled();
   });
 
-  it("tags a Gift the draft's Tradition favors as Teaches well (#4659)", () => {
+  it("tags a Gift the draft's Tradition favors with the training it adds (#4659)", () => {
+    const base = createMockDraft({ id: 1 });
     const draft = createMockDraft({
       id: 1,
+      magic_training: {
+        ...base.magic_training!,
+        base_sources: [{ name: 'Tradition Training', rank: 1, points: 20, show_rank: true }],
+        gift_match_points: 15,
+      },
       selected_tradition: mockTradition,
       selected_path: mockPath,
     });
     renderSelector(draft);
 
     // A tag of its own beside the kind, never folded into it.
-    const tag = screen.getByText('Teaches well');
+    const tag = screen.getByText('+15 training');
     expect(tag).toHaveClass('tag');
-    expect(screen.getAllByText('Teaches well')).toHaveLength(1);
+    expect(screen.getAllByText('+15 training')).toHaveLength(1);
     expect(screen.getAllByText('major')).toHaveLength(2);
+  });
+
+  it('shows no training tag to a draft with no training, which gets no bonus', () => {
+    renderSelector(
+      createMockDraft({ id: 1, selected_tradition: mockTradition, selected_path: mockPath })
+    );
+    expect(screen.queryByText(/training$/)).not.toBeInTheDocument();
   });
 
   it('shows a prompt instead of gift cards when no tradition is selected', () => {

@@ -423,7 +423,7 @@ character-creation/
     │   │                        #   `useAffinities`) sits above the question for its
     │   │                        #   cards, nothing while it is blank (#5293)
     │   ├── GiftSelector.tsx     # Gifts as entries (GET .../gifts/?draft_id=); a Gift the
-    │   │                        #   Tradition favors is tagged "Teaches well" (#4659); a
+    │   │                        #   Tradition favors is tagged "+10 training" (#4659); a
     │   │                        #   list of one arrives open (#5204)
     │   ├── MagicTrainingBlock.tsx # Body of GiftStage's own "Training from <Tradition>"
     │   │                        #   funnel step (#4659), after the Resonance step, gated on
@@ -711,8 +711,9 @@ lines are gone.
 ## The spread follows the window (#5144)
 
 `.interview-grid` runs the width of the window up to 150rem. The contents rail is its left
-column on every stage, and the chapter's own rail is the last column of `.chapter`, so the
-two rails stand at the same two edges whatever the stage holds.
+column on every stage, and the chapter's own rail is the last column of `.chapter`. A stage
+that is a reading column stops at 96rem, so its rails stay beside the column on a large
+monitor (#6195).
 
 - A stage's rail is its `aside`: the "Selections" record (`RecordRail`) and the
   stage's notes. Every stage shows the same record (owner ruling 2026-11-16, #5148:
@@ -739,9 +740,8 @@ two rails stand at the same two edges whatever the stage holds.
   `minmax(0, 1fr)` and its name wraps anywhere, so a long name cannot push a card past
   its cell at any width.
 - Under 74rem of window every stage's panel drops under the leaf, the life page's too.
-  From 74rem the panel is sticky; a reading stage lets it scroll away in a short window
-  (under 52rem tall), a `railSlot` stage keeps it in view at any height, because the
-  life page is long and its points line has to stay beside the cards being clicked.
+  From 74rem the panel is sticky at any window height, and scrolls inside itself when it is
+  taller than the window (#6195): an attribute's description shows in it.
 
 ## An element drawn through a portal is outside `.interview` (#5148)
 

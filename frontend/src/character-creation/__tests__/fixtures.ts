@@ -816,6 +816,8 @@ export const mockEmptyDraft: CharacterDraft = {
     base_sources: [],
     gift_bonus: 0,
     affinity_bonus: 0,
+    gift_match_points: 10,
+    affinity_match_points: 10,
     favored_gift_name: null,
     favored_affinity_name: null,
     total: 0,

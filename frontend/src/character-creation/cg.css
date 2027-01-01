@@ -144,7 +144,8 @@
 /* ---------- the spread: contents rail | chapter ----------
    The spread follows the window (#5144): the contents rail stands at its left edge and
    the chapter's own rail at its right, on every stage, and the leaf between them takes
-   what room it can use. The ceiling is for monitors wider than any grid here fills. */
+   what room it can use. The ceiling is for monitors wider than any grid here fills. A
+   stage that is a reading column has a nearer one, so its rails stay beside the column. */
 .interview .interview-grid {
   display: grid;
   grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
@@ -152,6 +153,10 @@
   max-width: 150rem;
   margin: 0 auto;
   padding: clamp(2.5rem, 6vh, 4rem) clamp(1.25rem, 4vw, 3rem) 0;
+}
+
+.interview .interview-grid:has(.chapter:not(.chapter-grids)) {
+  max-width: 96rem;
 }
 
 /* table of contents (never a stepper) */
@@ -359,15 +364,6 @@
   border-top: 0;
   margin-top: -1.75rem;
 }
-/* A short window lets the panel scroll away with a reading stage. A stage of grids
-   keeps it in view (it scrolls inside itself if it must): the life page is long, and
-   its points line and choices have to stay beside the cards being clicked. */
-@media (max-height: 52rem) {
-  .interview .chapter:not(.chapter-grids) > aside {
-    position: static;
-    max-height: none;
-  }
-}
 @media (max-width: 74rem) {
   .interview .chapter:not(.chapter-grids) {
     grid-template-columns: minmax(0, 38rem);
@@ -499,11 +495,11 @@
   cursor: pointer;
   list-style: none;
   display: grid;
-  grid-template-columns: 1.1rem 1fr;
+  grid-template-columns: 1.1rem 1fr auto;
   column-gap: 0.6rem;
   row-gap: 0.2rem;
   align-items: baseline;
-  padding: 1.1rem 0.25rem 1.1rem 0;
+  padding: 1.1rem 0.25rem 1.1rem 0.5rem;
 }
 .interview .entry > summary::-webkit-details-marker {
   display: none;
@@ -530,7 +526,7 @@
   display: inline-flex;
   margin-right: 0.5rem;
   color: var(--cg-accent);
-  vertical-align: -0.15em;
+  align-self: center;
 }
 .interview .entry-lead svg {
   width: 1.1em;
@@ -552,22 +548,30 @@
   font-size: 1rem;
   font-style: italic;
 }
+/* The tags read under the name; the Select mark after them stands at the end of its row. */
 .interview .entry-tag {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
+  display: contents;
   font-family: theme('fontFamily.serif');
   font-weight: 600;
   font-size: 0.875rem;
   color: var(--cg-label);
 }
+.interview .entry-tag > span {
+  grid-area: 2 / 2 / auto / -1;
+}
+.interview .entry-tag > span:empty {
+  display: none;
+}
+.interview .entry-tag > .entry-mark {
+  grid-area: 1 / 3;
+}
 /* Lines a closed entry still reads (#4921): a style's attacks and defends, as the
    demo's two-column profile. Spans, since a summary holds phrasing content only. */
 .interview .entry-profile {
-  grid-column: 2;
+  grid-column: 2 / -1;
   display: grid;
   grid-template-columns: 5.5rem 1fr;
+  align-items: baseline;
   gap: 0.1rem 0.6rem;
   margin-top: 0.35rem;
   font-size: 0.95rem;
@@ -576,7 +580,6 @@
   font-family: theme('fontFamily.serif');
   font-size: 0.875rem;
   color: var(--cg-label);
-  padding-top: 0.2rem;
 }
 /* The Select mark in the name row (#4022): a square that fills with a check
    once chosen, so the choosing control is where the eye lands first. */
@@ -629,7 +632,7 @@
   color: var(--cg-muted);
 }
 .interview .entry-prose {
-  padding: 0 0 1.4rem 1.7rem;
+  padding: 0 0 1.4rem 2.2rem;
 }
 .interview .entry-art {
   display: block;

@@ -2169,9 +2169,11 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
     def get_magic_training(self, obj: CharacterDraft) -> dict:
         """The Magic-skill training pool, its fit bonuses and the skills to spend it on."""
         from world.character_creation.magic_training import training_skills  # noqa: PLC0415
+        from world.magic.services.teaching_fit import get_teaching_config  # noqa: PLC0415
         from world.skills.models import SkillPointBudget  # noqa: PLC0415
 
         pool = obj.magic_training_pool
+        config = get_teaching_config()
         raw = obj.draft_data.get("magic_skills")
         allocation = raw if isinstance(raw, dict) else {}
         budget = SkillPointBudget.get_active_budget()
@@ -2208,6 +2210,9 @@ class CharacterDraftSerializer(serializers.ModelSerializer):
             ],
             "gift_bonus": pool.gift_bonus,
             "affinity_bonus": pool.affinity_bonus,
+            # What each match is worth, for the cards that offer one before it is picked.
+            "gift_match_points": config.gift_fit_training_bonus,
+            "affinity_match_points": config.affinity_fit_training_bonus,
             "favored_gift_name": pool.fit.favored_gift_name,
             "favored_affinity_name": pool.fit.favored_affinity_name,
             "total": pool.total,

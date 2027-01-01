@@ -9,8 +9,8 @@ import { BEGINNING, CRADLE, DRAFT_ID, mockCg } from './fixtures/cgLineage';
  *
  * Character creation at four window widths. On the life page (Lineage) the spread
  * follows the window and the card grids take the room. On a reading stage (Heritage)
- * the rails stand at the same two edges and the leaf keeps its reading width between
- * them. `EVIDENCE_OLD_BUILD=1` only takes the pictures, for the build before #5144.
+ * the leaf keeps its reading width and the rails stand beside it (#6195).
+ * `EVIDENCE_OLD_BUILD=1` only takes the pictures, for the build before #5144.
  *
  * Since #5148 the life page's right-hand panel is the one every stage shows ("CG
  * selections", with the life's choices under it), not a ledger box of its own, and
@@ -193,14 +193,17 @@ async function heritagePage(page: Page) {
 const REM = 16;
 /** The spread's side padding is clamp(1.25rem, 4vw, 3rem); its ceiling is 150rem. */
 const sidePadding = (width: number) => Math.min(Math.max(0.04 * width, 1.25 * REM), 3 * REM);
-const sideMargin = (width: number) => Math.max(0, (width - 150 * REM) / 2) + sidePadding(width);
+const sideMargin = (width: number, ceiling = 150) =>
+  Math.max(0, (width - ceiling * REM) / 2) + sidePadding(width);
+/** A reading stage stops at 96rem, so its rails stay beside its column (#6195). */
+const READING_CEILING = 96;
 
 const WIDTHS = [
   { name: 'desktop-1920', width: 1920, height: 1080, cards: 4 },
   { name: 'wide-2560', width: 2560, height: 1300, cards: 6 },
   { name: 'laptop-1366', width: 1366, height: 900, cards: 2 },
   { name: 'narrow-1100', width: 1100, height: 900, cards: 2 },
-  { name: 'phone-390', width: 390, height: 844, cards: 2 },
+  { name: 'phone-390', width: 390, height: 844, cards: 1 },
 ];
 
 test.describe('character creation uses the width of the window (#5144)', () => {
@@ -262,6 +265,8 @@ test.describe('character creation uses the width of the window (#5144)', () => {
 
   for (const at of [
     { name: 'desktop-1920', width: 1920, height: 1080 },
+    { name: 'wide-2560', width: 2560, height: 1300 },
+    { name: 'short-1440', width: 1440, height: 700 },
     { name: 'narrow-1100', width: 1100, height: 900 },
   ]) {
     test(`a reading stage at ${at.width}px`, async ({ page }) => {
@@ -278,14 +283,22 @@ test.describe('character creation uses the width of the window (#5144)', () => {
       expect(leaf.width).toBeCloseTo(38 * REM, 0);
       if (at.width >= 74 * REM) {
         const contents = await box(page, '.interview .toc-fold');
-        expect(contents.x).toBeCloseTo(sideMargin(at.width), 0);
-        expect(at.width - (rail.x + rail.width)).toBeCloseTo(sideMargin(at.width), 0);
+        expect(contents.x).toBeCloseTo(sideMargin(at.width, READING_CEILING), 0);
+        expect(at.width - (rail.x + rail.width)).toBeCloseTo(
+          sideMargin(at.width, READING_CEILING),
+          0
+        );
         // Midway between the two rails: the same room on its left as on its right.
         const chapter = await box(page, '.interview .chapter');
         const left = leaf.x - chapter.x;
         const right = rail.x - (leaf.x + leaf.width);
         const gap = Math.min(Math.max(0.035 * at.width, 2 * REM), 3.5 * REM);
         expect(right - gap).toBeCloseTo(left, 0);
+        // The panel stays in the window on scroll, however short the window is.
+        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+        const scrolled = await box(page, '.interview .chapter > aside');
+        expect(scrolled.y).toBeGreaterThanOrEqual(0);
+        expect(scrolled.y + scrolled.height).toBeLessThanOrEqual(at.height);
       } else {
         // Below 74rem the record sits under the leaf, as before.
         expect(rail.y).toBeGreaterThan(leaf.y + leaf.height - 1);
