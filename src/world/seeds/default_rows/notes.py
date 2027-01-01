@@ -191,7 +191,10 @@ GROUP_NOTES: dict[str, str] = {
         "Vow holders can spend perk points on twenty-one picks. The names read PLACEHOLDER until "
         "they are written."
     ),
-    "Creation wording": 'Two headings in creation lose the word "Your".',
+    "Creation wording": (
+        'Two headings in creation lose the word "Your". The label of the Feedback button '
+        "becomes a row staff can reword, or blank to take the button away."
+    ),
     "Harmful conditions": (
         "Sixteen conditions, such as Prone and Shamed, show in red as harm instead of in green."
     ),

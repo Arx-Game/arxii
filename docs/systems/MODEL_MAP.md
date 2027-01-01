@@ -9435,7 +9435,7 @@
 ### PlayerFeedback
 **Foreign Keys:**
   - reporter_account -> evennia.AccountDB [FK]
-  - reporter_persona -> scenes.Persona [FK]
+  - reporter_persona -> scenes.Persona [FK] (nullable)
   - location -> evennia.ObjectDB [FK] (nullable)
 
 ### PlayerReport
