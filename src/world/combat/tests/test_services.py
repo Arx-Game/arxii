@@ -797,7 +797,7 @@ class ResolveFleeTest(SeededLevelLadderMixin, TestCase):
 
     @tag("regression")
     def test_a_coverer_knocked_out_after_declaring_adds_no_bonus(self) -> None:
-        """Regression for #ISSUE_TBD. Her Cover bonus still went onto the flee roll."""
+        """Regression for #6236. Her Cover bonus still went onto the flee roll."""
         encounter, _ = self._make_encounter()
         fleer = self._add_pc(encounter, role=self.fast_role)
         out_cold = self._add_pc(encounter)

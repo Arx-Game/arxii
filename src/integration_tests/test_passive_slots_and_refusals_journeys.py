@@ -342,7 +342,7 @@ class ACharacterWhoCannotAct(_Weir):
 
     @tag("regression")
     def test_an_unconscious_character_cannot_help_or_sway_anyone(self) -> None:
-        """Regression for #ISSUE_TBD. She read "You stand ready to interpose."."""
+        """Regression for #6236. She read "You stand ready to interpose."."""
         apply_condition(self.mira(), _make_unconscious_condition())
         mine = self.mira_seat()
         ally = self.seat(self.tomas_seat_pk)
@@ -372,7 +372,7 @@ class ACharacterWhoCannotAct(_Weir):
 
     @tag("regression")
     def test_an_unconscious_bystander_is_not_brought_into_the_fight(self) -> None:
-        """Regression for #ISSUE_TBD. She read "You join the fight. You rally your ally."."""
+        """Regression for #6236. She read "You join the fight. You rally your ally."."""
         sefa = self.make_player("Sefa", room=self.mira().location)
         apply_condition(sefa, _make_unconscious_condition())
 

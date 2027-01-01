@@ -50,7 +50,7 @@ class CombatGetCoverForTests(TestCase):
 
     @tag("regression")
     def test_a_knocked_out_succorer_gives_no_cover(self) -> None:
-        """Regression for #ISSUE_TBD. She still rolled to shelter her ally while out cold."""
+        """Regression for #6236. She still rolled to shelter her ally while out cold."""
         fight = make_fight(pcs=2, status=RoundStatus.RESOLVING, opponents=0)
         succorer, target = fight.participants
         action = CombatRoundAction.objects.create(

@@ -278,7 +278,7 @@ class StandingGuardTests(FightSetup, TestCase):
     @tag("regression")
     @patch("world.combat.services.dispatch_interpose")
     def test_a_guardian_knocked_out_after_declaring_does_not_step_in(self, dispatch) -> None:
-        """Regression for #ISSUE_TBD. She still rolled, paid fatigue and used a reaction."""
+        """Regression for #6236. She still rolled, paid fatigue and used a reaction."""
         self._declare(self.guard_a, target=self.ward)
         self._declare(self.guard_c, target=None)
         self._knock_out(self.guard_a)

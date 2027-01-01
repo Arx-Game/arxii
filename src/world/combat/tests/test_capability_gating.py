@@ -149,7 +149,7 @@ class DeclareActionCapabilityGatingTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_unconscious_character_cannot_declare_a_helping_or_social_maneuver(self) -> None:
-        """Regression for #ISSUE_TBD. Each was accepted: only a dead character was refused."""
+        """Regression for #6236. Each was accepted: only a dead character was refused."""
         fight = self.new_fight(pcs=2)
         participant, ally = fight.participants
         opponent = fight.opponents[0]
@@ -182,7 +182,7 @@ class DeclareActionCapabilityGatingTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_unconscious_bystander_is_not_seated_by_a_taunt_or_a_rally(self) -> None:
-        """Regression for #ISSUE_TBD. She joined the fight and her maneuver was declared."""
+        """Regression for #6236. She joined the fight and her maneuver was declared."""
         bystander = CharacterSheetFactory()
         apply_condition(target=bystander.character, condition=_make_unconscious_condition())
 

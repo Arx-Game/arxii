@@ -252,7 +252,7 @@ class SentFlyingCatchSeamTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_a_knocked_out_guardian_does_not_catch(self) -> None:
-        """Regression for #ISSUE_TBD. She caught her ally and used a reaction while out cold."""
+        """Regression for #6236. She caught her ally and used a reaction while out cold."""
         out_cold = self._guardian(focused_ally_target=self.victim)
         standing = self._guardian(focused_ally_target=None)
         apply_condition(out_cold.character_sheet.character, _make_unconscious_condition())
