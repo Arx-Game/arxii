@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any, Final, cast
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Prefetch, QuerySet
@@ -92,6 +93,7 @@ from world.secrets.entry_visibility import (
     VisibilityChoice,
     clean_visibility_choice,
 )
+from world.staff_inbox.alerts import alert_staff
 
 if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
@@ -118,6 +120,9 @@ if TYPE_CHECKING:
     from world.stories.models import Story
 
 logger = logging.getLogger(__name__)
+
+#: Seconds after an alert about a resubmitted character in which the same one sends no other.
+_RESUBMITTED_ALERT_PAUSE = 600
 
 
 @dataclass(frozen=True)
@@ -3241,8 +3246,17 @@ def submit_draft_for_review(
         CGEmailService.handle_submission(application)
     except Exception:
         logger.exception("Failed to send CG submission emails for application %s", application.pk)
+    _alert_staff_of_application("New character to review", application)
 
     return application
+
+
+def _alert_staff_of_application(text: str, application: DraftApplication) -> None:
+    """Tell staff on Discord that ``application`` waits for them (#6242)."""
+    alert_staff(
+        f"{text}: {application.draft.draft_data.get('first_name', '')}",
+        f"/staff/applications/{application.pk}",
+    )
 
 
 def unsubmit_draft(application: DraftApplication) -> None:
@@ -3317,6 +3331,9 @@ def resubmit_draft(application: DraftApplication, *, comment: str = "") -> None:
         text="Application resubmitted for review.",
         comment_type=CommentType.STATUS_CHANGE,
     )
+    # A player can take a waiting character back and resubmit it as often as they like.
+    if cache.add(f"resubmitted-alert:{application.pk}", True, _RESUBMITTED_ALERT_PAUSE):
+        _alert_staff_of_application("Resubmitted character to review", application)
 
 
 def withdraw_draft(application: DraftApplication) -> None:

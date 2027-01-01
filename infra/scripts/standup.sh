@@ -87,7 +87,8 @@ readonly REQUIRED_ARXII=(
 # is optional in prod itself (missing => Sentry off, not a refused
 # converge), unlike everything above which is fail-closed-required.
 # ARXII_STAFF_NOTIFICATION_EMAILS (#5751) is optional the same way: missing
-# means that staff get no mail about new applications.
+# means that staff get no mail about new applications. So is
+# ARXII_STAFF_ALERT_DISCORD_WEBHOOK (#6242): missing means no Discord alerts.
 # S3 backend config for the prod remote state (bootstrap output + the
 # manually-created scoped state key). Operator/CI-only.
 readonly REQUIRED_BACKEND=(

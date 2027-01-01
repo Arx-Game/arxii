@@ -18,6 +18,11 @@ from rest_framework.response import Response
 from evennia_extensions.factories import AccountFactory
 from integration_tests.harness import JourneyCase
 from world.checks.models import CheckType
+from world.conditions.factories import (
+    ConditionCategoryFactory,
+    ConditionInstanceFactory,
+    ConditionTemplateFactory,
+)
 from world.gm.factories import CatalogSuggestionFactory, GMApplicationFactory
 from world.player_submissions.models import (
     BugReport,
@@ -35,6 +40,8 @@ from world.scenes.factories import PersonaFactory
 SUBMIT = "/api/player-submissions/"
 INBOX = "/api/staff-inbox/"
 GITHUB_POST = "world.player_submissions.github_issues.requests.post"
+DISCORD_POST = "world.staff_inbox.alerts.requests.post"
+WEBHOOK = "https://discord.test/hook"
 CHECK_IDEA = {
     "proposed_name": "Riverside Tracking",
     "intent": "Following a trail along the riverbank.",
@@ -440,6 +447,87 @@ class APlayersPetition(StaffContactCase):
         self._act(petition_id, "ignore-sender", ignored=False)
         self.assertEqual([row["source_pk"] for row in self._open("petition")], [petition_id])
         self.assertEqual(self.player.submitter_standing.ignored_count, 1)
+
+
+@override_settings(SITE_URL="https://arx.test", STAFF_ALERT_DISCORD_WEBHOOK=WEBHOOK)
+class StaffHearOnDiscord(StaffContactCase):
+    """The urgent kinds reach the staff channel as a link that gives nobody away (#6242)."""
+
+    def _petition(self) -> Response:
+        return self._send("petitions", {"category": "other_emergency", "description": "Fire!"})
+
+    def _report(self) -> Response:
+        return self._send(
+            "player-reports",
+            {
+                "reporter_persona": self.face.pk,
+                "reported_persona_name": self.hobbs_face.name,
+                "behavior_description": "Followed me.",
+            },
+        )
+
+    def test_a_petition_and_a_report_arrive_as_a_bare_link(self) -> None:
+        with patch(DISCORD_POST) as post:
+            self._send("feedback", {"reporter_persona": self.face.pk, "description": "Nice."})
+            petition = self._petition().json()
+            self._report()
+        report = PlayerReport.objects.get()
+        self.assertEqual(
+            [sent.kwargs["json"]["content"] for sent in post.call_args_list],
+            [
+                f"New emergency petition\n<https://arx.test/staff/petitions/{petition['id']}>",
+                f"New player report\n<https://arx.test/staff/player-reports/{report.pk}>",
+            ],
+        )
+        # A name in the line, such as "@everyone", cannot ping the channel.
+        for sent in post.call_args_list:
+            self.assertEqual(sent.kwargs["json"]["allowed_mentions"], {"parse": []})
+
+    def test_a_report_of_hidden_people_is_one_alert(self) -> None:
+        concealed = ConditionTemplateFactory(
+            category=ConditionCategoryFactory(conceals_from_perception=True)
+        )
+        for lurker in (self.hobb, self.make_player("Corin", room=self.room)):
+            ConditionInstanceFactory(target=lurker, condition=concealed)
+        with patch(DISCORD_POST) as post:
+            filed = self._send(
+                "player-reports/hidden-presence",
+                {"reporter_persona": self.face.pk, "behavior_description": "Lurking."},
+            )
+        self.assertEqual(filed.json(), {"filed": 2})
+        (sent,) = post.call_args_list
+        self.assertEqual(
+            sent.kwargs["json"]["content"],
+            "New player report\n<https://arx.test/staff/player-reports>",
+        )
+
+    def test_an_ignored_sender_alerts_nobody(self) -> None:
+        SubmitterStanding.objects.create(account=self.player, is_ignored=True)
+        with patch(DISCORD_POST) as post:
+            self.assertEqual(self._petition().status_code, 201)
+        post.assert_not_called()
+
+    def test_a_silent_discord_fails_nothing_and_its_address_is_not_logged(self) -> None:
+        unreachable = requests.ConnectionError(f"no route to {WEBHOOK}")
+        with (
+            patch(DISCORD_POST, side_effect=unreachable),
+            self.assertLogs("world.staff_inbox.alerts", "ERROR") as logs,
+        ):
+            self.assertEqual(self._petition().status_code, 201)
+        self.assertNotIn(WEBHOOK, "".join(logs.output))
+
+    def test_a_refusal_from_discord_fails_nothing_and_is_logged(self) -> None:
+        refused = requests.Response()
+        refused.status_code, refused.url = 404, WEBHOOK
+        with (
+            patch(DISCORD_POST, return_value=refused),
+            self.assertLogs("world.staff_inbox.alerts", "ERROR") as logs,
+        ):
+            self.assertEqual(self._petition().status_code, 201)
+        self.assertEqual(
+            [record.getMessage() for record in logs.records],
+            ["Discord refused a staff alert (HTTP 404)"],
+        )
 
 
 class AnErrorReachesStaff(StaffContactCase):

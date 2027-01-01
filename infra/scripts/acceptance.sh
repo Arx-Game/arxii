@@ -289,6 +289,11 @@ chk "arxii.env.j2 quotes the optional values" \
   "has_code 'secrets_map_optional' infra/ansible/roles/secrets_vault/templates/arxii.env.j2 && has_code 'lookup\(.env., src\) \| quote' infra/ansible/roles/secrets_vault/templates/arxii.env.j2"
 chk "settings.py reads STAFF_NOTIFICATION_EMAILS from the environment" \
   "has_code 'env\(.STAFF_NOTIFICATION_EMAILS.' src/server/conf/settings.py"
+# #6242: the same road for the Discord webhook.
+chk "ARXII_STAFF_ALERT_DISCORD_WEBHOOK reaches settings.py from a secret" \
+  "has_code 'ARXII_STAFF_ALERT_DISCORD_WEBHOOK: .*secrets\.ARXII_STAFF_ALERT_DISCORD_WEBHOOK' .github/workflows/standup.yml \
+   && sed -n '/^secrets_map_optional:/,/^[^ ]/p' infra/ansible/roles/secrets_vault/defaults/main.yml | grep 'ARXII_STAFF_ALERT_DISCORD_WEBHOOK: STAFF_ALERT_DISCORD_WEBHOOK' \
+   && has_code 'env\(.STAFF_ALERT_DISCORD_WEBHOOK.' src/server/conf/settings.py"
 
 # (a3) #3153: ARXII_CONTENT_REPO_TOKEN stays structurally EXCLUDED from
 # secrets_map (it's ansible-step-only, never written to the box's

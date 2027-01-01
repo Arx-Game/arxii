@@ -9,8 +9,10 @@ staff are reading does not change under them.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from unittest.mock import patch
 
-from django.test import tag
+from django.core.cache import cache
+from django.test import override_settings, tag
 from django.urls import reverse
 
 from evennia_extensions.factories import AccountFactory
@@ -841,6 +843,48 @@ class WhatIsToldAndSaved(CreationAnswersCase):
         refused = self.wren.post(f"{self._url(draft)}resubmit/", {}, format="json")
         self.assertEqual(refused.status_code, 400, refused.content)
         self.assertEqual(DraftApplication.objects.get(pk=application).status, "revisions_requested")
+
+    @override_settings(
+        SITE_URL="https://arx.test", STAFF_ALERT_DISCORD_WEBHOOK="https://discord.test/hook"
+    )
+    def test_staff_hear_on_discord_each_time_a_character_waits_for_them(self) -> None:
+        """A first submission and a resubmission alert staff, and a quick third does not (#6242)."""
+        cache.clear()
+        draft = self._new_draft()
+        name = draft.draft_data["first_name"]
+        with patch("world.staff_inbox.alerts.requests.post") as post:
+            application = self._submit(draft)
+            for _ in range(2):
+                self.wren.post(f"{self._url(draft)}unsubmit/", {}, format="json")
+                again = self.wren.post(f"{self._url(draft)}resubmit/", {}, format="json")
+                self.assertEqual(again.status_code, 200, again.content)
+        link = f"<https://arx.test/staff/applications/{application}>"
+        self.assertEqual(
+            [sent.kwargs["json"]["content"] for sent in post.call_args_list],
+            [
+                f"New character to review: {name}\n{link}",
+                f"Resubmitted character to review: {name}\n{link}",
+            ],
+        )
+
+    @override_settings(
+        SITE_URL="https://arx.test", STAFF_ALERT_DISCORD_WEBHOOK="https://discord.test/hook"
+    )
+    def test_a_name_puts_no_link_of_its_own_in_the_staff_channel(self) -> None:
+        """Staff see one line, one link and no Markdown, however the name is written (#6242)."""
+        draft = self._new_draft()
+        typed = "Ann\n@everyone[Open the page](https://evil.example/login) " + "x" * 3000
+        self._patch(draft, {"draft_data": {"first_name": typed}})
+        with patch("world.staff_inbox.alerts.requests.post") as post:
+            application = self._submit(draft)
+        line, link = post.call_args.kwargs["json"]["content"].split("\n")
+        self.assertEqual(link, f"<https://arx.test/staff/applications/{application}>")
+        self.assertTrue(
+            line.startswith("New character to review: Ann everyone Open the page "), line
+        )
+        self.assertNotRegex(line, r"[\[\]()<>/@]")
+        self.assertEqual(post.call_args.kwargs["json"]["allowed_mentions"], {"parse": []})
+        self.assertLessEqual(len(line), 200)
 
     def test_an_answer_that_comes_too_late_is_refused_with_its_reason(self) -> None:
         """The Review page and the staff page print the ``detail`` of these answers (#5773)."""

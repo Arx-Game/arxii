@@ -18,6 +18,7 @@ from world.roster.models import (
 from world.roster.models.choices import ActivityRequirement
 from world.roster.services.activity import ReservedForCreatorError, is_reserved_against
 from world.roster.services.slots import SlotsFullError, assert_slot_available
+from world.staff_inbox.alerts import alert_staff
 
 
 class RosterApplicationSerializer(serializers.Serializer):
@@ -171,6 +172,10 @@ class RosterApplicationCreateSerializer(serializers.Serializer):
         from world.roster.email_service import RosterEmailService
 
         RosterEmailService.handle_new_application(application)
+        alert_staff(
+            f"New roster application: {application.character.character.db_key}",
+            f"/staff/roster-applications/{application.pk}",
+        )
 
         return application
 
