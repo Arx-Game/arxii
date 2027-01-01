@@ -114,7 +114,7 @@ class MissionTemplateCreateTests(TestCase):
 
     @tag("regression")
     def test_rejects_unbuilt_reward_rules(self) -> None:
-        """Regression for #ISSUE_TBD. A rule the payout cannot split by is refused at save.
+        """Regression for #6239. A rule the payout cannot split by is refused at save.
 
         Only "all equal" is built. A mission saved with either other rule raised at the
         first ending that paid the party, so no run of it could finish.
@@ -287,7 +287,7 @@ class MissionTemplatePatchLevelBandTests(TestCase):
 
 @tag("regression")
 class MissionTemplateUnbuiltRewardRuleTests(TestCase):
-    """Regression for #ISSUE_TBD. An existing mission cannot be moved to an unbuilt reward rule.
+    """Regression for #6239. An existing mission cannot be moved to an unbuilt reward rule.
 
     Templates are made inside each test, for the reason given on
     ``MissionTemplatePatchLevelBandTests``.
@@ -308,7 +308,7 @@ class MissionTemplateUnbuiltRewardRuleTests(TestCase):
         return MissionTemplate.objects.filter(pk=pk).values_list("reward_group_rule", flat=True)[0]
 
     def test_patch_to_an_unbuilt_rule_returns_400(self) -> None:
-        """Regression for #ISSUE_TBD. PATCH is refused and the stored rule stays."""
+        """Regression for #6239. PATCH is refused and the stored rule stays."""
         tmpl = MissionTemplateFactory(name="rule-patch")
         for rule in (RewardGroupRule.BY_ROLE, RewardGroupRule.BY_PARTICIPATION):
             with self.subTest(rule=rule):
@@ -320,7 +320,7 @@ class MissionTemplateUnbuiltRewardRuleTests(TestCase):
         self.assertEqual(self._stored_rule(tmpl.pk), RewardGroupRule.ALL_EQUAL.value)
 
     def test_patch_of_another_field_on_an_old_row_still_saves(self) -> None:
-        """Regression for #ISSUE_TBD. A row saved before the refusal stays editable."""
+        """Regression for #6239. A row saved before the refusal stays editable."""
         tmpl = MissionTemplateFactory(
             name="rule-old-row", reward_group_rule=RewardGroupRule.BY_ROLE
         )
@@ -329,7 +329,7 @@ class MissionTemplateUnbuiltRewardRuleTests(TestCase):
         self.assertEqual(self._stored_rule(tmpl.pk), RewardGroupRule.BY_ROLE.value)
 
     def test_admin_add_page_refuses_an_unbuilt_rule(self) -> None:
-        """Regression for #ISSUE_TBD. The admin's own save refuses it, and saves "all equal"."""
+        """Regression for #6239. The admin's own save refuses it, and saves "all equal"."""
         add_url = reverse("admin:arxii_missiontemplate_add")
         browser = self.client_class()
         browser.force_login(self.admin_user)
