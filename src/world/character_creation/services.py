@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any, Final, cast
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Prefetch, QuerySet
@@ -119,6 +120,9 @@ if TYPE_CHECKING:
     from world.stories.models import Story
 
 logger = logging.getLogger(__name__)
+
+#: Seconds after an alert about a resubmitted character in which the same one sends no other.
+_RESUBMITTED_ALERT_PAUSE = 600
 
 
 @dataclass(frozen=True)
@@ -3327,7 +3331,9 @@ def resubmit_draft(application: DraftApplication, *, comment: str = "") -> None:
         text="Application resubmitted for review.",
         comment_type=CommentType.STATUS_CHANGE,
     )
-    _alert_staff_of_application("Resubmitted character to review", application)
+    # A player can take a waiting character back and resubmit it as often as they like.
+    if cache.add(f"resubmitted-alert:{application.pk}", True, _RESUBMITTED_ALERT_PAUSE):
+        _alert_staff_of_application("Resubmitted character to review", application)
 
 
 def withdraw_draft(application: DraftApplication) -> None:

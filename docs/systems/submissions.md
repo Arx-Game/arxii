@@ -66,7 +66,7 @@ only web requests call it. A failure is logged and the player's request still su
 
 | What happened | What the line says |
 |---|---|
-| A new, resubmitted or roster character application | The character's name |
+| A new, resubmitted (at most every ten minutes each) or roster character application | The character's name |
 | An emergency petition, unless staff ignore the sender | That there is one, and no name |
 | A player report, hidden presence included | That there is one, and no name |
 

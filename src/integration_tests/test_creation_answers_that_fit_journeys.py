@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.test import override_settings, tag
 from django.urls import reverse
 
@@ -847,14 +848,16 @@ class WhatIsToldAndSaved(CreationAnswersCase):
         SITE_URL="https://arx.test", STAFF_ALERT_DISCORD_WEBHOOK="https://discord.test/hook"
     )
     def test_staff_hear_on_discord_each_time_a_character_waits_for_them(self) -> None:
-        """A first submission and a resubmission both alert staff (#6242)."""
+        """A first submission and a resubmission alert staff, and a quick third does not (#6242)."""
+        cache.clear()
         draft = self._new_draft()
         name = draft.draft_data["first_name"]
         with patch("world.staff_inbox.alerts.requests.post") as post:
             application = self._submit(draft)
-            self.wren.post(f"{self._url(draft)}unsubmit/", {}, format="json")
-            again = self.wren.post(f"{self._url(draft)}resubmit/", {}, format="json")
-        self.assertEqual(again.status_code, 200, again.content)
+            for _ in range(2):
+                self.wren.post(f"{self._url(draft)}unsubmit/", {}, format="json")
+                again = self.wren.post(f"{self._url(draft)}resubmit/", {}, format="json")
+                self.assertEqual(again.status_code, 200, again.content)
         link = f"<https://arx.test/staff/applications/{application}>"
         self.assertEqual(
             [sent.kwargs["json"]["content"] for sent in post.call_args_list],
