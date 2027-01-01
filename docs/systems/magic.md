@@ -599,7 +599,8 @@ no tags simply don't render a step).
 
 ### Content-vs-config boundary in the dev seed (#2474, ADR-0142; generalized #2724, ADR-0171)
 
-`seed_dev_database()` (`world/seeds/database.py`) now sequences: (1) resolve
+On an empty database (one with content skips step 3, #6203),
+`seed_dev_database()` (`world/seeds/database.py`) sequences: (1) resolve
 `CONTENT_REPO_PATH` via `core_management.content_repo.resolve_content_root()` —
 raises `ContentError` immediately if unset/missing, before anything else runs; (2)
 run every config prerequisite in `world.seeds.config_prerequisites

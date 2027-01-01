@@ -44,9 +44,8 @@ class TestSeedIdempotency(TestCase):
 
         This used to assert on a ``Resonance``, which only worked while the magic
         cluster minted one. Since #2967 no seeder may create a Resonance and the
-        stub content root authors them instead — and a content row is *supposed*
-        to be restored from the corpus by ``load_world_content()`` on the next
-        press, so a staff edit to one legitimately does not survive. The
+        stub content root authors them instead. A staff edit to a content row
+        survives too, because a second press skips the content load (#6203). The
         invariant this test exists for is the seeder's non-overwrite rule
         (get_or_create, never update_or_create), so it asserts on a row the
         seeder genuinely owns: ``ThreadPullCost`` is tuning data and is

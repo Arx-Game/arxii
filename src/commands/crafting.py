@@ -24,8 +24,8 @@ class CmdCraft(ArxCommand):
     """Add a facet or style to an item you are holding, or remove a facet.
 
     'craft create' makes a new item from a template. You can name and describe it, make it for
-    somebody, work an item you are holding into it, and choose its material. 'craft set' puts a
-    gem into an item.
+    somebody, work an item you are holding into it, and choose its material. 'craft set' adorns
+    an item with a gem, lace, a feather or the like.
     """
 
     key = "craft"

@@ -117,18 +117,15 @@ class RecycleTests(TestCase):
         from world.items.crafting.models import CraftedItemRecipe
         from world.items.factories import QualityTierFactory
 
-        material = ItemTemplateFactory(name="Standard Steel Test")
+        material = ItemTemplateFactory(name="Lace Test", is_stackable=True, can_adorn=True)
         recipe = CraftingRecipeFactory(output_item_template=self.template)
         CraftingMaterialRequirementFactory(recipe=recipe, item_template=material, quantity=4)
         tier = QualityTierFactory(name="Average", numeric_min=0, numeric_max=99, sort_order=3)
         CraftedItemRecipe.objects.create(item_instance=self.item, recipe=recipe, quality_tier=tier)
         result = recycle_item(item_instance=self.item, actor_sheet=self.sheet)
-        self.assertEqual(result.salvaged, (("Standard Steel Test", 2),))  # 4 × 0.5
-        salvage = ItemInstance.objects.filter(
-            template=material, holder_character_sheet=self.sheet
-        ).first()
-        assert salvage is not None
-        self.assertEqual(salvage.quantity, 2)
+        self.assertEqual(result.salvaged, (("Lace Test", 2),))  # 4 × 0.5
+        salvage = ItemInstance.objects.filter(template=material, holder_character_sheet=self.sheet)
+        self.assertEqual(list(salvage.values_list("quantity", flat=True)), [1, 1])
 
     def test_non_owner_rejected(self) -> None:
         stranger = CharacterSheetFactory()

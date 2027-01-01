@@ -38,8 +38,8 @@
   {% if user.is_superuser %}
   <section class="tuning-panel" id="panel-import-content-repo">
     <h2>From the private content repo</h2>
-    <p>Loads and upserts the lore repo's fixtures. For an empty database only: a load overwrites
-      every authored row with no author credited.</p>
+    <p>Loads the lore repo's fixtures. Refused once the database has content, because a load
+      overwrites every authored row with no author credited.</p>
     {% if content_repo_configured %}
     <p><a href="{% url 'admin_content_load' %}">Load the private content repo</a></p>
     {% else %}

@@ -3,7 +3,7 @@ from django.db import migrations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("arxii", "0260_copy_each_apartment_sites_beginning"),
+        ("arxii", "0261_copy_each_apartment_sites_beginning"),
     ]
 
     operations = [

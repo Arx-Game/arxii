@@ -370,6 +370,9 @@ The enchant-and-attach flow for facets and styles is fully playable end-to-end.
   A voter of high standing gives far more than one of none. Staff still have to choose the room
   and the organization on production.
 
+- **Adornments beyond gems (#6189) — DONE.** Staff tick `ItemTemplate.can_adorn` on a material, such
+  as lace or bone, and a player can then adorn a piece with it as with a gem.
+
 - **Gem cutting (Build 0b, slice 3) — DONE.** `cut_gem()` reuses a `GEM_CUT` `CraftingRecipe` +
   `perform_check` (skill feeds the roll) and resolves `success_level` to an improved cut `GemGrade`;
   a botch **shatters** the stone. The risky value-add axis, kept in the crafting family.

@@ -30,8 +30,8 @@
       <strong>Load private content repo</strong> —
       {% if content_repo_configured %}
         <a href="{{ content_load_url }}">Load content repo</a>
-        builds and upserts entries from your <code>CONTENT_REPO_PATH</code>
-        checkout. Safe to re-run; updates existing rows by natural key.
+        builds and loads entries from your <code>CONTENT_REPO_PATH</code>
+        checkout. Only for an empty database.
         <br>
         <a href="{% url 'admin_content_export' %}">Export to content repo</a>
         writes authored content models from the DB back to the

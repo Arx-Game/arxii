@@ -150,7 +150,7 @@ class GemInstanceDetails(SharedMemoryModel):
 
 
 class Adornment(PopsParentRowsMixin, SharedMemoryModel):
-    """A gem set into a host item — worth + a structured material record.
+    """A gem, or another material staff ticked (#6189), adorning a host item.
 
     Not a subclass of ``ItemAttachment``: that base requires a non-null
     ``attachment_quality_tier`` (a ``QualityTier``), which is meaningless for a gem
@@ -170,13 +170,13 @@ class Adornment(PopsParentRowsMixin, SharedMemoryModel):
         _ITEM_INSTANCE_FK,
         on_delete=models.CASCADE,
         related_name="adornments",
-        help_text="The piece this gem is set into.",
+        help_text="The piece this adorns.",
     )
     gem_instance = models.OneToOneField(
         _ITEM_INSTANCE_FK,
         on_delete=models.CASCADE,
         related_name="adorned_on",
-        help_text="The embedded gem (a gem ItemInstance). A gem is set in at most one host.",
+        help_text="The gem or other material. It adorns at most one piece.",
     )
     set_by_account = models.ForeignKey(
         "accounts.AccountDB",
@@ -192,14 +192,15 @@ class Adornment(PopsParentRowsMixin, SharedMemoryModel):
         ordering = ["set_at"]
 
     def __str__(self) -> str:
-        return f"gem {self.gem_instance_id} set in item {self.host_instance_id}"
+        return f"item {self.gem_instance_id} adorning item {self.host_instance_id}"
 
 
 def adornments_with_worth() -> models.QuerySet[Adornment]:
-    """Set gems with everything ``compute_gem_worth`` and examine read, in one query (#6158)."""
+    """Adornments with everything ``appraise`` and examine read, in one query (#6158)."""
     gem = "gem_instance__gem_instance_details"
     return Adornment.objects.select_related(
         "gem_instance__template",
+        "gem_instance__quality_tier",
         f"{gem}__size_grade",
         f"{gem}__purity_grade",
         f"{gem}__cut_grade",

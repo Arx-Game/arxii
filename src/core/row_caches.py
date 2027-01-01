@@ -12,7 +12,7 @@ own copy of the clearing:
 * ``forget_rows_after_rollback``: a block that rolled back. The rows it saved stay in the
   identity map with ids the database never kept, the rows it deleted were evicted with
   their ids nulled, and the lists filled inside it hold either. A failed admin data
-  import and the combat simulator call it.
+  import and the combat simulator call it, and ``bulk_load`` does for a content load.
 """
 
 from __future__ import annotations

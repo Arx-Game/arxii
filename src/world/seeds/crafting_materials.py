@@ -37,7 +37,7 @@ _MATERIALS = (
     ("Metal", "High Quality Steel", 625, 15),
     ("Wood", "Low Quality Wood", 1, 0),
     ("Wood", "Wood", 125, 8),
-    ("Ornaments", "Feather", 1, 0),
+    ("Ornaments", "Feathers", 1, 0),
     ("Ornaments", "Bone", 1, 0),
     ("Ornaments", "Glass", 20, 5),
     ("Ornaments", "Semiprecious Metal", 625, 15),
