@@ -29,6 +29,7 @@ export function makeThread(overrides: Partial<ThreadDetail> = {}): ThreadDetail 
     anchor_cap: 30,
     effective_cap: 30,
     next_level_cost: 40,
+    move_cost: null,
     retired_at: null,
     created_at: '2025-01-01T00:00:00Z',
     updated_at: '2025-01-02T00:00:00Z',

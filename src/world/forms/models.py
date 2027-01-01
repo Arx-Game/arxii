@@ -285,9 +285,8 @@ class SpeciesFormTrait(NaturalKeyMixin, SharedMemoryModel):
         Get allowed options for this species-trait combination.
 
         The target for Prefetch(..., to_attr=); without a prefetch it loads itself, once
-        (#5403). Every writer of the options drops it: ``set_allowed_options`` (the seeds),
-        ``SpeciesFormTraitAdmin.save_related`` and an admin data import's merge
-        (``core.row_caches.forget_row_lists``). A deleted option drops out on read.
+        (#5403). Every writer of the options drops it: ``set_allowed_options`` (the seeds)
+        and ``SpeciesFormTraitAdmin.save_related``. A deleted option drops out on read.
         """
         return list(self.allowed_options.all())
 

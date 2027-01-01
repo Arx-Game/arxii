@@ -4,9 +4,10 @@ from core_management.content_fixtures import PLACEHOLDER_MARK
 
 
 class ImportAction(models.TextChoices):
+    """What an upload does with one model's rows. None changes or deletes a row (ADR-6192)."""
+
     SKIP = "skip", "Skip"
-    REPLACE = "replace", "Replace"
-    MERGE = "merge", "Merge"
+    ADD = "add", "Add new rows"
 
 
 class BacklogStatusFilter(models.TextChoices):

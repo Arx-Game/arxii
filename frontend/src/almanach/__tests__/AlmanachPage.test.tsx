@@ -34,6 +34,9 @@ const rows = [
     chain_top_id: 3,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
   {
     title_id: 1,
@@ -57,10 +60,13 @@ const rows = [
     chain_top_id: 1,
     population: 0,
     claimant_name: '',
+    family_id: null,
+    land_line: '',
+    land_text: '',
   },
 ] satisfies LadderRow[];
 
-// Mutable indirection (mirrors `SeatPicker.test.tsx`'s own pattern) so
+// Mutable indirection so
 // `useLadder`/`useCharter`'s mocked data can vary per test — an empty
 // ladder for the I9 root-plant tests, a populated charter for the
 // deferred-item-1 Charter section test — without a second mock factory.

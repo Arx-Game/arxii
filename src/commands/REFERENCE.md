@@ -472,7 +472,8 @@ read it when working on a specific command. The traps that apply to every comman
   `threads` and `threads perks <thread>` are the thin `ListThreadsAction` and
   `ThreadPerkListingAction`. A perk is named by its name or its number, and a name
   that fits two perks is refused with each number; one the thread is not offered is `'<x>' not
-  found.`. A rename keeps the description already written.
+  found.`. A rename keeps the description already written. `threads move <thread> to <facet>`
+  runs `MoveThreadAction` (#6164) and pays the thread's move cost in gold.
   The command moved from `func` to `_execute` so a `CommandError` prints as a red note. No business
   logic in the command.
 - **`resonance.py`**: `CmdResonance` (`resonance`, #2032) — read-only spendable-resonance

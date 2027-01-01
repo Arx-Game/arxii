@@ -17,14 +17,17 @@ from decimal import Decimal
 import logging
 from typing import TYPE_CHECKING
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from world.currency.constants import COPPERS_PER_GOLD, format_coppers
 from world.magic.constants import (
     ANCHOR_CAP_COVENANT_DAYS_DIVISOR,
     ANCHOR_CAP_COVENANT_LEGEND_DIVISOR,
     ANCHOR_CAP_COVENANT_LEVEL_MULTIPLIER,
     ANCHOR_CAP_FACET_DIVISOR,
     PATH_LEVEL_CAP_MULTIPLIER,
+    THREAD_MOVE_GOLD_PER_TEN_LEVELS,
     MagicActivity,
     TargetKind,
     VitalBonusTarget,
@@ -38,6 +41,7 @@ from world.magic.exceptions import (
     RelationshipBondNotOwned,
     RelationshipTierTooLow,
     ThreadAnchorTakenError,
+    ThreadCannotMove,
     WeavingUnlockMissing,
     XPInsufficient,
 )
@@ -66,6 +70,7 @@ if TYPE_CHECKING:
     from world.conditions.models import DamageType
     from world.covenants.models import CovenantRole
     from world.magic.models import (
+        Facet,
         Resonance as ResonanceModel,
         ThreadWeavingTeachingOffer,
         ThreadWeavingUnlock,
@@ -906,12 +911,15 @@ def _refuse_taken_anchor(character_sheet: CharacterSheet, target_kind: str, targ
     """Raise ``ThreadAnchorTakenError`` when the character already has a live thread on it.
 
     One thread per anchor (#5123): a thread holds several resonances, so a second weave on
-    the same anchor is an imbue on the first.
+    the same anchor is an imbue on the first. The owner is locked and the table is read, so
+    that a weave and a move made at the same moment cannot both take the anchor (#6164).
     """
-    field = f"{_ANCHOR_FIELDS[target_kind]}_id"
-    for thread in character_sheet.character.threads.threads_of_kind(target_kind):
-        if getattr(thread, field) == target.pk:  # type: ignore[attr-defined]
-            raise ThreadAnchorTakenError(ANCHOR_ALREADY_WOVEN_MESSAGE)
+    from world.magic.services.perks import lock_owner  # noqa: PLC0415
+
+    lock_owner(character_sheet.pk)
+    on_anchor = Thread.objects.filter(owner=character_sheet, target_kind=target_kind)
+    if on_anchor.filter(retired_at__isnull=True, **{_ANCHOR_FIELDS[target_kind]: target}).exists():
+        raise ThreadAnchorTakenError(ANCHOR_ALREADY_WOVEN_MESSAGE)
 
 
 @transaction.atomic
@@ -1092,6 +1100,48 @@ def weave_creation_technique_thread(
     write_resonance_rows(thread, [resonance])
     character_sheet.character.threads.invalidate()
     recompute_max_health_with_threads(character_sheet)
+    return thread
+
+
+def thread_move_cost(thread: Thread) -> int:
+    """What moving the thread to another facet costs, in coppers (#6164)."""
+    return THREAD_MOVE_GOLD_PER_TEN_LEVELS * max(1, thread_rung(thread.level)) * COPPERS_PER_GOLD
+
+
+@transaction.atomic
+def move_thread_to_facet(thread: Thread, facet: Facet) -> Thread:
+    """Move a facet thread, with its level and resonances, to another facet for gold (#6164).
+
+    Raises:
+        ThreadCannotMove: It is not a live facet thread, it holds a perk made for the facet it
+            is on, or its owner cannot pay.
+        ThreadAnchorTakenError: The owner already has a thread on ``facet``.
+    """
+    from world.currency.services import get_or_create_purse, transfer  # noqa: PLC0415
+    from world.magic.services.perks import held_perks  # noqa: PLC0415
+
+    owner = thread.owner
+    # First, because it locks the owner: two moves at once would both pay.
+    _refuse_taken_anchor(owner, TargetKind.FACET, facet)
+    if thread.target_kind != TargetKind.FACET or thread.retired_at is not None:
+        raise ThreadCannotMove
+    if any(holding.perk.target_facet_id is not None for holding in held_perks(thread)):
+        msg = f"This thread has a perk made for {thread.target_facet.name}. Refund that perk first."
+        raise ThreadCannotMove(msg)
+    cost = thread_move_cost(thread)
+    try:
+        transfer(
+            amount=cost,
+            reason=f"Moved a thread from {thread.target_facet.name} to {facet.name}",
+            from_purse=get_or_create_purse(owner),
+        )
+    except ValidationError as exc:
+        msg = f"Moving this thread costs {format_coppers(cost)}, more than you have."
+        raise ThreadCannotMove(msg) from exc
+    thread.target_facet = facet
+    thread.save(update_fields=["target_facet", "updated_at"])
+    owner.character.threads.invalidate()
+    recompute_max_health_with_threads(owner)
     return thread
 
 

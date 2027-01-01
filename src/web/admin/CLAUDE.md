@@ -23,8 +23,8 @@ content (place names) stamp nothing.
 `web/admin/import_hub/views.py`, `templates/admin/import_hub.html`; `staff_member_required`)
 listing every way authored content comes in, each with its own preview and confirm: the table
 pastes (superuser-only cards: distinctions, `admin_distinction_paste`; place names,
-`admin_place_name_paste`), the JSON fixture upload (`admin_import_upload`, unchanged, labelled
-disaster recovery because its merge/replace can overwrite credited rows, ADR-0201), and the
+`admin_place_name_paste`), the JSON fixture upload (`admin_import_upload`,
+which only adds rows, ADR-6192), and the
 private content-repo load (`admin_content_load`, empty databases only). Game Setup's import
 links point at the hub.
 
@@ -32,11 +32,8 @@ links point at the hub.
 
 Deliberately no bulk resolve: clearing a human's credited edit is a one-row, one-typed-confirmation action every time.
 
-- This guard does not reach the generic Import Data surface below (`services.execute_import`):
-  its merge/replace pipeline can overwrite a credited row's fields with no credit check at all.
-  That is deliberate, not a gap - the fixture upload (staff-gated, reached from the Import Data
-  hub) is disaster-recovery tooling with its own dry-run diff preview, not the content pipeline
-  this freeze protects. See ADR-0201's trade-offs section and the "Import hub" section above.
+- The fixture upload (`services.execute_import`) needs no such guard: it only adds rows. Never
+  give it a way to change or delete one (ADR-6192).
 
 ## Rules every admin page keeps
 

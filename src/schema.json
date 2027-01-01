@@ -27793,6 +27793,37 @@ paths:
               schema:
                 $ref: '#/components/schemas/CrossXPLockResponse'
           description: ''
+  /api/magic/threads/{id}/move/:
+    post:
+      operationId: magic_threads_move_create
+      description: |-
+        Move a facet thread to another facet for gold (#6164).
+
+        POST /api/magic/threads/{id}/move/ with ``{facet}``. The thread's ``move_cost`` says
+        the price in coppers.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - magic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveThreadRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Thread'
+          description: ''
   /api/magic/threads/{id}/resonance-options/:
     get:
       operationId: magic_threads_resonance_options_retrieve
@@ -64790,9 +64821,22 @@ components:
           description: 'Whether a new character can still be seated here: an unclaimed
             open seat or a pool with openings left (#5130).'
           readOnly: true
+        available_characters:
+          type: integer
+          description: 'How many new characters can still be seated here: unclaimed
+            open seats plus the places left in its pools, less what other applications
+            hold (#6163).'
+          readOnly: true
+        house_description:
+          type: string
+          description: The long description of the house rooted in this family; ''
+            when there is no house, no text, or a placeholder (#6163).
+          readOnly: true
       required:
+      - available_characters
       - born_particle
       - has_open_seat
+      - house_description
       - id
       - inherited
       - kind
@@ -72486,16 +72530,31 @@ components:
           type: integer
         claimant_name:
           type: string
+        family_id:
+          type: integer
+          nullable: true
+          description: The holding house's family, null for none (#6163).
+        land_line:
+          type: string
+          description: The land's short line (its area's description); '' for none
+            (#6163).
+        land_text:
+          type: string
+          description: The land's long text (its domain's description); '' for none
+            (#6163).
       required:
       - chain_top_id
       - claimable
       - claimant_name
       - comes_with
       - demesne
+      - family_id
       - house_id
       - house_name
       - is_defined
       - is_seat_of
+      - land_line
+      - land_text
       - level
       - name
       - parent_title_id
@@ -76033,6 +76092,15 @@ components:
       required:
       - id
       - name
+    MoveThreadRequest:
+      type: object
+      description: 'Input for ThreadViewSet.move: the facet to move the thread to
+        (#6164).'
+      properties:
+        facet:
+          type: integer
+      required:
+      - facet
     Mute:
       type: object
       description: A mute the requesting player owns.
@@ -106090,6 +106158,12 @@ components:
           type: integer
           description: Return min(level_cap, anchor_cap).
           readOnly: true
+        move_cost:
+          type: integer
+          nullable: true
+          description: Coppers to move it to another facet (#6164); null for a thread
+            on anything else.
+          readOnly: true
         retired_at:
           type: string
           format: date-time
@@ -106114,6 +106188,7 @@ components:
       - id
       - level
       - level_cap
+      - move_cost
       - owner
       - resonance
       - resonance_name
@@ -106222,6 +106297,12 @@ components:
           type: integer
           description: Return min(level_cap, anchor_cap).
           readOnly: true
+        move_cost:
+          type: integer
+          nullable: true
+          description: Coppers to move it to another facet (#6164); null for a thread
+            on anything else.
+          readOnly: true
         retired_at:
           type: string
           format: date-time
@@ -106250,6 +106331,7 @@ components:
       - id
       - level
       - level_cap
+      - move_cost
       - next_level_cost
       - owner
       - resonance

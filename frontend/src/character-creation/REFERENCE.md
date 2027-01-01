@@ -129,7 +129,7 @@ character-creation/
     │                        #   family selection, the life grids (no spouse, child or
     │                        #   twin: those come after creation, ADR-5102-A); keeps
     │                        #   InventedParentsCard, FamilyNamePreview, KinSlotPicker,
-    │                        #   TarotNamingRitual, TarotCardItem, FamilyCard (exported
+    │                        #   TarotNamingRitual, TarotCardItem (exported
     │                        #   for lineage/). TarotNamingRitual keeps its 78 cards
     │                        #   folded behind "Choose a card" (#5201): the surname, the
     │                        #   draw and the orientation switch are all that show until
@@ -597,7 +597,17 @@ character-creation/
         │                         #   Since #5130 the claim path lists only families with
         │                         #   `has_open_seat` (plus the one the draft holds), shows
         │                         #   the seat picker under the Vacancy heading, and never
-        │                         #   the parents card (a seat's parents are staff's)
+        │                         #   the parents card (a seat's parents are staff's).
+        │                         #   Since #6163 a house-allowing claim path opens on
+        │                         #   Pick a Family (the definer's first step); a joined
+        │                         #   family shows its tree (`KinTreeGraph`) and places
+        ├── HousesOverview.tsx    # Pick a Family (#6163): the realm's lands as cards
+        │                         #   under the land each is sworn to (one card for a
+        │                         #   county's unnamed baronies), a house's characters and
+        │                         #   the free lands counted, a panel to "Join House X"
+        │                         #   or "Customize" a free land, and a row for houses
+        │                         #   with characters and no land. Its paragraph is the
+        │                         #   `family_overview_intro` copy row, drawn only when set
         ├── FamilyTemplateForm.tsx # Aspect-pick + features form for a Family Template,
         │                         #   used by the name path (#3648); the claim path's
         │                         #   own charter form is
