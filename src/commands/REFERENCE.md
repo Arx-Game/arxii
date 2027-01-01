@@ -339,6 +339,10 @@ read it when working on a specific command. The traps that apply to every comman
   `CovenantRoleViewSet.sphinx` makes. Typed in `AskingTheSphinx` (tranche 16; the
   hand-built `tests/test_sphinx_command.py` is gone; its no-sheet refusal is unreachable
   through the handler for a played character).
+- **`fighting_style.py`**: `CmdFightingStyle` (#6214). `fightingstyle` lists every fighting style
+  with its vows (`ListFightingStylesAction`) and `fightingstyle <style>` chooses one
+  (`ChooseFightingStyleAction`), as the character sheet does. Typed in
+  `test_choosing_a_fighting_style_journeys.py`.
 - **`ritual.py`**: `CmdRitual` — telnet face of
   `PerformRitualAction` and multi-participant session lifecycle:
   - `ritual <name> [k=v ...]` — single-actor ritual performance (SERVICE rituals execute

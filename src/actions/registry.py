@@ -365,6 +365,10 @@ from actions.definitions.fashion_review import (
     VoteFashionReviewAction,
 )
 from actions.definitions.fatigue import RestAction
+from actions.definitions.fighting_style import (
+    ChooseFightingStyleAction,
+    ListFightingStylesAction,
+)
 from actions.definitions.following import DitchAction, FollowAction, UnfollowAction
 from actions.definitions.forms import (
     ListAlternateSelvesAction,
@@ -2238,6 +2242,9 @@ _ALL_ACTIONS: list[Action] = [
     ListMissivesAction(),
     # the Sphinx's verdict
     SphinxVerdictAction(),
+    # fighting styles
+    ListFightingStylesAction(),
+    ChooseFightingStyleAction(),
     # technique meter listing
     ListTechniqueMetersAction(),
     # tavern game listing

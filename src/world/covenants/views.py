@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
+
 from django.db.models import Prefetch, QuerySet
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
@@ -37,6 +39,8 @@ from world.covenants.filters import (
 from world.covenants.handlers import engage_refusal
 from world.covenants.models import (
     CharacterCovenantRole,
+    CombatStyle,
+    CombatStyleGear,
     Covenant,
     CovenantLevelThreshold,
     CovenantRank,
@@ -52,6 +56,7 @@ from world.covenants.selectors import resolve_actor_membership
 from world.covenants.serializers import (
     AssignMemberRequestSerializer,
     CharacterCovenantRoleSerializer,
+    CombatStyleSerializer,
     CovenantLevelThresholdSerializer,
     CovenantRankSerializer,
     CovenantRiteSerializer,
@@ -79,6 +84,7 @@ from world.covenants.services import (
     transfer_top,
 )
 from world.covenants.sphinx import judge_vow
+from world.covenants.style_profile import vow_names_by_style
 from world.roster.selectors import played_by
 
 
@@ -826,3 +832,25 @@ class CovenantRankViewSet(ActingPersonaMixin, viewsets.ModelViewSet):
         ) as exc:
             return Response({"detail": exc.user_message}, status=status.HTTP_400_BAD_REQUEST)
         return Response(CovenantRankSerializer(rank).data)
+
+
+class CombatStyleViewSet(viewsets.ReadOnlyModelViewSet):
+    """GET /api/covenants/combat-styles/: every fighting style, for a player to choose (#6214)."""
+
+    serializer_class = CombatStyleSerializer
+    permission_classes = [IsAuthenticated]
+    pagination_class = None  # A handful of authored styles.
+    filter_backends = [DjangoFilterBackend]
+    filterset_fields = ["defense_style"]
+    queryset = CombatStyle.objects.select_related("hit_stat").order_by("name")
+
+    def get_serializer_context(self) -> dict:
+        """Each style's gear kinds and vow names, read in one query each."""
+        gear: dict[int, list[str]] = defaultdict(list)
+        for style_id, kind in CombatStyleGear.objects.values_list("style_id", "gear_archetype"):
+            gear[style_id].append(kind)
+        return {
+            **super().get_serializer_context(),
+            "gear_by_style": gear,
+            "vows_by_style": vow_names_by_style(),
+        }

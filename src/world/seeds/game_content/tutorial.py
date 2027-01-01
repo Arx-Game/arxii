@@ -101,6 +101,7 @@ _T5_NAME = "The Loom"
 _T6_NAME = "Sworn Together"
 _T7_NAME = "The Long Dark"
 _TC_NAME = "Terms of Engagement"
+_STYLE_NAME = "[PLACEHOLDER] choose a fighting style"
 
 _DETAIL_OBJECT_KEY = "a faint scorch mark on the wall"
 _DETAIL_OBJECT_TYPECLASS = "typeclasses.objects.Object"
@@ -504,6 +505,30 @@ def _seed_consent_primer(gate_template: MissionTemplate | None) -> MissionTempla
     return template
 
 
+def _seed_style_step(gate_template: MissionTemplate | None) -> MissionTemplate | None:
+    """The step that sends a player to pick a fighting style (#6214), gated on T3.
+
+    A tutor-offered side-step like the consent primer, so it holds up no other mission. It
+    comes before "Sworn Together": a style is picked before a vow (owner, 2027-01-01).
+    """
+    if gate_template is None:
+        return None
+    template = _seed_template(
+        _STYLE_NAME,
+        summary="[PLACEHOLDER] Choose a fighting style on your character sheet.",
+        risk_tier=1,
+        availability_rule=_has_completed(gate_template.pk),
+    )
+    option = _seed_entry_option(
+        template,
+        option_kind=OptionKind.EXTERNAL_ACT,
+        required_act=ExternalAct.STYLE_CHOSEN,
+        authored_ic_framing="[PLACEHOLDER] Choose a fighting style on your character sheet.",
+    )
+    _seed_terminal_route(option, [])
+    return template
+
+
 def _seed_t3(gate_template: MissionTemplate | None) -> MissionTemplate | None:
     """T3 "First Spark" — NPC offer, EXTERNAL_ACT/TECHNIQUE_CAST (transient)."""
     if gate_template is None:
@@ -784,6 +809,7 @@ def seed_tutorial_dev() -> TutorialSeedResult:
     t3 = _seed_t3(t2)
     if tutor_role is not None:
         _ensure_offer(tutor_role, "Kindle a first spark", t3)
+        _ensure_offer(tutor_role, "[PLACEHOLDER] choose a fighting style", _seed_style_step(t3))
 
     t4, t4_terminal_route = _seed_t4(tutor_role, t3)
 

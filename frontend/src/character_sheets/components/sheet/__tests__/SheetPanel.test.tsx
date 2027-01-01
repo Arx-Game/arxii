@@ -62,7 +62,7 @@ describe('SheetPanel', () => {
     expect(row('Tradition')).toHaveTextContent('Masque');
     expect(row('Attacks')).toHaveTextContent('one-handed melee, thrown (hits with Agility)');
     expect(row('Defends')).toHaveTextContent('evasion (light armor, 30% effective)');
-    // The sheet shows the style's vows (demo screen 6); creation never does.
+    // The sheet shows the style's vows (demo screen 6).
     expect(row('Vows')).toHaveTextContent('Quicksilver, Warden');
     expect(row('The Daring Dance Skill')).toHaveTextContent('30');
   });
