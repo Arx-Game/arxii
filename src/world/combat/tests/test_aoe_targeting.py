@@ -331,7 +331,7 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_area_technique_skips_opponents_out_of_the_fight(self) -> None:
-        """Regression for #ISSUE_TBD. An AREA technique reaches the active opponents, so one
+        """Regression for #6229. An AREA technique reaches the active opponents, so one
         that fled or that a GM removed takes nothing; only a DEFEATED one used to be skipped."""
         technique = _area_technique()
         for status in (OpponentStatus.FLED, OpponentStatus.REMOVED):
@@ -351,7 +351,7 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_filtered_group_skips_stored_opponent_out_of_the_fight(self) -> None:
-        """Regression for #ISSUE_TBD. A FILTERED_GROUP technique is the picked subset of the
+        """Regression for #6229. A FILTERED_GROUP technique is the picked subset of the
         eligible opponents, so a picked opponent that fled before the cast takes nothing."""
         _enc, participant, action, opponent_a, opponent_b = _build_encounter_with_two_opponents(
             _group_technique()
@@ -368,7 +368,7 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_single_technique_skips_target_that_left_since_declaration(self) -> None:
-        """Regression for #ISSUE_TBD. A SINGLE technique whose target fled after it was
+        """Regression for #6229. A SINGLE technique whose target fled after it was
         declared lands on nobody, as a Strike at that target does: no damage, no condition."""
         from world.magic.models.techniques import ConditionTargetKind
 
@@ -387,7 +387,7 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_combo_rider_skips_target_that_left_since_declaration(self) -> None:
-        """Regression for #ISSUE_TBD. A combo's bonus damage is part of the cast it rides on,
+        """Regression for #6229. A combo's bonus damage is part of the cast it rides on,
         so a target that fled or was removed after the declaration takes none of it."""
         for status in (OpponentStatus.FLED, OpponentStatus.REMOVED):
             with self.subTest(status=status):
@@ -408,7 +408,7 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_area_technique_lands_on_nobody_when_every_opponent_left(self) -> None:
-        """Regression for #ISSUE_TBD. With every opponent out of the fight an AREA technique
+        """Regression for #6229. With every opponent out of the fight an AREA technique
         has no target: its conditions do not fall back to the focused opponent that fled."""
         from world.magic.models.techniques import ConditionTargetKind
 
@@ -426,7 +426,7 @@ class AoEDamageExpansionTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_filtered_group_strikes_opponent_stored_twice_once(self) -> None:
-        """Regression for #ISSUE_TBD. Each picked opponent is struck once by the cast: the
+        """Regression for #6229. Each picked opponent is struck once by the cast: the
         technique's one damage profile lands once on an opponent the stored group holds twice."""
         _enc, participant, action, opponent_a, opponent_b = _build_encounter_with_two_opponents(
             _group_technique()
@@ -620,7 +620,7 @@ class ResolveTargetsAoEExpansionTests(FightSetup, TestCase):
 
     @tag("regression")
     def test_repeated_id_is_stored_once(self) -> None:
-        """Regression for #ISSUE_TBD. An id named more than once in
+        """Regression for #6229. An id named more than once in
         ``focused_opponent_target_ids`` is one target: it gets one join row, in first-seen
         order."""
         from actions.constants import ActionBackend
