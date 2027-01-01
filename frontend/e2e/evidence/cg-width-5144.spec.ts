@@ -297,6 +297,7 @@ test.describe('character creation uses the width of the window (#5144)', () => {
         // The panel stays in the window on scroll, however short the window is.
         await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
         const scrolled = await box(page, '.interview .chapter > aside');
+        await page.screenshot({ path: shot(`${at.name}-heritage-scrolled.png`) });
         expect(scrolled.y).toBeGreaterThanOrEqual(0);
         expect(scrolled.y + scrolled.height).toBeLessThanOrEqual(at.height);
       } else {
