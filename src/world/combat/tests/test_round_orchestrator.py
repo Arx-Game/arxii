@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from django.test import TestCase, tag
 import factory
 
 from actions.factories import ActionTemplateFactory
@@ -33,7 +33,12 @@ from world.combat.models import (
     CombatRoundAction,
     RoundChallengeDeclaration,
 )
-from world.combat.services import resolve_round, upgrade_action_to_combo
+from world.combat.services import (
+    _is_vulnerable,
+    begin_declaration_phase,
+    resolve_round,
+    upgrade_action_to_combo,
+)
 from world.combat.test_helpers import FightSetup, make_fight
 from world.covenants.factories import CovenantRoleFactory
 from world.fatigue.constants import EffortLevel
@@ -504,6 +509,47 @@ class ResolveRoundOffenseCheckTests(FightSetup, SeededLevelLadderMixin, TestCase
         pool.refresh_from_db()
         # anima_cost=5, medium effort multiplier=1.0 -> cost=5
         self.assertGreater(pool.physical_current, 0)
+
+    @tag("regression")
+    def test_a_one_round_window_covers_the_next_rounds_attack(self) -> None:
+        """Regression for #ISSUE_TBD. A vulnerability window of N rounds is N rounds of attacks
+        that benefit (the break bar's spec, #2016). A boss whose window is authored at one
+        round, and whose bar breaks in round 1, is therefore vulnerable while round 2's attack
+        rolls and no longer once round 2 is over. Before, the round was taken off as round 2
+        began, so the wall broke and no attack ever met the open window."""
+        encounter, participant, boss = self._setup_encounter()
+        boss.tier = OpponentTier.BOSS
+        boss.break_bar_threshold = boss.break_bar_current = 1
+        boss.vulnerability_rounds = 1
+        boss.save()
+        open_at_each_roll: list[bool] = []
+
+        def landed(*_args, **_kwargs):  # type: ignore[no-untyped-def]
+            open_at_each_roll.append(_is_vulnerable(CombatOpponent.objects.get(pk=boss.pk)))
+            return make_check_result(2)
+
+        resolve_round(encounter, offense_check_fn=landed)
+        boss.refresh_from_db()
+        self.assertEqual(boss.break_bar_current, 0, "round 1's hit breaks the bar")
+        self.assertEqual(boss.vulnerability_rounds_remaining, 1)
+
+        first_cast = CombatRoundAction.objects.get(participant=participant, round_number=1)
+        begin_declaration_phase(encounter)
+        CombatRoundAction.objects.create(
+            participant=participant,
+            round_number=2,
+            focused_category=ActionCategory.PHYSICAL,
+            effort_level=EffortLevel.MEDIUM,
+            focused_action=first_cast.focused_action,
+            focused_opponent_target=boss,
+        )
+        open_at_each_roll.clear()
+        resolve_round(encounter, offense_check_fn=landed)
+
+        self.assertTrue(open_at_each_roll, "round 2's attack rolled")
+        self.assertEqual(set(open_at_each_roll), {True})
+        boss.refresh_from_db()
+        self.assertEqual(boss.vulnerability_rounds_remaining, 0)
 
 
 def _make_dummy_capability_source(capability_id: int = 1) -> CapabilitySource:

@@ -636,6 +636,28 @@ class DamageVariations(BossFightScenarioCase):
         )
         self.assert_told_damage(target=self.boss().name, damage=opened)
 
+    @tag("regression")
+    def test_a_window_with_one_round_left_still_helps_that_rounds_cast(self) -> None:
+        """Regression for #ISSUE_TBD. A window of N rounds is N rounds of attacks that benefit
+        (the break bar's spec, #2016). A cast in the window's last round therefore still meets
+        the boss a level less tough and takes the authored bonus, and the window is shut once
+        that round is over. Before, the round was taken off before anyone acted, so the cast
+        met the full wall."""
+        self.cast_with_every_roll("Success")
+        boss = self.boss()
+        boss.vulnerability_rounds_remaining = 1
+        boss.vulnerability_intensity_bonus = LEVEL_WIDTH
+        boss.save()
+
+        last_round, _ = self.cast_with_every_roll("Success")
+
+        self.assertEqual(
+            last_round,
+            expected_damage("Success", hit_level=HIT_LEVEL + 1, toughness=BOSS_TOUGHNESS - 1),
+        )
+        self.assert_told_damage(target=self.boss().name, damage=last_round)
+        self.assertEqual(self.boss().vulnerability_rounds_remaining, 0)
+
     def compel(self, resonance) -> None:
         """Lay on the caster a Compulsion at the stage that floods ``resonance`` into a cast. It
         takes FORCED_PERCENT of her reach, which is BURN points, on the Success every roll here

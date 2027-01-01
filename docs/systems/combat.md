@@ -249,7 +249,8 @@ at that level when nobody chose one and none is suggested for its kind.
 When a round resolves, a compelled character's resist roll comes first, then boss windows are
 held, then NPCs choose their actions. The round then starts (upkeep is paid and combos are
 detected), passive abilities fire, everyone acts, declared object actions and clashes resolve,
-the break bar is assessed, and the round's conditions tick. Under the Timed and Manual paces the
+the break bar is assessed, each boss window that was open as the round began loses a round, and
+the round's conditions tick. Under the Timed and Manual paces the
 room is told the name of a player character who declared nothing. See
 `combat-resolution-loop.md` for the loop in detail.
 
@@ -501,6 +502,12 @@ prevent it.
 The bar's threshold is never set below a floor based on the number of Soulfray stages, so a
 boss fight lasts long enough for casters to reach Soulfray (`minimum_break_bar_threshold`).
 When the bar breaks, the room celebrates the contributors it could see helping.
+
+The break opens the boss's vulnerability window for its authored number of rounds
+(`BreakBarConfig.vulnerability_rounds`, 2 by default). That many rounds of attacks meet the open
+window, starting with the round after the break: the window loses a round at the end of each
+round it was open for, once that round's attacks have landed. A window of 1 is one round of
+attacks. A boss in its window takes no wear on its bar.
 
 A boss also resists a parley's decisive calm by one success level.
 
