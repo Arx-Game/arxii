@@ -70,6 +70,9 @@ In production the operator sets the secret `ARXII_STAFF_NOTIFICATION_EMAILS` in 
 ([infra/README.md](../../infra/README.md)). The addresses are personal, so they never go
 in a file in this repository.
 
+Urgent alerts to staff on Discord are separate: see
+[submissions.md](../systems/submissions.md).
+
 ## Implementation Details
 
 ### Transport: Resend's HTTPS API, not SMTP

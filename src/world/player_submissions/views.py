@@ -48,12 +48,16 @@ from world.player_submissions.serializers import (
     PlayerReportDetailSerializer,
     SystemErrorReportDetailSerializer,
 )
+from world.staff_inbox.alerts import alert_staff
 from world.stories.pagination import StandardResultsSetPagination
 
 # Labels applied to filed issues, per source. Player bugs and captured errors both
 # land in the dev bug backlog; the second tag distinguishes their origin.
 _BUG_ISSUE_LABELS = ["bug", "player-report"]
 _ERROR_ISSUE_LABELS = ["bug", "auto-captured"]
+
+#: Names nobody: who reported whom stays on the staff page.
+_REPORT_ALERT = "New player report"
 
 
 def _issue_payload(report: BugReport | SystemErrorReport) -> dict[str, object]:
@@ -250,10 +254,11 @@ class PlayerReportViewSet(
     def perform_create(self, serializer: serializers.BaseSerializer) -> None:
         persona = serializer.validated_data["reporter_persona"]
         location_id = _resolve_location_id(persona.character_sheet_id)
-        serializer.save(
+        report = serializer.save(
             reporter_account=self.request.user,
             location_id=location_id,
         )
+        alert_staff(_REPORT_ALERT, f"/staff/player-reports/{report.pk}")
 
     @action(detail=False, methods=[HTTPMethod.POST], url_path="hidden-presence")
     def hidden_presence(self, request: Request) -> Response:
@@ -284,6 +289,8 @@ class PlayerReportViewSet(
                 {"detail": exc.user_message},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # One alert however many people were hidden there.
+        alert_staff(_REPORT_ALERT, "/staff/player-reports")
         return Response({"filed": len(reports)}, status=status.HTTP_201_CREATED)
 
 
@@ -360,6 +367,7 @@ class PetitionViewSet(
     def create(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         from world.player_submissions.services import (  # noqa: PLC0415
             StaffContactError,
+            standing_for,
             submit_petition,
         )
 
@@ -375,6 +383,9 @@ class PetitionViewSet(
             )
         except StaffContactError as exc:
             return Response({"detail": exc.user_message}, status=400)
+        # The staff inbox hides petitions from an ignored sender, so they alert nobody.
+        if not standing_for(petition.account).is_ignored:
+            alert_staff("New emergency petition", f"/staff/petitions/{petition.pk}")
         return Response(self.get_serializer(petition).data, status=201)
 
     @action(detail=True, methods=[HTTPMethod.POST], permission_classes=[IsAdminUser])

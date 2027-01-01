@@ -20,7 +20,7 @@ cd "$ROOT"
 PGPASSWORD=arxii createdb -h db -U arxii -T "$SOURCE" "$DB"
 # The copy holds real accounts, so nothing here may reach mail or shared storage.
 unset VIRTUAL_ENV CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET \
-  STAFF_NOTIFICATION_EMAILS
+  STAFF_NOTIFICATION_EMAILS STAFF_ALERT_DISCORD_WEBHOOK
 export RESEND_API_KEY=
 export DATABASE_URL="postgres://arxii:arxii@db:5432/$DB"
 export ARX_PORT_BASE=$PORT DJANGO_PORT=$((PORT + 1))

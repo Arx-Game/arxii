@@ -9,8 +9,9 @@ staff are reading does not change under them.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
+from unittest.mock import patch
 
-from django.test import tag
+from django.test import override_settings, tag
 from django.urls import reverse
 
 from evennia_extensions.factories import AccountFactory
@@ -841,6 +842,27 @@ class WhatIsToldAndSaved(CreationAnswersCase):
         refused = self.wren.post(f"{self._url(draft)}resubmit/", {}, format="json")
         self.assertEqual(refused.status_code, 400, refused.content)
         self.assertEqual(DraftApplication.objects.get(pk=application).status, "revisions_requested")
+
+    @override_settings(
+        SITE_URL="https://arx.test", STAFF_ALERT_DISCORD_WEBHOOK="https://discord.test/hook"
+    )
+    def test_staff_hear_on_discord_each_time_a_character_waits_for_them(self) -> None:
+        """A first submission and a resubmission both alert staff (#6242)."""
+        draft = self._new_draft()
+        name = draft.draft_data["first_name"]
+        with patch("world.staff_inbox.alerts.requests.post") as post:
+            application = self._submit(draft)
+            self.wren.post(f"{self._url(draft)}unsubmit/", {}, format="json")
+            again = self.wren.post(f"{self._url(draft)}resubmit/", {}, format="json")
+        self.assertEqual(again.status_code, 200, again.content)
+        link = f"<https://arx.test/staff/applications/{application}>"
+        self.assertEqual(
+            [sent.kwargs["json"]["content"] for sent in post.call_args_list],
+            [
+                f"New character to review: {name}\n{link}",
+                f"Resubmitted character to review: {name}\n{link}",
+            ],
+        )
 
     def test_an_answer_that_comes_too_late_is_refused_with_its_reason(self) -> None:
         """The Review page and the staff page print the ``detail`` of these answers (#5773)."""

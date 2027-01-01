@@ -58,6 +58,18 @@ and its reply's `category_counts` holds the open count of every category across 
 inbox, so each filter on the page can show its count. `accounts/<id>/history/`
 (`get_account_submission_history`) is the per-account drill-down.
 
+## Urgent alerts on Discord (`world.staff_inbox.alerts`, #6242)
+
+`alert_staff(text, path)` posts one line and the address of a staff page to the channel whose
+webhook is in `STAFF_ALERT_DISCORD_WEBHOOK` (empty means no alerts). It waits on the network, so
+only web requests call it. A failure is logged and the player's request still succeeds.
+
+| What happened | What the line says |
+|---|---|
+| A new, resubmitted or roster character application | The character's name |
+| An emergency petition, unless staff ignore the sender | That there is one, and no name |
+| A player report, hidden presence included | That there is one, and no name |
+
 ## Web and telnet
 
 - Every step of character creation has a Feedback button at its foot (`StepFeedback`, #6180).

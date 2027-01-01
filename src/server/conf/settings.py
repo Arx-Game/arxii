@@ -285,6 +285,10 @@ STAFF_NOTIFICATION_EMAILS = [
     for address in env("STAFF_NOTIFICATION_EMAILS", default="").split(",")
     if address.strip()
 ]
+# The Discord webhook of the channel where staff hear about urgent things, such as a
+# character application (#6242). Anybody who has the address can post there, so it is
+# a secret. Empty means no alerts.
+STAFF_ALERT_DISCORD_WEBHOOK = env("STAFF_ALERT_DISCORD_WEBHOOK", default="")
 # Prod renders SITE_URL (and FRONTEND_URL) into the EnvironmentFile from the
 # deployed web FQDN (infra/ansible/roles/secrets_vault), so this default only
 # reaches a dev box whose .env leaves it unset. It used to be the Arx I domain.
