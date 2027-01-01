@@ -509,6 +509,18 @@ export function useImbueThread() {
   });
 }
 
+/** Move a facet thread to another facet (#6164). Its name can change with its facet. */
+export function useMoveThread(threadId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (facetId: number) => api.moveThread(threadId, facetId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: magicKeys.all }).catch(() => {});
+      qc.invalidateQueries({ queryKey: ['status', 'purse'] }).catch(() => {});
+    },
+  });
+}
+
 /**
  * Cross an XP-lock boundary on a Thread.
  * Invalidates thread(id) and threadHubSummary on success.

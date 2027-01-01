@@ -382,6 +382,7 @@ class ActionRegistryTests(TestCase):
             "tavern_game_leave",
             "imbue_thread",
             "weave_thread",
+            "move_thread",
             "buy_thread_perk",
             "refund_thread_perk",
             "rename_thread_perk",
