@@ -167,6 +167,19 @@ class StrikingInStyle(_StyledStriker):
             ],
         )
 
+    def test_an_untrained_style_still_strikes_and_adds_nothing(self) -> None:
+        """The owner (2027-01-01): "it doesn't stop them from using the style, they just have
+        0 in it" (#6214)."""
+        style = self.styled(GearArchetype.MELEE_ONE_HAND)
+        CharacterTraitValue.objects.get(character=self.sheet, trait=style.skill).delete()
+        sword = self.equip_sword()
+
+        damage, rolled = self.strike_and_resolve("Success", "Success", weapon_id=sword.pk)
+
+        self.assertGreater(damage, 0)
+        self.assertEqual(rolled[0]["stat_override"], "strength")
+        self.assertEqual(self.style_line()["value"], "0")
+
     def test_an_unlisted_weapon_lapses_the_skill_but_keeps_the_hit_stat(self) -> None:
         self.styled(GearArchetype.THROWN)
         sword = self.equip_sword()
