@@ -334,6 +334,13 @@ class BeginningsSerializer(serializers.ModelSerializer):
         return finishable is not None and obj.pk not in finishable
 
 
+class StartingAreaSpeciesSerializer(serializers.Serializer):
+    """A species a starting area allows, and the Beginnings there that allow it (#6210)."""
+
+    name = serializers.CharField()
+    beginnings = serializers.ListField(child=serializers.CharField())
+
+
 class StartingAreaSerializer(serializers.ModelSerializer):
     """Serializer for starting areas.
 
@@ -357,6 +364,7 @@ class StartingAreaSerializer(serializers.ModelSerializer):
     # The definer ladder defaults to the starting realm (#3983 Plan B).
     realm_id = serializers.IntegerField(read_only=True, allow_null=True)
     crest_image = serializers.SerializerMethodField()
+    species = serializers.SerializerMethodField()
 
     class Meta:
         model = StartingArea
@@ -370,7 +378,14 @@ class StartingAreaSerializer(serializers.ModelSerializer):
             "realm_name",
             "realm_formal_name",
             "realm_id",
+            "species",
         ]
+
+    @extend_schema_field(StartingAreaSpeciesSerializer(many=True, allow_null=True))
+    def get_species(self, obj: StartingArea) -> list[dict[str, Any]] | None:
+        """Species a character from here may be, parents only (#6210); null off the list read."""
+        species_by_area = self.context.get("species_by_area")
+        return None if species_by_area is None else species_by_area.get(obj.pk, [])
 
     def get_crest_image(self, obj: StartingArea) -> str | None:
         """Cloudinary URL sourced from crest_art (#2408); key name kept for frontend compat."""

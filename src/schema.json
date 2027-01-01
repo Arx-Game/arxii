@@ -102576,6 +102576,12 @@ components:
           type: integer
           readOnly: true
           nullable: true
+        species:
+          type: array
+          items:
+            $ref: '#/components/schemas/StartingAreaSpecies'
+          nullable: true
+          readOnly: true
       required:
       - crest_image
       - description
@@ -102586,6 +102592,7 @@ components:
       - realm_name
       - realm_slug
       - realm_theme
+      - species
     StartingAreaRequest:
       type: object
       description: |-
@@ -102605,6 +102612,20 @@ components:
           description: Rich description shown on hover/click in character creation
       required:
       - description
+      - name
+    StartingAreaSpecies:
+      type: object
+      description: A species a starting area allows, and the Beginnings there that
+        allow it (#6210).
+      properties:
+        name:
+          type: string
+        beginnings:
+          type: array
+          items:
+            type: string
+      required:
+      - beginnings
       - name
     StatPointState:
       type: object

@@ -53,6 +53,9 @@ export interface StartingArea {
    * absent, per Task 4's controller-verified decision.
    */
   realm_id?: number | null;
+  /** Species a character from here may be, a subspecies as its parent (#6210); null on a
+   *  draft's own area, which does not carry the list. */
+  species?: { name: string; beginnings: string[] }[] | null;
 }
 
 /** The world fact behind a heritage's CG age ceiling (#3663). */
