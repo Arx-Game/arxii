@@ -510,11 +510,12 @@ A boss advances a phase when its health falls to the phase's trigger. The new ph
 threat pool and soak and resets probing, and the room is told the phase's description.
 
 A phase that names a reinforcement creature and a count brings that many adds as it begins
-(`_spawn_reinforcements`). Each add takes the creature's name, tier, level and threat pool, and
-`add_opponent` scales its health and other stats from that tier as it does for a GM's spawn, for
-the party as it stands at the phase change. So the add's tier needs its `OpponentTierTemplate`
-row. An add gets no phases, no map position and no link to the boss as a lieutenant, and the
-creature's soak and probing overrides are not applied to it.
+(`_spawn_reinforcements`). Each add takes the creature's name, tier and threat pool, and its
+level, or the scene's when the creature has none. `add_opponent` scales its health and other
+stats from that tier as it does for a GM's spawn, for the party as it stands at the phase change.
+So the add's tier needs its `OpponentTierTemplate` row. An add gets no phases of its own. Not
+built: a map position for an add, a lieutenant link from it to the boss, and the creature's soak
+and probing overrides.
 
 ### Holding the window
 
