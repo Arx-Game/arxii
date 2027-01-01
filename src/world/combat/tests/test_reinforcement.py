@@ -77,7 +77,7 @@ class ReinforcementTests(TestCase):
 class ReinforcementHealthTests(TestCase):
     """A boss's adds take their tier's health, as every other scaled opponent does.
 
-    One situation, built once: a boss one point above its phase 2 trigger, whose phase 2
+    One situation, built once: a boss about to cross its phase 2 trigger, whose phase 2
     brings two level 5 mooks. Nobody has joined the fight and no risk multiplier is
     authored, so the party and risk multipliers are both 1 and an add's health is the
     authored number itself.
@@ -122,7 +122,7 @@ class ReinforcementHealthTests(TestCase):
 
     @tag("regression")
     def test_adds_arrive_with_their_tiers_base_health(self) -> None:
-        """Regression for #ISSUE_TBD. An add's health is its tier's base health, not a fixed 20."""
+        """Regression for #6233. An add's health is its tier's base health, not a fixed 20."""
         self.assertEqual(
             self._health_of_spawned_adds(),
             [(self.MOOK_BASE_HEALTH, self.MOOK_BASE_HEALTH)] * 2,
@@ -130,7 +130,7 @@ class ReinforcementHealthTests(TestCase):
 
     @tag("regression")
     def test_adds_arrive_with_the_health_staff_typed_for_their_level(self) -> None:
-        """Regression for #ISSUE_TBD. Health typed for the add's tier and level is what it gets."""
+        """Regression for #6233. Health typed for the add's tier and level is what it gets."""
         LevelHealth.objects.create(level=self.ADD_LEVEL, mook=self.TYPED_MOOK_HEALTH_AT_ADD_LEVEL)
 
         self.assertEqual(
