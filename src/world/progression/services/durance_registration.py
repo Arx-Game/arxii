@@ -65,8 +65,8 @@ def _post_testament(
 ) -> tuple[Scene | None, object | None]:
     """Post the testament oration as a POSE via the active-scene helper.
 
-    With no testament the pose is the name alone: the Glimpse story and the life's
-    answers are private, so only the player's own words may carry them.
+    With no testament the pose is the name alone: the Glimpse story and the life
+    beats are private, so only the player's own words may carry them.
     """
     from world.magic.audere_majora import _post_declaration
 
