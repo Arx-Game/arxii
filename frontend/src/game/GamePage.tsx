@@ -134,7 +134,7 @@ const EMPTY_CHANNELS: JoinedChannel[] = [];
 function deriveRoomTabLabel(focus: FocusEntry, roomName: string | undefined): string {
   switch (focus.kind) {
     case 'room':
-      return focus.room?.name ?? roomName ?? 'Room';
+      return roomName ?? focus.room?.name ?? 'Room';
     case 'character':
       return focus.character.name;
     case 'item':
