@@ -23,12 +23,15 @@ from django.db import models, transaction
 from django.db.models.fields.related import ForeignKey
 
 from core.app_domains import resolve_model_by_name
-from core.natural_keys import count_natural_key_args, flush_natural_key_indexes
+from core.natural_keys import (
+    NaturalKeyMixin,
+    count_natural_key_args,
+    flush_natural_key_indexes,
+)
 from core.row_caches import forget_rows_after_rollback, pop_parent_lists_of
 from core.table_cache import forget_table_reads
 from evennia_extensions.mixins import RelatedCacheClearingMixin
 from web.admin.constants import ImportAction
-from world.character_sheets.models import CharacterSheet
 from world.checks.models import CheckType
 from world.conditions.models import ConditionStage, ConditionTemplate
 from world.traits.models import ResultChart, ResultChartOutcome
@@ -79,6 +82,8 @@ class ModelAnalysis:
     local_only_records: list[str] = field(default_factory=list)
     # Is this from an instance data app?
     is_instance_data: bool = False
+    # Does a record give a link only as a row number? The import refuses such a record.
+    has_link_by_number: bool = False
 
     @property
     def add_by_default(self) -> bool:
@@ -87,7 +92,9 @@ class ModelAnalysis:
         Rows without a natural key cannot be told from the ones already stored, so they are
         suggested only for an empty table.
         """
-        if self.is_instance_data or (self.in_db and not self.has_natural_key):
+        if self.is_instance_data or self.has_link_by_number:
+            return False
+        if self.in_db and not self.has_natural_key:
             return False
         return self.new_count > 0
 
@@ -196,8 +203,35 @@ def _append_nk_part(
 
 
 def _has_natural_key(model_class: type[models.Model]) -> bool:
-    """Return True if *model_class* supports natural keys."""
-    return hasattr(model_class, "NaturalKeyConfig") and hasattr(model_class, "natural_key")
+    """Return True if a file can name a row of *model_class* by its natural key."""
+    return issubclass(model_class, NaturalKeyMixin) and model_class.identity_fields() is not None
+
+
+def _is_settings_table(model_class: type[models.Model]) -> bool:
+    """Whether the model's natural key is its primary key: a table of one settings row."""
+    return hasattr(model_class, "NaturalKeyConfig") and not _has_natural_key(model_class)
+
+
+def _link_given_by_number(model_class: type[models.Model], fields: dict[str, Any]) -> str | None:
+    """Name the first link that *fields* gives only as a row number, or ``None``.
+
+    The number comes from another database, or from a row the file adds under a new number,
+    so here it may belong to an unrelated row.
+    """
+    meta = model_class._meta  # noqa: SLF001
+    for link in (*meta.fields, *meta.many_to_many):
+        if not link.is_relation:
+            continue
+        if link.primary_key and link.name not in fields:
+            return link.name
+        target_key = link.related_model._meta.pk  # noqa: SLF001
+        if not (isinstance(target_key, models.AutoField) or target_key.is_relation):
+            continue
+        given = fields.get(link.name)
+        named = given if link.many_to_many else [given]
+        if any(value is not None and not isinstance(value, list) for value in named or ()):
+            return link.name
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -437,6 +471,16 @@ def _analyze_model(
         ma.is_instance_data = True
         ma.warnings.append(f"App '{app_label}' is in the hardcoded exclusion list.")
 
+    for record in model_records:
+        link = _link_given_by_number(model_class, record.get("fields", {}))
+        if link is not None:
+            ma.has_link_by_number = True
+            ma.warnings.append(
+                f"The file gives {link} only as a row number, which may be another row here. "
+                "These rows cannot be added."
+            )
+            break
+
     try:
         ma.in_db = model_class.objects.count()
     except Exception:
@@ -607,7 +651,15 @@ def _order_keys_by_deps(keys: Any) -> list[str]:
 
 
 def _row_exists(model_class: type[models.Model], fields: dict[str, Any]) -> bool:
-    """Whether the database holds a row with the natural key that *fields* spells."""
+    """Whether the database is known to hold the row that *fields* describes.
+
+    Any row of a settings table is the one it describes. Of any other model without a
+    natural key, nothing is known.
+    """
+    if _is_settings_table(model_class):
+        return model_class.objects.exists()
+    if not _has_natural_key(model_class):
+        return False
     natural_key = _extract_natural_key_from_fields(model_class, fields)
     if natural_key is None:
         msg = "a field of its natural key is missing"
@@ -622,20 +674,20 @@ def _row_exists(model_class: type[models.Model], fields: dict[str, Any]) -> bool
 def _deserialize_new_row(model_class: type[models.Model], record: dict[str, Any]) -> Any:
     """Build the unsaved row that *record* describes.
 
-    An automatic row number in the file is dropped: here it may belong to another row. A key
-    that is a link, such as the item type of a gem's details, has to be spelled out in the
-    fields for the same reason.
+    An automatic row number in the file is dropped, and a link given by one is refused. A
+    settings row keeps its number, by which the game looks it up.
     """
     key = model_class._meta.pk  # noqa: SLF001
     fields = dict(record.get("fields", {}))
+    link = _link_given_by_number(model_class, fields)
+    if link is not None:
+        msg = f"{link} is given only as a row number, which may be another row here"
+        raise ValueError(msg)
     # The resolved label, because a pre-#2906 backup names the model by a stale one.
     row = {"model": model_class._meta.label_lower, "fields": fields}  # noqa: SLF001
-    if isinstance(key, models.AutoField):
+    if isinstance(key, models.AutoField) and not _is_settings_table(model_class):
         fields.pop(key.name, None)
     elif key.name not in fields:
-        if key.is_relation:
-            msg = f"its {key.name} is missing, or is given only as a row number"
-            raise ValueError(msg)
         row["pk"] = record.get("pk")
     [built] = serializers.deserialize("json", json.dumps([row]))
     return built
@@ -650,7 +702,7 @@ def _add_new_rows(model_key: str, records: list[dict[str, Any]], mr: ModelImport
     try:
         model_class = resolve_model_by_name(model_key)
         for record in records:
-            if _has_natural_key(model_class) and _row_exists(model_class, record.get("fields", {})):
+            if _row_exists(model_class, record.get("fields", {})):
                 mr.skipped += 1
                 continue
             save_deserialized(_deserialize_new_row(model_class, record))
@@ -670,8 +722,10 @@ def save_deserialized(obj: Any) -> None:
     """
     obj.save(force_insert=True)
     instance = obj.object
-    # So that the next record, and every later reader, finds this row by its natural key.
+    # So that the next record, and every later reader, finds this row by its natural key. Again
+    # on commit, because another request can fill the index before this row is visible to it.
     flush_natural_key_indexes()
+    transaction.on_commit(flush_natural_key_indexes)
     forget_table_reads(type(instance))
     pop_parent_lists_of([instance])
     if isinstance(instance, RelatedCacheClearingMixin):
@@ -702,7 +756,6 @@ _OWNER_ROW_LISTS: tuple[tuple[type, tuple[str, ...]], ...] = (
         ("cached_stages", "cached_check_modifiers", "cached_damage_dealt_modifiers"),
     ),
     (ConditionStage, ("cached_check_modifiers", "cached_damage_dealt_modifiers")),
-    (CharacterSheet, ("cached_character_class_levels",)),
 )
 
 

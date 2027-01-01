@@ -10,10 +10,8 @@ from django.test import TestCase, tag
 
 from web.admin import services
 from web.admin.constants import ImportAction
-from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.models import CheckTypeTrait
-from world.classes.factories import CharacterClassLevelFactory
 from world.conditions.factories import ConditionStageFactory, ConditionTemplateFactory
 from world.traits.factories import CheckOutcomeFactory, ResultChartFactory, TraitFactory
 from world.traits.models import ResultChartOutcome
@@ -26,7 +24,6 @@ class ARolledBackImportKeepsTheCachedRows(TestCase):
         check_type = CheckTypeFactory()
         chart = ResultChartFactory()
         template = ConditionTemplateFactory()
-        sheet = CharacterSheetFactory()
 
         def trait_row() -> CheckTypeTrait:
             return CheckTypeTrait.objects.create(check_type=check_type, trait=TraitFactory())
@@ -45,12 +42,6 @@ class ARolledBackImportKeepsTheCachedRows(TestCase):
                 "cached_stages",
                 ConditionStageFactory(condition=template, stage_order=1),
                 ConditionStageFactory(condition=template, stage_order=2),
-            ),
-            (
-                sheet,
-                "cached_character_class_levels",
-                CharacterClassLevelFactory(character=sheet, level=4),
-                CharacterClassLevelFactory(character=sheet, level=2),
             ),
         ]
         save = services.save_deserialized

@@ -6,14 +6,19 @@ from decimal import Decimal
 import json
 import re
 
+from django.core import serializers
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, tag
 from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
+from core.natural_keys import natural_key_index
+from world.combat.factories import ComboDefinitionFactory
+from world.combat.models import ComboSlot
 from world.items.factories import ItemTemplateFactory
 from world.items.gems.models import GemDetails, GemGrade
 from world.items.models import ItemTemplate
+from world.magic.models import SoulTetherConfig
 from world.traits.models import Trait
 
 TEMPLATE = "arxii.itemtemplate"
@@ -154,7 +159,9 @@ class UploadPageTests(TestCase):
         """The number may be another item here."""
         sword = ItemTemplateFactory(name="Longsword")
         records = [{"model": DETAILS, "pk": sword.pk, "fields": {"quality_level": 4}}]
-        self.assertIn("No changes were made to the database.", self.upload(records))
+        self.assertEqual(self.preview(records)[DETAILS], (["add", "skip"], "skip"))
+        body = self.upload(records, gemdetails="add")
+        self.assertIn("No changes were made to the database.", body)
         self.assertFalse(GemDetails.objects.exists())
 
     def test_one_name_in_two_spellings_is_added_once(self) -> None:
@@ -167,3 +174,33 @@ class UploadPageTests(TestCase):
         self.assertIn("Import Successful", self.upload(records))
         self.assertEqual(Trait.objects.filter(name__iexact="zealotry").count(), 1)
         self.assertEqual(Trait.objects.get_by_natural_key("zealotry").name, "Zealotry")
+
+    def test_a_link_given_as_a_number_is_refused(self) -> None:
+        """A slot that names its combo by number could join another combo here."""
+        combo = ComboDefinitionFactory()
+        records = [{"model": "arxii.comboslot", "fields": {"combo": combo.pk, "slot_number": 9}}]
+        self.assertEqual(self.preview(records)["arxii.comboslot"][1], "skip")
+        body = self.upload(records, comboslot="add")
+        self.assertIn("combo is given only as a row number", body)
+        self.assertFalse(ComboSlot.objects.filter(combo=combo).exists())
+
+    def test_a_settings_row_is_added_only_where_there_is_none(self) -> None:
+        """A one-row settings table never gets a second row."""
+        exported = SoulTetherConfig.objects.create(pk=1, resonance_per_unit=7)
+        records = json.loads(serializers.serialize("json", [exported]))
+        exported.delete()
+        self.assertIn("Import Successful", self.upload(records))
+        stored = SoulTetherConfig.objects.get()
+        self.assertEqual(self.preview(records)["arxii.soultetherconfig"][1], "skip")
+        self.upload(records, soultetherconfig="add")
+        self.assertEqual(SoulTetherConfig.objects.get(), stored)
+
+    def test_a_new_trait_is_found_when_another_request_read_during_the_upload(self) -> None:
+        """The other request filled the name index before the upload was committed."""
+        fields = {"name": "Zealotry", "trait_type": "skill", "category": "general"}
+        with self.captureOnCommitCallbacks(execute=True):
+            self.upload([{"model": "arxii.trait", "fields": fields}])
+            # What that request leaves behind: a full index that lacks the new trait.
+            Trait.objects.warm_lookup_table()
+            natural_key_index(Trait).pop(("zealotry",))
+        self.assertEqual(Trait.objects.get_by_natural_key("Zealotry").name, "Zealotry")

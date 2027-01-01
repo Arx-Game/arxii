@@ -37,7 +37,7 @@ from actions.target_resolution import resolve_worn_menu_items
 from actions.types import ActionRef
 from evennia_extensions.factories import CharacterFactory, ObjectDBFactory
 from web.admin.constants import ImportAction
-from web.admin.services import execute_import
+from web.admin.services import execute_import, save_deserialized
 from world.character_sheets.factories import CharacterSheetFactory
 from world.checks.factories import CheckTypeFactory
 from world.checks.perception_constants import PERCEPTION_CHECK_TYPE_NAME
@@ -824,11 +824,11 @@ class CachedRowsSurviveEveryWriter(_TheLantern):
         """Regression for #5403. A data import saves rows without their ``save()``, so
         Rook's worn list missed the row it created."""
         cloak = f"{GARMENT}0"
-        fixture = serializers.serialize("json", [self.garments[0]])
+        [record] = json.loads(serializers.serialize("json", [self.garments[0]]))
         unequip_item(equipped_item=self.garments[0])
         self.assertNotIn(cloak, self.look())
-        result = execute_import(fixture, {"arxii.equippeditem": ImportAction.ADD})
-        self.assertTrue(result.success, result.error_message)
+        [built] = serializers.deserialize("json", json.dumps([{**record, "pk": None}]))
+        save_deserialized(built)
         self.assertIn(cloak, self.look())
 
     def test_an_import_that_rolls_back_keeps_the_look_table(self) -> None:
@@ -860,7 +860,7 @@ class CachedRowsSurviveEveryWriter(_TheLantern):
             "json", [link], use_natural_foreign_keys=True, use_natural_primary_keys=True
         )
         records = json.loads(fixture)
-        records[0]["fields"]["allowed_options"] = [plain.pk]
+        records[0]["fields"]["allowed_options"] = [list(plain.natural_key())]
         link.delete()
         result = execute_import(json.dumps(records), {"arxii.speciesformtrait": ImportAction.ADD})
         self.assertTrue(result.success, result.error_message)

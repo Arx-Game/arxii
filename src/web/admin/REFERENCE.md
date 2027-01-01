@@ -2400,7 +2400,7 @@ If an agent is asked about any of these topics, this is the system:
 7. A model without one: every record is added, and a clash with an existing row stops the
    import. The page suggests Skip for it once the table holds rows
 8. An automatic row number in the file is ignored, and every write is a `force_insert`. A
-   primary key that is a link (a gem's item type) has to be named in the fields
+   link has to name its row by natural key; a link given by row number is refused
 9. `execute_import()` runs in `transaction.atomic()`; the first error rolls everything back
 10. Records are read one by one in dependency order (parents before children)
 
