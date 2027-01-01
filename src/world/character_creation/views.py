@@ -31,7 +31,7 @@ from rest_framework.views import APIView
 from world.character_creation.coloring import reconcile_colorings, shade_swatches
 from world.character_creation.constants import (
     LIFE_LOADED_FOR_KEY,
-    ApplicationStatus,
+    WITH_STAFF_STATUSES,
     OfferChapter,
 )
 from world.character_creation.filters import (
@@ -1834,7 +1834,8 @@ class DraftApplicationViewSet(
     permission_classes = [IsAuthenticated, IsStaffPermission]
     pagination_class = StandardResultsSetPagination
     filter_backends = [DjangoFilterBackend]
-    filterset_fields = ["status"]
+    # ``status__in`` serves the staff list's default, every application still in progress.
+    filterset_fields = {"status": ["exact", "in"]}
 
     def get_serializer_class(self) -> type[Serializer]:
         if self.action == "retrieve":
@@ -1934,8 +1935,12 @@ class DraftApplicationViewSet(
         url_path="pending-count",
     )
     def pending_count(self, request: Request) -> Response:
-        """Get the count of pending applications."""
-        count = DraftApplication.objects.filter(status=ApplicationStatus.SUBMITTED).count()
+        """Count the applications waiting on staff: submitted, and claimed but not decided.
+
+        A claimed application still counts, so one a reviewer took and left keeps the staff
+        alert up. One sent back for revisions waits on its player and does not count.
+        """
+        count = DraftApplication.objects.filter(status__in=WITH_STAFF_STATUSES).count()
         return Response({"count": count})
 
 

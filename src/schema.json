@@ -4954,6 +4954,15 @@ paths:
           * `approved` - Approved
           * `denied` - Denied
           * `withdrawn` - Withdrawn
+      - in: query
+        name: status__in
+        schema:
+          type: array
+          items:
+            type: string
+        description: Multiple values may be separated by commas.
+        explode: false
+        style: form
       tags:
       - character-creation
       security:
@@ -5100,7 +5109,11 @@ paths:
   /api/character-creation/applications/pending-count/:
     get:
       operationId: character_creation_applications_pending_count_retrieve
-      description: Get the count of pending applications.
+      description: |-
+        Count the applications waiting on staff: submitted, and claimed but not decided.
+
+        A claimed application still counts, so one a reviewer took and left keeps the staff
+        alert up. One sent back for revisions waits on its player and does not count.
       tags:
       - character-creation
       security:
@@ -37407,6 +37420,10 @@ paths:
         on the Available shelf. ``withdraw`` is the one action that belongs to the player
         who applied, and to nobody else.
       parameters:
+      - in: query
+        name: all
+        schema:
+          type: boolean
       - name: page
         required: false
         in: query

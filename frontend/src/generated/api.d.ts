@@ -3262,7 +3262,12 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** @description Get the count of pending applications. */
+    /**
+     * @description Count the applications waiting on staff: submitted, and claimed but not decided.
+     *
+     *     A claimed application still counts, so one a reviewer took and left keeps the staff
+     *     alert up. One sent back for revisions waits on its player and does not count.
+     */
     get: operations['character_creation_applications_pending_count_retrieve'];
     put?: never;
     post?: never;
@@ -64826,6 +64831,8 @@ export interface operations {
          */
         status?:
           'approved' | 'denied' | 'in_review' | 'revisions_requested' | 'submitted' | 'withdrawn';
+        /** @description Multiple values may be separated by commas. */
+        status__in?: string[];
       };
       header?: never;
       path?: never;
@@ -92154,6 +92161,7 @@ export interface operations {
   roster_applications_list: {
     parameters: {
       query?: {
+        all?: boolean;
         /** @description A page number within the paginated result set. */
         page?: number;
         /**

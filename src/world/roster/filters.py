@@ -120,22 +120,30 @@ class RosterApplicationFilterSet(django_filters.FilterSet):
     """Filter roster applications by review status.
 
     The staff review queue opens on what needs action, so an omitted ``status``
-    defaults to pending-only rather than showing every application ever filed.
+    defaults to pending-only rather than showing every application ever filed;
+    ``?all=true`` asks for every one (the staff list's All filter).
     ``self.data`` is the raw incoming query dict django-filters hands every
     FilterSet (not a view's ``query_params``/``GET``, which this repo's
     use-filterset lint reserves views from touching directly).
     """
 
     status = django_filters.ChoiceFilter(choices=ApplicationStatus.choices)
+    all = django_filters.BooleanFilter(method="filter_all")
 
     class Meta:
         model = RosterApplication
         fields = ["status"]
 
+    def filter_all(
+        self, queryset: QuerySet[RosterApplication], name: str, value: bool
+    ) -> QuerySet[RosterApplication]:
+        """Applied in ``qs``; the pending default must run when ``all`` is absent."""
+        return queryset
+
     @property
     def qs(self) -> QuerySet[RosterApplication]:
         queryset = super().qs
-        if self.data.get("status") is None:
+        if self.data.get("status") is None and not self.form.cleaned_data.get("all"):
             queryset = queryset.filter(status=ApplicationStatus.PENDING)
         return queryset
 
