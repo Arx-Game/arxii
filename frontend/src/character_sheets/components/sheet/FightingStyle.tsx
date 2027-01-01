@@ -94,13 +94,17 @@ function StyleVows({ vows }: { vows: CombatStyleOption['vows'] }) {
     <>
       {vows.map((vow, index) => (
         <Fragment key={vow.id}>
-          {index > 0 && ', '}
-          <QuietDoor
-            expanded={vow.id === openId}
-            onClick={() => setOpenId(vow.id === openId ? null : vow.id)}
-          >
-            {vow.name}
-          </QuietDoor>
+          {index > 0 && ' '}
+          {/* A comma wraps with the vow before it. */}
+          <span className="whitespace-nowrap">
+            <QuietDoor
+              expanded={vow.id === openId}
+              onClick={() => setOpenId(vow.id === openId ? null : vow.id)}
+            >
+              {vow.name}
+            </QuietDoor>
+            {index < vows.length - 1 && ','}
+          </span>
         </Fragment>
       ))}
       {openId !== null && <VowDetails id={openId} />}
@@ -123,6 +127,7 @@ function VowDetails({ id }: { id: number }) {
       {vow.description && <Prose>{vow.description}</Prose>}
       <Glance
         rows={[
+          { label: 'Vow', value: vow.name },
           { label: 'Covenant', value: vow.covenant_type_display },
           {
             label: 'Strengthens',
