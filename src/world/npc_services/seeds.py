@@ -269,9 +269,8 @@ def _resolve_starter_techniques(pairs: tuple[tuple[str, str], ...]) -> dict[str,
     if not techniques:
         message = (
             f"Starter Gift/Technique catalog not found (no rows matched {pairs!r}). "
-            "Content repo not loaded — run the Big Button (seed_dev_database()) / "
-            "load_world_content() to load the arx2-lore content repo before seeding NPC "
-            "roles that reference starter techniques."
+            "NPC roles that teach starter techniques need at least one of them. An empty "
+            "database gets them from the content repo. Otherwise create them in the admin."
         )
         raise ContentError(message)
     return techniques

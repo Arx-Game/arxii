@@ -10,7 +10,6 @@ from django.urls import reverse
 from evennia.accounts.models import AccountDB
 
 from world.buildings.models import DecorationKind
-from world.contributors.factories import ContentContributorFactory
 from world.traits.models import Trait
 
 GOOD_SKILL = """---
@@ -72,13 +71,13 @@ class TestContentLoadUnconfigured(TestCase):
         resp = self.client.get(reverse("admin_content_load"))
         self.assertEqual(resp.status_code, 403)
 
-    def test_confirm_page_mentions_upsert_semantics(self) -> None:
+    def test_confirm_page_says_it_is_for_an_empty_database(self) -> None:
         self.client.force_login(self.super)
         resp = self.client.get(reverse("admin_content_load"))
         self.assertEqual(resp.status_code, 200)
         body = resp.content.decode()
-        self.assertIn("natural key", body.lower())
-        self.assertIn("safe to re-run", body.lower())
+        self.assertIn("only for an empty database", body.lower())
+        self.assertIn('value="load content repo"', body.lower())
 
 
 class TestContentLoadConfigured(TestCase):
@@ -102,7 +101,7 @@ class TestContentLoadConfigured(TestCase):
         self.assertTrue(resp.context["content_repo_configured"])
 
     def test_run_loads_content_and_flashes_success(self) -> None:
-        """One run across two domains (#2266) — the flashed count covers both."""
+        """One run across two domains (#2266): the count covers both. Performance is a default."""
         self.client.force_login(self.super)
         with mock.patch.dict("os.environ", {"CONTENT_REPO_PATH": str(self.root)}):
             resp = self.client.post(reverse("admin_content_load_run"))
@@ -112,7 +111,7 @@ class TestContentLoadConfigured(TestCase):
         self.assertIn("PLACEHOLDER", trait.description)
         self.assertTrue(DecorationKind.objects.filter(name="Great Hearth").exists())
         messages = list(resp.wsgi_request._messages)
-        self.assertTrue(any("2 created" in str(m) for m in messages))
+        self.assertTrue(any("1 created, 1 updated" in str(m) for m in messages))
         self.assertTrue(any("1 placeholder" in str(m) for m in messages))
 
     def test_run_with_missing_dir_redirects_with_error(self) -> None:
@@ -125,59 +124,3 @@ class TestContentLoadConfigured(TestCase):
         self.assertTrue(
             any("does not exist" in str(m) or "invalid" in str(m).lower() for m in messages)
         )
-
-
-class TestContentLoadConflicts(TestCase):
-    """A credited row a re-run's incoming content differs from is left untouched (#3017).
-
-    The flash must surface it, not silently drop it: the admin's only way back
-    to the repo version is the typed-confirmation delete-then-reload flow, and
-    an operator can't reach for that if the flash never says a conflict happened.
-    """
-
-    @classmethod
-    def setUpTestData(cls) -> None:
-        cls.super = AccountDB.objects.create_superuser("rootadmin", "root@example.com", "pw-123456")
-
-    def setUp(self) -> None:
-        self.content = tempfile.TemporaryDirectory()
-        self.addCleanup(self.content.cleanup)
-        self.root = Path(self.content.name)
-
-    def test_run_flashes_conflict_count_and_one_warning_per_conflict(self) -> None:
-        ContentContributorFactory(name="Tehom")
-        _write(
-            self.root,
-            "skills/performance.md",
-            '---\nname: Performance\ncategory: social\nwritten_by: "Tehom"\n---\nHuman words.\n',
-        )
-        self.client.force_login(self.super)
-        with mock.patch.dict("os.environ", {"CONTENT_REPO_PATH": str(self.root)}):
-            self.client.post(reverse("admin_content_load_run"))
-        trait = Trait.objects.get(name="Performance")
-        self.assertIsNotNone(trait.written_by)
-
-        # Same credited row, incoming description now differs.
-        _write(
-            self.root,
-            "skills/performance.md",
-            "---\n"
-            "name: Performance\n"
-            "category: social\n"
-            'written_by: "Tehom"\n'
-            "---\n"
-            "Regenerated words.\n",
-        )
-        with mock.patch.dict("os.environ", {"CONTENT_REPO_PATH": str(self.root)}):
-            resp = self.client.post(reverse("admin_content_load_run"))
-        self.assertEqual(resp.status_code, 302)
-        self.assertEqual(resp.url, reverse("admin_game_setup"))
-
-        messages = list(resp.wsgi_request._messages)
-        self.assertTrue(any("1 conflicts" in str(m) for m in messages))
-        conflict_warnings = [str(m) for m in messages if str(m).startswith("CONFLICT:")]
-        self.assertEqual(len(conflict_warnings), 1)
-        self.assertIn("Performance", conflict_warnings[0])
-
-        trait.refresh_from_db()
-        self.assertEqual(trait.description, "Human words.")

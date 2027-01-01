@@ -10,6 +10,9 @@ Resolution order for the fixtures directory, first hit wins:
 1. ``WEATHER_SEED_PATH`` (env or ``src/.env``) — an explicit override.
 2. ``<content repo>/weather`` — where the corpus lives by convention.
 
+A database that has weather types or feast days is left alone: loading the corpus again would
+replace what staff edited (ADR-0238).
+
 Absent both, this is a no-op with a warning: weather content is authored
 content, and a missing corpus is a content-authoring gap, not a seeder bug
 (the same stance the mission board takes about an empty board).
@@ -20,6 +23,8 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
+
+from core.identity_map import bulk_load
 
 logger = logging.getLogger(__name__)
 
@@ -57,9 +62,15 @@ def resolve_weather_fixtures_dir() -> Path | None:
 
 
 def seed_weather_content() -> None:
-    """Load the authored weather corpus, if it is reachable (idempotent)."""
+    """Load the authored weather corpus into a database with no weather, if it is reachable.
+
+    A load that fails writes nothing, so the next press tries it again.
+    """
+    from world.weather.models import FeastDay, WeatherType  # noqa: PLC0415
     from world.weather.seed import load_weather_seed  # noqa: PLC0415
 
+    if WeatherType.objects.exists() or FeastDay.objects.exists():
+        return
     fixtures_dir = resolve_weather_fixtures_dir()
     if fixtures_dir is None:
         logger.warning(
@@ -68,7 +79,8 @@ def seed_weather_content() -> None:
             "an empty transition graph until it is authored."
         )
         return
-    counts, conflicts = load_weather_seed(fixtures_dir)
+    with bulk_load():
+        counts, conflicts = load_weather_seed(fixtures_dir)
     logger.info("Weather corpus loaded: %s", counts)
     for line in conflicts:
         logger.warning(line)

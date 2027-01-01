@@ -121,10 +121,10 @@ def _load_world(content_root: Path) -> WorldLoadResult:
     """
     from django.db import Error as DjangoDbError  # noqa: PLC0415
 
-    from core_management.content_fixtures import load_world_content  # noqa: PLC0415
+    from world.seeds.database import load_content_into_empty_database  # noqa: PLC0415
 
     try:
-        return load_world_content(content_root)
+        return load_content_into_empty_database(content_root)
     except ContentError as exc:
         print(str(exc), file=sys.stderr)
         raise _ExitEarly(1) from exc
@@ -246,7 +246,7 @@ def main() -> int:
     parser.add_argument(
         "--load",
         action="store_true",
-        help="after building, upsert into the database (requires Django env)",
+        help="after building, load into the database (refused if it has content)",
     )
     parser.add_argument(
         "--content-path",

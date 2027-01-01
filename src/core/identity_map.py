@@ -14,10 +14,16 @@ ritual perform's component consumption, the full Fall's conversion; #4735).
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from django.db import transaction
 from django.db.models import Model
 from evennia.utils.idmapper.models import SharedMemoryModel, SharedMemoryModelBase
 
+from core.natural_keys import flush_natural_key_indexes
 from core.prefetched_lists import forget_parents, keys_of, put_back_relations
+from core.row_caches import forget_rows_after_rollback
 
 #: SharedMemoryModel.delete() marks the Python object deleted; a typeclassed row then
 #: refuses its own attributes. A rolled-back delete must clear it.
@@ -85,6 +91,24 @@ def copy_column_onto_held_rows(model: type[SharedMemoryModel], field: str) -> No
         return
     for pk, value in model.objects.filter(pk__in=held).values_list("pk", field):
         setattr(held[pk], field, value)
+
+
+@contextmanager
+def bulk_load() -> Iterator[None]:
+    """A transaction for a load of many tables; one that fails is forgotten in memory too.
+
+    Otherwise the next try in the same process finds an undone row by name and links to it,
+    though the database has no such row.
+    """
+    committed = False
+    try:
+        with transaction.atomic():
+            yield
+        committed = True
+    finally:
+        if not committed:
+            flush_natural_key_indexes()
+            forget_rows_after_rollback()
 
 
 class CacheGuard:

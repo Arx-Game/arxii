@@ -38,6 +38,10 @@ Downstream: content issues no longer go to the content repo, and the
 `authoring-lore-content` skill's worktree/PR/load lifecycle is obsolete - its
 `deslop` craft rules still apply in full to any prose written into the database.
 
+**Enforced in code since 2027-01-01 (#6203, asked for by ApostateCD).** The admin action and the
+`--load` command refuse once any `CONTENT_MODELS` table has a row. The Big Button skips its
+content phase and its weather files there, and still adds missing defaults.
+
 **Rejected:** *Keeping the repo as a two-way sync* - ADR-0201 already rejected the
 per-field dirty-marker bookkeeping that would make a merge safe, so a live round
 trip could only ever guess which side moved; one authoritative side is the cheap

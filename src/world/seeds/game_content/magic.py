@@ -2142,10 +2142,9 @@ def seed_canonical_rituals() -> RitualSeedResult:
         if sample_content_enabled() or Ritual.objects.filter(name=name).exists():
             return factory_cls()
         logger.warning(
-            "Ritual matching %r is not in the content repo. Skipping. Author the "
-            "row in the content repo and re-press the Big Button, or set "
-            "ARXII_SEED_SAMPLE_CONTENT=1 to have the seeder invent a sample one "
-            "(see #2698).",
+            "No Ritual matches %r. Skipping. Create the row in the admin and press "
+            "Load sane defaults again. On an empty database, ARXII_SEED_SAMPLE_CONTENT=1 "
+            "makes the seeder invent a sample one (see #2698).",
             {"name": name},
         )
         return None
