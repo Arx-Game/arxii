@@ -33420,7 +33420,7 @@ export interface components {
       defer_parents?: boolean;
       readonly second_parent_species: number;
       readonly second_parent_base_species: number;
-      readonly height_band: components['schemas']['HeightBand'];
+      readonly height_band: components['schemas']['HeightBand'] | null;
       readonly height_bands: components['schemas']['HeightBand'][];
       height_inches?: number | null;
       readonly build: components['schemas']['Build'];
@@ -39166,20 +39166,6 @@ export interface components {
     };
     HeightBand: {
       readonly id: number;
-      /** @description Internal key */
-      name: string;
-      /** @description Display name */
-      display_name: string;
-      /** @description Minimum height in inches (inclusive) */
-      min_inches: number;
-      /** @description Maximum height in inches (inclusive) */
-      max_inches: number;
-      /** @description Whether players can select heights in this band during CG */
-      is_cg_selectable?: boolean;
-      /** @description What character creation says about picking this band, shown on the option (for example what opens a band players cannot normally take) */
-      cg_hint?: string;
-    };
-    HeightBandRequest: {
       /** @description Internal key */
       name: string;
       /** @description Display name */

@@ -55958,6 +55958,7 @@ components:
         height_band:
           allOf:
           - $ref: '#/components/schemas/HeightBand'
+          nullable: true
           readOnly: true
         height_bands:
           type: array
@@ -68756,42 +68757,6 @@ components:
       required:
       - display_name
       - id
-      - max_inches
-      - min_inches
-      - name
-    HeightBandRequest:
-      type: object
-      properties:
-        name:
-          type: string
-          minLength: 1
-          description: Internal key
-          maxLength: 50
-        display_name:
-          type: string
-          minLength: 1
-          description: Display name
-          maxLength: 100
-        min_inches:
-          type: integer
-          maximum: 32767
-          minimum: 0
-          description: Minimum height in inches (inclusive)
-        max_inches:
-          type: integer
-          maximum: 32767
-          minimum: 0
-          description: Maximum height in inches (inclusive)
-        is_cg_selectable:
-          type: boolean
-          description: Whether players can select heights in this band during CG
-        cg_hint:
-          type: string
-          description: What character creation says about picking this band, shown
-            on the option (for example what opens a band players cannot normally take)
-          maxLength: 200
-      required:
-      - display_name
       - max_inches
       - min_inches
       - name
