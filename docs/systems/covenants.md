@@ -1631,7 +1631,7 @@ shrinks; an elevated sidekick's bonus grows.
 `choose_combat_style(character_sheet, style)` (`world/covenants/services.py`) is the one writer a
 player reaches. Any style can be picked, whatever her Tradition teaches; an untrained one adds 0. A
 first pick is open at any level and a change only below `STYLE_SETTLES_AT_LEVEL` (2). Neither is
-allowed in a fight. It asks her lit vows again at once, and reports `ExternalAct.STYLE_CHOSEN` to a
+allowed in a fight or a battle. It asks her lit vows again at once, and reports `ExternalAct.STYLE_CHOSEN` to a
 mission that waits for it. `ChooseFightingStyleAction` wraps it for the sheet's Fighting style block
 and for `fightingstyle <style>`; `fightingstyle` alone lists the styles with their vows.
 `GET /api/covenants/combat-styles/` (`CombatStyleViewSet`) is the list the sheet opens: how each

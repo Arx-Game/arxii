@@ -14,6 +14,11 @@ from __future__ import annotations
 from rest_framework import status
 
 from integration_tests.harness import JourneyCase
+from world.battles.factories import (
+    BattleFactory,
+    BattleParticipantFactory,
+    BattleSideFactory,
+)
 from world.classes.factories import CharacterClassLevelFactory
 from world.combat.constants import ParticipantStatus
 from world.combat.factories import CombatEncounterFactory, CombatParticipantFactory
@@ -147,6 +152,17 @@ class ChoosingAFightingStyle(_TheYard):
         sheet.save(update_fields=["combat_style"])
         self.assertEqual(self.pick(self.mask), IN_A_FIGHT)
         self.assertEqual(self.style(), self.dance)
+
+    def test_nothing_changes_in_a_battle(self) -> None:
+        battle = BattleFactory()
+        BattleParticipantFactory(
+            battle=battle,
+            side=BattleSideFactory(battle=battle),
+            character_sheet=self.wren.sheet_data,
+        )
+
+        self.assertEqual(self.pick(self.dance), IN_A_FIGHT)
+        self.assertIsNone(self.style())
 
     def test_a_lit_vow_goes_out_when_the_new_style_does_not_work_with_it(self) -> None:
         self.pick(self.dance)

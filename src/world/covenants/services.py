@@ -1711,15 +1711,19 @@ def choose_combat_style(character_sheet: CharacterSheet, style: CombatStyle) -> 
     a mission that waits for the pick moves on.
 
     Raises:
-        CombatStyleChoiceError: she is in a fight, or her style is settled.
+        CombatStyleChoiceError: she is in a fight or a battle, or her style is settled.
     """
+    from world.battles.round_context import resolve_battle_round_context  # noqa: PLC0415
     from world.combat.services.encounter.participant import running_fight_of  # noqa: PLC0415
     from world.missions.constants import ExternalAct  # noqa: PLC0415
     from world.missions.services.external_acts import notify_external_act  # noqa: PLC0415
 
     if character_sheet.combat_style_id == style.pk:
         return
-    if running_fight_of(character_sheet) is not None:
+    if (
+        running_fight_of(character_sheet) is not None
+        or resolve_battle_round_context(character_sheet) is not None
+    ):
         raise StyleChoiceInFightError
     if (
         character_sheet.combat_style_id is not None
