@@ -61,8 +61,9 @@ class TypedPart:
     """One damage part an enchantment adds to a landed Strike (#5026).
 
     ``damage_type`` None means the part joins the weapon's (an untyped weapon profile).
-    ``profile`` carries the authored per-hit controls (execute) the part is applied with, as
-    the profile's own hit in a cast would be.
+    ``profile`` carries the authored per-hit controls (execute) a typed part is applied with,
+    as the profile's own hit in a cast would be. A part that joins the weapon's takes them
+    through ``StrikeEnchantment.weapon_pierce``.
     """
 
     amount: int
