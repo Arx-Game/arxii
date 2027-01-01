@@ -291,8 +291,12 @@ def default_tenure_for(account: AccountDB, channel: Channel) -> RosterTenure | N
     return eligible.get(entry.character_sheet_id)
 
 
+def _may_speak(account: AccountDB, channel: Channel, tenure_id: int | None) -> bool:
+    return _eligible_tenure_qs(account, channel).filter(pk=tenure_id).exists()
+
+
 def _check_identity(account: AccountDB, channel: Channel, tenure: RosterTenure) -> None:
-    if not _eligible_tenure_qs(account, channel).filter(pk=tenure.pk).exists():
+    if not _may_speak(account, channel, tenure.pk):
         raise ChannelError(ChannelError.INELIGIBLE_IDENTITY)
 
 
@@ -319,7 +323,7 @@ def subscribe(
     ``default_tenure_for``."""
     _require_access(account, channel)
     existing = ChannelSubscription.objects.filter(account=account, channel=channel).first()
-    if existing is not None and _speaker_is_usable(existing):
+    if existing is not None and _may_speak(account, channel, existing.display_tenure_id):
         return existing
     if speaker_sheet_id is None:
         speaker = default_tenure_for(account, channel)
@@ -342,16 +346,6 @@ def subscribe(
     )
 
 
-def _speaker_is_usable(subscription: ChannelSubscription) -> bool:
-    """Whether the chosen speaker may still speak there (not ended, still eligible)."""
-    return (
-        subscription.display_tenure_id is not None
-        and _eligible_tenure_qs(subscription.account, subscription.channel)
-        .filter(pk=subscription.display_tenure_id)
-        .exists()
-    )
-
-
 def join_public_channel(account: AccountDB) -> None:
     """Put a new account in Public (#6266). It has no character yet, so nobody is chosen
     to speak: ``offer_public_speaker`` does that when it enters the world. Called once per
@@ -366,11 +360,12 @@ def join_public_channel(account: AccountDB) -> None:
 
 def offer_public_speaker(account: AccountDB, character: ObjectDB) -> None:
     """The character a player enters the world as speaks for them in Public, unless they
-    chose another who still may. Nothing for a player who is not in Public."""
+    chose another who still may. Nothing for a player who is not in Public, or whom staff
+    have shut out of it (a ban, or the channel switched off)."""
     subscription = ChannelSubscription.objects.filter(
         account=account, channel__kind=ChannelKind.PUBLIC, channel__name=PUBLIC_CHANNEL_NAME
     ).first()
-    if subscription is not None:
+    if subscription is not None and can_access_channel(account, subscription.channel):
         subscribe(account, subscription.channel, speaker_sheet_id=character.pk)
 
 

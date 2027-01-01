@@ -23,6 +23,7 @@ from integration_tests.harness import JourneyCase
 from world.channels.models import Channel, ChannelMessage, ChannelSubscription
 from world.channels.services import ensure_public_channel, provision_org_channel
 from world.character_sheets.factories import CharacterSheetFactory
+from world.player_submissions.models import SystemErrorReport
 from world.roster.factories import RosterEntryFactory, RosterTenureFactory
 from world.roster.models import RosterTenure
 from world.roster.services.staff_characters import ensure_playable_lock
@@ -316,6 +317,15 @@ class StartingInPublic(ChannelJourneyCase):
         self.log_in(8103)
 
         self.assertIsNone(self.in_public())
+
+    def test_entering_while_staff_have_public_switched_off_reports_no_fault(self) -> None:
+        self.public.is_active = False
+        self.public.save(update_fields=["is_active"])
+
+        session = self.log_in(8106)
+
+        self.assertIs(session.puppet, self.ysmay)
+        self.assertFalse(SystemErrorReport.objects.exists())
 
     def test_entering_as_another_character_keeps_the_speaker_she_chose(self) -> None:
         bryn = self.alt_of(self.ysmay, "Bryn")
